@@ -161,11 +161,13 @@ type SettingsRow struct {
 }
 
 // NewSettingsRow собирает строку; control может быть nil. Двоеточие в конце
-// имени снимается: оно нужно подписи, стоящей вплотную к полю.
+// имени снимается: оно нужно подписи, стоящей вплотную к полю. Без имени —
+// строка-пояснение.
 func NewSettingsRow(name, note string, control fyne.CanvasObject) *SettingsRow {
 	r := &SettingsRow{Name: NewLabel(strings.TrimRight(name, " :：")), Note: NewNote(note), control: control}
 	r.Name.Wrapping = fyne.TextWrapWord
 	r.Note.SizeName = theme.SizeNameCaptionText
+	r.Name.Hidden = name == ""
 	r.Note.Hidden = note == ""
 	r.Switch, _ = control.(*Switch)
 	r.ExtendBaseWidget(r)
@@ -219,6 +221,9 @@ func (l *settingsRowRenderer) stacked(control fyne.Size) bool {
 // textHeight — имя с пояснением вместе с полями надписей; пояснение
 // прижато к имени.
 func (l *settingsRowRenderer) textHeight() float32 {
+	if !l.r.Name.Visible() {
+		return l.r.Note.MinSize().Height
+	}
 	h := l.r.Name.MinSize().Height
 	if l.r.Note.Visible() {
 		h += l.r.Note.MinSize().Height - l.overlap()
@@ -262,7 +267,10 @@ func (l *settingsRowRenderer) Layout(size fyne.Size) {
 		y = 0
 	}
 	l.r.Name.Move(fyne.NewPos(x, y))
-	l.r.Note.Move(fyne.NewPos(x, y+l.r.Name.Size().Height-l.overlap()))
+	if l.r.Name.Visible() {
+		y += l.r.Name.Size().Height - l.overlap()
+	}
+	l.r.Note.Move(fyne.NewPos(x, y))
 	if control.Width == 0 {
 		return
 	}

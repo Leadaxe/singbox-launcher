@@ -26,6 +26,7 @@ import (
 
 	wizardtemplate "singbox-launcher/core/template"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 	"singbox-launcher/ui/components"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
@@ -154,7 +155,7 @@ func dnsTemplateVarRows(p *wizardpresentation.WizardPresenter, tag string, wheel
 		rows.Objects = nil
 		rows.Add(widget.NewLabelWithStyle(
 			locale.T("Parameters"),
-			fyne.TextAlignLeading, fyne.TextStyle{Bold: true}))
+			fyne.TextAlignLeading, uitheme.Heading))
 		for _, vd := range decls {
 			title := vd.Title
 			if title == "" {

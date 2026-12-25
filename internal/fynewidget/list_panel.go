@@ -8,6 +8,8 @@ import (
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
+
+	"singbox-launcher/internal/uitheme"
 )
 
 // listPanelStripeAlpha — прозрачность полосы зебры: цвет текста темы поверх
@@ -46,7 +48,7 @@ func (l *listPanelLayout) MinSize(_ []fyne.CanvasObject) fyne.Size {
 
 func (l *listPanelLayout) Layout(_ []fyne.CanvasObject, size fyne.Size) {
 	pad := l.pad()
-	l.bg.FillColor = theme.Color(theme.ColorNameInputBackground)
+	l.bg.FillColor = theme.Color(uitheme.ColorCard)
 	l.bg.StrokeColor = theme.Color(theme.ColorNameInputBorder)
 	l.bg.StrokeWidth = listPanelStroke
 	l.bg.Move(fyne.NewPos(0, 0))
@@ -124,7 +126,7 @@ func (l *framedPanelLayout) MinSize(objects []fyne.CanvasObject) fyne.Size {
 
 func (l *framedPanelLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
 	// Цвета берутся при раскладке, а не при создании: смена темы меняет их.
-	l.bg.FillColor = theme.Color(theme.ColorNameInputBackground)
+	l.bg.FillColor = theme.Color(uitheme.ColorCard)
 	l.bg.StrokeColor = theme.Color(theme.ColorNameInputBorder)
 	l.bg.StrokeWidth = listPanelStroke
 	l.bg.Move(fyne.NewPos(0, 0))

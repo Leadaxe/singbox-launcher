@@ -169,8 +169,7 @@ func buildStorageSection(ac *core.AppController) (fyne.CanvasObject, func()) {
 			locale.T("Paths copied"), locale.T("Data, logs, core and template paths copied. Paste them into the bug report."))
 	})
 
-	head := fynewidget.SettingsContent(fynewidget.NewNote(
-		locale.T("Where the launcher keeps its files. Attach “Copy paths” to bug reports.")))
+	head := fynewidget.NewSettingsRow("", locale.T("Where the launcher keeps its files. Attach “Copy paths” to bug reports."), nil)
 	all := append([]fyne.CanvasObject{head}, rows...)
 	all = append(all, fynewidget.SettingsContent(container.NewHBox(copyBtn)))
 	return fynewidget.NewSettingsBlock(locale.T("Storage"), append(all, extra...)...), refresh

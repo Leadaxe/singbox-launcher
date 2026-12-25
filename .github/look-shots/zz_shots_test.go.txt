@@ -16,7 +16,6 @@ import (
 	"singbox-launcher/api"
 	"singbox-launcher/core"
 	"singbox-launcher/core/services"
-	"singbox-launcher/ui/aichat"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/paths"
 	"singbox-launcher/ui/configurator"
@@ -99,12 +98,17 @@ func TestZZ(t *testing.T) {
 			ac.APIService.SetActiveProxyNameIn(services.ScopeLocal, "🇳🇱 Netherlands")
 			ac.UIService.ProxiesListWidget.Refresh()
 			for i := range a.tabs.Items {
-				if i == 4 {
-					// the chat tab opens a window
-				}
 				a.tabs.SelectIndex(i)
 				time.Sleep(300 * time.Millisecond)
 				zzShot(t, w, fmt.Sprintf("%smain-%d", pre, i))
+				if i == 4 { // the chat tab opens a window
+					for _, x := range app.Driver().AllWindows() {
+						if x != w {
+							x.Resize(fyne.NewSize(880, 640))
+							zzShot(t, x, pre+"chats")
+						}
+					}
+				}
 			}
 			a.tabs.SelectIndex(3)
 			size := w.Canvas().Size()
@@ -152,9 +156,7 @@ func TestZZ(t *testing.T) {
 			}
 			d := services.RemoteDaemon{ID: "router", Name: "Router", Addr: "127.0.0.1:1", GOOS: "linux", GOARCH: "arm64"}
 			grab("wizard", func() { configurator.ShowConfigWizard(w) })
-			grab("source", func() { configurator.ShowConfigWizardOpenSource(w, "Tokyo") })
-			grab("source2", func() { configurator.ShowConfigWizardOpenSource(w, "Proton") })
-			grab("chats", func() { aichat.Open(app, ac.AIChat()) })
+			grab("source", func() { configurator.ShowConfigWizardOpenSource(w, "🇯🇵 Tokyo") })
 			grab("profiler", func() { zzProfiler(ac) })
 			grab("service", func() { OpenConnectionWindow(ac, func() {}) })
 			grab("node", func() {

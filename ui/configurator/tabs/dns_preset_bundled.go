@@ -27,6 +27,7 @@ import (
 	"singbox-launcher/core/state"
 	wizardtemplate "singbox-launcher/core/template"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/uitheme"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
@@ -199,7 +200,7 @@ func showBundledReadOnlyDetails(parent fyne.Window, tpl *wizardtemplate.Preset, 
 // правится.
 func presetHeader(preset string) fyne.CanvasObject {
 	l := fynewidget.NewIconLabel(icons.Lock, locale.Tf("From preset: %s", preset))
-	l.Label.TextStyle = fyne.TextStyle{Bold: true}
+	l.Label.TextStyle = uitheme.Heading
 	return l
 }
 

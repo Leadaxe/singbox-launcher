@@ -20,6 +20,7 @@ import (
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 )
 
@@ -466,7 +467,7 @@ func (p *Picker) show() {
 				default:
 					icon.SetResource(ChevronRight)
 				}
-				label.Label.TextStyle = fyne.TextStyle{Bold: true}
+				label.Label.TextStyle = uitheme.Heading
 				label.Label.Importance = widget.MediumImportance
 				label.SetMarked(branchTitle(row.branch))
 				return

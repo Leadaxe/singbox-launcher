@@ -26,6 +26,7 @@ import (
 
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 )
 
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
@@ -265,7 +266,7 @@ func (e *rewriteEditor) changed() {
 // Content — таблица с шапкой и подсказками.
 func (e *rewriteEditor) Content() fyne.CanvasObject {
 	head := widget.NewLabelWithStyle(locale.T("Option overrides"),
-		fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+		fyne.TextAlignLeading, uitheme.Heading)
 
 	// Патч применяется к позициям со ВТОРОЙ: первая идёт в сеть как есть
 	// (`protocol/chain/transform.go:131`). Без этой строки правило «для

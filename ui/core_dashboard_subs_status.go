@@ -28,6 +28,7 @@ import (
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 )
 
 // subsToastTTL — сколько финальный (success/error) тост висит до
@@ -58,10 +59,10 @@ func (tab *CoreDashboardTab) setSubsToastInProgress(title, subtitle string) {
 	// Нейтральная иконка ⋯ (waiting).
 	icon := canvas.NewText("⋯", color.NRGBA{R: 100, G: 140, B: 220, A: 255})
 	icon.TextSize = 22
-	icon.TextStyle = fyne.TextStyle{Bold: true}
+	icon.TextStyle = uitheme.Heading
 
 	titleLabel := widget.NewLabel(title)
-	titleLabel.TextStyle = fyne.TextStyle{Bold: true}
+	titleLabel.TextStyle = uitheme.Heading
 	titleLabel.Wrapping = fyne.TextWrapWord
 
 	textCol := container.NewVBox(titleLabel)

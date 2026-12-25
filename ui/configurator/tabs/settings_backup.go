@@ -31,6 +31,7 @@ import (
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
+	"singbox-launcher/internal/uitheme"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
 )
 
@@ -64,7 +65,7 @@ func backupSection(presenter *wizardpresentation.WizardPresenter, win fyne.Windo
 	})
 
 	title := widget.NewLabelWithStyle(
-		locale.T("Backup"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+		locale.T("Backup"), fyne.TextAlignLeading, uitheme.Heading)
 	hint := widget.NewLabel(locale.T(settingsBackupHintText))
 	hint.Wrapping = fyne.TextWrapWord
 

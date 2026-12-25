@@ -23,6 +23,7 @@ import (
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 )
 
 // byRulePollInterval — опрос, пока вкладка видна.
@@ -107,7 +108,7 @@ func buildByRuleView(deps WindowDeps, onPick func(r services.RuleStat)) *byRuleV
 	)
 	v.table.ShowHeaderRow = true
 	v.table.CreateHeader = func() fyne.CanvasObject {
-		return widget.NewLabelWithStyle("", fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+		return widget.NewLabelWithStyle("", fyne.TextAlignLeading, uitheme.Heading)
 	}
 	v.table.UpdateHeader = func(id widget.TableCellID, o fyne.CanvasObject) {
 		heads := []string{"#", locale.T("Rule"), locale.T("Action"), locale.T("Matches"), locale.T("Traffic ↑/↓")}

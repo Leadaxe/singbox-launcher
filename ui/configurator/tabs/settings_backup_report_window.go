@@ -28,6 +28,7 @@ import (
 	"singbox-launcher/core/backup"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 )
 
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
@@ -80,7 +81,7 @@ func openBackupReportWindow(title, headText, warnTitleText, copyText string, war
 	w := app.NewWindow(title)
 
 	head := widget.NewLabelWithStyle(
-		headText, fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+		headText, fyne.TextAlignLeading, uitheme.Heading)
 	head.Wrapping = fyne.TextWrapWord
 
 	warnTitle := widget.NewLabel(warnTitleText)

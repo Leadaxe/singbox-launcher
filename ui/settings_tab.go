@@ -659,7 +659,7 @@ func buildDebugAPIRow(ac *core.AppController) fyne.CanvasObject {
 	binDir := ac.FileService.Layout.Data.Bin()
 	st := locale.LoadSettings(binDir)
 
-	status := fynewidget.NewSettingsRow("", "", nil)
+	status := fynewidget.NewSettingsRow(locale.T("Status: Off"), "", nil)
 	refreshStatus := func() {
 		addr := ac.DebugAPIAddr()
 		if addr == "" {

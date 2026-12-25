@@ -25,6 +25,7 @@ import (
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
 )
 
@@ -159,7 +160,7 @@ func newWarpQuickStartTab(presenter *wizardpresentation.WizardPresenter, onAdd W
 		l.Wrapping = fyne.TextWrapWord
 		l.Hide()
 	}
-	t.result.TextStyle = fyne.TextStyle{Bold: true}
+	t.result.TextStyle = uitheme.Heading
 	t.result.Wrapping = fyne.TextWrapWord
 	t.result.Hide()
 

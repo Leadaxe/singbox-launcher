@@ -22,6 +22,7 @@ import (
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 )
 
@@ -175,7 +176,7 @@ func (f *ocCertFix) nodeAddress() (string, string) {
 func (f *ocCertFix) render(d certpin.Diagnosis, note string, editErr error, probed bool) {
 	f.content.RemoveAll()
 	title := widget.NewLabel(openConnectCertErrorTitle(d.Class))
-	title.TextStyle = fyne.TextStyle{Bold: true}
+	title.TextStyle = uitheme.Heading
 	title.Wrapping = fyne.TextWrapWord
 	f.content.Add(title)
 	f.content.Add(wrapText(openConnectCertErrorCause(d)))

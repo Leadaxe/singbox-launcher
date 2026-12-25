@@ -36,6 +36,7 @@ import (
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 	"singbox-launcher/ui/components"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 )
@@ -830,7 +831,7 @@ func fillDiagnosticsResponse(box *fyne.Container, res services.URLViaOutboundRes
 	copyBtn := fynewidget.NewIconButton(theme.ContentCopyIcon(), locale.T("Copy"), func() { setClipboard(copyText) })
 	copyBtn.Importance = widget.LowImportance
 	framed := func(content fyne.CanvasObject) fyne.CanvasObject {
-		bg := canvas.NewRectangle(theme.Color(theme.ColorNameInputBackground))
+		bg := canvas.NewRectangle(theme.Color(uitheme.ColorCard))
 		bg.CornerRadius = theme.InputRadiusSize()
 		return container.NewStack(bg, content,
 			container.NewBorder(container.NewHBox(layout.NewSpacer(), copyBtn), nil, nil, nil))

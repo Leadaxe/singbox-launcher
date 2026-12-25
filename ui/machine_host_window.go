@@ -19,6 +19,7 @@ import (
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/lxdclient"
+	"singbox-launcher/internal/uitheme"
 	"singbox-launcher/ui/components"
 )
 
@@ -402,7 +403,7 @@ func hostBar() *widget.ProgressBar {
 }
 
 func hostBoldLabel(s string) *widget.Label {
-	return widget.NewLabelWithStyle(s, fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+	return widget.NewLabelWithStyle(s, fyne.TextAlignLeading, uitheme.Heading)
 }
 
 // hostDimLabel — пояснения под таблицами: курсивом, чтобы не спорить за
@@ -624,7 +625,7 @@ func hostHead(s string, w float32, trailing bool) fyne.CanvasObject {
 	if trailing {
 		align = fyne.TextAlignTrailing
 	}
-	return hostFixedWidth(widget.NewLabelWithStyle(s, align, fyne.TextStyle{Bold: true}), w)
+	return hostFixedWidth(widget.NewLabelWithStyle(s, align, uitheme.Heading), w)
 }
 
 // hostDisksHeader — шапка таблицы дисков.

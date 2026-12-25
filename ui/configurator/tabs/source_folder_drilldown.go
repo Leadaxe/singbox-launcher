@@ -121,6 +121,7 @@ import (
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 	"singbox-launcher/ui/components"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
@@ -466,7 +467,7 @@ func folderDrillHeader(
 	lbl := widget.NewLabel(folderDrillBackLabel(kind, name))
 	lbl.Wrapping = fyne.TextWrapOff
 	lbl.Truncation = fyne.TextTruncateEllipsis
-	lbl.TextStyle = fyne.TextStyle{Bold: true}
+	lbl.TextStyle = uitheme.Heading
 
 	meta := diagOf(src)
 	announce := sourcePreviewAnnounceText(meta)

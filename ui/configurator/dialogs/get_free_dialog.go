@@ -35,6 +35,7 @@ import (
 	internaldialogs "singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/paths"
+	"singbox-launcher/internal/uitheme"
 	"singbox-launcher/ui/components"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
 )
@@ -250,7 +251,7 @@ func buildSourceRow(idx int, source string, guiState *wizardpresentation.GUIStat
 	header := widget.NewLabelWithStyle(
 		fmt.Sprintf("%d.", idx),
 		fyne.TextAlignLeading,
-		fyne.TextStyle{Bold: true},
+		uitheme.Heading,
 	)
 
 	urlLabel := widget.NewLabel(source)

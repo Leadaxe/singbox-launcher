@@ -38,6 +38,7 @@ import (
 
 	corestate "singbox-launcher/core/state"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/uitheme"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 )
 
@@ -63,7 +64,7 @@ func sourcePreviewCard(src *corestate.Source) fyne.CanvasObject {
 	}
 
 	titleLabel := widget.NewLabel(title)
-	titleLabel.TextStyle = fyne.TextStyle{Bold: true}
+	titleLabel.TextStyle = uitheme.Heading
 	// Ловушка fyne-label-minwidth-trap: Label без переноса задаёт окну
 	// min-width своей строкой. Имя провайдера бывает длинным, а у подписки без
 	// имени сюда попадает URL — окно раздувалось бы на весь экран.

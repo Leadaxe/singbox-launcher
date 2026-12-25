@@ -20,6 +20,7 @@ import (
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 	"singbox-launcher/ui/components"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
@@ -427,7 +428,7 @@ func newSettingsTitleLabelFor(text string, rowEnabled bool) *ttwidget.Label {
 // по всей длине текста и раздувает окно.
 func settingsSectionHeader(sec wizardtemplate.TemplateSection) fyne.CanvasObject {
 	text := container.New(layout.NewCustomPaddedVBoxLayout(0),
-		widget.NewLabelWithStyle(sec.Name, fyne.TextAlignLeading, fyne.TextStyle{Bold: true}))
+		widget.NewLabelWithStyle(sec.Name, fyne.TextAlignLeading, uitheme.Heading))
 	if sec.Description != "" {
 		desc := widget.NewRichText(&widget.TextSegment{
 			Text: sec.Description,

@@ -17,10 +17,10 @@ import (
 )
 
 const (
-	listRowHeight  float32 = 52
+	listRowHeight  float32 = 46
 	listRowInset   float32 = 12 // поле до первого и после последнего объекта
 	listRowGap     float32 = 10
-	listRowTile    float32 = 34
+	listRowTile    float32 = 32
 	listRowIcon    float32 = 18
 	listRowGrip    float32 = 14
 	listRowMinText float32 = 90
@@ -474,7 +474,7 @@ func (d *listRowRenderer) MinSize() fyne.Size {
 	h := listRowHeight
 	lines := fyne.MeasureText("M", theme.TextSize(), fyne.TextStyle{Bold: true}).Height +
 		fyne.MeasureText("M", theme.CaptionTextSize(), fyne.TextStyle{}).Height
-	h = fyne.Max(h, lines+2*theme.InnerPadding())
+	h = fyne.Max(h, lines+theme.InnerPadding())
 	var always float32
 	for _, o := range d.r.always {
 		if o.Visible() {

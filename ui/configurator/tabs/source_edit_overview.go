@@ -16,6 +16,7 @@ import (
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 	"singbox-launcher/ui/components"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
@@ -319,7 +320,7 @@ func appendNodeOverview(body *fyne.Container, node corestate.Node) {
 // sectionHeader — bold-section-header label.
 func sectionHeader(text string) *widget.Label {
 	l := widget.NewLabel(text)
-	l.TextStyle = fyne.TextStyle{Bold: true}
+	l.TextStyle = uitheme.Heading
 	return l
 }
 

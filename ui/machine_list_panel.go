@@ -22,6 +22,7 @@ import (
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
+	"singbox-launcher/internal/uitheme"
 	"singbox-launcher/ui/components"
 	"singbox-launcher/ui/configurator"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
@@ -171,7 +172,7 @@ func CreateMachineListPanel(ac *core.AppController, proxies *ProxyListPanel) fyn
 
 	header := container.NewBorder(nil, nil,
 		widget.NewLabelWithStyle(locale.T("MACHINES"), fyne.TextAlignLeading,
-			fyne.TextStyle{Bold: true}),
+			uitheme.Heading),
 		container.NewHBox(orderBtn, addBtn),
 	)
 

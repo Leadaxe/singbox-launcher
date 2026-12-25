@@ -26,6 +26,7 @@ import (
 	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
+	"singbox-launcher/internal/uitheme"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 )
 
@@ -403,7 +404,7 @@ func showOpenConnectBrowser(ac *core.AppController, t core.OpenConnectTarget, st
 
 	content := container.NewVBox(openConnectHeader(ch))
 	intro := widget.NewLabel(locale.T("Sign in in your browser"))
-	intro.TextStyle = fyne.TextStyle{Bold: true}
+	intro.TextStyle = uitheme.Heading
 	content.Add(intro)
 
 	safe := openConnectWebURL(br.URL)

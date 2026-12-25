@@ -31,6 +31,7 @@ import (
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 	"singbox-launcher/ui/configurator/autogroupform"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
@@ -721,7 +722,7 @@ func (f *groupForm) pickMember() {
 				} else {
 					icon.SetResource(detourChevronRight)
 				}
-				label.Label.TextStyle = fyne.TextStyle{Bold: true}
+				label.Label.TextStyle = uitheme.Heading
 				label.Label.Importance = widget.MediumImportance
 				label.Set(nil, title(row.branch))
 				return

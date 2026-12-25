@@ -40,6 +40,7 @@ import (
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/jsonfmt"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 	"singbox-launcher/ui/components"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	"singbox-launcher/ui/configurator/dialogs"
@@ -451,7 +452,7 @@ func showEditPresetRefDialog(
 	// поэтому показываем просто bold-текст заголовка (без "Rule Name:" + Entry).
 	titleLabel := widget.NewLabelWithStyle(
 		tplPreset.Label,
-		fyne.TextAlignLeading, fyne.TextStyle{Bold: true},
+		fyne.TextAlignLeading, uitheme.Heading,
 	)
 
 	topChildren := []fyne.CanvasObject{titleLabel}

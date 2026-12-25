@@ -27,6 +27,7 @@ import (
 	"singbox-launcher/internal/jsonfmt"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/nodewarn"
+	"singbox-launcher/internal/uitheme"
 	"singbox-launcher/ui/components"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
@@ -82,7 +83,7 @@ func previewParseReasonsBlock(reasons []string) fyne.CanvasObject {
 	head := widget.NewLabel(locale.T("Why nodes were rejected:"))
 	head.Wrapping = fyne.TextWrapWord
 	head.Importance = widget.WarningImportance
-	head.TextStyle = fyne.TextStyle{Bold: true}
+	head.TextStyle = uitheme.Heading
 	items = append(items, head)
 	for _, reason := range reasons {
 		lbl := widget.NewLabel("• " + reason)

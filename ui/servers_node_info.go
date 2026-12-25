@@ -26,6 +26,7 @@ import (
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/nodewarn"
+	"singbox-launcher/internal/uitheme"
 	"singbox-launcher/ui/components"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 )
@@ -275,7 +276,7 @@ func showNodeInfoWindow(ac *core.AppController, proxy api.ProxyInfo, cfgPath str
 				}
 				if want {
 					row.SetText(strings.Replace(row.Text, "   · ", "   ● ", 1))
-					row.TextStyle = fyne.TextStyle{Bold: true}
+					row.TextStyle = uitheme.Heading
 				} else {
 					row.SetText(strings.Replace(row.Text, "   ● ", "   · ", 1))
 					row.TextStyle = fyne.TextStyle{}
@@ -685,7 +686,7 @@ func nodeInfoPoolSection(ac *core.AppController, target core.CoreTarget, group, 
 			row := fynewidget.NewLabel(fmt.Sprintf("  %s #%d  %s  ·  %s", marker, slot.Slot, slot.Tag, delay))
 			row.Truncation = fyne.TextTruncateEllipsis
 			if marker == "●" {
-				row.TextStyle = fyne.TextStyle{Bold: true}
+				row.TextStyle = uitheme.Heading
 			}
 			if slot.Quarantined {
 				// Задержка карантинного узла — история пробы, а не признак

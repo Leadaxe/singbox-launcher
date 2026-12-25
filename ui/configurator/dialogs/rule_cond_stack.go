@@ -14,6 +14,7 @@ import (
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
@@ -93,7 +94,7 @@ func (e *condStackEditor) relayout() {
 func ruleJoinLabel(text string) fyne.CanvasObject {
 	l := fynewidget.NewLabel(text)
 	l.Importance = widget.LowImportance
-	l.TextStyle = fyne.TextStyle{Bold: true}
+	l.TextStyle = uitheme.Heading
 	return container.NewCenter(l)
 }
 

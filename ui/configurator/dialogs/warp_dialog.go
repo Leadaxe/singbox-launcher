@@ -29,6 +29,7 @@ import (
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 	"singbox-launcher/ui/components"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
 )
@@ -268,7 +269,7 @@ func newWarpWGSection() *warpWGSection {
 		labeledRow(locale.T("WARP+ license"), license),
 		labeledRow(locale.T("Endpoint"), container.NewBorder(nil, nil, nil, randEndpointBtn, endpoint)),
 		widget.NewSeparator(),
-		widget.NewLabelWithStyle(locale.T("Masquerade"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
+		widget.NewLabelWithStyle(locale.T("Masquerade"), fyne.TextAlignLeading, uitheme.Heading),
 		labeledRow(locale.T("Protocol (ip)"), ipSel),
 		labeledRow(locale.T("Domain (id)"), container.NewBorder(nil, nil, nil, randIDBtn, idEntry)),
 		ibRow,

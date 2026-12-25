@@ -14,6 +14,7 @@ import (
 
 	corestate "singbox-launcher/core/state"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 )
 
 const ruleSetRemoteWarningText = "Remote: the core downloads the rule-set itself. If the first download fails and there is no cached copy, the core will not start."
@@ -97,7 +98,7 @@ func NewRuleSetOptionsForm(initial corestate.RuleSetOptions, outbounds []string,
 	f.interval.OnChanged = func(string) { changed() }
 
 	title := widget.NewLabel(locale.T("Rule-set updates"))
-	title.TextStyle = fyne.TextStyle{Bold: true}
+	title.TextStyle = uitheme.Heading
 
 	f.Box = container.NewVBox(
 		widget.NewSeparator(),

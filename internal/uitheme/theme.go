@@ -36,6 +36,11 @@ var mediumFont []byte
 // и на экране, где жирное всё, заголовок ничем не выделен.
 var medium = fyne.NewStaticResource("NotoSans-Medium.ttf", mediumFont)
 
+// Heading — начертание заголовка: настоящее жирное. Обычный Bold — это кнопки,
+// вкладки и имена в строках, он рисуется как Medium. Курсив здесь — только
+// признак: жирного курсива в лаунчере нет, и тема отдаёт вместо него жирное.
+var Heading = fyne.TextStyle{Bold: true, Italic: true}
+
 // New — тема лаунчера. mode: "dark", "light", иначе как в системе.
 func New(mode string) fyne.Theme {
 	t := &launcherTheme{Theme: icons.Theme(theme.DefaultTheme())}
@@ -69,7 +74,10 @@ func (t *launcherTheme) Color(name fyne.ThemeColorName, v fyne.ThemeVariant) col
 }
 
 func (t *launcherTheme) Font(style fyne.TextStyle) fyne.Resource {
-	if style.Bold && !style.Italic && !style.Monospace {
+	if style.Bold && !style.Monospace {
+		if style.Italic {
+			return t.Theme.Font(fyne.TextStyle{Bold: true})
+		}
 		return medium
 	}
 	return t.Theme.Font(style)
@@ -125,9 +133,9 @@ var light = map[fyne.ThemeColorName]color.Color{
 	theme.ColorNameForeground:          rgb(0x1d1d22),
 	ColorMuted:                         rgb(0x5f616c),
 	theme.ColorNameDisabled:            rgb(0xa9abb5),
-	theme.ColorNameButton:              rgb(0xe6e6eb),
+	theme.ColorNameButton:              rgb(0xe2e2e8),
 	theme.ColorNameDisabledButton:      rgb(0xededf1),
-	theme.ColorNameInputBackground:     rgb(0xffffff),
+	theme.ColorNameInputBackground:     rgb(0xededf1),
 	theme.ColorNameInputBorder:         rgb(0xc4c5ce),
 	theme.ColorNameSeparator:           rgb(0xe1e1e7),
 	theme.ColorNameHeaderBackground:    rgb(0xececf0),

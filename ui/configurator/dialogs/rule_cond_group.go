@@ -15,6 +15,7 @@ import (
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
@@ -58,7 +59,7 @@ func newGroupEditor(ctx *ruleFormCtx, g wizardmodels.RuleGroup, onRemove func())
 	}
 
 	title := widget.NewLabel(locale.T("Rule group"))
-	title.TextStyle = fyne.TextStyle{Bold: true}
+	title.TextStyle = uitheme.Heading
 	remove := fynewidget.NewIconButton(theme.CancelIcon(), locale.T("Delete"), onRemove)
 	remove.Importance = widget.LowImportance
 	addRule := widget.NewButtonWithIcon(locale.T("Rule"), icons.Add, func() {

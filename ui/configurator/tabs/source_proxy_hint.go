@@ -17,6 +17,7 @@ import (
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
 )
@@ -99,7 +100,7 @@ func addAsProxyContent(src *corestate.Source, link string) (fyne.CanvasObject, f
 		name = u.Fragment
 	}
 	if name != "" {
-		line(name).TextStyle = fyne.TextStyle{Bold: true}
+		line(name).TextStyle = uitheme.Heading
 	}
 	port := u.Port()
 	if port == "" {

@@ -28,6 +28,7 @@ import (
 	internaldialogs "singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 	"singbox-launcher/ui/components"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
@@ -640,7 +641,7 @@ func showViewAllDNSRulesDialog(presenter *wizardpresentation.WizardPresenter, pa
 
 	header := widget.NewLabelWithStyle(
 		locale.Tf("All DNS rules (%d total)", len(allRules)),
-		fyne.TextAlignLeading, fyne.TextStyle{Bold: true},
+		fyne.TextAlignLeading, uitheme.Heading,
 	)
 	help := widget.NewLabelWithStyle(
 		locale.T("Read-only preview of final config.json::dns.rules in user order (preset and user rules interleaved per DNSRuleOrder)."),

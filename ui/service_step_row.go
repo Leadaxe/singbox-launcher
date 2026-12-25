@@ -14,6 +14,7 @@ import (
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 	"singbox-launcher/ui/components"
 )
 
@@ -139,7 +140,7 @@ func serviceStepRow(r *serviceRunner, title, hint string, step core.ServiceStep,
 
 // serviceStepTitle — жирный заголовок шага с переносом.
 func serviceStepTitle(text string) *widget.Label {
-	l := widget.NewLabelWithStyle(text, fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+	l := widget.NewLabelWithStyle(text, fyne.TextAlignLeading, uitheme.Heading)
 	l.Wrapping = fyne.TextWrapWord
 	return l
 }

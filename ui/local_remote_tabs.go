@@ -7,6 +7,7 @@ import (
 
 	"singbox-launcher/core"
 	"singbox-launcher/core/services"
+	"singbox-launcher/internal/uitheme"
 )
 
 // Вкладки Local и Remote (SPEC 098 §2.1).
@@ -198,7 +199,7 @@ func (b *minSizeBox) MinSize(objects []fyne.CanvasObject) fyne.Size {
 // последние в «…», а AI-чат должен быть на виду всегда. Считается как у кнопок
 // вкладок Fyne; у подписи есть запас на точку «новое в чате».
 func tabStripWidth(items []*container.TabItem) float32 {
-	style := fyne.TextStyle{Bold: true}
+	style := uitheme.Heading
 	width := fyne.MeasureText(" ●", theme.TextSize(), style).Width + 2*theme.Padding()
 	for _, item := range items {
 		width += fyne.MeasureText(item.Text, theme.TextSize(), style).Width + 2*theme.InnerPadding() + theme.Padding()
