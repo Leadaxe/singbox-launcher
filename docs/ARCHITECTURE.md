@@ -1734,6 +1734,15 @@ conversation and of the answers are made by the writer of the store, and the len
 results in JSON is counted once, outside (`weigh`). The names of the keys on the screen have
 a lock of their own: the one of the label table is held for the whole of a long document.
 
+While there is a conversation that is not finished, the launcher asks the server about messages of the L×Box team
+(`poll.go`; only `poll_exchange.go` knows the fields of the exchange): one request for the whole computer. The term
+is kept in `state.json` (`poll`) and compared with the clock once a minute: a timer set for the whole term would stand
+still while the computer sleeps. The term is moved before the request, so a failure does not lead to frequent repeats.
+The server repeats the messages in every answer; the numbers of those shown are `shown` in the file of the
+conversation. The word of the server about the state (`head.state`) is not taken when the person has written into the
+conversation, finished or rated it since the request went (`stateRev`); a finish the server does not know of yet is
+kept in `head.finish`.
+
 A change may cut the chat off from its own server, so a batch with changes goes this way
 (`undo.go`): ping of the chat server → snapshot → the calls → wait for the VPN → ping. No
 answer after the calls while there was one before them → the snapshot is restored and the

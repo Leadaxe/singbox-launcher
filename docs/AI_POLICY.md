@@ -122,7 +122,7 @@ computer.
 
 Your messages, the version and language of the launcher, the operating system and
 a random number by which the chat server recognises the computer are sent with
-every request: the chat cannot work without them. The promo code itself is sent
+every request of a conversation: the chat cannot work without them. The promo code itself is sent
 once, when you activate it. While reading the settings is allowed, the list of
 connected machines goes with every request too: the names you gave them and their
 operating systems.
@@ -164,6 +164,12 @@ subscription links the launcher already has are replaced with labels in any case
 
 * **The L×Box chat server** — always. The launcher and the L×Box mobile app use
   the same server.
+  While the launcher runs and there is a conversation that is not finished, it asks
+  this server by itself whether the L×Box team has written to you: 10 minutes after
+  the last message, 30 minutes later, then about every 2 hours. The request has only
+  the access key, the random number of this computer, and the launcher version. Finish the conversations, and
+  there are no such requests. When you finish a conversation, its number and the
+  number of its last step are sent too.
 * **An AI service** — with a promo code: it prepares the answer on the
   developer's behalf.
 * **Google or the owner of the address you entered** — with your own key: a request with your messages and the data the
@@ -251,6 +257,8 @@ of the settings.
 ## What you control
 
 * **The gear in the chat** — what the assistant takes and changes without asking.
+* **Finish a conversation** — the tick in a circle over it. The launcher stops asking
+  the server about it; a new message opens it again.
 * **Delete a conversation** — the bin over it. It disappears from this computer; on
   the server it is kept for up to 30 days after the last message.
 * **Delete the key** — erases from the computer the key of the service on the screen.
