@@ -201,7 +201,7 @@ encryption; the page says so: **An http:// address: the key goes unencrypted**.
 
 | Kind | What it contains |
 |---|---|
-| App settings | Servers with addresses, rules, subscriptions, Directions, DNS. For each server: is it on, is it in the last built config, and if not, why. Keys and passwords are cut out: labels stand in their place. A subscription link is hidden. It is sent open only if the subscription is on a public site such as GitHub. Links to public sites are sent whole, except a password and keys in them |
+| App settings | Servers with addresses, rules, subscriptions, Directions, DNS. For each server: is it on, is it in the last built config, and if not, why. Keys and passwords are cut out: labels stand in their place. A subscription link is hidden. It is sent open in two cases: the subscription is on a public site such as GitHub, or it has more than 500 servers: we take such a list for a public one. Links to public sites are sent whole, except a password and keys in them |
 | Logs of the launcher and the core | As they are, except your keys of AI services, passwords in links and keys in the links the launcher knows or you sent. They may contain addresses of sites and servers |
 | Computer | The operating system and its version, the processor architecture, launcher and core versions, how the core is started |
 | Network | Network interfaces with addresses, default routes, DNS, whether the VPN is on. Of a public address on a network interface only the beginning is sent |
@@ -226,7 +226,7 @@ In a link and in a WireGuard or AmneziaWG `.conf` only the key is cut out, the r
 | A link to a server | `vless://<label>@host:443?…&sni=…#name`: the keys are labels; the host, the port, the SNI and the name are seen |
 | A link to a server with the host packed in base64 too (`vmess`, `tt`, `vpn`, some `ss`), or one the launcher cannot read | One label for the whole link |
 | A WireGuard or AmneziaWG `.conf` | Labels in place of `PrivateKey`, `PresharedKey` and `HeaderProtectionKey`; the addresses and the other lines are seen |
-| A subscription link | `https://host/<label>`: the site is seen, the path and the parameters are not. A subscription link is hidden. It is sent open only if the subscription is on a public site such as GitHub. |
+| A subscription link | `https://host/<label>`: the site is seen, the path and the parameters are not. A subscription link is hidden. It is sent open in two cases: the subscription is on a public site such as GitHub, or it has more than 500 servers: we take such a list for a public one. Only a password before the host stays hidden in the link of such a big list |
 | A new link in your message, to a page, a subscription or a server | Whole, with the key in it, if you chose to send it or allowed links; `URL1` in place of the whole link if you cut it out |
 | A link to a public site, in a message or as a subscription: `github.com`, `raw.githubusercontent.com`, `*.github.io`, `gitlab.com`, `codeberg.org`, `bitbucket.org`, `*.wikipedia.org`, `t.me`, `4pda.to`, `youtube.com`, `youtu.be`, `play.google.com`, `f-droid.org`, with `www.` or `m.` too (not Gist) | The whole link; labels only in place of a password before the host, a key in the parameters (`token`, `api_key`, `signature` and the like) and another link inside that is not public. The parameters of Telegram links (`t.me`, `tg://`) are not cut out |
 

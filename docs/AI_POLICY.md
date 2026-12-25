@@ -144,7 +144,7 @@ The permissions in the chat settings apply to these data too.
 In settings and configs the launcher replaces keys and passwords with labels
 before sending; the addresses of servers and of subscription sites stay visible.
 
-A subscription link is hidden. It is sent open only if the subscription is on a public site such as GitHub.
+A subscription link is hidden. It is sent open in two cases: the subscription is on a public site such as GitHub, or it has more than 500 servers: we take such a list for a public one.
 
 Links to public sites — GitHub,
 Wikipedia, Telegram and the like — are sent whole, only a password and a key in them
