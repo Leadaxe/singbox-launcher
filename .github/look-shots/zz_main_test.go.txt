@@ -197,12 +197,19 @@ func zzStates(t *testing.T, app fyne.App, a *App, ac *core.AppController, w fyne
 	at(narrow, "13-messages-narrow")
 	at(mid, "13-messages")
 	fyne.DoAndWait(func() {
+		var more *widget.Button
 		zzWalk(d.board.box, func(o fyne.CanvasObject) {
-			if b, ok := o.(*widget.Button); ok && b.Text == locale.Tf("%d more", 5) {
-				t.Log(pre, "more pressed")
-				defer b.OnTapped()
+			for n := 1; n < 10; n++ {
+				if b, ok := o.(*widget.Button); ok && b.Text == locale.Tf("%d more", n) {
+					more = b
+				}
 			}
 		})
+		if more == nil {
+			t.Error("no \"more\" under the messages")
+			return
+		}
+		more.OnTapped()
 	})
 	at(fyne.NewSize(mid.Width, 1250), "13-messages-tall")
 	fyne.DoAndWait(func() {
