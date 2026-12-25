@@ -2173,7 +2173,7 @@
     "value": "Копировать тег"
   },
   "fastest": {
-    "value": "быстрейший"
+    "value": "самый быстрый"
   },
   "Selection mode": {
     "value": "Режим отбора"
@@ -6704,10 +6704,10 @@
     "value": "balancer"
   },
   "hold": {
-    "value": "hold"
+    "value": "держать до отказа"
   },
   "failover": {
-    "value": "failover"
+    "value": "приоритетный failover"
   },
   "Lowest URL-test delay. Switches when another node is faster by more than tolerance.": {
     "value": "Наименьшая задержка URL-теста. Переключается, когда другой узел быстрее больше чем на допуск."
@@ -9409,16 +9409,16 @@
     "value": "Скачать шаблон"
   },
   "Failover, one of %d": {
-    "value": "Failover, один из %d"
+    "value": "Приоритетный failover, один из %d"
   },
   "Fastest of %d": {
-    "value": "Быстрейший из %d"
+    "value": "Самый быстрый из %d"
   },
   "Hide": {
     "value": "Скрыть"
   },
   "Hold, one of %d": {
-    "value": "Hold, один из %d"
+    "value": "Держать до отказа, один из %d"
   },
   "In use": {
     "value": "Используется"
@@ -9542,5 +9542,66 @@
   },
   "(empty rule)": {
     "value": "(пустое правило)"
+  },
+  "%d more": {
+    "value": "Ещё %d"
+  },
+  "Show less": {
+    "value": "Свернуть"
+  },
+  "1 day": {
+    "value": "1 день"
+  },
+  "%d days": {
+    "value": {
+      "one": "%d день",
+      "few": "%d дня",
+      "many": "%d дней",
+      "other": "%d дня"
+    }
+  },
+  "%d years": {
+    "value": {
+      "one": "%d год",
+      "few": "%d года",
+      "many": "%d лет",
+      "other": "%d года"
+    }
+  },
+  "%d Jan": {
+    "value": "%d янв"
+  },
+  "%d Feb": {
+    "value": "%d фев"
+  },
+  "%d Mar": {
+    "value": "%d мар"
+  },
+  "%d Apr": {
+    "value": "%d апр"
+  },
+  "%d May": {
+    "value": "%d мая"
+  },
+  "%d Jun": {
+    "value": "%d июн"
+  },
+  "%d Jul": {
+    "value": "%d июл"
+  },
+  "%d Aug": {
+    "value": "%d авг"
+  },
+  "%d Sep": {
+    "value": "%d сен"
+  },
+  "%d Oct": {
+    "value": "%d окт"
+  },
+  "%d Nov": {
+    "value": "%d ноя"
+  },
+  "%d Dec": {
+    "value": "%d дек"
   }
 }

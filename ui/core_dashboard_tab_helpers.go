@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"time"
+
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
@@ -49,4 +51,24 @@ func (c *downloadControl) progress(done float64) {
 	setVisible(c.button, false)
 	c.bar.SetValue(done)
 	setVisible(c.barBox, true)
+}
+
+var shortDayKeys = [...]string{
+	"%d Jan", // l10n-key
+	"%d Feb", // l10n-key
+	"%d Mar", // l10n-key
+	"%d Apr", // l10n-key
+	"%d May", // l10n-key
+	"%d Jun", // l10n-key
+	"%d Jul", // l10n-key
+	"%d Aug", // l10n-key
+	"%d Sep", // l10n-key
+	"%d Oct", // l10n-key
+	"%d Nov", // l10n-key
+	"%d Dec", // l10n-key
+}
+
+// dayOfMonth — дата словами: «25 Dec». Год и время — в подсказке рядом.
+func dayOfMonth(at time.Time) string {
+	return locale.Tf(shortDayKeys[at.Month()-1], at.Day())
 }

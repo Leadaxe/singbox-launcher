@@ -286,12 +286,11 @@ func (tab *CoreDashboardTab) updateConfigInfo() {
 	info, err := os.Stat(configPath)
 	switch {
 	case err == nil:
-		date := info.ModTime().Format("2006-01-02")
+		tip += " · " + info.ModTime().Format("2006-01-02 15:04")
 		if st := tab.controller.StateService; st != nil && st.IsConfigStale() {
 			setRowNote(tab.configRow, widget.WarningImportance, locale.T("Changes are not applied yet"))
-			tip += " · " + date
 		} else {
-			setRowNote(tab.configRow, widget.LowImportance, locale.Tf("Config is up to date · %s", date))
+			setRowNote(tab.configRow, widget.LowImportance, locale.Tf("Config is up to date · %s", dayOfMonth(info.ModTime())))
 		}
 		if st := tab.controller.StateService; st != nil {
 			st.LastUpdateMutex.RLock()

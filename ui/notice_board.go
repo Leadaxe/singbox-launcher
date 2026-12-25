@@ -9,6 +9,7 @@ package ui
 
 import (
 	"image/color"
+	"sort"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -20,7 +21,12 @@ import (
 	"singbox-launcher/internal/locale"
 )
 
-// noticeTopic — хозяин записей; порядок констант — порядок на экране.
+// noticeBoardLimit — сколько записей видно сразу; остальные открывает «Ещё N»:
+// длинный блок увёл бы строки настроек под край окна.
+const noticeBoardLimit = 3
+
+// noticeTopic — хозяин записей; порядок констант — порядок на экране среди
+// записей одного тона (ошибки, предупреждения, обычные).
 type noticeTopic int
 
 const (
@@ -49,6 +55,7 @@ type boardNotice struct {
 type noticeBoard struct {
 	box    *fyne.Container
 	topics [noticeTopics][]boardNotice
+	all    bool // раскрыто «Ещё N»
 }
 
 func newNoticeBoard() *noticeBoard {
@@ -72,11 +79,53 @@ func (b *noticeBoard) Set(topic noticeTopic, list ...boardNotice) {
 	if same {
 		return
 	}
-	b.box.RemoveAll()
+	b.rebuild()
+}
+
+// rebuild раскладывает записи: ошибки, предупреждения, обычные.
+func (b *noticeBoard) rebuild() {
+	type place struct {
+		topic noticeTopic
+		i     int
+	}
+	var places []place
 	for t := range b.topics {
 		for i := range b.topics[t] {
-			b.box.Add(b.card(noticeTopic(t), i))
+			places = append(places, place{noticeTopic(t), i})
 		}
+	}
+	rank := func(p place) int {
+		switch b.topics[p.topic][p.i].Tone {
+		case theme.ColorNameError:
+			return 0
+		case theme.ColorNameWarning:
+			return 1
+		}
+		return 2
+	}
+	sort.SliceStable(places, func(i, j int) bool { return rank(places[i]) < rank(places[j]) })
+
+	b.box.RemoveAll()
+	rest := len(places) - noticeBoardLimit
+	if rest <= 0 {
+		b.all = false
+	} else if !b.all {
+		places = places[:noticeBoardLimit]
+	}
+	for _, p := range places {
+		b.box.Add(b.card(p.topic, p.i))
+	}
+	if rest > 0 {
+		text := locale.Tf("%d more", rest)
+		if b.all {
+			text = locale.T("Show less")
+		}
+		more := widget.NewButton(text, func() {
+			b.all = !b.all
+			b.rebuild()
+		})
+		more.Importance = widget.LowImportance
+		b.box.Add(container.NewHBox(more))
 	}
 	if len(b.box.Objects) == 0 {
 		b.box.Hide()
