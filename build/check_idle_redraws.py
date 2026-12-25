@@ -10,9 +10,13 @@ Linux with sudo (the frames are counted by a uprobe on glfwSwapBuffers) and a
 display, for example under xvfb-run:
 
     go build -tags idlecheck -o /tmp/launcher .
-    xvfb-run -a python3 build/check_idle_redraws.py /tmp/launcher
+    go build -tags idlecheck -o /tmp/machine ./tools/idlemachine
+    xvfb-run -a python3 build/check_idle_redraws.py /tmp/launcher /tmp/machine
 
-The data folder is a new temporary one: no core, no VPN, no servers.
+The data folder is a new temporary one: no core, no VPN, no servers. The sections
+are looked at twice: as they are and with a remote machine connected — a fake one,
+whose answers differ only in what is not on the screen. Then its node is switched
+past the launcher, and that must be redrawn.
 To see who redraws, while the launcher runs:
 
     sudo bpftrace -e 'uprobe:/tmp/launcher:"fyne.io/fyne/v2/internal/driver/common.(*Canvas).Refresh"
@@ -30,6 +34,8 @@ import urllib.error
 import urllib.request
 
 ADDR = "127.0.0.1:39263"
+DEBUG_API_PORT = 39264
+MACHINE = "127.0.0.1:39265"
 TRACING = "/sys/kernel/tracing"
 EVENT = "idle_redraws/swap"
 
@@ -78,6 +84,13 @@ def frames():
     broken("the frame counter is not in uprobe_profile")
 
 
+def debug_api(path):
+    request = urllib.request.Request("http://127.0.0.1:%d%s" % (DEBUG_API_PORT, path), method="POST",
+                                     headers={"Authorization": "Bearer idle"})
+    with urllib.request.urlopen(request, timeout=60) as answer:
+        return json.loads(answer.read())
+
+
 def ask(path):
     with urllib.request.urlopen("http://%s%s" % (ADDR, path), timeout=30) as answer:
         return answer.read()
@@ -86,9 +99,20 @@ def ask(path):
 def start(binary, data):
     os.makedirs(os.path.join(data, "bin"))
     settings = {"lang": "en", "first_run_notice_shown": True, "debug_api_enabled": True,
-                "debug_api_token": "idle", "debug_api_port": 39264}
+                "debug_api_token": "idle", "debug_api_port": DEBUG_API_PORT}
     with open(os.path.join(data, "bin", "settings.json"), "w") as f:
         json.dump(settings, f)
+    # No fingerprint and no secret: a machine without TLS needs no pairing.
+    with open(os.path.join(data, "bin", "remote-daemons.json"), "w") as f:
+        json.dump([{"id": "box", "name": "box", "addr": MACHINE, "goos": "linux", "goarch": "amd64"}], f)
+    # The built config of the machine: the second line of every row comes from it.
+    os.makedirs(os.path.join(data, "bin", "remote-daemons", "box"))
+    nodes = [{"type": t, "tag": tag, "server": "192.0.2.1", "server_port": 443}
+             for tag, t in (("node-a", "vless"), ("node-b", "trojan"), ("node-c", "hysteria2"))]
+    config = {"endpoints": [{"type": "wireguard", "tag": tag} for tag in ("wg-up", "wg-off")],
+              "outbounds": nodes + [{"type": "urltest", "tag": "auto", "outbounds": ["node-a", "node-b"]}]}
+    with open(os.path.join(data, "bin", "remote-daemons", "box", "config.json"), "w") as f:
+        json.dump(config, f)
     env = dict(os.environ, IDLE_CHECK_ADDR=ADDR, SINGBOX_LAUNCHER_DATA_DIR=data,
                SINGBOX_LAUNCHER_LOG_DIR=os.path.join(data, "logs"), LIBGL_ALWAYS_SOFTWARE="1")
     return subprocess.Popen([binary], env=env)
@@ -118,12 +142,14 @@ def measure(settle, seconds):
 def main():
     args = argparse.ArgumentParser()
     args.add_argument("binary")
-    args.add_argument("--max", type=int, default=3, help="frames allowed in one section")
+    args.add_argument("machine", help="tools/idlemachine")
+    args.add_argument("--max", type=int, default=1, help="frames allowed in one section")
     args.add_argument("--seconds", type=int, default=20)
     args = args.parse_args()
     binary = os.path.abspath(args.binary)
 
     watch_frames(binary)
+    machine = subprocess.Popen([args.machine, MACHINE])
     launcher = start(binary, tempfile.mkdtemp(prefix="idle-redraws-"))
     failed = []
     try:
@@ -131,17 +157,32 @@ def main():
         time.sleep(25)  # the start: versions, the template, the first look for updates
         if frames() == 0:
             broken("not a single frame since the start: the counter does not see the window")
-        for i, name in enumerate(names):
-            ask("/open?i=%d" % i)
-            count = measure(5, args.seconds)
-            print("%-14s %4d redraws in %d s%s" % (name, count, args.seconds, "" if count <= args.max else "   <- too many"), flush=True)
-            if count > args.max:
-                failed.append(name)
+        followed = 0
+        for connected in (False, True):
+            if connected:
+                debug_api("/remote/machines/box/ui/connect")
+                time.sleep(12)  # the list of nodes, their states, the first health answers
+            for i, name in enumerate(names):
+                name += " + machine" if connected else ""
+                ask("/open?i=%d" % i)
+                count = measure(5, args.seconds)
+                print("%-22s %4d redraws in %d s%s" % (name, count, args.seconds, "" if count <= args.max else "   <- too many"), flush=True)
+                if count > args.max:
+                    failed.append(name)
+                if connected:
+                    before = frames()
+                    urllib.request.urlopen("http://%s/switch" % MACHINE, timeout=10).read()
+                    time.sleep(7)
+                    followed += frames() - before
+        if not failed and followed == 0:
+            broken("the node of the machine was switched and no section has shown it")
         if launcher.poll() is not None:
             broken("the launcher has exited with %s" % launcher.returncode)
     finally:
         launcher.kill()
         launcher.wait()
+        machine.kill()
+        machine.wait()
         stop_watching()
     if failed:
         sys.exit("The window is redrawn while nothing happens: %s. A timer calls Refresh or SetText without a change." % ", ".join(failed))

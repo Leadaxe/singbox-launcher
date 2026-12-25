@@ -12,6 +12,7 @@ package main
 import (
 	"encoding/json"
 	"net/http"
+	_ "net/http/pprof" // чем занят лаунчер, который ничего не рисует
 	"os"
 	"strconv"
 
@@ -26,7 +27,7 @@ func init() {
 	if addr == "" {
 		return
 	}
-	mux := http.NewServeMux()
+	mux := http.DefaultServeMux
 	mux.HandleFunc("/sections", func(w http.ResponseWriter, _ *http.Request) {
 		names := []string{}
 		fyne.DoAndWait(func() {
