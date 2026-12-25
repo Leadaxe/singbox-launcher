@@ -29,9 +29,6 @@ func TestOmittedDefaultComesBack(t *testing.T) {
 	if !strings.Contains(string(full), `"wg"`) || strings.Contains(string(full), "allowed_ips") {
 		t.Fatalf("rc.12: %s", full)
 	}
-	if !config.NeedsCoreConfirm(full) {
-		t.Error("the machine is not asked for its core version")
-	}
 	for _, v := range []string{"1.14.11-lx.61", "1.15.0-lx.1-rc.11", ""} {
 		back, changed := config.ConfirmConfigForCore(full, v)
 		if !changed || !strings.Contains(string(back), `"allowed_ips":["0.0.0.0/0","::/0"]`) {

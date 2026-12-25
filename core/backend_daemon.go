@@ -94,6 +94,10 @@ type DaemonBackend struct {
 	// (string; "" — прокси не просили). Windows: лаунчер ставит его сам
 	// (SPEC 141 §7) и возвращает, когда ядро снова started.
 	appliedProxy atomic.Value
+
+	// sentConfig — последний отправленный службе конфиг: по нему ищется узел,
+	// названный в отказе.
+	sentConfig atomic.Pointer[[]byte]
 }
 
 // daemonLogMaxLines зеркалит кольцевой буфер демона (lxd logMaxLines).
@@ -464,8 +468,8 @@ func (b *DaemonBackend) applyOnce(caller string, forced bool, gen uint64) bool {
 		return false
 	}
 
-	// Ядро службы — своя копия и может быть старше ядра лаунчера, под
-	// которое собран config.json: ключи новее него снимаются по реестру.
+	// Ядро службы — своя копия и может быть старше или новее ядра лаунчера, под
+	// которое собран config.json: конфиг приводится к её версии.
 	// Паспорт не ответил — версия неизвестна: снимаются ключи мгновенного
 	// отказа, узлы новой формы пишутся старой, остальное уходит как собрано.
 	if infoErr == nil {
@@ -475,6 +479,7 @@ func (b *DaemonBackend) applyOnce(caller string, forced bool, gen uint64) bool {
 	}
 
 	debuglog.InfoLog("daemon.%s: applying config.json (%d bytes) to %s", caller, len(config), b.admin.AddrString())
+	b.sentConfig.Store(&config)
 	if err := b.admin.Apply(config); err != nil {
 		var applyErr *lxdclient.ApplyError
 		if errors.As(err, &applyErr) && applyErr.Rejected() && b.retryCoreReject(applyErr.Message) {
@@ -533,7 +538,11 @@ func (b *DaemonBackend) retryCoreReject(errText string) bool {
 		debuglog.WarnLog("daemon: core-reject start cap of %d reached — stopping", daemonRejectStartCap)
 		return false
 	}
-	if !b.ac.DisableNodeNamedByCore(errText) {
+	var sent []byte
+	if p := b.sentConfig.Load(); p != nil {
+		sent = *p
+	}
+	if !b.ac.DisableNodeNamedByCore(errText, sent) {
 		return false
 	}
 	atomic.AddInt32(&b.rejectTries, 1)

@@ -885,5 +885,9 @@ type CoreConfigField struct {
 	MinCore   string `json:"min_core"`
 	MaxCore   string `json:"max_core"`
 	Forbidden bool   `json:"forbidden"`
-	Note      string `json:"note"`
+	// NoEffectSince — с этой версии ядро ключ принимает, но не исполняет и
+	// предупреждает (контракт 1.1.268). Снимается у ядра этой версии и новее;
+	// при неизвестной версии остаётся: старому ядру он нужен, новому не вредит.
+	NoEffectSince string `json:"no_effect_since"`
+	Note          string `json:"note"`
 }

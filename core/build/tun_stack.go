@@ -22,7 +22,7 @@ const (
 	// TunStackGo — имя того же стека в ядре 1.15+.
 	TunStackGo = "go"
 
-	tunStackGoMinCore = "1.15.0"
+	tunStackGoMinCore = nodeflow.TunStackGoMinCore
 )
 
 // TunStackIsGo — ядро цели знает стек go. Неизвестная версия — нет: имя

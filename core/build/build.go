@@ -103,6 +103,10 @@ type BuildContext struct {
 	// которой нет в конфиге (как в L×Box, задача 784). Заводит
 	// buildOrderedSections, пишут секции dns и route.
 	routeLosses *routeLosses
+
+	// allOutbounds — исходящие и endpoint'ы итогового конфига; ставит
+	// buildOrderedSections перед обходом секций.
+	allOutbounds []json.RawMessage
 }
 
 // TargetSpecFromState (SPEC 097) — TargetSpec из meta-полей state'а.
@@ -611,6 +615,7 @@ func buildOrderedSections(ctx BuildContext, cfg map[string]json.RawMessage, orde
 	}
 
 	ctx.Cache, cfg, order = promoteNodesForTarget(nodesForTarget(ctx), cfg, order, ctx.Target)
+	ctx.allOutbounds = allOutboundsOf(cfg, ctx.Cache)
 
 	for _, key := range order {
 		raw, ok := cfg[key]
@@ -987,7 +992,9 @@ func buildSection(ctx BuildContext, key string, raw json.RawMessage, finalOutbou
 		// второй линией, — замена (без резолвера ядро не стартует).
 		merged = ctx.dnsFailClosed.healResolversInSection(merged, "route")
 		merged = ctx.dnsServers.healRouteResolver(merged)
-		return FormatSectionJSON(adaptSectionForTarget("route", merged, ctx.Target), 2)
+		merged = adaptSectionForTarget("route", merged, ctx.Target)
+		merged, _ = nodeflow.AdaptRuleSetsForCore(merged, ctx.allOutbounds, targetCoreVersion(ctx.Target))
+		return FormatSectionJSON(merged, 2)
 	default:
 		formatted, err := FormatSectionJSON(raw, 2)
 		if err != nil {
@@ -996,6 +1003,21 @@ func buildSection(ctx BuildContext, key string, raw json.RawMessage, finalOutbou
 		}
 		return formatted, nil
 	}
+}
+
+// allOutboundsOf — исходящие и endpoint'ы шаблона и собранных узлов.
+func allOutboundsOf(cfg map[string]json.RawMessage, cache *ParsedCache) []json.RawMessage {
+	var out, list []json.RawMessage
+	for _, key := range []string{"outbounds", "endpoints"} {
+		list = nil
+		if json.Unmarshal(cfg[key], &list) == nil {
+			out = append(out, list...)
+		}
+	}
+	if cache != nil {
+		out = append(append(out, cache.Outbounds...), cache.Endpoints...)
+	}
+	return out
 }
 
 // passThroughSection — секция шаблона без своего обработчика в buildSection.

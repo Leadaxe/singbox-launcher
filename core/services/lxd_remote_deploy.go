@@ -115,14 +115,11 @@ func (r *RemoteRegistry) Deploy(id string, config []byte) (DeployResult, error) 
 	return res, nil
 }
 
-// confirmConfigForMachine снимает ключи мгновенного отказа и возвращает узлам
-// старую форму, если ядро машины их не знает. Конфиг собран по версии из кэша паспорта, а ядро с тех пор
-// могли откатить, поэтому версия спрашивается у машины заново; не ответила —
-// версия неизвестна, правится так же. Сверять нечего — машину не спрашиваем.
+// confirmConfigForMachine приводит конфиг к ядру, которое его исполнит. Собран
+// он по версии из кэша паспорта, а ядро с тех пор могли обновить или откатить
+// (или версии в кэше не было вовсе), поэтому версия спрашивается у машины
+// заново; не ответила — версия неизвестна, конфиг пишется в старой форме.
 func (r *RemoteRegistry) confirmConfigForMachine(id string, config []byte) ([]byte, bool) {
-	if !coreconfig.NeedsCoreConfirm(config) {
-		return config, false
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), deployInfoTimeout)
 	defer cancel()
 	version := ""

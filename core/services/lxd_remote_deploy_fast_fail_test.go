@@ -16,8 +16,8 @@ import (
 	"singbox-launcher/internal/platform"
 )
 
-// Ядро машины могли откатить после сборки конфига: Deploy спрашивает версию
-// заново и без подтверждения ключи мгновенного отказа не отправляет, а
+// Ядро машины могли откатить или обновить после сборки конфига: Deploy всегда
+// спрашивает версию заново и пишет форму этого ядра; без подтверждения ключи мгновенного отказа не отправляет, а
 // собранный файл после отправки совпадает с тем, что на машине. Порог в тесте
 // условный — настоящий впишут после выпуска ядра.
 func TestDeployAsksCoreVersionForFastFailKeys(t *testing.T) {
@@ -29,6 +29,7 @@ func TestDeployAsksCoreVersionForFastFailKeys(t *testing.T) {
 	const (
 		withKeys = `{"lx":{"fast_fail":true},"route":{"rules":[{"action":"sniff","tcp_lookahead":{"ip_version":[6]}}]}}`
 		plain    = `{ "route": {"rules": [{"action":"sniff"}]} }`
+		oldWARP  = `{"outbounds":[{"type":"masque","tag":"w","server":"162.159.198.2","server_port":443,"private_key":"cA==","public_key":"cA==","ip":"172.16.0.2/32"}],"endpoints":[]}`
 	)
 	for _, c := range []struct {
 		name, config, version string // version "" — машина паспорт не отдаёт
@@ -39,7 +40,9 @@ func TestDeployAsksCoreVersionForFastFailKeys(t *testing.T) {
 		{"core rolled back", withKeys, "1.14.9-lx.56", 200, false, true},
 		{"no passport", withKeys, "", 200, false, true},
 		{"apply refused", withKeys, "", 422, false, true},
-		{"no keys in the config", plain, "", 200, false, false},
+		{"no keys in the config", plain, "", 200, false, true},
+		{"core updated by hand", oldWARP, "1.15.0-lx.1-rc.12", 200, false, true},
+		{"core stays old", oldWARP, "1.14.9-lx.56", 200, false, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			var sent []byte
@@ -87,6 +90,11 @@ func TestDeployAsksCoreVersionForFastFailKeys(t *testing.T) {
 			for _, key := range []string{`"fast_fail"`, `"tcp_lookahead"`} {
 				if bytes.Contains(sent, []byte(key)) != c.wantKeys {
 					t.Errorf("%s in the sent config: %s", key, sent)
+				}
+			}
+			if c.config == oldWARP {
+				if got, want := bytes.Contains(sent, []byte(`"masque-client"`)), strings.HasPrefix(c.version, "1.15"); got != want {
+					t.Errorf("core %s: new form of WARP = %v: %s", c.version, got, sent)
 				}
 			}
 			want := sent
