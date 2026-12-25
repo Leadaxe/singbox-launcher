@@ -360,6 +360,9 @@ type OnInput struct {
 // OnInput и Relation.Action.
 const CoreUnsupportedDropNode = "drop_node"
 
+// CoreUnsupportedFailBuild rejects application of an atomic capability.
+const CoreUnsupportedFailBuild = "fail_build"
+
 // RangeForm — требования формы-диапазона («N-M») значения awg_range, у
 // которой своя граница ядра и свой уровень (контракт 1.1.60). Числовая форма
 // того же поля живёт по атрибутам самого поля.

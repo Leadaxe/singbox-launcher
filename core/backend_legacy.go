@@ -1,9 +1,11 @@
 package core
 
 import (
+	"context"
 	"sync/atomic"
 	"time"
 
+	"singbox-launcher/core/services"
 	"singbox-launcher/internal/debuglog"
 )
 
@@ -21,13 +23,18 @@ type LegacyBackend struct {
 	ac *AppController
 	// stopping / restarting — операция уже идёт. У запуска свой флаг в
 	// ProcessService: его зовёт ещё и авто-перезапуск.
-	stopping   atomic.Bool
-	restarting atomic.Bool
+	stopping    atomic.Bool
+	restarting  atomic.Bool
+	tailCache   services.TailscaleStatusCache
+	tailCancel  context.CancelFunc
+	tailEnabled atomic.Bool
 }
 
 // NewLegacyBackend constructs the classic spawn backend.
 func NewLegacyBackend(ac *AppController) *LegacyBackend {
-	return &LegacyBackend{ac: ac}
+	b := &LegacyBackend{ac: ac}
+	b.startTailscaleAPI()
+	return b
 }
 
 // Mode implements CoreBackend.
@@ -85,6 +92,9 @@ func (b *LegacyBackend) OnAppExit() bool {
 // нет, но запуск, который ещё готовится, отменяется — иначе classic-ядро
 // поднялось бы уже при движке daemon.
 func (b *LegacyBackend) Close() {
+	if b.tailCancel != nil {
+		b.tailCancel()
+	}
 	if b.ac.ProcessService != nil {
 		b.ac.ProcessService.cancelPendingStart()
 	}

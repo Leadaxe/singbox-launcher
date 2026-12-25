@@ -131,7 +131,9 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`ss_method_invalid`](#ss_method_invalid) · `error` — Unsupported encryption method {method}
 - [`ss_method_legacy`](#ss_method_legacy) · `info` — Shadowsocks: legacy cipher
 - [`ssh_user_default`](#ssh_user_default) · `info` — SSH: user root substituted
+- [`tailscale_awg_core_unsupported`](#tailscale_awg_core_unsupported) · `error` — AWG/Tailscale is unavailable in this core
 - [`tailscale_core_unsupported`](#tailscale_core_unsupported) · `warning` — Tailscale is unavailable in this core
+- [`tailscale_data_dialer_core_unsupported`](#tailscale_data_dialer_core_unsupported) · `error` — Tailscale data dialer is unavailable in this core
 - [`tailscale_default_route_advertised`](#tailscale_default_route_advertised) · `warning` — Tailscale: default route {value} removed from advertised routes
 - [`template_fragment_dropped`](#template_fragment_dropped) · `warning` — Entry of {kind} from {owner} left out
 - [`template_int_clamped`](#template_int_clamped) · `warning` — Value of {name} clamped
@@ -2433,6 +2435,25 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`ssh`](protocols/ssh.md)
   - [`user`](protocols/ssh.md#body-user) — the field is absent → filled in with `root`
 
+<a id="tailscale_awg_core_unsupported"></a>
+### tailscale_awg_core_unsupported
+
+**severity:** `error` · **params:** `reason`
+
+**AWG/Tailscale is unavailable in this core**
+
+- **What happened:** The AWG profile requires a confirmed with_tailscale_awg capability ({reason}). The entire configuration was rejected and the previous configuration was retained.
+- **Why it happens:** The new integration cannot be inferred from with_awg and with_tailscale alone. Removing an endpoint or profile field could leak protected traffic.
+- **What you can do:**
+  - Use an engineering core with the with_tailscale_awg capability.
+  - Keep the current configuration until a compatible core is available.
+
+**Where it comes from:**
+
+- [`tailscale`](protocols/tailscale.md)
+  - [`awg`](protocols/tailscale.md#body-awg) — the core does not know the field → node dropped
+  - [`underlay_mode`](protocols/tailscale.md#body-underlay-mode) — the core does not know the field → node dropped
+
 <a id="tailscale_core_unsupported"></a>
 ### tailscale_core_unsupported
 
@@ -2449,6 +2470,27 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 **Where it comes from:**
 
 - Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="tailscale_data_dialer_core_unsupported"></a>
+### tailscale_data_dialer_core_unsupported
+
+**severity:** `error` · **params:** `reason`
+
+**Tailscale data dialer is unavailable in this core**
+
+- **What happened:** This Tailscale data path requires a compatible 1.15 core ({reason}). The previous configuration was retained.
+- **Why it happens:** Removing a data dialer would change the path of protected traffic.
+- **What you can do:**
+  - Use a core that supports Tailscale data dialers.
+
+**Where it comes from:**
+
+- [`tailscale`](protocols/tailscale.md)
+  - [`derp_dialer`](protocols/tailscale.md#body-derp-dialer) — the core does not know the field → node dropped
+  - [`derp_region`](protocols/tailscale.md#body-derp-region) — the core does not know the field → node dropped
+  - [`derp_servers`](protocols/tailscale.md#body-derp-servers) — the core does not know the field → node dropped
+  - [`disable_control_derp_servers`](protocols/tailscale.md#body-disable-control-derp-servers) — the core does not know the field → node dropped
+  - [`wireguard_dialer`](protocols/tailscale.md#body-wireguard-dialer) — the core does not know the field → node dropped
 
 <a id="tailscale_default_route_advertised"></a>
 ### tailscale_default_route_advertised

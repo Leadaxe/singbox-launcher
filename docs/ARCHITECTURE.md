@@ -1791,3 +1791,5 @@ on them, so a long address or an error does not widen the window. An answer of t
 loads nothing by itself: a picture in its Markdown becomes text, and only `http`, `https`
 and `tg` links are clickable, with the address in sight. What leaves the computer is
 described for users in [AI_CHAT.md](AI_CHAT.md).
+
+Tailscale AWG profiles are retained as atomic values during node generation. The control link remains a normal outbound link. The dedicated `wireguard_dialer` and `derp_dialer` options belong to the endpoint and pass through validation as complete values. The protected Tailscale preset binds CIDRs and DNS suffixes to the selected endpoint before it has live routes. Capability refusal happens before node pruning, preserving the previous running configuration.

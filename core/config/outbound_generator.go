@@ -755,6 +755,7 @@ func GenerateOutboundsFromParserConfig(
 	// сборки тело подписки не читает и парсеры по подпискам не зовёт. Канона
 	// нет = собирать не из чего (узел без тела, подписку ещё ни разу не
 	// обновляли): это состояние источника, а не вторая ветка конвейера.
+	var fatalGateError error
 	collect := func(i int, emitted *CanonicalEmitResult) bool {
 		proxySource := parserConfig.ParserConfig.Proxies[i]
 		nodesFromSource := emitted.Nodes
@@ -766,6 +767,10 @@ func GenerateOutboundsFromParserConfig(
 		{
 			kept := nodesFromSource[:0]
 			for _, n := range nodesFromSource {
+				if refusal := nodeflow.NodeCoreBuildFailure(n.Scheme, n.Outbound, buildCore); refusal != nil {
+					fatalGateError = fmt.Errorf("%s: %s", refusal.Code, refusal.Reason)
+					return false
+				}
 				if refusal := nodeflow.NodeCoreRefusal(n.Scheme, n.Outbound, buildCore); refusal != nil {
 					skippedCoreHere++
 					dropped[n.Tag] = refusal.Reason
@@ -848,6 +853,9 @@ func GenerateOutboundsFromParserConfig(
 		},
 		Before: before,
 	}, collect)
+	if fatalGateError != nil {
+		return nil, fatalGateError
+	}
 
 	if len(allNodes) == 0 {
 		// Узлов не набралось ни одного — конфига не будет. Но причины УЖЕ

@@ -146,7 +146,7 @@ func (s *Server) handleBackupFormats(w http.ResponseWriter, r *http.Request) {
 	// writes и default совпадают; ключ default оставлен, чтобы агент,
 	// читавший его в окне двух писателей, не сломался на его пропаже.
 	writeJSON(w, http.StatusOK, map[string]any{
-		"reads":   []int{backup.FormatVersion, backup.FormatVersion10, backup.FormatVersion11, backup.FormatVersion12},
+		"reads":   []int{backup.FormatVersion, backup.FormatVersion10, backup.FormatVersion11, backup.FormatVersion12, backup.FormatVersionAtomic},
 		"writes":  []string{backupFormatName10},
 		"default": backupFormatName10,
 	})

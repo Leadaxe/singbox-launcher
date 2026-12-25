@@ -32,8 +32,83 @@
   },
   "body": {
     "core": "1.14.3-lx.17",
-    "order": ["state_directory", "auth_key", "control_url", "ephemeral", "hostname", "accept_routes", "exit_node", "exit_node_allow_lan_access", "advertise_routes", "advertise_exit_node", "advertise_tags", "listen_port", "relay_server_port", "relay_server_static_endpoints", "system_interface", "system_interface_name", "system_interface_mtu", "udp_timeout", "ssh_server", "taildrop_directory", "disable_taildrop", "__dialer"],
+    "order": ["state_directory", "auth_key", "control_url", "ephemeral", "hostname", "accept_routes", "exit_node", "exit_node_allow_lan_access", "advertise_routes", "advertise_exit_node", "advertise_tags", "listen_port", "relay_server_port", "relay_server_static_endpoints", "system_interface", "system_interface_name", "system_interface_mtu", "udp_timeout", "ssh_server", "taildrop_directory", "disable_taildrop", "awg", "underlay_mode", "wireguard_dialer", "derp_dialer", "derp_region", "derp_servers", "disable_control_derp_servers", "__dialer"],
     "fields": {
+      "wireguard_dialer": {
+        "type": "json",
+        "min_core": "1.15.0-lx.1-rc.12",
+        "on_core_unsupported": {
+          "action": "fail_build",
+          "code": "tailscale_data_dialer_core_unsupported"
+        },
+        "desc_en": "Dialer for peer UDP. A detour needs a UDP-capable outbound.",
+        "desc_ru": "Параметры UDP между узлами. Для detour нужен выход с поддержкой UDP."
+      },
+      "derp_dialer": {
+        "type": "json",
+        "min_core": "1.15.0-lx.1-rc.12",
+        "on_core_unsupported": {
+          "action": "fail_build",
+          "code": "tailscale_data_dialer_core_unsupported"
+        },
+        "desc_en": "Dialer for relayed peer traffic. The control connection is configured independently.",
+        "desc_ru": "Параметры передачи данных через DERP. Подключение к серверу управления настраивается отдельно."
+      },
+      "derp_region": {
+        "type": "int",
+        "min_core": "1.15.0-lx.1-rc.12",
+        "on_core_unsupported": {
+          "action": "fail_build",
+          "code": "tailscale_data_dialer_core_unsupported"
+        },
+        "desc_en": "Home DERP region from the control server map.",
+        "desc_ru": "Домашний регион DERP из карты сервера управления."
+      },
+      "derp_servers": {
+        "type": "json",
+        "min_core": "1.15.0-lx.1-rc.12",
+        "on_core_unsupported": {
+          "action": "fail_build",
+          "code": "tailscale_data_dialer_core_unsupported"
+        },
+        "desc_en": "Explicit DERP server list for the endpoint.",
+        "desc_ru": "Явный список серверов DERP для узла."
+      },
+      "disable_control_derp_servers": {
+        "type": "bool",
+        "min_core": "1.15.0-lx.1-rc.12",
+        "on_core_unsupported": {
+          "action": "fail_build",
+          "code": "tailscale_data_dialer_core_unsupported"
+        },
+        "desc_en": "Use the explicit DERP servers only.",
+        "desc_ru": "Использовать только явно заданные серверы DERP."
+      },
+      "awg": {
+        "type": "json",
+        "secret": true,
+        "build_tag": "with_tailscale_awg",
+        "on_core_unsupported": {
+          "action": "fail_build",
+          "code": "tailscale_awg_core_unsupported"
+        },
+        "desc_en": "Atomic AWG2/AWG3 peer-framing profile; validated by the core. Both peers must use a compatible profile.",
+        "desc_ru": "Неделимый AWG2/AWG3 профиль peer framing; строго проверяется ядром. Параметры обеих сторон должны быть совместимы.",
+        "impl": "SPEC 175 / core 148. Preserve the complete JSON value; never sanitize individual fields. Schema: contract/schema/tailscale_awg.schema.json. Unknown or invalid data must fail core validation, not downgrade.",
+        "lx_only": true
+      },
+      "underlay_mode": {
+        "type": "string",
+        "build_tag": "with_tailscale_awg",
+        "on_core_unsupported": {
+          "action": "fail_build",
+          "code": "tailscale_awg_core_unsupported"
+        },
+        "desc_en": "Outer carrier mode: auto (UDP and DERP) or derp (TCP only); dedicated data dialers override the legacy shared detour.",
+        "desc_ru": "Режим внешнего транспорта: auto (UDP и DERP) или derp (только TCP); отдельные параметры передачи данных имеют приоритет над прежним общим detour.",
+        "impl": "SPEC 175 / core 148. Core accepts auto or derp. Preserve invalid values until strict core validation; never silently remove this mode.",
+        "lx_only": true
+      },
       "state_directory": {
         "type": "string",
         "default": "tailscale",

@@ -12303,3 +12303,8 @@ IPv4 и IPv6. Обе стороны оставляли последнюю стр
    работает» / «the setting does not work with an IPv6 address yet».
 
 Проверено запуском ядер 1.14.11-lx.61 и 1.15.0-lx.1-rc.12, программой и службой.
+
+
+## Tailscale AWG 1.15 и пути передачи данных — контракт 1.2.0
+
+Перенести `endpoints[].awg`, режим `underlay_mode`, атомарный гейт `fail_build` и поля `wireguard_dialer`, `derp_dialer`, `derp_region`, `derp_servers`, `disable_control_derp_servers`. Не снимать их по частям. Бэкап 5 требует поддержку и сохраняет локальную идентичность устройства при импорте. Поле `transport` в статусе добавлено без смены API 7.
