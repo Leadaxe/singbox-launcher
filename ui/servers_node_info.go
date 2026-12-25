@@ -750,7 +750,7 @@ func poolSlotSubline(slot services.PoolSlot) fyne.CanvasObject {
 
 func sectionHeader(text string) *widget.Label {
 	l := widget.NewLabel(text)
-	l.TextStyle.Bold = true
+	l.TextStyle = uitheme.Heading
 	return l
 }
 

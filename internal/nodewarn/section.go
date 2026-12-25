@@ -58,6 +58,7 @@ import (
 
 	"singbox-launcher/core/state"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/uitheme"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
@@ -164,7 +165,7 @@ func sectionHeader(errs, warns, infos int) fyne.CanvasObject {
 	// обрезалось до «Ув…». Truncation держит ловушку min-width закрытой на
 	// случай длинного перевода.
 	head := widget.NewLabel(locale.T(SectionTitleText))
-	head.TextStyle.Bold = true
+	head.TextStyle = uitheme.Heading
 	head.Wrapping = fyne.TextWrapOff
 	head.Truncation = fyne.TextTruncateEllipsis
 
@@ -212,7 +213,7 @@ func levelGroup(texts []Text, titleKey string, icon fyne.Resource, imp widget.Im
 		return nil
 	}
 	head := fynewidget.NewIconLabel(icon, locale.T(titleKey))
-	head.Label.TextStyle.Bold = true
+	head.Label.TextStyle = uitheme.Heading
 	head.Label.Wrapping = fyne.TextWrapWord
 	head.Label.Importance = imp
 

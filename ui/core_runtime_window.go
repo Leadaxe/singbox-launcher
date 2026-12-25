@@ -38,6 +38,7 @@ import (
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/nodewarn"
 	"singbox-launcher/internal/textnorm"
+	"singbox-launcher/internal/uitheme"
 	"singbox-launcher/ui/components"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 )
@@ -320,7 +321,7 @@ func renderCoreRuntimeDirections(box *fyne.Container, ac *core.AppController, di
 	}
 	for _, d := range dirs {
 		head := widget.NewLabel(d.Group)
-		head.TextStyle.Bold = true
+		head.TextStyle = uitheme.Heading
 		box.Add(head)
 
 		switch {

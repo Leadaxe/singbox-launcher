@@ -44,6 +44,7 @@ import (
 	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 )
 
 // noticeBarBgAlpha — насколько приглушён фон плашки (доля от 255).
@@ -78,7 +79,7 @@ func NewNoticeBar(title, body, actionText string, onAction, onClose func()) *Not
 	b.ExtendBaseWidget(b)
 
 	b.title = NewIconLabel(icons.Warning, title)
-	b.title.Label.TextStyle.Bold = true
+	b.title.Label.TextStyle = uitheme.Heading
 	// БЕЗ Wrapping и с Truncation: заголовок — одна короткая строка, переносить
 	// в ней нечего, а TextWrapWord дал бы min-width в ОДНО слово, и Border,
 	// поставив такой Label сверху, ужал бы его до этой ширины.
