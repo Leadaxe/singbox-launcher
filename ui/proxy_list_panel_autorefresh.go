@@ -283,13 +283,18 @@ func silentRefreshProxies(
 // нет.
 type refreshPulse struct {
 	image   *canvas.Image
-	anim    *fyne.Animation
+	fading  chan struct{} // не nil — значок тускнеет; закрыть — остановить
 	content fyne.CanvasObject
 }
 
 // refreshPulseFaded — прозрачность значка на самом тусклом шаге: он ещё виден
 // и в светлой теме, и в тёмной.
 const refreshPulseFaded = 0.7
+
+// refreshPulseFrames — сколько раз в секунду значок меняет яркость. Каждая
+// перемена перерисовывает всё окно: анимация Fyne с её 60 кадрами в секунду
+// держала занятой треть ядра процессора, пока открыта вкладка.
+const refreshPulseFrames = 4
 
 func newRefreshPulse(tapped func(), tooltip string) *refreshPulse {
 	img := canvas.NewImageFromResource(icons.Refresh)
@@ -323,16 +328,16 @@ func (p *refreshPulse) Object() fyne.CanvasObject {
 // SetCountdown принимает шаги тикера: autoRefreshSteps — запрос только что
 // прошёл, 0 — идёт сейчас, отрицательное — тикер остановлен.
 //
-// Плавность между секундными шагами даёт анимация Fyne, а не свой таймер:
-// шагов всего пять, и без интерполяции «дыхание» выглядело бы ступенчатым.
+// Между секундными шагами яркость меняется refreshPulseFrames раз: шагов всего
+// пять, и без промежуточных «дыхание» выглядело бы ступенчатым.
 func (p *refreshPulse) SetCountdown(left int) {
 	if p == nil || p.image == nil {
 		return
 	}
 	fyne.Do(func() {
-		if p.anim != nil {
-			p.anim.Stop()
-			p.anim = nil
+		if p.fading != nil {
+			close(p.fading)
+			p.fading = nil
 		}
 		// Тикер остановлен — значок обычного цвета: он остаётся рабочей
 		// кнопкой, даже когда авто-обновления нет.
@@ -350,10 +355,25 @@ func (p *refreshPulse) SetCountdown(left int) {
 
 		// Между шагами — плавное угасание на одну секунду вперёд.
 		from, to := stepFade(left+1), stepFade(left)
-		p.anim = fyne.NewAnimation(time.Second, func(done float32) {
-			p.fade(from + (to-from)*float64(done))
-		})
-		p.anim.Start()
+		stop := make(chan struct{})
+		p.fading = stop
+		go func() {
+			ticker := time.NewTicker(time.Second / refreshPulseFrames)
+			defer ticker.Stop()
+			for frame := 1; frame <= refreshPulseFrames; frame++ {
+				select {
+				case <-stop:
+					return
+				case <-ticker.C:
+				}
+				now := from + (to-from)*float64(frame)/refreshPulseFrames
+				fyne.Do(func() {
+					if p.fading == stop {
+						p.fade(now)
+					}
+				})
+			}
+		}()
 	})
 }
 
