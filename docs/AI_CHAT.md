@@ -20,6 +20,10 @@ Open it with **AI chat** in the tray menu or with the **AI chat** button on the 
 or a question you have not seen, both show **AI chat ●**. The window may be closed at any time: the conversation goes on
 without it.
 
+If the launcher itself is closed while the assistant is reading, the reading goes on when you open the chat window again,
+and a line in the chat says so. Until you open it, nothing is sent. It goes on by itself only if everything asked for
+only reads and is allowed without a question; otherwise it waits for your answer on a card. Changes are never repeated.
+
 The server executes nothing on the computer. It returns text and a list of calls to the launcher's own local API, and
 the launcher decides which of them may run.
 
@@ -28,8 +32,8 @@ the launcher decides which of them may run.
 This is set with the gear in the chat window.
 
 - **Bypass permissions** is on by default: the assistant reads and changes the settings by itself.
-- With it off, five switches decide: **Read logs**, **Read configs**, **Change configuration**, **Send keys to new
-  addresses**, **Use the app API**. What is on is done without a question, about the rest the assistant asks with a card, and you may refuse.
+- With it off, six switches decide: **Read logs**, **Read configs**, **Change configuration**, **Send keys to new
+  addresses**, **Send links from messages**, **Use the app API**. What is on is done without a question, about the rest the assistant asks with a card, and you may refuse.
 
 Some actions always wait for your consent in a red block, whatever the permissions are:
 
@@ -43,9 +47,18 @@ Some actions always wait for your consent in a red block, whatever the permissio
 **Send keys to new addresses** is off until you turn it on: a card is shown when a saved key would go to an address
 where it is not used yet. With **Bypass permissions** on, this is not asked about.
 
+**Send links from messages** is off too. When your message has a new link to a subscription, a server or a page, the
+launcher asks before sending: **Send with it** or **Cut out**. The answer holds for this link until the end of the
+conversation. The assistant does not see a link that was cut out, only `URL1`, but can add it to the launcher. With
+**Always trust** in that question, with this switch or with **Bypass permissions** on, the link is sent whole without a
+question. There is no question about a page on a public site and about a link the launcher already has.
+
 Changes made together stand on one card, **Changes**. Deletions are a red block, **Deletion**, at their place among the
 steps, with their own question. If you press **Cancel** there, what was done before it stays, the deletion and the steps
 after it are not run.
+
+For a folder or a subscription the block says how many servers go with it, for example **Folder “Work” and 12 servers in
+it**. The launcher counts them itself; on a connected machine it does not.
 
 A block with one deletion has a third button, **Disable**, when the thing is on and can be switched off: a rule, a
 server, a folder, a subscription, a chain, an auto group, a Direction, a DNS server or a DNS rule. The launcher switches
@@ -71,8 +84,8 @@ that it was stopped with your next message.
 
 ## Your own model
 
-With your own model the requests to it go from this computer with your key. The key never goes to the L×Box server;
-the conversation still does: the server writes the requests to the model, runs the assistant's tools and keeps the
+With your own model the requests to it go from this computer with your key. The key goes to the L×Box server only if you
+turn on **Go through the L×Box server**; the conversation goes there in any case: the server writes the requests to the model, runs the assistant's tools and keeps the
 conversation.
 
 - **Service.** **Google** is filled in: the address and the models are there, only the key is needed, and **Get a key**
@@ -87,17 +100,27 @@ conversation.
   others may be empty. When the address and the key are entered, the launcher asks the service for its models. Choose from
   the list or type a name. The model needs a context window of at least 128K tokens and must be able to call functions.
   **Restore defaults** brings back the models of Google.
+- **Go through the L×Box server** is off until you turn it on. With it on, the launcher passes the key to the L×Box server
+  together with the message, and the server itself contacts the service. The setting is there for Google and, by the exact
+  address, for OpenAI (`https://api.openai.com/v1`), OpenRouter (`https://openrouter.ai/api/v1`) and DeepSeek
+  (`https://api.deepseek.com`); requests to other addresses always go from this computer. When the service refuses by
+  country, the chat asks whether to turn it on: **Through the L×Box server** sends the same question again, **Not now**
+  leaves **Try again** and **Enter promo code**.
 - **Intelligence** is chosen in the chat, by the button with the chess piece; a level without models is not shown. The
   launcher asks the models in turn, from the chosen level down. The next one is
   asked when the one before it is over its limit, overloaded or silent; with a custom address, also when the service says
   that the model is not paid for or not allowed. A key that is not accepted and a lost connection
-  stop the queue. Under an answer stands the name of the model that gave it.
+  stop the queue. Under an answer stands the name of the model that gave it, a refusal names the model that refused; a
+  refusal by country also says by what way the request went.
+- **Connect** asks every model that has not been checked yet, one request to each. Those that do not fit are named with the
+  reason, and the button becomes **Connect anyway**.
 - **It asks before every change.** Connecting your own model turns off **Bypass permissions** and **Change
   configuration** once. You can turn them on again.
 - **Usage.** Under the conversation the launcher shows how many requests and tokens this chat has spent today; click the
-  line for details. It counts them itself, the numbers in your account with the service may differ.
-- **Check connection** checks the L×Box server and every model you entered, one request to each, and says by what way each request went: **via VPN**,
-  **past the VPN**, **without VPN** or **via the proxy of the environment**. With **Enable TUN** on, the requests of the
+  line for details. It counts them itself, those made by the L×Box server too; the numbers in your account with the service may differ.
+- **Check connection** checks the L×Box server and every model you entered, one request to each, and says by what way each request went: through which server,
+  **via VPN** when the core did not name it, **via Direct** when a routing rule leads past the VPN, **past the VPN**,
+  **without VPN**, **via the proxy of the environment** or **through the L×Box server**. With **Enable TUN** on, the requests of the
   launcher go into the VPN by your routing rules. Without it the chat goes through the local proxy of the core
   (**Enable proxy-in**), by the same rules; when that is off too, past the VPN. A proxy set in the environment variables
   comes first. A model on this computer or in the home network is reached directly. When the L×Box server has no way
@@ -142,10 +165,12 @@ It cannot record the traffic of another machine.
 |---|---|---|
 | The chat is not opened, or neither a code nor an own model is set up | Nothing | — |
 | You open the chat window | One request for the current address of the chat server, without identifiers | GitHub |
+| You open the chat window after the launcher was closed in the middle of reading | What the assistant asked to read, if it is still allowed without a question; keys and passwords are replaced with labels, logs go as they are | The chat server, then the AI service |
 | You press **Activate** | The promo code, a random token made by the launcher, the launcher version, the operating system, the language | Chat server |
 | You press **Connect** for your own model, or **Check connection** with it before that | A random token made by the launcher, the launcher version, the operating system, the language. Not the key | Chat server |
 | You entered an address and a key of your own model, or opened its page with a saved key | A request for the list of models, with your key in the header | The AI service you chose (Google or a custom address), from this computer |
 | Your own model answers or is checked | The request written by the chat server: its instructions, the conversation and the data with labels in place of keys. With your key in the header | The AI service you chose (Google or a custom address), from this computer |
+| The same with **Go through the L×Box server** on | Your key with every request of the conversation and of the check, the name of the service and its models. The request to the service is sent by the server | Chat server, then the AI service you chose |
 | The AI service you chose answers | Its answer, with your key crossed out of it | Chat server |
 | A new conversation begins | A note that it began, the chosen level and permissions | Chat server, then the AI service |
 | You send a message | Its text, with keys and passwords replaced by labels | Chat server, then the AI service |
@@ -162,13 +187,13 @@ passes the request to the chat server and stores nothing.
 
 The relay also takes over when the server does not answer directly in 60 seconds; an action asked for in such a request
 still runs once. Once an answer came through the relay, the conversation stays on it to the end, after a restart of the
-launcher too; a new conversation tries the direct way again. If there is no answer in 150 seconds by either way, the chat
+launcher too; a new conversation tries the direct way again. If there is no answer in 150 seconds (240 with **Go through the L×Box server** on) by either way, the chat
 says that there is no connection.
 
 With your own model "then the AI service" in the table means the service you chose, reached from this computer with your
-key. Requests to the model go only to the address of that service: for Google it is built into the launcher
+key or, with **Go through the L×Box server** on, by that server with your key. Requests to the model go only to the address of that service: for Google it is built into the launcher
 (`generativelanguage.googleapis.com`), a custom address is entered by you. The address is never taken from the chat server
-and never sent to it. The key of one service is not sent to the address of another. To show the list of models, the launcher asks the service
+and never sent to it; with **Go through the L×Box server** on the server gets the name of the service and has the address itself. The key of one service is not sent to the address of another. To show the list of models, the launcher asks the service
 for it with your key as soon as the address and the key are entered. The launcher does not follow a redirect with a key. An address that begins with `http://` works too, but then the key and the conversation go without
 encryption; the page says so: **An http:// address: the key goes unencrypted**.
 
@@ -202,8 +227,8 @@ In a link and in a WireGuard or AmneziaWG `.conf` only the key is cut out, the r
 | A link to a server with the host packed in base64 too (`vmess`, `tt`, `vpn`, some `ss`), or one the launcher cannot read | One label for the whole link |
 | A WireGuard or AmneziaWG `.conf` | Labels in place of `PrivateKey`, `PresharedKey` and `HeaderProtectionKey`; the addresses and the other lines are seen |
 | A subscription link | `https://host/<label>`: the site is seen, the path and the parameters are not |
-| Any other web link with a path or parameters in your message | The same: `https://host/<label>` |
-| The same two on a public site: `github.com`, `raw.githubusercontent.com`, `*.github.io`, `gitlab.com`, `codeberg.org`, `bitbucket.org`, `*.wikipedia.org`, `t.me`, `4pda.to`, `youtube.com`, `youtu.be`, `play.google.com`, `f-droid.org`, with `www.` or `m.` too (not Gist) | The whole link; labels only in place of a password before the host, a key in the parameters (`token`, `api_key`, `signature` and the like) and another link inside that is not public. The parameters of Telegram links (`t.me`, `tg://`) are not cut out |
+| A new link in your message, to a page, a subscription or a server | Whole, with the key in it, if you chose to send it or allowed links; `URL1` in place of the whole link if you cut it out |
+| A link to a public site, in a message or as a subscription: `github.com`, `raw.githubusercontent.com`, `*.github.io`, `gitlab.com`, `codeberg.org`, `bitbucket.org`, `*.wikipedia.org`, `t.me`, `4pda.to`, `youtube.com`, `youtu.be`, `play.google.com`, `f-droid.org`, with `www.` or `m.` too (not Gist) | The whole link; labels only in place of a password before the host, a key in the parameters (`token`, `api_key`, `signature` and the like) and another link inside that is not public. The parameters of Telegram links (`t.me`, `tg://`) are not cut out |
 
 On a card a key goes by the name of its owner: **Liberty VPN, key 1** for the servers of a subscription, the name of
 the server for a server of your own.
@@ -211,7 +236,7 @@ the server for a server of your own.
 Two things are not protected this way:
 
 - **logs** leave as they are, except your keys of AI services, passwords in links and keys in the links the launcher knows or you sent;
-- a password typed in a message as plain words is not recognized. A link pasted into the chat is.
+- a password typed in a message as plain words is not recognized.
 
 ## What is kept on the computer
 
@@ -233,7 +258,7 @@ the computer. The launcher deletes them itself when there is nothing to take bac
 - Reported answers with their questions, for 30 days.
 - For each promo code: when it was activated and last used, how many messages it sent and how much of its limit is
   spent.
-- Your keys of AI services are not there. The service you chose for your own model keeps requests and answers
+- Your keys of AI services are not kept there. The service you chose for your own model keeps requests and answers
   by its own rules.
 - The AI service keeps requests and answers for up to 30 days under its own rules.
 

@@ -73,7 +73,7 @@ func (n *ConfigNode) SubtitleParts() []string {
 	}
 	parts := make([]string, 0, 3)
 	if n.Type != "" {
-		parts = append(parts, configtypes.ProtocolDisplay(n.Type))
+		parts = append(parts, configtypes.BodyProtocolDisplay(n.Type, n.Raw))
 	}
 	if n.Transport != "" {
 		parts = append(parts, n.Transport)

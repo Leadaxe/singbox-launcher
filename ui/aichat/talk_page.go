@@ -43,6 +43,7 @@ type callRef struct {
 
 // talkPage — the conversation.
 type talkPage struct {
+	asking  bool // the links of the message are being asked about
 	w       *chatWindow
 	content fyne.CanvasObject
 	view    chatcore.View
@@ -250,6 +251,9 @@ func (p *talkPage) updateFeed(v chatcore.View) {
 		}
 		if e.Notice == chatcore.NoticeOwnModel {
 			key += "|own" + strconv.FormatBool(own) + strconv.FormatBool(v.HasPromo)
+			if own {
+				key += v.Own.ServerName + strconv.FormatBool(v.Own.ViaServer)
+			}
 		}
 		if e.Kind == chatcore.EntryNotice {
 			key += "|undo" + strconv.FormatBool(v.CanUndo)
@@ -389,13 +393,6 @@ func (p *talkPage) toBottom() {
 }
 
 // ─── what the person does ───
-
-func (p *talkPage) submit() {
-	if p.w.chat.Send(p.message()) {
-		p.setMessage("", "") // the draft too
-		p.focus()
-	}
-}
 
 func (p *talkPage) nextLevel() {
 	if p.view.Own != nil && p.view.Own.On {
@@ -562,7 +559,7 @@ func newEmptyPage(p *talkPage) *emptyPage {
 		locale.T("Explain what my rules do"),
 	} {
 		question := text
-		b := widget.NewButton(question, func() { p.w.chat.Send(question) })
+		b := widget.NewButton(question, func() { p.w.chat.SendWith(question, chatcore.LinksByLook) })
 		e.hints = append(e.hints, b)
 		column.Add(b)
 	}

@@ -60,8 +60,8 @@ func (ac *AppController) AIChat() *aichat.Controller {
 			Path:     ac.aiChatPath,
 		},
 		Guard:          ac.newChatGuard(),
-		Transport:      newAIChatRoundTripper(aiChatTransport(), ac.aiChatProxy, true),
-		ModelTransport: newAIChatRoundTripper(aiChatTransport(), ac.aiChatProxy, false),
+		Transport:      newAIChatRoundTripper(aiChatTransport(), ac.aiChatProxy, true).tellingWay(ac.aiChatWay),
+		ModelTransport: newAIChatRoundTripper(aiChatTransport(), ac.aiChatProxy, false).tellingWay(ac.aiChatWay),
 	})
 	server.EnableAIChat(aiChat)
 	return aiChat
@@ -117,7 +117,7 @@ func (ac *AppController) aiChatPath(address string) aichat.PathKind {
 	case err != nil:
 		debuglog.WarnLog("aichat: the way of a request: %v", err)
 		return aichat.PathUnknown
-	case tun:
+	case tun && !isThisComputer(address):
 		return aichat.PathVPN
 	case ac.hasAIChatProxy(address):
 		return aichat.PathVPN
@@ -134,7 +134,7 @@ func aiChatTransport() *http.Transport {
 	initDarwinTLSRoots()
 	t := defaultSharedTransport.Clone()
 	t.DisableKeepAlives = true
-	t.DialContext = (&net.Dialer{Timeout: aiChatDialTimeout}).DialContext
+	t.DialContext = aiChatDialer((&net.Dialer{Timeout: aiChatDialTimeout}).DialContext)
 	return t
 }
 

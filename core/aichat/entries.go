@@ -34,6 +34,9 @@ const (
 	EntryAsksFirst EntryKind = "asks_first"
 	// EntryStopped — the person stopped the assistant.
 	EntryStopped EntryKind = "stopped"
+	// EntryResumed — the reads after it were cut short by the end of the launcher
+	// and went on by themselves, see resumeReads.
+	EntryResumed EntryKind = "resumed"
 )
 
 // CardState — the state of a data or a run entry.
@@ -121,6 +124,8 @@ type Entry struct {
 	Rest []CallView `json:"rest,omitempty"`
 	// Lost — what a deletion loses, in the words of the model; may be empty.
 	Lost string `json:"lost,omitempty"`
+	// Loss — what goes with the folders and subscriptions a waiting card deletes.
+	Loss []DeleteLoss `json:"loss,omitempty"`
 	// Changes — a batch with a change, shown as a card always; a batch of reads
 	// is a card only while it waits, then service lines.
 	Changes     bool `json:"changes,omitempty"`
@@ -161,6 +166,13 @@ type Entry struct {
 	Detail     string   `json:"detail,omitempty"`
 	ModelLimit bool     `json:"model_limit,omitempty"`
 	Path       PathKind `json:"path,omitempty"`
+	// Exit — by what the request left the VPN; nil — not known. Answered — the
+	// service was reached and refused by country: Path is a fact beside its words.
+	Exit     *PathExit `json:"exit,omitempty"`
+	Answered bool      `json:"answered,omitempty"`
+	// AskServer — the name of the service to ask through the L×Box server, see
+	// GoViaServer; empty — there is no question.
+	AskServer string `json:"ask_server,omitempty"`
 	// Provider — the name of the service that refused; empty — Google, a notice
 	// of an older build.
 	Provider string `json:"provider,omitempty"`
@@ -203,6 +215,7 @@ type entry struct {
 	calls   []Call
 	uses    [][]KeyUse
 	lost    string
+	loss    []DeleteLoss // see countLoss
 	results []*CallResult
 
 	// A batch runs in parts, see batchParts; runID is the same for all. rest —
@@ -222,6 +235,10 @@ type entry struct {
 	// fromDisk — the answers are in their file, not here.
 	fromDisk bool
 
+	// interrupted — cut short by the end of the launcher; waits for the window,
+	// see resumeReads.
+	interrupted bool
+
 	at   time.Time
 	good *bool
 	all  bool // undone
@@ -236,6 +253,9 @@ type entry struct {
 	detail     string
 	modelLimit bool
 	path       PathKind
+	exit       *PathExit // not changed in place
+	answered   bool
+	askServer  string
 	provider   string
 	// kept — a notice that is written to the disk: the server closed the chat or
 	// a limit is used up, and what it did not take waits.
@@ -268,6 +288,7 @@ func (e *entry) view() Entry {
 		State: e.state, What: append([]DataKind(nil), e.what...), Lost: e.lost,
 		At: timePtr(e.at), All: e.all, ByStop: e.byStop, Notice: e.notice, RetryAt: timePtr(e.retryAt), Limit: e.limit,
 		Model: e.model, Detail: e.detail, ModelLimit: e.modelLimit, Path: e.path, Provider: e.provider,
+		Exit: e.exit, Answered: e.answered, AskServer: e.askServer,
 		labels: e.labels,
 	}
 	if e.good != nil {
@@ -283,6 +304,9 @@ func (e *entry) view() Entry {
 	v.CanDisable = e.canDisable && e.state == CardWaiting
 	v.NoRollback, v.CannotUndo, v.Undone = e.noRollback, !e.undoReturns(), e.undone
 	v.Offset = e.offset
+	if e.state == CardWaiting {
+		v.Loss = append(v.Loss, e.loss...)
+	}
 	switch {
 	case len(e.rest) == 0:
 	case e.state == CardWaiting || e.state == CardRunning:
@@ -381,20 +405,22 @@ type stepFile struct {
 }
 
 type entryFile struct {
-	Kind     EntryKind    `json:"t"`
-	Text     string       `json:"text,omitempty"`
-	Seq      int          `json:"seq,omitempty"`
-	Reported bool         `json:"reported,omitempty"`
-	State    CardState    `json:"state,omitempty"`
-	What     []DataKind   `json:"what,omitempty"`
-	WithApps bool         `json:"with_apps,omitempty"`
-	RunID    string       `json:"id,omitempty"`
-	Calls    []Call       `json:"calls,omitempty"`
-	Lost     string       `json:"lost,omitempty"`
-	Results  []resultFile `json:"results,omitempty"`
-	Offset   int          `json:"offset,omitempty"`
-	Rest     []Call       `json:"rest,omitempty"`
-	Carry    []any        `json:"carry,omitempty"`
+	Kind     EntryKind  `json:"t"`
+	Text     string     `json:"text,omitempty"`
+	Seq      int        `json:"seq,omitempty"`
+	Reported bool       `json:"reported,omitempty"`
+	State    CardState  `json:"state,omitempty"`
+	What     []DataKind `json:"what,omitempty"`
+	WithApps bool       `json:"with_apps,omitempty"`
+	// Interrupted — see entry; written while the window was not opened yet.
+	Interrupted bool         `json:"interrupted,omitempty"`
+	RunID       string       `json:"id,omitempty"`
+	Calls       []Call       `json:"calls,omitempty"`
+	Lost        string       `json:"lost,omitempty"`
+	Results     []resultFile `json:"results,omitempty"`
+	Offset      int          `json:"offset,omitempty"`
+	Rest        []Call       `json:"rest,omitempty"`
+	Carry       []any        `json:"carry,omitempty"`
 	// CarryExtra goes with Carry.
 	CarryExtra map[string]any `json:"carry_extra,omitempty"`
 	Clock      *batchClock    `json:"clock,omitempty"`
@@ -410,6 +436,9 @@ type entryFile struct {
 	Detail     string     `json:"detail,omitempty"`
 	ModelLimit bool       `json:"model_limit,omitempty"`
 	Path       PathKind   `json:"path,omitempty"`
+	Exit       *PathExit  `json:"exit,omitempty"`
+	Answered   bool       `json:"answered,omitempty"`
+	AskServer  string     `json:"ask_server,omitempty"`
 	Provider   string     `json:"provider,omitempty"`
 	RetryAt    int64      `json:"retry_at,omitempty"`
 	Limit      int        `json:"limit,omitempty"`
@@ -445,6 +474,7 @@ func (e *entry) file(current *secretLabels) (entryFile, bool) {
 		What: e.what, WithApps: e.withApps, RunID: e.runID, Calls: e.calls, Lost: e.lost, At: msOf(e.at), Good: e.good,
 		NoRollback: e.noRollback, Undone: e.undone, All: e.all, ByStop: e.byStop, Model: e.model,
 	}
+	f.Interrupted = e.interrupted && e.state == CardWaiting
 	switch e.kind {
 	case EntryNotice:
 		// The others are made anew by what is left to send.
@@ -452,7 +482,7 @@ func (e *entry) file(current *secretLabels) (entryFile, bool) {
 			return f, false
 		}
 		f.Notice, f.Detail, f.ModelLimit, f.Path, f.RetryAt, f.Limit = e.notice, e.detail, e.modelLimit, e.path, msOf(e.retryAt), e.limit
-		f.Provider = e.provider
+		f.Provider, f.Exit, f.Answered, f.AskServer = e.provider, e.exit, e.answered, e.askServer
 	case EntryRun:
 		if e.labels != current {
 			return f, false

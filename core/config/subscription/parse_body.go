@@ -563,6 +563,11 @@ func ParseSubscriptionBody(body []byte, skip []map[string]string, capN int) (*Pa
 				st.acceptVPNLinkLine(line, skip)
 				continue
 			}
+			// Обычный `http(s)://` с портом или логином — прокси; узел и его
+			// исходник — ссылка схемой прокси.
+			if link, ok := BareProxyLink(line); ok {
+				line = link
+			}
 			node, err := ParseNode(line, skip)
 			if err != nil {
 				// Битая запись — деградация записи с warning, не подписки.

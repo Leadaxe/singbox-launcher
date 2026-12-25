@@ -1,7 +1,7 @@
 # AI Policy
 
 **Application:** singbox-launcher (Windows, macOS, Linux)
-**Last updated:** 24 December 2026
+**Last updated:** 25 December 2026
 
 > Русская версия: [AI_POLICY.ru.md](AI_POLICY.ru.md)
 
@@ -13,7 +13,8 @@
   (Bring Your Own Key).
 * Either way the conversation goes through the L×Box chat server. Your own key
   stays on the computer and is sent only to the service you chose: to Google or to
-  the address you entered yourself.
+  the address you entered yourself. If you turn on **Go through the L×Box
+  server**, the key passes through the L×Box server too.
 * The assistant changes settings within what you allowed. The changes to the
   settings of this computer can be brought back with **Undo all**; changes on
   connected machines cannot.
@@ -36,16 +37,49 @@ problems. How to use it is described in the [guide to the AI chat](AI_CHAT.md).
 | Who prepares the answer | An AI service on the developer's behalf | A model of the service you chose, under your key |
 | Whose terms | L×Box | The rules of the service you chose and this policy |
 | Limits and payment | The limit of the promo code | Your limit or bill at the service you chose |
-| Where the key is | There is no key | Only on the computer |
+| Where the key is | There is no key | On the computer; with **Go through the L×Box server** it passes through the L×Box server |
 | Through the L×Box chat server | Yes | Yes |
 
 ### Your own key (BYOK)
 
-The L×Box chat server prepares the request, and the launcher itself sends it to
-the model, from the computer and under your key: to Google or to the address you
-entered. The key does not get to
-the L×Box server, the log, the conversation file or a backup of the settings.
-Deleting the key or turning off the chat erases it.
+Who contacts the service you chose, the computer or the L×Box server, is decided by
+the **Go through the L×Box server** checkbox on the page of your own model. It is
+off by default.
+
+**The checkbox is off.** The L×Box chat server prepares the request, and the
+launcher itself sends it to the service, from the computer and under your key. The
+key does not get to the L×Box server.
+
+```
+Computer ── message ────────────► L×Box server
+Computer ◄─ prepared request ──── L×Box server
+Computer ── request and key ────► Service
+Computer ◄─ model's reply ─────── Service
+Computer ── model's reply ──────► L×Box server
+Computer ◄─ assistant's answer ── L×Box server
+```
+
+**The checkbox is on.** The launcher passes the key to the L×Box server together with
+the message, and the server itself contacts the service. The checkbox is for when
+the service does not answer from your country.
+
+```
+Computer ── message and key ────► L×Box server
+              L×Box server ── request and key ─► Service
+              L×Box server ◄─ model's reply ──── Service
+Computer ◄─ assistant's answer ── L×Box server
+```
+
+The server contacts only the services on its fixed list. There is no such checkbox
+for an address you entered yourself, unless it is the address of a known service:
+OpenAI, OpenRouter or DeepSeek. Requests to other addresses always go from the
+computer.
+
+If the service refuses because of the country and the checkbox is off, the chat
+offers to turn it on. It is never turned on without your consent.
+
+The key does not get to the log, the conversation file or a backup of the settings.
+Deleting the key or turning off the chat erases it from the computer.
 
 The key of one service is not sent to the address of another. To show the list of
 models, the launcher asks the service for it with your key as soon as the address and
@@ -107,7 +141,7 @@ The permissions in the chat settings apply to these data too.
 
 ### What is cut out
 
-In settings, configs and your messages the launcher replaces keys, passwords and
+In settings and configs the launcher replaces keys, passwords and
 the secret part of subscription links with labels before sending; the addresses
 of servers and of subscription sites stay visible. Links to public sites — GitHub,
 Wikipedia, Telegram and the like — are sent whole, only a password and a key in them
@@ -117,6 +151,12 @@ passwords in links and keys in the links the launcher knows or you sent. A passw
 typed as plain text in a message may not be recognised — do not write passwords in
 the chat.
 
+If your message has a new link to a subscription, a server or a page, the launcher
+asks before sending: send with it or cut it out. The assistant does not see a link
+that was cut out, but can add it to the launcher. A link goes without asking if you
+turned on **Always trust** or **Bypass permissions**. The keys and subscriptions the
+launcher already has are replaced with labels in any case.
+
 ## Where the data goes
 
 * **The L×Box chat server** — always. The launcher and the L×Box mobile app use
@@ -124,7 +164,8 @@ the chat.
 * **An AI service** — with a promo code: it prepares the answer on the
   developer's behalf.
 * **Google or the owner of the address you entered** — with your own key: a request with your messages and the data the
-  assistant took.
+  assistant took. It is sent by the computer, or by the L×Box chat server when
+  **Go through the L×Box server** is on.
 * **A relay on Google** — when the chat server does not open directly, does not
   answer in time or cannot take a request from this connection. The relay passes
   the request to the chat server and stores nothing.

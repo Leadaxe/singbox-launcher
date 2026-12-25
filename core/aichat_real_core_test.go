@@ -2,6 +2,7 @@ package core
 
 import (
 	"bytes"
+	"context"
 	"crypto/tls"
 	"encoding/json"
 	"fmt"
@@ -115,15 +116,21 @@ func TestChatThroughRealCore(t *testing.T) {
 	ac := &AppController{
 		RunningState: &RunningState{running: true},
 		FileService:  &services.FileService{Layout: paths.Layout{Data: paths.DataDir(data)}},
+		APIService:   &services.APIService{BaseURL: fmt.Sprintf("http://127.0.0.1:%d", api), Enabled: true},
 	}
 	transport := aiChatTransport()
 	transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // a server of the test
 	_, port, _ := net.SplitHostPort(server.Listener.Addr().String())
 	address := &url.URL{Scheme: "https", Host: net.JoinHostPort(host, port), Path: "/v1/chat"}
-	ask := func(name string, lastResort bool, want string) {
+	ask := func(name string, lastResort bool, want string, wantWay aichat.PathKind) {
 		t.Helper()
-		client := &http.Client{Transport: newAIChatRoundTripper(transport, ac.aiChatProxy, lastResort), Timeout: 30 * time.Second}
-		resp, err := client.Post(address.String(), "application/json", strings.NewReader(name))
+		client := &http.Client{Transport: newAIChatRoundTripper(transport, ac.aiChatProxy, lastResort).tellingWay(ac.aiChatWay), Timeout: 30 * time.Second}
+		ctx, way := aichat.Traced(context.Background())
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, address.String(), strings.NewReader(name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := client.Do(req)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -133,13 +140,18 @@ func TestChatThroughRealCore(t *testing.T) {
 		if !strings.HasPrefix(got, name+": "+want) {
 			t.Errorf("got %q, want %q", got, want)
 		}
+		// The core finds the connection by its port; the exit of the test is a
+		// direct one.
+		if kind, _ := way(); kind != wantWay {
+			t.Errorf("%s: the way is %q, want %q", name, kind, wantWay)
+		}
 	}
 	if way := ac.aiChatPath(address.String()); way != aichat.PathVPN {
 		t.Errorf("the way is %q", way)
 	}
-	ask("own model", false, exit)
-	ask("chat server", true, exit)
+	ask("own model", false, exit, aichat.PathDirect)
+	ask("chat server", true, exit, aichat.PathDirect)
 	stop()
-	ask("own model, no core", false, "not in the core")
-	ask("chat server, no core", true, "not in the core")
+	ask("own model, no core", false, "not in the core", aichat.PathOutside)
+	ask("chat server, no core", true, "not in the core", aichat.PathOutside)
 }

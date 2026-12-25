@@ -38,6 +38,8 @@ const (
 
 	supportIDText = "Your ID in the chat. If something is wrong, send it to the developer to find your conversations." // l10n-key
 
+	resumedText = "Reading was interrupted when the app closed. It goes on now." // l10n-key
+
 	emptyBypassText = "The assistant reads your settings and makes the changes itself. It asks before deleting data." // l10n-key
 	emptyAskText    = "The assistant asks before what you have not allowed in the chat settings."                     // l10n-key
 )
@@ -160,10 +162,10 @@ func noticeText(e chatcore.Entry) string {
 	case chatcore.NoticeCodeLimit:
 		return locale.T("The limit of this promo code is used up.")
 	case chatcore.NoticeOwnModel:
-		if e.Path != "" {
-			return noLinkText(providerName(e.Provider), e.Path)
+		if e.Path != "" && !e.Answered {
+			return noLinkText(providerName(e.Provider), e.Path, e.Exit)
 		}
-		return strings.TrimSpace(e.Text + "\n" + e.Detail)
+		return ownRefusalText(e)
 	case chatcore.NoticeRevoked:
 		return locale.T("Your promo code was revoked. The chat is closed on this device.")
 	case chatcore.NoticeUndoFailed:
@@ -312,6 +314,8 @@ func transcript(v chatcore.View, now time.Time) string {
 			parts = append(parts, runTranscript(e))
 		case chatcore.EntryUndone, chatcore.EntryVPNBack:
 			parts = append(parts, "↩ "+wayBackText(e))
+		case chatcore.EntryResumed:
+			parts = append(parts, "✓ "+locale.T(resumedText))
 		case chatcore.EntryStopped:
 			parts = append(parts, "■ "+locale.T("Stopped"))
 		}
