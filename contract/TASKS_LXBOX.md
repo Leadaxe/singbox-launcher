@@ -12200,7 +12200,7 @@ IPv4 и IPv6. Обе стороны оставляли последнюю стр
 `_allowedips`, `_allowedips_multi_peer`, `_dns`, `_scalar_last_wins`;
 `uri/wireguard/awg_conf_base64_repeated_address`.
 
-## 261. Контракт 1.1.267 — WireGuard: `allowed_ips` со всеми адресами не пишется ядру с rc.12 (25.12.2026)
+## 262. Контракт 1.1.268 — WireGuard: `allowed_ips` со всеми адресами не пишется ядру с rc.12 (25.12.2026)
 
 Решение владельца для обеих программ: у обычных серверов убрать ключ в бете на 1.15.
 

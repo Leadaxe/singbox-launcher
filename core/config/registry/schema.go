@@ -451,7 +451,7 @@ type DefaultWhen struct {
 	When        *Condition  `json:"when"`
 	CoreRejects bool        `json:"core_rejects"`
 	// Omit — ядру не младше MinCore дефолт не пишется (nodeflow.OmitDefaults,
-	// контракт 1.1.267); запись узла хранит его по-прежнему.
+	// контракт 1.1.268); запись узла хранит его по-прежнему.
 	Omit *OmitDefault `json:"omit"`
 }
 
