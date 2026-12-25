@@ -99,31 +99,14 @@ func (ac *AppController) ruleSetCopy(rs map[string]interface{}) string {
 	return best
 }
 
-// readRuleSetFile читает набор: JSON — сам, .srs — установленным ядром (формат
-// двоичный, его версии знает только оно).
+// readRuleSetFile читает состав набора.
 func (ac *AppController) readRuleSetFile(path string) (nodeflow.RuleSetContents, error) {
 	var c nodeflow.RuleSetContents
-	if srstag.Format(filepath.Base(path)) != "source" {
-		out, err := os.CreateTemp("", "singbox-launcher-ruleset-*.json")
-		if err != nil {
-			return c, err
-		}
-		_ = out.Close()
-		defer func() { _ = os.Remove(out.Name()) }()
-		ctx, cancel := context.WithTimeout(context.Background(), ruleSetReadTimeout)
-		defer cancel()
-		cmd := exec.CommandContext(ctx, ac.FileService.SingboxPath, "rule-set", "decompile", path, "-o", out.Name())
-		platform.PrepareCommand(cmd)
-		if err := cmd.Run(); err != nil {
-			return c, err
-		}
-		path = out.Name()
-	}
-	f, err := os.Open(path)
+	f, closeFile, err := ac.openRuleSet(context.Background(), path)
 	if err != nil {
 		return c, err
 	}
-	defer func() { _ = f.Close() }()
+	defer closeFile()
 	var doc struct {
 		Rules []map[string]interface{} `json:"rules"`
 	}
@@ -134,4 +117,32 @@ func (ac *AppController) readRuleSetFile(path string) (nodeflow.RuleSetContents,
 		c.Add(r)
 	}
 	return c, nil
+}
+
+// openRuleSet открывает набор в текстовой форме: JSON — сам файл, .srs —
+// развёрнутый установленным ядром (формат двоичный, его версии знает только оно).
+func (ac *AppController) openRuleSet(ctx context.Context, path string) (f *os.File, closeFile func(), err error) {
+	remove := func() {}
+	if srstag.Format(filepath.Base(path)) != "source" {
+		out, err := os.CreateTemp("", "singbox-launcher-ruleset-*.json")
+		if err != nil {
+			return nil, nil, err
+		}
+		_ = out.Close()
+		remove = func() { _ = os.Remove(out.Name()) }
+		ctx, cancel := context.WithTimeout(ctx, ruleSetReadTimeout)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, ac.FileService.SingboxPath, "rule-set", "decompile", path, "-o", out.Name())
+		platform.PrepareCommand(cmd)
+		if err := cmd.Run(); err != nil {
+			remove()
+			return nil, nil, err
+		}
+		path = out.Name()
+	}
+	if f, err = os.Open(path); err != nil {
+		remove()
+		return nil, nil, err
+	}
+	return f, func() { _ = f.Close(); remove() }, nil
 }

@@ -66,6 +66,7 @@ var (
 
 // Инструменты /diagnostics/* — у этого компьютера и у машины одни.
 const (
+	ruleSetsDoc = "Which rule sets of the settings hold a domain or an IP, and whose they are. In a set does not mean that the rule fires: POST /diagnostics/route tells that. {outcome, target, kind: domain | ip, matches: [{rule_set, updated_at, matched_by: domain | ip, ip, conditional (the set also asks for a port, a protocol or an app), rules: [{name, enabled, action, direction}]}], checked, not_checked: [{rule_set, reason: not_downloaded | unreadable, rules}], dns_error (only the name was looked for), error}. Reads the downloaded files; a domain is also resolved by DNS."
 	routeDoc    = "Where an address goes by the routing rules; the site is not opened, only DNS is asked. {outcome, dns: {server, rule, addresses, error}, rule: {index, text, action, final}, route: {direction, exit, direct, blocked}, path: [{tag, type}] down to the server, findings, error, advice}."
 	machineDiag = "502 — the machine is unreachable."
 )
@@ -611,6 +612,10 @@ var endpointDocs = map[string]endpointDoc{
 			may("private_key", "string", "wireguard: count the public key of this one, make no new pair")),
 	},
 
+	"POST /diagnostics/rule-sets": {
+		Description: ruleSetsDoc,
+		Body:        targetBody,
+	},
 	"POST /diagnostics/dns": {
 		Description: "What a name resolves to, three answers side by side: system — the DNS of this computer, core — what a program gets through the VPN (A, AAAA, HTTPS only), server — the chosen one. {outcome, name, verdict: same | different | suspicious | incomplete, signs: [{code, source, address}], answers: [{source, server, outcome, elapsed_ms, intercepted (the core takes over port 53, it could answer instead), records: [{type, name, value, ttl}], empty, failed: [{type, error}], error}], error}. different is usual for big sites and proves nothing. The name goes to all three servers; the chosen one is Cloudflare by default.",
 		Body:        dnsBody,
@@ -622,6 +627,10 @@ var endpointDocs = map[string]endpointDoc{
 	"POST /diagnostics/route": {
 		Description: routeDoc + " vpn_off and unsupported (the classic engine) — only dns by the system.",
 		Body:        routeBody,
+	},
+	"POST /remote/machines/{id}/diagnostics/rule-sets": {
+		Description: "POST /diagnostics/rule-sets by the settings of the machine. " + machineDiag,
+		Body:        targetBody,
 	},
 	"POST /remote/machines/{id}/diagnostics/dns": {
 		Description: "POST /diagnostics/dns from the machine: core — its core, server — asked by its core, only https://…; system is unsupported. " + machineDiag,

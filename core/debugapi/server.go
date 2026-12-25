@@ -169,6 +169,8 @@ type Server struct {
 	copies func() StateCopies
 	// mixinBase — конфиг до миксинов (mixin_endpoints.go).
 	mixinBase func(*state.State) ([]byte, error)
+	// ruleSets — поиск адреса в наборах правил (diagnostics_endpoints.go).
+	ruleSets RuleSetFinder
 	// chatEndpoints — управление AI-чатом (/aichat/*, SPEC 223). Держится
 	// отдельно от остальных: слушатель их отдаёт, а Handler и HelpRoutes —
 	// нет, потому что помощнице они не показываются и ей не исполняются.
