@@ -658,7 +658,7 @@ func TestRealCoreRun(t *testing.T) {
 }
 
 func runRealCore(t *testing.T, version string) {
-	captureLauncherLog(t)
+	logs := captureLauncherLog(t)
 	app := fynetest.NewApp() // AutoLoadProxies hands the list over on its thread
 	t.Cleanup(app.Quit)
 	l := newRealCoreLauncher(t)
@@ -761,6 +761,10 @@ func runRealCore(t *testing.T, version string) {
 		return ac.RunningState.IsRunning() && ac.ProcessService.getTrackedPID() != firstPID && apiAnswers()
 	})
 
+	// Seconds after a start the launcher puts the last chosen node back.
+	waitRealCore(t, "the list of nodes after Restart", 30*time.Second, func() bool {
+		return strings.Count(logs.String(), "AutoLoadProxies: Successfully loaded") >= 2
+	})
 	stage("restarted")
 
 	// Requests to a tunnel that never comes up must not hold Stop.
