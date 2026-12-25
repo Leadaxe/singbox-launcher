@@ -20,10 +20,9 @@ func zzProfiler(ac *core.AppController) { trafficWindowManager(ac, func() {}).Sh
 // zzRows — строка списка во всех состояниях.
 func zzRows(app fyne.App) {
 	use := func(r *fynewidget.ListRow) { r.AddAction("Use", icons.Start, "Use this server", nil) }
-	server := func(flag, name, sub, delay string, color fyne.ThemeColorName, f func(*fynewidget.ListRow)) fyne.CanvasObject {
-		r := fynewidget.NewListRow(false)
-		r.SetFlag(flag)
-		r.SetName(name, "")
+	server := func(name, sub, delay string, color fyne.ThemeColorName, f func(*fynewidget.ListRow)) fyne.CanvasObject {
+		r := fynewidget.NewListRow()
+		r.SetServer(name, "")
 		r.SetDetails(fynewidget.RowPart{Text: sub})
 		r.SetValue(fynewidget.RowPart{Text: delay, Color: color}, 62)
 		use(r)
@@ -33,21 +32,19 @@ func zzRows(app fyne.App) {
 		return r
 	}
 	left := container.NewVBox(
-		server("🇳🇱", "Netherlands", "VLESS · TCP · TLS", "120 ms", theme.ColorNameSuccess, func(r *fynewidget.ListRow) { r.Used = true; r.SetName("Netherlands", "In use") }),
-		server("🇩🇪", "Germany", "Trojan · TCP", "Error", theme.ColorNameError, nil),
-		server("🇫🇮", "Finland", "Trojan · TCP", "95 ms", theme.ColorNameSuccess, func(r *fynewidget.ListRow) { r.Selected = true }),
-		server("🇫🇷", "France, used and selected, a very long name of a server", "WireGuard", "Ping", "", func(r *fynewidget.ListRow) { r.Used, r.Selected = true, true; r.SetName("France, used and selected, a very long name", "In use") }),
+		server("🇳🇱 Netherlands", "VLESS · TCP · TLS", "120 ms", theme.ColorNameSuccess, func(r *fynewidget.ListRow) { r.Used = true; r.SetServer("🇳🇱 Netherlands", "In use") }),
+		server("🔥⛈️ WARP", "Trojan · TCP", "Error", theme.ColorNameError, nil),
+		server("Berlin 🇩🇪", "Trojan · TCP", "95 ms", theme.ColorNameSuccess, func(r *fynewidget.ListRow) { r.Selected = true }),
+		server("🇫🇷 France", "WireGuard", "Ping", "", func(r *fynewidget.ListRow) { r.Used, r.Selected = true, true; r.SetServer("🇫🇷 France, used and selected, a very long name", "In use") }),
 	)
-	group := fynewidget.NewListRow(false)
-	group.SetIcon(icons.Refresh)
-	group.SetName("auto-proxy-out", "")
+	group := fynewidget.NewListRow()
+	group.SetName(icons.Auto, "auto-proxy-out", "")
 	group.SetDetails(fynewidget.RowPart{Text: "Fastest of 2: Netherlands"})
 	group.SetValue(fynewidget.RowPart{Text: "80 ms", Color: theme.ColorNameSuccess}, 62)
 	left.Add(group)
 	source := func(name string, on, sel bool, parts ...fynewidget.RowPart) fyne.CanvasObject {
-		r := fynewidget.NewListRow(true)
-		r.SetIcon(icons.Folder)
-		r.SetName(name, "")
+		r := fynewidget.NewListRow()
+		r.SetName(icons.Folder, name, "")
 		r.SetDetails(parts...)
 		r.Off, r.Selected = !on, sel
 		r.AddAction("", icons.Refresh, "Refresh", nil)

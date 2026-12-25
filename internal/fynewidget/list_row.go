@@ -13,14 +13,16 @@ import (
 	"fyne.io/fyne/v2/widget"
 	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
+	"singbox-launcher/internal/emojitag"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/uitheme"
 )
 
 const (
 	listRowHeight  float32 = 46
 	listRowInset   float32 = 12 // поле до первого и после последнего объекта
-	listRowGap     float32 = 10
-	listRowTile    float32 = 32
+	listRowGap     float32 = 8
+	listRowLead    float32 = 26 // колонка значка: одна у всех, имена стоят ровно
 	listRowIcon    float32 = 18
 	listRowGrip    float32 = 14
 	listRowMinText float32 = 90
@@ -60,8 +62,7 @@ type ListRow struct {
 
 	flag     string
 	icon     fyne.Resource
-	tile     bool
-	name     RowPart
+	name     string
 	mark     string
 	details  []RowPart
 	value    RowPart
@@ -86,22 +87,28 @@ var (
 	_ desktop.Cursorable     = (*ListRow)(nil)
 )
 
-// NewListRow — пустая строка. tile — значок стоит на плитке (списки
-// Конфигуратора); у списка серверов плитки нет.
-func NewListRow(tile bool) *ListRow {
-	r := &ListRow{tile: tile, region: rowRegionNone}
+// NewListRow — пустая строка.
+func NewListRow() *ListRow {
+	r := &ListRow{region: rowRegionNone}
 	r.ExtendBaseWidget(r)
 	return r
 }
 
-// SetIcon — значок слева.
-func (r *ListRow) SetIcon(icon fyne.Resource) { r.icon, r.flag = icon, "" }
+// SetName — значок и имя целиком; mark — слово синим за именем («In use»).
+func (r *ListRow) SetName(icon fyne.Resource, name, mark string) {
+	r.icon, r.flag, r.name, r.mark = icon, "", name, mark
+}
 
-// SetFlag — флаг или другой эмодзи на месте значка.
-func (r *ListRow) SetFlag(flag string) { r.icon, r.flag = nil, flag }
-
-// SetName — имя; mark — слово синим за ним («In use»).
-func (r *ListRow) SetName(name, mark string) { r.name, r.mark = RowPart{Text: name}, mark }
+// SetServer — имя сервера: единственный эмодзи из начала имени встаёт на место
+// значка (emojitag.Leading), иначе имя целиком и значок сервера. Полное имя
+// остаётся в подсказке. У группы своя SetName со значком режима.
+func (r *ListRow) SetServer(name, mark string) {
+	r.SetName(icons.Remote, name, mark)
+	if emoji, rest, ok := emojitag.Leading(name); ok {
+		r.icon, r.flag, r.name = nil, emoji, rest
+	}
+	r.ToolTip = name
+}
 
 // SetDetails — строка подробностей; куски разделяет точка. Пустые куски
 // пропускаются.
@@ -338,7 +345,6 @@ func (r *ListRow) CreateRenderer() fyne.WidgetRenderer {
 		back:  canvas.NewRectangle(nil),
 		shade: canvas.NewHorizontalGradient(nil, nil),
 		bar:   canvas.NewRectangle(nil),
-		tile:  canvas.NewRectangle(nil),
 		icon:  canvas.NewImageFromResource(nil),
 		flag:  canvas.NewText("", nil),
 		name:  canvas.NewText("", nil),
@@ -355,7 +361,7 @@ func (r *ListRow) CreateRenderer() fyne.WidgetRenderer {
 
 type listRowRenderer struct {
 	r                       *ListRow
-	back, bar, tile         *canvas.Rectangle
+	back, bar               *canvas.Rectangle
 	shade                   *canvas.LinearGradient
 	icon                    *canvas.Image
 	flag, name, mark, value *canvas.Text
@@ -400,10 +406,10 @@ func (d *listRowRenderer) update() {
 	d.bar.FillColor = d.color(theme.ColorNamePrimary)
 	d.shade.Hidden, d.bar.Hidden = !r.Used, !r.Used
 
-	d.tile.CornerRadius = th.Size(theme.SizeNameInputRadius)
-	d.tile.FillColor = d.color(theme.ColorNameButton)
-	d.tile.Hidden = !r.tile
 	d.icon.Resource = r.icon
+	if themed, ok := r.icon.(fyne.ThemedResource); ok && themed.ThemeColorName() == theme.ColorNameForeground {
+		d.icon.Resource = theme.NewColoredResource(r.icon, uitheme.ColorMuted)
+	}
 	d.icon.Hidden = r.icon == nil
 	d.flag.Text = r.flag
 	d.flag.TextSize = 18
@@ -482,7 +488,7 @@ func (d *listRowRenderer) MinSize() fyne.Size {
 		}
 	}
 	// Действия в минимум не входят: они ложатся на место текста.
-	return fyne.NewSize(2*listRowInset+listRowTile+listRowGap+listRowMinText+always+d.valueWidth(), h)
+	return fyne.NewSize(2*listRowInset+listRowLead+listRowGap+listRowMinText+always+d.valueWidth(), h)
 }
 
 func (d *listRowRenderer) Layout(size fyne.Size) {
@@ -498,12 +504,7 @@ func (d *listRowRenderer) Layout(size fyne.Size) {
 		g.Resize(fyne.NewSize(listRowGrip, size.Height))
 	}
 	x := listRowInset
-	lead := listRowTile
-	if !d.r.tile {
-		lead = 26
-	}
-	d.tile.Move(fyne.NewPos(x, (size.Height-lead)/2))
-	d.tile.Resize(fyne.NewSquareSize(lead))
+	lead := listRowLead
 	d.icon.Move(fyne.NewPos(x+(lead-listRowIcon)/2, (size.Height-listRowIcon)/2))
 	d.icon.Resize(fyne.NewSquareSize(listRowIcon))
 	fh := d.flag.MinSize().Height
@@ -547,7 +548,7 @@ func (d *listRowRenderer) Layout(size fyne.Size) {
 	if !d.mark.Hidden {
 		markW = d.mark.MinSize().Width + listRowGap
 	}
-	setFitted(d.name, d.r.name.Text, width-markW)
+	setFitted(d.name, d.r.name, width-markW)
 	nameW := d.name.MinSize().Width
 	d.name.Move(fyne.NewPos(x, top))
 	d.name.Resize(fyne.NewSize(nameW, nameH))
@@ -615,7 +616,7 @@ func (d *listRowRenderer) Objects() []fyne.CanvasObject {
 	if d.objects != nil {
 		return d.objects
 	}
-	d.objects = []fyne.CanvasObject{d.back, d.shade, d.bar, d.tile, d.icon, d.flag, d.name, d.mark, d.value}
+	d.objects = []fyne.CanvasObject{d.back, d.shade, d.bar, d.icon, d.flag, d.name, d.mark, d.value}
 	for _, t := range d.details {
 		d.objects = append(d.objects, t)
 	}
