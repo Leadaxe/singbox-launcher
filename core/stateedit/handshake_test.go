@@ -66,7 +66,7 @@ func TestSetHandshakeDetour(t *testing.T) {
 		{name: "IPv6", tag: "v6", ref: DetourRef{Tag: "de"}, want: "IPv6"},
 		{name: "not Cloudflare", tag: "other", ref: DetourRef{Tag: "de"}, want: "not Cloudflare"},
 		{name: "own detour", tag: "warp", ref: DetourRef{Tag: "de"}, edit: func(s *state.State) { s.Sources[0].Detour = link("", "de") }, want: "cannot have both"},
-		{name: "detour of the folder", tag: "in", folder: "Work", ref: DetourRef{Tag: "de"}, edit: func(s *state.State) { s.Sources[10].Detour = link("", "de") }, want: "cannot have both"},
+		{name: "detour of the folder", tag: "in", folder: "Work", ref: DetourRef{Tag: "de"}, edit: func(s *state.State) { s.Sources[9].Detour = link("", "de") }, want: "cannot have both"},
 		{name: "itself", tag: "warp", ref: DetourRef{Tag: "warp"}, want: "through itself"},
 		{name: "off", tag: "warp", ref: DetourRef{Tag: "off"}, want: "switched off"},
 		{name: "direction off", tag: "warp", ref: DetourRef{Tag: "sleeping"}, want: "switched off"},
