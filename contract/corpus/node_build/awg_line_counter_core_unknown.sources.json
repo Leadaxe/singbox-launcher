@@ -1,0 +1,33 @@
+{
+  "_": "Версия ядра неизвестна: незнакомая старому ядру строка не пишется.",
+  "core": "",
+  "sources": [
+    {
+      "kind": "server",
+      "tag": "wg",
+      "enabled": true,
+      "body": {
+        "type": "wireguard",
+        "address": [
+          "10.0.0.2/32"
+        ],
+        "private_key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+        "mtu": 1280,
+        "jc": 4,
+        "jmin": 40,
+        "jmax": 70,
+        "i3": "<c>",
+        "peers": [
+          {
+            "address": "198.51.100.1",
+            "port": 51820,
+            "public_key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+            "allowed_ips": [
+              "10.0.0.0/8"
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
