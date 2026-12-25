@@ -217,7 +217,7 @@ func (p *talkPage) update(v chatcore.View) {
 	setVisible(p.readOnly, !v.Closed && v.ReadOnly != "")
 	place := locale.T("Message")
 	if v.Compressing {
-		place = locale.T("You can write when it is compressed")
+		place = locale.T("Compressing, please wait")
 	} else if v.State == chatcore.ChatFinished {
 		place = locale.T("Write and open again")
 	}

@@ -9306,8 +9306,8 @@
   "Not now: the previous step is not finished": {
     "value": "Не сейчас: прежний шаг не закончен"
   },
-  "You can write when it is compressed": {
-    "value": "Написать можно, когда разговор сожмётся"
+  "Compressing, please wait": {
+    "value": "Подождите, идёт сжатие"
   },
   "read only": {
     "value": "только чтение"

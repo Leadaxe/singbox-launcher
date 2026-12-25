@@ -1743,6 +1743,11 @@ conversation. The word of the server about the state (`head.state`) is not taken
 conversation, finished or rated it since the request went (`stateRev`); a finish the server does not know of yet is
 kept in `head.finish`.
 
+Compressing a conversation (`compress.go`) is an ordinary step with the only event `compress`, so an own model, a repeat
+after a cut and **Stop** work as for a message. No message is taken until the answer comes: it would have the number of the
+same step. A step that was stopped or cut by the end of the launcher goes again under the same number, and the server gives
+the ready outcome. The poll tells of a conversation compressed by the team (`compressed_at`).
+
 A change may cut the chat off from its own server, so a batch with changes goes this way
 (`undo.go`): ping of the chat server → snapshot → the calls → wait for the VPN → ping. No
 answer after the calls while there was one before them → the snapshot is restored and the

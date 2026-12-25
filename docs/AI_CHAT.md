@@ -32,6 +32,11 @@ the others wait for their turn.
 - To finish one, click the tick in a circle over it or right-click its line: **Finish the conversation**. It stays in the
   list, marked "finished", and a new message opens it again. The rating **Good** finishes it too, and after 7 days of
   silence the server may do it.
+- To compress a long one, click the arrows to a line over it or right-click its line: **Compress the conversation**. The
+  assistant remembers the main things: your task, the settings and the changes made; it forgets the details of earlier
+  messages and may ask again. On the screen the conversation stays whole, **Undo all** works. It may take more than a
+  minute: you can open another conversation or close the window, and **Stop** drops it. The L×Box team can compress a
+  conversation too, then the line **The conversation is compressed** appears in it.
 - To delete one, open it and click the bin, or right-click its line. It disappears from this computer; on the server the
   conversation is kept for up to 30 days after the last message.
 - Keys, with Ctrl or, on a Mac, with Command: **N** — a new conversation, **PageUp** and **PageDown** — the previous and
@@ -205,6 +210,7 @@ It cannot record the traffic of another machine.
 | You press **Stop** | Nothing at once; a note about it goes with your next message | Chat server, then the AI service |
 | You report an answer or rate the conversation | The number of the answer, or the rating: good or bad | Chat server |
 | The launcher runs and there is a conversation that is not finished: after 10 minutes, 30 minutes, then about every 2 hours | A request whether the L×Box team has written. It has only the access key, the random token of this computer, and the launcher version; no numbers or text of conversations | Chat server |
+| You compress a conversation | The command to compress; the server has the conversation already. The summary is written by the AI service or, with your own model, by it: one request of your key | Chat server, then the AI service |
 | You finish a conversation | The token, the number of the conversation and of its last step | Chat server |
 | You turn the AI chat off | A request that frees the code | Chat server |
 
@@ -278,7 +284,7 @@ the computer. The launcher deletes them itself when there is nothing to take bac
 
 ## What the server keeps
 
-- Conversations, for 30 days: messages, settings with labels in place of keys, logs as they were sent. The developer
+- Conversations, for 30 days: messages, the summary if the conversation was compressed, settings with labels in place of keys, logs as they were sent. The developer
   may read them to improve the assistant. The assistant's short notes about them are kept for the same time.
 - Reported answers with their questions, for 30 days.
 - For each promo code: when it was activated and last used, how many messages it sent and how much of its limit is

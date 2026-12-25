@@ -257,6 +257,10 @@ of the settings.
 ## What you control
 
 * **The gear in the chat** — what the assistant takes and changes without asking.
+* **Compress a conversation** — the arrows to a line over it. The AI service or your
+  own model makes a summary of the conversation the chat server already has, and the
+  assistant reads it from then on. No new data leaves the computer, and the earlier
+  messages stay on the server for the same term.
 * **Finish a conversation** — the tick in a circle over it. The launcher stops asking
   the server about it; a new message opens it again.
 * **Delete a conversation** — the bin over it. It disappears from this computer; on
