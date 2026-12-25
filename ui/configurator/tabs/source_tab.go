@@ -871,8 +871,10 @@ func (r *rootRows) warnings(i int, name string, open func()) (parts []fynewidget
 		texts = append(texts, full)
 	}
 
+	chainRefused := false
 	if src.Kind == corestate.SourceKindChain {
 		if supported, _ := config.ChainSupportedByCore(); !supported {
+			chainRefused = true // отсюда же и «не дал серверов»
 			add(locale.T("this core cannot build chains"), theme.ColorNameError,
 				locale.T("[chain] core has no chain support"), open)
 		}
@@ -880,7 +882,7 @@ func (r *rootRows) warnings(i int, name string, open func()) (parts []fynewidget
 	dropped, droppedReason := config.DroppedNodesForSource(src.ID)
 	// Пустая папка — не сбой: её создали и ещё не наполнили.
 	parseFailed := config.ParseFailedSourceReason(src.ID)
-	if src.Kind == corestate.SourceKindFolder && len(src.Nodes) == 0 {
+	if chainRefused || (src.Kind == corestate.SourceKindFolder && len(src.Nodes) == 0) {
 		parseFailed = ""
 	}
 	// Одно из трёх: источник вне конфига серверов не даёт, а не давший ни

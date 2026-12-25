@@ -94,7 +94,7 @@ func zzHasRow(x fyne.Window, name string) bool { return zzFind(x, name) != nil }
 
 func zzTapRow(x fyne.Window, names ...string) {
 	if r := zzFind(x, names...); r != nil {
-		r.OnTapped(0)
+		r.Tapped(&fyne.PointEvent{Position: fyne.NewPos(60, 4)})
 	}
 }
 

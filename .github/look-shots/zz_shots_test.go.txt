@@ -244,9 +244,10 @@ func zzBig(t *testing.T, x fyne.Window, root string) {
 		}
 		start = time.Now()
 		for i := 0; i < 100; i++ {
-			sc.ScrollToOffset(fyne.NewPos(0, float32(i)*sc.Content.MinSize().Height/100))
-			x.Canvas().Capture()
+			sc.Scrolled(&fyne.ScrollEvent{Scrolled: fyne.NewDelta(0, -300)})
+			fyne.DoAndWait(func() { test.LiveFrames(x, 1) })
 		}
+		t.Log("TIME objects", len(test.LaidOutObjects(sc.Content)))
 		t.Log("TIME", part, "a frame of scrolling", time.Since(start)/100)
 	}
 }
