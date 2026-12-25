@@ -1129,12 +1129,7 @@
     "value": "Преобразовать в пользовательское"
   },
   "Edit": {
-    "value": "Изменить",
-    "special": {
-      "1": {
-        "value": "Редакт."
-      }
-    }
+    "value": "Изменить"
   },
   "Del": {
     "value": "Удалить"
@@ -1620,17 +1615,14 @@
   "Include this server in the generated sing-box DNS config. Disabled servers stay in the list and in state; rules and Final must use enabled tags only.": {
     "value": "Включить этот сервер в итоговый sing-box DNS. Отключённые остаются в списке и в state; в правилах и Final допускаются только включённые теги."
   },
-  "This row comes from template config.dns: it cannot be edited, removed, or toggled here. The checkbox shows inclusion in the generated DNS config (from saved state / template); when included, dns_options for the same tag can override the skeleton body.": {
-    "value": "Строка из config.dns шаблона: нельзя редактировать, удалить или переключать галочку здесь. Галочка показывает, попадает ли сервер в итоговый DNS (из state/шаблона); при включении для того же тега тело может браться из dns_options шаблона."
+  "This server comes from the template and is always on: it cannot be turned off, edited or deleted.": {
+    "value": "Сервер из шаблона, он всегда включён: выключить, изменить или удалить его нельзя."
   },
   "This DNS server cannot be edited (template config.dns).": {
     "value": "Этот DNS-сервер нельзя редактировать (config.dns шаблона)."
   },
   "No DNS rules.": {
     "value": "Нет DNS-правил."
-  },
-  "upd": {
-    "value": "upd"
   },
   "Template file bin/%s not found.": {
     "value": "Файл шаблона bin/%s не найден."
@@ -1674,8 +1666,8 @@
   "Drag to reorder": {
     "value": "Перетащите, чтобы изменить порядок"
   },
-  "Rule-set file not downloaded — this rule won't work until the SRS is fetched. The launcher is downloading it in the background; you can also click upd to retry.": {
-    "value": "Файл rule-set не скачан — это правило не будет работать пока SRS не загружен. Launcher скачивает в фоне; можно нажать upd для ручного retry."
+  "Rule-set file not downloaded — this rule won't work until the SRS is fetched. The launcher is downloading it in the background; you can also click Download to retry.": {
+    "value": "Набор правил не скачан: пока его нет, правило не работает. Лаунчер скачивает его сам; можно нажать «Скачать» и попробовать ещё раз."
   },
   "Default direction": {
     "value": "Направление по умолчанию"
@@ -1892,12 +1884,6 @@
   "A paired urltest group named <tag>-auto with the same nodes as this direction. It is offered as the first option and becomes the default unless a default node is set.": {
     "value": "Парная группа urltest с именем <tag>-auto и тем же составом узлов. Предлагается первой опцией и становится умолчанием, если узел по умолчанию не задан."
   },
-  "· auto": {
-    "value": "· авто"
-  },
-  "(off)": {
-    "value": "(выкл)"
-  },
   "Include this direction in the config. A switched-off direction keeps its settings but is not built and cannot be picked as a rule target.": {
     "value": "Включать направление в конфиг. Выключенное сохраняет настройки, но не собирается и не предлагается целью правил."
   },
@@ -1975,9 +1961,6 @@
   },
   "failed to open documentation": {
     "value": "не удалось открыть документацию"
-  },
-  "Directions:": {
-    "value": "Направления:"
   },
   "Packets travel top to bottom: the first hop is next to you, the last one is the address the site sees.": {
     "value": "Пакет идёт сверху вниз: первый хоп — от вас, последний — тот, чей адрес видит сайт."
@@ -3165,8 +3148,8 @@
   "Restore template-defined outbounds that were deleted (e.g. auto-proxy-out, vpn ①, vpn ②). Existing entries unchanged.": {
     "value": "Восстанавливает удалённые outbound'ы шаблона (например, auto-proxy-out, vpn ①, vpn ②). Остальные записи не меняются."
   },
-  "Read-only preset DNS server. Toggle on/off via checkbox.": {
-    "value": "Пресетный DNS-сервер, только чтение. Включить/выключить — чекбоксом."
+  "Read-only preset DNS server. Turn it on or off with the switch in the list.": {
+    "value": "DNS-сервер из библиотеки, только для чтения. Включить или выключить его можно переключателем в списке."
   },
   "Read-only. Edit via preset variables (Rules tab → Edit). For custom DNS rules use the Extra rules editor below.": {
     "value": "Только чтение. Правится через переменные пресета (вкладка «Правила» → Изменить). Для своих DNS-правил используйте редактор ниже."
@@ -9431,5 +9414,47 @@
   },
   "answering…": {
     "value": "отвечает…"
+  },
+  "from the template": {
+    "value": "из шаблона"
+  },
+  "from the library": {
+    "value": "из библиотеки"
+  },
+  "changed by you": {
+    "value": "изменено вами"
+  },
+  "through %s": {
+    "value": "через %s"
+  },
+  "server %s": {
+    "value": "сервер %s"
+  },
+  "broken preset": {
+    "value": "пресет не найден"
+  },
+  "The template no longer has this preset: the rule does nothing. Delete it.": {
+    "value": "Этого пресета больше нет в шаблоне: правило ничего не делает. Удалите его."
+  },
+  "rule sets are not downloaded": {
+    "value": "наборы не скачаны"
+  },
+  "choose a Direction": {
+    "value": "выберите Направление"
+  },
+  "has settings": {
+    "value": "есть настройки"
+  },
+  "a rule needs it": {
+    "value": "нужен правилу"
+  },
+  "no enabled servers": {
+    "value": "нет включённых серверов"
+  },
+  "from a rule": {
+    "value": "из правила"
+  },
+  "(empty rule)": {
+    "value": "(пустое правило)"
   }
 }

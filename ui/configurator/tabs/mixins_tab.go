@@ -9,19 +9,16 @@ import (
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
-	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
 	"singbox-launcher/core/mixin"
 	corestate "singbox-launcher/core/state"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/ui/components"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
 )
 
 const (
-	// mixinRowPull — на сколько вторая строка подтянута к имени.
-	mixinRowPull = 10
-
 	mixinsHintText  = "A mixin is your own edit of the finished config: a path, an action and a JSON value. Mixins are applied last on every build, from top to bottom."
 	mixinsEmptyText = "No mixins yet. Add one to put into the config what the other tabs do not offer: an extra inbound, a field of a server, a core setting."
 )
@@ -35,6 +32,7 @@ type mixinsTab struct {
 	// top, content — шапка и вся вкладка: их раскладку сдвигает строка status.
 	top, content *fyne.Container
 	group        *fynewidget.DragReorderGroup
+	selection    fynewidget.RowSelection
 
 	// base — конфиг до миксинов последней сборки в памяти; nil — её ещё не
 	// было либо она не удалась (baseErr).
@@ -61,15 +59,14 @@ func newMixinsTab(presenter *wizardpresentation.WizardPresenter) (*mixinsTab, fy
 	t := &mixinsTab{presenter: presenter, win: guiState.Window, rows: container.NewVBox()}
 	t.group = fynewidget.NewDragReorderGroup(t.move)
 
-	hint := widget.NewLabel(locale.T(mixinsHintText))
-	hint.Wrapping = fyne.TextWrapWord
+	hint := fynewidget.NewNote(locale.T(mixinsHintText))
 	t.status = widget.NewLabel("")
 	t.status.Wrapping = fyne.TextWrapWord
 	t.status.Importance = widget.WarningImportance
 	t.status.Hide()
 	add := widget.NewButtonWithIcon(locale.T("Add mixin"), theme.ContentAddIcon(), func() { t.edit(-1) })
 
-	scroll := container.NewVScroll(t.rows)
+	scroll := container.NewVScroll(container.NewBorder(nil, nil, nil, components.NewScrollGutter(), t.rows))
 	scroll.SetMinSize(fyne.NewSize(0, wizardTabScrollMinHeight))
 	t.group.Scroll = scroll
 	guiState.RefreshMixins = t.reload
@@ -140,13 +137,19 @@ func (t *mixinsTab) check() {
 			if turn != t.applyTurn {
 				return
 			}
+			same := len(issues) == len(t.issues)
+			for id, reason := range issues {
+				same = same && t.issues[id] == reason
+			}
 			t.issues = issues
 			text := ""
 			if len(issues) > 0 {
 				text = locale.T("A mixin that cannot be applied stops the build: the previous config stays in use. Fix it or switch it off.")
 			}
 			t.showStatus(text)
-			t.render()
+			if !same {
+				t.render()
+			}
 		})
 	}()
 }
@@ -171,63 +174,48 @@ func (t *mixinsTab) move(from, to int) {
 }
 
 func (t *mixinsTab) render() {
-	t.rows.Objects = nil
 	t.group.Reset()
-	if len(t.list()) == 0 {
-		empty := fynewidget.NewLabel(locale.T(mixinsEmptyText))
-		empty.Wrapping = fyne.TextWrapWord
-		empty.Importance = widget.LowImportance
-		t.rows.Add(empty)
-	}
+	rows := &rowList{selection: &t.selection, group: t.group}
 	for i := range t.list() {
-		t.addRow(i)
+		t.addRow(rows, i)
 	}
-	t.rows.Refresh()
+	showRows(t.rows, rows.block(locale.T(mixinsEmptyText)))
 }
 
-func (t *mixinsTab) addRow(i int) {
+func (t *mixinsTab) addRow(rows *rowList, i int) {
 	m := t.list()[i]
-	var row *fynewidget.HoverRow
-	getRow := func() *fynewidget.HoverRow { return row }
+	row := fynewidget.NewListRow()
+	row.SetName(theme.FileTextIcon(), m.DisplayName(), "")
+	row.ToolTip = m.Summary()
 
-	check := widget.NewCheck("", nil)
-	check.Checked = m.Enabled
-	check.OnChanged = func(on bool) {
+	show := func(on bool) {
+		row.Off = !on
+		var details fynewidget.RowDetails
+		if reason := t.issues[m.ID]; reason != "" && on {
+			details = append(details, fynewidget.RowPart{Text: reason, Color: theme.ColorNameError, ToolTip: reason, Tapped: func() { t.edit(i) }})
+		}
+		if m.Name != "" {
+			details.Data(m.Summary())
+		}
+		row.SetDetails(details...)
+	}
+	show(m.Enabled)
+
+	enable := fynewidget.NewSwitch(nil)
+	enable.Checked = m.Enabled
+	enable.OnChanged = func(on bool) {
 		t.list()[i].Enabled = on
-		t.changed()
+		show(on)
+		row.Refresh()
+		t.presenter.MarkAsChanged()
+		t.check()
 	}
 
-	title := ttwidget.NewLabel(m.DisplayName())
-	title.Truncation = fyne.TextTruncateEllipsis
-	title.SetToolTip(m.Summary())
-	lines := container.New(tightVBox{pullFirst: mixinRowPull}, title)
-	if m.Name != "" {
-		sub := widget.NewLabel(m.Summary())
-		sub.Truncation = fyne.TextTruncateEllipsis
-		sub.SizeName = theme.SizeNameCaptionText
-		lines.Add(sub)
-	}
-	if reason := t.issues[m.ID]; reason != "" && m.Enabled {
-		warn := fynewidget.NewLevelLabel(reason, widget.DangerImportance)
-		warn.Label.SizeName = theme.SizeNameCaptionText
-		lines.Add(warn)
-	}
-
-	button := func(icon fyne.Resource, tip string, tapped func()) fyne.CanvasObject {
-		b := fynewidget.NewHoverForwardButtonWithIcon("", icon, tapped, getRow)
-		b.Importance = widget.LowImportance
-		setTooltip(b, tip)
-		return b
-	}
-	right := container.New(tightHBox{spacing: rowIconGap},
-		button(theme.ContentCopyIcon(), locale.T("Duplicate"), func() { t.duplicate(i) }),
-		button(theme.DocumentCreateIcon(), locale.T("Edit"), func() { t.edit(i) }),
-		button(theme.DeleteIcon(), locale.T("Delete"), func() { t.remove(i) }),
-	)
-	handle := fynewidget.NewDragHandle(t.group, i, getRow)
-	setTooltip(handle, locale.T("Drag to reorder"))
-	center := fynewidget.NewTapWrap(lines, func() { t.edit(i) })
-	row = finalizeDragRow(t.rows, t.group, i, buildRowDragLead(handle, check), right, center, title)
+	row.AddAction("", theme.ContentCopyIcon(), locale.T("Duplicate"), func() { t.duplicate(i) })
+	row.AddAction("", theme.DocumentCreateIcon(), locale.T("Edit"), func() { t.edit(i) })
+	row.AddAction("", theme.DeleteIcon(), locale.T("Delete"), func() { t.remove(i) })
+	row.AddAlways(enable)
+	rows.add(row, m.ID, i, true)
 }
 
 func (t *mixinsTab) duplicate(i int) {

@@ -2,7 +2,6 @@ package tabs
 
 import (
 	"encoding/json"
-	"fmt"
 	"image/color"
 	"strings"
 
@@ -50,6 +49,137 @@ func newTooltipLabel(text, tip string) *ttwidget.Label {
 	return l
 }
 
+// addDNSServerRow — строка сервера списка model.DNSServers[idx].
+func addDNSServerRow(
+	presenter *wizardpresentation.WizardPresenter,
+	win fyne.Window,
+	rows *rowList,
+	idx int,
+	holders map[string]string,
+	liveTags, emptiedGroups map[string]bool,
+) {
+	m := presenter.Model()
+	raw := m.DNSServers[idx]
+	var obj map[string]interface{}
+	if err := json.Unmarshal(raw, &obj); err != nil {
+		obj = nil
+	}
+	tag := dnsJSONStringField(obj, "tag")
+	name := dnsServerName(obj, raw)
+	enabled := wizardbusiness.DNSServerWizardEnabledRaw(raw)
+	// locked — обязателен шаблону: не выключить. templateOwned — объявлен
+	// шаблоном: тело не правится, только смотрится.
+	locked := wizardbusiness.DNSTagLocked(m, tag)
+	templateOwned := wizardbusiness.DNSTagFromTemplate(m, tag)
+	open := func() { showDNSServerEditor(presenter, win, idx) }
+
+	row := fynewidget.NewListRow()
+	tips := []string{name}
+	if desc := strings.TrimSpace(dnsJSONStringField(obj, "description")); desc != "" {
+		tips = append(tips, desc)
+	}
+	var details fynewidget.RowDetails
+	// Группа, которую сборка не выпустит: в её составе не осталось ни одного
+	// сервера, попадающего в конфиг (SPEC 212).
+	if emptiedGroups[tag] {
+		tip := locale.T("No enabled servers in this group: it is not written to the config.")
+		tips = append(tips, tip)
+		details.Part(fynewidget.RowPart{Text: locale.T("no enabled servers"), Color: theme.ColorNameWarning, ToolTip: tip, Tapped: open})
+	}
+	dnsServerBodyDetails(&details, obj, dnsVarValuesFor(m, tag))
+	// Выключенный сервер нужен DNS-опции правила: сборка включит его
+	// принудительно (SPEC 172, TEMPLATE_LANG §6.11).
+	users := ruleDNSServerUsers(m, tag)
+	if len(users) > 0 && !enabled {
+		tip := locale.Tf("Used by rule %s: kept in the config while the rule needs it.", strings.Join(users, ", "))
+		tips = append(tips, tip)
+		details.Part(fynewidget.RowPart{Text: locale.T("a rule needs it"), ToolTip: tip})
+	}
+	if templateOwned {
+		details.Words(locale.T("from the template"))
+	}
+	// Канал, адрес провайдера, профиль — у записи есть что настроить.
+	if len(dnsServerVarsFor(presenter, tag)) > 0 {
+		details.Words(locale.T("has settings"))
+	}
+	// Состав группы — последним: он длинный и обрезается первым. Участники,
+	// которые в конфиг не попадут, зачёркнуты; целиком состав — в подсказке.
+	if members := dnsGroupMembersSummary(obj, liveTags); members != "" {
+		tips = append(tips, members)
+		details.Data(members)
+	}
+	// Удерживаемый ссылкой сервер удалить нельзя (SPEC 173): кнопки нет,
+	// причина — в подсказке строки.
+	usedBy := holders[tag]
+	if usedBy != "" {
+		tips = append(tips, dnsUsedByText(usedBy))
+	}
+	row.SetName(icons.Storage, name, "")
+	row.SetDetails(details...)
+	row.ToolTip = strings.Join(tips, "\n")
+	row.Off = !enabled && !locked
+
+	if templateOwned {
+		// Тем же окном, что и своя запись: форма заблокирована, параметры
+		// правятся внутри.
+		row.AddAction("", theme.SearchIcon(), locale.T("View"), open)
+	} else {
+		row.AddAction("", theme.DocumentCreateIcon(), locale.T("Edit"), open)
+	}
+	// Шаблонный сервер удаляется, как свой, — вернуть его можно «Add from
+	// template» (SPEC 173, D-139).
+	row.AddAction("", theme.DeleteIcon(), locale.T("Delete"), func() {
+		deleteDNSServerAt(presenter, idx)
+		presenter.RefreshDNSListAndSelects()
+	}).Unavailable = usedBy != "" || locked
+
+	enable := fynewidget.NewSwitch(nil)
+	// Состояние — до обработчика: иначе каждая пересборка списка звала бы
+	// setDNSServerEnabledAt и возвращала участников группы, которых человек
+	// выключил.
+	enable.Checked = enabled
+	reverting := false
+	enable.OnChanged = func(checked bool) {
+		if reverting {
+			return
+		}
+		// Используемый включённый сервер не выключается (SPEC 173):
+		// переключатель активен, щелчок возвращает его и говорит, кто держит.
+		// Членство в группе выключению не мешает (SPEC 212). Ссылки — на
+		// момент щелчка: сервер мог стать используемым после пересборки
+		// строки. Выключенный используемый включается как обычно.
+		if !checked {
+			if by := presenter.DNSServerDisableHolders()[tag]; by != "" && !locked {
+				reverting = true
+				enable.SetChecked(true)
+				reverting = false
+				showDNSLockedHint(win, enable, locale.Tf("Locked: used by %s. Remove the reference first.", by))
+				return
+			}
+		}
+		// Полная пересборка — только когда меняются и другие строки (группа и
+		// её участники) или подробности этой.
+		if setDNSServerEnabledAt(presenter, idx, checked) || dnsServerInAnyGroup(presenter.Model(), tag) || len(users) > 0 {
+			presenter.RefreshDNSListAndSelects()
+			return
+		}
+		row.Off = !checked
+		row.Refresh()
+		presenter.RefreshDNSDependentSelectsOnly()
+	}
+	if locked {
+		enable.Disable()
+	}
+	setTooltip(enable, locale.T(tooltipForDNSServerCheck(locked)))
+	row.AddAlways(enable)
+
+	var key interface{} = "server:" + tag
+	if tag == "" {
+		key = idx
+	}
+	rows.add(row, key, -1, false)
+}
+
 // CreateDNSTab builds the DNS tab: servers list, strategy + cache, rules, then final + default resolver on one row.
 func CreateDNSTab(presenter *wizardpresentation.WizardPresenter) fyne.CanvasObject {
 	guiState := presenter.GUIState()
@@ -61,9 +191,9 @@ func CreateDNSTab(presenter *wizardpresentation.WizardPresenter) fyne.CanvasObje
 		}
 		return guiState.Window
 	}
-	serversBox := container.NewVBox()
-	// Список — на утопленной подложке с зеброй: иначе он сливается с формой.
-	serversPanel := fynewidget.NewListPanel(serversBox)
+	serversPanel := container.NewVBox()
+	// Выделенная строка одна на оба списка вкладки.
+	var selection fynewidget.RowSelection
 
 	// SPEC 173: «Add from template» — попап со всем каталогом шаблона
 	// (отсутствующий сервер возвращается, имеющийся копируется своим),
@@ -91,24 +221,13 @@ func CreateDNSTab(presenter *wizardpresentation.WizardPresenter) fyne.CanvasObje
 	}
 
 	refreshList := func() {
-		serversBox.Objects = serversBox.Objects[:0]
 		m := presenter.Model()
 		syncTemplateButtons()
+		servers := &rowList{selection: &selection}
 		if len(m.DNSServers) == 0 {
-			serversBox.Add(widget.NewLabel(locale.T("No DNS servers.")))
-			serversBox.Refresh()
-			fynewidget.RefreshListPanel(serversPanel)
+			showRows(serversPanel, servers.block(locale.T("No DNS servers.")))
 			return
 		}
-		// Bundled DNS-серверы от активных preset'ов — добавляются В КОНЕЦ
-		// единого списка серверов (SPEC 056-R-N: убрали отдельную секцию,
-		// 🔒 рядом с tag'ом и так показывает что сервер пришёл из preset).
-		// Сервер пресета может стоять участником группы списка: её строка
-		// показывает состав, поэтому список рисуется заново.
-		bundledRows := renderPresetBundledDNSRows(m, dialogParent(), func() {
-			presenter.MarkAsChanged()
-			presenter.RefreshDNSListAndSelects()
-		})
 		// Расчёты, инвариантные в пределах одной пересборки, — ДО цикла: внутри
 		// него они шли бы заново на КАЖДУЮ строку (O(n²) на десятках строк).
 		// Удерживающие ссылки (SPEC 173):
@@ -119,205 +238,16 @@ func CreateDNSTab(presenter *wizardpresentation.WizardPresenter) fyne.CanvasObje
 		liveTags, emptiedGroups := dnsConfigServerTags(m)
 
 		for i := range m.DNSServers {
-			func(idx int) {
-				var row *fynewidget.HoverRow
-				rowGetter := func() *fynewidget.HoverRow { return row }
-
-				raw := m.DNSServers[idx]
-				var obj map[string]interface{}
-				if err := json.Unmarshal(raw, &obj); err != nil {
-					obj = nil
-				}
-				sum := dnsServerSummaryFromObj(obj, dnsVarValuesFor(m, dnsJSONStringField(obj, "tag")))
-				if obj == nil && len(raw) > 0 {
-					sum = dnsServerSummaryFromInvalidRaw(raw)
-				}
-				// У группы показываем состав: выключенные участники
-				// зачёркнуты — на сборке они из состава выпадут.
-				// Состав дописывается ПОСЛЕ меток (ниже): он длинный и
-				// обрезается по ширине окна, метки в его хвосте не видны.
-				members := dnsGroupMembersSummary(obj, liveTags)
-				tag := ""
-				if obj != nil {
-					tag = dnsJSONStringField(obj, "tag")
-				}
-				desc := ""
-				if obj != nil {
-					desc = strings.TrimSpace(dnsJSONStringField(obj, "description"))
-				}
-				// SPEC unify: "locked" (toggle block) — только required entries.
-				// "templateOwned" (edit/del block) — любая template entry. Юзер
-				// своего DNS-сервера → editable + deletable.
-				locked := wizardbusiness.DNSTagLocked(m, tag)
-				templateOwned := wizardbusiness.DNSTagFromTemplate(m, tag)
-
-				// Метки в конце строки (SPEC 109). Узнать это иначе можно
-				// было только открыв запись — а открывают далеко не каждую.
-				//
-				// Замок — запись объявлена шаблоном: тело неизменяемо. Тот же
-				// глиф и тот же смысл, что у Направлений и пресетных правил.
-				// Настройки — у записи есть настраиваемые параметры (канал, адрес
-				// провайдера, профиль). Тем же символом в приложении помечены
-				// настройки в трёх других местах.
-				var marks []fyne.CanvasObject
-				if templateOwned {
-					marks = append(marks, fynewidget.RowIcon(icons.Lock))
-				}
-				if tag != "" && len(dnsServerVarsFor(presenter, tag)) > 0 {
-					marks = append(marks, fynewidget.RowIcon(icons.Settings))
-				}
-				// Скрепка — выключенный сервер нужен DNS-зеркалу правила: сборка
-				// включит его принудительно (SPEC 172, TEMPLATE_LANG §6.11).
-				if users := ruleDNSServerUsers(m, tag); len(users) > 0 && !wizardbusiness.DNSServerWizardEnabledRaw(raw) {
-					marks = append(marks, fynewidget.RowIcon(icons.Clip))
-					note := fmt.Sprintf(locale.T("Used by rule %s: kept in the config while the rule needs it."), strings.Join(users, ", "))
-					if desc != "" {
-						desc += "\n"
-					}
-					desc += note
-				}
-
-				// Предупреждение — группа, которую сборка не выпустит: в её составе не
-				// осталось ни одного сервера, попадающего в конфиг (SPEC 212).
-				if emptiedGroups[tag] {
-					marks = append(marks, fynewidget.RowIcon(icons.Warning))
-					if desc != "" {
-						desc += "\n"
-					}
-					desc += locale.T("No enabled servers in this group: it is not written to the config.")
-				}
-
-				// Замок по удерживающим ссылкам (SPEC 173, как у LxBox) — у
-				// любого сервера списка, шаблонного и своего.
-				usedBy := holders[tag]
-				if usedBy != "" {
-					if desc != "" {
-						desc += "\n"
-					}
-					desc += dnsUsedByText(usedBy)
-				}
-
-				// Не вызывать SyncModelToGUI здесь — он пересобирает весь список и все вкладки; только обновить селекты.
-				// Состав группы — после пометок, отдельной надписью: он длинный и
-				// обрезается первым.
-				if len(marks) == 0 {
-					sum += members
-				}
-				sumLabel := ttwidget.NewLabel(sum)
-				sumLabel.Truncation = fyne.TextTruncateClip
-				if desc != "" {
-					sumLabel.SetToolTip(desc)
-				}
-				line := fynewidget.NewTextLine(append([]fyne.CanvasObject{sumLabel}, marks...)...)
-				if len(marks) > 0 && members != "" {
-					tail := widget.NewLabel(strings.TrimPrefix(members, ":  "))
-					tail.Truncation = fyne.TextTruncateClip
-					line.Add(tail)
-				}
-				// Обработчик вешается ПОСЛЕ SetChecked (ловушка
-				// SetChecked→OnChanged): конструктор с готовым хэндлером
-				// заставлял КАЖДУЮ пересборку списка звать
-				// setDNSServerEnabledAt(idx, true) для включённых строк — а
-				// с каскадом SPEC 109 это принудительно включало обратно
-				// участников группы, которых пользователь выключил, и
-				// запускало реентерабельную пересборку из середины цикла.
-				cwc := fynewidget.NewCheckWithContent(nil, line, fynewidget.CheckWithContentConfig{})
-				enCheck := cwc.Check
-				enCheck.SetChecked(wizardbusiness.DNSServerWizardEnabledRaw(raw))
-				reverting := false
-				enCheck.OnChanged = func(checked bool) {
-					if reverting {
-						return
-					}
-					// Используемый включённый сервер не выключается (SPEC 173):
-					// галка активна, щелчок возвращает её и говорит, кто держит.
-					// Членство в группе выключению не мешает (SPEC 212): группа
-					// выключенного участника пропускает. Ссылки — на момент
-					// щелчка: сервер мог стать используемым после пересборки
-					// строки. Выключенный используемый включается как обычно.
-					if !checked {
-						if by := presenter.DNSServerDisableHolders()[tag]; by != "" && !locked {
-							reverting = true
-							enCheck.SetChecked(true)
-							reverting = false
-							showDNSLockedHint(dialogParent(), enCheck, fmt.Sprintf(locale.T("Locked: used by %s. Remove the reference first."), by))
-							return
-						}
-					}
-					// Полная пересборка только когда изменились ДРУГИЕ строки
-					// (включение группы включает участников; у участника
-					// группы меняется строка самой группы): она дороже, и на
-					// каждый щелчок галкой её звать незачем.
-					if setDNSServerEnabledAt(presenter, idx, checked) || dnsServerInAnyGroup(presenter.Model(), tag) {
-						presenter.RefreshDNSListAndSelects()
-						return
-					}
-					presenter.RefreshDNSDependentSelectsOnly()
-				}
-				if locked {
-					// required entry — toggle заблокирован (всегда вкл).
-					enCheck.Disable()
-				}
-				setTooltip(enCheck, locale.T(tooltipForDNSServerCheck(locked)))
-
-				// SPEC unify: Edit/Del — только для user-added entries.
-				// Template entries (read-only) получают View JSON вместо Edit.
-				var right *fyne.Container
-				if templateOwned {
-					// Тем же окном, что и своя запись: форма заблокирована,
-					// вкладка JSON на месте, параметры правятся кнопкой
-					// внутри. Отдельный диалог «сырой JSON» убран — он и
-					// создавал разницу между своим сервером и шаблонным.
-					viewIdx := idx
-					viewBtn := fynewidget.NewHoverForwardButtonWithIcon(locale.T("View"), theme.SearchIcon(), func() {
-						showDNSServerEditor(presenter, dialogParent(), viewIdx)
-					}, rowGetter)
-					viewBtn.Importance = widget.LowImportance
-					// SPEC 173 (D-139): шаблонный сервер удаляется, как свой, —
-					// вернуть его можно «Add from template». Кроме `required`
-					// и удерживаемого ссылкой: Del недоступен, подсказка
-					// называет, кто держит.
-					delBtn := fynewidget.NewHoverForwardTTButton(locale.T("Del"), func() {
-						deleteDNSServerAt(presenter, idx)
-						presenter.RefreshDNSListAndSelects()
-					}, rowGetter)
-					delBtn.Icon = theme.DeleteIcon()
-					delBtn.Importance = widget.LowImportance
-					if usedBy != "" {
-						delBtn.Disable()
-						delBtn.SetToolTip(dnsUsedByText(usedBy))
-					}
-					right = container.NewHBox(buildRowEditDelCluster(viewBtn, delBtn))
-				} else {
-					editBtn := fynewidget.NewHoverForwardButtonWithIcon(locale.TN(1, "Edit"), theme.DocumentCreateIcon(), func() {
-						showDNSServerEditor(presenter, dialogParent(), idx)
-					}, rowGetter)
-					editBtn.Importance = widget.LowImportance
-					delBtn := fynewidget.NewHoverForwardTTButton(locale.T("Del"), func() {
-						deleteDNSServerAt(presenter, idx)
-						presenter.RefreshDNSListAndSelects()
-					}, rowGetter)
-					delBtn.Icon = theme.DeleteIcon()
-					delBtn.Importance = widget.LowImportance
-					if usedBy != "" {
-						delBtn.Disable()
-						delBtn.SetToolTip(dnsUsedByText(usedBy))
-					}
-					right = container.NewHBox(buildRowEditDelCluster(editBtn, delBtn))
-				}
-				// Border: check left, content center (tap/hover → check via fynewidget), buttons right — avoids zero-width label in HBox-only row.
-				// Shared row tail (see row_scaffold.go); DNS servers have no ↑/↓ so
-				// the left is the CheckWithContent leading, not buildRowLeftLead.
-				row = finalizeRow(serversBox, cwc.CheckLeading, right, cwc.Content, sumLabel)
-			}(i)
+			addDNSServerRow(presenter, dialogParent(), servers, i, holders, liveTags, emptiedGroups)
 		}
-		// Append bundled-preset rows в общий список (без заголовка — замок в строке
-		// показывает source).
-		for _, r := range bundledRows {
-			serversBox.Add(r)
-		}
-		serversBox.Refresh()
-		fynewidget.RefreshListPanel(serversPanel)
+		// Серверы включённых пресетов — в конце того же списка (SPEC 056-R-N).
+		// Такой сервер может стоять участником группы списка: её строка
+		// показывает состав, поэтому список рисуется заново.
+		renderPresetBundledDNSRows(m, dialogParent(), servers, func() {
+			presenter.MarkAsChanged()
+			presenter.RefreshDNSListAndSelects()
+		})
+		showRows(serversPanel, servers.block(""))
 	}
 	guiState.RefreshDNSList = refreshList
 
@@ -328,6 +258,7 @@ func CreateDNSTab(presenter *wizardpresentation.WizardPresenter) fyne.CanvasObje
 	addFromTemplateBtn.OnTapped = func() {
 		showDNSTemplateCatalogPopup(presenter, dialogParent(), addFromTemplateBtn)
 	}
+	addFromTemplateBtn.Importance = widget.LowImportance
 	addAllDefaultsBtn = widget.NewButton(locale.T("Add all defaults"), func() {
 		added := false
 		for _, c := range wizardbusiness.DNSTemplateServersMissing(presenter.Model()) {
@@ -340,12 +271,13 @@ func CreateDNSTab(presenter *wizardpresentation.WizardPresenter) fyne.CanvasObje
 			presenter.RefreshDNSListAndSelects()
 		}
 	})
+	addAllDefaultsBtn.Importance = widget.LowImportance
 	setTooltip(addFromTemplateBtn, locale.T("Pick a template DNS server: a deleted one comes back with the template's defaults, one already in the list is added as your own copy."))
 	setTooltip(addAllDefaultsBtn, locale.T("Return every deleted template DNS server, with the template's defaults."))
 	syncTemplateButtons()
 
-	serversLabel := widget.NewLabel(locale.T("DNS servers"))
-	serversLabel.Importance = widget.MediumImportance
+	serversLabel := fynewidget.NewLabel(locale.T("DNS servers"))
+	serversLabel.Importance = widget.LowImportance
 	serversHeader := container.NewHBox(serversLabel, layout.NewSpacer(), addFromTemplateBtn, addAllDefaultsBtn, addBtn)
 
 	guiState.DNSFinalSelect = widget.NewSelect([]string{}, func(sel string) {
@@ -429,8 +361,8 @@ func CreateDNSTab(presenter *wizardpresentation.WizardPresenter) fyne.CanvasObje
 	rulesHeight.SetMinSize(fyne.NewSize(0, wizardTabScrollMinHeight))
 	rulesBlock := container.NewStack(rulesHeight, rulesScroll)
 
-	rulesLabel := widget.NewLabel(locale.T("DNS rules"))
-	rulesLabel.Importance = widget.MediumImportance
+	rulesLabel := fynewidget.NewLabel(locale.T("DNS rules"))
+	rulesLabel.Importance = widget.LowImportance
 
 	strategyTip := varTooltip(wizardmodels.VarDNSStrategy)
 	strategyLabel := newTooltipLabel(varTitle(wizardmodels.VarDNSStrategy, locale.T("Strategy:")), strategyTip)
@@ -519,25 +451,19 @@ func CreateDNSTab(presenter *wizardpresentation.WizardPresenter) fyne.CanvasObje
 	// SPEC 062-F-N: единый ordered список DNS rules (preset + user
 	// interleaved, drag ↑↓). Вместо двух разделённых секций bundled +
 	// user — один VBox dispatch'ит по DNSRuleOrder.
-	unifiedRulesBox := container.NewVBox()
-	rulesPanel := fynewidget.NewListPanel(unifiedRulesBox)
+	rulesPanel := container.NewVBox()
 	var refreshAll func()
 	rebuildUnified := func() {
-		unifiedRulesBox.Objects = unifiedRulesBox.Objects[:0]
 		m := presenter.Model()
 		// Reconcile defensively — if user added/removed presets in another
 		// tab, DNSRuleOrder might have stale or missing slots.
 		wizardmodels.ReconcileDNSRuleOrder(m)
-		buildUnifiedDNSRuleRows(presenter, m, dialogParent(), unifiedRulesBox, func() {
+		rules := buildUnifiedDNSRuleRows(presenter, m, dialogParent(), &selection, func() {
 			if refreshAll != nil {
 				refreshAll()
 			}
 		})
-		if len(unifiedRulesBox.Objects) == 0 {
-			unifiedRulesBox.Add(widget.NewLabel(locale.T("No DNS rules.")))
-		}
-		unifiedRulesBox.Refresh()
-		fynewidget.RefreshListPanel(rulesPanel)
+		showRows(rulesPanel, rules.block(locale.T("No DNS rules.")))
 	}
 	refreshAll = rebuildUnified
 
