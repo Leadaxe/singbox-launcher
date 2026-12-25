@@ -101,8 +101,8 @@ type State struct {
 	// с диска на каждую операцию (loadParserConfigForUpdate, rebuild).
 	// Писать в неё запрещено; Save её не читает. Код, мутирующий
 	// canonical-поля (s.Sources/...) в памяти, не имеет права читать
-	// s.ParserConfig того же экземпляра — проекция строится один раз на
-	// Load и после мутаций врёт.
+	// s.ParserConfig того же экземпляра, не позвав RefreshParserConfig, —
+	// проекция строится один раз на Load и после мутаций врёт.
 	ParserConfig configtypes.ParserConfig
 
 	// === Canonical v7 (SPEC 118): плоский корень ===

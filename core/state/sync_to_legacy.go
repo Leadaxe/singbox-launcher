@@ -26,3 +26,8 @@ func syncLegacyFromCanonical(s *State) {
 		s.ParserConfig.ParserConfig.Outbounds = []configtypes.Direction{}
 	}
 }
+
+// RefreshParserConfig пересобирает проекцию из canonical после правки
+// s.Sources или s.Directions в памяти: сборка из этого же экземпляра читает
+// узлы через неё.
+func (s *State) RefreshParserConfig() { syncLegacyFromCanonical(s) }

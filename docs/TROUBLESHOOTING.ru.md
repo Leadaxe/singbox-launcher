@@ -707,7 +707,7 @@ systemd — заметки после него.
 6. **Откат**, если новое ядро ведёт себя плохо:
 
    ```sh
-   cp /root/sing-box.1.14.2-lx.11.bak /usr/bin/sing-box && /etc/init.d/sing-box-lxd restart
+   ls -l /root/sing-box.1.14.2-lx.11.bak && /etc/init.d/sing-box-lxd stop && cp /root/sing-box.1.14.2-lx.11.bak /usr/bin/sing-box && /etc/init.d/sing-box-lxd start
    ```
 
 systemd: бинарь — `/usr/local/bin/sing-box`, команды службы —

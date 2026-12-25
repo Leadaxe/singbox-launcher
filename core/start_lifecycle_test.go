@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -136,5 +137,26 @@ func TestDataRemovalWaitsForPendingStart(t *testing.T) {
 	}
 	if !ac.StateService.IsConfigStale() {
 		t.Error("правка во время сборки потеряла признак «конфиг устарел»")
+	}
+}
+
+// TestRejectedNodesLeaveConfigInOneBuild — узлы, которые ядро отвергает,
+// выключаются и выходят из config.json за одну сборку, остальные остаются.
+func TestRejectedNodesLeaveConfigInOneBuild(t *testing.T) {
+	ac := newStartLauncher(t, 4, `for n in 1 2; do
+if grep -q "\"srv-$n\"" "$3"; then echo "initialize outbound[$n] vless[srv-$n]: bad"; exit 1; fi
+done
+`)
+	if err := ac.RebuildConfigIfDirty(true); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(ac.FileService.ConfigPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []bool{true, false, false, true} {
+		if got := strings.Contains(string(raw), fmt.Sprintf(`"srv-%d"`, i)); got != want {
+			t.Errorf("srv-%d в config.json: %v, ожидалось %v", i, got, want)
+		}
 	}
 }

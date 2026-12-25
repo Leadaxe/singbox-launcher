@@ -344,6 +344,7 @@ func (ac *AppController) rebuildConfig(isForced bool, abandoned func() bool) (fa
 	// котором страховка уже выключила узел. Отчёт сборки не переоткрывается —
 	// записи круга те же, меняется только состав.
 	rebuildRound := func() (buildRound, error) {
+		s.RefreshParserConfig() // без этого выключенный узел остался бы в сборке
 		snap, pres, rerr := buildSnapshotFromState(s, layout, nil, td)
 		if rerr != nil {
 			return buildRound{}, fmt.Errorf("rebuild after disabling a node: %w", rerr)

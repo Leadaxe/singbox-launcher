@@ -18,6 +18,8 @@
 - **An HTTPS proxy pasted as `https://host:port` can be added in one click.** Such a link is still tried as a subscription first. If it has never loaded, its row offers "Add as HTTPS proxy". The dialog warns about a certificate that did not pass verification and leaves verification on unless you turn it off.
 - **Subscriptions and lists with plain `http://` and `https://` proxies load.** A line is a proxy when it has a port or a username and neither a path nor parameters other than a single `sni`. Several such lines pasted into the add field at once become servers right away.
 - **An HTTPS proxy is labeled HTTPS.** Its row and its window used to say HTTP. The Protocol filter still has one HTTP chip for both.
+- **A server the core rejects no longer blocks the start.** The launcher turned the server off but built the config with it again, so the first start ended with an error, and with several such servers each start turned off only one. Now it turns them all off at once and starts with the rest.
+- **Service window of a machine: the command under "Roll back if the new core misbehaves" works.** It copied the old core over the running one and stopped with "Text file busy"; now it stops the service first.
 
 ### Technical / Internal
 - Contract 1.1.266: `append_keys` of the WireGuard `.conf` dialect. CI runs one request of the AI chat through a real core without TUN.
@@ -38,6 +40,8 @@
 - **HTTPS-прокси, вставленный как `https://адрес:порт`, добавляется одним нажатием.** Сначала такая ссылка по-прежнему проверяется как подписка. Если она ни разу не загрузилась, в её строке появляется «Добавить как HTTPS-прокси». Окно предупреждает о сертификате, не прошедшем проверку, и не отключает проверку без вас.
 - **Загружаются подписки и списки с обычными прокси `http://` и `https://`.** Строка считается прокси, если в ней есть порт или логин и нет ни пути, ни параметров, кроме единственного `sni`. Несколько таких строк, вставленных разом в поле добавления, сразу становятся серверами.
 - **HTTPS-прокси подписан как HTTPS.** Раньше в его строке и окне стояло HTTP. В фильтре «Протокол» для обоих по-прежнему одна кнопка HTTP.
+- **Сервер, который не принимает ядро, больше не мешает запуску.** Лаунчер выключал такой сервер, но снова собирал конфиг вместе с ним: первый запуск кончался ошибкой, а если таких серверов несколько, каждый запуск выключал только один. Теперь он выключает сразу все и запускается с остальными.
+- **Окно Service у машины: команда отката на прежнее ядро работает.** Она копировала старое ядро поверх работающего и кончалась ошибкой «Text file busy»; теперь сначала останавливает службу.
 
 ### Техническое / Внутреннее
 - Контракт 1.1.266: `append_keys` диалекта `.conf` WireGuard. CI прогоняет запрос AI-чата через настоящее ядро без TUN.
