@@ -165,9 +165,14 @@ func AddServers(st *state.State, td *template.TemplateData, req AddServersReques
 		detour = link
 	}
 
+	// Обычные адреса прокси — как в поле добавления: в папке подписок не бывает,
+	// в корне одиночный адрес остаётся подпиской.
 	fallback := len(st.Sources)
 	if folderIdx >= 0 {
 		fallback = len(st.Sources[folderIdx].Nodes)
+		input = subscription.BareProxiesAsLinks(input)
+	} else if list, ok := subscription.BareProxyList(input); ok {
+		input = list
 	}
 	parsed, skipped, err := parseServerInput(input, fallback)
 	if err != nil {

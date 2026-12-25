@@ -70,7 +70,7 @@ func AppendNodesToFolder(m *wizardmodels.WizardModel, folderID, input string, de
 	}
 	folder := &m.Sources[idx]
 
-	parsed, err := parseSourceInput(bareProxiesAsLinks(strings.TrimSpace(input)), len(folder.Nodes))
+	parsed, err := parseSourceInput(subscription.BareProxiesAsLinks(strings.TrimSpace(input)), len(folder.Nodes))
 	if err != nil {
 		return res, err
 	}
@@ -186,17 +186,4 @@ func TagFromFileName(path string) string {
 		p = p[:i]
 	}
 	return strings.TrimSpace(p)
-}
-
-// bareProxiesAsLinks переводит строки `http(s)://`, похожие на прокси, в схему
-// прокси. Подписок в папке не бывает, поэтому спорить здесь не с чем; в корне
-// такая строка остаётся сначала подпиской.
-func bareProxiesAsLinks(input string) string {
-	lines := strings.Split(input, "\n")
-	for i, l := range lines {
-		if link, ok := subscription.BareProxyLink(l); ok {
-			lines[i] = link
-		}
-	}
-	return strings.Join(lines, "\n")
 }

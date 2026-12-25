@@ -423,7 +423,7 @@ var endpointDocs = map[string]endpointDoc{
 		Description: "{\"servers\":[{tag, kind, type, enabled, folder_id, folder}]} — servers added one by one and members of folders. Nodes of a subscription: GET /state/subscriptions?subscription=<id>.",
 	},
 	"POST /state/servers": {
-		Description: "Adds servers from text. Answers {ok, added: [{tag, folder_id, type, warnings, detour}], skipped: [{line, tag, reason}]}; nothing added is 200 with an empty added. A subscription URL is not added here (reason subscription_url): POST /state/subscriptions." + circleNote + detourNote + rebuiltNote + schemaNote,
+		Description: "Adds servers from text. Answers {ok, added: [{tag, folder_id, type, warnings, detour}], skipped: [{line, tag, reason}]}; nothing added is 200 with an empty added. A subscription URL is not added here (reason subscription_url): POST /state/subscriptions. A plain http(s)://host:port or with a login is a proxy when it goes to a folder or when every one of several lines is such; for a single one in the root write proxy-http:// or proxy-https://." + circleNote + detourNote + rebuiltNote + schemaNote,
 		Body: body(`{"input":"vless://UUID@host.example:443?security=reality&sni=example.com&pbk=KEY&sid=ab#My%20node"}`,
 			must("input", "string", "share links one per line; or the text of a WireGuard/AmneziaWG .conf, one OpenVPN .ovpn, vpn://, or sing-box JSON (an outbound, an array, a document with outbounds)"),
 			may("folder", "string", "id or name of an existing folder; omitted — the root"),

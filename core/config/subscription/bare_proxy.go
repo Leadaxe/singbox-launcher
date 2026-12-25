@@ -56,3 +56,16 @@ func BareProxyList(text string) (string, bool) {
 	}
 	return strings.Join(links, "\n"), len(links) > 1
 }
+
+// BareProxiesAsLinks переводит строки `http(s)://`, похожие на прокси, в схему
+// прокси. Подписок в папке не бывает, поэтому спорить здесь не с чем; в корне
+// такая строка остаётся сначала подпиской.
+func BareProxiesAsLinks(input string) string {
+	lines := strings.Split(input, "\n")
+	for i, l := range lines {
+		if link, ok := BareProxyLink(l); ok {
+			lines[i] = link
+		}
+	}
+	return strings.Join(lines, "\n")
+}
