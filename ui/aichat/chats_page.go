@@ -182,6 +182,8 @@ func chatAbout(c chatcore.Chat, now time.Time) string {
 	switch {
 	case c.Waits:
 		state = locale.T("waiting for you")
+	case c.Busy:
+		state = locale.T("answering…")
 	case c.Unseen:
 		state = locale.T("there is an answer")
 	case c.ReadOnly != "":
