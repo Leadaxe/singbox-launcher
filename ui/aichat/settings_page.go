@@ -203,9 +203,9 @@ func (p *settingsPage) update(v chatcore.View) {
 		p.ownLevel.SetIcon(ownLevelIcon(v.Own))
 	}
 	if v.HasPromo {
-		p.offHint.SetText(locale.T("The conversation is removed from this device, the code can be used again."))
+		p.offHint.SetText(locale.T("All conversations are removed from this device, the code can be used again."))
 	} else {
-		p.offHint.SetText(locale.T("The conversation and the saved API keys of all your models are removed from this device."))
+		p.offHint.SetText(locale.T("All conversations and the saved API keys of all your models are removed from this device."))
 	}
 	setEnabled(p.turnOff, !v.Applying)
 	p.relayout()

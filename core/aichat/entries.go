@@ -1,9 +1,12 @@
 package aichat
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"reflect"
+	"sort"
 	"strings"
 	"time"
 )
@@ -151,6 +154,9 @@ type Entry struct {
 
 	All    bool `json:"all,omitempty"`     // undone
 	ByStop bool `json:"by_stop,omitempty"` // vpn_back
+	// Elsewhere — saved: another conversation has changed the settings since,
+	// "Undo all" is there.
+	Elsewhere bool `json:"elsewhere,omitempty"`
 
 	At   *time.Time `json:"at,omitempty"`   // later, saved
 	Good *bool      `json:"good,omitempty"` // rating; nil — not rated yet
@@ -247,6 +253,11 @@ type entry struct {
 
 	byStop bool // vpn_back
 
+	elsewhere bool // saved, see Entry
+
+	raw   json.RawMessage // see entryFile; not shown
+	extra map[string]json.RawMessage
+
 	notice  NoticeKind
 	retryAt time.Time
 	limit   int
@@ -288,7 +299,7 @@ func (e *entry) view() Entry {
 	v := Entry{
 		ID: e.id, Kind: e.kind, Text: e.text, Seq: e.seq, Reported: e.reported,
 		State: e.state, What: append([]DataKind(nil), e.what...), Lost: e.lost,
-		At: timePtr(e.at), All: e.all, ByStop: e.byStop, Notice: e.notice, RetryAt: timePtr(e.retryAt), Limit: e.limit,
+		At: timePtr(e.at), All: e.all, ByStop: e.byStop, Elsewhere: e.elsewhere, Notice: e.notice, RetryAt: timePtr(e.retryAt), Limit: e.limit,
 		Model: e.model, Detail: e.detail, ModelLimit: e.modelLimit, Path: e.path, Provider: e.provider,
 		Exit: e.exit, Answered: e.answered, AskServer: e.askServer,
 		labels: e.labels,
@@ -373,7 +384,112 @@ func errorText(status int, body any) string {
 
 // ─── on the disk ───
 
+// kindAssistant — a conversation with the assistant. A file of another kind is of
+// a later build: it is neither shown nor touched.
+const kindAssistant = "assistant"
+
+// chatHead — what the list of conversations and the start of the launcher need of
+// a conversation; it is read without the rest of the file.
+type chatHead struct {
+	Kind  string `json:"kind,omitempty"` // empty — kindAssistant
+	Title string `json:"title,omitempty"`
+	// Conversation — its number on the server.
+	Conversation string `json:"conversation,omitempty"`
+	// Last — the last exchange with the server, ms.
+	Last    int64  `json:"last"`
+	Unseen  bool   `json:"unseen,omitempty"`
+	Account string `json:"account,omitempty"`
+	// Bound — the prints of the token and of the code, see Controller.bound.
+	Bound string `json:"bound,omitempty"`
+	// Gone — the server does not know the conversation any more.
+	Gone bool `json:"gone,omitempty"`
+	// Pending — there is something unfinished: read whole at the start.
+	Pending bool `json:"pending,omitempty"`
+	// Deleted — deleted by the person while its changes were running.
+	Deleted bool `json:"deleted,omitempty"`
+
+	broken bool // the file cannot be read
+	// extra — the fields of a later build.
+	extra map[string]json.RawMessage
+}
+
+func (h chatHead) foreign() bool { return h.Kind != "" && h.Kind != kindAssistant }
+
+func (h *chatHead) UnmarshalJSON(data []byte) error {
+	type plain chatHead
+	if err := json.Unmarshal(data, (*plain)(h)); err != nil {
+		return err
+	}
+	h.extra = unknownFields(data, *h)
+	return nil
+}
+
+func (h chatHead) MarshalJSON() ([]byte, error) {
+	type plain chatHead
+	return withFields(marshalText(plain(h)), h.extra), nil
+}
+
+// unknownFields — the fields of an object the struct known has none for.
+func unknownFields(data []byte, known any) map[string]json.RawMessage {
+	var all map[string]json.RawMessage
+	if json.Unmarshal(data, &all) != nil {
+		return nil
+	}
+	forget := func(reflect.Type) {}
+	forget = func(t reflect.Type) {
+		for i := 0; i < t.NumField(); i++ {
+			if f := t.Field(i); f.Anonymous {
+				forget(f.Type)
+			} else {
+				name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+				delete(all, name)
+			}
+		}
+	}
+	forget(reflect.TypeOf(known))
+	if len(all) == 0 {
+		return nil
+	}
+	return all
+}
+
+// withFields adds the fields to the end of an object.
+func withFields(object []byte, fields map[string]json.RawMessage) []byte {
+	if len(fields) == 0 {
+		return object
+	}
+	object = bytes.TrimRight(object, " \n")
+	out := append([]byte{}, object[:len(object)-1]...)
+	names := make([]string, 0, len(fields))
+	for name := range fields {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		if len(out) > 1 {
+			out = append(out, ',')
+		}
+		out = append(append(out, marshalText(name)...), ':')
+		out = append(out, fields[name]...)
+	}
+	return append(out, '}')
+}
+
+// oldHead — of a file of a build with one conversation.
+func (f conversationFile) oldHead() chatHead {
+	h := chatHead{Conversation: f.Conversation, Last: f.Saved, Pending: true}
+	for _, e := range f.Entries {
+		if e.Kind == EntryUser {
+			h.Title = titleOf(e.Text)
+			break
+		}
+	}
+	return h
+}
+
 type conversationFile struct {
+	// Head goes first, see readHead.
+	Head         *chatHead   `json:"head,omitempty"`
 	V            int         `json:"v"`
 	Saved        int64       `json:"saved"` // ms
 	Conversation string      `json:"conversation"`
@@ -394,8 +510,13 @@ type conversationFile struct {
 	Left int64 `json:"left,omitempty"`
 	// Relay — see route.
 	Relay bool `json:"relay,omitempty"`
-	// Refused — see Controller.
+	// Refused — see talk.
 	Refused bool `json:"refused,omitempty"`
+	// Used — what the conversation has spent of the own model.
+	Used Used `json:"used"`
+
+	// extra — the fields of a later build, see readChat.
+	extra map[string]json.RawMessage
 }
 
 type stepFile struct {
@@ -431,6 +552,7 @@ type entryFile struct {
 	Undone     bool           `json:"undone,omitempty"`
 	All        bool           `json:"all,omitempty"`
 	ByStop     bool           `json:"by_stop,omitempty"`
+	Elsewhere  bool           `json:"elsewhere,omitempty"`
 	At         int64          `json:"at,omitempty"`
 	Good       *bool          `json:"good,omitempty"`
 	Model      string         `json:"model,omitempty"`
@@ -445,6 +567,44 @@ type entryFile struct {
 	Provider   string     `json:"provider,omitempty"`
 	RetryAt    int64      `json:"retry_at,omitempty"`
 	Limit      int        `json:"limit,omitempty"`
+
+	// Of a later build: raw — a record of a kind not known here, extra — fields.
+	raw   json.RawMessage
+	extra map[string]json.RawMessage
+}
+
+var knownKinds = map[EntryKind]bool{
+	EntryUser: true, EntryAnswer: true, EntryData: true, EntryRun: true, EntryLater: true, EntryRating: true, EntryNotice: true,
+	EntrySaved: true, EntryUndone: true, EntryVPNBack: true, EntryAsksFirst: true, EntryStopped: true, EntryResumed: true,
+}
+
+// UnmarshalJSON — a record of a later build is kept as it is: its fields may mean
+// something else.
+func (f *entryFile) UnmarshalJSON(data []byte) error {
+	var kind struct {
+		Kind EntryKind `json:"t"`
+	}
+	if err := json.Unmarshal(data, &kind); err != nil {
+		return err
+	}
+	if !knownKinds[kind.Kind] {
+		*f = entryFile{Kind: kind.Kind, raw: append(json.RawMessage(nil), data...)}
+		return nil
+	}
+	type plain entryFile
+	if err := unmarshalNumbers(data, (*plain)(f)); err != nil {
+		return err
+	}
+	f.extra = unknownFields(data, *f)
+	return nil
+}
+
+func (f entryFile) MarshalJSON() ([]byte, error) {
+	if f.raw != nil {
+		return f.raw, nil
+	}
+	type plain entryFile
+	return withFields(marshalText(plain(f)), f.extra), nil
 }
 
 // resultFile — the screen needs only the text of the error from an answer.
@@ -472,10 +632,13 @@ func timeOf(ms int64) time.Time {
 
 // file — false: this record is not kept.
 func (e *entry) file(current *secretLabels) (entryFile, bool) {
+	if e.raw != nil {
+		return entryFile{Kind: e.kind, raw: e.raw}, true
+	}
 	f := entryFile{
 		Kind: e.kind, Text: e.text, Seq: e.seq, Reported: e.reported, State: e.state,
 		What: e.what, WithApps: e.withApps, Full: e.full, RunID: e.runID, Calls: e.calls, Lost: e.lost, At: msOf(e.at), Good: e.good,
-		NoRollback: e.noRollback, Undone: e.undone, All: e.all, ByStop: e.byStop, Model: e.model,
+		NoRollback: e.noRollback, Undone: e.undone, All: e.all, ByStop: e.byStop, Elsewhere: e.elsewhere, Model: e.model, extra: e.extra,
 	}
 	f.Interrupted = e.interrupted && e.state == CardWaiting
 	switch e.kind {

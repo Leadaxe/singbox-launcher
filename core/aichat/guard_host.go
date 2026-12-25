@@ -33,6 +33,8 @@ type Guard interface {
 	// Restore puts the settings back. note — they are back, but not everything
 	// else is, and why.
 	Restore(name string) (note string, err error)
+	// Has — there is such a snapshot, not too old.
+	Has(name string) bool
 	// Delete — no such snapshot is not an error.
 	Delete(name string) error
 	// Print — the fingerprint of what a person could change.
@@ -80,6 +82,8 @@ const (
 	PhaseChecking       GuardPhase = "checking"
 	PhaseWaitingNetwork GuardPhase = "waiting_network"
 	PhaseRestoring      GuardPhase = "restoring"
+	// PhaseInLine — the changes wait until those of another conversation are done.
+	PhaseInLine GuardPhase = "in_line"
 )
 
 // guardTimes — terms of the check of the link after changes.

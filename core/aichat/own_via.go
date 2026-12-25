@@ -49,10 +49,7 @@ func (i OwnInput) ServerName() string {
 	return s.Name
 }
 
-// GoViaServer — "Through the L×Box server" on the card of a refusal by country:
-// the setting is turned on and the same step goes again. false — the card is
-// gone or is about another service.
-func (c *Controller) GoViaServer(id int64) bool {
+func (c *talk) goViaServer(id int64) bool {
 	c.mu.Lock()
 	e, own := c.find(id, EntryNotice), c.device.Own
 	ok := e != nil && own != nil && !c.busy && e.askServer != ""
@@ -71,13 +68,12 @@ func (c *Controller) GoViaServer(id int64) bool {
 	}
 	c.mu.Unlock()
 	if ok {
-		c.Retry()
+		c.retry()
 	}
 	return ok
 }
 
-// NotViaServer — "Not now": an ordinary refusal with "Try again" is left.
-func (c *Controller) NotViaServer(id int64) {
+func (c *talk) notViaServer(id int64) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if e := c.find(id, EntryNotice); e != nil && e.askServer != "" {
@@ -142,8 +138,14 @@ func (c *Controller) addUsage(model string, used Used, conversation string) {
 	if c.device.Token == "" {
 		return // the chat is off already, the usage is erased
 	}
-	u := c.usage().plus(model, used, time.Now(), conversation, c.id)
+	u := c.usage().plus(model, used, time.Now())
 	c.device.OwnUsage = &u
+	// A check has no conversation in the list: it goes to the day only.
+	for _, t := range c.talks {
+		if !t.asleep && t.id == conversation {
+			t.used = t.used.plus(used)
+		}
+	}
 	c.store.writeDevice(c.device)
 	c.changed()
 }

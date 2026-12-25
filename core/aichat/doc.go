@@ -6,13 +6,19 @@
 // # For the window
 //
 // There is one Controller in the process, core.AppController.AIChat. The
-// conversation lives in it: the window may be closed at any time.
+// conversations live in it: the window may be closed at any time.
 //
 //	c.Load()                      // at the start of the launcher: from the disk, no network
 //	c.Open()                      // the window is opened
 //	stop := c.Subscribe(redraw)   // after every change, in a goroutine of the chat
 //	v := c.View()                 // a copy of everything there is to draw
 //	c.MarkSeen()                  // the window is in focus and shows the last entry
+//
+// Several conversations: Chats — the list, OpenChat puts one on the screen,
+// NewConversation — an empty one, DeleteChat. View and the methods without a
+// number are about the one on the screen; the others go on by themselves, see
+// chats.go. The numbers of the entries are common: Approve and the like find
+// their conversation.
 //
 // Two ways to turn the chat on — while !v.Active && !v.Closed: a promo code or
 // ConnectOwn, a key of the person (KeepOwn saves it without connecting; v.Own is
@@ -40,11 +46,11 @@
 // Below the entries: three dots while v.Busy, next to them v.Status; the input
 // is open while v.CanWrite, Send returns false otherwise. v.UsedPercent — the
 // spent limit. v.Closed — the code was revoked: EnterAnotherCode in place of
-// the input. v.Unseen — the mark ● on the entrance to the chat. A window that asks
+// the input. Unseen — the mark on the entrance to the chat. A window that asks
 // about the links of a message: NewLinks, then SendWith, both not on its thread.
 //
 // The settings: SetPermissions, SetLevel (they work from the next step),
-// AccessCode, View.SupportID, NewConversation (false while calls run), TurnOff
+// AccessCode, View.SupportID, TurnOff
 // (blocks; false — no connection, nothing has changed). "Save conversation"
 // is made by the window from View.
 //

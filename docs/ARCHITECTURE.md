@@ -1694,11 +1694,29 @@ Status block of the Local tab, like a machine's on Remote. Stubs are vendored by
 in place of keys, the calls of the local API by their class, the conversation on the disk.
 A batch of calls is one card on the screen; `batchParts` divides it into the parts that are
 asked about one by one, the dangerous ones in a red block. The answers to the calls lie in
-`ai_chat/answers/<conversation>/`, apart from the conversation, and live as long as it does.
+`ai_chat/answers/<conversation>/`, apart from the conversation, and are kept for the one on
+the screen only.
 The switch that replaces a deletion is found in the list of commands: `PATCH <path>/enabled`.
 A message is taken while the assistant is at work and goes with the nearest step. `Stop` drops
 the step on its way and lets the running call finish; the next step repeats the dropped one,
 ignores its answer and then sends `stopped` before the message.
+
+There are several conversations (`chats.go`). `Controller` holds what is common: the state of
+the chat, the mutex, the snapshots, the list; `talk` is one conversation with its step, cards,
+labels and timers, and it goes on whatever is on the screen (`Controller.now`). The settings
+are changed by one of them at a time: `takeTurn` puts it in the line for the time of a batch,
+of the check after it and of a restore. The snapshots pass to the conversation that changes
+the settings: the one before loses **Undo all** (`releaseUndo`), and if its changes did not
+prove to work yet, `heldStep.Others` remembers its batches, so that a restore tells it too.
+A conversation deleted in the middle of a change leaves the list at once and is erased when
+the turn ends.
+
+A conversation is a file `ai_chat/chats/<number>.json`. The first field, `head`, is all the
+list needs; at the start only the heads are read, and in full those with `pending`. Fields and
+records not known to this build are written back as they were, a file with another
+`head.kind` is not touched. `account` changes with every activation: a conversation of another
+one is only read, as is one that is over 30 days old or that the server does not know. In the
+last case the message it was refused with goes in a new conversation.
 
 The reads of a batch that stand before its first change run at the same time (`together.go`):
 up to eight, up to three per machine, this computer included. Looks (`GET`) and checks
@@ -1719,8 +1737,7 @@ a lock of their own: the one of the label table is held for the whole of a long 
 A change may cut the chat off from its own server, so a batch with changes goes this way
 (`undo.go`): ping of the chat server → snapshot → the calls → wait for the VPN → ping. No
 answer after the calls while there was one before them → the snapshot is restored and the
-assistant is told (`rolled_back`). There are two snapshots: `ai_start`, before the first
-change of the conversation, is what **Undo all** returns to; `ai_step` is the last state in
+assistant is told (`rolled_back`). There are two snapshots: `ai_start`, before the first change of the conversation that changed the settings last, is what **Undo all** returns to; `ai_step` is the last state in
 which the VPN worked and the link was checked on it. `ai_step` is not replaced while the
 changes are only saved: a good ping over the old config proves nothing. A fingerprint of the
 settings after each batch tells the edits of the person from those of the assistant; when
@@ -1762,12 +1779,12 @@ There is one `Controller` per process, `AppController.AIChat()`. The package kno
 checkbox of the Debug API does not matter.
 
 `ui/aichat` is the window: the two ways to turn the chat on, the promo code, the own model, the
-conversation, the settings. It draws
-a copy of the state (`Controller.View`) after every change (`Subscribe` → `fyne.Do`) and
+list of conversations beside the conversation (`splitLayout`; one of the two in a narrow window),
+the settings. It draws a copy of the state (`Controller.View`) after every change (`Subscribe` → `fyne.Do`) and
 keeps nothing itself; a row of the conversation is made anew only when its entry changed.
 Calls that wait for the server go in goroutines. The entrances are the tray menu
-(`trayMenu` in `main.go`: `core` does not know the windows) and the **Help** tab;
-`OnUnseenChange` puts the ● on both.
+(`trayMenu` in `main.go`: `core` does not know the windows) and the **Chats** tab;
+`OnUnseenChange` puts a dot on both.
 
 Two rules of this window. Texts stand in `columnLayout`, whose minimal width does not depend
 on them, so a long address or an error does not widen the window. An answer of the model

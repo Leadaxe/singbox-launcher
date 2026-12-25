@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -93,7 +92,7 @@ func TestInterruptedReads(t *testing.T) {
 	keep := func(c *Controller) {
 		c.mu.Lock()
 		defer c.mu.Unlock()
-		c.keep()
+		c.now.keep()
 	}
 	for _, x := range []struct {
 		name   string
@@ -125,7 +124,7 @@ func TestInterruptedReads(t *testing.T) {
 		{name: "the API is not allowed", items: []any{reads}, after: set(func(p *Permissions) { p.API = false })},
 		{name: "data are not allowed", items: []any{config}, after: set(func(p *Permissions) { p.Config = false })},
 		{name: "too old", items: []any{reads}, file: func(f map[string]any) {
-			f["saved"] = time.Now().Add(-keepFor - time.Hour).UnixMilli()
+			f["head"].(map[string]any)["last"] = time.Now().Add(-keepFor - time.Hour).UnixMilli()
 		}},
 	} {
 		x := x
@@ -162,7 +161,7 @@ func TestInterruptedReads(t *testing.T) {
 			}
 			c.Close()
 			if x.file != nil {
-				path := filepath.Join(c.store.dir, conversationFileName)
+				path := chatPath(c)
 				data, err := os.ReadFile(path)
 				if err != nil {
 					t.Fatal(err)
@@ -250,8 +249,8 @@ func TestInterruptedReads(t *testing.T) {
 			if lines != 1 || v.Entries[at+1].State != CardDone || v.Entries[len(v.Entries)-1].Text != "Seen." {
 				t.Errorf("the conversation: %s", marshalText(v.Entries))
 			}
-			if c.mu.Lock(); len(c.consent) != 0 {
-				t.Errorf("a consent nobody gave: %v", c.consent)
+			if c.mu.Lock(); len(c.now.consent) != 0 {
+				t.Errorf("a consent nobody gave: %v", c.now.consent)
 			}
 			c.mu.Unlock()
 		})

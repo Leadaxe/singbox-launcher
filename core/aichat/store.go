@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 
@@ -23,10 +24,13 @@ import (
 const dirName = "ai_chat"
 
 const (
-	deviceFileName       = "state.json"
-	conversationFileName = "conversation.json"
-	dirMode              = 0o700
-	fileMode             = 0o600
+	deviceFileName = "state.json"
+	// chatsDirName — a file for every conversation. oldFileName — the only one of
+	// the builds before, see adoptOld.
+	chatsDirName = "chats"
+	oldFileName  = "conversation.json"
+	dirMode      = 0o700
+	fileMode     = 0o600
 )
 
 // Permissions — what the assistant does without asking. Bypass — everything;
@@ -89,6 +93,11 @@ type deviceState struct {
 	// Recent — conversations of this computer, the newest first: by them the
 	// server gives the assistant its notes about the past ones.
 	Recent []string `json:"recent,omitempty"`
+	// Account — of the present activation. The server gives a conversation to the
+	// code it was begun with: those of another activation are only read.
+	Account string `json:"account,omitempty"`
+	// OnScreen — the conversation the person looked at last.
+	OnScreen string `json:"on_screen,omitempty"`
 	// OwnOnly — the chat was turned on with an own model: there is no promo
 	// code, the regular mode is closed.
 	OwnOnly bool `json:"own_only,omitempty"`
@@ -99,6 +108,9 @@ type deviceState struct {
 	OwnKept   []ownModel  `json:"-"`
 	OwnChosen string      `json:"-"`
 	OwnUsage  *modelUsage `json:"own_usage,omitempty"`
+
+	// extra — the fields of a later build.
+	extra map[string]json.RawMessage
 }
 
 func newDeviceState() deviceState {
@@ -114,6 +126,7 @@ type store struct {
 	idle    *sync.Cond
 	pending map[string]func() []byte // makes the bytes to write; nil — remove the file
 	kept    *answersKept             // a sweep of the answers that is due
+	wipe    bool                     // the conversations are to be erased, before the writes
 	running bool
 	failed  error
 }
@@ -130,6 +143,9 @@ func (s *store) readDevice() deviceState {
 		return newDeviceState()
 	}
 	st := f.state()
+	if raw, err := os.ReadFile(filepath.Join(s.dir, deviceFileName)); err == nil {
+		st.extra = unknownFields(raw, f)
+	}
 	st.Active = st.Active && st.Token != ""
 	st.Level = validLevel(st.Level)
 	if len(st.Recent) > recentLimit {
@@ -138,9 +154,100 @@ func (s *store) readDevice() deviceState {
 	return st
 }
 
-// readConversation — false when there is none or the file cannot be read.
-func (s *store) readConversation(out *conversationFile) bool {
-	return s.read(conversationFileName, out)
+var chatNameRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,80}$`)
+
+func chatFile(key string) string { return filepath.Join(chatsDirName, key+".json") }
+
+// readChat — false when there is none or the file cannot be read.
+func (s *store) readChat(key string, out *conversationFile) bool {
+	data, err := os.ReadFile(filepath.Join(s.dir, chatFile(key)))
+	if err == nil {
+		err = unmarshalNumbers(data, out)
+	}
+	if err != nil {
+		debuglog.WarnLog("aichat: conversation %s not read: %v", key, err)
+		return false
+	}
+	out.extra = unknownFields(data, *out)
+	return true
+}
+
+// adoptOld — the only conversation of the builds before becomes one of the
+// list: the file is moved as it is.
+func (s *store) adoptOld() {
+	var f conversationFile
+	if !s.read(oldFileName, &f) || !chatNameRe.MatchString(f.Conversation) {
+		return
+	}
+	err := os.MkdirAll(filepath.Join(s.dir, chatsDirName), dirMode)
+	if err == nil {
+		err = platform.ReplaceFile(filepath.Join(s.dir, oldFileName), filepath.Join(s.dir, chatFile(f.Conversation)))
+	}
+	if err != nil {
+		debuglog.WarnLog("aichat: the conversation of an older build not moved: %v", err)
+	}
+}
+
+// readHeads — the heads of the conversations by their keys. A file that cannot
+// be read has a head that says so.
+func (s *store) readHeads() map[string]chatHead {
+	out := map[string]chatHead{}
+	list, err := os.ReadDir(filepath.Join(s.dir, chatsDirName))
+	if err != nil {
+		if !errors.Is(err, fs.ErrNotExist) {
+			debuglog.WarnLog("aichat: conversations not read: %v", err)
+		}
+		return out
+	}
+	for _, f := range list {
+		key := strings.TrimSuffix(f.Name(), ".json")
+		if key == f.Name() || !chatNameRe.MatchString(key) {
+			continue
+		}
+		head, err := readHead(filepath.Join(s.dir, chatsDirName, f.Name()))
+		if err != nil {
+			debuglog.WarnLog("aichat: conversation %s not read: %v", key, err)
+			head = chatHead{broken: true}
+			if info, err := f.Info(); err == nil {
+				head.Last = info.ModTime().UnixMilli()
+			}
+		}
+		out[key] = head
+	}
+	return out
+}
+
+// readHead reads only the beginning of the file: the head is its first field. A
+// file of an older build has none and is read whole.
+func readHead(path string) (chatHead, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return chatHead{}, err
+	}
+	defer func() { _ = f.Close() }()
+	dec := json.NewDecoder(f)
+	brace, err := dec.Token()
+	if err != nil {
+		return chatHead{}, err
+	}
+	name, err := dec.Token()
+	if err != nil {
+		return chatHead{}, err
+	}
+	if brace == json.Delim('{') && name == "head" {
+		var h chatHead
+		err = dec.Decode(&h)
+		return h, err
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return chatHead{}, err
+	}
+	var whole conversationFile
+	if err := unmarshalNumbers(data, &whole); err != nil {
+		return chatHead{}, err
+	}
+	return whole.oldHead(), nil
 }
 
 func (s *store) read(name string, out any) bool {
@@ -159,15 +266,51 @@ func (s *store) read(name string, out any) bool {
 }
 
 func (s *store) writeDevice(st deviceState) {
-	data := marshalText(st.file())
+	data := withFields(marshalText(st.file()), st.extra)
 	s.put(deviceFileName, func() []byte { return data })
 }
 
-// writeConversation — data makes the bytes in the background: a long
-// conversation takes tens of milliseconds, and the window waits for the caller.
-func (s *store) writeConversation(data func() []byte) { s.put(conversationFileName, data) }
+// writeChat — data makes the bytes in the background: a long conversation takes
+// tens of milliseconds, and the window waits for the caller.
+func (s *store) writeChat(key string, data func() []byte) { s.put(chatFile(key), data) }
 
-func (s *store) eraseConversation() { s.put(conversationFileName, nil) }
+func (s *store) eraseChat(key string) { s.put(chatFile(key), nil) }
+
+func (s *store) eraseAll() (failed error) {
+	names := []string{oldFileName, answersDirName}
+	list, err := os.ReadDir(filepath.Join(s.dir, chatsDirName))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		failed = err
+	}
+	for _, f := range list {
+		name := filepath.Join(chatsDirName, f.Name())
+		if head, err := readHead(filepath.Join(s.dir, name)); err == nil && head.foreign() {
+			continue
+		}
+		names = append(names, name)
+	}
+	for _, name := range names {
+		if err := os.RemoveAll(filepath.Join(s.dir, name)); err != nil {
+			debuglog.WarnLog("aichat: %s not erased: %v", name, err)
+			failed = err
+		}
+	}
+	return failed
+}
+
+// eraseChats erases all the conversations with their answers, those not written
+// yet too.
+func (s *store) eraseChats() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for name := range s.pending {
+		if name != deviceFileName {
+			delete(s.pending, name)
+		}
+	}
+	s.wipe, s.kept = true, nil
+	s.start()
+}
 
 func (s *store) put(name string, data func() []byte) {
 	s.mu.Lock()
@@ -187,11 +330,14 @@ func (s *store) start() {
 func (s *store) drain() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for len(s.pending) > 0 || s.kept != nil {
-		batch, kept := s.pending, s.kept
-		s.pending, s.kept = map[string]func() []byte{}, nil
+	for len(s.pending) > 0 || s.kept != nil || s.wipe {
+		batch, kept, wipe := s.pending, s.kept, s.wipe
+		s.pending, s.kept, s.wipe = map[string]func() []byte{}, nil, false
 		s.mu.Unlock()
 		var failed error
+		if wipe {
+			failed = s.eraseAll()
+		}
 		if kept != nil {
 			if err := s.sweepAnswers(kept); err != nil {
 				debuglog.WarnLog("aichat: old answers not erased: %v", err)

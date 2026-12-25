@@ -263,16 +263,16 @@ func TestLinkChoiceIsKept(t *testing.T) {
 		chat.SetPermissions(c.perm)
 		text := "add " + newWeb + " " + newVLESS
 		for i := 0; i < 2; i++ { // closed the window, sent again
-			if got := chat.NewLinks(text); (len(got) == 2) != c.asked || !c.asked && len(got) != 0 {
+			if got := chat.NewLinks("", text); (len(got) == 2) != c.asked || !c.asked && len(got) != 0 {
 				t.Errorf("%s: the question %d: %q", c.name, i, got)
 			}
 		}
 		server.down.Store(true)
 		n := len(server.all())
-		if !chat.SendWith(text, c.choice) {
+		if !chat.SendWith("", text, c.choice) {
 			t.Fatal("the message was not taken")
 		}
-		if got := chat.NewLinks(text); len(got) != 0 { // the message may be on its way
+		if got := chat.NewLinks("", text); len(got) != 0 { // the message may be on its way
 			t.Errorf("%s: asked again: %q", c.name, got)
 		}
 		waitFor(t, chat, "the lost answer", func(v View) bool { return !v.Busy && len(server.all()) > n })
@@ -290,12 +290,12 @@ func TestLinkChoiceIsKept(t *testing.T) {
 		server.down.Store(false)
 		api.calls = nil
 		chat = start()
-		if got := chat.NewLinks(text); (len(got) == 0) != c.asked {
+		if got := chat.NewLinks("", text); (len(got) == 0) != c.asked {
 			t.Errorf("%s: the question after a restart: %q", c.name, got)
 		}
 		sent := newWeb
 		if !c.whole {
-			sent = chat.labels.delimiter + "URL1" + chat.labels.delimiter
+			sent = chat.now.labels.delimiter + "URL1" + chat.now.labels.delimiter
 		}
 		server.script(answerOf(false, runItem("b", callItem("PATCH", "/state/servers", map[string]any{"url": sent}))), answerOf(true))
 		n = len(server.all())
@@ -311,7 +311,7 @@ func TestLinkChoiceIsKept(t *testing.T) {
 		// A message put into a new step is the same; the event is not changed.
 		e := event{"type": evMessage, "text": text, linksOpenField: c.perm.sendsLinks()}
 		chat.mu.Lock()
-		again := string(chat.encode([]event{e}))
+		again := string(chat.now.encode([]event{e}))
 		chat.mu.Unlock()
 		if e.linksOpen() != c.perm.sendsLinks() || e["text"] != text || strings.Contains(again, text) != c.whole {
 			t.Errorf("%s: encoded again: %s", c.name, again)
@@ -321,7 +321,7 @@ func TestLinkChoiceIsKept(t *testing.T) {
 		if c.asked {
 			server.script(`{"v":1,"error":{"code":"unknown_conversation","message":"m"}}`)
 			n = len(server.all())
-			if !chat.SendWith(text, LinksByLook) {
+			if !chat.SendWith("", text, LinksByLook) {
 				t.Fatal("the message was not taken")
 			}
 			waitFor(t, chat, "a new conversation", func(v View) bool { return ready(v) && len(server.all()) >= n+2 })

@@ -8206,9 +8206,6 @@
   "A text file: the messages and what the assistant did.": {
     "value": "Текстовый файл: сообщения и что сделала AI-помощь."
   },
-  "The conversation is removed from this device, the code can be used again.": {
-    "value": "Разговор удаляется с этого устройства, код можно ввести снова."
-  },
   "Turn off the AI chat?": {
     "value": "Выключить AI-чат?"
   },
@@ -8220,9 +8217,6 @@
   },
   "The conversation is saved": {
     "value": "Разговор сохранён"
-  },
-  "New conversation": {
-    "value": "Новый разговор"
   },
   "Message": {
     "value": "Сообщение"
@@ -8241,9 +8235,6 @@
   },
   "The assistant asks before what is not allowed in the settings": {
     "value": "AI-помощь спрашивает обо всём, что не разрешено в настройках"
-  },
-  "Start a new conversation?": {
-    "value": "Начать новый разговор?"
   },
   "Report this answer?": {
     "value": "Пожаловаться на ответ?"
@@ -8464,12 +8455,6 @@
   },
   "Network interfaces with addresses, default routes, DNS, VPN on or off. Of a public address only the beginning is sent.": {
     "value": "Сетевые интерфейсы с адресами, маршруты по умолчанию, DNS, включён ли VPN. От внешнего адреса уходит только начало."
-  },
-  "This one will be removed from the computer. On the server it stays for up to 30 days together with the assistant's short note about it. The changes already made stay.": {
-    "value": "Этот удалится с компьютера. На сервере он останется до 30 дней вместе с краткой заметкой AI-помощи о нём. Уже внесённые изменения останутся."
-  },
-  "The conversation is removed from this device. On the server the conversation and the assistant's short notes about it are kept for up to 30 days. Your promo code can be entered again on any device, but the assistant will not remember past conversations.": {
-    "value": "Разговор удалится с этого устройства. На сервере разговор и краткие заметки AI-помощи о нём хранятся до 30 дней. Промокод можно ввести снова на любом устройстве, но прошлых разговоров AI-помощь помнить не будет."
   },
   "The assistant does everything below without asking. It still asks before deleting data, stopping the VPN or changing a remote machine.": {
     "value": "AI-помощь делает всё перечисленное ниже без вопросов. Перед удалением данных, остановкой VPN и изменением на подключённой машине она всё же спросит."
@@ -8804,9 +8789,6 @@
   "The code comes from the L×Box developer.": {
     "value": "Код выдаёт разработчик L×Box."
   },
-  "The conversation and the saved API keys of all your models are removed from this device.": {
-    "value": "Разговор и сохранённые API-ключи всех ваших моделей удаляются с этого устройства."
-  },
   "The model could not be checked. Try again later.": {
     "value": "Не удалось проверить модель. Попробуйте позже."
   },
@@ -8830,9 +8812,6 @@
   },
   "Use the promo code": {
     "value": "Перейти на промокод"
-  },
-  "Without the key the AI chat turns off and the conversation is erased from this device. On the server the conversation is kept for up to 30 days.": {
-    "value": "Без ключа AI-чат выключится, а разговор сотрётся с этого устройства. На сервере разговор хранится до 30 дней."
   },
   "You can try again at %s.": {
     "value": "Повторить можно в %s."
@@ -8866,9 +8845,6 @@
   },
   "without VPN": {
     "value": "без VPN"
-  },
-  "The conversation is removed from this device. On the server the conversation and the assistant's short notes about it are kept for up to 30 days.": {
-    "value": "Разговор удалится с этого устройства. На сервере разговор и краткие заметки AI-помощи о нём хранятся до 30 дней."
   },
   "node %q is left out: it is opened through %q, which is not available": {
     "value": "узел %q исключён: он открывается через %q, а этот сервер недоступен"
@@ -9236,5 +9212,125 @@
   },
   "Use this server": {
     "value": "Включить этот сервер"
+  },
+  "Chats": {
+    "value": "Чаты"
+  },
+  "Ask AI": {
+    "value": "Спросить AI"
+  },
+  "Your conversations with the assistant will be here.": {
+    "value": "Здесь появятся ваши разговоры с AI-помощью."
+  },
+  "waiting for you": {
+    "value": "ждёт вас"
+  },
+  "there is an answer": {
+    "value": "есть ответ"
+  },
+  "read only": {
+    "value": "только чтение"
+  },
+  "today, %s": {
+    "value": "сегодня, %s"
+  },
+  "today": {
+    "value": "сегодня"
+  },
+  "yesterday": {
+    "value": "вчера"
+  },
+  "Delete this conversation?": {
+    "value": "Удалить разговор?"
+  },
+  "Delete this conversation": {
+    "value": "Удалить этот разговор"
+  },
+  "It will disappear from this computer. On the server the conversation is kept for up to 30 days after the last message.": {
+    "value": "Он исчезнет с этого компьютера. На сервере переписка хранится до 30 дней после последнего сообщения."
+  },
+  "The conversation is deleted": {
+    "value": "Разговор удалён"
+  },
+  "Start a new one": {
+    "value": "Начать новый"
+  },
+  "The last message is more than 30 days old. This conversation can only be read.": {
+    "value": "Последнему сообщению больше 30 дней. Этот разговор можно только читать."
+  },
+  "The server no longer keeps this conversation. It can only be read.": {
+    "value": "На сервере этого разговора больше нет. Его можно только читать."
+  },
+  "This conversation was held with another promo code or key. It can only be read.": {
+    "value": "Этот разговор шёл с другим промокодом или ключом. Его можно только читать."
+  },
+  "The file of this conversation is damaged and cannot be read.": {
+    "value": "Файл этого разговора повреждён, прочитать его нельзя."
+  },
+  "Waiting until another conversation finishes changing the settings…": {
+    "value": "Жду, пока другой разговор закончит менять настройки…"
+  },
+  "Another conversation has changed the settings since. “Undo all” is there now.": {
+    "value": "Позже настройки менял другой разговор. «Откатить всё» теперь там."
+  },
+  "All conversations are removed from this device, the code can be used again.": {
+    "value": "Все разговоры удаляются с этого устройства, код можно ввести снова."
+  },
+  "All conversations and the saved API keys of all your models are removed from this device.": {
+    "value": "Все разговоры и сохранённые API-ключи всех ваших моделей удаляются с этого устройства."
+  },
+  "All conversations are removed from this device. On the server the conversations and the assistant's short notes about them are kept for up to 30 days. Your promo code can be entered again on any device, but the assistant will not remember past conversations.": {
+    "value": "Все разговоры удаляются с этого устройства. На сервере разговоры и краткие заметки AI-помощи о них хранятся до 30 дней. Промокод можно ввести снова на любом устройстве, но прошлых разговоров AI-помощь помнить не будет."
+  },
+  "All conversations are removed from this device. On the server the conversations and the assistant's short notes about them are kept for up to 30 days.": {
+    "value": "Все разговоры удаляются с этого устройства. На сервере разговоры и краткие заметки AI-помощи о них хранятся до 30 дней."
+  },
+  "Without the key the AI chat turns off and all conversations are erased from this device. On the server they are kept for up to 30 days.": {
+    "value": "Без ключа AI-чат выключается, и все разговоры стираются с этого устройства. На сервере они хранятся до 30 дней."
+  },
+  "January %d": {
+    "value": "%d января"
+  },
+  "February %d": {
+    "value": "%d февраля"
+  },
+  "March %d": {
+    "value": "%d марта"
+  },
+  "April %d": {
+    "value": "%d апреля"
+  },
+  "May %d": {
+    "value": "%d мая"
+  },
+  "June %d": {
+    "value": "%d июня"
+  },
+  "July %d": {
+    "value": "%d июля"
+  },
+  "August %d": {
+    "value": "%d августа"
+  },
+  "September %d": {
+    "value": "%d сентября"
+  },
+  "October %d": {
+    "value": "%d октября"
+  },
+  "November %d": {
+    "value": "%d ноября"
+  },
+  "December %d": {
+    "value": "%d декабря"
+  },
+  "There are new answers": {
+    "value": "Есть новые ответы"
+  },
+  "Conversation": {
+    "value": "Разговор"
+  },
+  "answering…": {
+    "value": "отвечает…"
   }
 }

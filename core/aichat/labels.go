@@ -284,6 +284,8 @@ type labelsFile struct {
 	URLs []string `json:"urls,omitempty"`
 	// Allowed — the links the person chose to send whole.
 	Allowed []string `json:"allowed_links,omitempty"`
+	// Open — see secretLabels.
+	Open []string `json:"open_links,omitempty"`
 }
 
 type secretMore struct {
@@ -364,6 +366,10 @@ func (l *secretLabels) toFile(ownKeys map[string]string) labelsFile {
 		f.Allowed = append(f.Allowed, link)
 	}
 	sort.Strings(f.Allowed)
+	for link := range l.open {
+		f.Open = append(f.Open, link)
+	}
+	sort.Strings(f.Open)
 	return f
 }
 
@@ -372,6 +378,9 @@ func labelsFromFile(f labelsFile, ownKeys map[string]string) (*secretLabels, err
 		return nil, constError("saved labels: no delimiter")
 	}
 	l := newSecretLabelsWith(f.Delimiter)
+	for _, link := range f.Open {
+		l.open[link] = true
+	}
 	for i, saved := range f.Secrets {
 		if ownKey := ownKeys[saved[1]]; saved[0] == "" && ownKey != "" {
 			l.add(keyID{value: ownKey}, KeyRef{Origin: OriginOther})

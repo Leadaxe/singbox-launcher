@@ -364,7 +364,7 @@ func TestViaServerOnlyByItsAddress(t *testing.T) {
 	if e := lastOf(v); e.AskServer != "" || e.Model != "n" || e.Path != "" || e.Answered {
 		t.Errorf("busy: %+v", e)
 	}
-	if data, err := os.ReadFile(filepath.Join(c.store.dir, conversationFileName)); err == nil && strings.Contains(string(data), testCustomKey) {
+	if data, err := os.ReadFile(chatPath(c)); err == nil && strings.Contains(string(data), testCustomKey) {
 		t.Error("the key is in the conversation")
 	}
 }

@@ -26,7 +26,7 @@ What the launcher sends outside the AI chat is described in the
 
 ## Where AI is used
 
-The AI chat (the **AI chat** tab of the launcher or the same item in the
+The AI chat (the **Chats** tab of the launcher or the same item in the
 tray menu) is an optional assistant that helps to set up the launcher and find
 problems. How to use it is described in the [guide to the AI chat](AI_CHAT.md).
 
@@ -195,9 +195,9 @@ What the server did not accept goes with your next message.
 * Every action is visible in the chat: what was called and what came of it.
 * **Undo all** returns the settings of this computer to how they were before the
   first change: servers, subscriptions, rules, DNS, chosen exits. What you changed
-  yourself after that moment is undone too. The button goes 10 minutes after you
-  close the chat window, when you start a new conversation, and a day after the
-  first change.
+  yourself after that moment is undone too. Only the conversation that changed the
+  settings last has the button. It goes 10 minutes after you close the chat window
+  and a day after the first change.
 * Changes on connected machines, cleared traffic records and direct commands to
   the core service cannot be brought back. The card says so in advance: **This
   cannot be undone.**
@@ -228,7 +228,7 @@ spent. With your own key the same record is made for the computer and is erased 
 | L×Box chat server | The conversation and your rating | 30 days after the last message |
 | L×Box chat server | Answers you reported, with their questions | 30 days after the report |
 | L×Box chat server | Short notes about past conversations of this computer | 30 days, as the conversations themselves |
-| Computer | The current conversation | Until you start a new one or turn off the chat, or the promo code is revoked. When nothing has happened in it for 30 days, the launcher erases it at start |
+| Computer | The 50 latest conversations | Until you delete the conversation or turn off the chat, or a newer one pushes it out |
 | Computer | The settings saved for **Undo all** | Up to a day; if the launcher is closed then, until its next start |
 | AI service (promo code) | Requests and answers | Up to 30 days, longer if a request breaks its rules |
 | The service you chose (your own key) | Requests and answers | By the rules of the service you chose |
@@ -239,8 +239,8 @@ past conversations.
 ### Files on the computer
 
 The files of the chat are in the `bin/ai_chat` folder of the launcher's data folder:
-the promo code, your own key, the chat settings and the current conversation with
-its table of labels, that is, with the keys the labels stand for. On macOS and
+the promo code, your own key, the chat settings and the 50 latest conversations with
+their tables of labels, that is, with the keys the labels stand for. On macOS and
 Linux only your user can open them.
 
 The settings saved for **Undo all** are next to it, in `bin/snapshots`. They hold
@@ -251,9 +251,11 @@ of the settings.
 ## What you control
 
 * **The gear in the chat** — what the assistant takes and changes without asking.
+* **Delete a conversation** — the bin over it. It disappears from this computer; on
+  the server it is kept for up to 30 days after the last message.
 * **Delete the key** — erases from the computer the key of the service on the screen.
   If that is the connected one and there is no promo code, the chat turns off too.
-* **Turn off AI chat** — turns off the chat and removes the conversation and all saved
+* **Turn off AI chat** — turns off the chat and removes all conversations and all saved
   keys from the computer. It needs a connection to the chat server; without it the
   chat stays on. What was already sent stays on the server until its 30 days are
   over.
