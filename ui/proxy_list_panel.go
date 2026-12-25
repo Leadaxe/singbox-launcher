@@ -858,8 +858,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		// берёт высоту строки из первого созданного элемента, и скрытый
 		// подзаголовок сделал бы строки разной высоты.
 		// БЕЗ Italic: у эмодзи курсивного глифа нет, Fyne подставляет его из
-		// emoji-шрифта с другой базовой линией — значки режима (🎯/⚖️/🔀) и
-		// флаги повисали выше наклонного текста. Подзаголовок и так отличим
+		// emoji-шрифта с другой базовой линией — флаги повисали выше наклонного текста. Подзаголовок и так отличим
 		// от имени размером и цветом.
 		subtitleText := canvas.NewText("", theme.Color(theme.ColorNamePlaceHolder))
 		subtitleText.TextSize = serversSubtitleTextSize
@@ -959,10 +958,8 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 			nameText.Text = truncateRunes(info.Name, serversNameMaxRunes)
 			nameText.Color = theme.Color(theme.ColorNameForeground)
 			nameText.Refresh()
-			subtitleText.Text = truncateSubtitle(serversNodeSubtitle(ac, info, panel.scope))
 			subtitleText.Color = theme.Color(theme.ColorNamePlaceHolder)
-			subtitleText.Refresh()
-			subtitleLine.Update(nil)
+			subtitleLine.SetText(truncateSubtitle(serversNodeSubtitle(ac, info, panel.scope)), nil)
 			target := core.TailscaleIn(panel.scope)
 			st, ok := ac.TailscaleStatus(target, info.Name)
 			word, tone := networksRowState(ac.TailscaleCoreRunning(target), st, ok)
@@ -2201,16 +2198,13 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		})
 	})
 
-	// Обертываем status label в контейнер с горизонтальной прокруткой
-	// Scroll контейнер ограничит ширину label и добавит прокрутку при необходимости
-	statusScroll := container.NewScroll(status)
-	statusScroll.Direction = container.ScrollBoth
-	// Ограничиваем только высоту, ширина будет ограничена родительским Border контейнером
-	statusScroll.SetMinSize(fyne.NewSize(0, status.MinSize().Height))
+	// Длинное состояние («машина не выбрана…», текст ошибки) переносится на
+	// следующую строку: наименьшую ширину окна оно не меняет.
+	status.Wrapping = fyne.TextWrapWord
 
 	contentContainer := container.NewBorder(
 		topControls,
-		container.NewVBox(statusScroll, errorLine.btn),
+		container.NewVBox(status, errorLine.btn),
 		nil,
 		nil,
 		scrollContainer,

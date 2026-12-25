@@ -641,7 +641,7 @@ func (f *groupForm) pickMember() {
 			text += "   —   " + c.Kind
 		}
 		if c.Loop {
-			text += "   ⚠ " + locale.T("leads back here")
+			text += " · " + locale.T("leads back here")
 		}
 		return text
 	}
@@ -698,8 +698,8 @@ func (f *groupForm) pickMember() {
 	list := widget.NewList(
 		func() int { return len(rows) },
 		func() fyne.CanvasObject {
-			label := widget.NewLabel("")
-			label.Truncation = fyne.TextTruncateEllipsis
+			label := fynewidget.NewIconLabel(nil, "")
+			label.Label.Truncation = fyne.TextTruncateEllipsis
 			_, iconBox := detourSmallIcon(nil)
 			left := container.NewHBox(detourSpacer(indentW), iconBox)
 			return container.NewBorder(nil, nil, left, nil, label)
@@ -710,7 +710,7 @@ func (f *groupForm) pickMember() {
 			}
 			row := rows[id]
 			c := obj.(*fyne.Container)
-			label := c.Objects[0].(*widget.Label)
+			label := c.Objects[0].(*fynewidget.IconLabel)
 			left := c.Objects[1].(*fyne.Container)
 			indent := left.Objects[0]
 			icon := left.Objects[1].(*fyne.Container).Objects[0].(*fyne.Container).Objects[0].(*widget.Icon)
@@ -721,9 +721,9 @@ func (f *groupForm) pickMember() {
 				} else {
 					icon.SetResource(detourChevronRight)
 				}
-				label.TextStyle = fyne.TextStyle{Bold: true}
-				label.Importance = widget.MediumImportance
-				label.SetText(title(row.branch))
+				label.Label.TextStyle = fyne.TextStyle{Bold: true}
+				label.Label.Importance = widget.MediumImportance
+				label.Set(nil, title(row.branch))
 				return
 			}
 			if row.top {
@@ -739,12 +739,16 @@ func (f *groupForm) pickMember() {
 			} else {
 				icon.SetResource(nil)
 			}
-			label.TextStyle = fyne.TextStyle{}
-			label.Importance = widget.MediumImportance
+			label.Label.TextStyle = fyne.TextStyle{}
+			label.Label.Importance = widget.MediumImportance
 			if taken || row.cand.Loop {
-				label.Importance = widget.LowImportance
+				label.Label.Importance = widget.LowImportance
 			}
-			label.SetText(leafText(row.cand))
+			var mark fyne.Resource
+			if row.cand.Loop {
+				mark = icons.Warning
+			}
+			label.Set(mark, leafText(row.cand))
 		},
 	)
 
@@ -840,11 +844,11 @@ func groupRowSubtitle(src *wizardmodels.Source, sources []wizardmodels.Source) s
 	if raw == "hold" {
 		raw, tolerance = "fastest", false
 	}
-	icon, mode := "\U0001F590", ""
+	mark, mode := icons.MarkManual, ""
 	if src.Group.GroupType != "selector" {
-		icon, mode = previewURLTestModeIconLabel(raw, tolerance)
+		mark, mode = wizardbusiness.GroupModeLabel(raw, tolerance)
 	}
-	label := fmt.Sprintf("%s [%d]", icon, len(src.Group.Members))
+	label := fmt.Sprintf("%s [%d]", mark, len(src.Group.Members))
 	if mode != "" {
 		label += " " + mode
 	}

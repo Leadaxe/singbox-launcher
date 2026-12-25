@@ -121,6 +121,7 @@ func (l textLineLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
 // CaptionPart — часть мелкой подписи под строкой списка: значок и текст.
 type CaptionPart struct {
 	Icon fyne.Resource // nil — без значка
+	Tip  string        // подсказка у значка
 	Text string
 }
 
@@ -134,10 +135,7 @@ func NewCaptionLine(parts []CaptionPart) fyne.CanvasObject {
 			line.Add(newFixedSpacer(theme.Padding(), 0))
 		}
 		if p.Icon != nil {
-			img := canvas.NewImageFromResource(p.Icon)
-			img.FillMode = canvas.ImageFillContain
-			img.SetMinSize(fyne.NewSquareSize(size + 2))
-			line.Add(img)
+			line.Add(tipIcon(p.Icon, p.Tip, size+2))
 		}
 		if p.Text != "" {
 			text := canvas.NewText(p.Text, theme.Color(theme.ColorNamePlaceHolder))
@@ -146,4 +144,17 @@ func NewCaptionLine(parts []CaptionPart) fyne.CanvasObject {
 		}
 	}
 	return line
+}
+
+// tipIcon — значок со стороной side и подсказкой tip; пусто — без подсказки.
+func tipIcon(icon fyne.Resource, tip string, side float32) fyne.CanvasObject {
+	if tip == "" {
+		img := canvas.NewImageFromResource(icon)
+		img.FillMode = canvas.ImageFillContain
+		img.SetMinSize(fyne.NewSquareSize(side))
+		return img
+	}
+	i := ttwidget.NewIcon(icon)
+	i.SetToolTip(tip)
+	return container.NewGridWrap(fyne.NewSquareSize(side), i)
 }

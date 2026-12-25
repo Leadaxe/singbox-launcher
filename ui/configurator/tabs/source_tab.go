@@ -1121,7 +1121,7 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 				if subtitle := sourceRowSubtitle(srcPtr, m.Sources); subtitle != "" {
 					icon, text := icons.SplitMark(subtitle)
 					lines = append(lines, container.NewBorder(nil, nil, leftPad(), nil,
-						fynewidget.NewCaptionLine([]fynewidget.CaptionPart{{Icon: icon, Text: text}})))
+						fynewidget.NewCaptionLine([]fynewidget.CaptionPart{{Icon: icon, Tip: icons.MarkTip(subtitle), Text: text}})))
 				}
 				if exclusionReason != "" {
 					// Wrapping обязателен: Label без него отдаёт всю строку как

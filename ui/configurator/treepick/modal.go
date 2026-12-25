@@ -131,7 +131,7 @@ func (m *Modal) show(cnv fyne.Canvas, title string, content fyne.CanvasObject, s
 		h = lim
 	}
 	m.pop.Resize(fyne.NewSize(w, h))
-	fynetooltip.AddPopUpToolTipLayer(m.pop)
+	fynewidget.AddPopUpToolTipLayer(m.pop)
 	m.pop.Show()
 }
 

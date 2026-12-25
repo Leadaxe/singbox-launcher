@@ -37,6 +37,7 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
+	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 	"singbox-launcher/core/state"
 	"singbox-launcher/internal/icons"
 )
@@ -127,7 +128,10 @@ type InfoSubtitleLine struct {
 // NewInfoSubtitleLine оборачивает объект подстроки (canvas.Text у списков) в
 // строку с местами под иконку слева и справа.
 func NewInfoSubtitleLine(text *canvas.Text) *InfoSubtitleLine {
-	l := &InfoSubtitleLine{lead: InfoIconCell(), trail: InfoIconCell()}
+	// Значок впереди — с подсказкой: у группы это режим отбора, и словом он
+	// назван не всегда.
+	lead := container.NewGridWrap(fyne.NewSize(InfoIconSize, InfoIconSize), ttwidget.NewIcon(InfoIcon()))
+	l := &InfoSubtitleLine{lead: lead, trail: InfoIconCell()}
 	l.lead.Hide()
 	l.trail.Hide()
 	l.Content = container.New(tightSubtitleLayout{gap: infoIconGap}, l.lead, text, l.trail)
@@ -185,9 +189,13 @@ func (l *InfoSubtitleLine) SetText(text string, in []state.NodeWarning) {
 	t.Text = rest
 	t.Refresh()
 	l.Update(in)
-	lead := l.lead.(*fyne.Container).Objects[0].(*widget.Icon)
+	lead := l.lead.(*fyne.Container).Objects[0].(*ttwidget.Icon)
+	lead.SetToolTip(icons.MarkTip(text))
 	if mark != nil {
 		lead.SetResource(mark)
+		if l.lead.Visible() {
+			l.trail.Show() // место впереди занято знаком, info — в конец
+		}
 		l.lead.Show()
 	} else {
 		lead.SetResource(InfoIcon())

@@ -4,6 +4,9 @@ import (
 	"fyne.io/fyne/v2"
 	fynetooltip "github.com/dweymouth/fyne-tooltip"
 	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
+
+	"fyne.io/fyne/v2/widget"
+	"singbox-launcher/internal/debuglog"
 )
 
 // NewIconButton — кнопка из одного значка. Подсказка обязательна: без подписи
@@ -27,4 +30,16 @@ func SetWindowContent(win fyne.Window, content fyne.CanvasObject) {
 // без этого он держал бы окно в памяти.
 func DestroyWindowToolTipLayer(win fyne.Window) {
 	fynetooltip.DestroyWindowToolTipLayer(win.Canvas())
+}
+
+// AddPopUpToolTipLayer добавляет слой подсказок всплывающему окну. Если его нет
+// у самого окна (содержимое поставлено не через SetWindowContent), библиотека
+// подсказок падает с nil — тогда всплывающее окно остаётся без подсказок.
+func AddPopUpToolTipLayer(pop *widget.PopUp) {
+	defer func() {
+		if r := recover(); r != nil {
+			debuglog.WarnLog("tooltip: no layer in the parent window: %v", r)
+		}
+	}()
+	fynetooltip.AddPopUpToolTipLayer(pop)
 }

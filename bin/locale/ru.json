@@ -81,10 +81,10 @@
     "value": "Отключиться"
   },
   "No machine connected. Pick one on the right and press Connect.": {
-    "value": "Машина не выбрана. Нажмите Connect в строке нужной машины справа."
+    "value": "Машина не выбрана. Нажмите «Подключиться» в строке нужной машины справа."
   },
   "The core on this machine is not running. Press Start in its row.": {
-    "value": "Ядро на этой машине не запущено. Нажмите Start в её строке."
+    "value": "Ядро на этой машине не запущено. Нажмите «Запустить» в её строке."
   },
   "reachable": {
     "value": "доступна"
@@ -168,7 +168,7 @@
     "value": "Взять настройки с другой машины"
   },
   "Copies the wizard setup — sources, rules, DNS and variables — from another machine onto this one, so you don't build the same thing twice. Pairing is NOT copied: each machine keeps its own client key, because one shared key would mean revoking access on one machine revokes it on both. The built config and rule-set files are rebuilt for this machine on the next Save and Deploy.": {
-    "value": "Копирует настройку визарда — источники, правила, DNS и переменные — с другой машины на эту, чтобы не собирать то же самое второй раз. Сопряжение НЕ копируется: у каждой машины свой клиентский ключ, потому что общий означал бы, что отзыв доступа на одной отзывает его на обеих. Собранный конфиг и файлы правил пересоберутся под эту машину при следующих Save и Deploy."
+    "value": "Копирует настройку визарда — источники, правила, DNS и переменные — с другой машины на эту, чтобы не собирать то же самое второй раз. Сопряжение НЕ копируется: у каждой машины свой клиентский ключ, потому что общий означал бы, что отзыв доступа на одной отзывает его на обеих. Собранный конфиг и файлы правил пересоберутся под эту машину при следующих «Сохранить» и «Отправить»."
   },
   "Take settings from…": {
     "value": "Взять настройки с…"
@@ -182,7 +182,7 @@
     }
   },
   "Settings copied from %s. Open Configure to review them and press Save.": {
-    "value": "Настройки скопированы с %s. Откройте «Настроить», проверьте их и нажмите Save."
+    "value": "Настройки скопированы с %s. Откройте «Настроить», проверьте их и нажмите «Сохранить»."
   },
   "Copy failed: %v": {
     "value": "Не удалось скопировать: %v"
@@ -209,7 +209,7 @@
     "value": "Удалить %s? Её конфиг, состояния визарда и клиентские ключи будут удалены из этого лаунчера.\n\nНа самой машине доступ останется зарегистрированным — отзовите его там командой `sing-box lxd client remove`."
   },
   "No config built for %s yet. Press Configure on its row, set it up and press Save — that writes the config this button sends.": {
-    "value": "Для %s ещё не собран конфиг. Нажмите «Настроить» в её строке, настройте и нажмите Save — это запишет тот файл, который отправляет эта кнопка."
+    "value": "Для %s ещё не собран конфиг. Нажмите «Настроить» в её строке, настройте и нажмите «Сохранить» — это запишет тот файл, который отправляет эта кнопка."
   },
   "Help": {
     "value": "Справка"
@@ -477,7 +477,7 @@
     "value": "Конфигурация не найдена"
   },
   "Configuration file not found!\n\nThe file %s is missing from the bin/ folder.\n\nTo get started:\n1. open Configurator\n2. add subscription URLs in the Sources tab and click Save\n3. click Update on this dashboard to fetch and build config\n4. press Start\n": {
-    "value": "Файл конфигурации не найден!\n\nФайл %s отсутствует в папке bin/.\n\nДля начала работы:\n1. откройте Конфигуратор\n2. добавьте URL подписок на вкладке Sources и нажмите Save\n3. нажмите Обновить — будут скачаны подписки и собран config\n4. нажмите Start\n"
+    "value": "Файл конфигурации не найден!\n\nФайл %s отсутствует в папке bin/.\n\nДля начала работы:\n1. откройте Конфигуратор\n2. добавьте URL подписок на вкладке «Источники» и нажмите «Сохранить»\n3. нажмите «Обновить» — будут скачаны подписки и собран config\n4. нажмите «Старт»\n"
   },
   "Information": {
     "value": "Информация"
@@ -509,7 +509,7 @@
     "value": "Требуются права Linux capabilities"
   },
   "Could not stop sing-box with administrator rights (dialog cancelled or error). The core may still be running — try Stop again or quit sing-box in Activity Monitor.": {
-    "value": "Не удалось остановить sing-box с правами администратора (отмена диалога или ошибка). Ядро может всё ещё работать — нажмите Stop ещё раз или завершите процесс в «Мониторинг системы»."
+    "value": "Не удалось остановить sing-box с правами администратора (отмена диалога или ошибка). Ядро может всё ещё работать — нажмите «Стоп» ещё раз или завершите процесс в «Мониторинг системы»."
   },
   "IPv6 is turned off in Windows": {
     "value": "IPv6 выключен в Windows"
@@ -527,7 +527,7 @@
     "value": "В настройках Windows IPv6 включён, значит, его блокирует что-то другое, например другая сетевая программа."
   },
   "Start without IPv6 turns off Enable IPv6 in the launcher. You can turn it back on in Configurator → Settings.": {
-    "value": "«Start without IPv6» снимает в лаунчере галку Enable IPv6. Вернуть её можно в Configurator → Settings."
+    "value": "«Запустить без IPv6» снимает в лаунчере галку Enable IPv6. Вернуть её можно в «Конфигуратор» → «Настройки»."
   },
   "Turn on IPv6 in Windows needs administrator rights and a Windows restart.": {
     "value": "Чтобы включить IPv6 в Windows, нужны права администратора и перезагрузка Windows."
@@ -1091,10 +1091,10 @@
     "value": "Сгенерировать новый случайный секрет."
   },
   "Stop the sing-box core first (Core tab -> Stop), then turn off TUN.\n\nAfter TUN ran with administrator rights, the experimental cache under bin/ and core log files (logs/sing-box.log) may be owned by root. They are removed automatically when you turn TUN off, but only while the core is stopped.": {
-    "value": "Сначала остановите ядро sing-box (вкладка Core -> Stop), затем снимите TUN.\n\nПосле работы TUN с правами администратора кеш experimental под bin/ и логи ядра (logs/sing-box.log) могут принадлежать root. Они удаляются при выключении TUN только пока ядро остановлено."
+    "value": "Сначала остановите ядро sing-box (вкладка «Локально» → «Стоп»), затем снимите TUN.\n\nПосле работы TUN с правами администратора кеш experimental под bin/ и логи ядра (logs/sing-box.log) могут принадлежать root. Они удаляются при выключении TUN только пока ядро остановлено."
   },
   "sing-box is still running on the system (detected PID %d). Use Core -> Stop (enter your password if asked) until the process exits, or end it in Activity Monitor, then turn off TUN.\n\nIf Stop was cancelled earlier, the launcher could think the core was stopped while sing-box was still running — that leaves the TUN interface and ports (e.g. mixed proxy) busy.": {
-    "value": "В системе всё ещё запущен sing-box (обнаружен PID %d). Сначала полностью остановите ядро: Core -> Stop (при запросе введите пароль), либо завершите процесс в «Мониторинг системы», затем снимите TUN.\n\nЕсли раньше отменили ввод пароля при Stop, лаунчер мог считать ядро остановленным, хотя sing-box ещё работал — тогда TUN и порты (например mixed) остаются заняты."
+    "value": "В системе всё ещё запущен sing-box (обнаружен PID %d). Сначала полностью остановите ядро: «Локально» → «Стоп» (при запросе введите пароль), либо завершите процесс в «Мониторинг системы», затем снимите TUN.\n\nЕсли раньше отменили ввод пароля при остановке, лаунчер мог считать ядро остановленным, хотя sing-box ещё работал — тогда TUN и порты (например mixed) остаются заняты."
   },
   "Read": {
     "value": "Загрузить"
@@ -1370,7 +1370,7 @@
     "value": "Нод загружено"
   },
   "No meta yet — press Refresh to fetch this subscription.": {
-    "value": "Метаданные ещё не загружены — нажмите Refresh для этой подписки."
+    "value": "Метаданные ещё не загружены — нажмите «Обновить» у этой подписки."
   },
   "Server source — meta is not collected (only fetched per subscription).": {
     "value": "Server-источник — метаданные не собираются (только для подписок)."
@@ -1696,7 +1696,7 @@
     "value": "Из них не существуют (HTTP 404): %d, подробности в логе."
   },
   "Add at least one source: use the Sources tab (Add) or add proxies in ParserConfig on the Outbounds tab.": {
-    "value": "Добавьте хотя бы один источник: на вкладке «Источники» (Добавить) или в ParserConfig на вкладке «Outbound'ы»."
+    "value": "Добавьте хотя бы один источник: на вкладке «Источники» (Добавить) или в ParserConfig на вкладке «Направления»."
   },
   "Saving": {
     "value": "Сохранение"
@@ -1711,7 +1711,7 @@
     "value": "Готово"
   },
   "State saved to %s\n\nConfiguration will be rebuilt on next Update or Restart.": {
-    "value": "Состояние сохранено в %s\n\nКонфигурация будет пересобрана при следующем Update или Restart."
+    "value": "Состояние сохранено в %s\n\nКонфигурация будет пересобрана при следующем обновлении или перезапуске."
   },
   "State Saved": {
     "value": "Состояние сохранено"
@@ -1797,13 +1797,13 @@
     "value": "Наборы правил SRS"
   },
   "This rule holds %d core rules: Direction does not apply.": {
-    "value": "Правило состоит из %d правил ядра: Direction к нему не применяется."
+    "value": "Правило состоит из %d правил ядра: Направление к нему не применяется."
   },
   "This rule holds %d core rules: those with \"outbound\": \"@outbound\" go to the Direction.": {
-    "value": "Правило состоит из %d правил ядра: части с \"outbound\": \"@outbound\" ведут в выбранное Direction."
+    "value": "Правило состоит из %d правил ядра: части с \"outbound\": \"@outbound\" ведут в выбранное Направление."
   },
   "Choose a Direction for the parts with \"outbound\": \"@outbound\".": {
-    "value": "Выберите Direction для частей с \"outbound\": \"@outbound\"."
+    "value": "Выберите Направление для частей с \"outbound\": \"@outbound\"."
   },
   "Enter at least one rule object.": {
     "value": "Введите хотя бы один объект правила."
@@ -1944,7 +1944,7 @@
     "value": "Превью недоступно: модель визарда не инициализирована."
   },
   "Failed to build preview: invalid outbound JSON. Please switch to the \"Raw\" tab and fix JSON first.": {
-    "value": "Не удалось построить превью: некорректный JSON. Переключитесь на вкладку «Raw» и исправьте JSON."
+    "value": "Не удалось построить превью: некорректный JSON. Переключитесь на вкладку «JSON» и исправьте JSON."
   },
   "Failed to build preview cache: %v": {
     "value": "Не удалось построить кэш превью: %v"
@@ -2088,7 +2088,7 @@
     "value": "Получаю список источников…"
   },
   "These are subscription URLs maintained by the community. Pick one and click Insert — the URL goes into the input field, then click Add to register it.": {
-    "value": "Это URL подписок, поддерживаемые сообществом. Выберите подходящий и нажмите «Вставить» — URL подставится в поле ввода, потом нажмите «Add», чтобы добавить как источник."
+    "value": "Это URL подписок, поддерживаемые сообществом. Выберите подходящий и нажмите «Вставить» — URL подставится в поле ввода, потом нажмите «Добавить», чтобы добавить как источник."
   },
   "Insert": {
     "value": "Вставить"
@@ -2202,7 +2202,7 @@
     "value": "WARP добавлен"
   },
   "The WARP node was added to Sources. Click Add-list / rebuild to use it.": {
-    "value": "Узел WARP добавлен в Sources. Нажмите добавление в список / пересборку, чтобы использовать."
+    "value": "Узел WARP добавлен в «Источники». Нажмите добавление в список / пересборку, чтобы использовать."
   },
   "WireGuard": {
     "value": "WireGuard"
@@ -2487,7 +2487,7 @@
     "value": "В режиме TUN ядро sing-box запускается от root только из копии, принадлежащей root, а место копии не прошло проверку владельца:\n%s\nЕсли команда ниже сообщит о той же проблеме, исправьте владельца этого пути."
   },
   "The daemon service is installed on this Mac, so the command is its Install or update command: it refreshes the same copy and restarts the service.": {
-    "value": "На этом Mac установлена служба демона, поэтому команда — её «Install or update»: она обновит ту же копию и перезапустит службу."
+    "value": "На этом Mac установлена служба демона, поэтому команда — её «Установить или обновить службу»: она обновит ту же копию и перезапустит службу."
   },
   "Run this command in Terminal (it asks for your sudo password), then click Retry:": {
     "value": "Выполните эту команду в терминале (она спросит ваш sudo-пароль), затем нажмите «Повторить»:"
@@ -2517,7 +2517,7 @@
     "value": "Демон отвечает; ядро запущено. Нажмите для настроек подключения."
   },
   "The daemon is paired and answers; the core is stopped. Press Start to bring the VPN up.": {
-    "value": "Демон сопряжён и отвечает; ядро остановлено. Нажмите Start, чтобы поднять VPN."
+    "value": "Демон сопряжён и отвечает; ядро остановлено. Нажмите «Старт», чтобы поднять VPN."
   },
   "The daemon stopped answering — reconnecting. Click for connection settings.": {
     "value": "Демон перестал отвечать — переподключение. Нажмите для настроек подключения."
@@ -2532,10 +2532,10 @@
     "value": "gRPC (демон) · ядро остановлено"
   },
   "The core is stopped — press Start to load the node list.": {
-    "value": "Ядро остановлено — нажмите Start, чтобы загрузить список узлов."
+    "value": "Ядро остановлено — нажмите «Старт», чтобы загрузить список узлов."
   },
   "The machine is not answering. Check that it is powered on and reachable on the network, then press Connect again.": {
-    "value": "Машина не отвечает. Проверьте, включена ли она и доступна ли по сети, затем нажмите Connect ещё раз."
+    "value": "Машина не отвечает. Проверьте, включена ли она и доступна ли по сети, затем нажмите «Подключиться» ещё раз."
   },
   "The Bearer secret is only needed for a daemon running WITHOUT TLS (plain mode): there it is the whole authentication, paste it and press Enter. A paired mTLS daemon ignores it — the client certificate is the credential. The daemon owns the secret (daemon.json in its state dir); view it with the command below.": {
     "value": "Bearer-секрет нужен только демону БЕЗ TLS (plain-режим): там он — вся аутентификация, вставьте его и нажмите Enter. Сопряжённый mTLS-демон его игнорирует — мандатом служит клиентский сертификат. Секретом владеет демон (daemon.json в его state-каталоге); посмотреть его можно командой ниже."
@@ -2565,7 +2565,7 @@
     "value": "Ядро отвергло новый конфиг, на машине остаётся прежний."
   },
   "The core rejected this config. The file was written, but the machine will refuse it on Deploy. Fix the problem below and save again.": {
-    "value": "Ядро не приняло этот конфиг. Файл записан, но машина откажет на Deploy. Исправьте проблему ниже и сохраните снова."
+    "value": "Ядро не приняло этот конфиг. Файл записан, но машина откажет при отправке. Исправьте проблему ниже и сохраните снова."
   },
   "Could not read the subscriptions for this target, so the config would contain no proxy nodes. Check the sources on the Sources tab and try again.": {
     "value": "Не удалось прочитать подписки для этого назначения — конфиг ушёл бы без единой прокси-ноды. Проверьте источники на вкладке «Источники» и попробуйте снова."
@@ -2941,7 +2941,7 @@
     "value": "закрыто"
   },
   "This config is for another machine and differs from a local one: no Clash API (the lxd daemon manages the core there) and no system proxy. Gateway-specific behavior — LAN interfaces, wide proxy listen, process matching off — is controlled by Gateway mode on the Settings tab.": {
-    "value": "Этот конфиг — для другой машины, и он отличается от локального: без Clash API (там ядром управляет демон lxd) и без системного прокси. Поведение шлюза — LAN-интерфейсы, широкий listen прокси, отключённое сопоставление процессов — задаётся режимом «Шлюз» на вкладке Settings."
+    "value": "Этот конфиг — для другой машины, и он отличается от локального: без Clash API (там ядром управляет демон lxd) и без системного прокси. Поведение шлюза — LAN-интерфейсы, широкий listen прокси, отключённое сопоставление процессов — задаётся режимом «Шлюз» на вкладке «Настройки»."
   },
   "Backup": {
     "value": "Резервная копия"
@@ -3163,7 +3163,7 @@
     "value": "Пресетный DNS-сервер, только чтение. Включить/выключить — чекбоксом."
   },
   "Read-only. Edit via preset variables (Rules tab → Edit). For custom DNS rules use the Extra rules editor below.": {
-    "value": "Только чтение. Правится через переменные пресета (вкладка Rules → Изменить). Для своих DNS-правил используйте редактор ниже."
+    "value": "Только чтение. Правится через переменные пресета (вкладка «Правила» → Изменить). Для своих DNS-правил используйте редактор ниже."
   },
   "View All DNS Rules": {
     "value": "Все DNS-правила"
@@ -3316,7 +3316,7 @@
     "value": "macOS блокирует лаунчеру доступ к локальной сети: система отклоняет соединение мгновенно, ещё до выхода в сеть. Включите лаунчер в Настройки → Конфиденциальность и безопасность → Локальная сеть. Если он там уже включён — у бандла сломана подпись кода (типично после подмены dev-бинаря в установленном приложении), переустановите лаунчер."
   },
   "The machine is answering again — the failure was transient (macOS re-checked its local-network policy or the network blinked). Press Connect again.": {
-    "value": "Машина снова отвечает — отказ был кратковременным (macOS перепроверила политику локальной сети или сеть моргнула). Нажмите Connect ещё раз."
+    "value": "Машина снова отвечает — отказ был кратковременным (macOS перепроверила политику локальной сети или сеть моргнула). Нажмите «Подключиться» ещё раз."
   },
   "Links to the deleted node": {
     "value": "Ссылки на удалённый узел"
@@ -3781,10 +3781,10 @@
     "value": "Этого источника больше нет в списке Конфигуратора, поэтому сохранить правки здесь нельзя. Закройте это окно и откройте источник заново."
   },
   "This rule has its own action %q: Direction does not apply.": {
-    "value": "У правила своё действие %q: Direction к нему не применяется."
+    "value": "У правила своё действие %q: Направление к нему не применяется."
   },
   "A rule with the action %q has no Direction: remove \"outbound\".": {
-    "value": "У правила с действием %q нет Direction: уберите \"outbound\"."
+    "value": "У правила с действием %q нет Направления: уберите \"outbound\"."
   },
   "The node as you wrote it. Commented-out lines do not reach the config.": {
     "value": "Узел в том виде, как вы его написали. Закомментированные строки в конфиг не попадают."
@@ -3793,7 +3793,7 @@
     "value": "Узел в том виде, как вы его написали. Закомментированные строки в конфиг не попадают; при сборке добавятся поля ниже."
   },
   "The sing-box outbound this node is built from. Edit and press Apply to store it; Regen from raw rebuilds it from the original URI/JSON. Tag and detour are restamped by the launcher at build time.": {
-    "value": "Outbound sing-box, из которого собран этот узел. Правьте и нажмите Apply, чтобы сохранить; «Пересобрать из исходника» вернёт его к исходному URI/JSON. Тег и detour лаунчер проставляет заново на сборке."
+    "value": "Outbound sing-box, из которого собран этот узел. Правьте и нажмите «Применить JSON», чтобы сохранить; «Пересобрать из исходника» вернёт его к исходному URI/JSON. Тег и detour лаунчер проставляет заново на сборке."
   },
   "The source arrives as one entry instead of every node. Its nodes stay in the config as that group's members.": {
     "value": "Источник приезжает одной записью вместо всех узлов. Его узлы остаются в конфиге членами этой группы."
@@ -3823,7 +3823,7 @@
     "value": "Ссылка на подписку, прямые ссылки, JSON, WG/AWG INI, OpenVPN ..."
   },
   "subscription has never been updated — no nodes yet; press Update": {
-    "value": "подписка ещё ни разу не обновлялась — узлов нет; нажмите Update"
+    "value": "подписка ещё ни разу не обновлялась — узлов нет; нажмите «Обновить»"
   },
   "reason was not stored": {
     "value": "причина не сохранена"
@@ -4000,7 +4000,7 @@
     "value": "Происхождение (Xray JSON)"
   },
   "A manual config_json is set — the origin above is ignored at build time (see the JSON tab). Regen from raw rebuilds the node from it.": {
-    "value": "Задан ручной config_json — происхождение выше при сборке игнорируется (см. вкладку JSON). «Regen from raw» пересобирает узел из него."
+    "value": "Задан ручной config_json — происхождение выше при сборке игнорируется (см. вкладку JSON). «Пересобрать из исходника» пересобирает узел из него."
   },
   "Endpoints": {
     "value": "Endpoints"
@@ -4090,7 +4090,7 @@
     "value": "Ретранслятор (DERP): прямого пути нет, пакеты идут через сервер-ретранслятор Tailscale; код — его регион (ams = Амстердам). Проходит любой NAT и файрвол, но добавляет задержку и ограничивает скорость. Tailscale продолжает пытаться перейти на прямой путь."
   },
   "Nothing has been sent to this device yet: Tailscale opens the tunnel on the first packet. Ping it from the ⋯ menu to see the path.": {
-    "value": "Этому устройству ещё ничего не отправлялось: Tailscale поднимает туннель по первому пакету. Сделайте Ping из меню ⋯, чтобы увидеть путь."
+    "value": "Этому устройству ещё ничего не отправлялось: Tailscale поднимает туннель по первому пакету. Сделайте «Пинг» из меню ⋯, чтобы увидеть путь."
   },
   "%ds": {
     "value": "%d с"
@@ -4285,7 +4285,7 @@
     "value": "Сетевая очистка: призрачные адаптеры wintun и осиротевшие правила файрвола"
   },
   "Settings and subscriptions are kept in the data folder below. If you used an earlier version of the launcher and your subscriptions are missing, restore them from an LX Backup (Settings → Backup). Data folder:": {
-    "value": "Настройки и подписки хранятся в папке данных ниже. Если вы пользовались более ранней версией лаунчера и подписки пропали, восстановите их из LX Backup (Settings → Backup). Папка данных:"
+    "value": "Настройки и подписки хранятся в папке данных ниже. Если вы пользовались более ранней версией лаунчера и подписки пропали, восстановите их из LX Backup («Настройки» → «Резервная копия»). Папка данных:"
   },
   "Welcome": {
     "value": "Добро пожаловать"
@@ -4558,7 +4558,7 @@
     "value": "Запрашивать права администратора при старте, если включён TUN"
   },
   "Off: the launcher starts without rights and asks when you press Start": {
-    "value": "Выкл: лаунчер стартует без прав и спросит при нажатии Start"
+    "value": "Выкл: лаунчер стартует без прав и спросит при нажатии «Старт»"
   },
   "portable.txt ignored": {
     "value": "portable.txt не учитывается"
@@ -4579,7 +4579,7 @@
     "value": "С правами администратора лаунчер запускает ядро sing-box из защищённой копии, а расположение копии не прошло проверку защиты:\n%s"
   },
   "The daemon service is installed on this computer, so the command is its Install or update command: it refreshes the same copy and restarts the service.": {
-    "value": "На этом компьютере установлена служба демона, поэтому команда — её «Установить или обновить»: она обновит ту же копию и перезапустит службу."
+    "value": "На этом компьютере установлена служба демона, поэтому команда — её «Установить или обновить службу»: она обновит ту же копию и перезапустит службу."
   },
   "Click Run as administrator (or run this command in PowerShell as administrator), then click Retry:": {
     "value": "Нажмите «Выполнить от имени администратора» (или выполните эту команду в PowerShell от имени администратора), затем — «Повторить»:"
@@ -4837,7 +4837,7 @@
     "value": "Это устройство"
   },
   "This node has no exit. Check devices on the Network tab.": {
-    "value": "У узла нет выхода. Устройства сети проверяются на вкладке Network."
+    "value": "У узла нет выхода. Устройства сети проверяются на вкладке «Сеть»."
   },
   "direct": {
     "value": "напрямую"
@@ -4867,7 +4867,7 @@
     "value": "имя машины или tailnet-IP выходного узла — пусто: без выхода"
   },
   "Using an exit node sends this node's traffic through another machine of the tailnet; advertising makes this node the exit for others. The two roles exclude each other. Advertising stays pending until it is approved in the tailnet admin console. The Network tab of the node window lists the exit nodes that are online now.": {
-    "value": "Выходной узел отправляет трафик этого узла через другую машину tailnet; анонс делает выходом сам этот узел. Две роли исключают друг друга. Анонс ждёт одобрения в админке tailnet. Вкладка Network окна узла показывает, какие выходы сейчас в сети."
+    "value": "Выходной узел отправляет трафик этого узла через другую машину tailnet; анонс делает выходом сам этот узел. Две роли исключают друг друга. Анонс ждёт одобрения в админке tailnet. Вкладка «Сеть» окна узла показывает, какие выходы сейчас в сети."
   },
   "Peers": {
     "value": "Пиры"
@@ -5044,7 +5044,7 @@
     "value": "Бинарь ядра"
   },
   "Core is older than required — open Service": {
-    "value": "Ядро старее требуемого — откройте Service"
+    "value": "Ядро старее требуемого — откройте «Служба»"
   },
   "Core version unknown (required %s)": {
     "value": "Версия ядра неизвестна (требуется %s)"
@@ -5053,7 +5053,7 @@
     "value": "Адрес демона"
   },
   "Daemon does not answer — open Service": {
-    "value": "Демон не отвечает — откройте Service"
+    "value": "Демон не отвечает — откройте «Служба»"
   },
   "Deploy anyway": {
     "value": "Всё равно отправить"
@@ -5155,7 +5155,7 @@
     "value": "Выпустить приглашение"
   },
   "Not connected — press Connect on the machine's row to check the daemon. The commands below use the last known paths.": {
-    "value": "Нет подключения — нажмите Connect в строке машины, чтобы проверить демон. Команды ниже используют последние известные пути."
+    "value": "Нет подключения — нажмите «Подключиться» в строке машины, чтобы проверить демон. Команды ниже используют последние известные пути."
   },
   "Not running": {
     "value": "Не запущен"
@@ -5268,7 +5268,7 @@
     }
   },
   "Service: restart, update the core, pairing, paths and logs": {
-    "value": "Service: перезапуск, обновление ядра, сопряжение, пути и логи"
+    "value": "Служба: перезапуск, обновление ядра, сопряжение, пути и логи"
   },
   "Show it": {
     "value": "Показать"
@@ -5499,16 +5499,16 @@
     "value": "Ничего не изменилось"
   },
   "Nothing helps? Reinstall the core (Core section).": {
-    "value": "Ничего не помогает? Переустановите ядро (раздел Core)."
+    "value": "Ничего не помогает? Переустановите ядро (раздел «Ядро»)."
   },
   "Open Core": {
-    "value": "Открыть Core"
+    "value": "Открыть «Ядро»"
   },
   "Open Pairing": {
-    "value": "Открыть Pairing"
+    "value": "Открыть «Сопряжение»"
   },
   "Open Uninstall": {
-    "value": "Открыть Uninstall"
+    "value": "Открыть «Удаление»"
   },
   "Paste at the top level of daemon.json, not inside a section. The daemon validates names on start: a bad name keeps it from starting.": {
     "value": "Вставьте на верхний уровень daemon.json, не внутрь секции. Демон проверяет имена при старте: неверное имя не даст ему запуститься."
@@ -5529,7 +5529,7 @@
     "value": "Путь к бинарю ядра — по умолчанию: демон его ещё не сообщил."
   },
   "The daemon can update itself: choose update above and press Run. The steps below are the manual way.": {
-    "value": "Демон может обновиться сам: выберите update выше и нажмите Run. Шаги ниже — ручной способ."
+    "value": "Демон может обновиться сам: выберите update выше и нажмите «Запустить». Шаги ниже — ручной способ."
   },
   "The daemon is back — checking the update…": {
     "value": "Демон вернулся — проверяю обновление…"
@@ -5541,7 +5541,7 @@
     "value": "Демон скачает последнее ядро (~60 МБ) и перезапустится. Соединения через него оборвутся на несколько секунд. Продолжить?"
   },
   "The system service is not installed yet — install it in the Core section, then pair in the Pairing section.": {
-    "value": "Системная служба ещё не установлена — установите её в разделе Core, затем сопрягите в разделе Pairing."
+    "value": "Системная служба ещё не установлена — установите её в разделе «Ядро», затем сопрягите в разделе «Сопряжение»."
   },
   "Troubleshooting · commands run on this computer": {
     "value": "Troubleshooting · команды выполняются на этом компьютере"
@@ -5553,7 +5553,7 @@
     "value": "Обновить ядро"
   },
   "\"refusing to run\" → Core · \"bind: address in use\" → Reference": {
-    "value": "«refusing to run» → Core · «bind: address in use» → Reference"
+    "value": "«refusing to run» → «Ядро» · «bind: address in use» → «Справка»"
   },
   "add \"commands\" to daemon.json → Troubleshooting → Suggested commands": {
     "value": "добавьте \"commands\" в daemon.json → Troubleshooting → Рецепт команд"
@@ -5628,13 +5628,13 @@
     "value": "Демон не вернулся"
   },
   "Paste the invite printed by the daemon and click Pair. Installing or updating the service pairs the launcher automatically, so an invite is only needed when that did not happen:\n\n- \"Mint an invite\" in the Pairing section issues a new invite and pairs with it (Windows asks for administrator rights).\n- Or run the command below in a terminal opened as administrator, then paste the printed invite into the pairing field.\n\nThe code is one-time: it burns after a successful pairing. The secret field is only for daemons running without TLS.": {
-    "value": "Вставьте приглашение, которое печатает демон, и нажмите «Сопрячь». Установка или обновление службы сопрягает лаунчер автоматически, поэтому приглашение нужно, только если этого не произошло:\n\n- «Выпустить приглашение» в разделе Pairing выпускает новое приглашение и сопрягается по нему (Windows запросит права администратора).\n- Или выполните команду ниже в консоли, открытой от имени администратора, затем вставьте напечатанное приглашение в поле сопряжения.\n\nКод одноразовый — сгорает после успешного сопряжения. Поле секрета нужно только для демонов без TLS."
+    "value": "Вставьте приглашение, которое печатает демон, и нажмите «Сопрячь». Установка или обновление службы сопрягает лаунчер автоматически, поэтому приглашение нужно, только если этого не произошло:\n\n- «Выпустить приглашение» в разделе «Сопряжение» выпускает новое приглашение и сопрягается по нему (Windows запросит права администратора).\n- Или выполните команду ниже в консоли, открытой от имени администратора, затем вставьте напечатанное приглашение в поле сопряжения.\n\nКод одноразовый — сгорает после успешного сопряжения. Поле секрета нужно только для демонов без TLS."
   },
   "Paste the invite printed by the daemon and click Pair. Where to get one:\n\n- Installing the service prints an invite at the end of its Terminal output (Core section).\n- For a fresh invite run the command below (copy or open in Terminal), then paste the printed invite into the pairing field.\n\nThe code is one-time: it burns after a successful pairing. The secret field is only for daemons running without TLS.": {
-    "value": "Вставьте приглашение, которое печатает демон, и нажмите «Сопрячь». Где его взять:\n\n- Установка службы печатает приглашение в конце вывода в терминале (раздел Core).\n- Свежее приглашение — команда ниже (скопируйте или откройте в терминале), затем вставьте напечатанное приглашение в поле сопряжения.\n\nКод одноразовый — сгорает после успешного сопряжения. Поле секрета нужно только для демонов без TLS."
+    "value": "Вставьте приглашение, которое печатает демон, и нажмите «Сопрячь». Где его взять:\n\n- Установка службы печатает приглашение в конце вывода в терминале (раздел «Ядро»).\n- Свежее приглашение — команда ниже (скопируйте или откройте в терминале), затем вставьте напечатанное приглашение в поле сопряжения.\n\nКод одноразовый — сгорает после успешного сопряжения. Поле секрета нужно только для демонов без TLS."
   },
   "Open Not running": {
-    "value": "Открыть Not running"
+    "value": "Открыть «Не запущен»"
   },
   "Updated to %s, but the core did not start: %s — restart the service": {
     "value": "Обновлено до %s, но ядро не запустилось: %s — перезапустите службу"
@@ -5973,7 +5973,7 @@
     "value": "только IPv4"
   },
   "From the rule's DNS options. Edit the rule on the Rules tab.": {
-    "value": "Из DNS-настроек правила. Правится в окне правила на вкладке Rules."
+    "value": "Из DNS-настроек правила. Правится в окне правила на вкладке «Правила»."
   },
   "Used by rule %s: kept in the config while the rule needs it.": {
     "value": "Нужен правилу %s: остаётся в конфиге, пока правило на него ссылается."
@@ -6126,7 +6126,7 @@
     "value": "Разрешить Taildrop (отправка и приём файлов)"
   },
   "Taildrop is off for this node. Turn on \"Allow Taildrop\" in the node settings.": {
-    "value": "Taildrop у этого узла выключен. Включите «Allow Taildrop» в настройках узла."
+    "value": "Taildrop у этого узла выключен. Включите «Разрешить Taildrop» в настройках узла."
   },
   "unknown device": {
     "value": "неизвестное устройство"
@@ -6243,16 +6243,16 @@
     "value": "Этот туннель объявляет маршрут по умолчанию и заберёт весь трафик."
   },
   "Remote: the core downloads the rule-set itself. If the first download fails and there is no cached copy, the core will not start.": {
-    "value": "Remote: набор скачивает само ядро. Если первая загрузка не удалась, а сохранённой копии нет, ядро не запустится."
+    "value": "Удалённо: набор скачивает само ядро. Если первая загрузка не удалась, а сохранённой копии нет, ядро не запустится."
   },
   "Default (from Settings)": {
-    "value": "По умолчанию (из Settings)"
+    "value": "По умолчанию (из настроек)"
   },
   "Local — the launcher downloads": {
-    "value": "Local — скачивает лаунчер"
+    "value": "Локально — скачивает лаунчер"
   },
   "Remote — the core downloads": {
-    "value": "Remote — скачивает ядро"
+    "value": "Удалённо — скачивает ядро"
   },
   "Download via (remote only):": {
     "value": "Скачивать через (только remote):"
@@ -6270,7 +6270,7 @@
     "value": "Обновлено: %s"
   },
   "For your own SRS rules, set DNS in the rule itself: Rules → edit the rule → DNS tab.": {
-    "value": "Для своих SRS-правил DNS задаётся в самом правиле: Rules → изменить правило → вкладка DNS."
+    "value": "Для своих SRS-правил DNS задаётся в самом правиле: «Правила» → изменить правило → вкладка DNS."
   },
   "The name conflicts with the rule %q — choose another one.": {
     "value": "Имя конфликтует с правилом %q — выберите другое."
@@ -6872,7 +6872,7 @@
     "value": "Держит выбранный узел, пока его проверка не провалится, потом берёт самый быстрый."
   },
   "A node's certificate settings were just changed from its Info window while this window is open.\n\nReload settings — read the saved settings into this window (unsaved edits made here are lost).\nKeep mine — leave this window as it is; the next Save will overwrite the change.": {
-    "value": "Настройки сертификата узла только что изменены из его окна Info, пока это окно открыто.\n\nПеречитать — загрузить сохранённые настройки в это окно (несохранённые правки здесь пропадут).\nОставить своё — оставить окно как есть; следующее сохранение перезапишет эту правку."
+    "value": "Настройки сертификата узла только что изменены из его окна «Инфо», пока это окно открыто.\n\nПеречитать — загрузить сохранённые настройки в это окно (несохранённые правки здесь пропадут).\nОставить своё — оставить окно как есть; следующее сохранение перезапишет эту правку."
   },
   "Applied. Waiting for the core…": {
     "value": "Применено. Ждём ядро…"
@@ -7007,7 +7007,7 @@
     "value": "Использовать имя %s?"
   },
   "%d more — in the Servers window…": {
-    "value": "Ещё %d — в окне Servers…"
+    "value": "Ещё %d — в окне «Серверы»…"
   },
   "Config check timed out": {
     "value": "Проверка конфига не уложилась во время"
@@ -7340,7 +7340,7 @@
     "value": "Эта служба пока не умеет обновляться сама (её ядро старше 1.14.8-lx.52 или её поставили без команды update): один раз установите или обновите её ниже ядром 1.14.8-lx.52 или новее, после этого «Обновить» работает отсюда."
   },
   "The daemon core is older than required — open Connection settings → Core to update it": {
-    "value": "Ядро демона старее требуемого — откройте Connection settings → Core, чтобы обновить"
+    "value": "Ядро демона старее требуемого — откройте «Настройки подключения» → «Ядро», чтобы обновить"
   },
   "Last check": {
     "value": "Последняя проверка"
@@ -7394,7 +7394,7 @@
     "value": "В JSON есть изменения, которые не применены."
   },
   "Origin has changes that were not applied.": {
-    "value": "В поле Origin есть изменения, которые не применены."
+    "value": "В поле «Исходник» есть изменения, которые не применены."
   },
   "Apply and save": {
     "value": "Применить и сохранить"
@@ -8955,10 +8955,10 @@
     "value": "серверов пока нет"
   },
   "The core rejected this config. Save keeps your settings, but the VPN goes on using the previous config until you fix this:\n%v": {
-    "value": "Ядро отвергло этот конфиг. Save сохранит настройки, но VPN будет работать на прежнем конфиге, пока вы не исправите ошибку:\n%v"
+    "value": "Ядро отвергло этот конфиг. «Сохранить» запишет настройки, но VPN будет работать на прежнем конфиге, пока вы не исправите ошибку:\n%v"
   },
   "Entering this tab runs a full build in memory: sources are parsed, references and chains are resolved, the outbound graph is checked. Nothing is written and the core is not restarted — the build only produces the report below. Save writes the state and rebuilds the working config.json.": {
-    "value": "При входе на вкладку конфиг собирается целиком в памяти: разбираются источники, проверяются ссылки, цепочки и группы. Файлы не меняются, ядро не перезапускается, итог виден в отчёте ниже. Save записывает настройки и пересобирает рабочий config.json."
+    "value": "При входе на вкладку конфиг собирается целиком в памяти: разбираются источники, проверяются ссылки, цепочки и группы. Файлы не меняются, ядро не перезапускается, итог виден в отчёте ниже. «Сохранить» записывает настройки и пересобирает рабочий config.json."
   },
   "Custom address": {
     "value": "Свой адрес"
@@ -9212,6 +9212,9 @@
   },
   "Use this server": {
     "value": "Включить этот сервер"
+  },
+  "manual choice": {
+    "value": "ручной выбор"
   },
   "Chats": {
     "value": "Чаты"

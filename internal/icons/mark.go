@@ -4,6 +4,20 @@ import (
 	"strings"
 
 	"fyne.io/fyne/v2"
+
+	"singbox-launcher/internal/locale"
+)
+
+// Знаки режима группы. Группа описывает себя одной строкой («<знак> [4]
+// failover ‣ узел»), и режим едет в её начале. Это коды из области частного
+// использования Unicode: в именах узлов их не бывает, и сами по себе они не
+// показываются — SplitMark меняет их на значок.
+const (
+	MarkFastest  = "\uE101"
+	MarkHold     = "\uE102"
+	MarkFailover = "\uE103"
+	MarkBalancer = "\uE104"
+	MarkManual   = "\uE105"
 )
 
 // marks — знаки, которые код ставит в начало готовой строки, когда уровень
@@ -19,6 +33,11 @@ var marks = []struct {
 	{"✔", OK},
 	{"✓", OK},
 	{"📁", themedDim("folder")},
+	{MarkFastest, themedDim("mode-fastest")},
+	{MarkHold, themedDim("mode-hold")},
+	{MarkFailover, themedDim("mode-failover")},
+	{MarkBalancer, themedDim("mode-balancer")},
+	{MarkManual, themedDim("mode-manual")},
 }
 
 // SplitMark отделяет знак в начале строки: значок набора и текст без знака.
@@ -31,4 +50,22 @@ func SplitMark(text string) (fyne.Resource, string) {
 		}
 	}
 	return nil, text
+}
+
+// MarkTip — подсказка к значку, которым SplitMark заменит знак в начале строки:
+// режим группы словом. Пусто — подсказка не нужна.
+func MarkTip(text string) string {
+	switch {
+	case strings.HasPrefix(text, MarkFastest):
+		return locale.T("fastest")
+	case strings.HasPrefix(text, MarkHold):
+		return locale.T("hold")
+	case strings.HasPrefix(text, MarkFailover):
+		return locale.T("failover")
+	case strings.HasPrefix(text, MarkBalancer):
+		return locale.T("balancer")
+	case strings.HasPrefix(text, MarkManual):
+		return locale.T("manual choice")
+	}
+	return ""
 }

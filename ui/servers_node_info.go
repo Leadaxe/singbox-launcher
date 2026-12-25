@@ -23,6 +23,7 @@ import (
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/nodewarn"
 	"singbox-launcher/ui/components"
@@ -160,7 +161,7 @@ func showNodeInfoWindow(ac *core.AppController, proxy api.ProxyInfo, cfgPath str
 		memberDelays := make(map[string]*widget.Label, len(node.GroupMembers))
 		memberPenalties := make(map[string]*fynewidget.IconLabel, len(node.GroupMembers))
 		for _, member := range node.GroupMembers {
-			row := memberRow(member, nodes)
+			row, missing := memberRow(member, nodes)
 			memberRows[member] = row
 			// Задержка участника — своей меткой справа: в текст строки её
 			// класть нельзя, маркер выбора переписывает этот текст целиком
@@ -170,11 +171,16 @@ func showNodeInfoWindow(ac *core.AppController, proxy api.ProxyInfo, cfgPath str
 			memberDelays[member] = delay
 			// Штрафы участника (GetGroup, только fastest / hold) — между
 			// именем и задержкой; пусто, пока их нет.
+			var line fyne.CanvasObject = row
+			if missing {
+				// Висячая ссылка: ядро такую группу не поднимет.
+				line = fynewidget.NewTextLine(row, fynewidget.RowIcon(icons.Warning))
+			}
 			penalties := fynewidget.NewIconLabel(nil, "")
 			penalties.Hide()
 			memberPenalties[member] = penalties
 			body.Add(container.NewBorder(nil, nil, nil,
-				container.NewHBox(penalties, delay), row))
+				container.NewHBox(penalties, delay), line))
 		}
 
 		// Последние известные задержки участников — из того же списка, что
@@ -801,19 +807,18 @@ func infoKeyCell(key string) fyne.CanvasObject {
 }
 
 // memberRow — строка члена группы с его собственным подзаголовком.
-func memberRow(tag string, nodes *wizardbusiness.ConfigNodes) *widget.Label {
+// missing — такого узла в конфиге нет.
+func memberRow(tag string, nodes *wizardbusiness.ConfigNodes) (row *widget.Label, missing bool) {
 	line := "   · " + tag
-	if member := nodes.Lookup(tag); member != nil {
+	member := nodes.Lookup(tag)
+	if member != nil {
 		if parts := member.SubtitleParts(); len(parts) > 0 {
 			line += "  (" + strings.Join(parts, "·") + ")"
 		}
-	} else {
-		// Висячая ссылка: ядро такую группу не поднимет.
-		line += "  ⚠"
 	}
 	l := widget.NewLabel(line)
 	l.Truncation = fyne.TextTruncateEllipsis
-	return l
+	return l, member == nil
 }
 
 // tlsInfoRows разворачивает блок tls в строки.

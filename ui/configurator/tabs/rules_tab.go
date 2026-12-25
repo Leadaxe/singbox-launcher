@@ -459,9 +459,9 @@ func buildSingleCustomRuleRow(
 	enableRuleOnSRSSuccess := new(bool)
 	checkbox := createRuleEnableCheckbox(presenter, model, guiState, customRule, customIdx, outboundSelect, &srsButton, enableRuleOnSRSSuccess)
 	labelText := customRule.Rule.Label
-	// DNS-зеркало правила (SPEC 172): метка, если сборка его выпустит; ⚠,
+	// DNS-зеркало правила (SPEC 172): метка, если сборка его выпустит; значок,
 	// если DNS-опция включена, а зеркало пустое (SPEC 188 §5).
-	mark := ruleDNSMirrorRowText(model, customRule)
+	mark, markWarn := ruleDNSMirrorRowText(model, customRule)
 	if mark != "" {
 		labelText += "  ·  " + mark
 	}
@@ -470,7 +470,7 @@ func buildSingleCustomRuleRow(
 	if partsUseOut {
 		labelText += "  ·  " + locale.Tf("%d rules", len(customRule.Rule.Rules))
 	}
-	if partsOutMissing {
+	if markWarn || partsOutMissing {
 		// Как у пресета с потерянной целью (паритет с L×Box): без выбора
 		// правило не выпускается.
 		lead = fynewidget.RowIcon(icons.Warning)
