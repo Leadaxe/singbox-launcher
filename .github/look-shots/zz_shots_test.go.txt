@@ -194,11 +194,21 @@ func zzStates(t *testing.T, app fyne.App, a *App, ac *core.AppController, w fyne
 		})
 	}
 	pop()
+	sorted := false
+	defer func() { t.Log(pre, "a sorting was chosen:", sorted) }()
 	fyne.DoAndWait(func() {
 		test.Tap(zzButton(list, locale.T("Sort")))
 		zzWalk(w.Canvas().Overlays().Top(), func(o fyne.CanvasObject) {
-			if m, ok := o.(*widget.Menu); ok && len(m.Items) > 2 {
-				test.Tap(m.Items[2].(fyne.Tappable))
+			var m *widget.Menu
+			switch v := o.(type) {
+			case *widget.Menu:
+				m = v
+			case *widget.PopUpMenu:
+				m = v.Menu
+			}
+			if m != nil && len(m.Items) > 2 && !sorted {
+				sorted = true
+				m.Items[2].(fyne.Tappable).Tapped(&fyne.PointEvent{})
 			}
 		})
 		pop()
