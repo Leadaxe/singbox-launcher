@@ -108,6 +108,8 @@ type keyOwner struct {
 type KeyUse struct {
 	KeyRef
 	Host string `json:"host,omitempty"`
+	// Link — a link cut out of the words of the person, for the window only.
+	Link string `json:"-"`
 
 	id   keyID
 	home map[string]bool
@@ -515,14 +517,19 @@ func (l *secretLabels) refOf(o keyOwner) KeyRef {
 }
 
 // shownKey — what the window shows for a label. same — the number of the key
-// this one is a spelling of: its name is there; empty — it has its own.
+// this one is a spelling of: its name is there; empty — it has its own. link —
+// a link cut out of the words of the person.
 type shownKey struct {
 	ref  KeyRef
 	same string
+	link string
 }
 
 func (l *secretLabels) show(s *secret) {
 	k := shownKey{ref: s.KeyRef}
+	if s.LinkNo > 0 {
+		k.link = s.value
+	}
 	if s.same != nil {
 		k.same = s.same.name()
 	}
@@ -531,14 +538,14 @@ func (l *secretLabels) show(s *secret) {
 	l.shown[s.name()] = k
 }
 
-func (l *secretLabels) shownRef(name string) (KeyRef, bool) {
+func (l *secretLabels) shownRef(name string) (shownKey, bool) {
 	l.shownMu.RLock()
 	defer l.shownMu.RUnlock()
 	k, ok := l.shown[name]
 	if ok && k.same != "" {
 		k = l.shown[k.same]
 	}
-	return k.ref, ok
+	return k, ok
 }
 
 func (l *secretLabels) add(id keyID, ref KeyRef) *secret {
@@ -1461,7 +1468,11 @@ func (l *secretLabels) usesOf(api string, body any) ([]KeyUse, error) {
 				seen[p] = true
 				hosted[p.name] = hosted[p.name] || p.host != ""
 				order = append(order, p)
-				uses[p] = KeyUse{KeyRef: sec.KeyRef, Host: p.host, id: sec.keyID, home: sec.home}
+				use := KeyUse{KeyRef: sec.KeyRef, Host: p.host, id: sec.keyID, home: sec.home}
+				if sec.LinkNo > 0 {
+					use.Link = sec.value
+				}
+				uses[p] = use
 			}
 		}
 	}
@@ -1573,14 +1584,19 @@ func authorityHost(link string) string {
 	return rest[strings.LastIndexByte(rest, '@')+1:]
 }
 
-// present — a text with labels → a text for the screen.
-func (l *secretLabels) present(text string, name func(KeyRef) string) string {
+// present — a text with labels → a text for the screen. links — a link cut out
+// of the words of the person is shown itself: these are the words on the screen
+// of the same person.
+func (l *secretLabels) present(text string, links bool, name func(KeyRef) string) string {
 	return l.labelRe.ReplaceAllStringFunc(text, func(m string) string {
-		ref, ok := l.shownRef(l.labelRe.FindStringSubmatch(m)[1])
-		if !ok { // a key of the own model that is no more
+		k, ok := l.shownRef(l.labelRe.FindStringSubmatch(m)[1])
+		switch {
+		case !ok: // a key of the own model that is no more
 			return m
+		case links && k.link != "":
+			return k.link
 		}
-		return name(ref)
+		return name(k.ref)
 	})
 }
 

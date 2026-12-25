@@ -210,7 +210,7 @@ func TestLinkChoice(t *testing.T) {
 		if _, err := l.restoreBody(url(77)); err == nil || !strings.Contains(err.Error(), "URL77") {
 			t.Errorf("an unknown label: %v", err)
 		}
-		if got := l.present("add "+url(2), func(k KeyRef) string { return "link " + string(k.Origin) }); got != "add link message" {
+		if got := l.present("add "+url(2), false, func(k KeyRef) string { return "link " + string(k.Origin) }); got != "add link message" {
 			t.Errorf("on the screen: %s", got)
 		}
 	}
@@ -345,5 +345,36 @@ func TestLinkChoiceIsKept(t *testing.T) {
 	s.writeDevice(st)
 	if err := s.flush(); err != nil || !s.readDevice().Permissions.Links {
 		t.Errorf("the permission is not kept: %v", err)
+	}
+}
+
+// TestCutLinkOnTheScreen — the person sees the link that was cut out, a key goes
+// by its name, both in one text.
+func TestCutLinkOnTheScreen(t *testing.T) {
+	const link, key = "https://sub.example.com/abcdef123456", "0123456789abcdef-key"
+	l := newSecretLabels()
+	l.decide("add "+link, LinksCut)
+	l.mu.Lock()
+	k := l.register(keyID{value: key}, keyOwner{origin: OriginNamed, name: "Home"}, nil)
+	l.mu.Unlock()
+	text := l.maskText("err " + link + " " + key)
+	if strings.Contains(text, link) || strings.Contains(text, key) || !strings.Contains(text, "URL1") || !strings.Contains(text, k.name()) {
+		t.Fatalf("sent: %q", text)
+	}
+	name := func(k KeyRef) string { return "[" + k.Owner + "]" }
+	if got := (Entry{labels: l}).Present(text, name); got != "err "+link+" [Home]" {
+		t.Errorf("on the screen: %q", got)
+	}
+	l.mu.Lock()
+	body := map[string]any{"url": l.label(l.byURL[link]), "key": l.label(k)}
+	l.mu.Unlock()
+	uses, err := l.usesOf("/state/servers", body)
+	if err != nil || len(uses) != 2 {
+		t.Fatalf("uses: %+v %v", uses, err)
+	}
+	for _, u := range uses {
+		if want := map[bool]string{true: link}[u.LinkNo > 0]; u.Link != want {
+			t.Errorf("on the card: %+v", u)
+		}
 	}
 }
