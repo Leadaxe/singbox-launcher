@@ -752,9 +752,9 @@ func (c *Controller) restoreSnapshot(name string) (note, reason string, err erro
 	c.outside(func() {
 		defer func() {
 			secrets.collect() // the settings that came back may have keys of their own
-			note = labels.maskText(note, false)
+			note = labels.maskText(note)
 			if err != nil {
-				reason = labels.maskText(err.Error(), false)
+				reason = labels.maskText(err.Error())
 			}
 		}()
 		defer func() {

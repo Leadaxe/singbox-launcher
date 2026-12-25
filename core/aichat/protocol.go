@@ -15,6 +15,12 @@ type event map[string]any
 
 func (e event) kind() string { s, _ := e["type"].(string); return s }
 
+// linksOpenField — the permission to send links was on when the person sent the
+// message: kept with the event as long as it may be sent again, never sent itself.
+const linksOpenField = "links_open"
+
+func (e event) linksOpen() bool { return e[linksOpenField] == true }
+
 const (
 	evStart        = "start"
 	evHelp         = "help"

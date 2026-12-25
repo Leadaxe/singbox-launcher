@@ -176,8 +176,8 @@ encryption; the page says so: **An http:// address: the key goes unencrypted**.
 
 | Kind | What it contains |
 |---|---|
-| App settings | Servers with addresses, rules, subscriptions, Directions, DNS. Keys, passwords and the secret part of subscription links are cut out: labels stand in their place |
-| Logs of the launcher and the core | As they are. They may contain addresses of sites and servers |
+| App settings | Servers with addresses, rules, subscriptions, Directions, DNS. Keys, passwords and the secret part of subscription links are cut out: labels stand in their place. Links to public sites are sent whole, except a password and keys in them |
+| Logs of the launcher and the core | As they are, except your keys of AI services, passwords in links and keys in the links the launcher knows or you sent. They may contain addresses of sites and servers |
 | Computer | The operating system and its version, the processor architecture, launcher and core versions, how the core is started |
 | Network | Network interfaces with addresses, default routes, DNS, whether the VPN is on. Of a public address on a network interface only the beginning is sent |
 
@@ -203,13 +203,14 @@ In a link and in a WireGuard or AmneziaWG `.conf` only the key is cut out, the r
 | A WireGuard or AmneziaWG `.conf` | Labels in place of `PrivateKey`, `PresharedKey` and `HeaderProtectionKey`; the addresses and the other lines are seen |
 | A subscription link | `https://host/<label>`: the site is seen, the path and the parameters are not |
 | Any other web link with a path or parameters in your message | The same: `https://host/<label>` |
+| The same two on a public site: `github.com`, `raw.githubusercontent.com`, `*.github.io`, `gitlab.com`, `codeberg.org`, `bitbucket.org`, `*.wikipedia.org`, `t.me`, `4pda.to`, `youtube.com`, `youtu.be`, `play.google.com`, `f-droid.org`, with `www.` or `m.` too (not Gist) | The whole link; labels only in place of a password before the host, a key in the parameters (`token`, `api_key`, `signature` and the like) and another link inside that is not public. The parameters of Telegram links (`t.me`, `tg://`) are not cut out |
 
 On a card a key goes by the name of its owner: **Liberty VPN, key 1** for the servers of a subscription, the name of
 the server for a server of your own.
 
 Two things are not protected this way:
 
-- **logs** leave as they are;
+- **logs** leave as they are, except your keys of AI services, passwords in links and keys in the links the launcher knows or you sent;
 - a password typed in a message as plain words is not recognized. A link pasted into the chat is.
 
 ## What is kept on the computer
