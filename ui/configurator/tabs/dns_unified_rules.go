@@ -55,7 +55,7 @@ func buildUnifiedDNSRuleRows(
 	mirrors := ruleDNSMirrorRowsByPos(model)
 	for slotIdx, slot := range model.DNSRuleOrder {
 		for _, cr := range mirrors[slotIdx] {
-			buildRuleDNSMirrorRow(dnsRulesBox, cr)
+			buildRuleDNSMirrorRow(model, dnsRulesBox, cr)
 		}
 		switch slot.Kind {
 		case wizardmodels.DNSSlotKindUser:
@@ -71,7 +71,7 @@ func buildUnifiedDNSRuleRows(
 		}
 	}
 	for _, cr := range mirrors[len(model.DNSRuleOrder)] {
-		buildRuleDNSMirrorRow(dnsRulesBox, cr)
+		buildRuleDNSMirrorRow(model, dnsRulesBox, cr)
 	}
 }
 
@@ -94,7 +94,7 @@ func ruleDNSMirrorRowsByPos(model *wizardmodels.WizardModel) map[int][]*wizardmo
 
 	var rules []*wizardmodels.RuleState
 	for _, cr := range model.CustomRules {
-		if cr != nil && cr.Enabled && ruleDNSMirrorRowText(cr) != "" {
+		if cr != nil && cr.Enabled && ruleDNSMirrorRowText(model, cr) != "" {
 			rules = append(rules, cr)
 		}
 	}
@@ -160,12 +160,15 @@ func ruleDNSMirrorIsEmpty(cr *wizardmodels.RuleState) bool {
 // ruleDNSMirrorRowText — подпись DNS-опций в строке правила: что делает
 // зеркало, а при пустом зеркале — ⚠ «DNS options have no effect…»; пусто —
 // опций нет.
-func ruleDNSMirrorRowText(cr *wizardmodels.RuleState) string {
+func ruleDNSMirrorRowText(model *wizardmodels.WizardModel, cr *wizardmodels.RuleState) string {
 	// У правила из нескольких частей DNS-зеркала нет (контракт 1.1.215).
 	if wizardmodels.IsMultiPartRule(cr) {
 		return ""
 	}
 	if t := ruleDNSMirrorText(cr); t != "" {
+		if note := dialogs.DNSRuleFateText(build.DNSOptionFate(cr.Rule.Rule, model.Target), true); note != "" {
+			return t + "  ·  ⚠ " + note
+		}
 		return t
 	}
 	if ruleDNSMirrorIsEmpty(cr) {
@@ -194,14 +197,19 @@ func ruleDNSServerUsers(model *wizardmodels.WizardModel, tag string) []string {
 
 // buildRuleDNSMirrorRow — строка DNS-зеркала правила: только для чтения,
 // правится в окне правила на вкладке Rules.
-func buildRuleDNSMirrorRow(dnsRulesBox *fyne.Container, cr *wizardmodels.RuleState) {
-	label := ttwidget.NewLabel("📎 " + cr.Rule.Label + "  ·  " + ruleDNSMirrorRowText(cr))
+func buildRuleDNSMirrorRow(model *wizardmodels.WizardModel, dnsRulesBox *fyne.Container, cr *wizardmodels.RuleState) {
+	label := ttwidget.NewLabel("📎 " + cr.Rule.Label + "  ·  " + ruleDNSMirrorRowText(model, cr))
 	label.Truncation = fyne.TextTruncateClip
 	label.SetToolTip(locale.T("From the rule's DNS options. Edit the rule on the Rules tab."))
 	check := widget.NewCheck("", nil)
 	check.SetChecked(true)
 	check.Disable()
 	finalizeRow(dnsRulesBox, buildRowDragLead(nil, check), buildRowEditDelCluster(nil, nil), label, label)
+}
+
+// dnsUserRuleNote — что ядро 1.15 не возьмёт из DNS-правила человека; пусто — всё.
+func dnsUserRuleNote(model *wizardmodels.WizardModel, body map[string]interface{}) string {
+	return dialogs.DNSRuleFateText(build.DNSRuleFate(body, presetRuleSets(model), model.Target), false)
 }
 
 // buildSingleDNSUserRuleRow — один tile для DNSUserRules[userIdx].
@@ -281,6 +289,13 @@ func buildSingleDNSUserRuleRow(
 	leftLead := buildRowDragLead(dragHandle, enableCh)
 	right := buildRowEditDelCluster(editBtn, delBtn)
 	row = finalizeDragRow(dnsRulesBox, dragGroup, slotIdx, leftLead, right, label, label)
+	// Под строкой, а не в ней: строка обрезается, а совет нужен целиком.
+	if text := dnsUserRuleNote(model, ur.Body); text != "" {
+		note := widget.NewLabel("⚠ " + text)
+		note.Wrapping = fyne.TextWrapWord
+		note.Importance = widget.WarningImportance
+		dnsRulesBox.Add(note)
+	}
 }
 
 // buildSingleDNSPresetRuleRow — один tile для preset-ref DNS rule.

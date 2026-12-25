@@ -528,48 +528,40 @@ func cloneRuleMap(r map[string]interface{}) map[string]interface{} {
 	return out
 }
 
-// collectAllRuleSetTags — список всех доступных rule_set tag'ов для DNS-rule:
-//   - bundled rule_set tag'и от active preset-ref'ов (ru-direct:ru-domains, ...)
-//
-// Возвращает sorted unique list.
+// presetRuleSets — наборы включённых пресетов, на которые может сослаться DNS-правило
+// (ru-direct:ru-domains, …).
+func presetRuleSets(m *wizardmodels.WizardModel) []map[string]interface{} {
+	if m == nil || m.TemplateData == nil {
+		return nil
+	}
+	var out []map[string]interface{}
+	presetByID := make(map[string]*wizardtemplate.Preset)
+	for i := range m.TemplateData.Presets {
+		presetByID[m.TemplateData.Presets[i].ID] = &m.TemplateData.Presets[i]
+	}
+	for _, pr := range m.PresetRefs {
+		if pr == nil || !pr.Enabled || presetByID[pr.Ref] == nil {
+			continue
+		}
+		if frags, _, ok := wizardbusiness.ExpandPresetForView(m, presetByID[pr.Ref], pr.Vars); ok {
+			out = append(out, frags.RuleSets...)
+		}
+	}
+	return out
+}
+
+// collectAllRuleSetTags — теги presetRuleSets, по алфавиту и без повторов.
 func collectAllRuleSetTags(m *wizardmodels.WizardModel) []string {
 	if m == nil {
 		return nil
 	}
 	seen := make(map[string]bool)
 	var out []string
-	add := func(tag string) {
-		tag = strings.TrimSpace(tag)
-		if tag == "" || seen[tag] {
-			return
-		}
-		seen[tag] = true
-		out = append(out, tag)
-	}
-
-	// Bundled rule_set tags from active preset-refs.
-	if m.TemplateData != nil {
-		presetByID := make(map[string]*wizardtemplate.Preset)
-		for i := range m.TemplateData.Presets {
-			presetByID[m.TemplateData.Presets[i].ID] = &m.TemplateData.Presets[i]
-		}
-		for _, pr := range m.PresetRefs {
-			if pr == nil || !pr.Enabled {
-				continue
-			}
-			tpl := presetByID[pr.Ref]
-			if tpl == nil {
-				continue
-			}
-			frags, _, ok := wizardbusiness.ExpandPresetForView(m, tpl, pr.Vars)
-			if !ok {
-				continue
-			}
-			for _, rs := range frags.RuleSets {
-				if tag, ok := rs["tag"].(string); ok {
-					add(tag)
-				}
-			}
+	for _, rs := range presetRuleSets(m) {
+		tag, _ := rs["tag"].(string)
+		if tag = strings.TrimSpace(tag); tag != "" && !seen[tag] {
+			seen[tag] = true
+			out = append(out, tag)
 		}
 	}
 

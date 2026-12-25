@@ -531,8 +531,8 @@
             },
             "action": "drop_node",
             "code": "handshake_detour_conflict",
-            "reason_en": "the server address is IPv6, and an IPv4 address is needed",
-            "reason_ru": "адрес сервера — IPv6, а нужен IPv4",
+            "reason_en": "the setting does not work with an IPv6 address yet",
+            "reason_ru": "с адресом IPv6 настройка пока не работает",
             "core_rejects": true
           }
         ],

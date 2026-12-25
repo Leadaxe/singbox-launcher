@@ -24,6 +24,7 @@
 - **A core newer than the one of the launcher is no longer replaced with an older one.** A core installed by hand, on this computer, in the service or on a machine, stays, and the launcher says so in one line. The macOS install script keeps it too. An older or damaged core is updated as before.
 - **A server the core rejects no longer blocks the start.** The launcher turned the server off but built the config with it again, so the first start ended with an error, and with several such servers each start turned off only one. Now it turns them all off at once and starts with the rest.
 - **Service window of a machine: the command under "Roll back if the new core misbehaves" works.** It copied the old core over the running one and stopped with "Text file busy"; now it stops the service first.
+- **On core 1.15 DNS rules work by domains.** The core stopped at start on a DNS rule with IP addresses, although the check of the config passed. A list with domains and addresses now works by its domains; a list of only IP addresses is not used for DNS, and the launcher says so beside the rule. Nothing changes on core 1.14.
 
 ### Technical / Internal
 - With the service, the config is built for the core of the service, not of the launcher; the check by the core of the launcher gets it in its own form. A server a rolled back core cannot run is blocked in the config, not sent directly. `PATCH /state/servers` takes `handshake_detour`. gRPC stubs of core `1.15.0-lx.1-rc.12`.
@@ -55,6 +56,7 @@
 - **Ядро новее того, что ставит лаунчер, больше не заменяется более старым.** Ядро, поставленное руками на компьютер, в службу или на машину, остаётся, и лаунчер говорит об этом одной строкой. Скрипт установки для macOS его тоже не трогает. Ядро старше или повреждённое обновляется, как раньше.
 - **Сервер, который не принимает ядро, больше не мешает запуску.** Лаунчер выключал такой сервер, но снова собирал конфиг вместе с ним: первый запуск кончался ошибкой, а если таких серверов несколько, каждый запуск выключал только один. Теперь он выключает сразу все и запускается с остальными.
 - **Окно Service у машины: команда отката на прежнее ядро работает.** Она копировала старое ядро поверх работающего и кончалась ошибкой «Text file busy»; теперь сначала останавливает службу.
+- **На ядре 1.15 DNS-правила работают по доменам.** Ядро завершалось при запуске на DNS-правиле с IP-адресами, хотя проверка конфига проходила. Теперь список с доменами и адресами работает по доменам, а список из одних IP-адресов для DNS не используется, и лаунчер говорит об этом рядом с правилом. На ядре 1.14 ничего не меняется.
 
 ### Техническое / Внутреннее
 - В режиме службы конфиг собирается под ядро службы, а не лаунчера; ядро лаунчера проверяет его в своей форме. Сервер, который откаченному ядру не по силам, в конфиге блокируется, а не идёт напрямую. `PATCH /state/servers` принимает `handshake_detour`. Описание gRPC — от ядра `1.15.0-lx.1-rc.12`.

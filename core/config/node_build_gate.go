@@ -162,6 +162,7 @@ func GateConfigJSONForCore(config []byte, version string) []byte {
 	restored = nodeflow.LowerTunStack(root, version) || restored
 	raised := raiseRoot(root, version)
 	adapted := adaptSectionsInRoot(root, version) || demoted || restored || raised || blocked
+	adapted = dnsByDomainsInRoot(root, version) || adapted
 	if len(dropped) == 0 && !lowered && !adapted {
 		return config
 	}
@@ -287,6 +288,20 @@ func adaptSectionsInRoot(root map[string]json.RawMessage, version string) bool {
 		debuglog.WarnLog("Config gate: section %s for core %q: %s", key, version, strings.Join(notes, "; "))
 	}
 	return changed
+}
+
+// dnsByDomainsInRoot — DNS-правила без IP-адресов, если этого требует ядро версии
+// version (nodeflow.DNSRulesByDomains); true — секция изменена.
+func dnsByDomainsInRoot(root map[string]json.RawMessage, version string) bool {
+	out, changes := nodeflow.DNSRulesByDomains(root["dns"], root["route"], version)
+	for _, c := range changes {
+		debuglog.WarnLog("Config gate: DNS rule %d for core %q: %s", c.Index, version, c.What)
+	}
+	if bytes.Equal(out, root["dns"]) {
+		return false
+	}
+	root["dns"] = out
+	return true
 }
 
 // ConfirmConfigForCore — последняя сверка config.json перед отправкой

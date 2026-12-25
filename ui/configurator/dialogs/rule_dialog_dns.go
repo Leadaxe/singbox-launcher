@@ -20,8 +20,10 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core/build"
+	"singbox-launcher/core/config/nodeflow"
 	"singbox-launcher/core/config/registry"
 	corestate "singbox-launcher/core/state"
+	"singbox-launcher/core/template"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/nodewarn"
@@ -37,6 +39,34 @@ const ruleDNSNoEffectText = "DNS options have no effect: the rule has no conditi
 // RuleDNSNoEffectMark — подпись ⚠ пустого зеркала для строки правила.
 func RuleDNSNoEffectMark() string {
 	return nodewarn.WarnMark + " " + locale.T(ruleDNSNoEffectText)
+}
+
+// Тексты о DNS-правиле, которое ядро 1.15 берёт не целиком (nodeflow.DNSRule…).
+const (
+	dnsOnlyIPText       = "This list has only IP addresses; they do not suit DNS."
+	dnsOnlyIPAdviceText = "This list has only IP addresses; they do not suit DNS. Add it to the routing rules."
+	dnsUnknownSetText   = "Could not check whether this list has domains, so it is not used for DNS yet."
+	dnsIPDroppedText    = "IP addresses do not suit DNS: the rule works by its domains."
+	dnsStrategyGoneText = "Core 1.15 does not take strategy in a DNS rule: the general DNS setting is used."
+)
+
+// DNSRuleFateText — текст рядом с DNS-правилом; пусто — сказать нечего. inRule —
+// DNS-опция правила маршрута: совет перенести список туда же не нужен.
+func DNSRuleFateText(fate string, inRule bool) string {
+	switch fate {
+	case nodeflow.DNSRuleOnlyIP:
+		if inRule {
+			return locale.T(dnsOnlyIPText)
+		}
+		return locale.T(dnsOnlyIPAdviceText)
+	case nodeflow.DNSRuleUnknownSet:
+		return locale.T(dnsUnknownSetText)
+	case nodeflow.DNSRuleIPDropped:
+		return locale.T(dnsIPDroppedText)
+	case nodeflow.DNSRuleStrategyGone:
+		return locale.T(dnsStrategyGoneText)
+	}
+	return ""
 }
 
 // ruleDNSTab — виджеты вкладки DNS.
@@ -60,6 +90,9 @@ type ruleDNSTab struct {
 	narrowNote    *widget.Label
 	noEffect      *widget.Label
 	hint          *widget.Label
+	// fate — список правила для DNS не годится (ядро 1.15).
+	fate   *widget.Label
+	target template.TargetSpec
 
 	// hadDomains — у правила было доменное условие при прошлой проверке:
 	// Block HTTPS ставится сам, когда домены появились из пустого (решение
@@ -112,6 +145,13 @@ func newRuleDNSTab(model *wizardmodels.WizardModel, initial *corestate.RuleDNS, 
 	d.noEffect.Wrapping = fyne.TextWrapWord
 	d.noEffect.Importance = widget.WarningImportance
 	d.noEffect.Hide()
+	d.fate = widget.NewLabel("")
+	d.fate.Wrapping = fyne.TextWrapWord
+	d.fate.Importance = widget.WarningImportance
+	d.fate.Hide()
+	if model != nil {
+		d.target = model.Target
+	}
 	d.hint = widget.NewLabel("")
 	d.hint.Wrapping = fyne.TextWrapWord
 	d.hint.Importance = widget.LowImportance
@@ -170,6 +210,7 @@ func newRuleDNSTab(model *wizardmodels.WizardModel, initial *corestate.RuleDNS, 
 		d.ipVersionNote,
 		d.blockHTTPS,
 		d.noEffect,
+		d.fate,
 		d.narrowNote,
 		d.hint,
 	)
@@ -245,6 +286,16 @@ func (d *ruleDNSTab) update(body map[string]interface{}) {
 		d.noEffect.Show()
 	} else {
 		d.noEffect.Hide()
+	}
+	fate := ""
+	if v := d.value(); !v.IsZero() {
+		fate = DNSRuleFateText(build.DNSOptionFate(body, d.target), true)
+	}
+	d.fate.SetText(fate)
+	if fate != "" {
+		d.fate.Show()
+	} else {
+		d.fate.Hide()
 	}
 
 	mode := d.answer.Selected

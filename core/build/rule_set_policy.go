@@ -112,7 +112,9 @@ type RuleSetFetch struct {
 	IntervalHours int
 }
 
-// RuleSetFetches — local-наборы включённых правил состояния (SPEC 185 §2.1).
+// RuleSetFetches — local-наборы включённых правил состояния (SPEC 185 §2.1) и копии
+// наборов, которые качает ядро, если по ним судят о DNS-правиле (needsRuleSetCopy):
+// такие качаются один раз.
 // Один файл у нескольких правил — наименьший ненулевой период.
 //
 // Пресеты раскрываются тем же ExpandPresetForNodes, что и сборка: URL с
@@ -148,10 +150,13 @@ func (c PresetMergeContext) RuleSetFetches() []RuleSetFetch {
 		}
 		policy := RulePolicy(rule, globals)
 		if policy.Remote {
-			continue
+			policy.IntervalHours = 0
 		}
 		switch rule.Kind {
 		case state.RuleKindSrs:
+			if policy.Remote && !c.needsRuleSetCopy(rule, false) {
+				continue
+			}
 			for _, u := range state.RuleRefs(rule) {
 				add(u, policy.IntervalHours)
 			}
@@ -162,6 +167,9 @@ func (c PresetMergeContext) RuleSetFetches() []RuleSetFetch {
 			}
 			frags, _, ok := ExpandPresetForNodes(p, rule.Vars, globals, c.TemplateVars, c.Target, c.PresetNodes)
 			if !ok {
+				continue
+			}
+			if policy.Remote && !c.needsRuleSetCopy(rule, frags.DNSRule != nil || len(frags.DNSRules) > 0) {
 				continue
 			}
 			for _, rs := range frags.RuleSets {

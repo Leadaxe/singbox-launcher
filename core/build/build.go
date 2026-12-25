@@ -179,6 +179,10 @@ type Result struct {
 	// отказа ядра. Отсортированы, без дублей по паре (код, параметры).
 	TemplateWarnings []template.TemplateWarning
 
+	// DNSRuleChanges — DNS-правила, у которых под ядро 1.15 сняты IP-адреса или
+	// strategy, и снятые целиком (dns_domains.go).
+	DNSRuleChanges []DNSRuleChange
+
 	// MixinChangedTags — узлы, чьё тело добавили или изменили миксины: отказ
 	// ядра на таком узле его не выключает (WithoutMixinChanged).
 	MixinChangedTags map[string]bool
@@ -224,13 +228,16 @@ func (e *ErrInvalidInputs) Error() string {
 // миксина — *mixin.Error: конфига нет.
 func BuildConfig(ctx BuildContext) (Result, error) {
 	res, mixed, err := buildAndMix(ctx)
-	if err != nil || mixed == nil {
+	if err != nil {
 		return res, err
 	}
-	if len(mixed.Issues) > 0 {
-		return Result{}, &mixin.Error{Issues: mixed.Issues}
+	if mixed != nil {
+		if len(mixed.Issues) > 0 {
+			return Result{}, &mixin.Error{Issues: mixed.Issues}
+		}
+		res.ConfigJSON, res.MixinChangedTags = mixed.JSON, mixed.ChangedTags
 	}
-	res.ConfigJSON, res.MixinChangedTags = mixed.JSON, mixed.ChangedTags
+	dnsRulesByDomains(ctx, &res) // по итогу: DNS-правило мог добавить миксин
 	return res, nil
 }
 
