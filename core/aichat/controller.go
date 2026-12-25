@@ -1642,17 +1642,19 @@ func (c *Controller) encode(events []event) []byte {
 		for _, e := range events {
 			// The words of the person get their labels here, at the last moment:
 			// everything else was labelled when it was made.
+			// Only a copy is changed: the file is written from the event meanwhile.
+			links := e.links()
 			for _, field := range []string{"text", "note"} {
 				if s, ok := e[field].(string); ok {
 					masked := event{}
 					for k, v := range e {
 						masked[k] = v
 					}
-					masked[field] = labels.maskWords(s, e.links())
+					masked[field] = labels.maskWords(s, links)
+					delete(masked, linkChoiceField)
 					e = masked
 				}
 			}
-			delete(e, linkChoiceField)
 			req.Events = append(req.Events, e)
 		}
 		body = marshalText(req)
