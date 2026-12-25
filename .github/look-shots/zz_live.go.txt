@@ -1,0 +1,37 @@
+package test
+
+import (
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/internal/driver/common"
+)
+
+var (
+	zzDirty bool
+	zzLive  = map[fyne.Window]*common.Canvas{}
+)
+
+func (c *canvas) Refresh(o fyne.CanvasObject) { zzDirty = true; c.WindowlessCanvas.Refresh(o) }
+
+type zzImpl struct{ *canvas }
+
+func (z zzImpl) MinSize() fyne.Size { return z.Content().MinSize() }
+
+// LiveFrames repeats what the loop of the desktop driver does with a dirty
+// canvas: EnsureMinSize once a frame, the next frame only if it is dirty again.
+func LiveFrames(w fyne.Window, max int) int {
+	c, ok := zzLive[w]
+	if !ok {
+		c = &common.Canvas{}
+		c.Initialize(zzImpl{w.Canvas().(*canvas)}, func() {})
+		c.SetContentTreeAndFocusMgr(w.Content())
+		zzLive[w] = c
+		zzDirty = true
+	}
+	n := 0
+	for zzDirty && n < max {
+		zzDirty = false
+		c.EnsureMinSize()
+		n++
+	}
+	return n
+}

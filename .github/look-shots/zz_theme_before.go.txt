@@ -1,0 +1,18 @@
+package ui
+
+import (
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/theme"
+
+	"singbox-launcher/core"
+	"singbox-launcher/internal/icons"
+)
+
+func zzTheme(mode string) fyne.Theme {
+	if mode == "dark" {
+		return icons.Theme(theme.DarkTheme())
+	}
+	return icons.Theme(theme.LightTheme())
+}
+
+func zzProfiler(ac *core.AppController) { trafficWindowManager(ac, func() {}).Show() }
