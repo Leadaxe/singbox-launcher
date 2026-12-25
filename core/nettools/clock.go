@@ -29,7 +29,7 @@ const (
 var NTPServers = []string{"time.cloudflare.com", "time.google.com", "pool.ntp.org"}
 
 // ClockSites — asked by the Date header of HTTPS when no NTP server answered.
-var ClockSites = []string{"https://www.cloudflare.com/cdn-cgi/trace", "https://www.google.com/generate_204", "https://ya.ru/"}
+var ClockSites = []string{"https://www.cloudflare.com/cdn-cgi/trace", "https://www.google.com/generate_204", "https://yandex.ru/"}
 
 const (
 	ntpTimeout        = 3 * time.Second

@@ -18,7 +18,7 @@ func TestKeys(t *testing.T) {
 		}
 		return base64.StdEncoding.EncodeToString(raw)
 	}
-	got, err := WireGuardPublicKey(b64("77076d0a7318a57d3c16c17251b26645df4c2f92ebc0992ac177fba51db92c2a"))
+	got, err := WireGuardPublicKey(b64("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a"))
 	if want := b64("8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a"); err != nil || got != want {
 		t.Errorf("public key %q, %v, want %q", got, err, want)
 	}

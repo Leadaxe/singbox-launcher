@@ -6,9 +6,13 @@
 package debugapi
 
 import (
+	"errors"
 	"net/http"
+	"strings"
 
+	"singbox-launcher/core/config"
 	"singbox-launcher/core/nettools"
+	"singbox-launcher/core/services"
 )
 
 // keysPath — ответ этой команды в журнал не пишется, см. logMutations.
@@ -18,6 +22,18 @@ func (s *Server) diagnosticsEndpoints() []apiEndpoint {
 	return []apiEndpoint{
 		{"GET", "/diagnostics/time", ClassRead, true, "Is the clock of this computer right (?server=)", s.handleDiagTime},
 		{"POST", keysPath, ClassRead, true, "Make a WireGuard key pair or a UUID: {\"kind\", \"private_key\"?}", s.handleDiagKeys},
+		{"POST", "/diagnostics/dns", ClassRead, true, "DNS records by the system, the core and a server, side by side: {\"name\", \"types\"?, \"server\"?}", s.handleDiagDNS},
+		{"POST", "/diagnostics/whois", ClassRead, true, "Who owns a domain or an IP: {\"target\"}", s.handleDiagWhois},
+		{"POST", "/diagnostics/route", ClassRead, true, "Where an address goes, without opening it: {\"url\", \"app\"?, \"source_ip\"?, \"udp\"?}", s.handleDiagRoute},
+	}
+}
+
+// remoteDiagnosticsEndpoints — те же проверки с ядром другой машины. Времени,
+// ключей и WHOIS нет: они от машины не зависят.
+func (s *Server) remoteDiagnosticsEndpoints() []apiEndpoint {
+	return []apiEndpoint{
+		{"POST", "/remote/machines/{id}/diagnostics/dns", ClassRead, true, "DNS records by the core of the machine and by a server asked from it: {\"name\", \"types\"?, \"server\"?}", s.handleRemoteDiagDNS},
+		{"POST", "/remote/machines/{id}/diagnostics/route", ClassRead, true, "Where an address goes on the machine: {\"url\", \"app\"?, \"source_ip\"?, \"udp\"?}", s.handleRemoteDiagRoute},
 	}
 }
 
@@ -73,4 +89,172 @@ func (s *Server) handleDiagKeys(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, keys)
+}
+
+func diagTarget(w http.ResponseWriter, r *http.Request) (nettools.Target, bool) {
+	var req struct {
+		Target string `json:"target"`
+	}
+	if !diagBody(w, r, &req) {
+		return nettools.Target{}, false
+	}
+	target, err := nettools.ParseTarget(req.Target)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return nettools.Target{}, false
+	}
+	return target, true
+}
+
+// ── DNS и WHOIS ──────────────────────────────────────────────────
+
+func (s *Server) handleDiagDNS(w http.ResponseWriter, r *http.Request) {
+	check, server, ok := diagDNSRequest(w, r)
+	if !ok {
+		return
+	}
+	defer server.Close()
+	check.Server = server
+	core, _ := s.localCore()
+	if core.running {
+		tun, err := config.ConfigHasTun(s.facade.GetConfigPath())
+		check.VPNTakesDNS = tun && err == nil
+	}
+	coreDNS(&check, core)
+	writeJSON(w, http.StatusOK, check.Run(r.Context()))
+}
+
+func (s *Server) handleRemoteDiagDNS(w http.ResponseWriter, r *http.Request) {
+	id, ok := s.remoteMachineID(w, r)
+	if !ok {
+		return
+	}
+	check, server, ok := diagDNSRequest(w, r)
+	if !ok {
+		return
+	}
+	defer server.Close()
+	core, ok := s.machineCore(w, id)()
+	if !ok {
+		return
+	}
+	check.NoSystem = "the system of another machine cannot be asked"
+	coreDNS(&check, core)
+	src, probes := core.transport.(services.ConnectionProbeSource)
+	switch {
+	case !core.running:
+		check.Server = nettools.NoDNS(core.offText)
+	case !probes:
+		check.Server = nettools.NoDNS(services.ErrConnectionTestUnsupported.Error())
+	default:
+		viaCore, err := nettools.NewCoreDoH(src, server)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return
+		}
+		check.Server = viaCore
+	}
+	writeJSON(w, http.StatusOK, check.Run(r.Context()))
+}
+
+func diagDNSRequest(w http.ResponseWriter, r *http.Request) (nettools.DNSCheck, *nettools.DNSServer, bool) {
+	var req struct {
+		Name   string   `json:"name"`
+		Types  []string `json:"types"`
+		Server string   `json:"server"`
+	}
+	if !diagBody(w, r, &req) {
+		return nettools.DNSCheck{}, nil, false
+	}
+	if strings.TrimSpace(req.Server) == "" {
+		req.Server = nettools.DefaultDNSServer
+	}
+	target, err := nettools.ParseTarget(req.Name)
+	var types []string
+	if err == nil {
+		types, err = nettools.CheckDNSTypes(req.Types)
+	}
+	var server *nettools.DNSServer
+	if err == nil {
+		server, err = nettools.ParseDNSServer(req.Server)
+	}
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return nettools.DNSCheck{}, nil, false
+	}
+	return nettools.DNSCheck{Target: target, Types: types, ServerText: server.Text, ServerPlain: server.Plain}, server, true
+}
+
+// coreDNS — ответ ядра или причина, почему его нет.
+func coreDNS(check *nettools.DNSCheck, core checkedCore) {
+	src, ok := core.transport.(services.ConnectionProbeSource)
+	switch {
+	case !core.running:
+		check.CoreOutcome, check.CoreError = nettools.OutcomeVPNOff, core.offText
+	case !ok:
+		check.CoreOutcome, check.CoreError = nettools.OutcomeUnsupported, classicNoAnswer
+	default:
+		check.Core = nettools.CoreDNS(src)
+	}
+}
+
+// classicNoAnswer — почему классический движок не отвечает на вопрос о пути.
+const classicNoAnswer = "the classic engine does not tell this: run the core as a service (daemon engine)"
+
+func (s *Server) handleDiagWhois(w http.ResponseWriter, r *http.Request) {
+	if target, ok := diagTarget(w, r); ok {
+		writeJSON(w, http.StatusOK, nettools.Whois{}.Run(r.Context(), target))
+	}
+}
+
+// ── куда пойдёт ─────────────────────────────
+
+func (s *Server) handleDiagRoute(w http.ResponseWriter, r *http.Request) {
+	s.diagRouteOn(w, r, s.localCore, s.facade.GetConfigPath())
+}
+
+func (s *Server) handleRemoteDiagRoute(w http.ResponseWriter, r *http.Request) {
+	if id, ok := s.remoteMachineID(w, r); ok {
+		s.diagRouteOn(w, r, s.machineCore(w, id), s.machineStateAccess(id).configPath)
+	}
+}
+
+func (s *Server) diagRouteOn(w http.ResponseWriter, r *http.Request, resolve coreResolver, configPath string) {
+	var req struct {
+		URL      string `json:"url"`
+		App      string `json:"app"`
+		SourceIP string `json:"source_ip"`
+		UDP      bool   `json:"udp"`
+	}
+	if !diagBody(w, r, &req) {
+		return
+	}
+	link, err := nettools.ParseURL(req.URL)
+	if err == nil && req.SourceIP != "" {
+		var source nettools.Target
+		if source, err = nettools.ParseTarget(req.SourceIP); err == nil && source.Kind() != nettools.KindIP {
+			err = errors.New("source_ip must be an IP address")
+		}
+	}
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
+	}
+	core, ok := resolve()
+	if !ok {
+		return
+	}
+	q := nettools.RouteQuery{URL: link, App: strings.TrimSpace(req.App), SourceIP: strings.TrimSpace(req.SourceIP), UDP: req.UDP}
+	src, probes := core.transport.(services.ConnectionProbeSource)
+	switch {
+	case !core.running:
+		writeJSON(w, http.StatusOK, nettools.RouteWithoutCore(r.Context(), q, nettools.OutcomeVPNOff, core.offText, core.offAdvice))
+	case !probes:
+		writeJSON(w, http.StatusOK, nettools.RouteWithoutCore(r.Context(), q, nettools.OutcomeUnsupported, classicNoAnswer, "Look at the rules: GET /state/rules and POST /diagnostics/rule-sets."))
+	default:
+		// The config of a machine may be built elsewhere: then TUN, the usual way.
+		tun, err := config.ConfigHasTun(configPath)
+		tun = tun || err != nil
+		writeJSON(w, http.StatusOK, nettools.ProbeRoute(src, services.GroupLookup(core.transport), tun)(r.Context(), q))
+	}
 }

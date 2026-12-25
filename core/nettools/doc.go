@@ -8,7 +8,11 @@
 // change. No UI, go1.20 compatible.
 package nettools
 
-import "context"
+import (
+	"context"
+	"errors"
+	"net/url"
+)
 
 // Outcome values shared by all tools.
 const (
@@ -31,6 +35,15 @@ func outcomeOf(ctx context.Context, err error) string {
 		return OutcomeTimeout
 	}
 	return OutcomeFailed
+}
+
+// bareErr — an error of an HTTP request without the repeated address.
+func bareErr(err error) error {
+	var u *url.Error
+	if errors.As(err, &u) {
+		return u.Err
+	}
+	return err
 }
 
 func isTimeout(err error) bool {

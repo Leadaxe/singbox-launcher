@@ -175,8 +175,6 @@ type Server struct {
 	// Задаётся до Start.
 	chatEndpoints []apiEndpoint
 
-	// clashCheckMu — проверка адреса в классическом режиме, см. checkURLByDelay.
-	clashCheckMu sync.Mutex
 	// health — опросы машин, которые идут сейчас, см. machineHealth.
 	health sharedHealth
 }
@@ -399,6 +397,7 @@ func (s *Server) apiEndpoints() []apiEndpoint {
 		eps = append(eps, s.remoteStateItemEndpoints()...)
 		// SPEC 223: проверки и сводка помощницы для другой машины.
 		eps = append(eps, s.remoteAssistantEndpoints()...)
+		eps = append(eps, s.remoteDiagnosticsEndpoints()...)
 	}
 	if s.daemon != nil {
 		eps = append(eps, s.daemonEndpoints()...)

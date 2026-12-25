@@ -64,6 +64,25 @@ var (
 	targetQuery     = query("target", false, "where rules, the default route and DNS servers that led to it go: a Direction that is on or direct-out; omitted — the main Direction")
 )
 
+// Инструменты /diagnostics/* — у этого компьютера и у машины одни.
+const (
+	routeDoc    = "Where an address goes by the routing rules; the site is not opened, only DNS is asked. {outcome, dns: {server, rule, addresses, error}, rule: {index, text, action, final}, route: {direction, exit, direct, blocked}, path: [{tag, type}] down to the server, findings, error, advice}."
+	machineDiag = "502 — the machine is unreachable."
+)
+
+var (
+	targetBody = body(`{"target":"youtube.com"}`, must("target", "string", "domain, IP or address of a site"))
+	dnsBody    = body(`{"name":"youtube.com"}`,
+		must("name", "string", "domain; an IP — its reverse name"),
+		may("types", "list of strings", "A, AAAA, CNAME, MX, TXT, NS, SOA, HTTPS, CAA; default all"),
+		may("server", "string", "https://…, tls://name, IP or IP:port; default https://1.1.1.1/dns-query"))
+	routeBody = body(`{"url":"youtube.com"}`,
+		must("url", "string", "example.com, example.com:8443 or https://…"),
+		may("app", "string", "path of the program, for rules by program"),
+		may("source_ip", "string", "address of a device behind the router"),
+		may("udp", "boolean", "UDP (calls, games) instead of TCP"))
+)
+
 func nodeQuery(what string, required bool) []helpParam {
 	return []helpParam{
 		query("tag", required, "tag of the "+what),
@@ -590,6 +609,27 @@ var endpointDocs = map[string]endpointDoc{
 		Body: body(`{"kind":"wireguard"}`,
 			must("kind", "string", "wireguard | uuid"),
 			may("private_key", "string", "wireguard: count the public key of this one, make no new pair")),
+	},
+
+	"POST /diagnostics/dns": {
+		Description: "What a name resolves to, three answers side by side: system — the DNS of this computer, core — what a program gets through the VPN (A, AAAA, HTTPS only), server — the chosen one. {outcome, name, verdict: same | different | suspicious | incomplete, signs: [{code, source, address}], answers: [{source, server, outcome, elapsed_ms, intercepted (the core takes over port 53, it could answer instead), records: [{type, name, value, ttl}], empty, failed: [{type, error}], error}], error}. different is usual for big sites and proves nothing. The name goes to all three servers; the chosen one is Cloudflare by default.",
+		Body:        dnsBody,
+	},
+	"POST /diagnostics/whois": {
+		Description: "Who owns a domain or an IP. Domain: {outcome, kind, target (the registered name), source: rdap | whois, server, owner (null — hidden), registered, registrar, created, updated, expires, name_servers, status, error}. IP: owner, network, range, country. The domain or the IP goes to the registry named in server.",
+		Body:        targetBody,
+	},
+	"POST /diagnostics/route": {
+		Description: routeDoc + " vpn_off and unsupported (the classic engine) — only dns by the system.",
+		Body:        routeBody,
+	},
+	"POST /remote/machines/{id}/diagnostics/dns": {
+		Description: "POST /diagnostics/dns from the machine: core — its core, server — asked by its core, only https://…; system is unsupported. " + machineDiag,
+		Body:        dnsBody,
+	},
+	"POST /remote/machines/{id}/diagnostics/route": {
+		Description: "POST /diagnostics/route by the rules of the machine; source_ip — a device behind it. " + machineDiag,
+		Body:        routeBody,
 	},
 
 	"GET /assistant/overview": {
