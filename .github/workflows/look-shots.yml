@@ -64,7 +64,7 @@ jobs:
             (ZZ=$PWD/../../out ZZDATA=$d ZZONE=$c timeout 600 ../../ui.test -test.run 'TestZZLists$' -test.v > ../../out/$c.log 2>&1; echo "$c exit $?" >> ../../out/exit.txt) &
           done; wait
           cat ../../out/exit.txt; grep -h "PANIC\|panic\|FAIL\|no window\|min " ../../out/*.log | head -60
-          ! grep -v "exit 0" ../../out/exit.txt
+          [ "$(grep -c "exit 0" ../../out/exit.txt)" = 4 ]
       - name: Tests of what changed
         if: always() && matrix.side == 'after'
         working-directory: tree/ui

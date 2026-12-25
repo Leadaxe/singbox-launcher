@@ -148,12 +148,13 @@ func TestZZLists(t *testing.T) {
 			app.Settings().SetTheme(zzTheme(mode))
 			ac.UIService.Application = app
 			locale.SetLang(lang)
+			var w fyne.Window
 			main := test.NewWindow(nil)
 			ac.UIService.MainWindow = main
 			pre := lang + "-" + mode + "-"
-			configurator.ShowConfigWizard(main)
+			fyne.DoAndWait(func() { configurator.ShowConfigWizard(main) })
+			resize := func(size fyne.Size) { fyne.DoAndWait(func() { w.Resize(size) }) }
 			time.Sleep(4 * time.Second)
-			var w fyne.Window
 			for _, x := range app.Driver().AllWindows() {
 				if zzTabs(x.Content()) != nil {
 					w = x
@@ -165,7 +166,7 @@ func TestZZLists(t *testing.T) {
 			open := func(title string) *container.TabItem {
 				for i, item := range tabs.Items {
 					if item.Text == locale.T(title) {
-						tabs.SelectIndex(i)
+						fyne.DoAndWait(func() { tabs.SelectIndex(i) })
 						time.Sleep(1500 * time.Millisecond)
 						return tabs.Items[i]
 					}
@@ -174,11 +175,15 @@ func TestZZLists(t *testing.T) {
 				return nil
 			}
 			hover := func(names string) {
-				for _, name := range strings.Split(names, "|") {
-					zzRow(t, tabs.Selected().Content, name).Hover(true)
-				}
+				fyne.DoAndWait(func() {
+					for _, name := range strings.Split(names, "|") {
+						zzRow(t, tabs.Selected().Content, name).Hover(true)
+					}
+				})
 			}
-			pick := func(name string) { zzRow(t, tabs.Selected().Content, name).OnTapped(0) }
+			pick := func(name string) {
+				fyne.DoAndWait(func() { zzRow(t, tabs.Selected().Content, name).OnTapped(0) })
+			}
 			for _, tab := range []struct {
 				title, over, chosen string
 				tall                float32
@@ -188,15 +193,15 @@ func TestZZLists(t *testing.T) {
 				{"DNS", "local_dns|cloudflare_udp|cloudflare_doh|my-group|spare|10.0.0.0", "my-doh", 1900},
 				{"Mixins", "Quiet log", "Switched off", 0},
 			} {
-				w.Resize(narrow)
+				resize(narrow)
 				open(tab.title)
 				name := pre + strings.ToLower(tab.title)
 				zzShot(t, w, name+"-1-rest")
-				w.Resize(fyne.NewSize(w.Content().MinSize().Width, 600))
+				resize(fyne.NewSize(w.Content().MinSize().Width, 600))
 				zzShot(t, w, name+"-2-narrow")
-				w.Resize(fyne.NewSize(1000, 700))
+				resize(fyne.NewSize(1000, 700))
 				if tab.tall > 0 {
-					w.Resize(fyne.NewSize(700, tab.tall))
+					resize(fyne.NewSize(narrow.Width+40, tab.tall))
 				}
 				hover(tab.over)
 				pick(tab.chosen)
@@ -204,21 +209,23 @@ func TestZZLists(t *testing.T) {
 				t.Log(name, "rows", len(zzListRows(tabs.Selected().Content)))
 			}
 			// Меню правой кнопки, наборы под мышью, новое правило.
-			w.Resize(narrow)
+			resize(narrow)
 			open("Rules")
-			row := zzRow(t, tabs.Selected().Content, "One set")
-			row.OnSecondary(&fyne.PointEvent{AbsolutePosition: fyne.NewPos(200, 300)})
+			fyne.DoAndWait(func() {
+				zzRow(t, tabs.Selected().Content, "One set").OnSecondary(&fyne.PointEvent{AbsolutePosition: fyne.NewPos(200, 300)})
+			})
 			zzShot(t, w, pre+"rules-4-menu")
-			for _, o := range w.Canvas().Overlays().List() {
-				w.Canvas().Overlays().Remove(o)
-			}
+			fyne.DoAndWait(func() {
+				for _, o := range w.Canvas().Overlays().List() {
+					w.Canvas().Overlays().Remove(o)
+				}
+			})
 			start := time.Now()
 			for i := 0; i < 5; i++ {
-				zzRow(t, tabs.Selected().Content, "X")
-				w.Resize(fyne.NewSize(narrow.Width+float32(i%2), 600))
+				resize(fyne.NewSize(narrow.Width+float32(i%2), 600))
 			}
 			t.Log(pre, "layout of all rules x5", time.Since(start))
-			w.Close()
+			fyne.DoAndWait(w.Close)
 		}
 	}
 }
