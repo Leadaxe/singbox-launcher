@@ -13,15 +13,6 @@ import (
 	"singbox-launcher/internal/locale"
 )
 
-// HandshakeServerFix — адрес WARP, на котором туннель с jump-сервером проверен.
-const HandshakeServerFix = "162.159.198.2"
-
-// handshakeBadServers — адреса WARP, где туннель с jump-сервером не открывается:
-// первый туннель идёт по TCP, а на 198.1 по TCP отвечает не WARP (замер ядра);
-// 192.1 — адрес WireGuard, MASQUE там нет. О прочих адресах ничего не говорим: у
-// Zero Trust и WARP+ они свои.
-var handshakeBadServers = map[string]bool{"162.159.198.1": true, "162.159.192.1": true}
-
 // HandshakeVerdict — итог проверки узла.
 type HandshakeVerdict struct {
 	// Applies — у протокола узла есть handshake_detour.
@@ -35,8 +26,6 @@ type HandshakeVerdict struct {
 	// Conflict — чего ещё ядро рядом с ним не примет (текст реестра); пусто —
 	// препятствий нет.
 	Conflict string
-	// BadServer — на этом адресе туннель не открывается, проверен HandshakeServerFix.
-	BadServer bool
 }
 
 // JudgeHandshake судит тело узла. detour — узел подключается через другой сервер
@@ -71,9 +60,6 @@ func JudgeHandshake(raw []byte, detour bool, coreVersion string) HandshakeVerdic
 			v.Conflict = c.ReasonRu
 		}
 	}
-	server, _ := body["server"].(string)
-	server = strings.TrimSpace(server)
-	v.BadServer = handshakeBadServers[server]
 	return v
 }
 

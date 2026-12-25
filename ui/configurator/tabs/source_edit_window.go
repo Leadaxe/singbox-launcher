@@ -1018,20 +1018,6 @@ func showSourceEditWindowAt(
 	handshakeUI := newHandshakeBlock(win, func(link *wizardmodels.NodeLink) {
 		scratch.HandshakeDetour = link
 		refreshHandshake()
-	}, func() {
-		scheme, body := nodeFormBodyOf(&scratch.Node)
-		if scheme == "" {
-			return
-		}
-		body["server"] = config.HandshakeServerFix
-		if err := writeNodeFormBody(&scratch.Node, scheme, body); err != nil {
-			dialog.ShowError(err, win)
-			return
-		}
-		if refreshNodeFormAfterRegen != nil {
-			refreshNodeFormAfterRegen()
-		}
-		afterFormWrite()
 	})
 	refreshHandshake = func() {
 		folderID := ""

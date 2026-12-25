@@ -15,8 +15,6 @@ type SetHandshakeDetourResult struct {
 	FolderID        string          `json:"folder_id,omitempty"`
 	HandshakeDetour *state.NodeLink `json:"handshake_detour,omitempty"`
 	Previous        *state.NodeLink `json:"previous,omitempty"`
-	// Warning — сохранено, но туннель не откроется, пока это не исправить.
-	Warning string `json:"warning,omitempty"`
 }
 
 // SetHandshakeDetour ставит (ref != nil) или снимает (nil) jump-сервер узла WARP по
@@ -81,9 +79,6 @@ func SetHandshakeDetour(st *state.State, td *template.TemplateData, tag, folder 
 	}
 	node.HandshakeDetour = link
 	res.HandshakeDetour = link
-	if v.BadServer {
-		res.Warning = "the address of this server does not work with handshake_detour, tested: " + config.HandshakeServerFix
-	}
 	return res, nil
 }
 

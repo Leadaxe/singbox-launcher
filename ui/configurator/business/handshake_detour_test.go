@@ -51,7 +51,7 @@ func TestHandshakeRow(t *testing.T) {
 	if want := "Work / w1,de,nl!,none,servers"; strings.Join(got, ",") != want {
 		t.Errorf("options %v, want %s", got, want)
 	}
-	if !row.Applies || row.OldCore || row.Set || row.Conflict != "" || row.BadServer {
+	if !row.Applies || row.OldCore || row.Set || row.Conflict != "" {
 		t.Errorf("plain row: %+v", row.HandshakeVerdict)
 	}
 
@@ -70,19 +70,19 @@ func TestHandshakeRow(t *testing.T) {
 		return func(s *corestate.Source) { s.Body = json.RawMessage(b) }
 	}
 	for name, c := range map[string]struct {
-		body          string
-		conflict, bad bool
+		body     string
+		conflict bool
 	}{
-		"HTTP/2":  {strings.Replace(warp, `"ip"`, `"vhttp":"h2","ip"`, 1), true, false},
-		"IPv6":    {strings.Replace(warp, "162.159.198.2", "2606:4700:103::2", 1), true, false},
-		"198.1":   {strings.Replace(warp, "198.2", "198.1", 1), false, true},
-		"199.1":   {strings.Replace(warp, "198.2", "199.1", 1), false, false},
-		"192.1":   {strings.Replace(warp, "198.2", "192.1", 1), false, true},
-		"199.2":   {strings.Replace(warp, "198.2", "199.2", 1), false, false},
-		"other":   {strings.Replace(warp, "162.159.198.2", "162.159.193.5", 1), false, false},
-		"generic": {strings.Replace(warp, `"ip"`, `"profile":"standard","ip"`, 1), true, false},
+		"HTTP/2":  {strings.Replace(warp, `"ip"`, `"vhttp":"h2","ip"`, 1), true},
+		"IPv6":    {strings.Replace(warp, "162.159.198.2", "2606:4700:103::2", 1), true},
+		"198.1":   {strings.Replace(warp, "198.2", "198.1", 1), false},
+		"199.1":   {strings.Replace(warp, "198.2", "199.1", 1), false},
+		"192.1":   {strings.Replace(warp, "198.2", "192.1", 1), false},
+		"199.2":   {strings.Replace(warp, "198.2", "199.2", 1), false},
+		"other":   {strings.Replace(warp, "162.159.198.2", "162.159.193.5", 1), false},
+		"generic": {strings.Replace(warp, `"ip"`, `"profile":"standard","ip"`, 1), true},
 	} {
-		if r := rowOf(body(c.body)); !r.Applies || (r.Conflict != "") != c.conflict || r.BadServer != c.bad {
+		if r := rowOf(body(c.body)); !r.Applies || (r.Conflict != "") != c.conflict {
 			t.Errorf("%s: %+v", name, r.HandshakeVerdict)
 		}
 	}

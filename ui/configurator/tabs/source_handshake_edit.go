@@ -8,7 +8,6 @@ import (
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
 
-	"singbox-launcher/core/config"
 	"singbox-launcher/internal/locale"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
@@ -28,7 +27,6 @@ const (
 	handshakeCoreText         = "Needs core %s or newer. Installed: %s."
 	handshakeCoreUnknownText  = "Needs core %s or newer. The version of the core is unknown."
 	handshakeUntilThenText    = "Until then this server is left out of the VPN."
-	handshakeAddressText      = "This server address does not work with a handshake detour. Tested: %s."
 )
 
 // handshakeNote — текст под строкой: что будет с сервером. enabled — можно ли
@@ -68,14 +66,12 @@ type handshakeBlock struct {
 	content fyne.CanvasObject
 	picker  *treepick.Picker
 	note    *widget.Label
-	address *fyne.Container
 	none    string
 	row     wizardbusiness.HandshakeRow
 }
 
-// newHandshakeBlock — onPick получает выбранную ссылку (nil — «нет»), onFix ставит
-// серверу подходящий адрес.
-func newHandshakeBlock(win fyne.Window, onPick func(*wizardmodels.NodeLink), onFix func()) *handshakeBlock {
+// newHandshakeBlock — onPick получает выбранную ссылку (nil — «нет»).
+func newHandshakeBlock(win fyne.Window, onPick func(*wizardmodels.NodeLink)) *handshakeBlock {
 	b := &handshakeBlock{none: locale.T("(none)")}
 	b.picker = newDetourTreePicker(win, b.none)
 	b.picker.Title = locale.T(handshakeTitleText)
@@ -89,11 +85,7 @@ func newHandshakeBlock(win fyne.Window, onPick func(*wizardmodels.NodeLink), onF
 	}
 	b.note = widget.NewLabel("")
 	b.note.Wrapping = fyne.TextWrapWord
-	warn := widget.NewLabel(locale.Tf(handshakeAddressText, config.HandshakeServerFix))
-	warn.Wrapping = fyne.TextWrapWord
-	warn.Importance = widget.WarningImportance
-	b.address = container.NewBorder(nil, nil, nil, container.NewCenter(widget.NewButton(locale.T("Fix"), onFix)), warn)
-	b.content = container.NewVBox(widget.NewLabel(locale.T(handshakeTitleText)), b.picker.Widget(), b.note, b.address)
+	b.content = container.NewVBox(widget.NewLabel(locale.T(handshakeTitleText)), b.picker.Widget(), b.note)
 	return b
 }
 
@@ -113,11 +105,6 @@ func (b *handshakeBlock) show(r wizardbusiness.HandshakeRow) bool {
 	}
 	b.note.Importance = imp
 	b.note.SetText(text)
-	if r.Set && r.BadServer {
-		b.address.Show()
-	} else {
-		b.address.Hide()
-	}
 	b.content.Show()
 	return true
 }

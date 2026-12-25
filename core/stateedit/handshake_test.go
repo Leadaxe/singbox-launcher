@@ -35,7 +35,6 @@ func TestSetHandshakeDetour(t *testing.T) {
 			{Node: node("h2", warp("162.159.198.2", `,"vhttp":"h2"`))},
 			{Node: node("v6", warp("2606:4700:103::2", ""))},
 			{Node: node("other", warp("example-2.com", `,"profile":"standard"`))},
-			{Node: node("bad", warp("162.159.198.1", ""))},
 			{Node: node("fine", warp("162.159.199.2", ""))},
 			{Node: state.Node{Kind: state.SourceKindChain, Tag: "chain", Enabled: true, Hops: []state.NodeLink{{Tag: "de"}}}},
 			{Node: state.Node{Kind: state.SourceKindFolder, Enabled: true}, ID: "01F", Name: "Work", Nodes: []state.Node{node("w1", plain), node("in", warp("162.159.198.2", ""))}},
@@ -53,14 +52,12 @@ func TestSetHandshakeDetour(t *testing.T) {
 		ref                     DetourRef
 		edit                    func(*state.State)
 		want                    string // пусто — принято
-		warn                    bool
 	}{
 		{name: "server", tag: "warp", ref: DetourRef{Tag: "de"}},
 		{name: "folder member", tag: "warp", ref: DetourRef{Tag: "w1", Folder: "Work"}},
 		{name: "node of a folder", tag: "in", folder: "Work", ref: DetourRef{Tag: "de"}},
 		{name: "direction of servers", tag: "warp", ref: DetourRef{Tag: "servers"}},
 		{name: "another good address", tag: "fine", ref: DetourRef{Tag: "de"}},
-		{name: "address that does not open", tag: "bad", ref: DetourRef{Tag: "de"}, warn: true},
 		{name: "old core", core: "1.14.11-lx.61", tag: "warp", ref: DetourRef{Tag: "de"}, want: "needs core 1.15.0-lx.1-rc.10 or newer, installed: 1.14.11-lx.61"},
 		{name: "rc.9", core: "1.15.0-lx.1-rc.9", tag: "warp", ref: DetourRef{Tag: "de"}, want: "needs core"},
 		{name: "unknown core", core: "-", tag: "warp", ref: DetourRef{Tag: "de"}, want: "is unknown"},
@@ -102,7 +99,7 @@ func TestSetHandshakeDetour(t *testing.T) {
 				}
 				return
 			}
-			if err != nil || res.HandshakeDetour == nil || (res.Warning != "") != c.warn {
+			if err != nil || res.HandshakeDetour == nil {
 				t.Fatalf("got %+v, %v", res, err)
 			}
 			// Рядом с jump-сервером detour не ставится.
