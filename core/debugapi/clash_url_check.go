@@ -81,7 +81,7 @@ func (s *Server) checkURLByDelay(w http.ResponseWriter, r *http.Request, t servi
 
 	rep := delayReportView{Method: checkMethodDelay, Outcome: outcomeOK}
 	rep.Route.Direction = outbound
-	rep.Route.Exit, _ = exitOf(services.GroupLookup(t), outbound)
+	_, rep.Route.Exit, _ = exitOf(services.GroupLookup(t), outbound)
 
 	// По одной: две проверки одного узла сразу оставили бы ему задержку чужого
 	// адреса или стёрли бы её (см. ниже).

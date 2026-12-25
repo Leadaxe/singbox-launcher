@@ -107,7 +107,7 @@ func TestInterruptedReads(t *testing.T) {
 		{name: "allowed one by one", items: []any{reads}, after: set(func(*Permissions) {}), calls: 2},
 		{name: "a restart before the window", items: []any{reads}, after: keep, calls: 2},
 		{name: "reads after reads", items: []any{reads, runItem("b2", callItem("GET", "/state/b", nil))}, calls: 3},
-		{name: "a request for data", items: []any{config}, calls: 2},
+		{name: "a request for data", items: []any{config}, calls: 4},
 
 		{name: "a mixed batch", items: []any{runItem("b1", callItem("GET", "/state/a", nil), callItem("POST", "/state/rules", nil))}},
 		{name: "a change next in the answer", items: []any{reads, runItem("b2", callItem("POST", "/state/rules", nil))}},

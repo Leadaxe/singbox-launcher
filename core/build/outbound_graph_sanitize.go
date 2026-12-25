@@ -200,11 +200,15 @@ func sanitizeGraph(cache *ParsedCache, finalTags map[string]bool, static []json.
 		}
 	}
 
+	dropped := map[string]string{}
 	drop := func(e *graphEntry, why string) {
 		if e.dropped {
 			return
 		}
 		e.dropped = true
+		if e.tag != "" {
+			dropped[e.tag] = why
+		}
 		delete(finalTags, e.tag)
 		warn("build: outbound %q removed from the config: %s", e.tag, why)
 	}
@@ -347,6 +351,7 @@ func sanitizeGraph(cache *ParsedCache, finalTags map[string]bool, static []json.
 		losses.stripped = append(losses.stripped, *strippedByKey[key])
 	}
 	losses.warnings = warnings
+	losses.dropped = dropped
 	return out, losses
 }
 
@@ -355,6 +360,7 @@ type graphLosses struct {
 	excluded []SourceExclusion
 	stripped []DetourStripped
 	warnings []GraphWarning
+	dropped  map[string]string // тег снятой записи → почему
 	route    routeLosses
 }
 

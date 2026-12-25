@@ -99,6 +99,49 @@ func getConfigJSON(configPath string) ([]byte, error) {
 	return jsonc.ToJSON(data), nil
 }
 
+// BuiltTags — что есть в собранном конфиге: теги всех outbounds и endpoints и
+// состав групп (selector, urltest).
+type BuiltTags struct {
+	Tags   map[string]bool
+	Groups map[string][]string
+}
+
+// ReadBuiltTags читает собранный конфиг один раз на весь ответ: у человека
+// бывают тысячи узлов. Файла нет — ошибка os.ErrNotExist.
+func ReadBuiltTags(configPath string) (*BuiltTags, error) {
+	data, err := getConfigJSON(configPath)
+	if err != nil {
+		return nil, err
+	}
+	type entry struct {
+		Tag       string          `json:"tag"`
+		Type      string          `json:"type"`
+		Outbounds json.RawMessage `json:"outbounds"`
+	}
+	var doc struct {
+		Outbounds []entry `json:"outbounds"`
+		Endpoints []entry `json:"endpoints"`
+	}
+	if err := json.Unmarshal(data, &doc); err != nil {
+		return nil, fmt.Errorf("failed to parse config: %w", err)
+	}
+	out := &BuiltTags{Tags: map[string]bool{}, Groups: map[string][]string{}}
+	for _, e := range append(doc.Outbounds, doc.Endpoints...) {
+		if e.Tag == "" {
+			continue
+		}
+		out.Tags[e.Tag] = true
+		if e.Type == "selector" || e.Type == "urltest" {
+			members := []string{}
+			if err := json.Unmarshal(e.Outbounds, &members); err != nil && len(e.Outbounds) > 0 {
+				continue // состав не прочитан — не «ноль выходов»
+			}
+			out.Groups[e.Tag] = members
+		}
+	}
+	return out, nil
+}
+
 // ConfigHasTun returns true if config has any TUN inbound (used to decide if privilege escalation is needed on macOS).
 func ConfigHasTun(configPath string) (bool, error) {
 	cleanData, err := getConfigJSON(configPath)

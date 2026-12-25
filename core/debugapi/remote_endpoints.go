@@ -593,6 +593,10 @@ func (s *Server) handleRemoteHealth(w http.ResponseWriter, r *http.Request) {
 	if h.Reachable && h.TLS != nil {
 		uptime = h.UptimeSeconds
 	}
+	var interrupted any // недоступная машина об этом не сказала
+	if h.Reachable {
+		interrupted = h.InterruptedApply
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"reachable":         h.Reachable,
 		"error":             emptyToNil(h.Err),
@@ -602,7 +606,7 @@ func (s *Server) handleRemoteHealth(w http.ResponseWriter, r *http.Request) {
 		"state_dir":         emptyToNil(h.StateDir),
 		"active_sha":        emptyToNil(h.ActiveSHA),
 		"last_good_sha":     emptyToNil(h.LastGoodSHA),
-		"interrupted_apply": h.InterruptedApply,
+		"interrupted_apply": interrupted,
 		// SPEC 161: остальной паспорт и вердикт версии ядра — то же, что
 		// строка машины и окно Service.
 		"executable":     emptyToNil(h.Executable),

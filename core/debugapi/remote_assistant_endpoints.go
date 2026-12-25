@@ -205,10 +205,11 @@ func (s *Server) handleRemoteAssistantOverview(w http.ResponseWriter, r *http.Re
 		}
 	}
 
-	st, err := s.machineStateAccess(id).load()
+	acc := s.machineStateAccess(id)
+	st, err := acc.load()
+	known := err == nil
 	if err != nil {
-		// Без пометки нули в counts читались бы как «на машине пусто», хотя её
-		// ядро может работать на конфиге, собранном не здесь.
+		// Ядро машины может работать на конфиге, собранном не здесь.
 		out["state_error"] = err.Error()
 		if errors.Is(err, state.ErrNotFound) {
 			out["state_error"] = "this launcher has no profile of the machine yet"
@@ -218,7 +219,10 @@ func (s *Server) handleRemoteAssistantOverview(w http.ResponseWriter, r *http.Re
 		st.Target, st.TargetPlatform, st.TargetArch = constants.ConfigTargetRemote, target.GOOS, target.GOARCH
 	}
 	out["subs_last_updated_unix"] = unixOrNull(lastSubscriptionSuccess(st))
-	s.overviewState(out, st, lookup)
+	if !h.Reachable {
+		out["last_error"] = nil
+	}
+	s.overviewState(out, acc, st, known, lookup)
 	writeJSON(w, http.StatusOK, out)
 }
 

@@ -81,6 +81,7 @@ func FeedBuildReportFromParser(gen config.BuildGeneration, res *config.OutboundG
 	// Исключения источников идут прежним фасадом: он и переписывает записи
 	// своего вида, и чистая сборка обязана снять пометки предыдущей.
 	config.SetExcludedSources(gen, res.ExcludedSources)
+	config.AddDroppedNodes(gen, res.DroppedNodes)
 
 	entries := make([]config.BuildReportEntry, 0,
 		len(res.BrokenChains)+len(res.ParseFailedSources)+1)
@@ -312,6 +313,7 @@ func feedParserDiagnosticsOnFailure(res *config.OutboundGenerationResult) {
 // сборка (build.Result). Новый вид потери добавляется здесь.
 func FeedBuildReportFromBuild(gen config.BuildGeneration, res build.Result) {
 	FeedBuildReportFromSanitizer(gen, res.ExcludedSources)
+	config.AddDroppedNodes(gen, res.DroppedNodes)
 	FeedBuildReportFromDetourStripped(gen, res.DetourStripped)
 	FeedBuildReportFromGraphWarnings(gen, res.GraphWarnings)
 	FeedBuildReportFromRouteLosses(gen, res)

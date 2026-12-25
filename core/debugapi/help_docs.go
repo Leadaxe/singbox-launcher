@@ -105,13 +105,18 @@ var pairFields = []helpField{
 	may("secret", "string", "secret of the service, if it is set"),
 }
 
+// nodeStateNote — поля состояния узла, одни во всех списках.
+const nodeStateNote = " enabled — is it really on: the thing itself and its folder or subscription; off_by — what is off: server (itself), source (the folder or the subscription), both; off_reason — why it was switched off not by the person: the words of the core that rejected it or of the parser. in_config — is it in the last built config: true, false, null (there is no built config); config_tag — its name in the config and in the lists of exits, when it differs from tag; not_in_config_because — why one that is on is not there. config_stale true — the settings were changed after that build, so in_config is about the settings before the change; null — not known."
+
+const exitsNote = " exit_count and exits_from: how many exits it offers and who said so — core (the running core) or config (the last built config, when the core does not run or did not answer); null and an empty exits_from — not known: there is no built config or the Direction is not in it. 0 is only a real zero."
+
 var endpointDocs = map[string]endpointDoc{
 	"GET /help": {
 		Query: []helpParam{query("format", false, "json — full reference; absent — the short list")},
 	},
 	"GET /version": {Description: "Versions: launcher, singbox (core), api."},
 	"GET /state": {
-		Description: "Is the core of this computer running, and through what: running, active_proxy, selected_group, singbox_version, subs_last_updated_unix.",
+		Description: "Is the core of this computer running, and through what: running, active_proxy (empty — the VPN is off or the list is not loaded yet, see GET /assistant/overview), selected_group, singbox_version, subs_last_updated_unix.",
 	},
 	"GET /proxies": {
 		Description: "Members of the group selected on the Servers tab (selected_group in GET /state) of this computer's core: Name (tag to use in other calls), DisplayName, ClashType, Delay (ms, 0 — not measured, -1 — failed), Now (what a nested group has selected). For other Directions see GET /assistant/overview.",
@@ -277,7 +282,7 @@ var endpointDocs = map[string]endpointDoc{
 		Body: enabledBody,
 	},
 	"GET /state/dns/servers": {
-		Description: "{\"servers\":[{tag, index, kind, enabled, required, used_by: [{kind, name}], turn_off_needs_target, record}]} in the order of the list; with tag — {\"server\": {…}}. used_by — what needs the server: final, default_domain_resolver, dns_rule (key), rule, group, server, preset. turn_off_needs_target true — switching it off needs ?target=.",
+		Description: "{\"servers\":[{tag, index, kind, enabled, required, off_by, used_by: [{kind, name}], turn_off_needs_target, record}]} in the order of the list; with tag — {\"server\": {…}}. enabled — is it really on; off_by: server (itself), source (the preset rule that brings it is off), both. used_by — what needs the server: final, default_domain_resolver, dns_rule (key), rule, group, server, preset. turn_off_needs_target true — switching it off needs ?target=.",
 		Query:       []helpParam{query("tag", false, "one server; a preset server is <preset>:<tag>")},
 	},
 	"PATCH /state/dns/servers": {
@@ -328,7 +333,7 @@ var endpointDocs = map[string]endpointDoc{
 	},
 
 	"GET /state/subscriptions": {
-		Description: "{\"subscriptions\":[{id, name, url, enabled, nodes, nodes_enabled, tag_prefix, replace, update_interval_hours, last_status, last_success_at, last_error}]}. With subscription — {subscription, nodes: [{tag, kind, type, enabled}], record}. One node is switched off with PATCH /state/servers/enabled?tag=<tag>&folder=<id of the subscription>.",
+		Description: "{\"subscriptions\":[{id, name, url, enabled, nodes, nodes_enabled, tag_prefix, replace, update_interval_hours, last_status, last_success_at, last_error}]}. With subscription — {subscription, nodes: [{tag, kind, type, enabled, off_by, off_reason, in_config, config_tag, not_in_config_because}], record, config_stale}. nodes_enabled counts the nodes switched on themselves, also when the whole subscription is off." + nodeStateNote + " One node is switched off with PATCH /state/servers/enabled?tag=<tag>&folder=<id of the subscription>.",
 		Query:       []helpParam{query("subscription", false, "id or name of one subscription")},
 	},
 	"POST /state/subscriptions": {
@@ -351,7 +356,7 @@ var endpointDocs = map[string]endpointDoc{
 	},
 
 	"GET /state/chains": {
-		Description: "{\"chains\":[{tag, enabled, folder_id, folder, hops: [{tag, folder_id}], used_by: [{kind, name}]}]} — saved chains, the hop nearest to this computer first. With tag — {chain, record}. How a chain works in the running core: GET /chains.",
+		Description: "{\"chains\":[{tag, enabled, folder_id, folder, hops: [{tag, folder_id}], used_by: [{kind, name}], in_config}], config_stale} — saved chains, the hop nearest to this computer first. With tag — {chain, record}. How a chain works in the running core: GET /chains." + nodeStateNote,
 		Query:       nodeQuery("chain", false),
 	},
 	"DELETE /state/chains": {
@@ -364,7 +369,7 @@ var endpointDocs = map[string]endpointDoc{
 		Body:        enabledBody,
 	},
 	"GET /state/groups": {
-		Description: "{\"groups\":[{tag, enabled, folder_id, folder, group_type, members: [{tag, folder_id, type}], used_by: [{kind, name}]}]} — groups that pick one of their servers; not Directions and not DNS groups. With tag — {group, record}.",
+		Description: "{\"groups\":[{tag, enabled, folder_id, folder, group_type, members: [{tag, folder_id, type}], used_by: [{kind, name}], in_config}], config_stale} — groups that pick one of their servers; not Directions and not DNS groups. With tag — {group, record}." + nodeStateNote,
 		Query:       nodeQuery("group", false),
 	},
 	"DELETE /state/groups": {
@@ -378,7 +383,7 @@ var endpointDocs = map[string]endpointDoc{
 	},
 
 	"GET /state/directions": {
-		Description: "{\"directions\":[{tag, enabled, type, source, preset, main, auto, include, used_by: [{kind, name}]}]} — source: own, template or preset. With tag — {direction, body}: body is what the config is built from. What a Direction has selected now: GET /assistant/overview.",
+		Description: "{\"directions\":[{tag, enabled, type, source, preset, main, auto, include, used_by: [{kind, name}], exit_count, exits_from, exits}], config_stale} — source: own, template or preset. include — only what is offered besides servers; exits — the names of all the exits as the config has them, not more than 50, with tag not more than 1000: compare their number with exit_count. With tag — {direction, body}: body is what the config is built from." + exitsNote + " For a machine the exits are always from the config built for it here. What a Direction has selected now: GET /assistant/overview.",
 		Query:       []helpParam{query("tag", false, "one Direction")},
 	},
 	"DELETE /state/directions": {
@@ -420,7 +425,8 @@ var endpointDocs = map[string]endpointDoc{
 		Body:        enabledBody,
 	},
 	"GET /state/servers": {
-		Description: "{\"servers\":[{tag, kind, type, enabled, folder_id, folder}]} — servers added one by one and members of folders. Nodes of a subscription: GET /state/subscriptions?subscription=<id>.",
+		Description: "{\"servers\":[{tag, kind, type, enabled, off_by, off_reason, folder_id, folder, in_config, config_tag, not_in_config_because}], config_stale} — servers added one by one and members of folders; with all=1 also the nodes of subscriptions and separate chains and groups." + nodeStateNote,
+		Query:       []helpParam{query("all", false, "1 — with the nodes of subscriptions, chains and groups")},
 	},
 	"POST /state/servers": {
 		Description: "Adds servers from text. Answers {ok, added: [{tag, folder_id, type, warnings, detour}], skipped: [{line, tag, reason}]}; nothing added is 200 with an empty added. A subscription URL is not added here (reason subscription_url): POST /state/subscriptions. A plain http(s)://host:port or with a login is a proxy when it goes to a folder or when every one of several lines is such; for a single one in the root write proxy-http:// or proxy-https://." + circleNote + detourNote + rebuiltNote + schemaNote,
@@ -576,7 +582,7 @@ var endpointDocs = map[string]endpointDoc{
 			must("outbound", "string", "tag of a Direction, a group or a node; direct-out — without the VPN. direction is accepted as another name of this field")),
 	},
 	"GET /assistant/overview": {
-		Description: "Start here. launcher and core versions, engine (classic — a process of the launcher, daemon — a service), vpn_status (started | stopped), selected_group, active_proxy, default_route (where traffic without a rule goes), directions [{tag, name, enabled, exit_count, current_exit}], counts (subscriptions, folders, servers, chains, nodes, rules, rules_enabled, dns_servers, dns_rules), build_checked (was the config built since the launcher started), build_errors [{kind, subject, reason, code, node_count}] of the last build, subs_last_updated_unix.",
+		Description: "Start here. launcher and core versions, engine (classic — a process of the launcher, daemon — a service), vpn_status (started | stopped), selected_group, active_proxy, default_route (where traffic without a rule goes), directions [{tag, name, enabled, exit_count, exits_from, current_exit}], counts (subscriptions, folders, servers, servers_enabled, chains, nodes, nodes_enabled, rules, rules_enabled, dns_servers, dns_rules; …_enabled — with the folder or the subscription on), config_stale (the settings were changed after the last build; null — not known), build_checked (was the config built since the launcher started), build_errors [{kind, subject, reason, code, node_count}] of the last build, subs_last_updated_unix. current_exit empty with exits_from config or nothing — what is selected is not known, the core does not say. counts, directions and default_route null — the settings could not be read, see state_error." + exitsNote,
 	},
 
 	"POST /proxies/delay": {
@@ -714,7 +720,7 @@ var endpointDocs = map[string]endpointDoc{
 			must("outbound", "string", "tag of a Direction, a group or a node of the machine; direct-out — without the VPN, the address of the machine itself. direction is accepted as another name of this field")),
 	},
 	"GET /remote/machines/{id}/assistant/overview": {
-		Description: "Start here for a machine. The fields of GET /assistant/overview, about the machine: machine {id, name}, reachable, error (why it did not answer), last_error (the last config the machine rejected or failed to start), launcher, core (version on the machine), engine (always daemon), vpn_status (started | stopped | unknown — the machine did not answer), selected_group (its first group) and active_proxy, default_route, directions [{tag, name, enabled, exit_count, current_exit}], counts, subs_last_updated_unix. default_route, directions and counts come from the profile kept in the launcher, they are there for an unreachable machine too and may differ from what is deployed: compare active_sha in …/health. state_error — the profile is missing or not readable, counts are zeros then. build_checked and build_errors — the last build of the config of this machine.",
+		Description: "Start here for a machine. The fields of GET /assistant/overview, about the machine: machine {id, name}, reachable, error (why it did not answer), last_error (the last config the machine rejected or failed to start), launcher, core (version on the machine), engine (always daemon), vpn_status (started | stopped | unknown — the machine did not answer), selected_group (its first group) and active_proxy, default_route, directions [{tag, name, enabled, exit_count, exits_from, current_exit}], counts, config_stale, subs_last_updated_unix. default_route, directions and counts come from the profile kept in the launcher, they are there for an unreachable machine too and may differ from what is deployed: compare active_sha in …/health. state_error — the profile is missing or not readable, counts, directions and default_route are null then. last_error null — the machine did not answer. build_checked and build_errors — the last build of the config of this machine." + exitsNote,
 	},
 	"GET /remote/machines/{id}/state/log-level": {
 		Description: "Log level of the core saved in the profile of the machine: level (may be empty), is_set, default, effective (what the next build will write), allowed. The machine may still run an older config. 404 — no profile yet.",
