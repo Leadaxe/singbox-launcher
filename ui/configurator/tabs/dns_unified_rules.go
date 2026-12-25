@@ -19,6 +19,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
@@ -288,14 +289,16 @@ func buildSingleDNSUserRuleRow(
 	// Shared row scaffolding (see row_scaffold.go).
 	leftLead := buildRowDragLead(dragHandle, enableCh)
 	right := buildRowEditDelCluster(editBtn, delBtn)
-	row = finalizeDragRow(dnsRulesBox, dragGroup, slotIdx, leftLead, right, label, label)
-	// Под строкой, а не в ней: строка обрезается, а совет нужен целиком.
+	// Предупреждение — под именем правила, внутри его строки: само имя обрезается,
+	// а текст нужен целиком.
+	var center fyne.CanvasObject = label
 	if text := dnsUserRuleNote(model, ur.Body); text != "" {
 		note := widget.NewLabel("⚠ " + text)
 		note.Wrapping = fyne.TextWrapWord
 		note.Importance = widget.WarningImportance
-		dnsRulesBox.Add(note)
+		center = container.New(layout.NewCustomPaddedVBoxLayout(-2*theme.InnerPadding()+theme.Padding()), label, note)
 	}
+	row = finalizeDragRow(dnsRulesBox, dragGroup, slotIdx, leftLead, right, center, label)
 }
 
 // buildSingleDNSPresetRuleRow — один tile для preset-ref DNS rule.
