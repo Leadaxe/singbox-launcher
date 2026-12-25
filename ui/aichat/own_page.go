@@ -89,7 +89,7 @@ func newOwnPage(w *chatWindow) *ownPage {
 	p.address.SetPlaceHolder("https://example.com/v1") // l10n-exempt: a sample of an address
 	p.builtIn = wrapped("")
 	p.builtIn.Selectable = true
-	p.fixed = newPanel(cardStyle, 0, p.builtIn)
+	p.fixed = newPanel(fieldStyle, 0, p.builtIn)
 	p.key = newLineEntry(p.entered)
 	p.key.Password = true
 	p.key.OnChanged = p.address.OnChanged

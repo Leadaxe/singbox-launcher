@@ -247,6 +247,13 @@ func (p *talkPage) update(v chatcore.View) {
 	}
 	setEnabled(p.input, v.LockedUntil == nil)
 	setEnabled(p.send, v.CanWrite)
+	// While a card waits for the answer, its button is the blue one.
+	asks := false
+	for _, e := range v.Entries {
+		asks = asks || e.State == chatcore.CardWaiting
+	}
+	setMain(p.send, !asks)
+	setMain(p.stop, !asks)
 	p.updateSend()
 
 	middle := fyne.CanvasObject(p.scroll)

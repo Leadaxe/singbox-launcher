@@ -18,6 +18,7 @@ import (
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
+	"singbox-launcher/internal/uitheme"
 )
 
 const (
@@ -436,8 +437,7 @@ func wrapped(text string) *widget.Label {
 	return l
 }
 
-// grayText — small gray text. A Label of low importance takes the color of what
-// is switched off and is hardly seen on the dark theme.
+// grayText — small gray text of the color of all explanations (uitheme.ColorMuted).
 type grayText struct {
 	widget.RichText
 	segment *widget.TextSegment
@@ -445,7 +445,7 @@ type grayText struct {
 
 func hint(text string) *grayText {
 	style := widget.RichTextStyleInline
-	style.ColorName = theme.ColorNamePlaceHolder
+	style.ColorName = uitheme.ColorMuted
 	style.SizeName = theme.SizeNameCaptionText
 	t := &grayText{segment: &widget.TextSegment{Style: style, Text: text}}
 	t.Segments = []widget.RichTextSegment{t.segment}
@@ -464,6 +464,6 @@ func (t *grayText) SetText(text string) {
 
 func bold(text string) *widget.Label {
 	l := wrapped(text)
-	l.TextStyle.Bold = true
+	l.TextStyle = uitheme.Heading
 	return l
 }

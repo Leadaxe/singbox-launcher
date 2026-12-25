@@ -29,18 +29,17 @@ type settingsPage struct {
 	view     chatcore.View
 	updating bool // the page is being filled: the checks must not answer
 
-	bypass     *widget.Check
-	bypassHint *grayText
-	logs       *widget.Check
-	config     *widget.Check
-	change     *widget.Check
-	keys       *widget.Check
-	links      *widget.Check
-	api        *widget.Check
-	levels     map[chatcore.Level]*widget.Button
-	share      *widget.Button
-	id         *widget.Label
-	turnOff    *widget.Button
+	bypass  *fynewidget.SettingsRow
+	logs    *fynewidget.SettingsRow
+	config  *fynewidget.SettingsRow
+	change  *fynewidget.SettingsRow
+	keys    *fynewidget.SettingsRow
+	links   *fynewidget.SettingsRow
+	api     *fynewidget.SettingsRow
+	levels  map[chatcore.Level]*widget.Button
+	share   *widget.Button
+	id      *widget.Label
+	turnOff *widget.Button
 
 	who       *fyne.Container // who answers: the promo code or an own model
 	whoKey    string
@@ -50,27 +49,33 @@ type settingsPage struct {
 	levelBox  fyne.CanvasObject // of the promo code
 	ownBox    fyne.CanvasObject // of the own model
 	ownLevel  *widget.Button
-	offHint   *grayText
+	off       *fynewidget.SettingsRow
 }
 
 func newSettingsPage(w *chatWindow) *settingsPage {
-	p := &settingsPage{w: w, bypassHint: hint(""), levels: map[chatcore.Level]*widget.Button{}}
-	check := func(text string, set func(*chatcore.Permissions, bool)) *widget.Check {
-		return widget.NewCheck(text, func(on bool) { // l10n-exempt: translated by the caller
+	p := &settingsPage{w: w, levels: map[chatcore.Level]*widget.Button{}}
+	row := func(name, note string, set func(*chatcore.Permissions, bool)) *fynewidget.SettingsRow {
+		return fynewidget.NewSettingsRow(name, note, fynewidget.NewSwitch(func(on bool) { // l10n-exempt: translated by the caller
 			if !p.updating {
 				perm := p.view.Permissions
 				set(&perm, on)
 				p.w.chat.SetPermissions(perm)
 			}
-		})
+		}))
 	}
-	p.bypass = check(locale.T("Bypass permissions"), func(x *chatcore.Permissions, on bool) { x.Bypass = on })
-	p.logs = check(locale.T("Read logs"), func(x *chatcore.Permissions, on bool) { x.Logs = on })
-	p.config = check(locale.T("Read configs"), func(x *chatcore.Permissions, on bool) { x.Config = on })
-	p.change = check(locale.T("Change configuration"), func(x *chatcore.Permissions, on bool) { x.Change = on })
-	p.keys = check(locale.T("Send keys to new addresses"), func(x *chatcore.Permissions, on bool) { x.Keys = on })
-	p.links = check(locale.T("Send links from messages"), func(x *chatcore.Permissions, on bool) { x.Links = on })
-	p.api = check(locale.T("Use the app API"), func(x *chatcore.Permissions, on bool) { x.API = on })
+	p.bypass = row(locale.T("Bypass permissions"), "", func(x *chatcore.Permissions, on bool) { x.Bypass = on })
+	p.logs = row(locale.T("Read logs"), locale.T("May contain addresses of sites and servers."),
+		func(x *chatcore.Permissions, on bool) { x.Logs = on })
+	p.config = row(locale.T("Read configs"), locale.T("Servers, rules, subscriptions. Keys, passwords and the secret part of subscription links are cut out; a list of more than 500 servers goes with an open link."),
+		func(x *chatcore.Permissions, on bool) { x.Config = on })
+	p.change = row(locale.T("Change configuration"), locale.T("Servers, rules, Directions, DNS, settings and VPN restart."),
+		func(x *chatcore.Permissions, on bool) { x.Change = on })
+	p.keys = row(locale.T("Send keys to new addresses"), locale.T("The key of a server or a subscription, where it is not used yet."),
+		func(x *chatcore.Permissions, on bool) { x.Keys = on })
+	p.links = row(locale.T("Send links from messages"), locale.T("Without asking. The keys the app already has are always hidden."),
+		func(x *chatcore.Permissions, on bool) { x.Links = on })
+	p.api = row(locale.T("Use the app API"), locale.T("Checks, information about the computer and the network."),
+		func(x *chatcore.Permissions, on bool) { x.API = on })
 
 	levels := container.NewGridWithColumns(3)
 	for _, l := range []chatcore.Level{chatcore.LevelLow, chatcore.LevelMedium, chatcore.LevelHigh} {
@@ -80,7 +85,7 @@ func newSettingsPage(w *chatWindow) *settingsPage {
 		levels.Add(b)
 	}
 
-	p.share = widget.NewButtonWithIcon(locale.T("Save conversation"), theme.DocumentSaveIcon(), p.save)
+	p.share = widget.NewButtonWithIcon(locale.T("Save"), theme.DocumentSaveIcon(), p.save)
 	p.id = widget.NewLabel("")
 	p.who = newColumn(0)
 	p.checkLink = widget.NewButton(locale.T("Check connection"), func() { p.link.run(nil) })
@@ -90,33 +95,26 @@ func newSettingsPage(w *chatWindow) *settingsPage {
 	})
 	// An own model is checked on its own page.
 	p.linkBox = newColumn(0, container.NewHBox(p.checkLink), p.link.content)
-	p.levelBox = newColumn(0, levels, hint(locale.T("Higher is smarter and uses up the limit faster.")))
+	p.levelBox = fynewidget.NewSettingsBlock(locale.T("Intelligence"), fynewidget.SettingsContent(levels)).
+		WithNote(locale.T("Higher is smarter and uses up the limit faster."))
 	p.ownLevel = widget.NewButton("", w.pickOwnLevel)
-	p.ownBox = container.NewHBox(p.ownLevel)
-	p.offHint = hint("")
-	p.turnOff = widget.NewButton(locale.T("Turn off AI chat"), p.askTurnOff)
+	p.ownBox = fynewidget.NewSettingsBlock("", fynewidget.NewSettingsRow(locale.T("Intelligence"), "", p.ownLevel))
+	p.turnOff = widget.NewButton(locale.T("Turn off"), p.askTurnOff)
 	p.turnOff.Importance = widget.DangerImportance
+	p.off = fynewidget.NewSettingsRow(locale.T("Turn off AI chat"), "", p.turnOff)
 
-	p.innerPage = w.newInnerPage(locale.T("AI chat settings"), newColumn(theme.Padding(),
-		p.who,
+	p.innerPage = w.newInnerPage(locale.T("AI chat settings"), newColumn(theme.InnerPadding(),
+		newPanel(cardStyle, theme.Padding(), p.who),
 		p.linkBox,
-		widget.NewSeparator(),
-		option(p.bypass, p.bypassHint),
-		widget.NewSeparator(),
-		option(p.logs, hint(locale.T("May contain addresses of sites and servers."))),
-		option(p.config, hint(locale.T("Servers, rules, subscriptions. Keys, passwords and the secret part of subscription links are cut out; a list of more than 500 servers goes with an open link."))),
-		option(p.change, hint(locale.T("Servers, rules, Directions, DNS, settings and VPN restart."))),
-		option(p.keys, hint(locale.T("The key of a server or a subscription, where it is not used yet."))),
-		option(p.links, hint(locale.T("Without asking. The keys the app already has are always hidden."))),
-		option(p.api, hint(locale.T("Checks, information about the computer and the network."))),
-		widget.NewSeparator(),
-		newColumn(0, bold(locale.T("Intelligence")), p.levelBox, p.ownBox),
-		widget.NewSeparator(),
-		newColumn(0, container.NewHBox(p.share),
-			hint(locale.T("A text file: the messages and what the assistant did."))),
-		newColumn(0, bold(locale.T("ID")), valueRow(p.id), hint(locale.T(supportIDText))),
-		widget.NewSeparator(),
-		newColumn(0, container.NewHBox(p.turnOff), p.offHint),
+		fynewidget.NewSettingsBlock("", p.bypass),
+		fynewidget.NewSettingsBlock("", p.logs, p.config, p.change, p.keys, p.links, p.api),
+		p.levelBox,
+		p.ownBox,
+		fynewidget.NewSettingsBlock("",
+			fynewidget.NewSettingsRow(locale.T("Save conversation"), locale.T("A text file: the messages and what the assistant did."), p.share),
+			fynewidget.NewSettingsRow(locale.T("ID"), locale.T(supportIDText), valueRow(p.id)),
+		),
+		fynewidget.NewSettingsBlock("", p.off),
 	))
 	return p
 }
@@ -149,11 +147,6 @@ func (p *settingsPage) updateWho(v chatcore.View) {
 	p.who.Refresh()
 }
 
-// option — a switch with what it means under it.
-func option(check *widget.Check, about *grayText) fyne.CanvasObject {
-	return newColumn(-theme.InnerPadding(), check, about)
-}
-
 // valueRow — a value to select or to copy with a button.
 func valueRow(value *widget.Label) fyne.CanvasObject {
 	value.Selectable = true
@@ -165,19 +158,19 @@ func (p *settingsPage) update(v chatcore.View) {
 	p.view = v
 	perm := v.Permissions
 	p.updating = true
-	p.bypass.SetChecked(perm.Bypass)
+	p.bypass.Switch.SetChecked(perm.Bypass)
 	about := locale.T(bypassOffText)
 	if perm.Bypass {
 		about = locale.T(bypassOnText)
 	}
-	p.bypassHint.SetText(about)
+	p.bypass.SetNote(about)
 	for _, o := range []struct {
-		check *widget.Check
-		on    bool
+		row *fynewidget.SettingsRow
+		on  bool
 	}{{p.logs, perm.Logs}, {p.config, perm.Config}, {p.change, perm.Change}, {p.keys, perm.Keys}, {p.links, perm.Links}, {p.api, perm.API}} {
 		// Bypass turns the others on and locks them.
-		o.check.SetChecked(perm.Bypass || o.on)
-		setEnabled(o.check, !perm.Bypass)
+		o.row.Switch.SetChecked(perm.Bypass || o.on)
+		setEnabled(o.row.Switch, !perm.Bypass)
 	}
 	p.updating = false
 
@@ -192,20 +185,24 @@ func (p *settingsPage) update(v chatcore.View) {
 		}
 	}
 	setEnabled(p.share, hasQuestion(v))
-	p.id.SetText(v.SupportID)
+	if p.id.Text != v.SupportID {
+		p.id.SetText(v.SupportID)
+	}
 	p.updateWho(v)
 	own := v.Own != nil && v.Own.On
 	setVisible(p.linkBox, !own)
 	setVisible(p.levelBox, !own)
 	setVisible(p.ownBox, own)
 	if own {
-		p.ownLevel.SetText(levelName(v.Own.Level))
-		p.ownLevel.SetIcon(ownLevelIcon(v.Own))
+		if name := levelName(v.Own.Level); p.ownLevel.Text != name {
+			p.ownLevel.SetText(name)
+			p.ownLevel.SetIcon(ownLevelIcon(v.Own))
+		}
 	}
 	if v.HasPromo {
-		p.offHint.SetText(locale.T("All conversations are removed from this device, the code can be used again."))
+		p.off.SetNote(locale.T("All conversations are removed from this device, the code can be used again."))
 	} else {
-		p.offHint.SetText(locale.T("All conversations and the saved API keys of all your models are removed from this device."))
+		p.off.SetNote(locale.T("All conversations and the saved API keys of all your models are removed from this device."))
 	}
 	setEnabled(p.turnOff, !v.Applying)
 	p.relayout()

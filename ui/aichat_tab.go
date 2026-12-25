@@ -9,6 +9,7 @@ import (
 	"singbox-launcher/core"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 	"singbox-launcher/ui/aichat"
 )
 
@@ -32,7 +33,7 @@ func createAIChatTab(ac *core.AppController) fyne.CanvasObject {
 	if ac.AIChat() == nil {
 		button.Disable()
 	}
-	heading := widget.NewLabelWithStyle(locale.T("AI assistant"), fyne.TextAlignCenter, fyne.TextStyle{Bold: true})
+	heading := widget.NewLabelWithStyle(locale.T("AI assistant"), fyne.TextAlignCenter, uitheme.Heading)
 	about := widget.NewLabel(locale.T("Ask in plain words: it finds why a site does not open and changes the settings for you."))
 	about.Alignment = fyne.TextAlignCenter
 	about.Wrapping = fyne.TextWrapWord

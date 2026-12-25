@@ -17,6 +17,7 @@ import (
 	chatcore "singbox-launcher/core/aichat"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 	"singbox-launcher/ui/components"
 )
 
@@ -180,7 +181,10 @@ func (r *chatRow) show(title, about string, on, unseen bool) {
 		return
 	}
 	r.title, r.about, r.on, r.dot = title, about, on, unseen
-	r.name.TextStyle.Bold = unseen
+	r.name.TextStyle = fyne.TextStyle{}
+	if unseen {
+		r.name.TextStyle = uitheme.Heading
+	}
 	r.name.SetText(title)
 	r.under.SetText(about)
 	setVisible(r.mark, unseen)
