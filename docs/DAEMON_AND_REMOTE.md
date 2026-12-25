@@ -68,6 +68,10 @@ launchd job but leaves the copy and its `.install.json` in place — the classic
 runs that copy (§2.2). **Remove all data…** offers the full uninstall without it, so
 the copy goes away together with the data.
 
+If the root-owned copy is intact and newer than the launcher core, it is not replaced with
+an older one: install runs from the copy itself (`sudo <service-core> lxd
+--service=install`), repairs the service and keeps the core.
+
 `--service=install` takes no parameters: it picks a free loopback port itself
 (19091+, or keeps the address of an existing installation), generates the secret,
 forces mTLS on, and prints a **one-time invite** at the end.

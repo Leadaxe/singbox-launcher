@@ -150,6 +150,12 @@ func privilegedCopyCommandFor(l daemonServiceLayout, launcherCore, launcherVersi
 func (ac *AppController) privilegedCoreCopyGate() (string, error) {
 	l := systemDaemonServiceLayout()
 	c := checkPrivilegedCoreCopy(l, ac.FileService.SingboxPath, &daemonServiceHashes)
+	if c.State == privilegedCopyOutdated {
+		if kept := newerCopyVersion(l, ac.launcherCoreVersion(), &daemonServiceHashes); kept != "" {
+			debuglog.InfoLog("startSingBox: the root-owned copy %s is newer than the launcher core: it stays and runs", kept)
+			c.State = privilegedCopyOK
+		}
+	}
 	switch c.State {
 	case privilegedCopyOK:
 		debuglog.DebugLog("startSingBox: privileged start from the root-owned copy %s (sha256 %s)", c.CorePath, shortSHA(c.CopySHA256))
@@ -163,8 +169,8 @@ func (ac *AppController) privilegedCoreCopyGate() (string, error) {
 			c.State, c.Detail, ac.FileService.SingboxPath)
 		return ac.FileService.SingboxPath, nil
 	}
-	version := ac.launcherCoreVersion()
-	command, viaService, cmdErr := privilegedCopyCommandFor(l, ac.FileService.SingboxPath, version)
+	source, version := ac.serviceInstallSource()
+	command, viaService, cmdErr := privilegedCopyCommandFor(l, source, version)
 	var coreHint string
 	if cmdErr != nil {
 		coreHint = DaemonServiceCoreHint(version)
@@ -198,7 +204,7 @@ func (ac *AppController) notifyPrivilegedCopyAfterCoreUpdate() {
 		return
 	}
 	c := checkPrivilegedCoreCopy(l, ac.FileService.SingboxPath, &daemonServiceHashes)
-	if c.State != privilegedCopyOutdated {
+	if c.State != privilegedCopyOutdated || newerCopyVersion(l, ac.launcherCoreVersion(), &daemonServiceHashes) != "" {
 		return
 	}
 	command, _, err := privilegedCopyCommandFor(l, ac.FileService.SingboxPath, ac.launcherCoreVersion())

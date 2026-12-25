@@ -143,6 +143,9 @@ func (p *WizardPresenter) runDraftRejectLoop(first string, promotePath string, n
 		Progress:    composeRejectProgress(ac, progress),
 		ForCheck:    remoteConfigForLocalCheck(target.Normalized().IsRemote(), resourceDir, target.SrsLocalDir, localCoreVersion(ac)),
 	}
+	if !target.Normalized().IsRemote() {
+		in.ForCheck = ac.LocalCheckView()
+	}
 	out, err := core.RunRejectLoop(in)
 	if err != nil {
 		return res, err

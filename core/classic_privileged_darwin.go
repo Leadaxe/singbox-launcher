@@ -69,6 +69,9 @@ func (ac *AppController) showPrivilegedCopyDialog(c privilegedCopyCheck, command
 		ac.OpenTerminalWithCommand, func() { go StartSingBoxProcess() })
 }
 
+// classicTunUsesCopy — старт с TUN исполняет защищённую копию.
+const classicTunUsesCopy = true
+
 // classicElevatedUsesCopy — на macOS привилегированный старт идёт своим
 // путём (TUN → AEWP, startSingBoxPrivileged), не через повышенный токен.
 func classicElevatedUsesCopy() bool { return false }

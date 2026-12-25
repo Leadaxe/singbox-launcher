@@ -450,6 +450,14 @@ type DefaultWhen struct {
 	Code        string      `json:"code"`
 	When        *Condition  `json:"when"`
 	CoreRejects bool        `json:"core_rejects"`
+	// Omit — ядру не младше MinCore дефолт не пишется (nodeflow.OmitDefaults,
+	// контракт 1.1.268); запись узла хранит его по-прежнему.
+	Omit *OmitDefault `json:"omit"`
+}
+
+// OmitDefault — порог, с которого ядро само берёт дефолт поля.
+type OmitDefault struct {
+	MinCore string `json:"min_core"`
 }
 
 // MaxWhen — условный потолок значения (см. Field.MaxWhen).
@@ -877,5 +885,9 @@ type CoreConfigField struct {
 	MinCore   string `json:"min_core"`
 	MaxCore   string `json:"max_core"`
 	Forbidden bool   `json:"forbidden"`
-	Note      string `json:"note"`
+	// NoEffectSince — с этой версии ядро ключ принимает, но не исполняет и
+	// предупреждает (контракт 1.1.268). Снимается у ядра этой версии и новее;
+	// при неизвестной версии остаётся: старому ядру он нужен, новому не вредит.
+	NoEffectSince string `json:"no_effect_since"`
+	Note          string `json:"note"`
 }

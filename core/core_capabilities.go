@@ -8,6 +8,8 @@ import (
 	"runtime"
 	"strings"
 
+	"singbox-launcher/core/config"
+	"singbox-launcher/core/config/nodeflow"
 	"singbox-launcher/core/services"
 	"singbox-launcher/core/template"
 	"singbox-launcher/internal/debuglog"
@@ -134,8 +136,11 @@ func cronetLibAvailable(singboxPath string) bool {
 // Узловые гейты (снимается УЗЕЛ) теперь тоже табличные: реестр несёт
 // требование и код (`on_core_unsupported`), проба выше — только теги.
 
-// coreVersionForBuildGate — версия установленного ядра для полевого гейта
-// сборки (config.CoreVersionProbe).
+// coreVersionForBuildGate — версия ядра, которое исполнит конфиг этого
+// компьютера (config.CoreVersionProbe): в режиме службы — её копия ядра, она
+// может быть старше или новее ядра лаунчера; в classic — защищённая копия, если
+// она новее и запустится она; иначе установленное ядро. Служба
+// версию ещё не назвала — установленное: из него её и ставят.
 //
 // Пустая строка = «версия неизвестна»: гейт по версии тогда не применяется
 // вовсе. Это та же политика, что была у снятых проб, — деградировать по
@@ -144,6 +149,13 @@ func (ac *AppController) coreVersionForBuildGate() string {
 	if ac == nil {
 		return ""
 	}
+	if _, daemon := ac.DaemonLink(); daemon {
+		if v := nodeflow.KnownVersion(DaemonCachedVersion()); v != "" {
+			return v
+		}
+	} else if v := ac.classicNewerCopyVersion(); v != "" {
+		return v
+	}
 	version, err := ac.GetInstalledCoreVersion()
 	if err != nil {
 		return ""
@@ -151,8 +163,22 @@ func (ac *AppController) coreVersionForBuildGate() string {
 	return strings.TrimSpace(version)
 }
 
+// LocalCheckView — вид конфига этого компьютера для `sing-box check`: проверяет
+// его установленное ядро, а собран он под ядро службы. Версии одинаковы или
+// неизвестны — nil, проверяется сам конфиг.
+func (ac *AppController) LocalCheckView() func([]byte) []byte {
+	installed, err := ac.GetInstalledCoreVersion()
+	installed = strings.TrimSpace(installed)
+	if target := ac.coreVersionForBuildGate(); err != nil || installed == "" || target == installed {
+		return nil
+	}
+	return func(cfg []byte) []byte {
+		return config.GateConfigJSONForCore(config.StubNodesForCheck(cfg, installed), installed)
+	}
+}
+
 // coreVersionForTarget — версия ядра, которое исполнит конфиг цели
-// (build.CoreVersionForTarget): установленное ядро у local, версия из кэша
+// (build.CoreVersionForTarget): ядро службы или установленное у local, версия из кэша
 // паспорта демона у удалённой машины. Пусто — неизвестна, гейт не
 // применяется.
 func (ac *AppController) coreVersionForTarget(target template.TargetSpec) string {
@@ -170,7 +196,7 @@ func (ac *AppController) coreVersionForTarget(target template.TargetSpec) string
 	if err != nil || !ok || d.Passport == nil {
 		return ""
 	}
-	return strings.TrimSpace(d.Passport.Version)
+	return nodeflow.KnownVersion(d.Passport.Version)
 }
 
 // InstalledCoreUnfitForThisMacOS — на Intel с macOS ниже 13 стоит обычная

@@ -850,42 +850,18 @@ func SetServerDetour(st *state.State, td *template.TemplateData, tag, folder str
 	if tag == "" {
 		return nil, fieldErr("tag", "tag is required")
 	}
-	var node *state.Node
-	res := &SetServerDetourResult{Tag: tag}
-	if strings.TrimSpace(folder) == "" {
-		for i := range st.Sources {
-			if st.Sources[i].Kind == state.SourceKindServer && st.Sources[i].Tag == tag {
-				node = &st.Sources[i].Node
-				break
-			}
-		}
-		if node == nil {
-			return nil, fmt.Errorf("server %q in root: %w", tag, ErrNotFound)
-		}
-	} else {
-		fi, err := findFolder(st, folder)
-		if err != nil {
-			return nil, err
-		}
-		f := &st.Sources[fi]
-		for i := range f.Nodes {
-			if f.Nodes[i].Tag == tag {
-				node = &f.Nodes[i]
-				break
-			}
-		}
-		if node == nil {
-			return nil, fmt.Errorf("node %q in folder %q: %w", tag, folder, ErrNotFound)
-		}
-		res.FolderID = strings.TrimSpace(f.ID)
+	node, folderID, err := findServerNode(st, tag, folder, "detour")
+	if err != nil {
+		return nil, err
 	}
-	if node.Kind != state.SourceKindServer && node.Kind != "" {
-		return nil, fieldErr("tag", "%q is a %s, not a server: detour applies to servers", tag, node.Kind)
-	}
+	res := &SetServerDetourResult{Tag: tag, FolderID: folderID}
 	res.Previous = node.Detour
 	if detour == nil {
 		node.Detour = nil
 		return res, nil
+	}
+	if node.HandshakeDetour != nil {
+		return nil, fieldErr(DetourField, "%q is opened through a jump server (handshake_detour); it cannot have both. Clear handshake_detour first. Nothing was changed", tag)
 	}
 	blockTag := template.DefaultDirectionBlockTag
 	if td != nil {
@@ -901,4 +877,40 @@ func SetServerDetour(st *state.State, td *template.TemplateData, tag, folder str
 	node.Detour = link
 	res.Detour = link
 	return res, nil
+}
+
+// findServerNode — сервер корня (folder пуст) или член папки; what — настройка,
+// которую ему ставят, для текста отказа.
+func findServerNode(st *state.State, tag, folder, what string) (node *state.Node, folderID string, err error) {
+	if strings.TrimSpace(folder) == "" {
+		for i := range st.Sources {
+			if st.Sources[i].Kind == state.SourceKindServer && st.Sources[i].Tag == tag {
+				node = &st.Sources[i].Node
+				break
+			}
+		}
+		if node == nil {
+			return nil, "", fmt.Errorf("server %q in root: %w", tag, ErrNotFound)
+		}
+	} else {
+		fi, err := findFolder(st, folder)
+		if err != nil {
+			return nil, "", err
+		}
+		f := &st.Sources[fi]
+		for i := range f.Nodes {
+			if f.Nodes[i].Tag == tag {
+				node = &f.Nodes[i]
+				break
+			}
+		}
+		if node == nil {
+			return nil, "", fmt.Errorf("node %q in folder %q: %w", tag, folder, ErrNotFound)
+		}
+		folderID = strings.TrimSpace(f.ID)
+	}
+	if node.Kind != state.SourceKindServer && node.Kind != "" {
+		return nil, "", fieldErr("tag", "%q is a %s, not a server: %s applies to servers", tag, node.Kind, what)
+	}
+	return node, folderID, nil
 }

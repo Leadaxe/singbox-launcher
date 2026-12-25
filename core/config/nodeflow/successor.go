@@ -717,5 +717,12 @@ func copyTree(v interface{}) interface{} {
 		}
 		return out
 	}
+	if list, ok := v.([]interface{}); ok {
+		out := make([]interface{}, len(list))
+		for i, inner := range list {
+			out[i] = copyTree(inner)
+		}
+		return out
+	}
 	return v
 }

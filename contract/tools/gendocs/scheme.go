@@ -663,6 +663,9 @@ func fieldOutcomes(f *registry.Field, scheme, linkPrefix string) []string {
 		if dw.Code != "" {
 			line += " → " + warnLink(dw.Code, linkPrefix)
 		}
+		if dw.Omit != nil {
+			line += "; not written at build for core ≥ " + code(dw.Omit.MinCore) + " when it is the only item of the list"
+		}
 		out = append(out, line)
 	}
 	if mw := f.MaxWhen; mw != nil {

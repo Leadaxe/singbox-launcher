@@ -338,6 +338,7 @@ func (ac *AppController) rebuildConfig(isForced bool, abandoned func() bool) (fa
 		disabler:   disabler,
 		decide:     decide,
 		progress:   ac.coreRejectProgress(),
+		forCheck:   ac.LocalCheckView(),
 	}
 	first := buildRound{ConfigJSON: res.ConfigJSON, NodeLinks: build.WithoutMixinChanged(stateNodeLinks(parserRes), res.MixinChangedTags)}
 	// Круг цикла: конфиг пересобирается из ТОГО ЖЕ состояния в памяти, в

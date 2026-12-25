@@ -5459,6 +5459,15 @@
   "✅ Core %s is current": {
     "value": "✅ Ядро %s актуально"
   },
+  "%s (newer than v%s, kept)": {
+    "value": "%s (новее v%s, остаётся)"
+  },
+  "This core stays: the launcher does not replace it with an older one.": {
+    "value": "Это ядро остаётся: лаунчер не заменяет его более старым."
+  },
+  "The service core %s is newer than the launcher core %s: it stays, Install or update the service does not replace it.": {
+    "value": "Ядро службы %s новее ядра лаунчера %s: оно остаётся, «Установить или обновить службу» его не заменит."
+  },
   "✅ Core %s is newer than required (%s)": {
     "value": "✅ Ядро %s новее требуемого (%s)"
   },
@@ -9108,6 +9117,63 @@
   },
   "An http:// address: the key goes unencrypted": {
     "value": "Адрес http:// — ключ идёт без шифрования"
+  },
+  "WARP opens through a jump server and keeps its country. Traffic then goes directly.": {
+    "value": "Туннель WARP открывается через jump-сервер, страна выхода остаётся его. Дальше трафик идёт напрямую."
+  },
+  "WARP opens through %s, then traffic goes directly. Websites see that server's country.": {
+    "value": "WARP открывается через %s, дальше трафик идёт напрямую. Сайты видят страну этого сервера."
+  },
+  "Handshake detour": {
+    "value": "Handshake detour"
+  },
+  "Not available with a handshake detour.": {
+    "value": "Недоступно вместе с Handshake detour."
+  },
+  "Not available with a detour server.": {
+    "value": "Недоступно вместе с detour-сервером."
+  },
+  "Not available: %s.": {
+    "value": "Недоступно: %s."
+  },
+  "%s is not available, so this server is left out of the VPN. Pick another jump server or none.": {
+    "value": "%s недоступен, поэтому этого сервера нет в VPN. Выберите другой jump-сервер или «нет»."
+  },
+  "This server is left out of the VPN: %s.": {
+    "value": "Этого сервера нет в VPN: %s."
+  },
+  "This server is left out of the VPN: it has both a detour server and a jump server. Keep one of them.": {
+    "value": "Этого сервера нет в VPN: у него выбраны и detour-сервер, и jump-сервер. Оставьте что-то одно."
+  },
+  "Needs core %s or newer. Installed: %s.": {
+    "value": "Нужно ядро %s или новее. Стоит %s."
+  },
+  "Needs core %s or newer. The version of the core is unknown.": {
+    "value": "Нужно ядро %s или новее. Версия стоящего ядра неизвестна."
+  },
+  "Until then this server is left out of the VPN.": {
+    "value": "До обновления этого сервера нет в VPN."
+  },
+  "Tunnel": {
+    "value": "Туннель"
+  },
+  "connected": {
+    "value": "подключён"
+  },
+  "connecting…": {
+    "value": "подключается…"
+  },
+  "not connected, trying again": {
+    "value": "не подключён, пробует снова"
+  },
+  "asleep, wakes up on use": {
+    "value": "спит, проснётся при обращении"
+  },
+  "Connected at": {
+    "value": "Подключён с"
+  },
+  "Opened through": {
+    "value": "Открыт через"
   },
   "%s does not answer from this country": {
     "value": "%s не отвечает из этой страны"

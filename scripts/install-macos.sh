@@ -93,6 +93,27 @@ DATA_BIN="${TARGET_HOME}/Library/Application Support/singbox-launcher/bin"
 CORE_COPY="/Library/PrivilegedHelperTools/sing-box-lxd"
 DAEMON_PLIST="/Library/LaunchDaemons/com.leadaxe.sing-box-lxd.plist"
 
+# core_is_newer A B — ядро A новее B. Сравниваются только номера форка
+# X.Y.Z-lx.N[-rc.M] (релиз новее своего rc); версию иного вида не сравнить —
+# «нет», и ядро ставится как обычно.
+core_is_newer() {
+  local key_a key_b
+  key_a="$(core_sort_key "$1")"
+  key_b="$(core_sort_key "$2")"
+  [[ -n "$key_a" && -n "$key_b" && "$key_a" > "$key_b" ]]
+}
+core_sort_key() {
+  if [[ "$1" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)-lx\.([0-9]+)(-rc\.?([0-9]+))?$ ]]; then
+    printf '%05d%05d%05d%05d%05d' "$((10#${BASH_REMATCH[1]}))" "$((10#${BASH_REMATCH[2]}))" \
+      "$((10#${BASH_REMATCH[3]}))" "$((10#${BASH_REMATCH[4]}))" "$((10#${BASH_REMATCH[6]:-99999}))"
+  fi
+}
+# core_version FILE — версия ядра; пусто, если файла нет или он не запускается.
+core_version() {
+  [[ -f "$1" && -x "$1" ]] || return 0
+  "$1" version 2>/dev/null | sed -n 's/^sing-box version \([^ ]*\).*/\1/p' | head -n 1 || true
+}
+
 need() { command -v "$1" >/dev/null 2>&1 || { echo "Missing: $1"; exit 1; }; }
 need curl; need unzip; need xattr; need chmod; need open; need mktemp; need find; need sw_vers; need grep; need sed; need tar; need uname; need shasum; need id
 
@@ -260,7 +281,11 @@ case "$arch" in
     fi ;;
   *)      core_suffix="" ;;
 esac
-if [[ -n "$core_skip_reason" ]]; then
+core_present="$(core_version "$DATA_BIN/sing-box")"
+if core_is_newer "$core_present" "$core_ver"; then
+  core_installed="$DATA_BIN/sing-box"
+  echo "Core kept: $core_present is newer than ${core_ver} of this release"
+elif [[ -n "$core_skip_reason" ]]; then
   echo "$core_skip_reason"
 elif [[ -n "$core_ver" && -n "$core_suffix" ]]; then
   core_url="https://github.com/Leadaxe/sing-box-lx/releases/download/v${core_ver}/sing-box-${core_ver}-${core_suffix}.tar.gz"
@@ -344,7 +369,10 @@ if [[ -n "$core_installed" ]]; then
   copy_cmd="sudo '$core_installed' $copy_args"
   new_sum="$(shasum -a 256 "$core_installed" | awk '{print $1}')"
   old_sum="$(shasum -a 256 "$CORE_COPY" 2>/dev/null | awk '{print $1}' || true)"
-  if [[ -n "$old_sum" && "$old_sum" == "$new_sum" ]]; then
+  copy_ver="$(core_version "$CORE_COPY")"
+  if core_is_newer "$copy_ver" "$(core_version "$core_installed")"; then
+    echo "TUN core copy kept: $copy_ver is newer than the launcher core"
+  elif [[ -n "$old_sum" && "$old_sum" == "$new_sum" ]]; then
     echo "TUN core copy is up to date: $CORE_COPY"
   else
     echo ""

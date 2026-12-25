@@ -353,7 +353,7 @@ func (s *Server) apiEndpoints() []apiEndpoint {
 		{"DELETE", "/state/dns/rules", ClassDangerous, true, "Delete one user DNS rule (?key=|index=)", s.handleStateDNSRules},
 		{"GET", "/state/servers", ClassRead, true, "List servers: root ones and folder members", s.handleStateServers},
 		{"POST", "/state/servers", ClassChange, true, "Add servers from links, .conf, .ovpn, vpn://, JSON (detour optional)", s.handleStateServers},
-		{"PATCH", "/state/servers", ClassChange, true, "Set or clear detour of one server (?tag=&folder=, {\"detour\":{…}|null})", s.handleStateServers},
+		{"PATCH", "/state/servers", ClassChange, true, "Set or clear detour or handshake_detour of one server (?tag=&folder=, {\"detour\":{…}|null})", s.handleStateServers},
 		{"DELETE", "/state/servers", ClassDangerous, true, "Delete one server (?tag=&folder=)", s.handleStateServers},
 		{"GET", "/state/folders", ClassRead, true, "List folders", s.handleStateFolders},
 		{"POST", "/state/folders", ClassChange, true, "Create an empty folder", s.handleStateFolders},

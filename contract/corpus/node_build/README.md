@@ -2,7 +2,7 @@
 
 Какие узлы попадут в конфиг и какие коды отчёта получит человек, когда ссылки
 записей разрешены, а ядро цели известно (контракт 1.1.261). Норма —
-`docs/NODE_LINK.md` §5. Раннер лаунчера — `core/contract_node_build_test.go`, у
+`docs/NODE_LINK.md` §5; кейсы `allowed_ips_*` — признак `default_when.omit` (1.1.268). Раннер лаунчера — `core/contract_node_build_test.go`, у
 L×Box свой.
 
 ## Формат

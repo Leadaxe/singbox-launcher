@@ -177,6 +177,8 @@ type localServiceExtras struct {
 	NeedsBootstrap bool
 	// InstallSupported — ядро лаунчера умеет root-owned копию службы.
 	InstallSupported bool
+	// KeptVersion — ядро службы новее ядра лаунчера и остаётся.
+	KeptVersion string
 	// CoreTooOld — ядро лаунчера слишком старое для службы.
 	CoreTooOld bool
 	// CoreHint — подсказка обновить ядро лаунчера (core.DaemonServiceCoreHint);

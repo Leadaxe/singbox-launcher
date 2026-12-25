@@ -95,7 +95,10 @@ type DaemonServiceCheck struct {
 	// LauncherVersion — `sing-box version` ядра лаунчера: по ней гейт
 	// команды install (CoreTooOld) и запасной путь ProcessStale (ядро без
 	// executable_sha256).
-	CopyVersion     string
+	CopyVersion string
+	// KeptVersion — версия копии, если она цела и новее ядра лаунчера: она
+	// остаётся, install запускается из неё (keep_newer_core.go).
+	KeptVersion     string
 	LauncherVersion string
 	// BlockedState — вердикт, который вылечила бы команда install, когда
 	// State = CoreTooOld; иначе пусто.
@@ -139,7 +142,7 @@ func (c DaemonServiceCheck) CopyUsable() bool {
 // InstallSupported — ядро лаунчера умеет root-owned копию: команду install
 // (и copy SPEC 137) можно показывать.
 func (c DaemonServiceCheck) InstallSupported() bool {
-	return coreSupportsRootOwnedCopy(c.LauncherVersion)
+	return c.KeptVersion != "" || coreSupportsRootOwnedCopy(c.LauncherVersion)
 }
 
 // gateServiceInstall — последний шаг классификатора: вердикт, который лечит
@@ -241,6 +244,9 @@ func compareDaemonServiceFiles(c *DaemonServiceCheck, corePath, launcherCore str
 		return
 	}
 	c.LauncherSHA256 = launcherSum
+	if c.KeptVersion != "" {
+		return
+	}
 	if launcherSum != copySum {
 		c.State = DaemonServiceStale
 		c.Detail = fmt.Sprintf("the root-owned copy (sha256 %s) is not the launcher core %s (sha256 %s)",
@@ -272,6 +278,9 @@ func classifyDaemonServiceFiles(l daemonServiceLayout, launcherCore, launcherVer
 		check.CopyVersion = readDaemonServiceSidecarVersion(l.CorePath)
 	}
 	check.LauncherVersion = launcherVersion
+	if check.State != DaemonServiceNotInstalled {
+		check.KeptVersion = newerCopyVersion(l, launcherVersion, hashes)
+	}
 	compareDaemonServiceFiles(&check, l.CorePath, launcherCore, hashes)
 	gateServiceInstall(&check)
 	return check
@@ -302,6 +311,13 @@ func compareDaemonServiceProcess(c *DaemonServiceCheck, info lxdclient.InfoData,
 		}
 		return
 	}
+	if c.KeptVersion != "" {
+		if versionComparable(info.Version) && info.Version != c.KeptVersion {
+			c.State = DaemonServiceProcessStale
+			c.Detail = fmt.Sprintf("the running daemon reports version %s, the service binary is %s", info.Version, c.KeptVersion)
+		}
+		return
+	}
 	if versionComparable(info.Version) && versionComparable(c.LauncherVersion) && info.Version != c.LauncherVersion {
 		c.State = DaemonServiceProcessStale
 		c.Detail = fmt.Sprintf("the running daemon reports version %s, the launcher core is %s", info.Version, c.LauncherVersion)
@@ -324,7 +340,7 @@ func shortSHA(sum string) string {
 
 // readDaemonServiceSidecarVersion — версия из сайдкара копии corePath
 // (<копия>.install.json); "" если сайдкара нет (ядро до lx.11) или он не
-// разобрался. Только показ.
+// разобрался.
 func readDaemonServiceSidecarVersion(corePath string) string {
 	sidecarPath := daemonServiceSidecarPath(corePath)
 	data, err := os.ReadFile(sidecarPath)

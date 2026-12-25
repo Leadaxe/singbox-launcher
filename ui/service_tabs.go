@@ -41,6 +41,8 @@ const (
 	serviceRemoveDangerText   = "Stops the daemon and removes its service definition. The state (keys, clients, last-good) stays."
 	serviceRemoveStateText    = "Also wipe the state — keys, clients and last-good are lost, and every client has to pair again:"
 	serviceDesktopCoreText    = "On %s the service is installed on the machine itself: run the core's `lxd --service=install` there as administrator — it installs or updates the service in place."
+	serviceNewerCoreText      = "This core stays: the launcher does not replace it with an older one."
+	serviceKeptCoreText       = "The service core %s is newer than the launcher core %s: it stays, Install or update the service does not replace it."
 	serviceLocalCoreText      = "Launcher core %s (required %s). The service runs its own copy of it; download a newer core on the Core tab of the dashboard, then install or update the service."
 	serviceLocalUpdateText    = "The service updates itself: Update downloads the new core and restarts the service. Progress and the log are in the Daemon command row above."
 	serviceLocalNoUpdateText  = "This service cannot update itself yet (its core is older than 1.14.8-lx.52 or it was installed without the update command): install or update it once below with a core of 1.14.8-lx.52 or newer, after that Update works from here."
@@ -211,7 +213,7 @@ func buildCoreTab(c *serviceTabCtx) fyne.CanvasObject {
 	case s.Local != nil:
 		buildLocalCore(c, box, selfUpdate && localCoreSelfUpdates(s.Running))
 	case s.Platform.GOOS == "linux":
-		buildLinuxCore(c, box, verdict == core.CoreVersionCurrent || verdict == core.CoreVersionNewer)
+		buildLinuxCore(c, box, verdict)
 	default:
 		serviceAdd(box, serviceNoteLabel(locale.Tf(serviceDesktopCoreText, serviceOSLabel(s.Platform)), widget.MediumImportance))
 	}
@@ -254,6 +256,9 @@ func buildLocalCore(c *serviceTabCtx, box *fyne.Container, selfUpdate bool) {
 	if c.v.cmdBar.cm() != nil {
 		serviceAdd(box, serviceNoteLabel(locale.T(serviceLocalNoUpdateText), widget.MediumImportance))
 	}
+	if l.KeptVersion != "" {
+		serviceAdd(box, serviceNoteLabel(locale.Tf(serviceKeptCoreText, l.KeptVersion, l.LauncherVersion), widget.MediumImportance))
+	}
 	if l.CoreHint != "" {
 		serviceAdd(box, serviceNoteLabel(l.CoreHint, widget.WarningImportance))
 	}
@@ -269,9 +274,9 @@ func buildLocalCore(c *serviceTabCtx, box *fyne.Container, selfUpdate bool) {
 
 // buildLinuxCore — замена ядра на Linux-машине: скачать здесь → залить по
 // ssh → проверить новым бинарём → бэкап, замена, рестарт; откат, установка с
-// нуля и удаление — свёрнуты. current — версия в порядке: рецепт целиком
-// уходит в свёрнутую «Reinstall the same version».
-func buildLinuxCore(c *serviceTabCtx, box *fyne.Container, current bool) {
+// нуля и удаление — свёрнуты. Версия та же — рецепт целиком уходит в свёрнутую
+// «Reinstall the same version»; новее закреплённой — рецепта нет: он понизил бы ядро.
+func buildLinuxCore(c *serviceTabCtx, box *fyne.Container, verdict core.CoreVersionVerdict) {
 	s := c.s
 	procd := s.Platform.Init == core.ServiceInitProcd
 	upload := locale.T("Upload it (streamed over ssh)")
@@ -290,9 +295,12 @@ func buildLinuxCore(c *serviceTabCtx, box *fyne.Container, current bool) {
 		c.step(4, locale.T("Back up, swap, restart"), locale.Tf(serviceSwapHintText, c.rec.BackupPath), core.ServiceStepCoreSwap, true),
 		serviceStepTitle(serviceNumbered(5, locale.Tf(serviceHeaderAfterText, constants.RequiredCoreVersion))),
 	)
-	if current {
+	switch verdict {
+	case core.CoreVersionNewer:
+		serviceAdd(box, serviceNoteLabel(locale.T(serviceNewerCoreText), widget.MediumImportance))
+	case core.CoreVersionCurrent:
 		serviceAdd(box, c.v.section("core_reinstall", locale.T("Reinstall the same version"), recipe))
-	} else {
+	default:
 		serviceAdd(box, recipe)
 	}
 

@@ -121,7 +121,7 @@ func (s *Server) remoteEndpoints() []apiEndpoint {
 		{"DELETE", "/remote/machines/{id}/state/dns/rules", ClassDangerous, true, "Machine: delete one user DNS rule (?key=|index=)", s.handleRemoteStateDNSRules},
 		{"GET", "/remote/machines/{id}/state/servers", ClassRead, true, "Machine: list servers: root ones and folder members", s.handleRemoteStateServers},
 		{"POST", "/remote/machines/{id}/state/servers", ClassDangerous, true, "Machine: add servers from links, .conf, .ovpn, vpn://, JSON (detour optional)", s.handleRemoteStateServers},
-		{"PATCH", "/remote/machines/{id}/state/servers", ClassDangerous, true, "Machine: set or clear detour of one server (?tag=&folder=, {\"detour\":{…}|null})", s.handleRemoteStateServers},
+		{"PATCH", "/remote/machines/{id}/state/servers", ClassDangerous, true, "Machine: set or clear detour or handshake_detour of one server (?tag=&folder=, {\"detour\":{…}|null})", s.handleRemoteStateServers},
 		{"DELETE", "/remote/machines/{id}/state/servers", ClassDangerous, true, "Machine: delete one server (?tag=&folder=)", s.handleRemoteStateServers},
 		{"GET", "/remote/machines/{id}/state/folders", ClassRead, true, "Machine: list folders", s.handleRemoteStateFolders},
 		{"POST", "/remote/machines/{id}/state/folders", ClassDangerous, true, "Machine: create an empty folder", s.handleRemoteStateFolders},

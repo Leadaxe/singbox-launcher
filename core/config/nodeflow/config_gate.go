@@ -47,6 +47,8 @@ func GateConfigForCore(root map[string]json.RawMessage, version string) ([]strin
 			// Неизвестная версия снимает ключ: иначе конфиг нёс бы и старую,
 			// и новую форму, а такой не примет ни одно ядро.
 			paths = append(paths, path)
+		case version != "" && f.NoEffectSince != "" && compareCoreVersions(version, f.NoEffectSince) >= 0:
+			paths = append(paths, path)
 		}
 	}
 	// Родитель раньше потомка: снятый блок целиком уносит и свои ключи.
