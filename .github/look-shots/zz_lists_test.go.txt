@@ -12,7 +12,6 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/test"
 
 	"singbox-launcher/core"
@@ -174,8 +173,10 @@ func TestZZLists(t *testing.T) {
 				t.Fatalf("no tab %s", title)
 				return nil
 			}
-			hover := func(name string) {
-				zzRow(t, tabs.Selected().Content, name).MouseIn(&desktop.MouseEvent{})
+			hover := func(names string) {
+				for _, name := range strings.Split(names, "|") {
+					zzRow(t, tabs.Selected().Content, name).Hover(true)
+				}
 			}
 			pick := func(name string) { zzRow(t, tabs.Selected().Content, name).OnTapped(0) }
 			for _, tab := range []struct {
@@ -183,8 +184,8 @@ func TestZZLists(t *testing.T) {
 				tall                float32
 			}{
 				{"Directions", "proxy-out", "video-out", 0},
-				{"Rules", "X", "Office names", 3700},
-				{"DNS", "cloudflare_udp", "my-doh", 1900},
+				{"Rules", "Traffic|ru-direct|X|three sets|One set|Two parts|Russian|Block Ads", "Office names", 3700},
+				{"DNS", "local_dns|cloudflare_udp|cloudflare_doh|my-group|spare|10.0.0.0", "my-doh", 1900},
 				{"Mixins", "Quiet log", "Switched off", 0},
 			} {
 				w.Resize(narrow)
