@@ -2141,6 +2141,29 @@
       "dart": "DialerProxyUnusableWarning",
       "go": "core/config/subscription/xray_json_array.go:parseXrayJSONArrayElementNodes (отказ core/config/subscription/xray_json_array.go:attachXrayDialerChain)"
     },
+    "masque_field_not_carried": {
+      "severity": "warning",
+      "params": [
+        "path"
+      ],
+      "title_en": "MASQUE: {path} is not used on this core",
+      "title_ru": "MASQUE: {path} на этом ядре не действует",
+      "text_en": "Core 1.15 has no such setting for a MASQUE node. The node stays in the config and works without {path}.",
+      "text_ru": "В ядре 1.15 такой настройки у узла MASQUE нет. Узел остаётся в конфиге и работает без {path}.",
+      "cause_en": "Core 1.15 replaced the old MASQUE node with a new one, and the app rewrites the node for it. The new one cannot switch keep-alive off, carries both TCP and UDP, takes a client key only for Cloudflare WARP, and the TLS version limit fits HTTP/2 only.",
+      "cause_ru": "Ядро 1.15 заменило старый узел MASQUE новым, и приложение переписывает узел под него. Новый не умеет выключать keep-alive, несёт и TCP, и UDP, ключ клиента берёт только для Cloudflare WARP, а потолок версии TLS годится только для HTTP/2.",
+      "fix_en": [
+        "Nothing to do if the node works.",
+        "To get rid of the message, remove the setting from the node."
+      ],
+      "fix_ru": [
+        "Если узел работает, делать ничего не нужно.",
+        "Чтобы сообщение не появлялось, уберите настройку у узла."
+      ],
+      "desc": "Контракт 1.1.269. Код сборки: таблица `successor` masque перевела узел без поля `path` (keep_alive_period меньше нуля, network_list из одной сети, private_key у профиля standard, tls.max_version не на h2). Запись пользователя не меняется, ядру 1.14 поле пишется как прежде.",
+      "dart": "lib/services/builder/node_successor.dart",
+      "go": "core/config/nodeflow/successor.go:promote"
+    },
     "masque_core_unsupported": {
       "severity": "warning",
       "params": [
@@ -2150,8 +2173,8 @@
       "title_ru": "Узел WARP MASQUE не работает на этом ядре",
       "text_en": "The node uses a MASQUE setting that this core no longer has ({reason}). The node was excluded from the config, because the core rejects such a node and would refuse to start the whole config; the remaining nodes work.",
       "text_ru": "У узла есть настройка MASQUE, которой в этом ядре больше нет ({reason}). Узел исключён из конфига: ядро отвергает такой узел и не запустит весь конфиг. Остальные узлы работают.",
-      "cause_en": "Core 1.15 replaced the old MASQUE node with a new one, and the app rewrites the node for it. A few settings have no equivalent there: switched-off keep-alive, a node limited to TCP or UDP only, a client key on a server that is not Cloudflare WARP.",
-      "cause_ru": "Ядро 1.15 заменило старый узел MASQUE новым, и приложение переписывает узел под него. У нескольких настроек замены там нет: выключенный keep-alive, узел только для TCP или только для UDP, ключ клиента на сервере, который не Cloudflare WARP.",
+      "cause_en": "Core 1.15 replaced the old MASQUE node with a new one, and the app rewrites the node for it. A field the core never had, a request address that is not https, or no valid address inside the tunnel cannot be rewritten.",
+      "cause_ru": "Ядро 1.15 заменило старый узел MASQUE новым, и приложение переписывает узел под него. Поле, которого в ядре не было, адрес запроса не https и узел без верного адреса внутри туннеля переписать нельзя.",
       "fix_en": [
         "Remove the setting named in the message from the node.",
         "Add WARP again with the wizard: its nodes work on both cores."
@@ -3008,7 +3031,7 @@
       ],
       "desc": "Контракт 1.1.64, решение владельца по TLS masque: tls.alpn, tls.ech, tls.reality, tls.kernel_tx, tls.kernel_rx снимаются у masque на любом vhttp. Ядро (sing-box-lx protocol/masque/legacy_options_lx.go warnUnsupportedTLSOptions) такие поля не исполняет и пишет предупреждение: ALPN следует из vhttp, ECH/REALITY/kTLS для masque не поддержаны. Прежде tls.reality у masque снимался кодом tls_not_applicable_quic, текст которого про QUIC неверен для vhttp h2. Правило — tls.json forbidden_for/forbidden_codes (masque).",
       "dart": null,
-      "go": "правило реестра contract/registry/tls.json body.fields (alpn, ech, reality, kernel_tx, kernel_rx: forbidden_for masque); исполнение — core/config/nodeflow/sanitize.go:sanitizer.forbiddenCode"
+      "go": "правило реестра contract/registry/tls.json body.fields (alpn, ech, reality, kernel_tx, kernel_rx: forbidden_for masque) и `code` таблицы successor (сертификаты и engine, контракт 1.1.269); исполнение — core/config/nodeflow/sanitize.go:sanitizer.forbiddenCode"
     },
     "tls_fragment_system_engine": {
       "severity": "warning",

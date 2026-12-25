@@ -8,10 +8,11 @@ import (
 // неизвестную версию, до формы, которую требует ядро версии version: узлы —
 // в новую форму, дефолты и загрузка наборов — как на сборке. true — что-то
 // изменено. Узел, который новой формой не выразить, остаётся как был: на него
-// могут ссылаться группы, и отказ ядра назовёт его сам; такие — в kept.
-func RaiseForCore(root map[string]json.RawMessage, version string) (changed bool, kept []SuccessorDrop) {
+// могут ссылаться группы, и отказ ядра назовёт его сам; такие — в kept. notes —
+// поля, без которых узел переведён.
+func RaiseForCore(root map[string]json.RawMessage, version string) (changed bool, kept []SuccessorDrop, notes []SuccessorNote) {
 	outbounds, endpoints := rawList(root["outbounds"]), rawList(root["endpoints"])
-	left, moved, dropped := PromoteNodes(root, outbounds, endpoints, version)
+	left, moved, dropped, notes := PromoteNodes(root, outbounds, endpoints, version)
 	if len(moved) > 0 {
 		if len(dropped) > 0 {
 			left = keepDropped(outbounds, left, moved)
@@ -29,7 +30,7 @@ func RaiseForCore(root map[string]json.RawMessage, version string) (changed bool
 		root["route"] = route
 		changed = true
 	}
-	return changed, dropped
+	return changed, dropped, notes
 }
 
 // keepDropped — исходящие в прежнем порядке без переведённых: оставшиеся и те,

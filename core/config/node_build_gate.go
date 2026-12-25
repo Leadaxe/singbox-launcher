@@ -261,12 +261,15 @@ func blockUnsupportedInRoot(root map[string]json.RawMessage, version string) boo
 // raiseRoot — готовый конфиг, собранный под ядро старше, в форме для ядра
 // версии version (nodeflow.RaiseForCore); true — что-то изменено.
 func raiseRoot(root map[string]json.RawMessage, version string) bool {
-	raised, kept := nodeflow.RaiseForCore(root, version)
+	raised, kept, notes := nodeflow.RaiseForCore(root, version)
 	if raised {
 		debuglog.WarnLog("Config gate: config built for another core is written in the form of core %q", version)
 	}
 	for _, d := range kept {
 		debuglog.WarnLog("Config gate: node %q has no form for core %q: %s", d.Tag, version, d.Reason)
+	}
+	for _, n := range notes {
+		debuglog.WarnLog("Config gate: node %q goes to core %q without %s (%s): the core has no such setting", n.Tag, version, n.Path, n.Code)
 	}
 	return raised
 }

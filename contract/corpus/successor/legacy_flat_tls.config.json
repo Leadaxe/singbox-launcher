@@ -1,0 +1,111 @@
+{
+  "_": "Прежние плоские имена TLS (контракт 1.1.269): sni и skip_cert_verify переходят в блок tls. Основное поле задано — решает оно; пустое sni и false не пишутся.",
+  "core": "1.15.0-lx.1-rc.11",
+  "config": {
+    "outbounds": [
+      {
+        "type": "masque",
+        "tag": "sni",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2",
+        "sni": "cover.example"
+      },
+      {
+        "type": "masque",
+        "tag": "sni-empty",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2",
+        "sni": ""
+      },
+      {
+        "type": "masque",
+        "tag": "sni-both",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2",
+        "sni": "old.example",
+        "tls": {
+          "server_name": "cover.example"
+        }
+      },
+      {
+        "type": "masque",
+        "tag": "sni-main-empty",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2",
+        "sni": "cover.example",
+        "tls": {
+          "server_name": ""
+        }
+      },
+      {
+        "type": "masque",
+        "tag": "insecure",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2",
+        "skip_cert_verify": true
+      },
+      {
+        "type": "masque",
+        "tag": "insecure-off",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2",
+        "skip_cert_verify": false
+      },
+      {
+        "type": "masque",
+        "tag": "insecure-both",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2",
+        "skip_cert_verify": true,
+        "tls": {
+          "insecure": false
+        }
+      },
+      {
+        "type": "masque",
+        "tag": "delay-both",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2",
+        "fragment_fallback_delay": "1s",
+        "tls": {
+          "fragment_fallback_delay": "2s"
+        }
+      },
+      {
+        "type": "masque",
+        "tag": "standard-sni",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "ip": "172.16.0.2",
+        "profile": "standard",
+        "uri": "https://masque.example/ip",
+        "sni": "cover.example"
+      }
+    ],
+    "endpoints": []
+  }
+}

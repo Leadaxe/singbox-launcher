@@ -205,6 +205,8 @@
       "fragment",
       "fragment_fallback_delay",
       "record_fragment",
+      "sni",
+      "skip_cert_verify",
       "handshake_detour",
       "__dialer"
     ],
@@ -453,6 +455,28 @@
         "desc_ru": "Устаревший синоним tls.record_fragment.",
         "impl": "Ядро переносит в tls.record_fragment (sing-box-lx protocol/masque/legacy_options_lx.go resolveLegacyOptions); лаунчер значение не трогает. Как у tls.record_fragment (контракт 1.1.64): при vhttp = h3 снимается кодом masque_tls_fragment_h3 — ядро переносит синоним в tls.record_fragment и на h3 его игнорирует."
       },
+      "sni": {
+        "type": "string",
+        "format": "host",
+        "on_invalid": { "action": "drop", "code": "type_invalid" },
+        "deprecated": true,
+        "conflicts": [
+          { "with": "tls.server_name", "code": "field_conflict", "core_rejects": true }
+        ],
+        "desc_en": "Deprecated alias of tls.server_name.",
+        "desc_ru": "Устаревший синоним tls.server_name.",
+        "impl": "Контракт 1.1.269: значение принимается (до того снималось как unknown_key, D-078). Ядро 1.14 переносит его в tls.server_name (sing-box-lx protocol/masque/legacy_options_lx.go resolveLegacyOptions), а с другим tls.server_name рядом отвергает весь конфиг — решает tls.server_name. Ядру 1.15 пишет таблица successor."
+      },
+      "skip_cert_verify": {
+        "type": "bool",
+        "deprecated": true,
+        "advisory": [
+          { "values": [true], "code": "tls_insecure" }
+        ],
+        "desc_en": "Deprecated alias of tls.insecure.",
+        "desc_ru": "Устаревший синоним tls.insecure.",
+        "impl": "Контракт 1.1.269: значение принимается (до того снималось как unknown_key, D-078). Ядро 1.14: true включает tls.insecure, false не значит ничего. Ядру 1.15 пишет таблица successor."
+      },
       "handshake_detour": {
         "type": "string",
         "managed": true,
@@ -526,9 +550,7 @@
       }
     },
     "skipped": {
-      "network": "Reserved (contract 1.1.118, D-129, owner decision 2026-10-13): the key keeps the sing-box meaning — the tcp/udp list, which masque today spells network_list (ref dialer.common.network) — and is NOT read until that rename is implemented. It is not a legacy name of vhttp: old `network=h2|h3` links are not supported and not migrated, no value is carried over, no h2→h3 warning. In a body it is an unknown key removed by the general unknown_key rule (contract 1.1.57), with no special handling. Known core behaviour until the core drops its own legacy reading (protocol/masque/legacy_options_lx.go, still present in 1.14.3-lx.17): a body that reaches the core with both `network` and a different `vhttp` fails fast — the general unknown_key strip prevents that on every input.",
-      "sni": "Legacy alias of tls.server_name. Contract 0.8.0 (D-078): the value is not carried over; the key is removed with unknown_key on every input — a flat sni next to tls.server_name gives the core two names and it fails fast on the whole config.",
-      "skip_cert_verify": "Legacy alias of tls.insecure. Contract 0.8.0 (D-078): the value is not carried over; the key is removed with unknown_key on every input."
+      "network": "Reserved (contract 1.1.118, D-129, owner decision 2026-10-13): the key keeps the sing-box meaning — the tcp/udp list, which masque today spells network_list (ref dialer.common.network) — and is NOT read until that rename is implemented. It is not a legacy name of vhttp: old `network=h2|h3` links are not supported and not migrated, no value is carried over, no h2→h3 warning. In a body it is an unknown key removed by the general unknown_key rule (contract 1.1.57), with no special handling. Known core behaviour until the core drops its own legacy reading (protocol/masque/legacy_options_lx.go, still present in 1.14.3-lx.17): a body that reaches the core with both `network` and a different `vhttp` fails fast — the general unknown_key strip prevents that on every input."
     },
     "lx_only": true,
     "min_core": "1.14.0-lx.1",
@@ -537,7 +559,7 @@
       "type": "masque-client",
       "kind": "endpoint",
       "min_core": "1.15.0-lx.1-rc.6",
-      "note": "Contract 1.1.253. The stored node keeps the old form; only the build for a core since min_core writes the new one, as its last step: cores since 1.15.0-lx.1-rc.9 have no type masque and would refuse the whole config. A node with a key, value or tls field without a rule here does not get into that config (on_unsupported). The same table read backwards returns a built config to a core below min_core.",
+      "note": "Contract 1.1.253. The stored node keeps the old form; only the build for a core since min_core writes the new one, as its last step: cores since 1.15.0-lx.1-rc.9 have no type masque and would refuse the whole config. Contract 1.1.269: every field the masque type of core 1.14 accepted is carried over; a field with no counterpart is left out with its `code` and the node stays. A node with a key without a rule here, a request address that is not https or an invalid tunnel address does not get into that config (on_unsupported). The same table read backwards returns a built config to a core below min_core.",
       "on_unsupported": { "action": "drop_node", "code": "masque_core_unsupported" },
       "set": {},
       "require": ["address"],
@@ -559,19 +581,21 @@
             "h2": { "version": 2 }
           }
         },
-        "private_key": { "unless": { "path": "profile", "value": "standard", "action": "refuse" } },
+        "private_key": { "code": "masque_field_not_carried", "unless": { "path": "profile", "value": "standard", "action": "drop" } },
         "public_key": { "unless": { "path": "profile", "value": "standard", "action": "drop" } },
         "uri": { "uri": { "authority": "headers.Host", "path": "path", "default": "https://cloudflareaccess.com" } },
         "ip": { "append_to": "address", "family": 4 },
         "ipv6": { "append_to": "address", "family": 6 },
         "mtu": {},
         "idle_timeout": { "config": "lx.masque.idle_timeout" },
-        "keep_alive_period": { "positive": true },
-        "network_list": { "values": { "": {}, "tcp,udp": {} } },
+        "keep_alive_period": { "positive": true, "drop": true, "code": "masque_field_not_carried" },
+        "network_list": { "values": { "": {}, "tcp,udp": {} }, "drop": true, "code": "masque_field_not_carried" },
+        "sni": { "alias_of": "tls.server_name" },
+        "skip_cert_verify": { "alias_of": "tls.insecure" },
         "tls.enabled": { "values": { "false": {}, "true": { "tls.enabled": true } } },
         "tls.server_name": {},
         "tls.disable_sni": {
-          "unless": { "path": "profile", "value": "standard", "action": "refuse" },
+          "unless": { "path": "profile", "value": "standard", "action": "keep" },
           "values": {
             "false": {},
             "true": { "tls.disable_sni": true, "tls.insecure": true }
@@ -581,6 +605,21 @@
         "tls.fragment": {},
         "tls.fragment_fallback_delay": {},
         "tls.record_fragment": {},
+        "tls.min_version": {},
+        "tls.max_version": { "drop": true, "code": "masque_field_not_carried", "unless": { "path": "vhttp", "value": "h2", "action": "keep" } },
+        "tls.cipher_suites": {},
+        "tls.curve_preferences": {},
+        "tls.handshake_timeout": {},
+        "tls.spoof": {},
+        "tls.spoof_method": {},
+        "tls.engine": { "values": { "": {}, "go": {} }, "drop": true, "code": "masque_tls_field_ignored" },
+        "tls.certificate": { "drop": true, "code": "masque_tls_field_ignored", "unless": { "path": "profile", "value": "standard", "action": "keep" } },
+        "tls.certificate_path": { "drop": true, "code": "masque_tls_field_ignored", "unless": { "path": "profile", "value": "standard", "action": "keep" } },
+        "tls.certificate_public_key_sha256": { "drop": true, "code": "masque_tls_field_ignored", "unless": { "path": "profile", "value": "standard", "action": "keep" } },
+        "tls.client_certificate": { "drop": true, "code": "masque_tls_field_ignored", "unless": { "path": "profile", "value": "standard", "action": "keep" } },
+        "tls.client_certificate_path": { "drop": true, "code": "masque_tls_field_ignored", "unless": { "path": "profile", "value": "standard", "action": "keep" } },
+        "tls.client_key": { "drop": true, "code": "masque_tls_field_ignored", "unless": { "path": "profile", "value": "standard", "action": "keep" } },
+        "tls.client_key_path": { "drop": true, "code": "masque_tls_field_ignored", "unless": { "path": "profile", "value": "standard", "action": "keep" } },
         "tls.alpn": { "drop": true },
         "tls.ech": { "drop": true },
         "tls.utls": { "drop": true },
@@ -588,9 +627,15 @@
         "tls.kernel_tx": { "drop": true },
         "tls.kernel_rx": { "drop": true },
         "fragment": { "to": "tls.fragment" },
-        "fragment_fallback_delay": { "to": "tls.fragment_fallback_delay" },
+        "fragment_fallback_delay": { "alias_of": "tls.fragment_fallback_delay" },
         "record_fragment": { "to": "tls.record_fragment" },
         "handshake_detour": {},
+        "bind_address_no_port": {},
+        "protect_path": {},
+        "routing_mark": {},
+        "reuse_addr": {},
+        "netns": {},
+        "domain_strategy": {},
         "__dialer": {}
       }
     }

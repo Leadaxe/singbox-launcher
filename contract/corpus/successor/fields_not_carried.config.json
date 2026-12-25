@@ -1,0 +1,170 @@
+{
+  "_": "Поле, у которого замены в новой форме нет, не пишется, узел остаётся; `notes` — код каждого такого поля (контракт 1.1.269).",
+  "core": "1.15.0-lx.1-rc.11",
+  "config": {
+    "outbounds": [
+      {
+        "type": "masque",
+        "tag": "ping-off",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2",
+        "keep_alive_period": "-1s"
+      },
+      {
+        "type": "masque",
+        "tag": "tcp-only",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2",
+        "network_list": "tcp"
+      },
+      {
+        "type": "masque",
+        "tag": "udp-only",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2",
+        "network_list": [
+          "udp"
+        ]
+      },
+      {
+        "type": "masque",
+        "tag": "standard-key",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "ip": "172.16.0.2",
+        "profile": "standard",
+        "uri": "https://masque.example/ip",
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ=="
+      },
+      {
+        "type": "masque",
+        "tag": "max-auto",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2",
+        "tls": {
+          "max_version": "1.2",
+          "min_version": "1.2"
+        }
+      },
+      {
+        "type": "masque",
+        "tag": "engine",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2",
+        "tls": {
+          "engine": "apple"
+        }
+      },
+      {
+        "type": "masque",
+        "tag": "certs",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2",
+        "tls": {
+          "certificate": [
+            "PEM"
+          ],
+          "certificate_path": "/ca.pem",
+          "certificate_public_key_sha256": [
+            "cGlu"
+          ],
+          "client_certificate": [
+            "PEM"
+          ],
+          "client_certificate_path": "/c.pem",
+          "client_key": [
+            "PEM"
+          ],
+          "client_key_path": "/k.pem"
+        }
+      }
+    ],
+    "endpoints": []
+  },
+  "notes": [
+    [
+      "ping-off",
+      "keep_alive_period",
+      "masque_field_not_carried"
+    ],
+    [
+      "tcp-only",
+      "network_list",
+      "masque_field_not_carried"
+    ],
+    [
+      "udp-only",
+      "network_list",
+      "masque_field_not_carried"
+    ],
+    [
+      "standard-key",
+      "private_key",
+      "masque_field_not_carried"
+    ],
+    [
+      "max-auto",
+      "tls.max_version",
+      "masque_field_not_carried"
+    ],
+    [
+      "engine",
+      "tls.engine",
+      "masque_tls_field_ignored"
+    ],
+    [
+      "certs",
+      "tls.certificate",
+      "masque_tls_field_ignored"
+    ],
+    [
+      "certs",
+      "tls.certificate_path",
+      "masque_tls_field_ignored"
+    ],
+    [
+      "certs",
+      "tls.certificate_public_key_sha256",
+      "masque_tls_field_ignored"
+    ],
+    [
+      "certs",
+      "tls.client_certificate",
+      "masque_tls_field_ignored"
+    ],
+    [
+      "certs",
+      "tls.client_certificate_path",
+      "masque_tls_field_ignored"
+    ],
+    [
+      "certs",
+      "tls.client_key",
+      "masque_tls_field_ignored"
+    ],
+    [
+      "certs",
+      "tls.client_key_path",
+      "masque_tls_field_ignored"
+    ]
+  ]
+}
