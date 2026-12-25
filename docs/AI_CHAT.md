@@ -32,8 +32,8 @@ the launcher decides which of them may run.
 This is set with the gear in the chat window.
 
 - **Bypass permissions** is on by default: the assistant reads and changes the settings by itself.
-- With it off, five switches decide: **Read logs**, **Read configs**, **Change configuration**, **Send keys to new
-  addresses**, **Use the app API**. What is on is done without a question, about the rest the assistant asks with a card, and you may refuse.
+- With it off, six switches decide: **Read logs**, **Read configs**, **Change configuration**, **Send keys to new
+  addresses**, **Send links from messages**, **Use the app API**. What is on is done without a question, about the rest the assistant asks with a card, and you may refuse.
 
 Some actions always wait for your consent in a red block, whatever the permissions are:
 
@@ -46,6 +46,12 @@ Some actions always wait for your consent in a red block, whatever the permissio
 
 **Send keys to new addresses** is off until you turn it on: a card is shown when a saved key would go to an address
 where it is not used yet. With **Bypass permissions** on, this is not asked about.
+
+**Send links from messages** is off too. When your message has a new link to a subscription, a server or a page, the
+launcher asks before sending: **Send with it** or **Cut out**. The answer holds for this link until the end of the
+conversation. The assistant does not see a link that was cut out, only `URL1`, but can add it to the launcher. With
+**Always trust** in that question, with this switch or with **Bypass permissions** on, the link is sent whole without a
+question. There is no question about a page on a public site and about a link the launcher already has.
 
 Changes made together stand on one card, **Changes**. Deletions are a red block, **Deletion**, at their place among the
 steps, with their own question. If you press **Cancel** there, what was done before it stays, the deletion and the steps
@@ -210,8 +216,8 @@ In a link and in a WireGuard or AmneziaWG `.conf` only the key is cut out, the r
 | A link to a server with the host packed in base64 too (`vmess`, `tt`, `vpn`, some `ss`), or one the launcher cannot read | One label for the whole link |
 | A WireGuard or AmneziaWG `.conf` | Labels in place of `PrivateKey`, `PresharedKey` and `HeaderProtectionKey`; the addresses and the other lines are seen |
 | A subscription link | `https://host/<label>`: the site is seen, the path and the parameters are not |
-| Any other web link with a path or parameters in your message | The same: `https://host/<label>` |
-| The same two on a public site: `github.com`, `raw.githubusercontent.com`, `*.github.io`, `gitlab.com`, `codeberg.org`, `bitbucket.org`, `*.wikipedia.org`, `t.me`, `4pda.to`, `youtube.com`, `youtu.be`, `play.google.com`, `f-droid.org`, with `www.` or `m.` too (not Gist) | The whole link; labels only in place of a password before the host, a key in the parameters (`token`, `api_key`, `signature` and the like) and another link inside that is not public. The parameters of Telegram links (`t.me`, `tg://`) are not cut out |
+| A new link in your message, to a page, a subscription or a server | Whole, with the key in it, if you chose to send it or allowed links; `URL1` in place of the whole link if you cut it out |
+| A link to a public site, in a message or as a subscription: `github.com`, `raw.githubusercontent.com`, `*.github.io`, `gitlab.com`, `codeberg.org`, `bitbucket.org`, `*.wikipedia.org`, `t.me`, `4pda.to`, `youtube.com`, `youtu.be`, `play.google.com`, `f-droid.org`, with `www.` or `m.` too (not Gist) | The whole link; labels only in place of a password before the host, a key in the parameters (`token`, `api_key`, `signature` and the like) and another link inside that is not public. The parameters of Telegram links (`t.me`, `tg://`) are not cut out |
 
 On a card a key goes by the name of its owner: **Liberty VPN, key 1** for the servers of a subscription, the name of
 the server for a server of your own.
@@ -219,7 +225,7 @@ the server for a server of your own.
 Two things are not protected this way:
 
 - **logs** leave as they are, except your keys of AI services, passwords in links and keys in the links the launcher knows or you sent;
-- a password typed in a message as plain words is not recognized. A link pasted into the chat is.
+- a password typed in a message as plain words is not recognized.
 
 ## What is kept on the computer
 

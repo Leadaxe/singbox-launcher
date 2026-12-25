@@ -8663,6 +8663,30 @@
       "other": "Потом — ещё %d действия."
     }
   },
+  "Your message has a link": {
+    "value": "В вашем сообщении есть ссылка"
+  },
+  "Your message has links": {
+    "value": "В вашем сообщении есть ссылки"
+  },
+  "Always trust": {
+    "value": "Всегда доверять"
+  },
+  "Cut out": {
+    "value": "Вырезать"
+  },
+  "Send with it": {
+    "value": "Отправить с ней"
+  },
+  "Send with them": {
+    "value": "Отправить с ними"
+  },
+  "Send links from messages": {
+    "value": "Отправлять ссылки из сообщений"
+  },
+  "Without asking. The keys the app already has are always hidden.": {
+    "value": "Без вопроса. Ключи, которые уже есть в приложении, скрыты всегда."
+  },
   "Send keys to new addresses": {
     "value": "Отправлять ключ на новый адрес"
   },
