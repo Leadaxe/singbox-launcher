@@ -11,6 +11,7 @@ import (
 	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
+	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 )
 
 const (
@@ -26,6 +27,7 @@ const (
 // кнопка.
 type Switch struct {
 	widget.Check
+	ttwidget.ToolTipWidgetExtend
 	focused bool
 	onHover func(bool) // строка списка, внутри которой он стоит
 }
@@ -33,6 +35,7 @@ type Switch struct {
 // NewSwitch создаёт переключатель; changed может быть nil.
 func NewSwitch(changed func(bool)) *Switch {
 	s := &Switch{Check: widget.Check{OnChanged: changed}}
+	s.ExtendToolTipWidget(s)
 	s.ExtendBaseWidget(s)
 	return s
 }
@@ -51,14 +54,22 @@ func (s *Switch) FocusLost() {
 
 // MouseIn implements desktop.Hoverable.
 func (s *Switch) MouseIn(e *desktop.MouseEvent) {
+	s.ToolTipWidgetExtend.MouseIn(e)
 	s.Check.MouseIn(e)
 	if s.onHover != nil {
 		s.onHover(true)
 	}
 }
 
+// MouseMoved implements desktop.Hoverable.
+func (s *Switch) MouseMoved(e *desktop.MouseEvent) {
+	s.ToolTipWidgetExtend.MouseMoved(e)
+	s.Check.MouseMoved(e)
+}
+
 // MouseOut implements desktop.Hoverable.
 func (s *Switch) MouseOut() {
+	s.ToolTipWidgetExtend.MouseOut()
 	s.Check.MouseOut()
 	if s.onHover != nil {
 		s.onHover(false)

@@ -143,7 +143,7 @@ func (r *ListRow) AddAction(text string, icon fyne.Resource, tip string, tapped 
 func (r *ListRow) AddAlways(objects ...fyne.CanvasObject) {
 	for _, o := range objects {
 		if s, ok := o.(*Switch); ok {
-			s.onHover = r.setHovered
+			s.onHover = r.Hover
 		}
 		r.always = append(r.always, o)
 	}
@@ -151,7 +151,7 @@ func (r *ListRow) AddAlways(objects ...fyne.CanvasObject) {
 
 // SetGrip — ручка порядка; видна вместе с действиями.
 func (r *ListRow) SetGrip(h *DragHandle) {
-	h.onHover = r.setHovered
+	h.onHover = r.Hover
 	h.Hidden = true
 	r.grip = h
 }
@@ -169,7 +169,9 @@ func (r *ListRow) actionsVisible() bool {
 	return false
 }
 
-func (r *ListRow) setHovered(on bool) {
+// Hover — мышь вошла в строку или вышла из неё. Зовёт и то, что стоит в строке
+// и забирает мышь себе (выбор направления).
+func (r *ListRow) Hover(on bool) {
 	if r.hovered == on {
 		return
 	}
@@ -218,7 +220,7 @@ func (r *ListRow) regionAt(p fyne.Position) int {
 
 // MouseIn implements desktop.Hoverable.
 func (r *ListRow) MouseIn(e *desktop.MouseEvent) {
-	r.setHovered(true)
+	r.Hover(true)
 	r.point(e, true)
 }
 
@@ -229,7 +231,7 @@ func (r *ListRow) MouseMoved(e *desktop.MouseEvent) { r.point(e, false) }
 func (r *ListRow) MouseOut() {
 	r.region = rowRegionNone
 	r.ToolTipWidget.MouseOut()
-	r.setHovered(false)
+	r.Hover(false)
 }
 
 // point ведёт подсказку за мышью: у кусков текста она своя.
@@ -307,6 +309,10 @@ type RowButton struct {
 	ttwidget.Button
 	// Unavailable — у этого элемента действия нет: кнопка не появляется.
 	Unavailable bool
+	// Pinned — видна всегда, а не только под мышью: без неё элемент не работает.
+	Pinned bool
+	// MenuText — имя в меню правой кнопки; "" — надпись, без неё подсказка.
+	MenuText string
 
 	row     *ListRow
 	focused bool
@@ -315,13 +321,13 @@ type RowButton struct {
 // MouseIn implements desktop.Hoverable.
 func (b *RowButton) MouseIn(e *desktop.MouseEvent) {
 	b.Button.MouseIn(e)
-	b.row.setHovered(true)
+	b.row.Hover(true)
 }
 
 // MouseOut implements desktop.Hoverable.
 func (b *RowButton) MouseOut() {
 	b.Button.MouseOut()
-	b.row.setHovered(false)
+	b.row.Hover(false)
 }
 
 // FocusGained implements fyne.Focusable.
@@ -446,7 +452,7 @@ func (d *listRowRenderer) update() {
 
 	visible := r.actionsVisible()
 	for _, b := range r.actions {
-		b.Hidden = !visible || b.Unavailable
+		b.Hidden = b.Unavailable || !visible && !b.Pinned
 	}
 	if r.grip != nil {
 		r.grip.Hidden = !visible
@@ -487,7 +493,12 @@ func (d *listRowRenderer) MinSize() fyne.Size {
 			always += o.MinSize().Width + theme.Padding()
 		}
 	}
-	// Действия в минимум не входят: они ложатся на место текста.
+	for _, b := range d.r.actions {
+		if b.Pinned && !b.Unavailable {
+			always += b.MinSize().Width + theme.Padding()
+		}
+	}
+	// Остальные действия в минимум не входят: они ложатся на место текста.
 	return fyne.NewSize(2*listRowInset+listRowLead+listRowGap+listRowMinText+always+d.valueWidth(), h)
 }
 
