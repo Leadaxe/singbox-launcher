@@ -42,6 +42,7 @@ func (ac *AppController) ShowRebuildError(err error) {
 		ac.showPendingQuestion()
 		return
 	}
+	ac.raiseMainWindow() // запуск мог прийти из трея или при входе в систему
 	ac.showErrorUI("RebuildError", fmt.Errorf("%s", locale.Tf(rebuildText, err.Error())))
 }
 

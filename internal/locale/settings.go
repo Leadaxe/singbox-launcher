@@ -101,6 +101,12 @@ type Settings struct {
 	// перед запуском тоже нужна.
 	ConfigCoreVersion string `json:"config_core_version,omitempty"`
 
+	// ConfigStatePrint — отпечаток настроек (state.SettingsPrint), из которых
+	// собран config.json. Не совпал с настройками на диске — конфиг устарел,
+	// и это видно после любого перезапуска: сама отметка «устарел» живёт в
+	// памяти. Пусто — неизвестно, перед запуском ядра конфиг собирается заново.
+	ConfigStatePrint string `json:"config_state_print,omitempty"`
+
 	// FirstRunNoticeShown — одноразовое уведомление «данных предыдущей
 	// версии не найдено» (SPEC 135 §3.4) уже показано. Ставится сразу после
 	// показа; до тех пор уведомление всплывает на каждом старте, где в

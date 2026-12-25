@@ -111,6 +111,17 @@ type RemoteDaemon struct {
 	// LeftOut — правила, которые последняя сборка конфига машины сняла; nil —
 	// не сняла ни одного.
 	LeftOut *MachineLeftOut `json:"left_out,omitempty"`
+	// Built — из каких настроек собран конфиг машины; nil — неизвестно.
+	Built *MachineBuild `json:"built,omitempty"`
+}
+
+// MachineBuild — запись о последней сборке конфига машины.
+type MachineBuild struct {
+	// ConfigSHA — sha256 собранного конфига: о файле с другим sha запись не
+	// говорит ничего.
+	ConfigSHA string `json:"config_sha"`
+	// StatePrint — отпечаток настроек (state.SettingsPrint).
+	StatePrint string `json:"state_print"`
 }
 
 // MachineLeftOut — снятые сборкой правила машины. Пишет её любая сборка: окно
@@ -753,6 +764,17 @@ func (r *RemoteRegistry) SetLeftOut(id, configSHA string, rules []LeftOutRule) e
 			return false
 		}
 		d.LeftOut = next
+		return true
+	})
+}
+
+// SetBuilt записывает, из каких настроек собран конфиг машины.
+func (r *RemoteRegistry) SetBuilt(id string, b MachineBuild) error {
+	return r.mutate(id, func(d *RemoteDaemon) bool {
+		if d.Built != nil && *d.Built == b {
+			return false
+		}
+		d.Built = &b
 		return true
 	})
 }

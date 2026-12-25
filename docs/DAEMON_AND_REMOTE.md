@@ -345,6 +345,7 @@ carries:
 | `auto_deploy_subscriptions` | the **Auto-deploy subscription updates** checkbox (§4.4a) |
 | `last_auto_deploy` | when the last auto-deploy check ran and how it ended |
 | `left_out` | the rules the last build of the machine's config left out because of their target, and the sha256 of that config |
+| `built` | what the machine's config was built from: the sha256 of the config and the fingerprint of the settings. When the saved settings differ, **Deploy** has an orange dot, also after a restart of the launcher, and builds the config before sending it |
 
 The row shows `goos`/`goarch`, and the machine's config is built for the same pair.
 
