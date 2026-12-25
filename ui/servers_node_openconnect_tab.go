@@ -19,6 +19,7 @@ import (
 	"singbox-launcher/core"
 	"singbox-launcher/core/certpin"
 	"singbox-launcher/core/services"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 )
 
@@ -192,7 +193,7 @@ func openConnectSince(t, now time.Time) string {
 func buildOpenConnectNetwork(ac *core.AppController, scope services.ProxyScope, box *fyne.Container, tag string,
 	view openConnectNetworkView, st services.OpenConnectStatus, rows []ocRow) {
 	note := func(text string) {
-		l := widget.NewLabel(text)
+		l := fynewidget.NewLabel(text)
 		l.Wrapping = fyne.TextWrapWord
 		l.Importance = widget.LowImportance
 		box.Add(l)

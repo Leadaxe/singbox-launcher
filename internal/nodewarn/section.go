@@ -352,8 +352,8 @@ func PlainText(t Text) string {
 // Отдельный виджет, а не приписка к тексту: подпись должна отличаться от
 // самого текста, а рисовать её наравне с ним значило бы спорить с ним за
 // внимание.
-func caption(s string) *widget.Label {
-	l := widget.NewLabel(s)
+func caption(s string) *fynewidget.Label {
+	l := fynewidget.NewLabel(s)
 	l.Wrapping = fyne.TextWrapWord
 	l.Importance = widget.LowImportance
 	return l

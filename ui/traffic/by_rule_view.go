@@ -21,6 +21,7 @@ import (
 
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 )
 
@@ -78,12 +79,12 @@ func buildByRuleView(deps WindowDeps, onPick func(r services.RuleStat)) *byRuleV
 			return len(v.rows), 5
 		},
 		func() fyne.CanvasObject {
-			l := widget.NewLabel("")
+			l := fynewidget.NewLabel("")
 			l.Truncation = fyne.TextTruncateEllipsis
 			return l
 		},
 		func(id widget.TableCellID, o fyne.CanvasObject) {
-			l := o.(*widget.Label)
+			l := o.(*fynewidget.Label)
 			v.mu.Lock()
 			if id.Row >= len(v.rows) {
 				v.mu.Unlock()

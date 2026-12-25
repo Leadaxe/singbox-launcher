@@ -439,7 +439,7 @@ func buildSingleCustomRuleRow(
 	// вместо выбора цели — имя действия, иначе выбор заменил бы действие
 	// маршрутом.
 	if a := corestate.RuleOwnAction(customRule.Rule.Rule); a != "" {
-		actionLabel := widget.NewLabel(a)
+		actionLabel := fynewidget.NewLabel(a)
 		actionLabel.Importance = widget.LowImportance
 		outboundWidget = actionLabel
 	}
@@ -449,7 +449,7 @@ func buildSingleCustomRuleRow(
 	// остаётся, число частей — в подписи правила.
 	partsUseOut := wizardmodels.RulePartsUseOut(customRule)
 	if wizardmodels.IsMultiPartRule(customRule) && !partsUseOut {
-		partsLabel := ttwidget.NewLabel(locale.Tf("%d rules", len(customRule.Rule.Rules)))
+		partsLabel := fynewidget.NewTipLabel(locale.Tf("%d rules", len(customRule.Rule.Rules)))
 		partsLabel.Importance = widget.LowImportance
 		partsLabel.SetToolTip(wizardmodels.RulePartsSummary(customRule.Rule.Rules))
 		outboundWidget = partsLabel

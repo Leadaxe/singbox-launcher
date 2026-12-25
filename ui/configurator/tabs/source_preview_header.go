@@ -37,6 +37,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	corestate "singbox-launcher/core/state"
+	"singbox-launcher/internal/fynewidget"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 )
 
@@ -80,7 +81,7 @@ func sourcePreviewCard(src *corestate.Source) fyne.CanvasObject {
 
 	box := container.NewVBox(titleRow)
 	if announce != "" {
-		msg := widget.NewLabel(announce)
+		msg := fynewidget.NewLabel(announce)
 		msg.Wrapping = fyne.TextWrapWord
 		msg.Importance = widget.LowImportance
 		box.Add(msg)

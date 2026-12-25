@@ -81,15 +81,15 @@ type ruleDNSTab struct {
 	serverOptions []string
 	fixed         *widget.Entry
 	fixedRow      fyne.CanvasObject
-	fixedNote     *widget.Label
-	fixedError    *widget.Label
+	fixedNote     *fynewidget.Label
+	fixedError    *fynewidget.Label
 	ipVersion     *widget.Select
 	ipVersionRow  fyne.CanvasObject
-	ipVersionNote *widget.Label
+	ipVersionNote *fynewidget.Label
 	blockHTTPS    *widget.Check
-	narrowNote    *widget.Label
+	narrowNote    *fynewidget.Label
 	noEffect      *fynewidget.IconLabel
-	hint          *widget.Label
+	hint          *fynewidget.Label
 	// fate — список правила для DNS не годится (ядро 1.15).
 	fate   *widget.Label
 	target template.TargetSpec
@@ -120,9 +120,9 @@ func newRuleDNSTab(model *wizardmodels.WizardModel, initial *corestate.RuleDNS, 
 	fixedGrow := newGrowEntry()
 	d.fixed = &fixedGrow.Entry
 	d.fixed.SetPlaceHolder("192.168.1.10")
-	d.fixedNote = widget.NewLabel(locale.T("One address per line, IPv4 or IPv6."))
+	d.fixedNote = fynewidget.NewLabel(locale.T("One address per line, IPv4 or IPv6."))
 	d.fixedNote.Importance = widget.LowImportance
-	d.fixedError = widget.NewLabel("")
+	d.fixedError = fynewidget.NewLabel("")
 	d.fixedError.Wrapping = fyne.TextWrapWord
 	d.fixedError.Importance = widget.DangerImportance
 	d.fixedError.Hide()
@@ -131,13 +131,13 @@ func newRuleDNSTab(model *wizardmodels.WizardModel, initial *corestate.RuleDNS, 
 	d.ipVersion = widget.NewSelect(ruleIPVersionTitles(), nil)
 	d.ipVersionRow = container.NewHBox(widget.NewLabel(locale.T("IP version")),
 		fynewidget.FitSelect(d.ipVersion))
-	d.ipVersionNote = widget.NewLabel(locale.T("Resolves this rule's domains to the chosen IP version before routing. IPv4 only and IPv6 only also answer DNS queries for the other version with an empty reply."))
+	d.ipVersionNote = fynewidget.NewLabel(locale.T("Resolves this rule's domains to the chosen IP version before routing. IPv4 only and IPv6 only also answer DNS queries for the other version with an empty reply."))
 	d.ipVersionNote.Wrapping = fyne.TextWrapWord
 	d.ipVersionNote.Importance = widget.LowImportance
 	// Block HTTPS (контракт 1.1.173): HTTPS/SVCB под правило — пустым
 	// ответом, чтобы браузер не взял ECH и SNI остался открытым.
 	d.blockHTTPS = widget.NewCheck(locale.T("Block HTTPS/SVCB records (no ECH)"), nil)
-	d.narrowNote = widget.NewLabel(locale.T("DNS options apply to these domains on any port and protocol."))
+	d.narrowNote = fynewidget.NewLabel(locale.T("DNS options apply to these domains on any port and protocol."))
 	d.narrowNote.Wrapping = fyne.TextWrapWord
 	d.narrowNote.Importance = widget.LowImportance
 	d.narrowNote.Hide()
@@ -150,7 +150,7 @@ func newRuleDNSTab(model *wizardmodels.WizardModel, initial *corestate.RuleDNS, 
 	if model != nil {
 		d.target = model.Target
 	}
-	d.hint = widget.NewLabel("")
+	d.hint = fynewidget.NewLabel("")
 	d.hint.Wrapping = fyne.TextWrapWord
 	d.hint.Importance = widget.LowImportance
 	d.hint.Hide()

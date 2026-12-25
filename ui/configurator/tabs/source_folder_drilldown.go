@@ -574,7 +574,7 @@ func folderDrillHeader(
 	if announce == "" || !announceOpen {
 		return wrap
 	}
-	msg := widget.NewLabel(announce)
+	msg := fynewidget.NewLabel(announce)
 	msg.Wrapping = fyne.TextWrapWord
 	msg.Importance = widget.LowImportance
 	return container.NewVBox(wrap, msg)
@@ -807,7 +807,7 @@ func renderFolderDrillRows(
 		if input.Kind == corestate.SourceKindSubscription {
 			text = locale.T("No nodes yet — refresh this subscription in the sources list.")
 		}
-		hint := widget.NewLabel(text)
+		hint := fynewidget.NewLabel(text)
 		hint.Wrapping = fyne.TextWrapWord
 		hint.Importance = widget.LowImportance
 		sourcesBox.Add(hint)

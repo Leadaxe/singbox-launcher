@@ -174,7 +174,7 @@ func (t *mixinsTab) render() {
 	t.rows.Objects = nil
 	t.group.Reset()
 	if len(t.list()) == 0 {
-		empty := widget.NewLabel(locale.T(mixinsEmptyText))
+		empty := fynewidget.NewLabel(locale.T(mixinsEmptyText))
 		empty.Wrapping = fyne.TextWrapWord
 		empty.Importance = widget.LowImportance
 		t.rows.Add(empty)

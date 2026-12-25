@@ -127,7 +127,7 @@ func (f *folderAddNodes) showPasteDialog() {
 
 	// Ловушка fyne-label-minwidth-trap: подсказка обязана переноситься, иначе
 	// одна длинная строка задаёт диалогу min-width во весь экран.
-	hint := widget.NewLabel(locale.T(folderAddNodesPasteHintText))
+	hint := fynewidget.NewLabel(locale.T(folderAddNodesPasteHintText))
 	hint.Wrapping = fyne.TextWrapWord
 	hint.Importance = widget.LowImportance
 

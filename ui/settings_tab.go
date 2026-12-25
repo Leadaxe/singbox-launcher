@@ -2,17 +2,14 @@ package ui
 
 import (
 	"fmt"
-	"image/color"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
-	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
@@ -58,13 +55,11 @@ func BuildSettingsContent(ac *core.AppController) (fyne.CanvasObject, func()) {
 	binDir := ac.FileService.Layout.Data.Bin()
 
 	// ---- Subscriptions section ---------------------------------------------
-	subsTitle := widget.NewLabelWithStyle(locale.T("Subscriptions"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
-
-	autoUpdateCheck := widget.NewCheck(locale.T("Auto-update subscriptions"), nil)
+	autoUpdateCheck := fynewidget.NewSwitch(nil)
 	autoUpdateCheck.SetChecked(ac.StateService.IsAutoUpdateEnabled())
 	autoUpdateCheck.OnChanged = func(enabled bool) {
 		if !saveSettings(ac.UIService.MainWindow, binDir, func(s *locale.Settings) { s.SubscriptionAutoUpdateDisabled = !enabled }) {
-			setCheckQuietly(autoUpdateCheck, !enabled)
+			setCheckQuietly(&autoUpdateCheck.Check, !enabled)
 			return
 		}
 		ac.StateService.SetAutoUpdateEnabled(enabled)
@@ -72,12 +67,11 @@ func BuildSettingsContent(ac *core.AppController) (fyne.CanvasObject, func()) {
 
 	// Auto-ping is a connection-behavior toggle (ping proxies after VPN
 	// connects), not a subscription setting — it gets its own section.
-	connTitle := widget.NewLabelWithStyle(locale.T("Connection"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
-	autoPingCheck := widget.NewCheck(locale.T("Auto-ping on connect"), nil)
+	autoPingCheck := fynewidget.NewSwitch(nil)
 	autoPingCheck.SetChecked(ac.StateService.IsAutoPingAfterConnectEnabled())
 	autoPingCheck.OnChanged = func(enabled bool) {
 		if !saveSettings(ac.UIService.MainWindow, binDir, func(s *locale.Settings) { s.AutoPingAfterConnectDisabled = !enabled }) {
-			setCheckQuietly(autoPingCheck, !enabled)
+			setCheckQuietly(&autoPingCheck.Check, !enabled)
 			return
 		}
 		ac.StateService.SetAutoPingAfterConnectEnabled(enabled)
@@ -91,9 +85,6 @@ func BuildSettingsContent(ac *core.AppController) (fyne.CanvasObject, func()) {
 	// while user pastes a long UA); save fires on focus-loss via OnSubmitted
 	// pattern and explicitly on Reset.
 	defaultUA := configtypes.BuildSubscriptionUserAgent()
-	uaLabel := widget.NewLabel(locale.T("User-Agent:"))
-	uaHint := widget.NewLabel(locale.Tf("Custom User-Agent sent on subscription fetches. Leave empty to use the default: %s", defaultUA))
-	uaHint.Wrapping = fyne.TextWrapWord
 	uaEntry := widget.NewEntry()
 	uaEntry.SetPlaceHolder(defaultUA)
 	{
@@ -155,18 +146,18 @@ func BuildSettingsContent(ac *core.AppController) (fyne.CanvasObject, func()) {
 	})
 	uaResetBtn.SetToolTip(locale.T("Reset to default"))
 
-	uaRow := container.NewBorder(nil, nil, uaLabel, uaResetBtn, uaEntry)
+	uaRow := fynewidget.NewSettingsRow(locale.T("User-Agent:"),
+		locale.T("Sent when subscriptions are updated. Empty: the default one."),
+		container.NewHBox(fynewidget.FixedWidth(270, uaEntry), uaResetBtn))
 
 	// ---- Умолчания подписок (SPEC 118 Т8) ----------------------------------
 	// Прежде они жили в состоянии (`connections.defaults`) и правились только
 	// руками в state.json; с v7 это настройки приложения — одни на все
 	// профили мастера, — и место им здесь, рядом с остальным поведением
 	// лаунчера.
-	subDefaultsBlock := buildSubscriptionDefaultsBlock(ac, binDir)
+	subDefaultRows := subscriptionDefaultRows(ac, binDir)
 
 	// ---- Language section --------------------------------------------------
-	langTitle := widget.NewLabelWithStyle(locale.T("Language"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
-	langLabel := widget.NewLabel(locale.T("Language:"))
 	langSelect := widget.NewSelect(locale.LangDisplayNames(), nil)
 	langSelect.Selected = locale.LangDisplayName(locale.GetLang())
 
@@ -219,11 +210,10 @@ func BuildSettingsContent(ac *core.AppController) (fyne.CanvasObject, func()) {
 		}()
 	}
 
-	// langSelect stretches; button stays compact on the right.
-	langRow := container.NewBorder(nil, nil, langLabel, downloadLocalesBtn, langSelect)
+	langRow := fynewidget.NewSettingsRow(locale.T("Language:"), "",
+		container.NewHBox(fynewidget.FitSelect(langSelect), downloadLocalesBtn))
 
 	// ---- Subscription identification (SPEC 061 Phase 4) -------------------
-	subIDTitle := widget.NewLabelWithStyle(locale.T("Subscription identification"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
 	subIDBlock := buildSubscriptionIdentificationBlock(ac, binDir)
 
 	// ---- Debug API (переехал из Diagnostics tab) ---------------------------
@@ -239,87 +229,76 @@ func BuildSettingsContent(ac *core.AppController) (fyne.CanvasObject, func()) {
 
 	// ---- Автозапуск (SPEC 139 §8, только Windows, кроме win7-32) -----------
 	// В разделе Connection: «запускать при входе» — поведение подключения.
-	connBlock := container.NewVBox(connTitle, autoPingCheck)
+	connRows := []fyne.CanvasObject{
+		fynewidget.NewSettingsRow(locale.T("Auto-ping on connect"), "", autoPingCheck),
+	}
 	refresh := refreshStorage
 	if core.AutostartSupported {
-		autostartBlock, refreshAutostart := buildAutostartBlock(ac)
-		connBlock.Add(autostartBlock)
+		autostart, refreshAutostart := autostartRows(ac)
+		connRows = append(connRows, autostart...)
 		refresh = func() {
 			refreshStorage()
 			refreshAutostart()
 		}
 	}
-	linksBlock, refreshLinks := buildLinkHandlerBlock(ac)
-	connBlock.Add(linksBlock)
+	linksRow, refreshLinks := buildLinkHandlerBlock(ac)
+	connRows = append(connRows, linksRow)
 	refreshRest := refresh
 	refresh = func() {
 		refreshRest()
 		refreshLinks()
 	}
 	if core.ElevateAtStartSupported {
-		connBlock.Add(buildElevateOnStartBlock(ac, binDir))
+		connRows = append(connRows, elevateOnStartRow(ac, binDir))
 	}
+
+	subRows := append([]fyne.CanvasObject{
+		fynewidget.NewSettingsRow(locale.T("Auto-update subscriptions"), "", autoUpdateCheck),
+		uaRow,
+	}, subDefaultRows...)
 
 	// Language first so the two subscription sections (Subscriptions +
 	// Subscription identification) sit together instead of being split by the
 	// Language block.
 	content := container.NewVBox(
-		langTitle,
-		langRow,
-		widget.NewSeparator(),
-		connBlock,
-		widget.NewSeparator(),
-		subsTitle,
-		autoUpdateCheck,
-		uaRow,
-		uaHint,
-		subDefaultsBlock,
-		widget.NewSeparator(),
-		subIDTitle,
+		fynewidget.NewSettingsBlock(locale.T("Language"), langRow),
+		fynewidget.NewSettingsBlock(locale.T("Connection"), connRows...),
+		fynewidget.NewSettingsBlock(locale.T("Subscriptions"), subRows...),
 		subIDBlock,
-		widget.NewSeparator(),
 		debugAPIBlock,
-		widget.NewSeparator(),
 		storageBlock,
 	)
 	return content, refresh
 }
 
-// buildElevateOnStartBlock — чекбокс авто-повышения при старте с TUN
+// elevateOnStartRow — переключатель авто-повышения при старте с TUN
 // (дополнение 24.09 к SPEC 139): settings.json elevate_on_start_for_tun, по
 // умолчанию включено. Применяется со следующего запуска.
-func buildElevateOnStartBlock(ac *core.AppController, binDir string) fyne.CanvasObject {
-	check := widget.NewCheck(locale.T("Ask for administrator rights at start when TUN is enabled"), nil)
+func elevateOnStartRow(ac *core.AppController, binDir string) fyne.CanvasObject {
+	check := fynewidget.NewSwitch(nil)
 	cur := locale.LoadSettings(binDir)
 	check.SetChecked(cur.ShouldElevateOnStartForTun())
 	check.OnChanged = func(on bool) {
 		if !saveSettings(ac.UIService.MainWindow, binDir, func(s *locale.Settings) { s.ElevateOnStartForTun = &on }) {
-			setCheckQuietly(check, !on)
+			setCheckQuietly(&check.Check, !on)
 		}
 	}
-	hint := widget.NewLabel(locale.T("Off: the launcher starts without rights and asks when you press Start"))
-	hint.Wrapping = fyne.TextWrapWord
-	hint.Importance = widget.LowImportance
-	return container.NewVBox(check, hint)
+	return fynewidget.NewSettingsRow(locale.T("Ask for administrator rights at start when TUN is enabled"),
+		locale.T("Off: the launcher starts without rights and asks when you press Start"), check)
 }
 
-// autostartIndent — отступ вложенного чекбокса «Connect VPN at sign-in».
-const autostartIndent = 28
-
-// buildAutostartBlock — чекбоксы автозапуска (SPEC 139 §8): «Start with
-// Windows» и вложенный «Connect VPN at sign-in» (доступен при отмеченном
-// первом). Значение другой копии лаунчера — не отмечено, с подсказкой;
+// autostartRows — автозапуск (SPEC 139 §8): «Start with Windows» и строка
+// «Connect VPN at sign-in» под ней (доступна при включённой первой). Значение другой копии лаунчера — не отмечено, с подсказкой;
 // установка перезаписывает его. В повышенном экземпляре оба недоступны:
 // значение пользовательское, а повышение могло пойти под другой учётной
 // записью. Второе значение — refresh: перечитывает реестр при выборе
 // вкладки Settings.
-func buildAutostartBlock(ac *core.AppController) (fyne.CanvasObject, func()) {
-	startCheck := widget.NewCheck(locale.T("Start with Windows"), nil)
-	connectCheck := widget.NewCheck(locale.T("Connect VPN at sign-in"), nil)
-	hint := widget.NewLabel("")
-	hint.Wrapping = fyne.TextWrapBreak
-	hint.Importance = widget.LowImportance
-	hint.Hide()
+func autostartRows(ac *core.AppController) ([]fyne.CanvasObject, func()) {
+	startCheck := fynewidget.NewSwitch(nil)
+	connectCheck := fynewidget.NewSwitch(nil)
+	startRow := fynewidget.NewSettingsRow(locale.T("Start with Windows"), "", startCheck)
+	startRow.Note.Wrapping = fyne.TextWrapBreak // в пояснении бывает путь
+	connectRow := fynewidget.NewSettingsRow(locale.T("Connect VPN at sign-in"), "", connectCheck)
 
 	var refresh func()
 	apply := func(bool) {
@@ -337,7 +316,7 @@ func buildAutostartBlock(ac *core.AppController) (fyne.CanvasObject, func()) {
 			})
 		}()
 	}
-	setChecked := func(c *widget.Check, v bool) {
+	setChecked := func(c *fynewidget.Switch, v bool) {
 		c.OnChanged = nil
 		c.SetChecked(v)
 		c.OnChanged = apply
@@ -350,14 +329,12 @@ func buildAutostartBlock(ac *core.AppController) (fyne.CanvasObject, func()) {
 		case st.Locked:
 			startCheck.Disable()
 			connectCheck.Disable()
-			hint.SetText(locale.T("Change this in a normal start, not as administrator"))
-			hint.Show()
+			startRow.SetNote(locale.T("Change this in a normal start, not as administrator"))
 			return
 		case st.OtherExe != "":
-			hint.SetText(locale.Tf("Windows starts another copy: %s", st.OtherExe))
-			hint.Show()
+			startRow.SetNote(locale.Tf("Windows starts another copy: %s", st.OtherExe))
 		default:
-			hint.Hide()
+			startRow.SetNote("")
 		}
 		startCheck.Enable()
 		if st.Enabled {
@@ -368,16 +345,10 @@ func buildAutostartBlock(ac *core.AppController) (fyne.CanvasObject, func()) {
 	}
 	refresh()
 
-	indent := canvas.NewRectangle(color.Transparent)
-	indent.SetMinSize(fyne.NewSize(autostartIndent, 1))
-	return container.NewVBox(
-		startCheck,
-		container.NewBorder(nil, nil, indent, nil, connectCheck),
-		hint,
-	), refresh
+	return []fyne.CanvasObject{startRow, connectRow}, refresh
 }
 
-// buildSubscriptionDefaultsBlock — два умолчания подписок (SPEC 118 Т8):
+// subscriptionDefaultRows — два умолчания подписок (SPEC 118 Т8):
 // интервал автообновления и кап узлов.
 //
 // Оба поля — ДЕФОЛТЫ, а не настройки конкретной подписки: у каждой подписки
@@ -394,28 +365,18 @@ func buildAutostartBlock(ac *core.AppController) (fyne.CanvasObject, func()) {
 //
 // Пустое поле = встроенный дефолт; он и стоит плейсхолдером, чтобы «пусто»
 // не читалось как «ноль» или «выключено».
-func buildSubscriptionDefaultsBlock(ac *core.AppController, binDir string) fyne.CanvasObject {
+func subscriptionDefaultRows(ac *core.AppController, binDir string) []fyne.CanvasObject {
 	st := locale.LoadSettings(binDir)
 
 	reloadEntry := widget.NewEntry()
 	reloadEntry.SetPlaceHolder(subscriptionDefaultReloadFallback)
 	reloadEntry.SetText(st.DefaultSubscriptionReload)
-	reloadHint := widget.NewLabel(locale.Tf(
-		"Used when a subscription has neither its own schedule nor a profile-update-interval header. Go-duration form: 4h, 30m. Empty — built-in default (%s).",
-		subscriptionDefaultReloadFallback))
-	reloadHint.Wrapping = fyne.TextWrapWord
-	reloadHint.Importance = widget.LowImportance
 
 	maxNodesEntry := widget.NewEntry()
 	maxNodesEntry.SetPlaceHolder(strconv.Itoa(configtypes.MaxNodesPerSubscription))
 	if st.DefaultSubscriptionMaxNodes > 0 {
 		maxNodesEntry.SetText(strconv.Itoa(st.DefaultSubscriptionMaxNodes))
 	}
-	maxNodesHint := widget.NewLabel(locale.Tf(
-		"Used when a subscription has no max_nodes of its own — providers do not send this one in headers. It is a real parse limit, not a badge: nodes past it are not read at all. Empty — the hard ceiling (%d).",
-		configtypes.MaxNodesPerSubscription))
-	maxNodesHint.Wrapping = fyne.TextWrapWord
-	maxNodesHint.Importance = widget.LowImportance
 
 	// Ошибка ввода показывается строкой под полями, а не диалогом: диалог
 	// на каждый недописанный «4» посреди набора «4h» — это модальное окно
@@ -508,24 +469,17 @@ func buildSubscriptionDefaultsBlock(ac *core.AppController, binDir string) fyne.
 	maxNodesEntry.OnChanged = debounceSettingsWrite(saveMaxNodes)
 	maxNodesEntry.OnSubmitted = saveMaxNodes
 
-	// SPEC 116 W12 фикс 6: поля — ПО СОДЕРЖИМОМУ. Через Border растянутый на
-	// всю ширину ввод обещал длинное значение, а внутри живут «4h» и «300»:
-	// поле шириной в пол-экрана под три символа читается как незаполненная
-	// форма. Тот же приём, что у HWID, — GridWrap фиксированной ширины,
-	// хвост строки отдан спейсеру.
-	shortEntry := func(e fyne.CanvasObject, w float32) fyne.CanvasObject {
-		return container.New(layout.NewGridWrapLayout(fyne.NewSize(w, e.MinSize().Height)), e)
-	}
-	return container.NewVBox(
-		container.NewHBox(widget.NewLabel(locale.T("Default update interval:")),
-			shortEntry(reloadEntry, 90), layout.NewSpacer()),
-		reloadHint,
+	// SPEC 116 W12 фикс 6: поля — ПО СОДЕРЖИМОМУ: внутри живут «4h» и «300».
+	return []fyne.CanvasObject{
+		fynewidget.NewSettingsRow(locale.T("Default update interval:"),
+			locale.Tf("Used when a subscription has no schedule of its own. For example: 4h, 30m. Empty: %s.", subscriptionDefaultReloadFallback),
+			fynewidget.FixedWidth(90, reloadEntry)),
 		reloadErr,
-		container.NewHBox(widget.NewLabel(locale.T("Default max nodes:")),
-			shortEntry(maxNodesEntry, 90), layout.NewSpacer()),
-		maxNodesHint,
+		fynewidget.NewSettingsRow(locale.T("Default max nodes:"),
+			locale.Tf("Used when a subscription has no limit of its own. Servers above this number are not read. Empty: %d.", configtypes.MaxNodesPerSubscription),
+			fynewidget.FixedWidth(90, maxNodesEntry)),
 		maxNodesErr,
-	)
+	}
 }
 
 // subscriptionDefaultReloadFallback — встроенный дефолт интервала
@@ -598,24 +552,26 @@ func buildSubscriptionIdentificationBlock(ac *core.AppController, binDir string)
 	}
 
 	// --- send_hwid checkbox + "?" help
-	sendHWIDCheck := widget.NewCheck(locale.T("Send device ID"), nil)
+	sendHWIDCheck := fynewidget.NewSwitch(nil)
 	sendHWIDCheck.SetChecked(st.ShouldSendHWID())
 	sendHWIDHelp := fynewidget.NewIconButton(icons.Help, locale.T("Help"), helpDialog(
 		locale.T("Send device ID"),
 		locale.T(sendHwidTooltipText),
 	))
 	sendHWIDHelp.Importance = widget.LowImportance
-	sendHWIDRow := container.NewHBox(sendHWIDCheck, sendHWIDHelp)
+	sendHWIDRow := fynewidget.NewSettingsRow(locale.T("Send device ID"), "", container.NewHBox(sendHWIDHelp, sendHWIDCheck))
+	sendHWIDRow.Switch = sendHWIDCheck
 
 	// --- hash_model checkbox + "?" help
-	hashModelCheck := widget.NewCheck(locale.T("Hash device model (privacy)"), nil)
+	hashModelCheck := fynewidget.NewSwitch(nil)
 	hashModelCheck.SetChecked(st.SubscriptionDeviceModelHashed)
 	hashModelHelp := fynewidget.NewIconButton(icons.Help, locale.T("Help"), helpDialog(
 		locale.T("Hash device model (privacy)"),
 		locale.T(hashDeviceModelTooltipText),
 	))
 	hashModelHelp.Importance = widget.LowImportance
-	hashModelRow := container.NewHBox(hashModelCheck, hashModelHelp)
+	hashModelRow := fynewidget.NewSettingsRow(locale.T("Hash device model (privacy)"), "", container.NewHBox(hashModelHelp, hashModelCheck))
+	hashModelRow.Switch = hashModelCheck
 	if !st.ShouldSendHWID() {
 		hashModelCheck.Disable() // greyed when whole HWID send is off
 	}
@@ -630,7 +586,7 @@ func buildSubscriptionIdentificationBlock(ac *core.AppController, binDir string)
 	// Wire send_hwid first so hashModelCheck.Enable/Disable can react.
 	sendHWIDCheck.OnChanged = func(checked bool) {
 		if !saveSettings(ac.UIService.MainWindow, binDir, func(s *locale.Settings) { s.SubscriptionSendHWID = &checked }) {
-			setCheckQuietly(sendHWIDCheck, !checked)
+			setCheckQuietly(&sendHWIDCheck.Check, !checked)
 			return
 		}
 		if checked {
@@ -642,7 +598,7 @@ func buildSubscriptionIdentificationBlock(ac *core.AppController, binDir string)
 
 	hashModelCheck.OnChanged = func(checked bool) {
 		if !saveSettings(ac.UIService.MainWindow, binDir, func(s *locale.Settings) { s.SubscriptionDeviceModelHashed = checked }) {
-			setCheckQuietly(hashModelCheck, !checked)
+			setCheckQuietly(&hashModelCheck.Check, !checked)
 		}
 	}
 
@@ -676,16 +632,15 @@ func buildSubscriptionIdentificationBlock(ac *core.AppController, binDir string)
 		)
 	}
 
-	hwidLabel := widget.NewLabel(locale.T("Device ID (HWID):"))
 	// SPEC 116 W12 фикс 6: ID виден ЦЕЛИКОМ. Прежние 120px показывали
 	// двенадцать символов из тридцати шести, и «свой» ID нельзя было ни
 	// сверить с тем, что зарегистрировано у провайдера, ни продиктовать в
 	// поддержку — только выделить вслепую и скопировать. 340px ≈ полный
 	// UUID 8-4-4-4-12 моноширинной ширины поля.
-	hwidEntryFixed := container.New(layout.NewGridWrapLayout(fyne.NewSize(340, hwidEntry.MinSize().Height)), hwidEntry)
-	hwidRow := container.NewHBox(hwidLabel, hwidEntryFixed, regenBtn, layout.NewSpacer())
+	hwidRow := fynewidget.NewSettingsRow(locale.T("Device ID (HWID):"), "",
+		container.NewHBox(fynewidget.FixedWidth(340, hwidEntry), regenBtn))
 
-	return container.NewVBox(
+	return fynewidget.NewSettingsBlock(locale.T("Subscription identification"),
 		sendHWIDRow,
 		hashModelRow,
 		hwidRow,
@@ -704,19 +659,13 @@ func buildDebugAPIRow(ac *core.AppController) fyne.CanvasObject {
 	binDir := ac.FileService.Layout.Data.Bin()
 	st := locale.LoadSettings(binDir)
 
-	title := widget.NewLabelWithStyle(locale.T("Debug API (localhost)"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
-	// Hint text wraps to window width instead of forcing the window wider —
-	// otherwise a 90-char description pins the whole tab's minimum size.
-	hint := widget.NewLabel(locale.T("Local read-only HTTP API for scripts and automation. Off by default. Bound to 127.0.0.1 only."))
-	hint.Wrapping = fyne.TextWrapWord
-	status := widget.NewLabel("")
-	status.Wrapping = fyne.TextWrapWord
+	status := fynewidget.NewSettingsRow("", "", nil)
 	refreshStatus := func() {
 		addr := ac.DebugAPIAddr()
 		if addr == "" {
-			status.SetText(locale.T("Status: Off"))
+			status.Name.SetText(locale.T("Status: Off"))
 		} else {
-			status.SetText(locale.Tf("Status: Listening on %s", addr))
+			status.Name.SetText(locale.Tf("Status: Listening on %s", addr))
 		}
 	}
 	refreshStatus()
@@ -825,11 +774,11 @@ func buildDebugAPIRow(ac *core.AppController) fyne.CanvasObject {
 		portEntry.Disable()
 	}
 
-	check := widget.NewCheck(locale.T("Enable"), nil)
+	check := fynewidget.NewSwitch(nil)
 	check.SetChecked(st.DebugAPIEnabled)
 	// Галка снимается без повторного OnChanged: иначе неудачное включение
 	// отработало бы ещё и как выключение.
-	uncheck := func() { setCheckQuietly(check, false) }
+	uncheck := func() { setCheckQuietly(&check.Check, false) }
 	check.OnChanged = func(enabled bool) {
 		if enabled {
 			// Парсим порт из поля; пустое = default. Невалидное → дёргаем
@@ -889,7 +838,7 @@ func buildDebugAPIRow(ac *core.AppController) fyne.CanvasObject {
 			// it and break existing scripts. Users who want rotation can
 			// delete the key manually.
 			if !saveSettings(ac.UIService.MainWindow, binDir, func(s *locale.Settings) { s.DebugAPIEnabled = false }) {
-				setCheckQuietly(check, true)
+				setCheckQuietly(&check.Check, true)
 				return
 			}
 			ac.StopDebugAPI()
@@ -899,20 +848,14 @@ func buildDebugAPIRow(ac *core.AppController) fyne.CanvasObject {
 		refreshStatus()
 	}
 
-	// Port row: [label] [entry…stretch] [Copy API info]. The connection-card
-	// button lives here (Border right) instead of in the button row above so
-	// four buttons don't force the window wider; the port entry takes the slack.
-	portLabel := widget.NewLabel(locale.T("Port:"))
-	portRow := container.NewBorder(nil, nil, portLabel, copyCardBtn, portEntry)
-
-	row := container.NewVBox(
-		title,
-		hint,
-		container.NewHBox(check, copyTokenBtn, regenTokenBtn),
-		portRow,
+	return fynewidget.NewSettingsBlock(locale.T("Debug API (localhost)"),
+		fynewidget.NewSettingsRow(locale.T("Enable"),
+			locale.T("Local read-only HTTP API for scripts and automation. Off by default. Bound to 127.0.0.1 only."), check),
+		fynewidget.SettingsContent(container.NewHBox(copyTokenBtn, regenTokenBtn)),
+		fynewidget.NewSettingsRow(locale.T("Port:"), "",
+			container.NewHBox(fynewidget.FixedWidth(90, portEntry), copyCardBtn)),
 		status,
 	)
-	return row
 }
 
 // looksLikeUUID — 8-4-4-4-12 hex check, case-insensitive. We don't

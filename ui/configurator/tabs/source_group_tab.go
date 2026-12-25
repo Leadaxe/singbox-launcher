@@ -477,7 +477,7 @@ func (f *groupForm) rebuildMembers() {
 		if cand.Where != "" {
 			kindText += " · " + cand.Where
 		}
-		kind := widget.NewLabel(kindText)
+		kind := fynewidget.NewLabel(kindText)
 		kind.Importance = widget.LowImportance
 		var edit *ttwidget.Button
 		if link.IsContainerLink() && !missing {
@@ -525,7 +525,7 @@ func (f *groupForm) rebuildMembers() {
 		f.membersBox.Add(row)
 	}
 	if len(f.members) == 0 {
-		empty := widget.NewLabel(locale.T("No members yet — add at least one. An empty group is not put into the config."))
+		empty := fynewidget.NewLabel(locale.T("No members yet — add at least one. An empty group is not put into the config."))
 		empty.Importance = widget.LowImportance
 		empty.Wrapping = fyne.TextWrapWord
 		f.membersBox.Add(empty)

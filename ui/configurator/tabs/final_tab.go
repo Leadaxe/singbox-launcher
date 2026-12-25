@@ -110,7 +110,6 @@ func CreateFinalTab(presenter *wizardpresentation.WizardPresenter, guiState *wiz
 		}
 		presenter.SaveConfig()
 	})
-	saveBtn.Importance = widget.HighImportance
 	saveBtn.Hide()
 
 	showBtn := widget.NewButton(locale.T("Show config"), nil)

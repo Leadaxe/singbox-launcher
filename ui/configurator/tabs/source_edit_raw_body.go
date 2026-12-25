@@ -87,7 +87,7 @@ func appendRawBodySection(body *fyne.Container, subURL string, id subscription.S
 	body.Add(widget.NewSeparator())
 	body.Add(sectionHeader(locale.T("Raw response")))
 
-	status := widget.NewLabel(locale.T("Not fetched — press Reload to download the body as it is now."))
+	status := fynewidget.NewLabel(locale.T("Not fetched — press Reload to download the body as it is now."))
 	status.Wrapping = fyne.TextWrapWord
 	status.Importance = widget.LowImportance
 

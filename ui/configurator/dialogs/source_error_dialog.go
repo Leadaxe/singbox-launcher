@@ -44,6 +44,7 @@ import (
 	"singbox-launcher/core/config/subscription"
 	"singbox-launcher/core/state"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
@@ -135,7 +136,7 @@ func buildSourceErrorBody(parent fyne.Window, meta *SourceDiag) fyne.CanvasObjec
 	// 4. Footer meta: last attempt + error streak (if any).
 	if footer := formatFooterMeta(meta); footer != "" {
 		rows.Add(widget.NewSeparator())
-		footerLbl := widget.NewLabel(footer)
+		footerLbl := fynewidget.NewLabel(footer)
 		footerLbl.TextStyle = fyne.TextStyle{Italic: true}
 		footerLbl.Importance = widget.LowImportance
 		rows.Add(footerLbl)
@@ -231,7 +232,7 @@ func buildURLAffordance(parent fyne.Window, raw string) fyne.CanvasObject {
 		// Not actionable — show the URL so the user knows what was sent
 		// but don't add a click handler that could trigger file://,
 		// javascript:, etc.
-		lbl := widget.NewLabel(locale.Tf("Support URL: %s  (unsafe scheme — open manually)", raw))
+		lbl := fynewidget.NewLabel(locale.Tf("Support URL: %s  (unsafe scheme — open manually)", raw))
 		lbl.Wrapping = fyne.TextWrapWord
 		lbl.Importance = widget.LowImportance
 		return lbl

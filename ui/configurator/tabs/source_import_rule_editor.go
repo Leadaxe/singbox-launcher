@@ -261,7 +261,7 @@ func (e *importRuleEditor) buildForm() fyne.CanvasObject {
 		e.rebuildConditions()
 		e.changed()
 	})
-	pathsHint := widget.NewLabel(locale.T(importRulePathsHintText))
+	pathsHint := fynewidget.NewLabel(locale.T(importRulePathsHintText))
 	pathsHint.Wrapping = fyne.TextWrapWord
 	pathsHint.Importance = widget.LowImportance
 
@@ -292,7 +292,7 @@ func (e *importRuleEditor) buildForm() fyne.CanvasObject {
 	find := e.textEntry(e.rule.Substitute, func(s string) { e.rule.Substitute = s })
 	find.SetPlaceHolder(locale.T("empty — the value of the condition on the same path"))
 	value := e.textEntry(e.rule.Replacement, func(s string) { e.rule.Replacement = s })
-	valueHint := widget.NewLabel(locale.T(importRuleReplaceHint))
+	valueHint := fynewidget.NewLabel(locale.T(importRuleReplaceHint))
 	valueHint.Wrapping = fyne.TextWrapWord
 	valueHint.Importance = widget.LowImportance
 

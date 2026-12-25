@@ -97,7 +97,7 @@ func buildOverviewTab(presenter *wizardpresentation.WizardPresenter, sourceAt fu
 		// бы пользователя искать кнопку, которой нет.
 		if src.Kind != corestate.SourceKindSubscription {
 			body.Add(widget.NewSeparator())
-			lbl := widget.NewLabel(locale.T("Server source — meta is not collected (only fetched per subscription)."))
+			lbl := fynewidget.NewLabel(locale.T("Server source — meta is not collected (only fetched per subscription)."))
 			lbl.Importance = widget.LowImportance
 			lbl.Wrapping = fyne.TextWrapWord
 			body.Add(lbl)
@@ -113,7 +113,7 @@ func buildOverviewTab(presenter *wizardpresentation.WizardPresenter, sourceAt fu
 		meta := diagOf(&src)
 		if meta == nil {
 			body.Add(widget.NewSeparator())
-			lbl := widget.NewLabel(locale.T("No meta yet — press Refresh to fetch this subscription."))
+			lbl := fynewidget.NewLabel(locale.T("No meta yet — press Refresh to fetch this subscription."))
 			lbl.Importance = widget.LowImportance
 			lbl.Wrapping = fyne.TextWrapWord
 			body.Add(lbl)
@@ -341,7 +341,7 @@ func kvRow(key, value string) fyne.CanvasObject {
 	if value == "" {
 		value = "—"
 	}
-	keyLabel := widget.NewLabel(key + ":")
+	keyLabel := fynewidget.NewLabel(key + ":")
 	keyLabel.Importance = widget.LowImportance
 	valueLabel := widget.NewLabel(value)
 	valueLabel.Wrapping = fyne.TextWrapBreak

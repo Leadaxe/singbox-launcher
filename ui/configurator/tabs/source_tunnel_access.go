@@ -11,6 +11,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
@@ -61,7 +62,7 @@ func tunnelAccessBlock(m *wizardmodels.WizardModel, link wizardmodels.NodeLink, 
 	}
 	title := widget.NewLabel(locale.T(tunnelAccessTitle))
 	title.TextStyle = fyne.TextStyle{Bold: true}
-	hint := widget.NewLabel(locale.T(tunnelAccessHint))
+	hint := fynewidget.NewLabel(locale.T(tunnelAccessHint))
 	hint.Wrapping = fyne.TextWrapWord
 	hint.Importance = widget.LowImportance
 	return container.NewVBox(title, hint,

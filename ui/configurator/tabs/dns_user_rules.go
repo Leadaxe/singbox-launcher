@@ -215,7 +215,7 @@ func newDNSRuleEditor(model *wizardmodels.WizardModel, working map[string]interf
 	availableRuleSetTags := collectAllRuleSetTags(model)
 	ruleSetCheck := widget.NewCheckGroup(availableRuleSetTags, nil)
 	// Наборы своих SRS-правил здесь не предлагаются — подсказка, где они.
-	ownSRSHint := widget.NewLabel(locale.T("For your own SRS rules, set DNS in the rule itself: Rules → edit the rule → DNS tab."))
+	ownSRSHint := fynewidget.NewLabel(locale.T("For your own SRS rules, set DNS in the rule itself: Rules → edit the rule → DNS tab."))
 	ownSRSHint.Wrapping = fyne.TextWrapWord
 	ownSRSHint.Importance = widget.LowImportance
 	srsSection := container.NewVBox(

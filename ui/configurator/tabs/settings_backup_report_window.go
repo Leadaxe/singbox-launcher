@@ -100,7 +100,6 @@ func openBackupReportWindow(title, headText, warnTitleText, copyText string, war
 		fynewidget.SetClipboard(copyText)
 	})
 	closeBtn := widget.NewButton(locale.T("Close"), func() { w.Close() })
-	closeBtn.Importance = widget.HighImportance
 
 	w.SetContent(container.NewPadded(container.NewBorder(
 		container.NewVBox(head, warnTitle, widget.NewSeparator()),

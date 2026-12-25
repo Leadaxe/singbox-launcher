@@ -225,7 +225,7 @@ func showCoreRuntimeWindow(ac *core.AppController, scope services.ProxyScope, tr
 	// Ядро не отдаёт (classic, ядро старше rc2) — вкладка говорит об этом.
 	effText := ""
 	effView := fynewidget.NewJSONView("")
-	effNote := widget.NewLabel(locale.T("Loading…"))
+	effNote := fynewidget.NewLabel(locale.T("Loading…"))
 	effNote.Importance = widget.LowImportance
 	effNote.Wrapping = fyne.TextWrapWord
 	effCopy := widget.NewButton(locale.T("Copy JSON"), func() { setClipboard(effText) })
@@ -325,12 +325,12 @@ func renderCoreRuntimeDirections(box *fyne.Container, ac *core.AppController, di
 
 		switch {
 		case d.Err != nil:
-			errLbl := widget.NewLabel(coreRuntimeTreeBranch + locale.Tf("error: %v", d.Err))
+			errLbl := fynewidget.NewLabel(coreRuntimeTreeBranch + locale.Tf("error: %v", d.Err))
 			errLbl.Importance = widget.LowImportance
 			errLbl.Wrapping = fyne.TextWrapWord
 			box.Add(errLbl)
 		case d.Active.Name == "":
-			none := widget.NewLabel(coreRuntimeTreeBranch + locale.T("(no active outbound)"))
+			none := fynewidget.NewLabel(coreRuntimeTreeBranch + locale.T("(no active outbound)"))
 			none.Importance = widget.LowImportance
 			box.Add(none)
 		default:

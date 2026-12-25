@@ -8,6 +8,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	wizardtemplate "singbox-launcher/core/template"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
 )
@@ -42,7 +43,7 @@ func CreateTargetTab(presenter *wizardpresentation.WizardPresenter) fyne.CanvasO
 		intro.Wrapping = fyne.TextWrapWord
 		box.Add(intro)
 
-		hint := widget.NewLabel(locale.T(targetHintRemoteText))
+		hint := fynewidget.NewLabel(locale.T(targetHintRemoteText))
 		hint.Wrapping = fyne.TextWrapWord
 		hint.Importance = widget.LowImportance
 		box.Add(hint)

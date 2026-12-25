@@ -13,6 +13,7 @@ import (
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 )
 
@@ -78,7 +79,7 @@ func skipPresetsBlock(m *wizardmodels.WizardModel, link wizardmodels.NodeLink, n
 	// в одну строку бы сделать»), как у остальных галок блока Tailscale.
 	// Перенос строк в центре Border высоту не растит, поэтому узкое окно
 	// обрезает хвост многоточием.
-	hint := widget.NewLabel(locale.T(skipPresetsHint))
+	hint := fynewidget.NewLabel(locale.T(skipPresetsHint))
 	hint.Truncation = fyne.TextTruncateEllipsis
 	hint.Importance = widget.LowImportance
 	return container.NewBorder(nil, nil, check, nil, hint)

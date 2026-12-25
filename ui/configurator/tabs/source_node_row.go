@@ -40,7 +40,6 @@ import (
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
-	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
 	"singbox-launcher/core/state"
 	"singbox-launcher/internal/fynewidget"
@@ -105,7 +104,7 @@ func newSourceNodeRow(spec sourceNodeRowSpec) (fyne.CanvasObject, *fynewidget.Ho
 	// Заголовок — `ttwidget.Label` с обрезкой, как в корне: длинный тег не
 	// имеет права раздувать окно (ловушка fyne-label-minwidth-trap), а полный
 	// текст доступен тултипом.
-	title := ttwidget.NewLabel(spec.Title)
+	title := fynewidget.NewTipLabel(spec.Title)
 	title.Wrapping = fyne.TextWrapOff
 	title.Truncation = fyne.TextTruncateEllipsis
 	if spec.Dimmed {
@@ -186,7 +185,7 @@ func newSourceNodeRow(spec sourceNodeRowSpec) (fyne.CanvasObject, *fynewidget.Ho
 	inner = withCopyHighlight(inner, spec.CopyKey)
 	row = fynewidget.NewHoverRow(inner,
 		fynewidget.HoverRowConfig{IsSelected: func() bool { return false }})
-	row.WireTooltipLabelHover(title)
+	row.WireTooltipLabelHover(&title.Label)
 
 	// Обёртка СНАРУЖИ HoverRow — ловушка Fyne: событие достаётся самому
 	// глубокому подходящему объекту, и внутри обёртка перехватила бы hover,

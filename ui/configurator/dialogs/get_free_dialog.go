@@ -246,7 +246,6 @@ func buildSourceRow(idx int, source string, guiState *wizardpresentation.GUIStat
 			(*dlg).Hide()
 		}
 	})
-	insert.Importance = widget.HighImportance
 
 	header := widget.NewLabelWithStyle(
 		fmt.Sprintf("%d.", idx),

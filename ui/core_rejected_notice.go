@@ -289,7 +289,7 @@ func coreRejectedListRow(item events.DisabledNode) fyne.CanvasObject {
 
 	rows := make([]fyne.CanvasObject, 0, 3)
 	if src := strings.TrimSpace(item.SourceLabel); src != "" {
-		label := widget.NewLabel(src)
+		label := fynewidget.NewLabel(src)
 		label.Importance = widget.LowImportance
 		label.Wrapping = fyne.TextWrapOff
 		label.Truncation = fyne.TextTruncateEllipsis

@@ -308,7 +308,7 @@ func buildTailscaleNetwork(cmd tailscaleCommands, win fyne.Window, box *fyne.Con
 	view tailscaleNetworkView, st services.TailscaleStatus, written string, canSave, haveCtrl bool, expand deviceExpand, files taildropView) {
 	ac := cmd.ac
 	note := func(text string) {
-		l := widget.NewLabel(text)
+		l := fynewidget.NewLabel(text)
 		l.Wrapping = fyne.TextWrapWord
 		l.Importance = widget.LowImportance
 		box.Add(l)
@@ -341,7 +341,6 @@ func buildTailscaleNetwork(cmd tailscaleCommands, win fyne.Window, box *fyne.Con
 				debuglog.WarnLog("tailscale %s: sign-in page not opened", tag)
 			}
 		})
-		b.Importance = widget.HighImportance
 		buttons.Add(b)
 	}
 	if st.BackendState == services.TailscaleStateRunning && haveCtrl {

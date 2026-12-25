@@ -23,6 +23,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core/config/configtypes"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 )
 
@@ -108,7 +109,7 @@ type Form struct {
 	// modeHint — как работает выбранный режим (SPEC 195): короткая строка
 	// под селектом, в колонке полей. Без неё «priority failover» не говорит,
 	// что порядок узлов и есть настройка, а «hold» — что пробуется один.
-	modeHint *widget.Label
+	modeHint *fynewidget.Label
 	// toleranceRow — ряд «Tolerance (ms)»: допуск действует только в fastest;
 	// в остальных режимах поле прячется (значение хранится), чтобы не обещать
 	// то, чего режим не делает. Так же в L×Box.
@@ -178,7 +179,7 @@ func New(choices Choices) *Form {
 	}
 	f.StickyPlus = widget.NewCheck(locale.T("+ no domain → by app, no app → by address"), nil)
 	f.StickyPlus.SetChecked(true)
-	plusSub := widget.NewLabel("+ = |process|dest_ip") // l10n-exempt: core keys
+	plusSub := fynewidget.NewLabel("+ = |process|dest_ip") // l10n-exempt: core keys
 	plusSub.Importance = widget.LowImportance
 	plusIndent := canvas.NewRectangle(color.Transparent)
 	plusIndent.SetMinSize(fyne.NewSize(theme.IconInlineSize()+theme.InnerPadding(), 0))
@@ -195,7 +196,7 @@ func New(choices Choices) *Form {
 		f.syncSticky()
 	}
 
-	f.modeHint = widget.NewLabel("")
+	f.modeHint = fynewidget.NewLabel("")
 	f.modeHint.Wrapping = fyne.TextWrapWord
 	f.modeHint.Importance = widget.LowImportance
 	f.modeHint.TextStyle = fyne.TextStyle{Italic: true}

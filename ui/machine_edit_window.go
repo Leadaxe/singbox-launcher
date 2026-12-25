@@ -117,14 +117,14 @@ func machineEditPassport(win fyne.Window, registry *services.RemoteRegistry,
 		widget.NewFormItem(locale.T("Architecture"), goarchSelect),
 	)
 	if fromPassport {
-		reported := widget.NewLabel(locale.T("reported by the daemon"))
+		reported := fynewidget.NewLabel(locale.T("reported by the daemon"))
 		reported.Importance = widget.LowImportance
 		form.Append("", reported)
 	}
 	// SPEC 164: согласие на фоновые вызовы к машине — флаг в её записи.
 	autoDeployCheck := widget.NewCheck(locale.T("Auto-deploy subscription updates"), nil)
 	autoDeployCheck.SetChecked(d.AutoDeploySubscriptions)
-	autoDeployHint := widget.NewLabel(locale.T(autoDeployHintText))
+	autoDeployHint := fynewidget.NewLabel(locale.T(autoDeployHintText))
 	autoDeployHint.Wrapping = fyne.TextWrapWord
 	autoDeployHint.Importance = widget.LowImportance
 	form.Append("", autoDeployCheck)
@@ -206,7 +206,6 @@ func machineEditRePair(win fyne.Window, registry *services.RemoteRegistry,
 	status.Wrapping = fyne.TextWrapWord
 
 	repairBtn := widget.NewButton(locale.T("Re-pair"), nil)
-	repairBtn.Importance = widget.HighImportance
 	repairBtn.OnTapped = func() {
 		invite := strings.TrimSpace(inviteEntry.Text)
 		if invite == "" {

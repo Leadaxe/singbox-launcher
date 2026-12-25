@@ -25,6 +25,7 @@ import (
 
 	"singbox-launcher/core/state"
 	"singbox-launcher/core/template"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/ui/configurator/autogroupform"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
@@ -37,7 +38,7 @@ type replaceTab struct {
 	tagEntry   *widget.Entry
 	autoForm   *autogroupform.Form
 	autoBlock  *fyne.Container
-	tagsLabel  *widget.Label
+	tagsLabel  *fynewidget.Label
 	takenLabel *widget.Label
 	content    fyne.CanvasObject
 
@@ -76,7 +77,7 @@ func newReplaceTab(model *wizardmodels.WizardModel, sourceAt func() int, onChang
 	hint := widget.NewLabel(locale.T("The source arrives as one entry instead of every node. Its nodes stay in the config as that group's members."))
 	hint.Wrapping = fyne.TextWrapWord
 
-	t.tagsLabel = widget.NewLabel("")
+	t.tagsLabel = fynewidget.NewLabel("")
 	t.tagsLabel.Wrapping = fyne.TextWrapWord
 	t.tagsLabel.Importance = widget.LowImportance
 

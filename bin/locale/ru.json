@@ -223,8 +223,8 @@
   "User-Agent:": {
     "value": "User-Agent:"
   },
-  "Custom User-Agent sent on subscription fetches. Leave empty to use the default: %s": {
-    "value": "Пользовательский User-Agent для обновлений подписок. Пусто — будет использован стандартный: %s"
+  "Sent when subscriptions are updated. Empty: the default one.": {
+    "value": "Отправляется при обновлении подписок. Пусто — стандартный."
   },
   "Reset to default": {
     "value": "Сбросить на стандартный"
@@ -3498,11 +3498,11 @@
   "Default max nodes:": {
     "value": "Максимум узлов по умолчанию:"
   },
-  "Used when a subscription has neither its own schedule nor a profile-update-interval header. Go-duration form: 4h, 30m. Empty — built-in default (%s).": {
-    "value": "Применяется, когда у подписки нет ни своего расписания, ни заголовка profile-update-interval. Форма Go-длительности: 4h, 30m. Пусто — встроенное умолчание (%s)."
+  "Used when a subscription has no schedule of its own. For example: 4h, 30m. Empty: %s.": {
+    "value": "Для подписок без своего расписания. Например: 4h, 30m. Пусто — %s."
   },
-  "Used when a subscription has no max_nodes of its own — providers do not send this one in headers. It is a real parse limit, not a badge: nodes past it are not read at all. Empty — the hard ceiling (%d).": {
-    "value": "Применяется, когда у подписки нет своего max_nodes — этот заголовок провайдеры не присылают. Это настоящий предел разбора, а не бейдж: узлы сверх него не читаются вовсе. Пусто — аварийный потолок (%d)."
+  "Used when a subscription has no limit of its own. Servers above this number are not read. Empty: %d.": {
+    "value": "Для подписок без своего предела. Серверы сверх этого числа не читаются. Пусто — %d."
   },
   "Update interval %q is not a duration — use forms like 4h or 30m.": {
     "value": "Интервал обновления %q не длительность — пишите в форме 4h или 30m."

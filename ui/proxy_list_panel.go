@@ -1835,7 +1835,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		for _, ep := range endpoints {
 			options = append(options, ep.URL)
 		}
-		presetHint := widget.NewLabel("")
+		presetHint := fynewidget.NewLabel("")
 		presetHint.Importance = widget.LowImportance
 		updatePresetHint := func(text string) {
 			title := locale.T("Custom")

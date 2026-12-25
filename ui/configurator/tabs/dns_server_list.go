@@ -15,6 +15,7 @@ import (
 
 	"singbox-launcher/core/build"
 	wizardtemplate "singbox-launcher/core/template"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
@@ -212,7 +213,7 @@ func showDNSTemplateCatalogPopup(presenter *wizardpresentation.WizardPresenter, 
 		func() fyne.CanvasObject {
 			label := widget.NewLabel("")
 			label.Truncation = fyne.TextTruncateEllipsis
-			mark := widget.NewLabel("")
+			mark := fynewidget.NewLabel("")
 			mark.Importance = widget.LowImportance
 			return container.NewBorder(nil, nil, nil, mark, label)
 		},
@@ -223,7 +224,7 @@ func showDNSTemplateCatalogPopup(presenter *wizardpresentation.WizardPresenter, 
 			c := choices[id]
 			row := obj.(*fyne.Container)
 			label := row.Objects[0].(*widget.Label)
-			mark := row.Objects[1].(*widget.Label)
+			mark := row.Objects[1].(*fynewidget.Label)
 			text := c.Title
 			if text != c.Tag {
 				text += " · " + c.Tag

@@ -706,7 +706,6 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 			getWarp := widget.NewButtonWithIcon(locale.T("Get free WARP servers"), theme.DownloadIcon(), func() {
 				wizarddialogs.ShowAddWarpDialog(presenter, nil, applyAddedSources, warpQuickAdd, true)
 			})
-			getWarp.Importance = widget.HighImportance
 			sourcesBox.Add(container.NewHBox(getWarp, layout.NewSpacer()))
 			sourcesBox.Refresh()
 			return
@@ -921,7 +920,7 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 				if inConfig := wizardbusiness.RootServerConfigTag(m, sourceIndex); inConfig != "" {
 					shownLabel += "  ·  " + locale.Tf("in config: %s", inConfig)
 				}
-				sourceLabel := ttwidget.NewLabel(shownLabel)
+				sourceLabel := fynewidget.NewTipLabel(shownLabel)
 				sourceLabel.Wrapping = fyne.TextWrapOff
 				sourceLabel.Truncation = fyne.TextTruncateEllipsis
 
@@ -929,10 +928,10 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 				// и так читается из URL (https://) vs URI (vless://, wireguard://);
 				// в Edit-окне есть Overview tab с явным "Type: Subscription/Server".
 				var leftBlock fyne.CanvasObject
-				var prefixLabel *ttwidget.Label
+				var prefixLabel *fynewidget.TipLabel
 				if pfx := strings.TrimSpace(tagPrefix); pfx != "" {
 					pfxShow := wizardutils.TruncateStringEllipsis(pfx, 24, "...")
-					prefixLabel = ttwidget.NewLabel(pfxShow)
+					prefixLabel = fynewidget.NewTipLabel(pfxShow)
 					prefixLabel.Importance = widget.MediumImportance
 					if pfxShow != pfx {
 						prefixLabel.SetToolTip(pfx)
@@ -1294,9 +1293,9 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 				// Регистрируем КАЖДУЮ строку: вычисление точки вставки
 				// просматривает полосы всех строк, не только перетаскиваемой.
 				dragGroup.Register(sourceIndex, rowOuter)
-				row.WireTooltipLabelHover(sourceLabel)
+				row.WireTooltipLabelHover(&sourceLabel.Label)
 				if prefixLabel != nil {
-					row.WireTooltipLabelHover(prefixLabel)
+					row.WireTooltipLabelHover(&prefixLabel.Label)
 				}
 				sourcesBox.Add(rowOuter)
 			}(i)

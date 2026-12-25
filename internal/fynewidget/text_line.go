@@ -40,6 +40,10 @@ func lineText(o fyne.CanvasObject) (text string, style fyne.TextStyle, ok bool) 
 	switch l := o.(type) {
 	case *ttwidget.Label:
 		return l.Text, l.TextStyle, true
+	case *TipLabel:
+		return l.Text, l.TextStyle, true
+	case *Label:
+		return l.Text, l.TextStyle, true
 	case *widget.Label:
 		return l.Text, l.TextStyle, true
 	}

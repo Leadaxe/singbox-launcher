@@ -96,7 +96,7 @@ func (ge *groupEditor) relayout() {
 			ge.ctx.confirmRemove(st, err, locale.T("Remove this rule?"), func() { ge.removeRule(rule) })
 		})
 		remove.Importance = widget.LowImportance
-		title := widget.NewLabel(locale.T("Rule"))
+		title := fynewidget.NewLabel(locale.T("Rule"))
 		title.Importance = widget.LowImportance
 		ge.rulesBox.Add(fynewidget.NewLegendPanel(title, nil, remove, rule.object()))
 	}

@@ -158,7 +158,7 @@ func showNodeInfoWindow(ac *core.AppController, proxy api.ProxyInfo, cfgPath str
 		// а окно открывают для любой, в том числе вложенной. Запрос уходит в
 		// горутину — сеть, и для удалённой машины это RTT до роутера.
 		memberRows := make(map[string]*widget.Label, len(node.GroupMembers))
-		memberDelays := make(map[string]*widget.Label, len(node.GroupMembers))
+		memberDelays := make(map[string]*fynewidget.Label, len(node.GroupMembers))
 		memberPenalties := make(map[string]*fynewidget.IconLabel, len(node.GroupMembers))
 		for _, member := range node.GroupMembers {
 			row, missing := memberRow(member, nodes)
@@ -166,7 +166,7 @@ func showNodeInfoWindow(ac *core.AppController, proxy api.ProxyInfo, cfgPath str
 			// Задержка участника — своей меткой справа: в текст строки её
 			// класть нельзя, маркер выбора переписывает этот текст целиком
 			// (markSelected работает подстановкой), и число бы затиралось.
-			delay := widget.NewLabel(formatDelay(0))
+			delay := fynewidget.NewLabel(formatDelay(0))
 			delay.Alignment = fyne.TextAlignTrailing
 			memberDelays[member] = delay
 			// Штрафы участника (GetGroup, только fastest / hold) — между
@@ -421,7 +421,7 @@ func showNodeInfoWindow(ac *core.AppController, proxy api.ProxyInfo, cfgPath str
 func nodeInfoJSONTab(ac *core.AppController, target core.CoreTarget, bound bool, tag, launcherJSON string) fyne.CanvasObject {
 	current := launcherJSON
 	view := fynewidget.NewJSONView(current)
-	source := widget.NewLabel(locale.T("From the launcher config"))
+	source := fynewidget.NewLabel(locale.T("From the launcher config"))
 	source.Importance = widget.LowImportance
 	source.Wrapping = fyne.TextWrapWord
 	changes := container.NewVBox()
@@ -661,7 +661,7 @@ func nodeInfoPoolSection(ac *core.AppController, target core.CoreTarget, group, 
 			if err != nil {
 				debuglog.WarnLog("node info: pool %s: %v", group, err)
 			}
-			empty := widget.NewLabel("  " + locale.T("The core reports no pool for this group"))
+			empty := fynewidget.NewLabel("  " + locale.T("The core reports no pool for this group"))
 			empty.Importance = widget.LowImportance
 			box.Add(empty)
 			box.Refresh()
@@ -682,7 +682,7 @@ func nodeInfoPoolSection(ac *core.AppController, target core.CoreTarget, group, 
 			if active != "" && slot.Tag == active {
 				marker = "●"
 			}
-			row := widget.NewLabel(fmt.Sprintf("  %s #%d  %s  ·  %s", marker, slot.Slot, slot.Tag, delay))
+			row := fynewidget.NewLabel(fmt.Sprintf("  %s #%d  %s  ·  %s", marker, slot.Slot, slot.Tag, delay))
 			row.Truncation = fyne.TextTruncateEllipsis
 			if marker == "●" {
 				row.TextStyle = fyne.TextStyle{Bold: true}
@@ -741,7 +741,7 @@ func poolSlotSubline(slot services.PoolSlot) fyne.CanvasObject {
 		q.Importance = widget.DangerImportance
 		line.Add(q)
 	}
-	counters := widget.NewLabel(locale.Tf("connections %d · failures %d", slot.Connections, slot.ConfirmedFailures))
+	counters := fynewidget.NewLabel(locale.Tf("connections %d · failures %d", slot.Connections, slot.ConfirmedFailures))
 	counters.Importance = widget.LowImportance
 	line.Add(counters)
 	return line
@@ -796,7 +796,7 @@ func infoRowLabel(key, value string) (*fyne.Container, *widget.Label) {
 
 // infoKeyCell — ячейка ключа строки: серый текст в колонке общей ширины.
 func infoKeyCell(key string) fyne.CanvasObject {
-	keyLabel := widget.NewLabel(key)
+	keyLabel := fynewidget.NewLabel(key)
 	keyLabel.Importance = widget.LowImportance
 	keyLabel.Truncation = fyne.TextTruncateEllipsis
 

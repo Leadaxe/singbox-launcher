@@ -22,6 +22,7 @@ import (
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/configtypes"
 	corestate "singbox-launcher/core/state"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
@@ -151,7 +152,7 @@ func (f *groupForm) editContainerMember(link corestate.NodeLink, idx int) {
 	rowH := list.CreateItem().MinSize().Height
 	listBox := container.NewGridWrap(fyne.NewSize(420, rowH*memberFilterListRows), list)
 
-	hint := widget.NewLabel(locale.T(memberFilterHintText))
+	hint := fynewidget.NewLabel(locale.T(memberFilterHintText))
 	hint.Wrapping = fyne.TextWrapWord
 	hint.Importance = widget.LowImportance
 

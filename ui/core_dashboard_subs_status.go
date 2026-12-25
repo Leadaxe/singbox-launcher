@@ -66,7 +66,7 @@ func (tab *CoreDashboardTab) setSubsToastInProgress(title, subtitle string) {
 
 	textCol := container.NewVBox(titleLabel)
 	if subtitle != "" {
-		subLabel := widget.NewLabel(subtitle)
+		subLabel := fynewidget.NewLabel(subtitle)
 		subLabel.Importance = widget.LowImportance
 		subLabel.Wrapping = fyne.TextWrapWord
 		textCol.Add(subLabel)

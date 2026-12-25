@@ -174,7 +174,7 @@ func resourceRow(win fyne.Window, registry *services.RemoteRegistry,
 			text += locale.T("in use by the machine's config — the previous version stays there")
 		}
 		if text != "" {
-			l := widget.NewLabel(text)
+			l := fynewidget.NewLabel(text)
 			l.Truncation = fyne.TextTruncateEllipsis
 			l.Importance = widget.LowImportance
 			detail = l

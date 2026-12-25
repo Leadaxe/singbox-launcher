@@ -438,7 +438,7 @@ func (p *Picker) show() {
 			label.Label.Truncation = fyne.TextTruncateEllipsis
 			_, iconBox := SmallIcon(nil)
 			left := container.NewHBox(Spacer(indentW), iconBox)
-			detail := widget.NewLabel("")
+			detail := fynewidget.NewLabel("")
 			detail.Importance = widget.LowImportance
 			mode := ttwidget.NewIcon(nil)
 			modeBox := container.NewCenter(container.NewGridWrap(fyne.NewSquareSize(IconSize), mode))
@@ -492,7 +492,7 @@ func (p *Picker) show() {
 				mode.SetResource(icon)
 				mode.SetToolTip(icons.MarkTip(d))
 				modeBox.Hidden = icon == nil
-				right.Objects[1].(*widget.Label).SetText(text)
+				right.Objects[1].(*fynewidget.Label).SetText(text)
 				right.Show()
 				c.Refresh() // ширина правой колонки — по её новому тексту
 			}

@@ -311,7 +311,7 @@ func (f *chainForm) Content() fyne.CanvasObject {
 	// умолчанию, как у ядра; как у ядра.
 	f.interrupt = widget.NewCheck(locale.T("Interrupt existing connections on position toggle"), nil)
 	f.interrupt.OnChanged = func(bool) { f.changed() }
-	interruptHint := widget.NewLabel(locale.T("Otherwise live connections finish on the old route; only new ones take the new path."))
+	interruptHint := fynewidget.NewLabel(locale.T("Otherwise live connections finish on the old route; only new ones take the new path."))
 	interruptHint.Importance = widget.LowImportance
 	interruptHint.Wrapping = fyne.TextWrapWord
 
@@ -370,7 +370,7 @@ func (f *chainForm) rebuildHops() {
 			// бы без ведома пользователя.
 			name.Importance = widget.DangerImportance
 		}
-		kind := widget.NewLabel(cand.KindText())
+		kind := fynewidget.NewLabel(cand.KindText())
 		kind.Importance = widget.LowImportance
 
 		del := fynewidget.NewIconButton(theme.DeleteIcon(), locale.T("Delete"), func() {
@@ -396,7 +396,7 @@ func (f *chainForm) rebuildHops() {
 	}
 
 	if len(f.hops) == 0 {
-		empty := widget.NewLabel(locale.T("No positions yet — add at least two."))
+		empty := fynewidget.NewLabel(locale.T("No positions yet — add at least two."))
 		empty.Importance = widget.LowImportance
 		f.hopsBox.Add(empty)
 	} else if len(f.hops) < 2 {

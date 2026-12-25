@@ -15,6 +15,7 @@ import (
 	"singbox-launcher/core/services"
 	wizardtemplate "singbox-launcher/core/template"
 	"singbox-launcher/internal/dialogs"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
 )
@@ -65,7 +66,7 @@ func buildDNSCacheSettings(presenter *wizardpresentation.WizardPresenter) fyne.C
 		}
 		setVar(build.VarDNSCacheCapacity, strings.TrimSpace(s))
 	}
-	capHint := widget.NewLabel(locale.T("Number of cached answers."))
+	capHint := fynewidget.NewLabel(locale.T("Number of cached answers."))
 	capHint.Importance = widget.LowImportance
 	capWidth := canvas.NewRectangle(nil)
 	capWidth.SetMinSize(fyne.NewSize(110, 0))
@@ -77,7 +78,7 @@ func buildDNSCacheSettings(presenter *wizardpresentation.WizardPresenter) fyne.C
 		}
 		setVar(build.VarDNSOptimistic, boolStr(b))
 	})
-	optimisticHint := widget.NewLabel(locale.T("Answer from cache at once and refresh in the background."))
+	optimisticHint := fynewidget.NewLabel(locale.T("Answer from cache at once and refresh in the background."))
 	optimisticHint.Importance = widget.LowImportance
 	optimisticRow := container.NewHBox(optimisticCheck, optimisticHint)
 	storeCheck := widget.NewCheck(locale.T("Keep DNS cache after restart"), func(b bool) {
@@ -122,7 +123,7 @@ func buildDNSCacheSettings(presenter *wizardpresentation.WizardPresenter) fyne.C
 	clearBtn := widget.NewButton(locale.T("Clear DNS cache"), func() {
 		showClearDNSCache(presenter)
 	})
-	clearHint := widget.NewLabel(locale.T("Drops cached answers of the running core, including those kept after restart."))
+	clearHint := fynewidget.NewLabel(locale.T("Drops cached answers of the running core, including those kept after restart."))
 	clearHint.Importance = widget.LowImportance
 
 	return container.NewVBox(

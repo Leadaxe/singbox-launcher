@@ -27,6 +27,7 @@ import (
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
@@ -190,7 +191,7 @@ func ruleImportWarningText(w backup.RuleImportWarning) string {
 }
 
 func greyLine(text string) fyne.CanvasObject {
-	l := widget.NewLabel(text)
+	l := fynewidget.NewLabel(text)
 	l.Wrapping = fyne.TextWrapWord
 	l.Importance = widget.LowImportance
 	return l

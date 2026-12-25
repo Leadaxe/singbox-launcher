@@ -566,7 +566,7 @@ func showServersFilterWindow(host serversFilterHost, existing *serversFilterWind
 // `fyne-label-minwidth-trap`). Остальные пояснения ушли в тултипы — они не
 // влезали и обрезались.
 func filterKeepsHint() fyne.CanvasObject {
-	l := widget.NewLabel(locale.T(filterKeepsSelectedRowsText))
+	l := fynewidget.NewLabel(locale.T(filterKeepsSelectedRowsText))
 	l.Wrapping = fyne.TextWrapWord
 	l.Importance = widget.LowImportance
 	l.TextStyle = fyne.TextStyle{Italic: true}

@@ -45,6 +45,7 @@ import (
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/nodeflow"
 	"singbox-launcher/core/config/registry"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/nodewarn"
 	wizardmodels "singbox-launcher/ui/configurator/models"
@@ -394,7 +395,7 @@ type awgBlock struct {
 	jc      *widget.Entry
 	jmin    *widget.Entry
 	jmax    *widget.Entry
-	note    *widget.Label
+	note    *fynewidget.Label
 	rows    []fyne.CanvasObject
 	// content — всё, что блок добавляет в форму, одним объектом.
 	content *fyne.Container
@@ -424,7 +425,7 @@ func newAWGBlock(
 	b.jmin = awgNumEntry()
 	b.jmax = awgNumEntry()
 
-	b.note = widget.NewLabel(locale.T(awgBlockNoteText))
+	b.note = fynewidget.NewLabel(locale.T(awgBlockNoteText))
 	b.note.Wrapping = fyne.TextWrapWord
 	b.note.Importance = widget.LowImportance
 

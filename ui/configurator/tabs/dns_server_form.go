@@ -632,15 +632,15 @@ func (f *dnsServerForm) rebuildMembers() {
 	for i, tag := range f.members {
 		idx := i
 		text := tag
-		var label *widget.Label
+		var label *fynewidget.Label
 		if f.enabledByTag[tag] {
-			label = widget.NewLabel(text)
+			label = fynewidget.NewLabel(text)
 		} else {
 			// Выключенный участник: вычеркнут и подписан. Он останется в
 			// составе (пользователь мог выключить сервер временно), но в
 			// конфиг не попадёт — и об этом надо сказать здесь, а не дать
 			// обнаружить по факту укоротившейся группы.
-			label = widget.NewLabel(strikeThrough(text) + "   " +
+			label = fynewidget.NewLabel(strikeThrough(text) + "   " +
 				locale.T("(off — will be skipped)"))
 			label.Importance = widget.LowImportance
 		}
@@ -656,7 +656,7 @@ func (f *dnsServerForm) rebuildMembers() {
 		f.membersBox.Add(container.NewBorder(nil, nil, nil, del, label))
 	}
 	if len(f.members) == 0 {
-		empty := widget.NewLabel(locale.T("No members yet"))
+		empty := fynewidget.NewLabel(locale.T("No members yet"))
 		empty.Importance = widget.LowImportance
 		f.membersBox.Add(empty)
 	}

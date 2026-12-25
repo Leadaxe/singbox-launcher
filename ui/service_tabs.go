@@ -595,7 +595,7 @@ func serviceRefPathValue(p core.ServicePath) fyne.CanvasObject {
 	value.Wrapping = fyne.TextWrapBreak
 	right := container.NewHBox()
 	if p.Default {
-		mark := widget.NewLabel(locale.T("default"))
+		mark := fynewidget.NewLabel(locale.T("default"))
 		mark.Importance = widget.LowImportance
 		right.Add(mark)
 	}

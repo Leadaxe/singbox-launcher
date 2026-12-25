@@ -24,6 +24,7 @@ import (
 	"fyne.io/fyne/v2/theme"
 
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 )
 
 // Метрики компактной формы отбора.
@@ -94,7 +95,7 @@ func CategoryIndentedRow(content fyne.CanvasObject) fyne.CanvasObject {
 // единственной строке и раздувает окно (память `fyne-label-minwidth-trap`), да
 // и кегль ему пришлось бы переопределять темой.
 func HintText(text string) *canvas.Text {
-	t := canvas.NewText(text, theme.Color(theme.ColorNameDisabled))
+	t := canvas.NewText(text, theme.Color(uitheme.ColorMuted))
 	t.TextSize = theme.Size(theme.SizeNameCaptionText)
 	return t
 }

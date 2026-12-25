@@ -69,7 +69,7 @@ type serviceCommandBar struct {
 
 	sel       *widget.Select
 	run       *widget.Button
-	cmdText   *widget.Label
+	cmdText   *fynewidget.Label
 	outcome   *fynewidget.IconLabel
 	logText   *widget.Label
 	logScroll *container.Scroll
@@ -110,7 +110,6 @@ func newServiceCommandBar(v *serviceView) *serviceCommandBar {
 	b := &serviceCommandBar{v: v, last: make(map[string]lxdclient.Command)}
 	b.sel = widget.NewSelect(nil, nil)
 	b.run = widget.NewButton(locale.T("Run"), b.onRun)
-	b.run.Importance = widget.HighImportance
 	b.cmdText = serviceNoteLabel("", widget.LowImportance)
 	b.cmdText.TextStyle = fyne.TextStyle{Monospace: true}
 	b.cmdText.Wrapping = fyne.TextWrapBreak

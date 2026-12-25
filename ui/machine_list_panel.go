@@ -314,7 +314,6 @@ func (p *machineListPanel) buildRow(d services.RemoteDaemon, active bool) fyne.C
 		connBtn = widget.NewButton(locale.T("Connect"), func() {
 			p.connectMachine(d)
 		})
-		connBtn.Importance = widget.HighImportance
 	}
 	// ⚙ — окно Service машины (SPEC 161 §4.1). До Connect — без точки: окно
 	// полезно и без связи (рецепты по кэшу паспорта), но выдумывать
@@ -792,7 +791,6 @@ func (p *machineListPanel) showHealthDetails(d services.RemoteDaemon, h services
 		setClipboard(plain.String())
 	})
 	closeBtn := widget.NewButton(locale.T("Close"), func() { win.Close() })
-	closeBtn.Importance = widget.HighImportance
 
 	body := container.NewVBox(
 		widget.NewForm(items...),
