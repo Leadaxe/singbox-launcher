@@ -2201,16 +2201,13 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		})
 	})
 
-	// Обертываем status label в контейнер с горизонтальной прокруткой
-	// Scroll контейнер ограничит ширину label и добавит прокрутку при необходимости
-	statusScroll := container.NewScroll(status)
-	statusScroll.Direction = container.ScrollBoth
-	// Ограничиваем только высоту, ширина будет ограничена родительским Border контейнером
-	statusScroll.SetMinSize(fyne.NewSize(0, status.MinSize().Height))
+	// Длинное состояние («машина не выбрана…», текст ошибки) переносится на
+	// следующую строку: наименьшую ширину окна оно не меняет.
+	status.Wrapping = fyne.TextWrapWord
 
 	contentContainer := container.NewBorder(
 		topControls,
-		container.NewVBox(statusScroll, errorLine.btn),
+		container.NewVBox(status, errorLine.btn),
 		nil,
 		nil,
 		scrollContainer,

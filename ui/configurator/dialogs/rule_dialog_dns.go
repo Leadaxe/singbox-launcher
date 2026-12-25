@@ -26,7 +26,6 @@ import (
 	"singbox-launcher/core/template"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
-	"singbox-launcher/internal/nodewarn"
 	"singbox-launcher/ui/components"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
@@ -36,9 +35,10 @@ import (
 // текст в окне правила и в строке правила на вкладке Rules.
 const ruleDNSNoEffectText = "DNS options have no effect: the rule has no condition DNS can see"
 
-// RuleDNSNoEffectMark — подпись ⚠ пустого зеркала для строки правила.
-func RuleDNSNoEffectMark() string {
-	return nodewarn.WarnMark + " " + locale.T(ruleDNSNoEffectText)
+// RuleDNSNoEffect — подпись пустого зеркала для строки правила; рядом с ней
+// строка ставит значок предупреждения.
+func RuleDNSNoEffect() string {
+	return locale.T(ruleDNSNoEffectText)
 }
 
 // Тексты о DNS-правиле, которое ядро 1.15 берёт не целиком (nodeflow.DNSRule…).

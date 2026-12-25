@@ -48,7 +48,7 @@ type Picker struct {
 	Title string
 
 	btn    *widget.Button
-	label  *widget.Label
+	label  *fynewidget.IconLabel
 	veil   *canvas.Rectangle // погашенный вид, см. Disable
 	widget fyne.CanvasObject
 	modal  *Modal
@@ -81,7 +81,11 @@ func (p *Picker) fit() {
 		if o == "" {
 			continue
 		}
-		if tw := fyne.MeasureText(p.display(o), theme.TextSize(), fyne.TextStyle{}).Width; tw > w {
+		tw := fyne.MeasureText(p.display(o), theme.TextSize(), fyne.TextStyle{}).Width
+		if p.mark(o) != nil {
+			tw += theme.IconInlineSize() + theme.Padding()
+		}
+		if tw > w {
 			w = tw
 		}
 	}
@@ -104,8 +108,11 @@ func (p *Picker) Selected() string { return p.selected }
 // SetSelected — выбор без OnChanged.
 func (p *Picker) SetSelected(opt string) {
 	p.selected = opt
-	p.label.SetText(p.display(opt))
+	p.showSelected()
 }
+
+// showSelected — подпись закрытого поля.
+func (p *Picker) showSelected() { p.label.Set(p.mark(p.selected), p.display(p.selected)) }
 
 // Enable / Disable — как у Select: погашенная кнопка окно выбора не открывает.
 // Подпись и уголок лежат поверх кнопки, и тема их вместе с ней не гасит, поэтому
@@ -167,8 +174,8 @@ func New(win fyne.Window, none string) *Picker {
 	p := &Picker{win: win, none: none, selected: none}
 	// Подпись — отдельной меткой с обрезкой поверх кнопки без текста: текст
 	// самой кнопки не обрезается, и длинное имя узла раздувало бы окно.
-	p.label = widget.NewLabel(none)
-	p.label.Truncation = fyne.TextTruncateEllipsis
+	p.label = fynewidget.NewIconLabel(nil, none)
+	p.label.Label.Truncation = fyne.TextTruncateEllipsis
 	p.btn = widget.NewButton("", p.show)
 	_, arrow := SmallIcon(ChevronDown)
 	arrowBox := container.NewHBox(arrow, Spacer(theme.Padding()))
@@ -190,7 +197,7 @@ func (p *Picker) SetOptions(options []string, selected string, choices map[strin
 	p.options = options
 	p.choices = choices
 	p.selected = selected
-	p.label.SetText(p.display(selected))
+	p.showSelected()
 	p.fit()
 }
 
@@ -209,16 +216,26 @@ func (p *Picker) display(opt string) string {
 	return p.decorate(c, base)
 }
 
-// decorate — пометки к подписи: пропавшая цель, кольцо, вид цели.
+// mark — значок опции, которую выбрать нельзя или которой нет: пропавшая цель,
+// кольцо; у остальных — nil.
+func (p *Picker) mark(opt string) fyne.Resource {
+	if c, ok := p.choices[opt]; ok && c.Display != "" && (c.Missing || c.Loop) {
+		return icons.Warning
+	}
+	return nil
+}
+
+// decorate — пояснение к подписи: пропавшая цель, кольцо, вид цели. Значок к
+// первым двум даёт mark.
 func (p *Picker) decorate(c wizardbusiness.DetourChoice, base string) string {
 	if c.Missing && c.MissingNote != "" {
-		return base + " ⚠ " + c.MissingNote
+		return base + " · " + c.MissingNote
 	}
 	if c.Missing {
-		return base + " ⚠ " + locale.T("(missing)")
+		return base + " " + locale.T("(missing)")
 	}
 	if c.Loop {
-		return base + " ⚠ " + locale.T("leads back here")
+		return base + " · " + locale.T("leads back here")
 	}
 	if c.Detail != "" {
 		return base + " · " + c.Detail
@@ -462,7 +479,7 @@ func (p *Picker) show() {
 			if p.choices[row.opt].Loop {
 				label.Label.Importance = widget.LowImportance
 			}
-			label.Set(nil, p.rowText(row.opt))
+			label.Set(p.mark(row.opt), p.rowText(row.opt))
 			if d := p.choices[row.opt].Detail; d != "" && p.rowText(row.opt) != p.display(row.opt) {
 				detail.SetText(d)
 				detail.Show()
@@ -479,7 +496,7 @@ func (p *Picker) show() {
 			return
 		}
 		p.selected = opt
-		p.label.SetText(p.display(opt))
+		p.showSelected()
 		if p.OnChanged != nil {
 			p.OnChanged(opt)
 		}
