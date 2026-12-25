@@ -17,7 +17,6 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
-	"singbox-launcher/core/build"
 	"singbox-launcher/core/config"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
@@ -219,20 +218,10 @@ func NewConfiguratorContent(parent fyne.Window, editPresenter OutboundEditPresen
 				if rowIdx >= len(rowsNow) {
 					return
 				}
-				r2 := rowsNow[rowIdx]
-				if !(r2.IsTemplate || r2.IsPreset) || !r2.IsGlobal || r2.IndexInSlice < 0 {
-					return
-				}
 				model := editPresenter.Model()
-				if model == nil || r2.IndexInSlice >= len(model.GlobalOutbounds) {
+				if !resetUserPatch(model, rowsNow[rowIdx]) {
 					return
 				}
-				// Strip USER patch из Updates[]; preset patches preserve.
-				model.GlobalOutbounds[r2.IndexInSlice].Updates = build.UpsertUserPatch(
-					model.GlobalOutbounds[r2.IndexInSlice].Updates,
-					nil,
-					false, // Reset снимает патч целиком — признак не при чём
-				)
 				model.BumpRevision()
 				refreshList()
 				if onApply != nil {
@@ -240,12 +229,12 @@ func NewConfiguratorContent(parent fyne.Window, editPresenter OutboundEditPresen
 				}
 			}
 
-			// У записи шаблона, которую нельзя удалить, и у записи пресета —
-			// Reset; у остальных — Delete.
+			// Reset — у любой записи шаблона или пресета с правкой пользователя;
+			// Delete нет у обязательных и у записей пресета.
 			locked := r.IsPreset || r.IsRequired
 			reset := row.AddAction("", theme.ViewRefreshIcon(), locale.T("Reset — clear your changes, revert to defaults"), resetDirection)
 			reset.MenuText = locale.TN(1, "Reset")
-			reset.Unavailable = !locked || !r.HasUserPatch
+			reset.Unavailable = !canReset(r)
 			row.AddAction("", theme.DocumentCreateIcon(), locale.T("Edit"), editDirection)
 			row.AddAction("", theme.DeleteIcon(), locale.T("Delete"), deleteDirection).Unavailable = locked
 
