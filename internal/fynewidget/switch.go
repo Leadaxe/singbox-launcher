@@ -8,6 +8,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 )
@@ -26,6 +27,7 @@ const (
 type Switch struct {
 	widget.Check
 	focused bool
+	onHover func(bool) // строка списка, внутри которой он стоит
 }
 
 // NewSwitch создаёт переключатель; changed может быть nil.
@@ -45,6 +47,22 @@ func (s *Switch) FocusGained() {
 func (s *Switch) FocusLost() {
 	s.focused = false
 	s.Check.FocusLost()
+}
+
+// MouseIn implements desktop.Hoverable.
+func (s *Switch) MouseIn(e *desktop.MouseEvent) {
+	s.Check.MouseIn(e)
+	if s.onHover != nil {
+		s.onHover(true)
+	}
+}
+
+// MouseOut implements desktop.Hoverable.
+func (s *Switch) MouseOut() {
+	s.Check.MouseOut()
+	if s.onHover != nil {
+		s.onHover(false)
+	}
 }
 
 // CreateRenderer implements fyne.Widget.

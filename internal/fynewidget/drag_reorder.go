@@ -460,6 +460,7 @@ type DragHandle struct {
 
 	glyph   *canvas.Text
 	hovered bool
+	onHover func(bool) // ListRow вместо rowGetter
 
 	dragging bool
 }
@@ -521,6 +522,9 @@ func (h *DragHandle) MouseIn(e *desktop.MouseEvent) {
 	h.hovered = true
 	h.refreshGrip()
 	forwardRowHover(h.rowGetter, func(r *HoverRow) { r.MouseIn(e) })
+	if h.onHover != nil {
+		h.onHover(true)
+	}
 }
 
 // MouseMoved implements desktop.Hoverable.
@@ -533,6 +537,9 @@ func (h *DragHandle) MouseOut() {
 	h.hovered = false
 	h.refreshGrip()
 	forwardRowHover(h.rowGetter, func(r *HoverRow) { r.MouseOut() })
+	if h.onHover != nil {
+		h.onHover(false)
+	}
 }
 
 // Dragged implements fyne.Draggable.
