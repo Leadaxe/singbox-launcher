@@ -257,6 +257,30 @@ func (s *sanitizer) rangesDisjoint(rel *registry.Relation2) {
 	}
 }
 
+// hardOverlap — пересечение диапазонов в готовом теле, с которым ядро не
+// запустит весь конфиг; nil — нет.
+func hardOverlap(reg *registry.Registry, relations []registry.Relation2, body map[string]interface{}) *Warning {
+	for i := range relations {
+		rel := &relations[i]
+		if rel.Kind != "ranges_disjoint" || rel.Action != "drop_node" || !rel.CoreRejects {
+			continue
+		}
+		set := false
+		for _, p := range rel.Paths {
+			_, ok := lookupPath(body, strings.Split(p, "."))
+			set = set || ok
+		}
+		if !set {
+			continue
+		}
+		s := &sanitizer{reg: reg, seen: map[string]bool{}, srcRoot: body, cleanRoot: body}
+		if s.rangesDisjoint(rel); s.res.Drop != nil {
+			return s.res.Drop
+		}
+	}
+	return nil
+}
+
 // rangeBounds — границы значения типа awg_range: число даёт [n,n], строка
 // "lo-hi" — свои границы, голое число строкой — [n,n].
 func rangeBounds(v interface{}) (float64, float64, bool) {

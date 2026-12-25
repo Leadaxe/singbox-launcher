@@ -16,6 +16,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/muhammadmuzzammil1998/jsonc"
+
+	"singbox-launcher/core/corereject"
 	"singbox-launcher/internal/locale"
 )
 
@@ -60,6 +63,9 @@ func (svc *ProcessService) coreRunStarted() {
 type coreRunOutcome struct {
 	// fatal — текст последней строки FATAL этого запуска без префикса; "" — нет.
 	fatal string
+	// detail — то же с хвостом: текст ядра бывает многострочным, и причина
+	// стоит в последней строке.
+	detail string
 	// startFailed — ядро не запустилось: вышло в первые секунды или с FATAL.
 	startFailed bool
 }
@@ -69,9 +75,13 @@ func (svc *ProcessService) coreRunExited() coreRunOutcome {
 	svc.runMu.Lock()
 	m := svc.run
 	svc.runMu.Unlock()
-	fatal := lastCoreFatal(readCoreLogSince(m.path, m.offset))
+	out := readCoreLogSince(m.path, m.offset)
+	fatal, detail := lastCoreFatal(out), ""
+	if at := strings.LastIndex(out, "FATAL"); at >= 0 {
+		detail = stripANSI(strings.ReplaceAll(out[at:], "\r", ""))
+	}
 	early := !m.startedAt.IsZero() && time.Since(m.startedAt) < coreStartFailWindow
-	return coreRunOutcome{fatal: fatal, startFailed: early || fatal != ""}
+	return coreRunOutcome{fatal: fatal, detail: detail, startFailed: early || fatal != ""}
 }
 
 // readCoreLogSince читает журнал с отметки (не больше coreLogTailMax байт с
@@ -146,6 +156,9 @@ func (ac *AppController) showCoreStopped(o coreRunOutcome, afterRestart bool) {
 		return
 	}
 	cause := o.fatal
+	if named := ac.startFailureOfNode(o.detail, nil); named != "" {
+		cause = named
+	}
 	if cause == "" {
 		if afterRestart {
 			cause = locale.T(coreStoppedAfterRestartText)
@@ -154,4 +167,25 @@ func (ac *AppController) showCoreStopped(o coreRunOutcome, afterRestart bool) {
 		}
 	}
 	ac.ShowStartupError(errors.New(cause))
+}
+
+// startFailedNodeText — ядро приняло конфиг, но не запустилось из-за узла.
+const startFailedNodeText = "The core could not start because of the server \"%s\": %s\n\nTurn this server off or take its settings from the provider again, then start the VPN."
+
+// startFailureOfNode — отказ запуска понятными словами, если ядро назвало узел;
+// "" — не назвало. sent — отправленный конфиг, nil — config.json.
+func (ac *AppController) startFailureOfNode(text string, sent []byte) string {
+	if len(sent) == 0 && ac.FileService != nil {
+		sent, _ = os.ReadFile(ac.FileService.ConfigPath)
+	}
+	config := corereject.SentConfigFromJSON(jsonc.ToJSON(sent))
+	tags := map[string]bool{}
+	for _, tag := range append(config.Outbounds, config.Endpoints...) {
+		tags[tag] = tag != ""
+	}
+	rej, ok := corereject.ParseStart(text, corereject.TagsOf(tags))
+	if !ok {
+		return ""
+	}
+	return locale.Tf(startFailedNodeText, rej.Tag, rej.Text)
 }

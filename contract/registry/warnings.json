@@ -1301,6 +1301,56 @@
       "dart": null,
       "go": "core/config/nodeflow/gate.go:NodeCoreRefusal (узловой гейт ядра по on_core_unsupported реестра); вызов — core/config/outbound_generator.go:GenerateOutboundsFromParserConfig; теги сборки — core/core_capabilities.go:AppController.CoreBuildTags; реестр — protocols/wireguard.json on_core_unsupported полей AWG 3.x и range_form peers[].persistent_keepalive_interval"
     },
+    "awg_packet_line_invalid": {
+      "severity": "warning",
+      "params": [
+        "path",
+        "value"
+      ],
+      "title_en": "AmneziaWG: packet {path} is not sent",
+      "title_ru": "AmneziaWG: пакет {path} не отправляется",
+      "text_en": "The line {path} has a part the core cannot read: {value}. With it the core would not start at all, so {path} does not go into the config. The server stays and connects without this packet.",
+      "text_ru": "В строке {path} есть часть, которую ядро не читает: {value}. С ней ядро не запустилось бы вовсе, поэтому {path} в конфиг не идёт. Сервер остаётся и подключается без этого пакета.",
+      "cause_en": "I1–I5 are packets sent before the connection so that it looks like something else. The line is made of parts such as <b 0x01ff> or <r 16>. This one is misspelled, cut short, or written for another program.",
+      "cause_ru": "I1–I5 — пакеты, которые уходят перед соединением, чтобы оно выглядело чем-то другим. Строка состоит из частей вроде <b 0x01ff> или <r 16>. Эта записана с ошибкой, обрезана или рассчитана на другую программу.",
+      "fix_en": [
+        "Nothing to do if the server works.",
+        "If it does not connect, take its settings from the provider again."
+      ],
+      "fix_ru": [
+        "Если сервер работает, делать ничего не нужно.",
+        "Если он не подключается, возьмите настройки у провайдера заново."
+      ],
+      "desc": "Контракт 1.1.271. Код узла: строку `line_tags` не примет ни одно ядро (тега нет в словаре, негодный аргумент, нет «>», перевод строки). Запись узла не меняется, строку снимает сборка. `value` — первая негодная часть.",
+      "dart": null,
+      "go": "core/config/nodeflow/line_tags.go:badLineTag, sanitizer.scalar"
+    },
+    "awg_packet_line_removed": {
+      "severity": "warning",
+      "params": [
+        "path",
+        "value",
+        "count",
+        "tags"
+      ],
+      "title_en": "AmneziaWG: packet {path} is not sent",
+      "title_ru": "AmneziaWG: пакет {path} не отправляется",
+      "text_en": "The line {path} has a part this core cannot read: {value}. With it the core would not start at all, so {path} was left out for {count} server(s): {tags}. They stay in the config and connect without this packet.",
+      "text_ru": "В строке {path} есть часть, которую это ядро не читает: {value}. С ней ядро не запустилось бы вовсе, поэтому {path} не пишется. Серверов: {count} ({tags}). Они остаются в конфиге и подключаются без этого пакета.",
+      "cause_en": "I1–I5 are packets sent before the connection so that it looks like something else. The line has a part that a newer core knows and this one does not, or a part written with an error.",
+      "cause_ru": "I1–I5 — пакеты, которые уходят перед соединением, чтобы оно выглядело чем-то другим. В строке есть часть, которую знает ядро новее, а это не знает, или часть, записанная с ошибкой.",
+      "fix_en": [
+        "Nothing to do if the server works.",
+        "If it does not connect, take its settings from the provider again."
+      ],
+      "fix_ru": [
+        "Если сервер работает, делать ничего не нужно.",
+        "Если он не подключается, возьмите настройки у провайдера заново."
+      ],
+      "desc": "Контракт 1.1.271. Код сборки: строка `line_tags` не по силам ядру, которое исполнит конфиг, и снята; одна запись на источник, строку и тег. Запись узла не меняется: ядро новее может строку знать.",
+      "dart": null,
+      "go": "core/config/removed_lines.go, снятие — core/config/nodeflow/gate.go:GateForCore"
+    },
     "awg_headers_overlap": {
       "severity": "error",
       "params": [

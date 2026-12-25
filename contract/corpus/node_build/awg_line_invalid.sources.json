@@ -1,0 +1,168 @@
+{
+  "_": "Строку не примет ни одно ядро: незнакомый тег, негодный аргумент, нет >, перевод строки. Узлы остаются.",
+  "core": "1.15.0-lx.1",
+  "sources": [
+    {
+      "kind": "server",
+      "tag": "a",
+      "enabled": true,
+      "body": {
+        "type": "wireguard",
+        "address": [
+          "10.0.0.2/32"
+        ],
+        "private_key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+        "mtu": 1280,
+        "jc": 4,
+        "jmin": 40,
+        "jmax": 70,
+        "i1": "<q>",
+        "peers": [
+          {
+            "address": "198.51.100.1",
+            "port": 51820,
+            "public_key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+            "allowed_ips": [
+              "10.0.0.0/8"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "server",
+      "tag": "b",
+      "enabled": true,
+      "body": {
+        "type": "wireguard",
+        "address": [
+          "10.0.0.2/32"
+        ],
+        "private_key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+        "mtu": 1280,
+        "jc": 4,
+        "jmin": 40,
+        "jmax": 70,
+        "i1": "<b zz>",
+        "peers": [
+          {
+            "address": "198.51.100.1",
+            "port": 51820,
+            "public_key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+            "allowed_ips": [
+              "10.0.0.0/8"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "server",
+      "tag": "c",
+      "enabled": true,
+      "body": {
+        "type": "wireguard",
+        "address": [
+          "10.0.0.2/32"
+        ],
+        "private_key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+        "mtu": 1280,
+        "jc": 4,
+        "jmin": 40,
+        "jmax": 70,
+        "i2": "<b 0x01",
+        "peers": [
+          {
+            "address": "198.51.100.1",
+            "port": 51820,
+            "public_key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+            "allowed_ips": [
+              "10.0.0.0/8"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "server",
+      "tag": "d",
+      "enabled": true,
+      "body": {
+        "type": "wireguard",
+        "address": [
+          "10.0.0.2/32"
+        ],
+        "private_key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+        "mtu": 1280,
+        "jc": 4,
+        "jmin": 40,
+        "jmax": 70,
+        "i4": "<r 8>\nlisten_port=1",
+        "peers": [
+          {
+            "address": "198.51.100.1",
+            "port": 51820,
+            "public_key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+            "allowed_ips": [
+              "10.0.0.0/8"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "server",
+      "tag": "e",
+      "enabled": true,
+      "body": {
+        "type": "wireguard",
+        "address": [
+          "10.0.0.2/32"
+        ],
+        "private_key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+        "mtu": 1280,
+        "jc": 4,
+        "jmin": 40,
+        "jmax": 70,
+        "i5": "<r -1>",
+        "peers": [
+          {
+            "address": "198.51.100.1",
+            "port": 51820,
+            "public_key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+            "allowed_ips": [
+              "10.0.0.0/8"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "server",
+      "tag": "f",
+      "enabled": true,
+      "body": {
+        "type": "wireguard",
+        "address": [
+          "10.0.0.2/32"
+        ],
+        "private_key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+        "mtu": 1280,
+        "jc": 4,
+        "jmin": 40,
+        "jmax": 70,
+        "i1": "<>",
+        "peers": [
+          {
+            "address": "198.51.100.1",
+            "port": 51820,
+            "public_key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+            "allowed_ips": [
+              "10.0.0.0/8"
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
