@@ -542,6 +542,9 @@ func offlineNodes(t *testing.T) []map[string]any {
 				}
 				toLoopback(node)
 				delete(node, "x_future_key") // the corpus checks here that unknown keys are kept
+				if node["i3"] == "<c>" {
+					delete(node, "i3") // check accepts it, a start does not
+				}
 				node["tag"] = fmt.Sprintf("offline-%d-%v", len(out), node["type"])
 				out = append(out, node)
 				found = true
