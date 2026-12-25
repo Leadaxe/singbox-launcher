@@ -283,7 +283,7 @@ func TestBothBuildPathsAgree(t *testing.T) {
 				t.Fatal(err)
 			}
 			registry := services.NewRemoteRegistry(layout.Data)
-			recordLeftOutRules(registry, "m1", ac.FileService.ConfigPath, wizardbusiness.LeftOutRules(config.BuildReportOf(model.BuildReportGen)))
+			p.recordMachineBuild(registry, "m1", ac.FileService.ConfigPath, wizardbusiness.LeftOutRules(config.BuildReportOf(model.BuildReportGen)), nil)
 			d, _, err := registry.Get("m1")
 			if err != nil {
 				t.Fatal(err)

@@ -57,8 +57,8 @@ type ControllerFacade interface {
 	GetSelectedClashGroup() string
 	GetSingboxVersion() string
 	GetConfigPath() string
-	// ConfigStale — настройки изменены после сборки config.json. Отметка живёт в
-	// памяти: после перезапуска лаунчера её нет.
+	// ConfigStale — отметка «config.json устарел». Правку настроек видно и без
+	// неё, по отпечатку сборки (Server.configStale).
 	ConfigStale() bool
 	GetLastUpdateSucceededAt() time.Time
 	GetLauncherVersion() string

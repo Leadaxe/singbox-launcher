@@ -2599,6 +2599,12 @@
   "Deploy": {
     "value": "Отправить"
   },
+  "The settings of the machine are newer than its config. Press Deploy to build the config and send it.": {
+    "value": "Настройки машины новее её конфига. Нажмите «Отправить», чтобы собрать конфиг и доставить его."
+  },
+  "Building the config…": {
+    "value": "Конфиг собирается…"
+  },
   "The machine runs a different config than the one saved here. Press Deploy to send it.": {
     "value": "На машине работает не тот конфиг, что сохранён здесь. Нажмите «Отправить», чтобы доставить его."
   },

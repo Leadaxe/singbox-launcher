@@ -607,6 +607,16 @@ error comes when the build itself stops over Default direction (§7).
 The stale mark is removed only if the state was not changed since the build began
 (`ClearConfigStaleSince`).
 
+**After a launcher restart.** The mark lives in memory. On disk `settings.json` keeps
+`config_state_print`, the fingerprint of the settings `config.json` was built from
+(`state.SettingsPrint`; the results of subscription loads are not part of it). Every
+build compares it with the current state before it decides that there is nothing to do,
+and `restoreConfigStale` compares it at launch, so **Restart** lights up at once. A
+missing record means one more build. A reason that is not in the settings (a new
+template, a rule set that has appeared) clears the record (`markConfigOutdated`).
+"Refresh the subscriptions" (`CacheStale`) is not restored: they have a schedule of
+their own. A machine keeps the same record in `built` of its registry entry.
+
 ### 6.4 One build, two sources of inputs
 
 The config has one build and two sources: `RebuildConfigIfDirty` works from the state

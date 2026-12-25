@@ -249,6 +249,8 @@ func (ac *AppController) StartTemplateRefresh() {
 				debuglog.WarnLog("template: refresh recovered from panic: %v", r)
 			}
 		}()
+		ac.restoreConfigStale(layout) // до сети: кнопка Restart не ждёт шаблона
+
 		ctx, cancel := context.WithTimeout(parent, templateRefreshTimeout)
 		defer cancel()
 
@@ -272,7 +274,7 @@ func (ac *AppController) StartTemplateRefresh() {
 			if migrated && !res.RebuildConfig {
 				debuglog.WarnLog("config: data migrated from %s, rebuilding config.json", ac.FileService.Migration.Source)
 			}
-			ac.StateService.MarkConfigStale()
+			ac.markConfigOutdated()
 		}
 		if res.Downloaded && ac.UIService != nil && ac.UIService.UpdateConfigStatusFunc != nil {
 			ac.UIService.UpdateConfigStatusFunc()
