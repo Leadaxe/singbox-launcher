@@ -22,8 +22,6 @@ const (
 	userPart = 0.78
 	// answerBarWidth — the line at the left of what the assistant says.
 	answerBarWidth = 3
-	// maxNoteRunes — how long a note to a rating the server takes.
-	maxNoteRunes = 1000
 )
 
 // newRow — parts are those of a batch, see batches.
@@ -539,63 +537,21 @@ func (p *talkPage) ratingRow(e chatcore.Entry) fyne.CanvasObject {
 		}
 		return line(theme.NewDisabledResource(icon), locale.T("Thank you, the rating is sent"))
 	}
-	note := widget.NewMultiLineEntry()
-	note.Wrapping = fyne.TextWrapWord
-	note.SetMinRowsVisible(2)
-	note.OnChanged = func(text string) {
-		if r := []rune(text); len(r) > maxNoteRunes {
-			note.SetText(string(r[:maxNoteRunes]))
-		}
-	}
-	field, _ := p.wheel.WrapMultiline(note, note)
-
-	var good, bad, send *widget.Button
-	var chosen *widget.Button // nil — not chosen yet
-	send = widget.NewButton(locale.T("Send"), func() {
-		isGood, all := chosen == good, []*widget.Button{good, bad, send}
-		for _, b := range all {
-			b.Disable()
-		}
-		p.w.background(func() bool { return p.w.chat.Rate(e.ID, isGood, note.Text) }, func(ok bool) {
-			for _, b := range all {
-				b.Enable()
-			}
+	// One click sends it.
+	var good, bad *widget.Button
+	rate := func(isGood bool) {
+		good.Disable()
+		bad.Disable()
+		p.w.background(func() bool { return p.w.chat.Rate(e.ID, isGood) }, func(ok bool) {
 			if !ok {
+				good.Enable()
+				bad.Enable()
 				p.w.tell(locale.T("The rating was not sent. Try again later."))
 			}
 		})
-	})
-	send.Importance = widget.HighImportance
-	more := newColumn(theme.Padding(), field, container.NewHBox(layout.NewSpacer(), send))
-	more.Hide()
-
-	// A second click on the chosen one takes the choice back.
-	choose := func(b *widget.Button) {
-		stick := p.atBottom()
-		if chosen == b {
-			b = nil
-		}
-		chosen = b
-		for _, x := range []*widget.Button{good, bad} {
-			x.Importance = widget.MediumImportance
-			if x == chosen {
-				x.Importance = widget.HighImportance
-			}
-			x.Refresh()
-		}
-		if chosen == good {
-			note.SetPlaceHolder(locale.T("What did you like? (optional)"))
-		} else {
-			note.SetPlaceHolder(locale.T("What went wrong? (optional)"))
-		}
-		setVisible(more, chosen != nil)
-		p.relayout()
-		if stick {
-			p.toBottom()
-		}
 	}
-	good = widget.NewButtonWithIcon(locale.T("Good"), iconGood, func() { choose(good) })
-	bad = widget.NewButtonWithIcon(locale.T("Bad"), iconBad, func() { choose(bad) })
+	good = widget.NewButtonWithIcon(locale.T("Good"), iconGood, func() { rate(true) })
+	bad = widget.NewButtonWithIcon(locale.T("Bad"), iconBad, func() { rate(false) })
 	return newPanel(cardStyle, cardPad, newColumn(theme.Padding(),
-		wrapped(locale.T("How was the conversation?")), container.NewHBox(good, bad), more))
+		wrapped(locale.T("How was the conversation?")), container.NewHBox(good, bad)))
 }

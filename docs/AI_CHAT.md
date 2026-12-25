@@ -179,7 +179,7 @@ It cannot record the traffic of another machine.
 | The assistant makes a check or a change | The result of each command, with keys replaced by labels; logs as they are | Chat server, then the AI service |
 | Before and after a change on this computer | A check that the chat server and the relay answer, without identifiers | Chat server, relay |
 | You press **Stop** | Nothing at once; a note about it goes with your next message | Chat server, then the AI service |
-| You report an answer or rate the conversation | The number of the answer, or the rating with your note | Chat server |
+| You report an answer or rate the conversation | The number of the answer, or the rating: good or bad | Chat server |
 | You turn the AI chat off | A request that frees the code | Chat server |
 
 If the server does not open directly or does not accept a request from this connection, the same request goes through a relay on Google. It

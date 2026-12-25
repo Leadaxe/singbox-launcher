@@ -222,7 +222,7 @@ spent. With your own key the same record is made for the computer and is erased 
 
 | Where | What | How long |
 |---|---|---|
-| L×Box chat server | The conversation and your rating with its note | 30 days after the last message |
+| L×Box chat server | The conversation and your rating | 30 days after the last message |
 | L×Box chat server | Answers you reported, with their questions | 30 days after the report |
 | L×Box chat server | Short notes about past conversations of this computer | 30 days, as the conversations themselves |
 | Computer | The current conversation | Until you start a new one or turn off the chat, or the promo code is revoked. When nothing has happened in it for 30 days, the launcher erases it at start |

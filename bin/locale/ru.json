@@ -8471,9 +8471,6 @@
   "Thank you, the rating is sent": {
     "value": "Спасибо, оценка отправлена"
   },
-  "What went wrong? (optional)": {
-    "value": "Что было не так? (необязательно)"
-  },
   "The rating was not sent. Try again later.": {
     "value": "Оценка не отправлена. Повторите позже."
   },
@@ -8644,9 +8641,6 @@
   },
   "Disabled": {
     "value": "Выключено"
-  },
-  "What did you like? (optional)": {
-    "value": "Что понравилось? (необязательно)"
   },
   "The answer was not saved.": {
     "value": "Ответ не сохранён."

@@ -226,7 +226,6 @@ func (h aiChatHandlers) decision(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		ID     int64  `json:"id"`
 		Action string `json:"action"`
-		Note   string `json:"note"`
 	}
 	if !h.post(w, r, &req) {
 		return
@@ -242,7 +241,7 @@ func (h aiChatHandlers) decision(w http.ResponseWriter, r *http.Request) {
 	case "report":
 		ok = h.chat.Report(req.ID)
 	case "good", "bad":
-		ok = h.chat.Rate(req.ID, req.Action == "good", req.Note)
+		ok = h.chat.Rate(req.ID, req.Action == "good")
 	default:
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "action must be approve, disable, decline, report, good or bad"})
 		return

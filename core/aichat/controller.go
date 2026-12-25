@@ -1310,7 +1310,7 @@ func (c *Controller) Report(id int64) bool {
 }
 
 // Rate — the rating of the conversation. Blocks; false — not sent.
-func (c *Controller) Rate(id int64, good bool, note string) bool {
+func (c *Controller) Rate(id int64, good bool) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	e := c.find(id, EntryRating)
@@ -1320,9 +1320,6 @@ func (c *Controller) Rate(id int64, good bool, note string) bool {
 	ev := event{"type": evRating, "value": "bad"}
 	if good {
 		ev["value"] = "good"
-	}
-	if note = strings.TrimSpace(note); note != "" {
-		ev["note"] = note
 	}
 	if !c.sendAside(ev) {
 		return false
@@ -1671,16 +1668,14 @@ func (c *Controller) encode(events []event) []byte {
 			// everything else was labelled when it was made.
 			// Only a copy is changed: the file is written from the event meanwhile.
 			open := e.linksOpen()
-			for _, field := range []string{"text", "note"} {
-				if s, ok := e[field].(string); ok {
-					masked := event{}
-					for k, v := range e {
-						masked[k] = v
-					}
-					masked[field] = labels.maskWords(s, open)
-					delete(masked, linksOpenField)
-					e = masked
+			if s, ok := e["text"].(string); ok {
+				masked := event{}
+				for k, v := range e {
+					masked[k] = v
 				}
+				masked["text"] = labels.maskWords(s, open)
+				delete(masked, linksOpenField)
+				e = masked
 			}
 			req.Events = append(req.Events, e)
 		}
