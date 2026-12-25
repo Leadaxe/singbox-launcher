@@ -235,6 +235,7 @@ func (p *settingsPage) askTurnOff() {
 	if p.view.HasPromo {
 		text = locale.T(turnOffText)
 	}
+	text += " " + locale.T(lxBoxStaysText)
 	if p.view.HasOwnKeys {
 		text += " " + locale.T("The saved API keys of all your models are removed too.")
 	}

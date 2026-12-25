@@ -11,7 +11,8 @@ import (
 // written. One request for the whole computer, silent whatever comes of it.
 //
 // While a conversation is going on it asks by terms: 10 minutes, 30, then every
-// two hours. When none is — they are finished, read only or deleted — it asks
+// two hours; a message to L×Box without an answer counts as one too. When none
+// is — they are finished, read only or deleted — it asks
 // once after the start of the launcher and once a day of its work, never sooner
 // than in two hours. A request that did not get through is repeated once, two
 // minutes after the VPN is connected.
@@ -142,6 +143,7 @@ func (c *Controller) pollLoop() {
 			return
 		case <-look.C:
 		}
+		c.newsTick()
 		c.askNews(false)
 		look.Reset(pollLook)
 	}
@@ -179,12 +181,17 @@ func (c *Controller) askNews(finished bool) {
 	}
 }
 
-// toAsk — ready: the chat is on; open: some conversation is going on; what the
-// server has not been told.
+// asks — the server may have something for this computer: the AI chat is on or
+// the person has written to L×Box.
+func (c *Controller) asks() bool { return c.device.Active || c.letters.Wrote }
+
+// toAsk — ready: see asks; open: some conversation is going on; what the server
+// has not been told.
 func (c *Controller) toAsk() (ready, open bool, finish []finishRecord) {
-	if !c.loaded || !c.device.Active || c.device.Token == "" || c.stopped() {
+	if !c.loaded || !c.asks() || c.device.Token == "" || c.stopped() {
 		return false, false, nil
 	}
+	open = c.letters.Wrote && c.letters.Open
 	for _, t := range c.talks {
 		if !t.listed() || t.readOnly() != "" {
 			continue
@@ -195,7 +202,7 @@ func (c *Controller) toAsk() (ready, open bool, finish []finishRecord) {
 		}
 	}
 	for _, f := range c.device.Gone {
-		if len(finish) < maxFinish {
+		if c.device.Active && len(finish) < maxFinish {
 			finish = append(finish, f)
 		}
 	}
@@ -282,10 +289,10 @@ func (c *Controller) askOnce(finished bool) {
 	for _, t := range c.talks {
 		revs[t] = t.stateRev
 	}
-	at, token, account, relay := c.address(), c.device.Token, c.device.Account, c.now.route.relay
+	at, token, account, relay, turn := c.address(), c.device.Token, c.device.Account, c.now.route.relay, c.letters.turn
 	var r *reply
 	c.outside(func() { r = c.client.poll(at, token, finish, relay) })
-	if c.stopped() || !c.device.Active || c.device.Token != token || c.device.Account != account {
+	if c.stopped() || !c.asks() || c.device.Token != token || c.device.Account != account {
 		return
 	}
 	if r == nil {
@@ -294,12 +301,17 @@ func (c *Controller) askOnce(finished bool) {
 		}
 		return
 	}
-	switch r.errorCode {
+	code := r.errorCode
+	if code == errCodeRevoked && !c.device.Active { // there is no AI chat to turn off
+		code = errCodeRequired
+	}
+	switch code {
 	case "":
 	case errCodeRequired:
 		// The server has nothing for this computer, no more than that: nothing is
 		// erased, ask in a day.
 		c.told(finish)
+		c.takeAuthor(nil, turn)
 		p := c.pollNow()
 		p.Step, p.Next = -1, c.clock().Add(p.rest()).UnixMilli()
 		c.device.Poll = &p
@@ -319,7 +331,8 @@ func (c *Controller) askOnce(finished bool) {
 	c.told(finish)
 	a := r.news()
 	c.takeTerms(a, due && open && c.device.Poll == mine)
-	if c.takeNews(a.dialogs, revs) && !c.stopped() && c.device.Active {
+	news := c.takeNews(a.dialogs, revs)
+	if (c.takeAuthor(a.author, turn) || news) && !c.stopped() && c.asks() {
 		c.pollSoon()
 	}
 	c.changed()
@@ -391,7 +404,7 @@ func (c *Controller) takeNews(dialogs []pollDialog, revs map[*talk]int) (news bo
 			news = c.takeLetter(d) || news
 			continue
 		}
-		news = t.takeMessages(d.messages, nil) || news
+		news = t.takeMessages(d.messages) || news
 		if rev, asked := revs[t]; asked && rev == t.stateRev {
 			t.takeCompressed(d.compressed)
 			t.takeState(d.state)
@@ -402,8 +415,7 @@ func (c *Controller) takeNews(dialogs []pollDialog, revs map[*talk]int) (news bo
 
 // takeMessages shows those not shown yet. The server repeats them in every
 // answer, so nothing is lost with a connection.
-// letter — see letters.go; nil in their own conversation.
-func (c *talk) takeMessages(list []teamMessage, letter *letterAbout) bool {
+func (c *talk) takeMessages(list []teamMessage) bool {
 	if len(list) == 0 {
 		return false
 	}
@@ -425,7 +437,7 @@ func (c *talk) takeMessages(list []teamMessage, letter *letterAbout) bool {
 		if m.at.IsZero() {
 			m.at = c.clock()
 		}
-		c.add(&entry{kind: EntryMessage, messageID: m.id, from: m.from, text: m.text, at: m.at, button: m.button, letter: letter, labels: c.labels})
+		c.add(&entry{kind: EntryMessage, messageID: m.id, from: m.from, text: m.text, at: m.at, button: m.button, labels: c.labels})
 		if c.last.Before(m.at) {
 			c.last = m.at
 		}

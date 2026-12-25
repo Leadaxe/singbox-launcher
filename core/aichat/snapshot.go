@@ -21,6 +21,9 @@ type Host struct {
 	Locale func() string
 	// Path — by what way a request of the launcher to this address goes now.
 	Path func(address string) PathKind
+	// News — the feed of news, see NewsURL; nil — only the copy of the build is
+	// shown.
+	News func() ([]byte, error)
 }
 
 // PathKind — the way of a request of the launcher itself.

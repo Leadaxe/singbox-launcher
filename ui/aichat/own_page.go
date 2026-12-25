@@ -537,7 +537,7 @@ func (p *ownPage) showList(in chatcore.OwnInput, list chatcore.ModelList) {
 // askRemove deletes the key of the service on the screen, connected or not.
 func (p *ownPage) askRemove() {
 	in, connected := p.input(), p.attached
-	text := locale.T(removeKeyOffText)
+	text := locale.T(removeKeyOffText) + " " + locale.T(lxBoxStaysText)
 	switch {
 	case !connected:
 		text = locale.T("The chat does not use this key, the conversation stays.")

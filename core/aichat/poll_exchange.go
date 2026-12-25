@@ -35,9 +35,10 @@ type pollRequest struct {
 // pollAnswer — what is new in the conversations of this computer.
 type pollAnswer struct {
 	dialogs []pollDialog
-	terms   []int64 // seconds, nil — not said
-	spread  int64   // seconds, -1 — not said
-	rest    int64   // seconds, 0 — not said
+	terms   []int64     // seconds, nil — not said
+	spread  int64       // seconds, -1 — not said
+	rest    int64       // seconds, 0 — not said
+	author  *authorNews // of the L×Box chat, nil — nothing is known there
 }
 
 type pollDialog struct {
@@ -66,7 +67,7 @@ func (c *chatClient) poll(at address, token string, finish []finishRecord, relay
 }
 
 func (r *reply) news() pollAnswer {
-	a := pollAnswer{spread: -1}
+	a := pollAnswer{spread: -1, author: r.author()}
 	for _, d := range recordsIn(r.raw["dialogs"]) {
 		one := pollDialog{conversation: textOf(d, "conversation"), about: titleOf(textOf(d, "about"))}
 		if s := ChatState(textOf(d, "state")); s == ChatOpen || s == ChatFinished {
@@ -78,19 +79,7 @@ func (r *reply) news() pollAnswer {
 		if n, ok := number(d["started"]); ok && n > 0 {
 			one.started = time.Unix(int64(n), 0)
 		}
-		for _, m := range recordsIn(d["messages"]) {
-			msg := teamMessage{id: textOf(m, "id"), from: fromOf(textOf(m, "from")), text: strings.TrimSpace(plainLinks(textOf(m, "text")))}
-			if msg.id == "" || msg.text == "" {
-				continue
-			}
-			if n, ok := number(m["at"]); ok && n > 0 {
-				msg.at = time.Unix(int64(n), 0)
-			}
-			if b, ok := m["button"].(map[string]any); ok {
-				msg.button = goodButton(&MessageButton{Label: textOf(b, "label"), URL: textOf(b, "url")})
-			}
-			one.messages = append(one.messages, msg)
-		}
+		one.messages = messagesIn(d["messages"])
 		a.dialogs = append(a.dialogs, one)
 	}
 	seconds := func(v any, least time.Duration) (int64, bool) {
@@ -110,6 +99,23 @@ func (r *reply) news() pollAnswer {
 		a.spread = n
 	}
 	return a
+}
+
+func messagesIn(v any) (out []teamMessage) {
+	for _, m := range recordsIn(v) {
+		msg := teamMessage{id: textOf(m, "id"), from: fromOf(textOf(m, "from")), text: strings.TrimSpace(plainLinks(textOf(m, "text")))}
+		if msg.id == "" || msg.text == "" {
+			continue
+		}
+		if n, ok := number(m["at"]); ok && n > 0 {
+			msg.at = time.Unix(int64(n), 0)
+		}
+		if b, ok := m["button"].(map[string]any); ok {
+			msg.button = goodButton(&MessageButton{Label: textOf(b, "label"), URL: textOf(b, "url")})
+		}
+		out = append(out, msg)
+	}
+	return out
 }
 
 // fromOf — a name not known here is of people, not of the model.

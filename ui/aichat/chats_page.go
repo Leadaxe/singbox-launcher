@@ -34,6 +34,7 @@ type chatsPage struct {
 	list    *fyne.Container
 	none    fyne.CanvasObject
 	rows    map[string]*chatRow
+	lxBox   *chatRow // the first one, always there
 }
 
 func newChatsPage(w *chatWindow) *chatsPage {
@@ -42,8 +43,10 @@ func newChatsPage(w *chatWindow) *chatsPage {
 	ask.Importance = widget.HighImportance
 	p.none = container.NewPadded(hint(locale.T("Your conversations with the assistant will be here.")))
 	head := pageHead(bold(locale.T("Chats")))
+	p.lxBox = newRow(p, icons.Pin, w.openLxBox, func() []*fyne.MenuItem { return []*fyne.MenuItem{w.stopLettersItem()} })
+	pinned := container.NewVBox(head, p.lxBox, widget.NewSeparator())
 	bottom := container.New(layout.NewCustomPaddedLayout(sideGap, sideGap, sideGap, sideGap), ask)
-	p.content = container.NewBorder(head, bottom, nil, nil,
+	p.content = container.NewBorder(pinned, bottom, nil, nil,
 		container.NewStack(components.WheelScroll(p.list, func(o fyne.CanvasObject) *container.Scroll { return container.NewVScroll(o) }), container.NewVBox(p.none)))
 	return p
 }
@@ -58,7 +61,13 @@ func pageHead(content fyne.CanvasObject) fyne.CanvasObject {
 	return container.NewVBox(container.NewStack(tall, in), widget.NewSeparator())
 }
 
-func (p *chatsPage) update(chats []chatcore.Chat, now time.Time) {
+func (p *chatsPage) update(chats []chatcore.Chat, lx chatcore.LxBoxView, now time.Time) {
+	last := lx.Last
+	if last == "" {
+		last = locale.T("A person answers here, not an AI")
+	}
+	onLxBox := p.w.page == pageLxBox
+	p.lxBox.show(lxBoxName, last, onLxBox && p.w.wide, lx.Unseen)
 	rows := make(map[string]*chatRow, len(chats))
 	objects := make([]fyne.CanvasObject, 0, len(chats))
 	for _, c := range chats {
@@ -66,7 +75,7 @@ func (p *chatsPage) update(chats []chatcore.Chat, now time.Time) {
 		if row == nil {
 			row = newChatRow(p, c.ID)
 		}
-		c.OnScreen = c.OnScreen && p.w.wide // in a narrow window nothing stands beside it
+		c.OnScreen = c.OnScreen && p.w.wide && !onLxBox // in a narrow window nothing stands beside it
 		row.set(c, now)
 		rows[c.ID] = row
 		objects = append(objects, row)
@@ -84,7 +93,8 @@ func (p *chatsPage) update(chats []chatcore.Chat, now time.Time) {
 type chatRow struct {
 	ttwidget.ToolTipWidget
 	p     *chatsPage
-	id    string
+	open  func()
+	menu  func() []*fyne.MenuItem
 	title string
 	about string
 	on    bool
@@ -102,14 +112,35 @@ type chatRow struct {
 }
 
 func newChatRow(p *chatsPage, id string) *chatRow {
-	r := &chatRow{p: p, id: id, bg: canvas.NewRectangle(color.Transparent), name: widget.NewLabel(""), under: hint("")}
+	var r *chatRow
+	r = newRow(p, nil, func() { p.w.openChat(id) }, func() []*fyne.MenuItem {
+		compress := fyne.NewMenuItem(compressCaption(r.compressBlock), func() { p.w.askCompress(id) }) // l10n-exempt: translated there
+		compress.Icon, compress.Disabled = icons.Compress, r.compressBlock != ""
+		finish := fyne.NewMenuItem(locale.T("Finish the conversation"), func() { p.w.finishChat(id) })
+		finish.Icon, finish.Disabled = icons.Finish, !r.canFinish
+		drop := fyne.NewMenuItem(locale.T("Delete"), func() { p.w.askDelete(id) })
+		drop.Icon = icons.Delete
+		return []*fyne.MenuItem{compress, finish, drop}
+	})
+	return r
+}
+
+// newRow — pin is an icon at the left, nil — none.
+func newRow(p *chatsPage, pin fyne.Resource, open func(), menu func() []*fyne.MenuItem) *chatRow {
+	r := &chatRow{p: p, open: open, menu: menu, bg: canvas.NewRectangle(color.Transparent), name: widget.NewLabel(""), under: hint("")}
 	r.name.Truncation = fyne.TextTruncateEllipsis
 	r.under.Wrapping, r.under.Truncation = fyne.TextWrapOff, fyne.TextTruncateEllipsis
 	r.mark = widget.NewIcon(icons.DotWarning)
 	r.mark.Hide()
 	column := container.New(layout.NewCustomPaddedVBoxLayout(-theme.InnerPadding()*1.6), r.name, r.under)
-	r.object = container.NewStack(r.bg, container.New(layout.NewCustomPaddedLayout(0, 0, sideGap-theme.InnerPadding(), theme.Padding()),
-		container.NewBorder(nil, nil, nil, container.NewCenter(r.mark), column)))
+	left := sideGap - theme.InnerPadding()
+	var icon fyne.CanvasObject
+	if pin != nil {
+		left = sideGap - theme.Padding()
+		icon = container.NewCenter(widget.NewIcon(pin))
+	}
+	r.object = container.NewStack(r.bg, container.New(layout.NewCustomPaddedLayout(0, 0, left, theme.Padding()),
+		container.NewBorder(nil, nil, icon, container.NewCenter(r.mark), column)))
 	r.ExtendBaseWidget(r)
 	return r
 }
@@ -128,14 +159,18 @@ func (r *chatRow) set(c chatcore.Chat, now time.Time) {
 	}
 	about := chatAbout(c, now)
 	r.compressBlock, r.canFinish = c.CompressBlock, c.CanFinish
-	if r.title == title && r.about == about && r.on == c.OnScreen && r.dot == c.Unseen {
+	r.show(title, about, c.OnScreen, c.Unseen)
+}
+
+func (r *chatRow) show(title, about string, on, unseen bool) {
+	if r.title == title && r.about == about && r.on == on && r.dot == unseen {
 		return
 	}
-	r.title, r.about, r.on, r.dot = title, about, c.OnScreen, c.Unseen
-	r.name.TextStyle.Bold = c.Unseen
+	r.title, r.about, r.on, r.dot = title, about, on, unseen
+	r.name.TextStyle.Bold = unseen
 	r.name.SetText(title)
 	r.under.SetText(about)
-	setVisible(r.mark, c.Unseen)
+	setVisible(r.mark, unseen)
 	r.Refresh()
 }
 
@@ -150,16 +185,10 @@ func (r *chatRow) Refresh() {
 	r.ToolTipWidget.Refresh()
 }
 
-func (r *chatRow) Tapped(*fyne.PointEvent) { r.p.w.openChat(r.id) }
+func (r *chatRow) Tapped(*fyne.PointEvent) { r.open() }
 
 func (r *chatRow) TappedSecondary(at *fyne.PointEvent) {
-	compress := fyne.NewMenuItem(compressCaption(r.compressBlock), func() { r.p.w.askCompress(r.id) }) // l10n-exempt: translated there
-	compress.Icon, compress.Disabled = icons.Compress, r.compressBlock != ""
-	finish := fyne.NewMenuItem(locale.T("Finish the conversation"), func() { r.p.w.finishChat(r.id) })
-	finish.Icon, finish.Disabled = icons.Finish, !r.canFinish
-	drop := fyne.NewMenuItem(locale.T("Delete"), func() { r.p.w.askDelete(r.id) })
-	drop.Icon = icons.Delete
-	widget.ShowPopUpMenuAtPosition(fyne.NewMenu("", compress, finish, drop), r.p.w.win.Canvas(), at.AbsolutePosition)
+	widget.ShowPopUpMenuAtPosition(fyne.NewMenu("", r.menu()...), r.p.w.win.Canvas(), at.AbsolutePosition)
 }
 
 func (r *chatRow) Cursor() desktop.Cursor { return desktop.PointerCursor }
@@ -359,16 +388,16 @@ func (w *chatWindow) shortcut(s *desktop.CustomShortcut) bool {
 
 func (w *chatWindow) openNext(step int) {
 	chats := w.chat.Chats()
-	at := -1
+	at := -1 // the L×Box chat; a new conversation stands there too
 	for i, c := range chats {
-		if c.OnScreen {
+		if c.OnScreen && w.page != pageLxBox {
 			at = i
 		}
 	}
-	if at < 0 && step < 0 { // a new one is above the first
-		return
-	}
-	if at += step; at >= 0 && at < len(chats) {
+	switch at += step; {
+	case at == -1 && w.page != pageLxBox:
+		w.openLxBox()
+	case at >= 0 && at < len(chats):
 		w.openChat(chats[at].ID)
 	}
 }
@@ -376,6 +405,7 @@ func (w *chatWindow) openNext(step int) {
 // openList — Back of the conversation in a narrow window.
 func (w *chatWindow) openList() {
 	w.listOpen = true
+	w.lxBox.leave()
 	w.draw()
 }
 
