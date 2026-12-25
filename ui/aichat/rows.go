@@ -43,6 +43,8 @@ func (p *talkPage) newRow(e chatcore.Entry, parts []chatcore.Entry, retry bool) 
 		return p.ratingRow(e)
 	case chatcore.EntryStopped:
 		return line(grayIcon(theme.MediaStopIcon()), locale.T("Stopped"))
+	case chatcore.EntryResumed:
+		return line(resultIcon(true), locale.T(resumedText))
 	case chatcore.EntrySaved, chatcore.EntryUndone, chatcore.EntryVPNBack, chatcore.EntryAsksFirst:
 		icon := grayIcon(theme.InfoIcon())
 		if e.Kind == chatcore.EntryUndone {
@@ -305,9 +307,9 @@ func blockTitle(calls []chatcore.CallView) fyne.CanvasObject {
 func addLoss(column *fyne.Container, e chatcore.Entry, back string) {
 	asks := e.State == chatcore.CardWaiting
 	texts := newColumn(-theme.InnerPadding())
-	if asks && e.Lost != "" {
+	if lost := lostText(e); asks && lost != "" {
 		texts.Add(bold(locale.T("What will be lost")))
-		texts.Add(wrapped(present(e, e.Lost)))
+		texts.Add(wrapped(lost))
 	}
 	if text := returnText(e); text != "" && (asks || back == "") {
 		label := wrapped(text)
