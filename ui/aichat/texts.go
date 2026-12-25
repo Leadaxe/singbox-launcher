@@ -38,6 +38,8 @@ const (
 
 	supportIDText = "Your ID in the chat. If something is wrong, send it to the developer to find your conversations." // l10n-key
 
+	resumedText = "Reading was interrupted when the app closed. It goes on now." // l10n-key
+
 	emptyBypassText = "The assistant reads your settings and makes the changes itself. It asks before deleting data." // l10n-key
 	emptyAskText    = "The assistant asks before what you have not allowed in the chat settings."                     // l10n-key
 )
@@ -312,6 +314,8 @@ func transcript(v chatcore.View, now time.Time) string {
 			parts = append(parts, runTranscript(e))
 		case chatcore.EntryUndone, chatcore.EntryVPNBack:
 			parts = append(parts, "↩ "+wayBackText(e))
+		case chatcore.EntryResumed:
+			parts = append(parts, "✓ "+locale.T(resumedText))
 		case chatcore.EntryStopped:
 			parts = append(parts, "■ "+locale.T("Stopped"))
 		}

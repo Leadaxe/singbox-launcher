@@ -20,6 +20,10 @@ Open it with **AI chat** in the tray menu or with the **AI chat** button on the 
 or a question you have not seen, both show **AI chat ●**. The window may be closed at any time: the conversation goes on
 without it.
 
+If the launcher itself is closed while the assistant is reading, the reading goes on when you open the chat window again,
+and a line in the chat says so. Until you open it, nothing is sent. It goes on by itself only if everything asked for
+only reads and is allowed without a question; otherwise it waits for your answer on a card. Changes are never repeated.
+
 The server executes nothing on the computer. It returns text and a list of calls to the launcher's own local API, and
 the launcher decides which of them may run.
 
@@ -52,6 +56,9 @@ question. There is no question about a page on a public site and about a link th
 Changes made together stand on one card, **Changes**. Deletions are a red block, **Deletion**, at their place among the
 steps, with their own question. If you press **Cancel** there, what was done before it stays, the deletion and the steps
 after it are not run.
+
+For a folder or a subscription the block says how many servers go with it, for example **Folder “Work” and 12 servers in
+it**. The launcher counts them itself; on a connected machine it does not.
 
 A block with one deletion has a third button, **Disable**, when the thing is on and can be switched off: a rule, a
 server, a folder, a subscription, a chain, an auto group, a Direction, a DNS server or a DNS rule. The launcher switches
@@ -148,6 +155,7 @@ It cannot record the traffic of another machine.
 |---|---|---|
 | The chat is not opened, or neither a code nor an own model is set up | Nothing | — |
 | You open the chat window | One request for the current address of the chat server, without identifiers | GitHub |
+| You open the chat window after the launcher was closed in the middle of reading | What the assistant asked to read, if it is still allowed without a question; keys and passwords are replaced with labels, logs go as they are | The chat server, then the AI service |
 | You press **Activate** | The promo code, a random token made by the launcher, the launcher version, the operating system, the language | Chat server |
 | You press **Connect** for your own model, or **Check connection** with it before that | A random token made by the launcher, the launcher version, the operating system, the language. Not the key | Chat server |
 | You entered an address and a key of your own model, or opened its page with a saved key | A request for the list of models, with your key in the header | The AI service you chose (Google or a custom address), from this computer |
