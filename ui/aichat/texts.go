@@ -27,6 +27,7 @@ const (
 	turnOffText    = "All conversations are removed from this device. On the server the conversations and the assistant's short notes about them are kept for up to 30 days. Your promo code can be entered again on any device, but the assistant will not remember past conversations." // l10n-key
 
 	lxBoxStaysText    = "The L×Box chat stays."                                                                                                                                           // l10n-key
+	lxBoxAboutText    = "News come here. Write if you have a question, an idea or something does not work."                                                                               // l10n-key
 	writeConsentText  = "Your messages will be sent to the L×Box server."                                                                                                                 // l10n-key
 	stopLettersText   = "No more answers will come. The messages stay on this computer; on the server they are kept for up to 30 days. To write again, you will need to agree once more." // l10n-key
 	turnOffOwnText    = "All conversations are removed from this device. On the server the conversations and the assistant's short notes about them are kept for up to 30 days."          // l10n-key

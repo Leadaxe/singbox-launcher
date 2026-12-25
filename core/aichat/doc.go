@@ -26,6 +26,10 @@
 // for the time of the request (not in the UI thread) and says OK, Offline or
 // the Code of the error with the Message of the server.
 //
+// The L×Box chat — LxBox: the news and the messages to a person, there while the
+// AI chat is off too. OpenLxBox and SeeLxBox — it is on the screen; MayWrite, then
+// AgreeToWrite, then WriteLetter; StopLetters. See lxbox.go.
+//
 // The conversation — v.Entries in order, by Entry.Kind:
 //
 //   - user, answer, later — messages: Text. An answer can be reported

@@ -172,8 +172,7 @@ subscription links the launcher already has are replaced with labels in any case
   finished: 10 minutes after the last message, 30 minutes later, then about every
   2 hours. When all of them are finished or deleted: after the start of the launcher
   and once a day, but never sooner than in 2 hours. The request has only the access
-  key, the random number of this computer, and the launcher version. Turning the AI
-  chat off stops these requests altogether. When you finish or delete a conversation,
+  key, the random number of this computer, and the launcher version. Turning the AI chat off stops these requests altogether; if you have written in the L×Box chat, stop the correspondence there too. When you finish or delete a conversation,
   its number and the number of its last step are sent too.
 * **An AI service** — with a promo code: it prepares the answer on the
   developer's behalf.
@@ -184,7 +183,8 @@ subscription links the launcher already has are replaced with labels in any case
   answer in time or cannot take a request from this connection. The relay passes
   the request to the chat server and stores nothing.
 * **GitHub** — when you open the chat, the launcher asks for the current address
-  of the server.
+  of the server, and at every start, together with the check for a new version, it
+  downloads the news of the L×Box chat. There is nothing about you in these requests.
 
 What exactly is sent and at what moment is listed in the
 [guide to the AI chat](AI_CHAT.md#what-leaves-the-computer-and-when). The exchange

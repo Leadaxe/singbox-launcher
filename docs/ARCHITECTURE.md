@@ -1759,9 +1759,9 @@ not sooner than two hours after the last request (`asked`). A lost request is re
 `events.VpnStateChanged`, the same event as of the auto-update of subscriptions; the machines do not send it.
 
 The server repeats the messages in every answer; the numbers of those shown are `shown` in `state.json`, common for all
-the conversations: they outlive a deleted one. A message into a conversation that is not here is placed by `letterPlace`
-(`letters.go`): a new conversation with a number of its own, `letter_of` in the head; its first step names the message in
-`reply_to`. A conversation erased here is finished on the server: the numbers wait in `finish` of `state.json`. The word of
+the conversations: they outlive a deleted one. A message into a conversation that is not here goes to the L×Box
+chat (`takeLetter`), with the day and the beginning of that conversation. An older build began a conversation for it, with
+`letter_of` in the head; those go on, and their first step names the message in `reply_to`. A conversation erased here is finished on the server: the numbers wait in `finish` of `state.json`. The word of
 the server about the state (`head.state`) is not taken when the person has written into the conversation, finished or rated
 it since the request went (`stateRev`); a finish the server does not know of yet is kept in `head.finish`. `code_required`
 in the answer to a poll means "nothing yet".
@@ -1828,3 +1828,26 @@ on them, so a long address or an error does not widen the window. An answer of t
 loads nothing by itself: a picture in its Markdown becomes text, and only `http`, `https`
 and `tg` links are clickable, with the address in sight. What leaves the computer is
 described for users in [AI_CHAT.md](AI_CHAT.md).
+
+### 11.14.1 The L×Box chat
+
+The first line of **Chats** is not a conversation with the assistant: news and messages to a person. It works while the AI
+chat was never turned on. `lxbox.go` keeps the messages, `lxbox_exchange.go` knows the fields of `/v1/author`, `news.go` the
+news; the window is `ui/aichat/lxbox_page.go`, its state `Controller.LxBox`.
+
+- **Common with the AI chat** are the key of this computer (`token` in `state.json`), the poll, the numbers of the
+  messages shown and the way to the server with the relay. `wrote` in the file of the messages says that the server knows
+  the computer by them: then turning the AI chat off, a revoked code and `code_required` leave the key, and the poll goes
+  on (`Controller.asks`). The key is made with the first message or at the activation, whichever is first (`ensureToken`),
+  and erased by `dropKey` when neither chat needs it: `TurnOff`, `StopLetters`.
+- **Before the consent** nothing goes to the server but the question whether messages are accepted, without the key.
+- **A message** is written to the disk before it is sent, and a repeat goes with the same number, after a restart too. When
+  the server has rewritten it, the text on the disk and on the screen is replaced; what was typed is nowhere.
+- **Files**: `ai_chat/chats/author.json` (`head.kind` is `author`: a build that does not know it neither shows nor erases
+  it) and `ai_chat/news.json`. `eraseChats` leaves both. Neither is part of a backup.
+- **News** are the feed of L×Box on GitHub, downloaded at every start by the way of the check for a new version
+  (`fetchChatNews`), with a copy in the build. A record is for the launcher when it has the object `launcher` with its own
+  versions, terms and texts. L×Box passes an unknown field over, so a record for the launcher alone has `"skip": true`
+  beside it: that word is for L×Box. A feed without a record for the launcher does not replace the copy of the build. The
+  hours of the VPN are counted once a minute by the loop of the poll (`newsTick`); after an update of the launcher and after
+  reading the count begins again, so the messages do not come all at once.

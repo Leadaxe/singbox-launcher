@@ -42,11 +42,24 @@ the others wait for their turn.
 - Keys, with Ctrl or, on a Mac, with Command: **N** — a new conversation, **PageUp** and **PageDown** — the previous and
   the next one, **Shift+Backspace** — delete.
 
+**The L×Box chat.** The first line of the list, pinned; it cannot be deleted and is there without a promo code and an own
+model too. It has the news of the launcher, and a person answers there, not an AI.
+
+- The news come one by one: the first after 3 hours of work of the VPN, the next when the previous is read and the VPN has
+  worked for 12 more hours or longer. After an update of the launcher the count begins again.
+- To write, press **Write** and agree: the messages will go to the L×Box server. A message is up to 2000 characters. An AI
+  checks it: it rewrites a rude one, and you see what was sent. Keys and passwords in it are not replaced with labels.
+- The answer comes here, not at once, and the line gets a dot. When **Not sent** stands under a message, press
+  **Try again**: there will not be a second one.
+- When it says "Messages are not accepted right now", the news and the answers come as usual.
+- **Stop the correspondence** is an icon in the top right corner and in the right-click menu of the line. No more answers
+  come, the messages stay on this computer, and to write again you need to agree once more.
+- Turning the AI chat off does not touch this one.
+
 **The L×Box team may write first.** When we have found the cause of your trouble or released a fix, a message comes into
 the same conversation: a card signed **L×Box team**, sometimes with a button. Only the orange dot tells about it, there are
 no pop-up windows. A finished conversation stays finished until you write in it. If this computer has the conversation no
-more, the message begins a new one, and a line under it says what conversation it is about; when you answer, the assistant
-learns what was written to you. What you have read does not come again, and a deleted conversation does not come back by
+more, the message comes to the L×Box chat and says what conversation it is about. What you have read does not come again, and a deleted conversation does not come back by
 itself.
 
 To learn of messages, the launcher, while it runs or sits in the tray, asks the chat server by itself:
@@ -56,8 +69,10 @@ To learn of messages, the launcher, while it runs or sits in the tray, asks the 
 - all conversations are finished, read only or deleted — once after the start and then once a day, but never sooner than
   in 2 hours. A request that did not get through is repeated once, 2 minutes after the VPN is connected.
 
-The server may name other terms. To stop these requests altogether, turn the AI chat off in its settings:
-the team's messages about earlier conversations will not reach you after that, even if you turn the chat on again.
+The server may name other terms. To stop these requests altogether, turn the AI chat off in its settings and, if you have
+written in the L×Box chat, stop the correspondence there too. The team's messages about earlier conversations will not
+reach you after that, even if you turn the chat on again. While the correspondence in L×Box goes on, the access key stays,
+and the answers come with the AI chat off too.
 
 If the launcher itself is closed while the assistant is reading, the reading goes on when you open the chat window again,
 and a line in the chat says so. Until you open it, what was read is not sent. It goes on by itself only if everything asked for
@@ -203,7 +218,12 @@ It cannot record the traffic of another machine.
 
 | Moment | What is sent | To whom |
 |---|---|---|
-| The chat is not opened, or neither a code nor an own model is set up | Nothing | — |
+| The chat is not opened, or neither a code nor an own model is set up | The AI chat sends nothing | — |
+| Every start of the launcher | A request for the news of the L×Box chat, without identifiers | GitHub |
+| You press **Write** in the L×Box chat, before the consent | A question whether messages are accepted, without identifiers | L×Box server |
+| You send a message in the L×Box chat | Its text as it is, the random token of this computer, the launcher version, the operating system, the language | L×Box server, then the model by Anthropic that checks the message |
+| You have agreed and open the L×Box chat | A question whether messages are accepted, and the token; not more often than in 10 minutes | L×Box server |
+| You stop the correspondence | The token and a request to send no more answers | L×Box server |
 | You open the chat window | One request for the current address of the chat server, without identifiers | GitHub |
 | You open the chat window after the launcher was closed in the middle of reading | What the assistant asked to read, if it is still allowed without a question; keys and passwords are replaced with labels, logs go as they are | The chat server, then the AI service |
 | You press **Activate** | The promo code, a random token made by the launcher, the launcher version, the operating system, the language | Chat server |
@@ -220,7 +240,7 @@ It cannot record the traffic of another machine.
 | Before and after a change on this computer | A check that the chat server and the relay answer, without identifiers | Chat server, relay |
 | You press **Stop** | Nothing at once; a note about it goes with your next message | Chat server, then the AI service |
 | You report an answer or rate the conversation | The number of the answer, or the rating: good or bad | Chat server |
-| The chat is on and the launcher runs: while there is a conversation that is not finished, after 10 minutes, 30 minutes, then about every 2 hours; when there is none, after the start and once a day | A request whether the L×Box team has written. It has only the access key, the random token of this computer, and the launcher version; no numbers or text of conversations | Chat server |
+| The AI chat is on or you have written in the L×Box chat, and the launcher runs: while there is a conversation that is not finished, after 10 minutes, 30 minutes, then about every 2 hours; when there is none, after the start and once a day | A request whether the L×Box team has written. It has only the access key, the random token of this computer, and the launcher version; no numbers or text of conversations | Chat server |
 | You compress a conversation | The command to compress; the server has the conversation already. The summary is written by the AI service or, with your own model, by it: one request of your key | Chat server, then the AI service |
 | You finish or delete a conversation, or a newer one pushes it out | The token, the number of the conversation and of its last step | Chat server |
 | You turn the AI chat off | A request that frees the code | Chat server |
@@ -287,7 +307,7 @@ The `ai_chat` folder in the launcher's data folder holds the token, the promo co
 usage of the day, the chat settings and the 50 latest conversations; the answers of the launcher to the assistant's commands are kept in full only for the conversation on the screen. In the
 conversation itself and in the answers labels stand in place of keys; the table of labels with the real values is in the
 same file as the conversation: without it the launcher could not go on with it after a restart. The table stays on this
-computer and is not sent to the server. These files are not part of backups. The numbers of the L×Box team's messages you were shown stay in the settings of the chat after a conversation is deleted, so that what you have read does not come again. A conversation is erased when you delete it or when newer ones push it out; all of them — when you turn the chat off. Your keys of AI services are only in the settings of the chat, not in the saved
+computer and is not sent to the server. These files are not part of backups. The numbers of the L×Box team's messages you were shown stay in the settings of the chat after a conversation is deleted, so that what you have read does not come again. A conversation is erased when you delete it or when newer ones push it out; all of them — when you turn the chat off. The news and the messages of the L×Box chat lie there too, in files of their own, and stay then; the token stays if you have written in that chat. Your keys of AI services are only in the settings of the chat, not in the saved
 conversation. **Delete the key** erases the key of the service on the page, connected or not; turning the chat off erases all of them.
 
 The saved settings lie in the `snapshots` folder next to it, with the keys, like the settings themselves. They never leave
@@ -298,6 +318,7 @@ the computer. The launcher deletes them itself when there is nothing to take bac
 - Conversations, for 30 days: messages, the summary if the conversation was compressed, settings with labels in place of keys, logs as they were sent. The developer
   may read them to improve the assistant. The assistant's short notes about them are kept for the same time.
 - Reported answers with their questions, for 30 days.
+- Messages in the L×Box chat and the answers to them, for 30 days. When the AI has rewritten a message, the server does not have the original text.
 - For each promo code: when it was activated and last used, how many messages it sent and how much of its limit is
   spent.
 - Your keys of AI services are not kept there. The service you chose for your own model keeps requests and answers
