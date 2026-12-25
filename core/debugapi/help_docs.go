@@ -581,6 +581,11 @@ var endpointDocs = map[string]endpointDoc{
 		Body: body(`{"outbound":"proxy-out"}`,
 			must("outbound", "string", "tag of a Direction, a group or a node; direct-out — without the VPN. direction is accepted as another name of this field")),
 	},
+	"GET /diagnostics/time": {
+		Description: "Is the clock of this computer right. The clock is not changed. {outcome, device_time, exact_time, offset_ms (device minus exact: below zero the clock is slow), precision_ms, source: ntp | https, server, zone, zone_offset_s, limit_ms, within_limit, advice, error}; over 30 s a part of the servers does not connect. Asks Cloudflare, Google and pool.ntp.org by NTP, then the sites of Cloudflare, Google and Yandex; up to 9 s.",
+		Query:       []helpParam{query("server", false, "own NTP server to ask instead")},
+	},
+
 	"GET /assistant/overview": {
 		Description: "Start here. launcher and core versions, engine (classic — a process of the launcher, daemon — a service), vpn_status (started | stopped), selected_group, active_proxy, default_route (where traffic without a rule goes), directions [{tag, name, enabled, exit_count, exits_from, current_exit}], counts (subscriptions, folders, servers, servers_enabled, chains, nodes, nodes_enabled, rules, rules_enabled, dns_servers, dns_rules; …_enabled — with the folder or the subscription on), config_stale (the settings were changed after the last build, the next start of the VPN builds the config again; null — there is no built config), build_checked (was the config built since the launcher started), build_errors [{kind, subject, reason, code, node_count}] of the last build, subs_last_updated_unix. current_exit empty with exits_from config or nothing — what is selected is not known, the core does not say. counts, directions and default_route null — the settings could not be read, see state_error." + exitsNote,
 	},

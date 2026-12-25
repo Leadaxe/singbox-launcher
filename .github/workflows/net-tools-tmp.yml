@@ -1,0 +1,46 @@
+# Temporary: the tests of the network tools and the real servers.
+name: Net tools (temporary)
+on:
+  push:
+    branches: [ claude/net-tools ]
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-24.04, macos-latest, windows-latest ]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Linux packages
+        if: matrix.os == 'ubuntu-24.04'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq gcc libgl1-mesa-dev xorg-dev libgtk-3-dev libwayland-dev libxkbcommon-dev
+      - name: Guards
+        if: matrix.os == 'ubuntu-24.04'
+        run: |
+          go run ./tools/win7guard
+          gofmt -l core/nettools core/debugapi core/services
+          go mod tidy && git diff --exit-code go.mod go.sum
+      - name: Vet
+        run: go vet ./core/nettools ./core/debugapi ./core/services ./core/build ./core
+      - name: Tests
+        if: always()
+        shell: bash
+        env:
+          CGO_ENABLED: 1
+        run: go test -race -count=1 ./core/nettools ./core/debugapi ./core/services ./core/build
+      - name: Real servers
+        if: always()
+        shell: bash
+        env:
+          NET_TOOLS_LIVE: 1
+        run: go test -count=1 -v -run '^TestLive$' ./core/nettools

@@ -390,6 +390,7 @@ func (s *Server) apiEndpoints() []apiEndpoint {
 	eps = append(eps, s.backupEndpoints()...)
 	// SPEC 223: журналы, переключение выхода, проверки и сводка для помощницы.
 	eps = append(eps, s.assistantEndpoints()...)
+	eps = append(eps, s.diagnosticsEndpoints()...)
 	eps = append(eps, s.snapshotEndpoints()...)
 	// SPEC 100: optional groups — registered (and therefore documented in
 	// / and /help) only when the wiring enabled them.
