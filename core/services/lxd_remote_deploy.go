@@ -7,9 +7,11 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/http/httptrace"
 	"os"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	coreconfig "singbox-launcher/core/config"
@@ -28,8 +30,8 @@ import (
 // подсказкой, UI показывает «настройте машину», а не сырую ошибку чтения.
 var ErrBuiltConfigMissing = errors.New("built config for this machine does not exist yet — run Configure first")
 
-// deployInfoTimeout — срок вопроса о версии ядра перед отправкой конфига.
-const deployInfoTimeout = 10 * time.Second
+// deployInfoTimeout — срок вопроса о версии ядра перед отправкой конфига (в тесте короче).
+var deployInfoTimeout = 10 * time.Second
 
 // DeployResult — что реально уехало на машину.
 type DeployResult struct {
@@ -95,8 +97,11 @@ func (r *RemoteRegistry) Deploy(id string, config []byte) (DeployResult, error) 
 		return DeployResult{}, err
 	}
 	built := config
-	config, stripped := r.confirmConfigForMachine(id, config)
-	if err := r.ApplyConfig(id, config); err != nil {
+	config, stripped, err := r.confirmConfigForMachine(id, config)
+	if err == nil {
+		err = r.ApplyConfig(id, config)
+	}
+	if err != nil {
 		return DeployResult{ResourcesUploaded: uploaded, ResourcesKept: kept, ResourcesRejected: rejected}, err
 	}
 	if stripped {
@@ -118,17 +123,27 @@ func (r *RemoteRegistry) Deploy(id string, config []byte) (DeployResult, error) 
 // confirmConfigForMachine приводит конфиг к ядру, которое его исполнит. Собран
 // он по версии из кэша паспорта, а ядро с тех пор могли обновить или откатить
 // (или версии в кэше не было вовсе), поэтому версия спрашивается у машины
-// заново; не ответила — версия неизвестна, конфиг пишется в старой форме.
-func (r *RemoteRegistry) confirmConfigForMachine(id string, config []byte) ([]byte, bool) {
+// заново; не назвала — версия неизвестна, конфиг пишется в старой форме.
+//
+// Ошибка — только когда соединения с машиной нет вовсе: apply шёл бы тем же
+// путём и ждал бы свой срок ещё раз.
+func (r *RemoteRegistry) confirmConfigForMachine(id string, config []byte) ([]byte, bool, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), deployInfoTimeout)
 	defer cancel()
+	var connected atomic.Bool
+	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { connected.Store(true) }})
 	version := ""
-	if info, err := r.InfoCtx(ctx, id); err != nil {
-		debuglog.WarnLog("remote deploy: %q did not report its core version: %v", id, err)
-	} else {
+	info, err := r.InfoCtx(ctx, id)
+	switch {
+	case err == nil:
 		version = info.Version
+	case !connected.Load():
+		return config, false, fmt.Errorf("remote apply: %w", err)
+	default:
+		debuglog.WarnLog("remote deploy: %q did not report its core version: %v", id, err)
 	}
-	return coreconfig.ConfirmConfigForCore(config, version)
+	config, changed := coreconfig.ConfirmConfigForCore(config, version)
+	return config, changed, nil
 }
 
 // keepDeployedConfig записывает отправленный конфиг на место собранного: с
