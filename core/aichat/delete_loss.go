@@ -21,7 +21,7 @@ type DeleteLoss struct {
 }
 
 // countLoss reads again what goes with the deletions of a card.
-func (c *Controller) countLoss(e *entry) {
+func (c *talk) countLoss(e *entry) {
 	var deletions []Call
 	for _, call := range e.calls {
 		if p := call.path(); call.Method == http.MethodDelete && (p == foldersPath || p == subscriptionsPath) {

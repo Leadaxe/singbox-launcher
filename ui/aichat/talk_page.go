@@ -118,7 +118,7 @@ func newTalkPage(w *chatWindow) *talkPage {
 	p.input.SetPlaceHolder(locale.T("Message"))
 	p.input.onPaste = p.paste
 	p.held = newHeldText()
-	draft := w.chat.Draft()
+	draft := w.chat.Draft(w.chat.View().Chat)
 	p.input.OnChanged = func(string) { p.typed() }
 	p.send = widget.NewButtonWithIcon(locale.T("Send"), theme.MailSendIcon(), p.submit)
 	p.send.Importance = widget.HighImportance
@@ -559,7 +559,7 @@ func newEmptyPage(p *talkPage) *emptyPage {
 		locale.T("Explain what my rules do"),
 	} {
 		question := text
-		b := widget.NewButton(question, func() { p.w.chat.SendWith(question, chatcore.LinksByLook) })
+		b := widget.NewButton(question, func() { p.w.chat.SendWith(p.view.Chat, question, chatcore.LinksByLook) })
 		e.hints = append(e.hints, b)
 		column.Add(b)
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"reflect"
@@ -73,9 +74,10 @@ func hasEvent(events []event, kinds ...string) bool {
 	return false
 }
 
-// Controller leads the conversation. It lives in the process, not in the
-// window. The mutex is held by every method and is let go only for the time of
-// slow work (the network, the calls, the disk), see outside.
+// Controller leads the conversations. It lives in the process, not in the
+// window. The mutex is one for all of them, it is held by every method and is
+// let go only for the time of slow work (the network, the calls, the disk), see
+// outside.
 type Controller struct {
 	opts   Options
 	client *chatClient
@@ -85,20 +87,74 @@ type Controller struct {
 	loaded   bool
 	device   deviceState
 	closed   bool // the code was revoked while the person was in the chat
-	busy     bool
 	entering bool // an activation is on its way
-	unseen   bool
-	draft    string
-	status   string
+	entered  bool // the window has been opened
 
 	addressAsked bool
 	lockedUntil  time.Time
 	unlock       *time.Timer
 
-	entries []*entry
-	lastID  int64
+	// The conversations, see chats.go. now — the one on the screen, never nil;
+	// it is in talks too.
+	talks     []*talk
+	now       *talk
+	lastID    int64  // of the entries of all of them
+	answersOf string // whose answers are left on the disk
 
-	// The conversation.
+	// The settings are changed by one conversation at a time, see takeTurn.
+	// changing — whose turn it is; line — who waits, moved is closed when they are
+	// to look again.
+	changing *talk
+	line     []*talk
+	moved    chan struct{}
+
+	// The own model, see own_control.go. checks — for "Check connection", apart
+	// from the conversations.
+	checks     *modelCaller
+	checkRun   int
+	checkedOwn ownChecks     // the last outcomes, see OwnChecks
+	counted    []countedStep // see countServer
+
+	// The way back, see undo.go. The snapshots are one for all: at most one
+	// conversation has held and at most one has undo.
+	guard   Guard
+	times   guardTimes
+	network func() bool
+	leftAt  time.Time     // when the window was closed; zero — it is open
+	dropped chan struct{} // closed when the last deletion of a snapshot is done
+
+	listeners  map[int]func()
+	listenerID int
+	signal     chan struct{}
+	stop       chan struct{}
+	stopOnce   sync.Once
+}
+
+// talk — a conversation. Whatever slow it does goes on when another one is put
+// on the screen.
+type talk struct {
+	*Controller
+
+	// key — its number in the list and the name of its file; id may change, see
+	// onError.
+	key     string
+	title   string
+	last    time.Time // the last exchange with the server
+	account string    // see deviceState.Account
+	gone    bool      // see chatHead
+	unseen  bool
+	draft   string
+	used    Used // of the own model
+	// asleep — only the head was read; broken — the file cannot be read; dead —
+	// erased: nothing is written; deleted — erased once its changes are done.
+	asleep, broken, dead, deleted bool
+	head                          chatHead // as read
+	extra                         map[string]json.RawMessage
+
+	busy    bool
+	status  string
+	entries []*entry
+
 	id       string
 	route    *route
 	labels   *secretLabels
@@ -121,29 +177,17 @@ type Controller struct {
 	rateAt    time.Time
 	rated     bool
 	alarm     *time.Timer
-	answersOf string // whose answers are left on the disk
 
-	// The own model, see own_control.go. checks — for "Check connection", apart
-	// from the conversation.
-	models, checks *modelCaller
-	queue          *modelQueue
-	queueOwn       ownModel // for whom the queue was begun
-	queueStep      *step
-	checkRun       int
-	checkedOwn     ownChecks     // the last outcomes, see OwnChecks
-	counted        []countedStep // see countServer
+	models    *modelCaller
+	queue     *modelQueue
+	queueOwn  ownModel // for whom the queue was begun
+	queueStep *step
 
-	// The way back, see undo.go.
-	guard     Guard
-	times     guardTimes
-	network   func() bool
 	phase     GuardPhase
 	held      *heldStep
 	undo      *undoPoint
-	leftAt    time.Time // when the window was closed; zero — it is open
 	undoTimer *time.Timer
 	lateTimer *time.Timer
-	dropped   chan struct{} // closed when the last deletion of a snapshot is done
 	// outdated — nothing was sent since the changes were undone: a batch written
 	// for the undone state must not run.
 	outdated bool
@@ -151,12 +195,6 @@ type Controller struct {
 	midBatch bool
 	// again — something is to be sent after the check or the restore.
 	again bool
-
-	listeners  map[int]func()
-	listenerID int
-	signal     chan struct{}
-	stop       chan struct{}
-	stopOnce   sync.Once
 
 	// "Stop". turn changes with it: what was begun in the previous one does not
 	// go on. halted — nothing was begun since. quiet — an aside event is on its
@@ -168,9 +206,16 @@ type Controller struct {
 	cutNow context.CancelFunc
 }
 
+func newCut() (context.Context, context.CancelFunc) {
+	return context.WithCancel(context.Background())
+}
+
 // New makes a controller. Nothing is read or sent until Load, Open or
 // Activate.
 func New(opts Options) *Controller {
+	if opts.ModelTransport == nil {
+		opts.ModelTransport = opts.Transport
+	}
 	c := &Controller{
 		opts:      opts,
 		client:    newChatClient(opts.Transport, wireVersion(opts.Host.Version)),
@@ -179,18 +224,14 @@ func New(opts Options) *Controller {
 		listeners: map[int]func(){},
 		signal:    make(chan struct{}, 1),
 		stop:      make(chan struct{}),
+		moved:     make(chan struct{}),
 		guard:     opts.Guard,
 		times:     defaultGuardTimes,
 		network:   hasNetwork,
 	}
-	c.cut, c.cutNow = context.WithCancel(context.Background())
-	if opts.ModelTransport == nil {
-		opts.ModelTransport = opts.Transport
-	}
-	c.models = newModelCaller(opts.ModelTransport, wireVersion(opts.Host.Version), c.countUsage)
 	c.checks = newModelCaller(opts.ModelTransport, wireVersion(opts.Host.Version), c.countUsage)
 	c.checks.checking = true
-	c.begin()
+	c.now = c.newTalk()
 	go c.notifyLoop()
 	return c
 }
@@ -199,14 +240,12 @@ func New(opts Options) *Controller {
 func (c *Controller) Close() {
 	c.stopOnce.Do(func() {
 		c.mu.Lock()
-		c.epoch++
+		for _, t := range c.talks {
+			t.halt()
+		}
 		c.checkRun++
-		c.models.cancel()
 		c.checks.cancel()
-		stopTimer(c.alarm)
 		stopTimer(c.unlock)
-		stopTimer(c.undoTimer)
-		stopTimer(c.lateTimer)
 		c.mu.Unlock()
 		close(c.stop)
 		_ = c.store.flush() // logged by the store
@@ -301,7 +340,7 @@ type View struct {
 	CanStop bool `json:"can_stop"`
 	// CanRetry — Retry has something to send.
 	CanRetry bool `json:"can_retry"`
-	// Applying — calls are running: NewConversation does nothing.
+	// Applying — calls run in some conversation: the chat is not to be turned off.
 	Applying bool `json:"applying"`
 	// Phase — the launcher checks the link after changes or undoes them.
 	Phase GuardPhase `json:"phase,omitempty"`
@@ -311,29 +350,31 @@ type View struct {
 	UndoSince *time.Time `json:"undo_since,omitempty"`
 	// LockedUntil — a limit closes the input until this time.
 	LockedUntil *time.Time `json:"locked_until,omitempty"`
-	// Unseen — the assistant answered or waits for a decision and the window
-	// has not been looked at since: "AI chat ●".
+	// Unseen — the assistant answered or waits for a decision here and the window
+	// has not been looked at since.
 	Unseen bool `json:"unseen"`
 	// UsedPercent — spent of the limit of the code; nil — not known.
 	UsedPercent *int        `json:"used_percent,omitempty"`
 	Level       Level       `json:"level"`
 	Permissions Permissions `json:"permissions"`
 	// SupportID — the number of this computer in the chat, LX-XXXX-XXXX.
-	SupportID    string  `json:"support_id,omitempty"`
-	Conversation string  `json:"conversation,omitempty"`
-	Entries      []Entry `json:"entries"`
+	SupportID    string `json:"support_id,omitempty"`
+	Conversation string `json:"conversation,omitempty"`
+	// Chat — its number in the list, see Chats. ReadOnly — why it cannot be
+	// continued.
+	Chat     string   `json:"chat"`
+	ReadOnly ReadOnly `json:"read_only,omitempty"`
+	Entries  []Entry  `json:"entries"`
 }
 
-// View returns the state for the window.
-func (c *Controller) View() View {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+func (c *talk) view() View {
 	v := View{
 		Loaded: c.loaded, Active: c.device.Active, HasPromo: c.hasPromo(), Own: c.ownView(), HasOwnKeys: len(c.device.ownKeys()) > 0, Closed: c.closed,
 		Busy: c.busy || c.working(), Status: c.status, CanWrite: c.canWrite(), CanStop: c.canStop(),
-		CanRetry: !c.busy && !c.locked() && !c.working() && !c.cardWaits() && c.device.Active &&
+		Chat: c.key, ReadOnly: c.readOnly(),
+		CanRetry: c.readOnly() == "" && !c.busy && !c.locked() && !c.working() && !c.cardWaits() && c.device.Active &&
 			(c.step != nil || c.hasToSend() || len(c.asks) > 0 || c.unchecked()),
-		Applying: c.applying(), Phase: c.phase, CanUndo: c.canUndo(), Unseen: c.unseen, Level: c.device.Level,
+		Phase: c.phase, CanUndo: c.canUndo(), Unseen: c.unseen, Level: c.device.Level,
 		Permissions: c.device.Permissions, SupportID: c.supportID(), Conversation: c.id,
 		Entries: make([]Entry, 0, len(c.entries)),
 	}
@@ -343,6 +384,9 @@ func (c *Controller) View() View {
 	if c.device.UsedPct != nil {
 		pct := *c.device.UsedPct
 		v.UsedPercent = &pct
+	}
+	for _, t := range c.talks {
+		v.Applying = v.Applying || t.applying()
 	}
 	offers := c.offersUndo()
 	for _, e := range c.entries {
@@ -357,34 +401,17 @@ func (c *Controller) View() View {
 	return v
 }
 
-// Unseen — see View.Unseen; cheap, for the tray and the tab of the chat.
+// Unseen — there is something unseen in any conversation; cheap, for the tray and
+// the tab of the chat.
 func (c *Controller) Unseen() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.unseen
-}
-
-// MarkSeen — the window is on the screen and in focus.
-func (c *Controller) MarkSeen() {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.unseen {
-		c.unseen = false
-		c.changed()
+	for _, t := range c.talks {
+		if t.unseen && t.listed() {
+			return true
+		}
 	}
-}
-
-// Draft and SetDraft keep a message not sent yet while the window is closed.
-func (c *Controller) Draft() string {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.draft
-}
-
-func (c *Controller) SetDraft(text string) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.draft = text
+	return false
 }
 
 // AccessCode — the code entered on this computer, for the settings with Copy.
@@ -409,9 +436,9 @@ func (c *Controller) locked() bool { return time.Now().Before(c.lockedUntil) }
 
 // canWrite — while the assistant is at work too: the message waits for the end of
 // what has begun and goes with the nearest step.
-func (c *Controller) canWrite() bool { return c.device.Active && !c.locked() }
+func (c *talk) canWrite() bool { return c.readOnly() == "" && !c.locked() }
 
-func (c *Controller) canStop() bool {
+func (c *talk) canStop() bool {
 	if !c.device.Active || c.halted || c.quiet {
 		return false
 	}
@@ -424,10 +451,10 @@ func (c *Controller) canStop() bool {
 }
 
 // typed — there are words of the person to send.
-func (c *Controller) typed() bool { return hasEvent(c.next, evMessage) }
+func (c *talk) typed() bool { return hasEvent(c.next, evMessage) }
 
 // working — data are being gathered or calls run.
-func (c *Controller) working() bool {
+func (c *talk) working() bool {
 	if c.phase != PhaseIdle {
 		return true
 	}
@@ -439,7 +466,7 @@ func (c *Controller) working() bool {
 	return false
 }
 
-func (c *Controller) applying() bool {
+func (c *talk) applying() bool {
 	if c.phase != PhaseIdle {
 		return true
 	}
@@ -451,7 +478,7 @@ func (c *Controller) applying() bool {
 	return false
 }
 
-func (c *Controller) cardWaits() bool {
+func (c *talk) cardWaits() bool {
 	for _, e := range c.entries {
 		if e.state == CardWaiting {
 			return true
@@ -460,14 +487,17 @@ func (c *Controller) cardWaits() bool {
 	return false
 }
 
-func (c *Controller) add(e *entry) *entry {
-	c.lastID++
+func (c *talk) add(e *entry) *entry {
+	c.Controller.lastID++
 	e.id = c.lastID
+	if e.kind == EntryUser && c.title == "" {
+		c.title = titleOf(e.text)
+	}
 	c.entries = append(c.entries, e)
 	return e
 }
 
-func (c *Controller) addNotice(kind NoticeKind, r *reply) {
+func (c *talk) addNotice(kind NoticeKind, r *reply) {
 	e := &entry{kind: EntryNotice, notice: kind}
 	if r != nil {
 		e.text, e.retryAt, e.limit = r.errorMessage, r.retryAt, r.limit
@@ -475,7 +505,7 @@ func (c *Controller) addNotice(kind NoticeKind, r *reply) {
 	c.add(e)
 }
 
-func (c *Controller) find(id int64, kind EntryKind) *entry {
+func (c *talk) find(id int64, kind EntryKind) *entry {
 	for _, e := range c.entries {
 		if e.id == id && e.kind == kind {
 			return e
@@ -484,7 +514,7 @@ func (c *Controller) find(id int64, kind EntryKind) *entry {
 	return nil
 }
 
-func (c *Controller) tail() int64 {
+func (c *talk) tail() int64 {
 	if len(c.entries) == 0 {
 		return 0
 	}
@@ -493,7 +523,7 @@ func (c *Controller) tail() int64 {
 
 // ─── the conversation ───
 
-func (c *Controller) begin() {
+func (c *talk) begin() {
 	c.laterAt, c.laterText, c.rateAt, c.rated = time.Time{}, "", time.Time{}, false
 	c.arm()
 	c.id = "c_" + randomString(conversationAlphabet, 24)
@@ -507,7 +537,7 @@ func (c *Controller) begin() {
 	c.route = &route{} // a new conversation tries the direct way again
 }
 
-func (c *Controller) useLabels(labels *secretLabels) {
+func (c *talk) useLabels(labels *secretLabels) {
 	c.labels = labels
 	c.hideChatKeys()
 	c.secrets = newSecretCollector(labels, c.opts.Layout)
@@ -515,7 +545,7 @@ func (c *Controller) useLabels(labels *secretLabels) {
 	c.snapshot = &snapshotBuilder{labels: labels, collect: c.secrets.collect, runner: c.runner, host: c.opts.Host}
 }
 
-// Load reads the state and the unfinished conversation from the disk. It does
+// Load reads the state and the conversations from the disk. It does
 // not touch the network: called at the start of the launcher too, so that the
 // timers work.
 func (c *Controller) Load() {
@@ -524,30 +554,32 @@ func (c *Controller) Load() {
 	c.load()
 }
 
+func (c *Controller) newAccount() {
+	c.device.Account = "a_" + randomString(conversationAlphabet, 12)
+}
+
 func (c *Controller) load() {
 	if c.loaded {
 		return
 	}
 	c.loaded = true
 	c.device = c.store.readDevice()
-	c.begin()
-	if c.device.Active {
-		var f conversationFile
-		if c.store.readConversation(&f) && !c.restore(f) {
-			c.entries = nil
-			c.begin()
-			if f.old() {
-				c.store.eraseConversation()
-			}
-		}
-		c.loadUndo()
-		c.sweepAnswers()
-		c.offerDisableLater()
-	} else {
-		c.forgetUndo(false)
-		c.keep() // the code was revoked: the conversation leaves the computer
+	if c.device.Active && c.device.Account == "" {
+		c.newAccount()
+		c.store.writeDevice(c.device)
 	}
-	c.checkTimers()
+	c.loadChats()
+	c.loadUndo()
+	for _, t := range append([]*talk(nil), c.talks...) {
+		if t.deleted {
+			t.bury()
+		} else if !t.asleep {
+			t.offerDisableLater()
+			t.checkTimers()
+		}
+	}
+	c.now.sweepAnswers()
+	c.trim()
 	c.changed()
 }
 
@@ -557,7 +589,11 @@ func (c *Controller) Open() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.load()
-	c.checkTimers()
+	for _, t := range append([]*talk(nil), c.talks...) {
+		if !t.asleep {
+			t.checkTimers()
+		}
+	}
 	if c.addressAsked {
 		return
 	}
@@ -632,6 +668,9 @@ func (c *Controller) Activate(code string) ActivateResult {
 		return r
 	}
 	talking := c.device.Active
+	if !talking {
+		c.newAccount()
+	}
 	c.device.Active, c.device.OwnOnly, c.device.Code, c.device.UsedPct = true, false, formatCode(code), &used
 	if own := c.device.Own; own != nil {
 		copied := *own
@@ -647,17 +686,7 @@ func (c *Controller) Activate(code string) ActivateResult {
 	return r
 }
 
-// clear — another conversation on a clean screen. keepStep — see forgetUndo.
-func (c *Controller) clear(keepStep bool) {
-	c.forgetUndo(keepStep)
-	c.closed, c.unseen = false, false
-	c.entries = nil
-	c.begin()
-	c.keep()
-	c.changed()
-}
-
-// TurnOff — the server frees the code; the conversation, the list of the past
+// TurnOff — the server frees the code; all the conversations, the list of the past
 // ones and the token leave the computer. Blocks; false — no connection,
 // nothing has changed.
 func (c *Controller) TurnOff() bool { return c.turnOff("") }
@@ -670,7 +699,7 @@ func (c *Controller) turnOff(onlyOwn string) bool {
 	c.load()
 	if token := c.device.Token; token != "" {
 		var r *reply
-		at, relay := c.address(), c.route.relay
+		at, relay := c.address(), c.now.route.relay
 		c.outside(func() { r = c.client.deactivate(at, token, relay) })
 		if r == nil || (r.errorCode != "" && r.errorCode != errCodeRequired && r.errorCode != errCodeRevoked) {
 			return false
@@ -686,8 +715,16 @@ func (c *Controller) turnOff(onlyOwn string) bool {
 	c.store.writeDevice(c.device)
 	stopTimer(c.unlock)
 	c.lockedUntil = time.Time{}
-	c.draft = ""
-	c.clear(false)
+	for _, t := range c.talks {
+		t.held, t.undo, t.dead = nil, nil, true
+		t.halt()
+	}
+	c.drop(SnapshotStart)
+	c.drop(SnapshotStep)
+	c.talks, c.closed = nil, false
+	c.store.eraseChats()
+	c.show(c.fresh())
+	c.changed()
 	return true
 }
 
@@ -695,7 +732,7 @@ func (c *Controller) turnOff(onlyOwn string) bool {
 // can be connected again.
 func (c *Controller) forgetCode() {
 	c.device.Active, c.device.Code, c.device.UsedPct, c.device.Recent = false, "", nil, nil
-	c.device.OwnOnly, c.device.OwnUsage = false, nil
+	c.device.OwnOnly, c.device.OwnUsage, c.device.Account = false, nil, ""
 	if c.device.Own != nil {
 		c.device.OwnChosen = c.device.Own.place()
 		c.device.keepOwn(*c.device.Own)
@@ -703,25 +740,16 @@ func (c *Controller) forgetCode() {
 	}
 }
 
-// EnterAnotherCode — after a revocation: the conversation leaves the screen,
-// the code is asked.
+// EnterAnotherCode — after a revocation: the conversation leaves the screen and
+// stays in the list, the code is asked.
 func (c *Controller) EnterAnotherCode() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.closed {
-		c.clear(false)
+		c.closed = false
+		c.show(c.fresh())
+		c.changed()
 	}
-}
-
-// NewConversation — false: calls are running, the conversation cannot be left.
-func (c *Controller) NewConversation() bool {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.applying() {
-		return false
-	}
-	c.clear(true)
-	return true
 }
 
 // SetPermissions and SetLevel work from the next step.
@@ -747,7 +775,7 @@ func (c *Controller) SetLevel(l Level) {
 
 // armAfter — the assistant finished its turn: set its question or, without
 // one, the rating.
-func (c *Controller) armAfter(items []map[string]any) {
+func (c *talk) armAfter(items []map[string]any) {
 	c.laterAt, c.laterText = time.Time{}, ""
 	for _, i := range items {
 		if i["type"] != "later" {
@@ -774,7 +802,7 @@ func (c *Controller) armAfter(items []map[string]any) {
 }
 
 // rateLater — a conversation of a greeting alone is not rated.
-func (c *Controller) rateLater() {
+func (c *talk) rateLater() {
 	c.rateAt = time.Time{}
 	if c.rated {
 		return
@@ -787,7 +815,7 @@ func (c *Controller) rateLater() {
 	}
 }
 
-func (c *Controller) arm() {
+func (c *talk) arm() {
 	stopTimer(c.alarm)
 	at := c.laterAt
 	if c.laterText == "" {
@@ -799,14 +827,16 @@ func (c *Controller) arm() {
 	c.alarm = time.AfterFunc(time.Until(at), func() {
 		c.mu.Lock()
 		defer c.mu.Unlock()
-		c.checkTimers()
+		if !c.dead {
+			c.checkTimers()
+		}
 	})
 }
 
 // checkTimers shows what is due. A timer may sleep through together with the
 // computer, so it is called at the start and when the window opens too. Wall
 // time: a monotonic clock stops in sleep.
-func (c *Controller) checkTimers() {
+func (c *talk) checkTimers() {
 	due := func(at time.Time) bool { return !at.IsZero() && !time.Now().Round(0).Before(at.Round(0)) }
 	switch {
 	case c.laterText != "" && due(c.laterAt):
@@ -820,7 +850,10 @@ func (c *Controller) checkTimers() {
 		c.arm()
 		return
 	}
-	c.unseen = true
+	// A rating asked in a conversation the person has left is not news.
+	if last := c.entries[len(c.entries)-1]; last.kind != EntryRating || c == c.now {
+		c.unseen = true
+	}
 	c.keep()
 	c.arm()
 	c.changed()
@@ -829,32 +862,39 @@ func (c *Controller) checkTimers() {
 // ─── keeping the conversation ───
 
 // sweepAnswers erases the answers without a call of this conversation.
-func (c *Controller) sweepAnswers() {
+func (c *talk) sweepAnswers() {
 	files := map[string]bool{}
 	for _, e := range c.entries {
 		if e.kind == EntryRun {
 			files[answersFile(c.id, e.runID, e.offset)] = true
 		}
 	}
-	c.answersOf = c.id
+	c.Controller.answersOf = c.id
 	c.store.keepAnswers(c.id, files)
 }
 
 // keep writes the conversation in the background.
-func (c *Controller) keep() {
-	if c.answersOf != c.id {
-		c.answersOf = c.id
+func (c *talk) keep() {
+	if c.dead || c.asleep || c.broken {
+		return
+	}
+	if c == c.now && c.answersOf != c.id {
+		c.Controller.answersOf = c.id
 		c.store.keepAnswers(c.id, nil)
 	}
-	if !c.device.Active || (len(c.entries) == 0 && c.step == nil && c.held == nil) {
-		c.store.eraseConversation()
+	if len(c.entries) == 0 && c.step == nil && c.held == nil {
+		c.store.eraseChat(c.key)
 		return
 	}
 	f := &conversationFile{
+		Head: &chatHead{
+			Kind: kindAssistant, Conversation: c.id, Title: c.title, Last: msOf(c.last), Unseen: c.unseen, Account: c.account,
+			Gone: c.gone, Pending: c.pending(), Deleted: c.deleted, extra: c.head.extra,
+		},
 		V: 1, Saved: time.Now().UnixMilli(), Conversation: c.id, Seq: c.seq,
 		Asks: c.asks, Next: c.next, Rated: c.rated, RateAt: msOf(c.rateAt),
 		LaterAt: msOf(c.laterAt), LaterText: c.laterText,
-		Left: msOf(c.leftAt), Relay: c.route.relay, Refused: c.refused,
+		Left: msOf(c.leftAt), Relay: c.route.relay, Refused: c.refused, Used: c.used,
 	}
 	// Copies: these two change in place, and the bytes are made later.
 	if c.held != nil {
@@ -880,23 +920,20 @@ func (c *Controller) keep() {
 		body = c.step.body
 		f.Step = &stepFile{Events: c.step.events, Help: c.step.withHelp, Stopped: c.step.stopped}
 	}
-	labels, ownKeys := c.labels, c.device.ownKeys()
-	c.store.writeConversation(func() []byte {
+	labels, ownKeys, extra := c.labels, c.device.ownKeys(), c.extra
+	c.store.writeChat(c.key, func() []byte {
 		// The table may have grown since: the numbers stay the same.
 		f.Labels = labels.toFile(ownKeys)
 		if f.Step != nil {
 			f.Step.Body = string(body)
 		}
-		return labels.withoutOwnKeys(marshalText(f))
+		return labels.withoutOwnKeys(withFields(marshalText(f), extra))
 	})
 }
 
-// old — nothing was written for as long as a conversation is kept.
-func (f conversationFile) old() bool { return time.Since(time.UnixMilli(f.Saved)) > keepFor }
-
-// restore — false: the file is old or does not fit.
-func (c *Controller) restore(f conversationFile) bool {
-	if f.V != 1 || f.Conversation == "" || f.Seq < 1 || f.old() {
+// restore — false: the file does not fit.
+func (c *talk) restore(f conversationFile) bool {
+	if f.V != 1 || f.Conversation == "" || f.Seq < 1 {
 		return false
 	}
 	labels, err := labelsFromFile(f.Labels, c.device.ownKeys())
@@ -904,15 +941,23 @@ func (c *Controller) restore(f conversationFile) bool {
 		debuglog.WarnLog("aichat: saved conversation: %v", err)
 		return false
 	}
+	c.begin()
+	c.used, c.last = f.Used, time.UnixMilli(f.Saved)
+	if f.Head != nil {
+		c.last = timeOf(f.Head.Last)
+	}
 	c.id, c.seq, c.route = f.Conversation, f.Seq, &route{relay: f.Relay}
 	c.useLabels(labels)
 	for _, k := range f.Consent {
 		c.consent[k] = true
 	}
 	c.asks, c.next, c.refused = f.Asks, f.Next, f.Refused
-	c.held, c.undo, c.leftAt = f.Held, f.Undo, timeOf(f.Left)
-	if c.leftAt.IsZero() {
-		c.leftAt = time.UnixMilli(f.Saved) // closed together with the launcher
+	c.held, c.undo = f.Held, f.Undo
+	if c.undo != nil {
+		c.Controller.leftAt = timeOf(f.Left)
+		if c.leftAt.IsZero() {
+			c.Controller.leftAt = time.UnixMilli(f.Saved) // closed together with the launcher
+		}
 	}
 	// A card that waits since the last start might have been written before the
 	// changes were undone.
@@ -947,13 +992,13 @@ func (c *Controller) restore(f conversationFile) bool {
 	return true
 }
 
-func (c *Controller) restoreEntry(f entryFile) {
+func (c *talk) restoreEntry(f entryFile) {
 	e := c.add(&entry{
 		kind: f.Kind, withApps: f.WithApps, full: f.Full, text: f.Text, seq: f.Seq, reported: f.Reported, labels: c.labels, state: f.State,
 		what: f.What, runID: f.RunID, lost: f.Lost, at: timeOf(f.At), good: f.Good,
 		offset: f.Offset, carry: f.Carry, carryExtra: f.CarryExtra, fromDisk: true,
 		interrupted: f.Interrupted || f.State == CardRunning,
-		noRollback:  f.NoRollback, undone: f.Undone, all: f.All, byStop: f.ByStop, model: f.Model,
+		noRollback:  f.NoRollback, undone: f.Undone, all: f.All, byStop: f.ByStop, elsewhere: f.Elsewhere, model: f.Model,
 		notice: f.Notice, detail: f.Detail, modelLimit: f.ModelLimit, path: f.Path, exit: f.Exit, answered: f.Answered, askServer: f.AskServer, provider: f.Provider, retryAt: timeOf(f.RetryAt),
 		limit: f.Limit, kept: f.Kind == EntryNotice && f.Notice != NoticeOwnModel,
 	})
@@ -993,7 +1038,7 @@ func (c *Controller) restoreEntry(f entryFile) {
 	e.state = CardWaiting // what was not finished is asked again
 }
 
-func (c *Controller) prepareCalls(e *entry) {
+func (c *talk) prepareCalls(e *entry) {
 	e.results = make([]*CallResult, len(e.calls))
 	e.uses = make([][]KeyUse, len(e.calls))
 	for i, call := range e.calls {
@@ -1008,17 +1053,7 @@ func (c *Controller) prepareCalls(e *entry) {
 
 // ─── what the person does ───
 
-// Send — a message of the person; false — the chat does not take it now, see
-// View.CanWrite.
-//
-// Nobody is asked about new links: they are hidden unless the permissions let
-// them go. The window asks: NewLinks and SendWith.
-func (c *Controller) Send(text string) bool { return c.SendWith(text, LinksByLook) }
-
-// NewLinks — the links of a message the person has to choose about before
-// SendWith; none — nothing to ask. Only asks: the same text gives the same links
-// until SendWith. Reads the settings, not for the thread of the window.
-func (c *Controller) NewLinks(text string) []string {
+func (c *talk) newLinks(text string) []string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.load()
@@ -1034,11 +1069,7 @@ func (c *Controller) NewLinks(text string) []string {
 	return links
 }
 
-// SendWith — Send with the answer of the person about NewLinks; LinksByLook —
-// there was no question. The answer holds for these links till the end of the
-// conversation. May wait for a long answer that is being hidden: not for the
-// thread of the window.
-func (c *Controller) SendWith(text string, choice LinkChoice) bool {
+func (c *talk) sendWith(text string, choice LinkChoice) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.load()
@@ -1055,7 +1086,7 @@ func (c *Controller) SendWith(text string, choice LinkChoice) bool {
 }
 
 // send — open: the links nobody was asked about are sent whole.
-func (c *Controller) send(text string, open bool) bool {
+func (c *talk) send(text string, open bool) bool {
 	text = strings.TrimSpace(text)
 	if text == "" || !c.canWrite() {
 		return false
@@ -1068,12 +1099,15 @@ func (c *Controller) send(text string, open bool) bool {
 	c.laterAt, c.laterText, c.rateAt = time.Time{}, "", time.Time{}
 	c.arm()
 	c.draft = ""
+	c.last = time.Now()
 	c.add(&entry{kind: EntryUser, text: text})
 	ev := event{"type": evMessage, "text": text}
 	if open {
 		ev[linksOpenField] = true
 	}
 	c.next = append(c.next, ev)
+	c.trim()
+	c.moveLine()
 	c.changed()
 	switch {
 	case c.busy || c.phase == PhaseIdle && c.working(): // sent by what has begun, at its end
@@ -1088,7 +1122,7 @@ func (c *Controller) send(text string, open bool) bool {
 }
 
 // dropWaiting — the person said something else than Yes to the waiting cards.
-func (c *Controller) dropWaiting() {
+func (c *talk) dropWaiting() {
 	for _, e := range c.entries {
 		if e.state == CardWaiting {
 			e.state = CardCancelled
@@ -1099,24 +1133,28 @@ func (c *Controller) dropWaiting() {
 	}
 }
 
-// Stop stops the assistant: the requests are dropped at once, the call that runs
-// is finished, the next ones do not begin, a waiting card is closed as by
-// Cancel. What is done stays, nothing is undone. The server learns of it with
-// the next message, nothing is sent before. false — there is nothing to stop.
-func (c *Controller) Stop() bool {
+func (c *talk) stopIt() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if !c.canStop() {
 		return false
 	}
+	c.stopWork()
+	c.keep()
+	c.changed()
+	return true
+}
+
+func (c *talk) stopWork() {
 	c.halted = true
 	c.turn++
 	if c.step != nil {
 		c.step.stopped = true
 	}
 	c.cutNow()
-	c.cut, c.cutNow = context.WithCancel(context.Background())
+	c.cut, c.cutNow = newCut()
 	c.models.cancel()
+	c.moveLine()
 	c.dropWaiting()
 	c.asks = nil
 	kept := c.next[:0:0]
@@ -1131,16 +1169,12 @@ func (c *Controller) Stop() bool {
 	c.arm()
 	c.status = ""
 	c.add(&entry{kind: EntryStopped})
-	c.keep()
-	c.changed()
-	return true
 }
 
-// Retry — "Try again" of a notice.
-func (c *Controller) Retry() {
+func (c *talk) retry() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.busy || c.locked() || c.working() {
+	if c.readOnly() != "" || c.busy || c.locked() || c.working() {
 		return
 	}
 	if !c.unchecked() {
@@ -1155,8 +1189,7 @@ func (c *Controller) Retry() {
 	})
 }
 
-// Approve — Send, Allow, Apply all or Delete on a waiting card.
-func (c *Controller) Approve(id int64) bool {
+func (c *talk) approveCard(id int64) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	e := c.waiting(id)
@@ -1167,11 +1200,7 @@ func (c *Controller) Approve(id int64) bool {
 	return true
 }
 
-// Disable — the third button of a deletion: the thing is switched off instead,
-// the other calls of the card go on. The state is read again first: false — it
-// has changed, nothing has run and the button is gone. Blocks for the time of
-// the check.
-func (c *Controller) Disable(id int64) bool {
+func (c *talk) disableCard(id int64) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	e := c.waiting(id)
@@ -1186,7 +1215,7 @@ func (c *Controller) Disable(id int64) bool {
 	return true
 }
 
-func (c *Controller) approve(e *entry, disable bool) {
+func (c *talk) approve(e *entry, disable bool) {
 	// The previous changes are not checked or are undone: first that.
 	first := e.kind == EntryRun && e.changes() && (c.unchecked() || c.outdated)
 	if first {
@@ -1201,8 +1230,13 @@ func (c *Controller) approve(e *entry, disable bool) {
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		if first {
+			ok := false
+			if c.takeTurn(func() bool { return !c.owns(e) || turn != c.turn || c.typed() }) {
+				c.phase = PhaseIdle
+				ok = c.stepChecked(e)
+				c.passTurn()
+			}
 			c.phase = PhaseIdle
-			ok := c.stepChecked(e)
 			c.changed()
 			if !ok {
 				if e.state == CardWaiting {
@@ -1234,8 +1268,7 @@ func (c *Controller) approve(e *entry, disable bool) {
 	c.changed()
 }
 
-// Decline — Decline or Cancel on a waiting card.
-func (c *Controller) Decline(id int64) bool {
+func (c *talk) declineCard(id int64) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	e := c.waiting(id)
@@ -1257,7 +1290,7 @@ func (c *Controller) Decline(id int64) bool {
 }
 
 // recovered — a panic in the work on a card must not take the launcher down.
-func (c *Controller) recovered(e *entry) {
+func (c *talk) recovered(e *entry) {
 	p := recover()
 	if p == nil {
 		return
@@ -1275,7 +1308,7 @@ func (c *Controller) recovered(e *entry) {
 	c.changed()
 }
 
-func (c *Controller) waiting(id int64) *entry {
+func (c *talk) waiting(id int64) *entry {
 	if c.busy || c.phase != PhaseIdle {
 		return nil
 	}
@@ -1288,10 +1321,9 @@ func (c *Controller) waiting(id int64) *entry {
 }
 
 // owns — the entry is of the conversation on the screen.
-func (c *Controller) owns(e *entry) bool { return e.labels == c.labels }
+func (c *talk) owns(e *entry) bool { return e.labels == c.labels && !c.dead }
 
-// Report — a complaint about an answer. Blocks; false — not sent.
-func (c *Controller) Report(id int64) bool {
+func (c *talk) report(id int64) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	e := c.find(id, EntryAnswer)
@@ -1309,8 +1341,7 @@ func (c *Controller) Report(id int64) bool {
 	return true
 }
 
-// Rate — the rating of the conversation. Blocks; false — not sent.
-func (c *Controller) Rate(id int64, good bool) bool {
+func (c *talk) rate(id int64, good bool) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	e := c.find(id, EntryRating)
@@ -1331,8 +1362,8 @@ func (c *Controller) Rate(id int64, good bool) bool {
 }
 
 // sendAside sends an event the model does not answer, past the conversation.
-func (c *Controller) sendAside(ev event) bool {
-	if c.busy || c.step != nil || c.working() || !c.device.Active {
+func (c *talk) sendAside(ev event) bool {
+	if c.busy || c.step != nil || c.working() || c.readOnly() != "" {
 		return false
 	}
 	// A message the server did not take waits for its repeat: the complaint
@@ -1349,6 +1380,10 @@ func (c *Controller) sendAside(ev event) bool {
 				rest = append(rest, e)
 			}
 		}
+		if c.gone { // the server has just said so
+			c.moveOn(rest)
+			return ok
+		}
 		c.next = rest
 		c.keep()
 		if c.typed() {
@@ -1360,7 +1395,7 @@ func (c *Controller) sendAside(ev event) bool {
 
 // ─── the exchange with the server ───
 
-func (c *Controller) startPump() {
+func (c *talk) startPump() {
 	epoch := c.epoch
 	go func() {
 		c.mu.Lock()
@@ -1373,8 +1408,8 @@ func (c *Controller) startPump() {
 
 // pump sends while there is something: an answer of the model makes the next
 // step by itself. false — stopped by an error. quiet — an aside event.
-func (c *Controller) pump(quiet bool) (ok bool) {
-	if c.busy || !c.device.Active || c.stopped() { // closed: what was cut short stays in the file as it is
+func (c *talk) pump(quiet bool) (ok bool) {
+	if c.busy || c.readOnly() != "" || c.dead || c.stopped() { // closed: what was cut short stays in the file as it is
 		return false
 	}
 	if c.phase != PhaseIdle {
@@ -1410,7 +1445,7 @@ func (c *Controller) pump(quiet bool) (ok bool) {
 		c.busy, c.quiet, c.status = false, false, ""
 		if !quiet {
 			// The assistant is done: it answered, waits for a card or failed.
-			if tail := c.tail(); on() && tail != before && tail != 0 {
+			if tail := c.tail(); on() && tail != before && tail != 0 && !c.gone {
 				c.unseen = true
 			}
 			c.keep()
@@ -1456,7 +1491,13 @@ func (c *Controller) pump(quiet bool) (ok bool) {
 			c.keep() // before sending: a repeat goes with the same bytes
 		}
 		// Asked before sending: the answer must come through these changes.
-		live := c.guard != nil && c.held != nil && c.applied()
+		// They may be of another conversation: the settings are common.
+		holder, live := c.holder(), false
+		var held *heldStep
+		if holder != nil {
+			held = holder.held
+			live = c.guard != nil && holder.applied()
+		}
 		if !current() {
 			return false
 		}
@@ -1474,8 +1515,19 @@ func (c *Controller) pump(quiet bool) (ok bool) {
 			break // Stop has marked the step
 		}
 		c.status = ""
+		if c.readOnly() == ReadOnlyCode { // the code was revoked or changed meanwhile
+			c.settle()
+			return false
+		}
+		if holder != nil && (holder.held != held || holder != c && !holder.calm()) {
+			holder = nil
+		}
 		if r != nil {
 			c.linkIsBack(live)
+			if holder != nil && holder != c {
+				holder.linkIsBack(live)
+				holder.keep()
+			}
 		}
 		if r == nil {
 			if s.only(evStart) {
@@ -1485,8 +1537,11 @@ func (c *Controller) pump(quiet bool) (ok bool) {
 				}
 				return false
 			}
-			if c.guard != nil {
-				c.suspect()
+			if c.guard != nil && holder != nil {
+				holder.suspect()
+				if holder != c {
+					holder.armLate()
+				}
 			}
 			if !quiet && !c.hasNotice(func(k NoticeKind) bool { return k == NoticeStillOffline }) {
 				c.addNotice(NoticeOffline, nil)
@@ -1525,6 +1580,7 @@ func (c *Controller) pump(quiet bool) (ok bool) {
 		}
 		seq := c.seq
 		c.seq++
+		c.last = time.Now()
 		c.step = nil
 		if hasEvent(s.events, evMessage) {
 			c.rememberConversation()
@@ -1550,7 +1606,7 @@ func (c *Controller) pump(quiet bool) (ok bool) {
 }
 
 // takeBack — the events of a step the server has not taken wait for the next one.
-func (c *Controller) takeBack(s *step) {
+func (c *talk) takeBack(s *step) {
 	var events []event
 	for _, e := range s.events {
 		if e.kind() != evStart && e.kind() != evContinue {
@@ -1571,14 +1627,14 @@ func hasCode(r *reply, codes ...string) bool {
 }
 
 // rememberConversation — a conversation with a message of the person goes to
-// the list of the past ones.
-func (c *Controller) rememberConversation() {
+// the beginning of the list of the recent ones.
+func (c *talk) rememberConversation() {
 	list := []string{c.id}
+	if recent := c.device.Recent; len(recent) > 0 && recent[0] == c.id {
+		return
+	}
 	for _, id := range c.device.Recent {
-		if id == c.id {
-			return
-		}
-		if len(list) < recentLimit {
+		if id != c.id && len(list) < recentLimit {
 			list = append(list, id)
 		}
 	}
@@ -1588,7 +1644,7 @@ func (c *Controller) rememberConversation() {
 
 // hasToSend — the news that the changes were undone or the assistant was stopped
 // does not go by itself, only with the next step.
-func (c *Controller) hasToSend() bool {
+func (c *talk) hasToSend() bool {
 	for _, e := range c.next {
 		if e.kind() != evUndoneAll && e.kind() != evStopped {
 			return true
@@ -1597,7 +1653,7 @@ func (c *Controller) hasToSend() bool {
 	return false
 }
 
-func (c *Controller) newStep() *step {
+func (c *talk) newStep() *step {
 	// The answers of the computer, then what was undone, then the words. Before
 	// all of them, once and only together with the words, — that the assistant
 	// was stopped.
@@ -1640,7 +1696,7 @@ func (c *Controller) newStep() *step {
 	return &step{events: events, body: c.encode(events)}
 }
 
-func (c *Controller) encode(events []event) []byte {
+func (c *talk) encode(events []event) []byte {
 	p := c.device.Permissions
 	req := stepRequest{
 		V: protocolVersion, Conversation: c.id, Seq: c.seq, App: c.app(), Delimiter: c.labels.delimiter,
@@ -1685,7 +1741,7 @@ func (c *Controller) encode(events []event) []byte {
 }
 
 // help — the API of this build: the server does not know it yet.
-func (c *Controller) help() event {
+func (c *talk) help() event {
 	routes := make([]any, 0, len(c.runner.routes))
 	for _, r := range c.runner.routes {
 		routes = append(routes, r)
@@ -1695,7 +1751,7 @@ func (c *Controller) help() event {
 
 // onError — true: a new conversation has begun and there is something to send
 // again.
-func (c *Controller) onError(r *reply, s *step, quiet bool) bool {
+func (c *talk) onError(r *reply, s *step, quiet bool) bool {
 	// The server did not take the step: its events go with the next message
 	// under the same number.
 	keep := func() {
@@ -1719,13 +1775,20 @@ func (c *Controller) onError(r *reply, s *step, quiet bool) bool {
 	case errCodeRevoked, errCodeRequired:
 		c.forgetCode()
 		c.store.writeDevice(c.device)
-		c.closed = true
-		c.step, c.next, c.asks = nil, nil, nil
-		c.forgetUndo(false)
+		c.Controller.closed = true
+		for _, t := range append([]*talk(nil), c.talks...) {
+			if !t.asleep {
+				t.settle()
+			}
+		}
 		if r.errorCode == errCodeRevoked {
 			c.addNotice(NoticeRevoked, r)
 		} else {
 			c.addNotice(NoticeMessage, r)
+		}
+		if notice := *c.entries[len(c.entries)-1]; c != c.now {
+			notice.kept = false
+			c.now.add(&notice) // the input is closed there too
 		}
 	case errRateLimited:
 		refuse(NoticeHourLimit)
@@ -1764,6 +1827,13 @@ func (c *Controller) onError(r *reply, s *step, quiet bool) bool {
 				again = append(again, e)
 			}
 		}
+		if r.errorCode == errUnknownConversation && c.seq > 1 {
+			c.gone = true
+			c.addNotice(NoticeMessage, r)
+			c.entries[len(c.entries)-1].kept = true
+			c.moveOn(again)
+			return false
+		}
 		first, before := c.seq == 1, c.labels
 		c.begin()
 		for _, e := range again {
@@ -1786,6 +1856,60 @@ func (c *Controller) onError(r *reply, s *step, quiet bool) bool {
 		c.addNotice(NoticeMessage, r)
 	}
 	return false
+}
+
+// moveOn — the server does not know the conversation any more: it stays to be
+// read, and the messages it did not take go in a new one.
+func (c *talk) moveOn(events []event) {
+	var again []event
+	for _, e := range events {
+		if e.kind() == evMessage {
+			again = append(again, e)
+		}
+	}
+	held := c.held
+	c.held = nil
+	c.settle()
+	if len(again) == 0 {
+		c.unseen = true
+		if held != nil {
+			c.heir().inherit(held)
+		}
+		c.keep()
+		c.changed()
+		return
+	}
+	left, kept := len(again), c.entries[:0:0]
+	for i := len(c.entries) - 1; i >= 0; i-- {
+		if e := c.entries[i]; e.kind == EntryUser && left > 0 {
+			left--
+			continue
+		}
+		kept = append(kept, c.entries[i])
+	}
+	for i, k := 0, len(kept)-1; i < k; i, k = i+1, k-1 {
+		kept[i], kept[k] = kept[k], kept[i]
+	}
+	c.entries = kept
+	t := c.newTalk()
+	if held != nil {
+		t.inherit(held)
+	}
+	for _, e := range again {
+		text, _ := e["text"].(string)
+		t.labels.takeAnswers(c.labels, text)
+		t.add(&entry{kind: EntryUser, text: text})
+	}
+	t.next, t.last, t.draft = again, time.Now(), c.draft
+	c.draft = ""
+	c.keep()
+	t.keep()
+	if c == c.now {
+		c.show(t)
+	}
+	c.trim()
+	t.startPump()
+	c.changed()
 }
 
 func (c *Controller) lockUntil(at time.Time) {
@@ -1811,7 +1935,7 @@ func plainLinks(text string) string {
 	})
 }
 
-func (c *Controller) onItems(items []map[string]any, seq int, model string) {
+func (c *talk) onItems(items []map[string]any, seq int, model string) {
 	for _, i := range items {
 		if i["type"] == "request" || i["type"] == "run" {
 			c.asks = append(c.asks, ask(i))
@@ -1823,7 +1947,7 @@ func (c *Controller) onItems(items []map[string]any, seq int, model string) {
 }
 
 // answerAsks does the asks in order up to the first one that needs the person.
-func (c *Controller) answerAsks(current func() bool) {
+func (c *talk) answerAsks(current func() bool) {
 	for current() && len(c.asks) > 0 && !c.cardWaits() {
 		// The person has written: the server closes these asks by itself.
 		if hasEvent(c.next, evMessage) {
@@ -1842,7 +1966,7 @@ func (c *Controller) answerAsks(current func() bool) {
 
 // room — how much place is left in the step: the answers to several asks share
 // it.
-func (c *Controller) room() int {
+func (c *talk) room() int {
 	taken := 0
 	for _, e := range c.next {
 		list, ok := e["results"].([]any)
@@ -1872,7 +1996,7 @@ type weighed struct {
 
 // weight — the length of a record in JSON, counted once: megabytes would hold
 // the mutex, and the window with it. A weighed record does not change.
-func (c *Controller) weight(v any) int {
+func (c *talk) weight(v any) int {
 	m, ok := v.(map[string]any)
 	if !ok {
 		return len(marshalText(v))
@@ -1886,14 +2010,14 @@ func (c *Controller) weight(v any) int {
 	return known.size
 }
 
-func (c *Controller) keepWeight(w weighed) {
+func (c *talk) keepWeight(w weighed) {
 	if c.weights == nil {
 		c.weights = map[uintptr]weighed{}
 	}
 	c.weights[reflect.ValueOf(w.record).Pointer()] = w
 }
 
-func (c *Controller) listWeight(list []any) int {
+func (c *talk) listWeight(list []any) int {
 	n := 0
 	for _, v := range list {
 		n += c.weight(v) + 1
@@ -1902,7 +2026,7 @@ func (c *Controller) listWeight(list []any) int {
 }
 
 // granted — the kinds that leave without a question, with those already agreed.
-func (c *Controller) granted() kindSet {
+func (c *talk) granted() kindSet {
 	p := c.device.Permissions
 	return kindSet{
 		KindLogs:    p.Bypass || p.Logs || c.consent[KindLogs],
@@ -1919,7 +2043,7 @@ func declined(what []DataKind) event {
 	return event{"type": evDataDeclined, "what": what}
 }
 
-func (c *Controller) onRequest(a ask) {
+func (c *talk) onRequest(a ask) {
 	list, _ := a["what"].([]any)
 	var what []DataKind
 	apps := false
@@ -1952,7 +2076,7 @@ func (s kindSet) with(kinds []DataKind) kindSet {
 	return s
 }
 
-func (c *Controller) sendData(e *entry) {
+func (c *talk) sendData(e *entry) {
 	epoch, builder := c.epoch, c.snapshot
 	e.state = CardRunning
 	c.keep() // the launcher may be closed before it is gathered
@@ -2012,7 +2136,7 @@ func fitData(data map[string]any, room int) {
 	data[string(KindConfig)] = config
 }
 
-func (c *Controller) onRun(a ask) {
+func (c *talk) onRun(a ask) {
 	list, _ := a["calls"].([]any)
 	if len(list) == 0 {
 		return
@@ -2052,7 +2176,7 @@ func (c *Controller) onRun(a ask) {
 }
 
 // isFree — a part of a batch runs without a question.
-func (c *Controller) isFree(e *entry) bool {
+func (c *talk) isFree(e *entry) bool {
 	p := c.device.Permissions
 	free := p.Bypass || p.API
 	if e.changes() {
@@ -2068,7 +2192,7 @@ func (c *Controller) isFree(e *entry) bool {
 
 // offerDisable reads again what goes with the deletions of a card and whether the
 // only one may be replaced by switching off.
-func (c *Controller) offerDisable(e *entry) {
+func (c *talk) offerDisable(e *entry) {
 	c.countLoss(e)
 	var deletion *Call
 	for i := range e.calls {
@@ -2091,7 +2215,7 @@ func (c *Controller) offerDisable(e *entry) {
 }
 
 // offerDisableLater — the cards that waited since the last start.
-func (c *Controller) offerDisableLater() {
+func (c *talk) offerDisableLater() {
 	for _, e := range c.entries {
 		if e.kind == EntryRun && e.state == CardWaiting {
 			go func(e *entry) {
@@ -2149,15 +2273,34 @@ func sendsKeyAway(e *entry, secrets *secretCollector) bool {
 
 // execute runs a part of a batch and those after it that need no question.
 // Around the changes: a snapshot before them, a check of the link after them.
-func (c *Controller) execute(e *entry, disable bool) {
+func (c *talk) execute(e *entry, disable bool) {
 	epoch, turn, runner := c.epoch, c.turn, c.runner
 	// cut — stopped or written to: not to go further than the part that has begun.
 	stopped := func() bool { return turn != c.turn }
 	cut := func() bool { return stopped() || c.typed() }
 	var chain *guardedPart // the part before, with no check of the link yet
+	mine := false          // the turn to change the settings
 	for {
 		consent := c.granted()
 		e.state = CardRunning
+		if e.changes() && !mine {
+			c.changed()
+			if !c.takeTurn(func() bool { return epoch != c.epoch || cut() }) {
+				e.state = CardCancelled
+				if epoch == c.epoch && e.offset > 0 {
+					c.finishDeclined(e) // the assistant has not seen the first parts yet
+				}
+				c.changed()
+				return
+			}
+			mine = true
+			defer c.passTurn()
+			if c.outdated { // undone from another conversation meanwhile
+				c.midBatch = false
+				c.refuseBatch(e, http.StatusConflict, outdatedError)
+				return
+			}
+		}
 		c.midBatch = len(e.rest) > 0
 		c.keep() // the launcher may be closed in the middle of the changes
 		c.changed()
@@ -2236,7 +2379,9 @@ func (c *Controller) execute(e *entry, disable bool) {
 			// Not rebuilt — the changes do not work: do not go further.
 			whole = whole && r.OK() && (r.Rebuild == nil || r.Rebuild.Status < 400)
 		}
-		c.store.writeAnswers(answersFile(c.id, e.runID, e.offset), full, c.labels.withoutOwnKeys)
+		if c == c.now {
+			c.store.writeAnswers(answersFile(c.id, e.runID, e.offset), full, c.labels.withoutOwnKeys)
+		}
 		done := c.events(e, results)
 		if back != nil {
 			back.byStop = stopped() && !failed(results)
@@ -2333,7 +2478,7 @@ func merged(a, b map[string]any) map[string]any {
 }
 
 // refuseBatch — a part of a batch is not started.
-func (c *Controller) refuseBatch(e *entry, status int, text string) {
+func (c *talk) refuseBatch(e *entry, status int, text string) {
 	results := notStarted(e.calls, status, text)
 	for i := range results {
 		e.results[i] = &results[i]
@@ -2345,7 +2490,7 @@ func (c *Controller) refuseBatch(e *entry, status int, text string) {
 
 // events — the results of the parts before e and of e itself as they go to the
 // server; what does not fit into the step is replaced by its size.
-func (c *Controller) events(e *entry, results []CallResult) []any {
+func (c *talk) events(e *entry, results []CallResult) []any {
 	out := append([]any{}, e.carry...)
 	left := c.room() - c.listWeight(out)
 	for i, r := range results {
@@ -2375,7 +2520,7 @@ func (c *Controller) events(e *entry, results []CallResult) []any {
 
 // finish — the batch ended on the part e: the results of all the parts go in
 // one event, the calls left were not run.
-func (c *Controller) finish(e *entry, results []any, extra map[string]any) {
+func (c *talk) finish(e *entry, results []any, extra map[string]any) {
 	for range e.rest {
 		results = append(results, skippedResult.toEvent())
 	}
@@ -2404,7 +2549,7 @@ func (c *Controller) finish(e *entry, results []any, extra map[string]any) {
 
 // finishDeclined — the person refused the part e, not an error stopped the
 // batch; those before it are done.
-func (c *Controller) finishDeclined(e *entry) {
+func (c *talk) finishDeclined(e *entry) {
 	results := append([]any{}, e.carry...)
 	for range e.calls {
 		results = append(results, skippedResult.toEvent())
@@ -2412,33 +2557,7 @@ func (c *Controller) finishDeclined(e *entry) {
 	c.finish(e, results, map[string]any{"declined": true})
 }
 
-// loadUndo — the way back as the last run of the launcher left it.
-func (c *Controller) loadUndo() {
-	if c.guard == nil {
-		c.held, c.undo = nil, nil
-		return
-	}
-	if c.held != nil && time.Since(c.held.Since) > SnapshotKeep {
-		c.held = nil
-	}
-	if c.undo != nil && time.Since(c.undo.Since) > SnapshotKeep {
-		c.undo = nil
-		c.savedIsGone()
-	}
-	if c.held == nil {
-		c.drop(SnapshotStep)
-	}
-	if c.undo == nil {
-		c.drop(SnapshotStart)
-	}
-	c.armUndo()
-	c.armLate() // the engine tells whether the VPN is on some seconds later
-}
-
-// StepAnswer — the whole answer of the launcher to a call of a run entry, with
-// labels in place of the keys: show it through Entry.Present. Blocks for the
-// time of a read; false — there is none.
-func (c *Controller) StepAnswer(id int64, call int) (text string, ok bool) {
+func (c *talk) stepAnswer(id int64, call int) (text string, ok bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	e := c.find(id, EntryRun)

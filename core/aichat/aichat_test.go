@@ -428,7 +428,7 @@ func checkUndo(t *testing.T) {
 		if err := c.store.flush(); err != nil {
 			t.Fatal(err)
 		}
-		data, err := os.ReadFile(filepath.Join(layout.Data.Bin(), dirName, conversationFileName))
+		data, err := os.ReadFile(chatPath(c))
 		if err != nil {
 			t.Fatal(err)
 		}

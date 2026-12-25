@@ -80,6 +80,8 @@ const (
 	PhaseChecking       GuardPhase = "checking"
 	PhaseWaitingNetwork GuardPhase = "waiting_network"
 	PhaseRestoring      GuardPhase = "restoring"
+	// PhaseInLine — the changes wait until those of another conversation are done.
+	PhaseInLine GuardPhase = "in_line"
 )
 
 // guardTimes — terms of the check of the link after changes.

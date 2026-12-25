@@ -304,7 +304,7 @@ func TestOwnKeysStayWithTheirServices(t *testing.T) {
 	// disk; the connected one and the chat stay.
 	far1 := OwnInput{Service: ServiceCustom, Address: far.URL + "/v1"}
 	c.mu.Lock()
-	c.keep() // its place is in the table of labels
+	c.now.keep() // its place is in the table of labels
 	c.mu.Unlock()
 	if !c.DeleteOwn(far1) || c.DeleteOwn(far1) {
 		t.Error("a key that is not connected was not deleted once")
@@ -316,7 +316,7 @@ func TestOwnKeysStayWithTheirServices(t *testing.T) {
 	if v = c.View(); !v.Active || v.Own == nil || v.Own.Address != address+"/v1" || draft == nil || draft.Key != testOwnKey {
 		t.Errorf("deleting another key touched the others: %+v %+v", v.Own, draft)
 	}
-	for _, name := range []string{deviceFileName, conversationFileName} {
+	for _, name := range []string{deviceFileName, chatFile(c.now.key)} {
 		data, err := os.ReadFile(filepath.Join(filepath.Dir(file), name))
 		if err != nil || strings.Contains(string(data), "sk-another-key-000") || strings.Contains(string(data), far.Listener.Addr().String()) {
 			t.Errorf("the deleted key or its address is in %s: %v", name, err)

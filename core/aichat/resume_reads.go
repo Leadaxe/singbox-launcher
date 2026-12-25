@@ -9,8 +9,8 @@ import (
 // themselves if they need no question now too, and a line says so. A change is
 // never repeated. The launcher starts with the system and sits in the tray:
 // nothing of this happens before the window is opened.
-func (c *Controller) resumeReads() {
-	if !c.device.Active || c.closed || c.busy || c.working() || c.unchecked() ||
+func (c *talk) resumeReads() {
+	if c.dead || c.readOnly() != "" || c.busy || c.working() || c.unchecked() ||
 		c.locked() || c.refused || hasEvent(c.next, evMessage, evStopped) {
 		return
 	}
@@ -27,7 +27,7 @@ func (c *Controller) resumeReads() {
 
 // mayResume — everything the entry does and what the answer asks for after it
 // only reads, and the person still allows it without a question.
-func (c *Controller) mayResume(e *entry) bool {
+func (c *talk) mayResume(e *entry) bool {
 	granted := c.granted()
 	if e.kind == EntryData {
 		return granted.containsAll(e.what) && !c.asksChange()
@@ -45,7 +45,7 @@ func (c *Controller) mayResume(e *entry) bool {
 
 // asksChange — among the asks not done yet there is a change: after a long time it
 // must not run just because the window was opened.
-func (c *Controller) asksChange() bool {
+func (c *talk) asksChange() bool {
 	for _, a := range c.asks {
 		list, _ := a["calls"].([]any)
 		for _, x := range list {
@@ -57,7 +57,7 @@ func (c *Controller) asksChange() bool {
 	return false
 }
 
-func (c *Controller) resumeRead(at int, e *entry) {
+func (c *talk) resumeRead(at int, e *entry) {
 	debuglog.InfoLog("aichat: the reads cut short by the end of the launcher go on")
 	if at == 0 || c.entries[at-1].kind != EntryResumed { // cut short once more
 		c.add(&entry{kind: EntryResumed})

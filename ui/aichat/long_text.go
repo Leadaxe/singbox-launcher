@@ -140,7 +140,7 @@ func unwrapped(text string) *grayText {
 
 // typed — the message has changed.
 func (p *talkPage) typed() {
-	p.w.chat.SetDraft(p.message())
+	p.w.chat.SetDraft(p.view.Chat, p.message())
 	p.input.fitRows()
 	p.updateSend()
 }
