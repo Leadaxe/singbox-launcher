@@ -98,7 +98,8 @@ func NewListRow() *ListRow {
 	return r
 }
 
-// SetName — значок (nil — строка без колонки значка) и имя целиком; mark — слово синим за именем («In use»).
+// SetName — значок (nil — строка без колонки значка) и имя целиком; mark —
+// слово синим за именем («In use»).
 func (r *ListRow) SetName(icon fyne.Resource, name, mark string) {
 	r.icon, r.flag, r.name, r.mark = icon, "", name, mark
 }
@@ -483,22 +484,6 @@ func (d *listRowRenderer) update() {
 	if r.grip != nil {
 		r.grip.Hidden = !visible
 	}
-}
-
-func (d *listRowRenderer) rightSize() float32 {
-	var w float32
-	add := func(o fyne.CanvasObject) {
-		if o.Visible() {
-			w += o.MinSize().Width + theme.Padding()
-		}
-	}
-	for _, b := range d.r.actions {
-		add(b)
-	}
-	for _, o := range d.r.always {
-		add(o)
-	}
-	return w
 }
 
 func (d *listRowRenderer) valueWidth() float32 {
