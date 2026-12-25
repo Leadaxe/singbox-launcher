@@ -157,11 +157,22 @@ func DNSRuleFate(rule map[string]interface{}, ruleSets []map[string]interface{},
 	return changes[0].What
 }
 
-// DNSRuleFateByRefs — то же для DNS-опции правила маршрута: его наборы — ссылки.
-func DNSRuleFateByRefs(refs []string, target template.TargetSpec) string {
+// DNSOptionFate — то же для DNS-опции правила маршрута с телом body: его наборы —
+// ссылки `refs`, свои домены правила остаются в DNS при любом наборе.
+func DNSOptionFate(body map[string]interface{}, target template.TargetSpec) string {
+	refs := state.BodyRefs(body)
 	if len(refs) == 0 {
 		return ""
 	}
+	rule := map[string]interface{}{"server": "-"}
+	state.WalkRuleTree(body, func(_ []int, node map[string]interface{}, logical bool) bool {
+		for _, k := range []string{"domain", "domain_suffix", "domain_keyword", "domain_regex"} {
+			if v, ok := node[k]; ok && !logical {
+				rule[k] = v
+			}
+		}
+		return true
+	})
 	sets := make([]map[string]interface{}, 0, len(refs))
 	tags := make([]interface{}, 0, len(refs))
 	for i, ref := range refs {
@@ -169,7 +180,8 @@ func DNSRuleFateByRefs(refs []string, target template.TargetSpec) string {
 		tags = append(tags, tag)
 		sets = append(sets, map[string]interface{}{"tag": tag, "type": "remote", "url": srstag.NormalizeURL(ref)})
 	}
-	return DNSRuleFate(map[string]interface{}{"rule_set": tags, "server": "-"}, sets, target)
+	rule["rule_set"] = tags
+	return DNSRuleFate(rule, sets, target)
 }
 
 // needsRuleSetCopy — нужна ли лаунчеру своя копия набора, который качает ядро: без

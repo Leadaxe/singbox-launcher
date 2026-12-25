@@ -5468,6 +5468,33 @@
   "The service core %s is newer than the launcher core %s: it stays, Install or update the service does not replace it.": {
     "value": "Ядро службы %s новее ядра лаунчера %s: оно остаётся, «Установить или обновить службу» его не заменит."
   },
+  "This list has only IP addresses; they do not suit DNS.": {
+    "value": "В этом списке только IP-адреса, для DNS они не подходят."
+  },
+  "This list has only IP addresses; they do not suit DNS. Add it to the routing rules.": {
+    "value": "В этом списке только IP-адреса, для DNS они не подходят. Добавьте его в правила маршрутизации."
+  },
+  "Could not check whether this list has domains, so it is not used for DNS yet.": {
+    "value": "Не удалось проверить, есть ли в этом списке домены, поэтому для DNS он пока не используется."
+  },
+  "IP addresses do not suit DNS: the rule works by its domains.": {
+    "value": "IP-адреса для DNS не подходят: правило работает по доменам."
+  },
+  "Core 1.15 does not take strategy in a DNS rule: the general DNS setting is used.": {
+    "value": "Ядро 1.15 не принимает strategy в DNS-правиле: действует общая настройка DNS."
+  },
+  "DNS rule \"%s\": IP addresses do not suit DNS, the rule works by its domains.": {
+    "value": "DNS-правило «%s»: IP-адреса для DNS не подходят, правило работает по доменам."
+  },
+  "DNS rule \"%s\" was left out: this list has only IP addresses; they do not suit DNS. Add it to the routing rules.": {
+    "value": "DNS-правило «%s» не попало в конфиг: в этом списке только IP-адреса, для DNS они не подходят. Добавьте его в правила маршрутизации."
+  },
+  "DNS rule \"%s\" was left out: could not check whether its list has domains.": {
+    "value": "DNS-правило «%s» не попало в конфиг: не удалось проверить, есть ли в его списке домены."
+  },
+  "DNS rule \"%s\": core 1.15 does not take strategy in a DNS rule, the general DNS setting is used.": {
+    "value": "DNS-правило «%s»: ядро 1.15 не принимает strategy в DNS-правиле, действует общая настройка DNS."
+  },
   "✅ Core %s is newer than required (%s)": {
     "value": "✅ Ядро %s новее требуемого (%s)"
   },

@@ -458,7 +458,7 @@ func buildSingleCustomRuleRow(
 	labelText := customRule.Rule.Label
 	// DNS-зеркало правила (SPEC 172): метка, если сборка его выпустит; ⚠,
 	// если DNS-опция включена, а зеркало пустое (SPEC 188 §5).
-	mark := ruleDNSMirrorRowText(customRule)
+	mark := ruleDNSMirrorRowText(model, customRule)
 	if mark != "" {
 		labelText += "  ·  " + mark
 	}
