@@ -194,10 +194,10 @@ func TestSettingsForTheChat(t *testing.T) {
 			body bool
 		}{
 			{500, false, "gist.github.com", false, 500, true},
-			{501, false, "gist.github.com", true, 0, false},
-			{501, true, "paid.example.com", true, 501, true},
-			{6000, false, "x.example.com", true, 0, false},
-			{6000, true, "x.example.com", true, 6000, false}, // the bodies do not fit
+			{501, false, "gist.github.com", false, 0, false},
+			{501, true, "paid.example.com", false, 501, true},
+			{6000, false, "x.example.com", false, 0, false},
+			{6000, true, "x.example.com", false, 6000, false}, // the bodies do not fit
 			{3, true, "raw.githubusercontent.com", true, 3, false},
 			{6000, false, "raw.githubusercontent.com", true, 6000, false},
 		} {
@@ -246,28 +246,6 @@ func TestSettingsForTheChat(t *testing.T) {
 		}
 		if s = a.snapshot(t, false, 10<<10); s.Servers.Total != 303 || s.Servers.Listed != 44 || s.Servers.Items[43]["enabled"] != true {
 			t.Errorf("listed %d", s.Servers.Listed)
-		}
-	})
-
-	// One link looks the same everywhere, also when it was hidden before.
-	t.Run("the link of a subscription that has grown", func(t *testing.T) {
-		link := fmt.Sprintf(snapshotLink, "x.example.com")
-		l := newSecretLabels()
-		sub := func(n int) map[string]any {
-			return map[string]any{"kind": kindSubscription, "name": "Big", "url": link + "#name", "nodes": testServers("s", n, all(true))}
-		}
-		seen := func(doc any) bool {
-			text := string(marshalText(l.mask(map[string]any{"error": `Get "` + link + `": EOF`, "sources": []any{doc}}))) + l.maskWords("see "+link, false)
-			if n := strings.Count(text, "linkSecret0123456789"); n != 0 && n != 3 {
-				t.Errorf("the link is seen in %d places of 3", n)
-			}
-			return strings.Contains(text, "linkSecret0123456789")
-		}
-		if seen(sub(500)) || !seen(sub(501)) || !seen(sub(3)) {
-			t.Error("the link opens with the 501st server and stays open")
-		}
-		if len(l.newLinks("see "+link)) != 0 {
-			t.Error("the person is asked about an open link")
 		}
 	})
 }

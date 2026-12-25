@@ -74,7 +74,7 @@ const (
 
 	noteStale  = "config_stale: in_config and the exits of Directions are about the last build, the settings were changed after it"
 	noteLinked = "servers of a subscription with bodies false have no body here: read them at its url, the file may be newer than what the launcher downloaded"
-	noteBig    = "a subscription of more than 500 servers has rows only for its servers that are on or in the config, the rest are counted in not_listed: read them at its url"
+	noteBig    = "a subscription of more than 500 servers has rows only for its servers that are on or in the config, the rest are counted in not_listed: read them through the API"
 	noteShort  = "a row has no body here: read a server through the API"
 	noteSize   = "the settings did not fit into one message, the servers that are switched off were cut first: "
 	noteBodies = noteSize + "some have no body, read them through the API"
@@ -118,7 +118,6 @@ func (s *snapshotBuilder) config(full bool) any {
 	}
 	out["servers"] = views
 
-	s.labels.openBigLinks(sources) // the export does not tell which are big
 	masked, _ := s.labels.mask(out).(map[string]any)
 	views, _ = masked["servers"].([]any)
 	delete(masked, "servers")
@@ -359,8 +358,8 @@ func isOpenSubscription(source map[string]any) bool {
 	return source["kind"] == kindSubscription && isPublic(link) && !hasLogin(link) && len(publicLinkKeys(link)) == 0
 }
 
-// bigSubscription — a subscription with more servers than this is a public file
-// whatever its site is: its link is open, and only the servers in work go
+// bigSubscription — of a subscription with more servers than this only the servers
+// in work go; its link is hidden like any other unless its site is a public one
 // (decision of the owner, 25.12.2026).
 const bigSubscription = 500
 
