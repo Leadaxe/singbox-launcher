@@ -157,6 +157,7 @@ func TestZZ(t *testing.T) {
 			d := services.RemoteDaemon{ID: "router", Name: "Router", Addr: "127.0.0.1:1", GOOS: "linux", GOARCH: "arm64"}
 			grab("wizard", func() { configurator.ShowConfigWizard(w) })
 			grab("source", func() { configurator.ShowConfigWizardOpenSource(w, "🇯🇵 Tokyo") })
+			grab("rows", func() { zzRows(app) })
 			grab("profiler", func() { zzProfiler(ac) })
 			grab("service", func() { OpenConnectionWindow(ac, func() {}) })
 			grab("node", func() {

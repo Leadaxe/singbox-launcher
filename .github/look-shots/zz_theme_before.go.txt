@@ -16,3 +16,5 @@ func zzTheme(mode string) fyne.Theme {
 }
 
 func zzProfiler(ac *core.AppController) { trafficWindowManager(ac, func() {}).Show() }
+
+func zzRows(fyne.App) {}
