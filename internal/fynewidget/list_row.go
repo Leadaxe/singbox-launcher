@@ -51,6 +51,9 @@ type ListRow struct {
 
 	// OnTapped — нажатие по строке; mods — клавиши в момент нажатия.
 	OnTapped func(mods fyne.KeyModifier)
+	// OnTappedAside — нажатие рядом с тем, что видно всегда (промах мимо
+	// переключателя); nil — то же, что OnTapped.
+	OnTappedAside func()
 	// OnSecondary — правая кнопка мыши.
 	OnSecondary func(*fyne.PointEvent)
 	// ToolTip — подсказка строки там, где у куска текста нет своей.
@@ -62,6 +65,7 @@ type ListRow struct {
 
 	flag     string
 	icon     fyne.Resource
+	lead     RowPart // подсказка и нажатие значка
 	name     string
 	mark     string
 	details  []RowPart
@@ -94,9 +98,14 @@ func NewListRow() *ListRow {
 	return r
 }
 
-// SetName — значок и имя целиком; mark — слово синим за именем («In use»).
+// SetName — значок (nil — строка без колонки значка) и имя целиком; mark — слово синим за именем («In use»).
 func (r *ListRow) SetName(icon fyne.Resource, name, mark string) {
 	r.icon, r.flag, r.name, r.mark = icon, "", name, mark
+}
+
+// SetLead — подсказка и нажатие значка (или эмодзи на его месте).
+func (r *ListRow) SetLead(tip string, tapped func()) {
+	r.lead = RowPart{ToolTip: tip, Tapped: tapped}
 }
 
 // SetServer — имя сервера: единственный эмодзи из начала имени встаёт на место
@@ -184,12 +193,15 @@ func (r *ListRow) ResetHover() { r.hovered = false }
 const (
 	rowRegionNone  = -1
 	rowRegionValue = -2
+	rowRegionLead  = -3
 )
 
 func (r *ListRow) part(region int) *RowPart {
 	switch {
 	case region == rowRegionValue:
 		return &r.value
+	case region == rowRegionLead:
+		return &r.lead
 	case region >= 0 && region < len(r.details):
 		return &r.details[region]
 	}
@@ -207,6 +219,9 @@ func (r *ListRow) regionAt(p fyne.Position) int {
 	}
 	if r.value.Text != "" && in(r.draw.value, listRowGap) {
 		return rowRegionValue
+	}
+	if in(r.draw.icon, 4) || in(r.draw.flag, 0) {
+		return rowRegionLead
 	}
 	for i := range r.details {
 		if i < len(r.draw.details) && in(r.draw.details[i], 0) {
@@ -269,6 +284,10 @@ func (r *ListRow) Tapped(e *fyne.PointEvent) {
 	r.mods = 0
 	if p := r.part(r.regionAt(e.Position)); p != nil && p.Tapped != nil {
 		p.Tapped()
+		return
+	}
+	if r.OnTappedAside != nil && r.draw != nil && e.Position.X >= r.draw.alwaysX {
+		r.OnTappedAside()
 		return
 	}
 	if r.OnTapped != nil {
@@ -367,6 +386,7 @@ type listRowRenderer struct {
 	flag, name, mark, value *canvas.Text
 	details                 []*canvas.Text // текст с разделителем впереди, ужатый по ширине
 	objects                 []fyne.CanvasObject
+	alwaysX                 float32 // левый край того, что видно всегда
 }
 
 func (d *listRowRenderer) color(name fyne.ThemeColorName) color.Color {
@@ -476,6 +496,14 @@ func (d *listRowRenderer) valueWidth() float32 {
 	return fyne.Max(d.r.valueMin, d.value.MinSize().Width)
 }
 
+// leadWidth — колонка значка вместе с отступом; без значка её нет.
+func (d *listRowRenderer) leadWidth() float32 {
+	if d.r.icon == nil && d.r.flag == "" {
+		return 0
+	}
+	return listRowLead + listRowGap
+}
+
 func (d *listRowRenderer) MinSize() fyne.Size {
 	h := listRowHeight
 	lines := fyne.MeasureText("M", theme.TextSize(), fyne.TextStyle{Bold: true}).Height +
@@ -488,7 +516,7 @@ func (d *listRowRenderer) MinSize() fyne.Size {
 		}
 	}
 	// Действия в минимум не входят: они ложатся на место текста.
-	return fyne.NewSize(2*listRowInset+listRowLead+listRowGap+listRowMinText+always+d.valueWidth(), h)
+	return fyne.NewSize(2*listRowInset+d.leadWidth()+listRowMinText+always+d.valueWidth(), h)
 }
 
 func (d *listRowRenderer) Layout(size fyne.Size) {
@@ -510,7 +538,7 @@ func (d *listRowRenderer) Layout(size fyne.Size) {
 	fh := d.flag.MinSize().Height
 	d.flag.Move(fyne.NewPos(x, (size.Height-fh)/2))
 	d.flag.Resize(fyne.NewSize(lead, fh))
-	x += lead + listRowGap
+	x += d.leadWidth()
 
 	right := size.Width - listRowInset
 	place := func(o fyne.CanvasObject) {
@@ -526,6 +554,7 @@ func (d *listRowRenderer) Layout(size fyne.Size) {
 	for i := len(d.r.always) - 1; i >= 0; i-- {
 		place(d.r.always[i])
 	}
+	d.alwaysX = right
 	if !d.value.Hidden {
 		w, h := d.valueWidth(), d.value.MinSize().Height
 		right -= w
