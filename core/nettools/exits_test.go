@@ -67,6 +67,19 @@ func (f *fakeCore) ConnectionProbe(ctx context.Context, p services.ConnectionPro
 	return f.hook(ctx, p, stage)
 }
 
+// matchingCore — a core that names the rule itself.
+type matchingCore struct {
+	*fakeCore
+	asked  services.RouteMatchQuery
+	answer services.RouteMatch
+	err    error
+}
+
+func (m *matchingCore) MatchRoute(_ context.Context, q services.RouteMatchQuery) (services.RouteMatch, error) {
+	m.asked = q
+	return m.answer, m.err
+}
+
 func manyServers(n int) *fakeCore {
 	f := &fakeCore{groups: map[string][]api.ProxyInfo{}, now: map[string]string{"proxy-out": "auto", "auto": "s07"}}
 	for i := 0; i < n; i++ {
@@ -272,6 +285,36 @@ func TestRoute(t *testing.T) {
 	}
 	if got = route(context.Background(), RouteQuery{URL: "https://127.0.0.1"}); got.Outcome != OutcomeUnsupported || got.Route != nil || got.Rule != nil || len(got.DNS.Addresses) != 1 {
 		t.Errorf("an old core: %+v", got)
+	}
+
+	// A core with a call of its own for that is asked first.
+	f.hook = nil
+	m := &matchingCore{fakeCore: f, answer: services.RouteMatch{
+		Index: 2, Rule: "domain=site.example", Action: "route", Outbound: "proxy-out", Chain: []string{"proxy-out", "auto", "s07"},
+		Addresses: []string{"192.0.2.1"}, DNSServer: "dns-remote", DNSRule: "final",
+		NotEvaluated: []services.RouteRuleUnknown{{Index: 1, Rule: "ip_cidr=10.0.0.0/8", Reason: "the address is not known"}},
+	}}
+	got = NewRouteDecider(m, true)(context.Background(), RouteQuery{URL: link, SourceIP: "192.168.1.9"})
+	if m.asked.Target != "site.example" || m.asked.Port != 8443 || !m.asked.AppDNS || m.asked.SourceIP != "192.168.1.9" {
+		t.Errorf("match asked %+v", m.asked)
+	}
+	if *got.Rule.Index != 2 || *got.Route != (RouteView{Direction: "proxy-out", Exit: "s07"}) || *got.DNS.Server != "dns-remote" || len(got.Path) != 3 ||
+		fmt.Sprint(got.Findings) != "[rule_not_evaluated: 1 ip_cidr=10.0.0.0/8: the address is not known]" {
+		t.Errorf("match: %+v %+v %+v", got, got.Rule, got.Route)
+	}
+	m.answer = services.RouteMatch{Index: -1, Rule: "final", Action: "route", Outbound: DirectOutbound}
+	if got = NewRouteDecider(m, true)(context.Background(), RouteQuery{URL: link}); !got.Rule.Final || got.Rule.Index != nil || !got.Route.Direct {
+		t.Errorf("match, no rule: %+v %+v", got.Rule, got.Route)
+	}
+	m.answer = services.RouteMatch{Index: -1, Error: "invalid target"}
+	if got = NewRouteDecider(m, true)(context.Background(), RouteQuery{URL: link}); got.Outcome != OutcomeFailed || got.Rule != nil {
+		t.Errorf("match, a wrong question: %+v", got)
+	}
+	m.err = services.ErrRouteMatchUnsupported
+	f.hook = withDNS
+	action, outbound, kind = "route(s03)", "s03", "vless"
+	if got = NewRouteDecider(m, true)(context.Background(), RouteQuery{URL: link}); got.Outcome != OutcomeOK || got.Route.Exit != "s03" {
+		t.Errorf("without the call the connection test answers: %+v", got)
 	}
 
 	// The same source gives the DNS answer of the core.

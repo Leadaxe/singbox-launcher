@@ -3,6 +3,7 @@ package nettools
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/netip"
 	"net/url"
@@ -115,9 +116,7 @@ type RouteQuery struct {
 	UDP      bool
 }
 
-// RouteDecider answers where an address goes without opening it. The core of
-// today does it by the ROUTE depth of the connection test; a core with a call of
-// its own for that takes the place of ProbeRoute.
+// RouteDecider answers where an address goes without opening it.
 type RouteDecider func(ctx context.Context, q RouteQuery) RouteReport
 
 func emptyRoute() RouteReport {
@@ -154,10 +153,110 @@ type chainSource interface {
 	ChainStatus(tag string) (services.ChainInfo, error)
 }
 
-// ProbeRoute — RouteDecider over the connection test. tun — programs reach the
-// core by TUN: then they resolve the name first and the core sees an address,
-// the name comes back by sniffing or fakeip. Through the local proxy the core
-// gets the name itself.
+// NewRouteDecider asks the core by its own call for that, and by the connection
+// test when the core does not have it. nil — this core cannot tell at all.
+// tun — programs reach the core by TUN: then they resolve the name first and the
+// core sees an address, the name comes back by sniffing or fakeip. Through the
+// local proxy the core gets the name itself.
+func NewRouteDecider(core services.ProxyTransport, tun bool) RouteDecider {
+	probe, ok := core.(services.ConnectionProbeSource)
+	if !ok {
+		return nil
+	}
+	lookup := services.GroupLookup(core)
+	byTest := ProbeRoute(probe, lookup, tun)
+	match, ok := core.(services.RouteMatchSource)
+	if !ok {
+		return byTest
+	}
+	return func(ctx context.Context, q RouteQuery) RouteReport {
+		out, err := matchRoute(ctx, match, probe, lookup, tun, q)
+		if errors.Is(err, services.ErrRouteMatchUnsupported) {
+			return byTest(ctx, q)
+		}
+		return out
+	}
+}
+
+// findingNotEvaluated — a rule the core could not decide on, with the reason.
+const findingNotEvaluated = "rule_not_evaluated"
+
+func matchRoute(ctx context.Context, src services.RouteMatchSource, probe services.ConnectionProbeSource, lookup GroupLookup, tun bool, q RouteQuery) (RouteReport, error) {
+	out := emptyRoute()
+	u, err := url.Parse(q.URL)
+	if err != nil {
+		out.Outcome, out.Error = OutcomeFailed, err.Error()
+		return out, nil
+	}
+	port := uint64(443)
+	if u.Scheme == "http" {
+		port = 80
+	}
+	if n, err := strconv.ParseUint(u.Port(), 10, 16); err == nil {
+		port = n
+	}
+	r, err := src.MatchRoute(ctx, services.RouteMatchQuery{
+		Target: u.Hostname(), Port: uint32(port), UDP: q.UDP, AppDNS: tun, ProcessPath: q.App, SourceIP: q.SourceIP,
+	})
+	if err != nil {
+		out.Outcome, out.Error = outcomeOf(ctx, err), err.Error()
+		return out, err
+	}
+	ip := hostIP(q.URL)
+	switch {
+	case ip != "":
+		out.DNS.Addresses = append(out.DNS.Addresses, ip)
+	case tun:
+		out.DNS = RouteDNS{Server: known(r.DNSServer), Rule: known(r.DNSRule), Addresses: append([]string{}, r.Addresses...), Error: r.DNSError}
+	default:
+		out.DNS = probeDNS(ctx, probe, q)
+	}
+	for _, n := range r.NotEvaluated {
+		out.Findings = append(out.Findings, fmt.Sprintf("%s: %d %s: %s", findingNotEvaluated, n.Index, n.Rule, n.Reason))
+	}
+	if r.Error != "" {
+		out.Outcome, out.Error = OutcomeFailed, r.Error
+		if r.Rule == "" { // the question itself is wrong
+			return out, nil
+		}
+	}
+	out.Rule = &RouteRule{Action: r.Action, Final: r.Index < 0}
+	if !out.Rule.Final {
+		out.Rule.Index, out.Rule.Text = &r.Index, &r.Rule
+	}
+	out.Route = &RouteView{}
+	switch {
+	case r.Action == "reject":
+		out.Route.Blocked = true
+		out.Advice = "A routing rule blocks this address."
+	case r.Outbound == DirectOutbound:
+		out.Route.Direct = true
+		out.Path = append(out.Path, PathStep{r.Outbound, "direct"})
+	case r.Outbound != "":
+		first := PathStep{Tag: r.Outbound}
+		if groups, ok := src.(services.GroupDetailSource); ok {
+			if g, err := groups.GroupDetail(r.Outbound); err == nil { // not a group — a server
+				first.Type = strings.ToLower(g.GetType())
+			}
+		}
+		out.Path = pathFrom(first, lookup, src)
+		out.Route.Direction, out.Route.Exit = r.Outbound, r.Outbound
+		if n := len(r.Chain); n > 0 {
+			out.Route.Exit = r.Chain[n-1]
+		}
+	}
+	return out, nil
+}
+
+// known — nil for what the core does not say.
+func known(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+// ProbeRoute — RouteDecider over the connection test, see NewRouteDecider.
 func ProbeRoute(src services.ConnectionProbeSource, lookup GroupLookup, tun bool) RouteDecider {
 	return func(ctx context.Context, q RouteQuery) RouteReport {
 		out := emptyRoute()

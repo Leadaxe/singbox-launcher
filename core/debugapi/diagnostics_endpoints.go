@@ -293,18 +293,18 @@ func (s *Server) diagRouteOn(w http.ResponseWriter, r *http.Request, resolve cor
 		return
 	}
 	q := nettools.RouteQuery{URL: link, App: strings.TrimSpace(req.App), SourceIP: strings.TrimSpace(req.SourceIP), UDP: req.UDP}
-	src, probes := core.transport.(services.ConnectionProbeSource)
-	switch {
-	case !core.running:
+	if !core.running {
 		writeJSON(w, http.StatusOK, nettools.RouteWithoutCore(r.Context(), q, nettools.OutcomeVPNOff, core.offText, core.offAdvice))
-	case !probes:
-		writeJSON(w, http.StatusOK, nettools.RouteWithoutCore(r.Context(), q, nettools.OutcomeUnsupported, classicNoAnswer, "Look at the rules: GET /state/rules and POST /diagnostics/rule-sets."))
-	default:
-		// The config of a machine may be built elsewhere: then TUN, the usual way.
-		tun, err := config.ConfigHasTun(configPath)
-		tun = tun || err != nil
-		writeJSON(w, http.StatusOK, nettools.ProbeRoute(src, services.GroupLookup(core.transport), tun)(r.Context(), q))
+		return
 	}
+	// The config of a machine may be built elsewhere: then TUN, the usual way.
+	tun, err := config.ConfigHasTun(configPath)
+	decide := nettools.NewRouteDecider(core.transport, tun || err != nil)
+	if decide == nil {
+		writeJSON(w, http.StatusOK, nettools.RouteWithoutCore(r.Context(), q, nettools.OutcomeUnsupported, classicNoAnswer, "Look at the rules: GET /state/rules and POST /diagnostics/rule-sets."))
+		return
+	}
+	writeJSON(w, http.StatusOK, decide(r.Context(), q))
 }
 
 // Срок ответа exits, секунды.

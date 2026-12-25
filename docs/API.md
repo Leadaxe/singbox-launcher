@@ -451,6 +451,7 @@ The network and key tools of the Diagnostics screen. All of them only read: no s
 
 - **A rule set.** The answer comes from the downloaded files: it says that the address is in the set, not that the rule fires. `conditional: true` — the set also asks for a port, a protocol, a network or a program. A domain is looked for by its name and by its addresses.
 - **DNS.** `different` is usual for big sites and proves nothing. `suspicious` needs a sign: a private or a stub address where others give a public one, or a foreign certificate at the address. `server` takes `https://…`, `tls://name`, `IP` and `IP:port`; default `https://1.1.1.1/dns-query`, because with TUN the core takes over plain requests to port 53. Such answers have `intercepted: true`.
+- **Route.** A rule the core could not decide on is in `findings`: `rule_not_evaluated: <place> <rule>: <reason>`.
 - **Exits.** The core opens the site through three servers at once, the selected one first, then by the known delay. When `wait` is over, `complete` is `false` and what is ready is returned.
 
 What is left without the core run as a service:

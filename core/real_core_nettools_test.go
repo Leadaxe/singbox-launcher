@@ -26,6 +26,7 @@ import (
 
 // apiCore — a real core behind its API service, as the service of the launcher is.
 type apiCore struct {
+	t      *testing.T
 	client daemonpb.StartedServiceClient
 }
 
@@ -49,6 +50,14 @@ func (c apiCore) Delay(string) (int64, error)      { return 0, fmt.Errorf("a che
 func (c apiCore) RuleStats() (services.RuleStatsSnapshot, error) {
 	return services.RuleStatsRPC(context.Background(), c.client)
 }
+func (c apiCore) MatchRoute(ctx context.Context, q services.RouteMatchQuery) (services.RouteMatch, error) {
+	r, err := services.MatchRouteRPC(ctx, c.client, q)
+	c.t.Logf("MatchRoute: %+v, %v", r, err)
+	return r, err
+}
+func (c apiCore) GroupDetail(tag string) (*daemonpb.Group, error) {
+	return services.FetchGroup(context.Background(), c.client, tag)
+}
 func (c apiCore) ConnectionProbe(ctx context.Context, p services.ConnectionProbe, stage func(services.ConnectionTestStage)) (services.ConnectionTestResult, error) {
 	return services.ConnectionProbeRPC(ctx, c.client, p, stage)
 }
@@ -71,7 +80,7 @@ func writeRuleSet(t *testing.T, binary, path, rules string) {
 func TestRealCoreNetTools(t *testing.T) {
 	requireRealCoreTest(t)
 	l := newRealCoreLauncher(t)
-	installRealCore(t, l.ac, "")
+	installRealCore(t, l.ac, os.Getenv("NET_TOOLS_CORE")) // "" — the pinned one
 	binary := l.ac.FileService.SingboxPath
 
 	t.Run("rule sets", func(t *testing.T) {
@@ -186,7 +195,7 @@ func TestRealCoreNetTools(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = conn.Close() })
-		core := apiCore{daemonpb.NewStartedServiceClient(conn)}
+		core := apiCore{t, daemonpb.NewStartedServiceClient(conn)}
 		waitRealCore(t, "the API of the core", 20*time.Second, func() bool {
 			_, _, err := core.GroupProxies("proxy-out")
 			if err != nil {
@@ -204,7 +213,7 @@ func TestRealCoreNetTools(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			r := nettools.ProbeRoute(core, services.GroupLookup(core), tun)(ctx, q)
+			r := nettools.NewRouteDecider(core, tun)(ctx, q)
 			t.Logf("tun %v %s: %s", tun, q.URL, show(r))
 			return r
 		}
