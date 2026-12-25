@@ -169,12 +169,8 @@ func (ac *AppController) showCoreStopped(o coreRunOutcome, afterRestart bool) {
 	ac.ShowStartupError(errors.New(cause))
 }
 
-const (
-	// startFailedNodeText — ядро приняло конфиг, но не запустилось из-за узла.
-	startFailedNodeText = "The core could not start because of the server \"%s\": %s\n\nTurn this server off or take its settings from the provider again, then start the VPN."
-	// startRolledBackText — служба вернула прежний конфиг.
-	startRolledBackText = "The previous config is running again."
-)
+// startFailedNodeText — ядро приняло конфиг, но не запустилось из-за узла.
+const startFailedNodeText = "The core could not start because of the server \"%s\": %s\n\nTurn this server off or take its settings from the provider again, then start the VPN."
 
 // startFailureOfNode — отказ запуска понятными словами, если ядро назвало узел;
 // "" — не назвало. sent — отправленный конфиг, nil — config.json.

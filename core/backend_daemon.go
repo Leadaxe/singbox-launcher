@@ -495,7 +495,7 @@ func (b *DaemonBackend) applyOnce(caller string, forced bool, gen uint64) bool {
 		if !ac.showIPv6UnavailableIfMatches(err.Error()) {
 			if named := ac.startFailureOfNode(err.Error(), config); named != "" {
 				if applyErr != nil && applyErr.RolledBack {
-					named += "\n\n" + locale.T(startRolledBackText)
+					named += "\n\n" + locale.T("The previous config is running again.")
 				}
 				err = errors.New(named)
 			} else {
