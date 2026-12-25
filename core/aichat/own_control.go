@@ -90,7 +90,7 @@ func (o ownModel) input() OwnInput {
 	return OwnInput{Service: o.Service, Address: strings.TrimRight(o.base(), "/"), Key: o.Key, Level: o.nearestLevel(), Models: o.Models, ViaServer: o.Via}
 }
 
-func (c *Controller) ownView() *OwnView {
+func (c *talk) ownView() *OwnView {
 	own := c.device.Own
 	if own == nil {
 		return nil
@@ -101,7 +101,7 @@ func (c *Controller) ownView() *OwnView {
 		ViaServer: own.serverAsks(), ServerName: own.input().ServerName(),
 	}
 	now, usage := time.Now(), c.usage()
-	v.TodayByModel, v.Conversation = usage.on(now), usage.in(c.id)
+	v.TodayByModel, v.Conversation = usage.on(now), c.used
 	for _, u := range v.TodayByModel {
 		v.Today = v.Today.plus(u)
 	}
@@ -182,6 +182,14 @@ func (c *Controller) mode() *ownModel {
 
 // hideChatKeys — the keys of the chat itself leave as labels too.
 func (c *Controller) hideChatKeys() {
+	for _, t := range c.talks {
+		if !t.asleep {
+			t.hideKeys()
+		}
+	}
+}
+
+func (c *talk) hideKeys() {
 	c.labels.collectValue(c.device.Token, OriginOther, "")
 	c.labels.collectValue(c.device.Code, OriginOther, "")
 	for _, key := range c.device.ownKeys() {
@@ -207,6 +215,7 @@ func (c *Controller) ConnectOwn(in OwnInput) ActivateResult {
 		if _, r := c.register(""); !r.OK {
 			return r
 		}
+		c.newAccount()
 		c.device.Active, c.device.OwnOnly = true, true
 	}
 	// A light model errs more often: every change waits for a card. Once, at
@@ -227,7 +236,7 @@ func (c *Controller) ConnectOwn(in OwnInput) ActivateResult {
 		return ActivateResult{OK: true}
 	}
 	if first && free {
-		c.add(&entry{kind: EntryAsksFirst})
+		c.now.add(&entry{kind: EntryAsksFirst})
 	}
 	c.modeChanged(!was)
 	return ActivateResult{OK: true}
@@ -319,14 +328,12 @@ func (c *Controller) setOwnOn(on bool) bool {
 	return true
 }
 
-// UsePromo — "Use the promo code" of a refusal: the regular mode takes the
-// question that was not answered.
-func (c *Controller) UsePromo() {
+func (c *talk) usePromo() {
 	c.mu.Lock()
-	ok := !c.busy && c.setOwnOn(false)
+	ok := !c.busy && c.readOnly() == "" && c.setOwnOn(false)
 	c.mu.Unlock()
 	if ok {
-		c.Retry()
+		c.retry()
 	}
 }
 
@@ -378,7 +385,7 @@ func (c *Controller) DeleteOwn(in OwnInput) bool {
 		c.checkedOwn = ownChecks{}
 	}
 	c.store.writeDevice(c.device)
-	c.keep() // the place of the key in the table of labels
+	c.keepAll() // the place of the key in the table of labels
 	c.changed()
 	return true
 }
@@ -387,17 +394,25 @@ func (c *Controller) DeleteOwn(in OwnInput) bool {
 func (c *Controller) WithoutOwnKey(text string) string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return string(c.labels.withoutOwnKeys([]byte(text)))
+	return string(c.now.labels.withoutOwnKeys([]byte(text)))
 }
 
-// modeChanged — restart: the step on its way does not wait for the own model.
+// modeChanged — restart: the steps on their way do not wait for the own model.
 func (c *Controller) modeChanged(restart bool) {
 	if restart {
-		c.models.cancel()
+		for _, t := range c.talks {
+			t.models.cancel()
+		}
 	}
 	c.hideChatKeys()
-	c.keep()
+	c.keepAll()
 	c.changed()
+}
+
+func (c *Controller) keepAll() {
+	for _, t := range append([]*talk(nil), c.talks...) {
+		t.keep()
+	}
 }
 
 // countUsage — a request reached the provider.
@@ -446,14 +461,14 @@ type exchange struct {
 }
 
 // newQueue — the next question to the own model begins with the first one.
-func (c *Controller) newQueue() {
+func (c *talk) newQueue() {
 	c.queue, c.queueOwn = &modelQueue{}, ownModel{}
 	if c.device.Own != nil {
 		c.queueOwn = *c.device.Own
 	}
 }
 
-func (c *Controller) post(s *step, quiet bool, current func() bool) *reply {
+func (c *talk) post(s *step, quiet bool, current func() bool) *reply {
 	// A repeat of the same step does not begin the queue again.
 	if s != c.queueStep && (s.only(evStart) || hasEvent(s.events, evMessage)) || c.queue == nil ||
 		// Another service, key or list since: how far the old one went says nothing.
@@ -490,7 +505,7 @@ func withOwn(body []byte, own *ownModel) []byte {
 	return append(out, '}')
 }
 
-func (c *Controller) exchange(x *exchange) *reply {
+func (c *talk) exchange(x *exchange) *reply {
 	own := x.mode() // the step is finished by the same model
 	var results []any
 	var prints []string
@@ -624,7 +639,7 @@ func (c *Controller) exchange(x *exchange) *reply {
 
 // deliver — one request of a step to the chat server. patient — losing it would
 // be a pity: a cut is repeated by itself. All the tries have one time limit.
-func (c *Controller) deliver(x *exchange, body []byte, own *ownModel, patient bool) *reply {
+func (c *talk) deliver(x *exchange, body []byte, own *ownModel, patient bool) *reply {
 	at, token := c.address(), c.device.Token
 	// The journals leave as they are, but the key of the own model does not; the
 	// mode is written after it, with the key when the server asks the service.
@@ -662,7 +677,7 @@ func (c *Controller) deliver(x *exchange, body []byte, own *ownModel, patient bo
 }
 
 // addOwnNotice — the provider refused or was not reached.
-func (c *Controller) addOwnNotice(r *reply) {
+func (c *talk) addOwnNotice(r *reply) {
 	e := &entry{
 		kind: EntryNotice, notice: NoticeOwnModel, text: r.errorMessage, detail: r.detail,
 		modelLimit: r.errorCode == errOwnModelLimit, path: r.lostPath, exit: r.lostExit, provider: r.provider,
@@ -774,11 +789,7 @@ func (c *Controller) ListModels(ctx context.Context, in OwnInput) ModelList {
 	return c.checks.list(ctx, own)
 }
 
-// CheckLink checks the chat server and, with in, every model of the own service
-// as entered, each in a conversation of its own that does not touch the current
-// one: every model spends a request of the key. show gets every
-// new line. Blocks; a check begun before is dropped.
-func (c *Controller) CheckLink(in *OwnInput, show func(LinkCheck)) LinkCheck {
+func (c *talk) checkLinkOf(in *OwnInput, show func(LinkCheck)) LinkCheck {
 	c.CancelCheck()
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -836,7 +847,7 @@ func (c *Controller) CheckLink(in *OwnInput, show func(LinkCheck)) LinkCheck {
 			check.Model = &this
 		}
 		outcomes.models[name] = m
-		c.checkedOwn = outcomes.copied()
+		c.Controller.checkedOwn = outcomes.copied()
 		tell()
 		if !more {
 			break
@@ -866,7 +877,7 @@ func (k ownChecks) copied() ownChecks {
 
 // checkOwn — one model. more — it makes sense to check the next one: the key is
 // accepted and there is a connection.
-func (c *Controller) checkOwn(own ownModel, current func() bool) (m ModelCheck, more bool) {
+func (c *talk) checkOwn(own ownModel, current func() bool) (m ModelCheck, more bool) {
 	x := &exchange{
 		conversation: "c_" + randomString(conversationAlphabet, 24), seq: 1,
 		mode:    func() *ownModel { copied := own; return &copied },
@@ -926,7 +937,7 @@ func (c *Controller) register(code string) (used int, result ActivateResult) {
 		}
 	}
 	var r *reply
-	at, token, app, relay := c.address(), c.device.Token, c.app(), c.route.relay
+	at, token, app, relay := c.address(), c.device.Token, c.app(), c.now.route.relay
 	c.outside(func() { r = c.client.activate(at, strings.TrimSpace(code), token, app, relay) })
 	switch {
 	case r == nil:
@@ -942,7 +953,11 @@ func (c *Controller) register(code string) (used int, result ActivateResult) {
 // welcome — the chat has been turned on: a clean conversation, the assistant
 // greets first.
 func (c *Controller) welcome() {
-	c.clear(false)
-	c.next = append(c.next, event{"type": evStart})
-	c.startPump()
+	c.closed = false
+	t := c.fresh()
+	c.show(t)
+	c.hideChatKeys()
+	t.next = append(t.next, event{"type": evStart})
+	t.startPump()
+	c.changed()
 }

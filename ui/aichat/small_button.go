@@ -156,7 +156,7 @@ func (p *talkPage) copyButton(text string) *smallButton {
 }
 
 func (p *talkPage) quoteButton(t *selectText) *smallButton {
-	if p.view.Closed { // there is no field any more
+	if p.view.Closed || p.view.ReadOnly != "" { // there is no field any more
 		return newSmallButton(theme.NewDisabledResource(iconQuote), "", locale.T("Quote"), nil)
 	}
 	return newSmallButton(iconQuote, "", locale.T("Quote"), func() { p.quote(t) })

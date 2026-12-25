@@ -14,7 +14,9 @@ import (
 func (s *Server) EnableAIChat(chat *aichat.Controller) {
 	h := aiChatHandlers{chat: chat}
 	s.chatEndpoints = []apiEndpoint{
-		{"GET", "/aichat/state", ClassRead, true, "AI chat: activation, busy, status, entries with their ids and card states", h.state},
+		{"GET", "/aichat/state", ClassRead, true, "AI chat: activation and the conversation on the screen: busy, status, entries with their ids and card states; chat — its number in /aichat/chats, read_only — why it cannot be continued: old (30 days), gone (the server does not know it), code (begun with another code), broken (its file cannot be read)", h.state},
+		{"GET", "/aichat/chats", ClassRead, true, "The conversations of this computer, the newest first: id, title, last, on_screen, unseen, busy, waits (a card waits for a decision), read_only", h.chats},
+		{"POST", "/aichat/chats", ClassDangerous, true, "{\"action\": open|delete, \"id\"}: open puts the conversation on the screen, the other actions of /aichat are about it; the previous one goes on in the background; delete erases it here, a change that has begun is finished and checked", h.chats},
 		{"POST", "/aichat/activate", ClassChange, true, "Activate a promo code: {\"code\"}", h.activate},
 		{"GET", "/aichat/own-model", ClassRead, true, "The screen of the own model: the services, the service and address in the form, the models by level (default_models — they are those of the service), the last outcome of every model; has_key in place of the key", h.ownModel},
 		{"POST", "/aichat/own-model", ClassDangerous, true, "The own model: {\"action\": connect|save|level|on|off|delete|list, \"service\"?: google|custom, \"address\"?, \"key\"?, \"level\"?, \"models\"?: {\"low\": [], \"medium\": [], \"high\": []}, \"default_models\"?, \"via_server\"?}; via_server — go through the L×Box server: it asks the service itself and gets the key, only where server_name is not empty; a key belongs to its service and the origin of its address: with another one the saved key of that place is used or none; list asks the service for its models; delete erases the key of the service and address, without them that of the connected model; the key is not returned", h.ownModel},
@@ -23,8 +25,8 @@ func (s *Server) EnableAIChat(chat *aichat.Controller) {
 		{"POST", "/aichat/decision", ClassDangerous, true, "Decide on an entry: {\"id\", \"action\": approve|disable|decline|report|good|bad, \"note\"?}", h.decision},
 		{"POST", "/aichat/stop", ClassChange, true, "Stop the assistant: the button Stop; the call that runs is finished, nothing is undone, the server learns of it with the next message", h.stop},
 		{"POST", "/aichat/undo", ClassDangerous, true, "Undo the changes of the assistant: {\"what\": all|step}; the end is in /aichat/state (phase)", h.undo},
-		{"POST", "/aichat/new", ClassDangerous, true, "Start a new conversation; the current one is erased here", h.newConversation},
-		{"POST", "/aichat/off", ClassDangerous, true, "Turn the chat off: the code is freed, the conversation is erased here", h.off},
+		{"POST", "/aichat/new", ClassChange, true, "Start a new conversation; the current one stays in /aichat/chats", h.newConversation},
+		{"POST", "/aichat/off", ClassDangerous, true, "Turn the chat off: the code is freed, all the conversations are erased here", h.off},
 	}
 }
 
@@ -37,6 +39,30 @@ func (h aiChatHandlers) state(w http.ResponseWriter, r *http.Request) {
 	}
 	h.chat.Load()
 	writeJSON(w, http.StatusOK, h.chat.View())
+}
+
+// chats — список разговоров; открыть и удалить один из них.
+func (h aiChatHandlers) chats(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet {
+		h.chat.Load()
+		writeJSON(w, http.StatusOK, map[string]any{"chats": h.chat.Chats()})
+		return
+	}
+	var req struct {
+		Action string `json:"action"`
+		ID     string `json:"id"`
+	}
+	if !h.post(w, r, &req) {
+		return
+	}
+	switch req.Action {
+	case "open":
+		h.done(w, h.chat.OpenChat(req.ID), "no such conversation, see /aichat/chats")
+	case "delete":
+		h.done(w, h.chat.DeleteChat(req.ID), "no such conversation, see /aichat/chats")
+	default:
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "action must be open or delete"})
+	}
 }
 
 // post reads the body of a POST into req; false — the answer is written.

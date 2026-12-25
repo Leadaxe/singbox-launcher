@@ -86,7 +86,7 @@ func NewApp(window fyne.Window, controller *core.AppController) *App {
 	settingsContent, refreshSettings := BuildSettingsContent(controller)
 	settingsTabItem := container.NewTabItemWithIcon(locale.T("Settings"), icons.Settings,
 		components.WheelScroll(container.NewPadded(settingsContent), components.WrapInScrollWithGutter))
-	aiChatTabItem := container.NewTabItemWithIcon(aiChatTabText(controller), icons.AIChat, createAIChatTab(controller))
+	aiChatTabItem := container.NewTabItemWithIcon(locale.T("Chats"), icons.AIChat, createAIChatTab(controller))
 	// Tab order: Local | Remote | Diagnostics | Settings | AI chat | Help.
 	app.tabs = container.NewAppTabs(
 		coreTabItem,
@@ -97,10 +97,14 @@ func NewApp(window fyne.Window, controller *core.AppController) *App {
 		container.NewTabItemWithIcon(locale.T("Help"), icons.Help, CreateHelpTab(controller)),
 	)
 
-	aichat.OnUnseenChange(controller.AIChat(), func() {
-		aiChatTabItem.Text = aiChatTabText(controller)
+	// refreshChatTabIcon — точка на значке вкладки: в каком-то разговоре есть
+	// ответ, которого не видели. Только UI-поток.
+	refreshChatTabIcon := func() {
+		aiChatTabItem.Icon = aiChatTabIcon(controller, app.tabs.Selected() == aiChatTabItem)
 		app.tabs.Refresh()
-	})
+	}
+	refreshChatTabIcon()
+	aichat.OnUnseenChange(controller.AIChat(), refreshChatTabIcon)
 
 	// refreshCoreTabIcon — точка локального ядра на значке вкладки Local:
 	// серая — остановлено, зелёная — работает. Состояние удалённых машин
@@ -115,6 +119,7 @@ func NewApp(window fyne.Window, controller *core.AppController) *App {
 	app.tabs.OnSelected = func(item *container.TabItem) {
 		app.currentTab = item
 		refreshCoreTabIcon()
+		refreshChatTabIcon()
 
 		// SPEC 098: вкладка определяет, с КАКИМ ядром идёт разговор.
 		//

@@ -552,6 +552,10 @@ func (p *talkPage) ratingRow(e chatcore.Entry) fyne.CanvasObject {
 	}
 	good = widget.NewButtonWithIcon(locale.T("Good"), iconGood, func() { rate(true) })
 	bad = widget.NewButtonWithIcon(locale.T("Bad"), iconBad, func() { rate(false) })
+	if p.view.ReadOnly != "" {
+		good.Disable()
+		bad.Disable()
+	}
 	return newPanel(cardStyle, cardPad, newColumn(theme.Padding(),
 		wrapped(locale.T("How was the conversation?")), container.NewHBox(good, bad)))
 }

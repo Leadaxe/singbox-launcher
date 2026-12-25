@@ -20,15 +20,20 @@ func (p *talkPage) submit() {
 		return
 	}
 	if !strings.Contains(text, "://") {
-		p.sent(text, p.w.chat.SendWith(text, chatcore.LinksByLook))
+		p.sent(text, p.w.chat.SendWith(p.view.Chat, text, chatcore.LinksByLook))
 		return
 	}
 	p.asking = true
 	var links []string
+	id := p.view.Chat
 	p.w.background(func() bool {
-		links = p.w.chat.NewLinks(text)
+		links = p.w.chat.NewLinks(id, text)
 		return len(links) > 0
 	}, func(ask bool) {
+		if p.view.Chat != id { // another conversation is on the screen: the text waits as a draft
+			p.asking = false
+			return
+		}
 		if ask && p.view.CanWrite {
 			p.askLinks(text, links)
 			return
@@ -39,7 +44,8 @@ func (p *talkPage) submit() {
 
 // sendWith — with an answer: may wait, so not in the thread of the window.
 func (p *talkPage) sendWith(text string, choice chatcore.LinkChoice) {
-	p.w.background(func() bool { return p.w.chat.SendWith(text, choice) }, func(ok bool) {
+	id := p.view.Chat
+	p.w.background(func() bool { return p.w.chat.SendWith(id, text, choice) }, func(ok bool) {
 		p.asking = false
 		p.sent(text, ok)
 	})

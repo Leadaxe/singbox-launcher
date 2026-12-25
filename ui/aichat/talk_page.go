@@ -15,6 +15,7 @@ import (
 	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
 	chatcore "singbox-launcher/core/aichat"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/ui/components"
 )
@@ -48,10 +49,13 @@ type talkPage struct {
 	content fyne.CanvasObject
 	view    chatcore.View
 
-	bar    *fyne.Container
-	level  *ttwidget.Button
-	bypass *ttwidget.Button
-	fresh  *widget.Button
+	bar     fyne.CanvasObject
+	buttons *fyne.Container
+	level   *ttwidget.Button
+	bypass  *ttwidget.Button
+	back    *listButton // see chatWindow.showBack
+	remove  *ttwidget.Button
+	jump    bool // another conversation: to its end
 
 	scroll   *container.Scroll
 	wheel    *components.WheelThrough
@@ -75,6 +79,8 @@ type talkPage struct {
 	send     *widget.Button
 	stop     *widget.Button // in place of send, see updateSend
 	another  *fyne.Container
+	readOnly *fyne.Container // in place of the field
+	why      *grayText
 }
 
 func newTalkPage(w *chatWindow) *talkPage {
@@ -83,17 +89,17 @@ func newTalkPage(w *chatWindow) *talkPage {
 		wheel: components.NewWheelThrough(), thinking: newThinking(),
 	}
 
-	p.fresh = widget.NewButtonWithIcon(locale.T("New conversation"), theme.ContentAddIcon(), p.newConversation)
-	p.fresh.Importance = widget.LowImportance
+	p.back = w.backToList()
+	p.remove = barButton(icons.Delete, func() { w.askDelete(p.view.Chat) })
+	p.remove.SetToolTip(locale.T("Delete this conversation"))
 	p.level = barButton(levelIcons[chatcore.LevelHigh], p.nextLevel)
 	p.bypass = barButton(iconLock, p.toggleBypass)
 	p.bypass.SetToolTip(locale.T("Bypass permissions"))
 	gear := barButton(theme.SettingsIcon(), func() { w.open(pageSettings) })
 	gear.SetToolTip(locale.T("AI chat settings"))
-	p.bar = container.NewVBox(
-		container.NewHBox(p.fresh, layout.NewSpacer(), p.level, p.bypass, gear),
-		widget.NewSeparator(),
-	)
+	title := unwrappedBold(locale.T("AI chat"))
+	p.buttons = container.NewHBox(p.level, p.bypass, p.remove, gear)
+	p.bar = pageHead(container.NewHBox(p.back.Container, title, layout.NewSpacer(), p.buttons))
 
 	p.feed = newColumn(feedGap)
 	p.scroll = container.NewScroll(sided(p.feed))
@@ -117,8 +123,8 @@ func newTalkPage(w *chatWindow) *talkPage {
 	p.input = newMessageEntry(p.submit)
 	p.input.SetPlaceHolder(locale.T("Message"))
 	p.input.onPaste = p.paste
+	p.input.onShortcut = w.shortcut
 	p.held = newHeldText()
-	draft := w.chat.Draft()
 	p.input.OnChanged = func(string) { p.typed() }
 	p.send = widget.NewButtonWithIcon(locale.T("Send"), theme.MailSendIcon(), p.submit)
 	p.send.Importance = widget.HighImportance
@@ -133,21 +139,37 @@ func newTalkPage(w *chatWindow) *talkPage {
 	sendCorner := container.NewVBox(layout.NewSpacer(), container.NewStack(gap(width), p.send, p.stop))
 	p.inputBox = newColumn(0, newColumn(-theme.InnerPadding()*1.5, p.whereRow, p.usage), p.held.content, container.NewBorder(nil, nil, nil, sendCorner, p.input))
 
-	p.setMessage(draft, "")
-	p.input.fitRows()
+	p.input.fitRows() // the draft comes with the conversation, see switched
 
 	another := widget.NewButton(locale.T("Turn on the chat again"), w.chat.EnterAnotherCode)
 	another.Importance = widget.HighImportance
 	p.another = container.NewCenter(another)
 
+	p.why = hint("")
+	p.why.segment.Style.Alignment = fyne.TextAlignCenter
+	begin := widget.NewButton(locale.T("Start a new one"), func() {
+		w.chat.NewConversation()
+		w.draw()
+		p.focus()
+	})
+	begin.Importance = widget.HighImportance
+	p.readOnly = newColumn(theme.Padding(), p.why, container.NewCenter(begin))
+
 	bottom := container.New(layout.NewCustomPaddedLayout(theme.Padding(), sideGap, sideGap, sideGap),
-		container.NewStack(p.inputBox, p.another))
+		container.NewStack(p.inputBox, p.another, p.readOnly))
 	p.content = container.NewBorder(p.bar, bottom, nil, nil, p.middle)
 	return p
 }
 
 func sided(o fyne.CanvasObject) *fyne.Container {
 	return container.New(layout.NewCustomPaddedLayout(theme.Padding(), theme.Padding(), sideGap, sideGap), o)
+}
+
+// unwrappedBold — a title in a row: a wrapping text would take no width.
+func unwrappedBold(text string) *widget.Label {
+	l := bold(text)
+	l.Wrapping = fyne.TextWrapOff
+	return l
 }
 
 func barButton(icon fyne.Resource, tapped func()) *ttwidget.Button {
@@ -162,10 +184,26 @@ func (p *talkPage) focus() {
 	}
 }
 
+// switched — another conversation is on the screen: its draft goes to the field.
+func (p *talkPage) switched() {
+	p.selection = nil
+	p.jump = true
+	p.setMessage(p.w.chat.Draft(p.view.Chat), "")
+}
+
 func (p *talkPage) update(v chatcore.View) {
+	other := v.Chat != p.view.Chat
 	p.view = v
-	setVisible(p.bar, v.Active)
-	setVisible(p.inputBox, !v.Closed)
+	if other {
+		p.switched()
+	}
+	setVisible(p.level, v.Active)
+	setVisible(p.bypass, v.Active)
+	setVisible(p.buttons.Objects[3], v.Active) // the settings
+	setEnabled(p.remove, hasQuestion(v) || v.ReadOnly == chatcore.ReadOnlyBroken)
+	setVisible(p.inputBox, !v.Closed && v.ReadOnly == "")
+	setVisible(p.readOnly, !v.Closed && v.ReadOnly != "")
+	p.why.SetText(readOnlyText(v.ReadOnly))
 	setVisible(p.another, v.Closed)
 
 	own := v.Own != nil && v.Own.On
@@ -177,7 +215,6 @@ func (p *talkPage) update(v chatcore.View) {
 	p.level.SetIcon(icon)
 	p.level.SetToolTip(locale.T("Intelligence") + ": " + name + tip)
 	p.bypass.SetIcon(permissionsIcon(v.Permissions.Bypass))
-	setEnabled(p.fresh, len(v.Entries) > 0 && !v.Applying)
 
 	note := ""
 	setVisible(p.usage, own)
@@ -196,7 +233,7 @@ func (p *talkPage) update(v chatcore.View) {
 	p.updateSend()
 
 	middle := fyne.CanvasObject(p.scroll)
-	if len(v.Entries) == 0 && !v.Busy {
+	if len(v.Entries) == 0 && !v.Busy && v.ReadOnly == "" {
 		p.empty.update(v)
 		middle = p.empty.content
 	}
@@ -225,7 +262,8 @@ func setVisible(o fyne.CanvasObject, on bool) {
 }
 
 func (p *talkPage) updateFeed(v chatcore.View) {
-	stick, own := p.atBottom(), v.Own != nil && v.Own.On
+	stick, own := p.atBottom() || p.jump, v.Own != nil && v.Own.On
+	p.jump = false
 	rows := make(map[int64]feedRow, len(v.Entries))
 	objects := make([]fyne.CanvasObject, 0, len(v.Entries)+1)
 	lastNotice := int64(-1)
@@ -329,7 +367,7 @@ func (p *talkPage) rowKey(e chatcore.Entry, retry bool) string {
 		return ""
 	}
 	key := string(b)
-	if p.view.Closed {
+	if p.view.Closed || p.view.ReadOnly != "" {
 		key += "|closed" // there is nowhere to quote to
 	}
 	if retry {
@@ -419,16 +457,6 @@ func (p *talkPage) toggleBypass() {
 	}
 }
 
-func (p *talkPage) newConversation() {
-	// A greeting without a question of the person is not worth asking about.
-	if !hasQuestion(p.view) {
-		p.w.chat.NewConversation()
-		return
-	}
-	p.w.ask(locale.T("Start a new conversation?"), locale.T(newConversationText), locale.T("New conversation"), false,
-		func() { p.w.chat.NewConversation() })
-}
-
 // undoAll — the settings go back after a question.
 func (p *talkPage) undoAll() {
 	since := p.view.UndoSince
@@ -469,6 +497,8 @@ type messageEntry struct {
 	// onPaste — true: the text is taken, it is too long for the field.
 	onPaste func(text string) bool
 	rows    int // see fitRows
+	// onShortcut — true: it is of the window.
+	onShortcut func(*desktop.CustomShortcut) bool
 }
 
 func newMessageEntry(onSend func()) *messageEntry {
@@ -489,6 +519,10 @@ func (e *messageEntry) TypedKey(key *fyne.KeyEvent) {
 
 func (e *messageEntry) TypedShortcut(s fyne.Shortcut) {
 	if paste, ok := s.(*fyne.ShortcutPaste); ok && !e.Disabled() && e.onPaste != nil && e.onPaste(paste.Clipboard.Content()) {
+		return
+	}
+	// The window has its own: the focused field gets them first.
+	if own, ok := s.(*desktop.CustomShortcut); ok && e.onShortcut != nil && e.onShortcut(own) {
 		return
 	}
 	e.Entry.TypedShortcut(s)
@@ -559,7 +593,7 @@ func newEmptyPage(p *talkPage) *emptyPage {
 		locale.T("Explain what my rules do"),
 	} {
 		question := text
-		b := widget.NewButton(question, func() { p.w.chat.SendWith(question, chatcore.LinksByLook) })
+		b := widget.NewButton(question, func() { p.w.chat.SendWith(p.view.Chat, question, chatcore.LinksByLook) })
 		e.hints = append(e.hints, b)
 		column.Add(b)
 	}

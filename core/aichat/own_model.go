@@ -639,13 +639,14 @@ type Used struct {
 
 func (u Used) plus(x Used) Used { return Used{u.Requests + x.Requests, u.Tokens + x.Tokens} }
 
-// modelUsage — today by model and in the current conversation; past days are
-// not kept.
+// modelUsage — today by model; past days are not kept. What a conversation has
+// spent is kept with it.
 type modelUsage struct {
-	Day          string          `json:"day"` // by the clock of the computer
-	Models       map[string]Used `json:"models"`
-	Conversation string          `json:"conversation"`
-	Talk         Used            `json:"talk"`
+	Day    string          `json:"day"` // by the clock of the computer
+	Models map[string]Used `json:"models"`
+	// Conversation and Talk — of a build with one conversation.
+	Conversation string `json:"conversation,omitempty"`
+	Talk         *Used  `json:"talk,omitempty"`
 }
 
 func dayOf(t time.Time) string { return t.Local().Format("2006-01-02") }
@@ -661,20 +662,9 @@ func (u modelUsage) on(now time.Time) map[string]Used {
 	return out
 }
 
-func (u modelUsage) in(conversation string) Used {
-	if u.Conversation != conversation {
-		return Used{}
-	}
-	return u.Talk
-}
-
-// plus — more requests. from — whose it is, current — the conversation on
-// the screen: a check and a dropped conversation go to the day only.
-func (u modelUsage) plus(model string, more Used, now time.Time, from, current string) modelUsage {
-	out := modelUsage{Day: dayOf(now), Models: u.on(now), Conversation: current, Talk: u.in(current)}
+// plus — more requests.
+func (u modelUsage) plus(model string, more Used, now time.Time) modelUsage {
+	out := modelUsage{Day: dayOf(now), Models: u.on(now)}
 	out.Models[model] = out.Models[model].plus(more)
-	if from == current {
-		out.Talk = out.Talk.plus(more)
-	}
 	return out
 }

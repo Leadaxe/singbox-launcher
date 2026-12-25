@@ -12,10 +12,12 @@ import (
 	"singbox-launcher/ui/aichat"
 )
 
-// aiChatTabText — the caption of the tab; a dot says that there is something new
-// in the chat.
-func aiChatTabText(ac *core.AppController) string {
-	return aichat.EntranceLabel(ac.AIChat())
+// aiChatTabIcon — a dot on it says that there is something new in the chat.
+func aiChatTabIcon(ac *core.AppController, selected bool) fyne.Resource {
+	if chat := ac.AIChat(); chat != nil && chat.Unseen() {
+		return icons.AIChatNew(selected)
+	}
+	return icons.AIChat
 }
 
 func openAIChat(ac *core.AppController) {
@@ -25,7 +27,7 @@ func openAIChat(ac *core.AppController) {
 // createAIChatTab — the chat has a window of its own, choosing the tab opens it;
 // here is what it is and the button to open it once more.
 func createAIChatTab(ac *core.AppController) fyne.CanvasObject {
-	button := widget.NewButtonWithIcon(locale.T("AI chat"), icons.AIChat, func() { openAIChat(ac) })
+	button := widget.NewButtonWithIcon(locale.T("Chats"), icons.AIChat, func() { openAIChat(ac) })
 	button.Importance = widget.HighImportance
 	if ac.AIChat() == nil {
 		button.Disable()

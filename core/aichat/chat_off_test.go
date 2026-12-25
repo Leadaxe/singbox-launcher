@@ -5,7 +5,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -220,7 +219,7 @@ func TestChatOffKeepsTheStep(t *testing.T) {
 
 	// A file of an earlier version has neither the words nor the mark.
 	c.Close()
-	path := filepath.Join(c.store.dir, conversationFileName)
+	path := chatPath(c)
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)

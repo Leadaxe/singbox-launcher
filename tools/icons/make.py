@@ -244,7 +244,10 @@ def main():
     ring, light = solid(circle_d(19, 18.5, 5)), dot(19, 18.5, 3.4)
     write("local-state", f'<path fill="SHAPE" d="{to_d(build(LOCAL + cut(ring)))}"/>'
           f'<path fill="LIGHT" d="{to_d(build(light))}"/>')
-    print(len(ICONS) + 1, "icons")
+    # The Chats tab with something unseen, painted there too (AIChatNew).
+    write("ai-chat-new", f'<path fill="SHAPE" d="{to_d(build(ICONS["ai-chat"] + cut(ring)))}"/>'
+          f'<path fill="LIGHT" d="{to_d(build(light))}"/>')
+    print(len(ICONS) + 2, "icons")
 
 
 if __name__ == "__main__":

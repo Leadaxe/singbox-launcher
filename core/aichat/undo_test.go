@@ -86,6 +86,13 @@ func (g *guardedLauncher) Restore(name string) (string, error) {
 	return g.note, nil
 }
 
+func (g *guardedLauncher) Has(name string) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	_, ok := g.snapshots[name]
+	return ok
+}
+
 func (g *guardedLauncher) Delete(name string) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()

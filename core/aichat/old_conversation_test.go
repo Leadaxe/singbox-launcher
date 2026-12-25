@@ -10,9 +10,10 @@ import (
 	"singbox-launcher/internal/paths"
 )
 
-// A conversation nobody touched for thirty days leaves the disk at the start,
-// with the answers of the launcher; a younger one stays.
-func TestOldConversationIsErased(t *testing.T) {
+// The only conversation of an older build becomes the first of the list. One
+// nobody touched for thirty days is only read, with a younger one the chat goes
+// on.
+func TestConversationOfAnOlderBuild(t *testing.T) {
 	for _, c := range []struct {
 		name string
 		age  time.Duration
@@ -40,7 +41,7 @@ func TestOldConversationIsErased(t *testing.T) {
 		device := newDeviceState()
 		device.Token, device.Active = "token", true
 		write(deviceFileName, device)
-		write(conversationFileName, conversationFile{
+		write(oldFileName, conversationFile{
 			V: 1, Saved: time.Now().Add(-c.age).UnixMilli(), Conversation: "c_test", Seq: 2,
 			Labels:  labelsFile{Delimiter: "abcdefghijkl"},
 			Entries: []entryFile{{Kind: EntryUser, Text: "hello"}, {Kind: EntryRun, RunID: "r"}},
@@ -55,12 +56,15 @@ func TestOldConversationIsErased(t *testing.T) {
 		if err := chat.store.flush(); err != nil {
 			t.Fatal(err)
 		}
-		if shown := len(chat.View().Entries) > 0; shown != c.kept {
-			t.Errorf("%s: shown %v", c.name, shown)
+		if v := chat.View(); len(v.Entries) != 2 || v.CanWrite != c.kept || (v.ReadOnly == ReadOnlyOld) == c.kept {
+			t.Errorf("%s: %+v", c.name, v)
 		}
-		for _, name := range []string{conversationFileName, answer} {
-			if _, err := os.Stat(filepath.Join(chatDir, name)); (err == nil) != c.kept {
-				t.Errorf("%s: %s kept %v, want %v", c.name, name, err == nil, c.kept)
+		if list := chat.Chats(); len(list) != 1 || list[0].Title != "hello" || list[0].ID != "c_test" {
+			t.Errorf("%s: the list: %+v", c.name, list)
+		}
+		for name, want := range map[string]bool{oldFileName: false, chatFile("c_test"): true, answer: true} {
+			if _, err := os.Stat(filepath.Join(chatDir, name)); (err == nil) != want {
+				t.Errorf("%s: %s kept %v, want %v", c.name, name, err == nil, want)
 			}
 		}
 	}

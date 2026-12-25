@@ -13,23 +13,23 @@ import (
 
 // Long texts: the key is the English text itself (SPEC 111).
 const (
-	introText = "Describe a problem or what you want to set up. The assistant reads the app settings and logs and makes the changes itself. Keys, passwords and the secret part of links to subscriptions that are not public are cut out of the settings. What it does without asking is set in the chat settings." // l10n-key
+	introText = "Describe a problem or what you want to set up. The assistant reads the app settings and logs and makes the changes itself. Keys, passwords and the secret part of subscription links are cut out of the settings; a list of more than 500 servers goes with an open link. What it does without asking is set in the chat settings." // l10n-key
 	// Said before Activate, about everything the chat sends.
 	activateConsentText = "By activating I agree that this data is sent to and processed on the servers of L×Box and AI services." // l10n-key
 	dataConsentText     = "I agree that this data is sent to and processed on the servers of L×Box and AI services."               // l10n-key
 
-	configKindText  = "Servers with addresses, rules, subscriptions. Keys, passwords and the secret part of links to subscriptions that are not public are cut out." // l10n-key
-	deviceKindText  = "Operating system and its version, launcher and core versions, how the core is started."                                                       // l10n-key
-	networkKindText = "Network interfaces with addresses, default routes, DNS, VPN on or off. Of a public address only the beginning is sent."                       // l10n-key
+	configKindText  = "Servers with addresses, rules, subscriptions. Keys, passwords and the secret part of subscription links are cut out; a list of more than 500 servers goes with an open link." // l10n-key
+	deviceKindText  = "Operating system and its version, launcher and core versions, how the core is started."                                                                                       // l10n-key
+	networkKindText = "Network interfaces with addresses, default routes, DNS, VPN on or off. Of a public address only the beginning is sent."                                                       // l10n-key
 
-	newConversationText = "This one will be removed from the computer. On the server it stays for up to 30 days together with the assistant's short note about it. The changes already made stay."                                                                                        // l10n-key
-	turnOffText         = "The conversation is removed from this device. On the server the conversation and the assistant's short notes about it are kept for up to 30 days. Your promo code can be entered again on any device, but the assistant will not remember past conversations." // l10n-key
+	deleteChatText = "It will disappear from this computer. On the server the conversation is kept for up to 30 days after the last message."                                                                                                                                             // l10n-key
+	turnOffText    = "All conversations are removed from this device. On the server the conversations and the assistant's short notes about them are kept for up to 30 days. Your promo code can be entered again on any device, but the assistant will not remember past conversations." // l10n-key
 
-	turnOffOwnText    = "The conversation is removed from this device. On the server the conversation and the assistant's short notes about it are kept for up to 30 days." // l10n-key
-	removeKeyOffText  = "Without the key the AI chat turns off and the conversation is erased from this device. On the server the conversation is kept for up to 30 days."  // l10n-key
-	noLinkOutsideText = "No connection to %s directly, without the VPN. The VPN does not carry the launcher now: turn on “Enable TUN” in the Configurator settings."        // l10n-key
-	outsideAdviceText = "The VPN does not carry the launcher now: turn on “Enable TUN” in the Configurator settings."                                                       // l10n-key
-	asksFirstText     = "Your own model will ask before every change. You can change this in the chat settings."                                                            // l10n-key
+	turnOffOwnText    = "All conversations are removed from this device. On the server the conversations and the assistant's short notes about them are kept for up to 30 days." // l10n-key
+	removeKeyOffText  = "Without the key the AI chat turns off and all conversations are erased from this device. On the server they are kept for up to 30 days."                // l10n-key
+	noLinkOutsideText = "No connection to %s directly, without the VPN. The VPN does not carry the launcher now: turn on “Enable TUN” in the Configurator settings."             // l10n-key
+	outsideAdviceText = "The VPN does not carry the launcher now: turn on “Enable TUN” in the Configurator settings."                                                            // l10n-key
+	asksFirstText     = "Your own model will ask before every change. You can change this in the chat settings."                                                                 // l10n-key
 
 	bypassOnText   = "The assistant does everything below without asking. It still asks before deleting data, stopping the VPN or changing a remote machine."                                       // l10n-key
 	bypassOffText  = "The assistant does what is on below without asking. It asks in the chat about the rest."                                                                                      // l10n-key
@@ -186,6 +186,21 @@ func noticeText(e chatcore.Entry) string {
 	return present(e, e.Text)
 }
 
+// readOnlyText — why a conversation cannot be continued; empty — it can.
+func readOnlyText(r chatcore.ReadOnly) string {
+	switch r {
+	case chatcore.ReadOnlyOld:
+		return locale.T("The last message is more than 30 days old. This conversation can only be read.")
+	case chatcore.ReadOnlyGone:
+		return locale.T("The server no longer keeps this conversation. It can only be read.")
+	case chatcore.ReadOnlyCode:
+		return locale.T("This conversation was held with another promo code or key. It can only be read.")
+	case chatcore.ReadOnlyBroken:
+		return locale.T("The file of this conversation is damaged and cannot be read.")
+	}
+	return ""
+}
+
 // phaseText — what the launcher does after the changes; empty — nothing.
 func phaseText(p chatcore.GuardPhase) string {
 	switch p {
@@ -193,6 +208,8 @@ func phaseText(p chatcore.GuardPhase) string {
 		return locale.T("Checking the connection to the assistant…")
 	case chatcore.PhaseWaitingNetwork:
 		return locale.T("Waiting for the network to check the connection…")
+	case chatcore.PhaseInLine:
+		return locale.T("Waiting until another conversation finishes changing the settings…")
 	case chatcore.PhaseRestoring:
 		return locale.T("Undoing the changes…")
 	}
@@ -213,6 +230,8 @@ func wayBackText(e chatcore.Entry) string {
 	switch {
 	case e.Kind == chatcore.EntryAsksFirst:
 		return locale.T(asksFirstText)
+	case e.Kind == chatcore.EntrySaved && e.Elsewhere:
+		return locale.T("Another conversation has changed the settings since. “Undo all” is there now.")
 	case e.Kind == chatcore.EntrySaved && e.At != nil:
 		return locale.Tf("The settings were kept until %s.", e.At.Local().Format(clockFormat))
 	case e.Kind == chatcore.EntrySaved:

@@ -16,9 +16,23 @@ it on:
 The chat may be turned off on the server, for everyone or only with an own model. Then the chat shows the message of the
 server, the changes already made stay, and what was not accepted goes with your next message.
 
-Open it with the **AI chat** tab of the launcher or with **AI chat** in the tray menu. While there is an answer
-or a question you have not seen, both show **AI chat ●**. The window may be closed at any time: the conversation goes on
-without it.
+Open it with the **Chats** tab of the launcher or with **Chats** in the tray menu. While there is an answer
+or a question you have not seen in any conversation, there is an orange dot on the tab, and the tray menu says **Chats ●**. The window may be closed at any time: the
+conversations go on without it.
+
+**Several conversations.** The list is on the left; in a narrow window it is a page of its own, the arrow leads to it.
+**Ask AI** begins a new conversation, the previous one stays in the list and goes on: its answer comes to it, and its line
+gets a dot. A card with a question waits in its own conversation. The settings are changed by one conversation at a time,
+the others wait for their turn.
+
+- The launcher keeps the 50 latest conversations; a new one pushes out the oldest, but not one that waits for an answer
+  or for you.
+- A conversation can only be read when its last message is more than 30 days old, when it was held with another promo
+  code or key, or when the server no longer has it. **Start a new one** is under it.
+- To delete one, open it and click the bin, or right-click its line. It disappears from this computer; on the server the
+  conversation is kept for up to 30 days after the last message.
+- Keys, with Ctrl or, on a Mac, with Command: **N** — a new conversation, **PageUp** and **PageDown** — the previous and
+  the next one, **Shift+Backspace** — delete.
 
 If the launcher itself is closed while the assistant is reading, the reading goes on when you open the chat window again,
 and a line in the chat says so. Until you open it, nothing is sent. It goes on by itself only if everything asked for
@@ -93,7 +107,7 @@ conversation.
   own, a model on your computer. The owner of that address sees your key and the conversation.
 - **How to turn it on.** In the chat window: **Connect your own model**. What you
   enter is saved by itself; the chat uses it after **Connect**. With a promo code already entered, the choice between the
-  two is at the top of the chat settings, and the conversation stays.
+  two is at the top of the chat settings, and the conversations stay.
 - **The key belongs to its address.** Choose another service or enter another host, and the key field is empty. Come back,
   and its key is there again. A key is never sent to the address of another service.
 - **Models.** Each level, **Low**, **Medium** and **High**, has a list of its own; **Low** needs at least one model, the
@@ -133,8 +147,9 @@ L×Box chat server is lost.
 
 - **Undo all.** Before the first change the launcher saves the settings and says so in the chat. The **Undo all** button
   at the bottom of the last card of changes returns them to that moment: servers, subscriptions, rules, DNS, chosen
-  exits. What was deleted comes back too, the line under the button says so. What you changed yourself after it is undone too. The button goes ten minutes after you close the window of the chat, when you
-  start a new conversation, and a day after the first change.
+  exits. What was deleted comes back too, the line under the button says so. What you changed yourself after it is undone too. The button goes ten minutes after you close the window of the chat, when
+  another conversation changes the settings, and a day after the first change. Only the conversation that changed the settings last has it:
+  going back further would erase what was done later.
 - **Lost connection.** After its changes the launcher checks that the chat server still answers. If it answered before
   them and stopped after, the launcher waits about half a minute, puts the settings back by itself and tells you and the
   assistant. If you changed something yourself meanwhile, it asks first.
@@ -241,11 +256,10 @@ Two things are not protected this way:
 ## What is kept on the computer
 
 The `ai_chat` folder in the launcher's data folder holds the token, the promo code, your keys of AI services with their addresses and models, the
-usage of the day, the chat settings and the current conversation with the answers of the launcher to the assistant's commands. In the
+usage of the day, the chat settings and the 50 latest conversations; the answers of the launcher to the assistant's commands are kept in full only for the conversation on the screen. In the
 conversation itself and in the answers labels stand in place of keys; the table of labels with the real values is in the
 same file as the conversation: without it the launcher could not go on with it after a restart. The table stays on this
-computer and is not sent to the server. These files are not part of backups. The conversation is erased when you start a new one, turn the chat
-off, when the code is revoked, and at the start of the launcher when nothing has happened in it for 30 days. Your keys of AI services are only in the settings of the chat, not in the saved
+computer and is not sent to the server. These files are not part of backups. A conversation is erased when you delete it or when newer ones push it out; all of them — when you turn the chat off. Your keys of AI services are only in the settings of the chat, not in the saved
 conversation. **Delete the key** erases the key of the service on the page, connected or not; turning the chat off erases all of them.
 
 The saved settings lie in the `snapshots` folder next to it, with the keys, like the settings themselves. They never leave
@@ -262,10 +276,10 @@ the computer. The launcher deletes them itself when there is nothing to take bac
   by its own rules.
 - The AI service keeps requests and answers for up to 30 days under its own rules.
 
-Turning the chat off erases the conversation on the computer only; on the server it stays until its term.
+Deleting a conversation and turning the chat off erase it on the computer only; on the server it stays until its term.
 
 **ID** in the chat settings (`LX-XXXX-XXXX`) is a number by which the developer can find your conversations. Send it if
-something went wrong. **Save conversation** saves the conversation as a text file.
+something went wrong. **Save conversation** saves the open conversation as a text file.
 
 ## For those who want to check
 
