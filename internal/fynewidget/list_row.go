@@ -555,6 +555,11 @@ func (d *listRowRenderer) MinSize() fyne.Size {
 }
 
 func (d *listRowRenderer) Layout(size fyne.Size) {
+	// Строку могут разложить раньше её Refresh: блок раскладывает строки сразу,
+	// как только сменились их данные, а рисунки новых частей заводит update.
+	if len(d.details) < len(d.r.details) {
+		d.update()
+	}
 	d.back.Resize(size)
 	d.bar.Move(fyne.NewPos(0, 6))
 	d.bar.Resize(fyne.NewSize(listRowBar, size.Height-12))
