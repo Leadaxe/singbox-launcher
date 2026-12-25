@@ -487,6 +487,9 @@ func (w fixedWidthLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
 // FieldWithAction — поле ввода шириной width со значком действия внутри, у
 // правого края: так края всех полей и переключателей стоят на одной линии. У
 // пароля значок встаёт рядом с глазом. Поле с кнопкой со словами — NewHBox.
+//
+// Вызывать сразу после создания поля, до SetText: с первой отрисовкой Entry
+// запоминает, из чего состоит, и поздний значок на экран не попадёт.
 func FieldWithAction(width float32, e *widget.Entry, action *ttwidget.Button) *fyne.Container {
 	action.Importance = widget.LowImportance
 	if e.ActionItem == nil {

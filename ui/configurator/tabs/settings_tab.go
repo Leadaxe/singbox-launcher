@@ -1197,6 +1197,9 @@ func buildSettingsSecretRow(presenter *wizardpresentation.WizardPresenter, model
 	row.SetEnabled(rowEnabled)
 
 	e := widget.NewPasswordEntry() // masked dots + built-in reveal (eye) toggle
+	regenBtn := ttwidget.NewButtonWithIcon("", theme.ViewRefreshIcon(), nil)
+	regenBtn.SetToolTip(locale.T("Generate a new random secret."))
+	row.SetControl(fynewidget.FieldWithAction(settingsFieldWidth, e, regenBtn))
 	e.SetText(disp)
 	e.OnChanged = func(s string) {
 		model.SettingsVars[name] = s
@@ -1207,7 +1210,7 @@ func buildSettingsSecretRow(presenter *wizardpresentation.WizardPresenter, model
 		e.Disable()
 	}
 
-	regenerate := func() {
+	regenBtn.OnTapped = func() {
 		if model.SettingsVars == nil {
 			model.SettingsVars = make(map[string]string)
 		}
@@ -1224,10 +1227,6 @@ func buildSettingsSecretRow(presenter *wizardpresentation.WizardPresenter, model
 			presenter.GUIState().RefreshSettingsFromModel()
 		}
 	}
-	regenBtn := ttwidget.NewButtonWithIcon("", theme.ViewRefreshIcon(), regenerate)
-	regenBtn.SetToolTip(locale.T("Generate a new random secret."))
-
-	row.SetControl(fynewidget.FieldWithAction(settingsFieldWidth, e, regenBtn))
 	setVarFieldToolTip(toolTip, e)
 	applySettingsRowDisabled(rowEnabled, regenBtn, e)
 	bindRowGate(gs, vd, rowEnabled, row, regenBtn, e)

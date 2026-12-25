@@ -86,6 +86,10 @@ func BuildSettingsContent(ac *core.AppController) (fyne.CanvasObject, func()) {
 	// pattern and explicitly on Reset.
 	defaultUA := configtypes.BuildSubscriptionUserAgent()
 	uaEntry := widget.NewEntry()
+	// Сброс — действие намеренное: пишет сразу, а не после паузы в наборе.
+	uaResetBtn := ttwidget.NewButtonWithIcon("", theme.ViewRefreshIcon(), nil)
+	uaResetBtn.SetToolTip(locale.T("Reset to default"))
+	uaField := fynewidget.FieldWithAction(320, uaEntry, uaResetBtn)
 	uaEntry.SetPlaceHolder(defaultUA)
 	{
 		// Initial value from disk. Load fresh — autoUpdateCheck above already
@@ -135,20 +139,14 @@ func BuildSettingsContent(ac *core.AppController) (fyne.CanvasObject, func()) {
 	uaEntry.OnChanged = scheduleSaveUA
 	uaEntry.OnSubmitted = flushSaveUA
 
-	// Icon-only reset (text moved to tooltip — same pattern as HWID
-	// Regenerate). Tooltip explains the action because the bare refresh
-	// icon could read as "refresh field" or "reload from disk".
-	// Reset is a deliberate action — flush immediately rather than wait
-	// for the debounce window.
-	uaResetBtn := ttwidget.NewButtonWithIcon("", theme.ViewRefreshIcon(), func() {
+	uaResetBtn.OnTapped = func() {
 		uaEntry.SetText("") // OnChanged fires → scheduleSaveUA("") starts timer
 		flushSaveUA("")     // override the timer with an immediate write
-	})
-	uaResetBtn.SetToolTip(locale.T("Reset to default"))
+	}
 
 	uaRow := fynewidget.NewSettingsRow(locale.T("User-Agent:"),
 		locale.T("Sent when subscriptions are updated. Empty: the default one."),
-		fynewidget.FieldWithAction(320, uaEntry, uaResetBtn))
+		uaField)
 
 	// ---- Умолчания подписок (SPEC 118 Т8) ----------------------------------
 	// Прежде они жили в состоянии (`connections.defaults`) и правились только
@@ -578,10 +576,10 @@ func buildSubscriptionIdentificationBlock(ac *core.AppController, binDir string)
 
 	// --- HWID entry + Regenerate (icon-only — text moved to tooltip)
 	hwidEntry := widget.NewEntry()
-	hwidEntry.SetText(st.HWID)
-
 	regenBtn := ttwidget.NewButtonWithIcon("", theme.ViewRefreshIcon(), nil)
 	regenBtn.SetToolTip(locale.T("Regenerate"))
+	hwidField := fynewidget.FieldWithAction(350, hwidEntry, regenBtn)
+	hwidEntry.SetText(st.HWID)
 
 	// Wire send_hwid first so hashModelCheck.Enable/Disable can react.
 	sendHWIDCheck.OnChanged = func(checked bool) {
@@ -638,7 +636,7 @@ func buildSubscriptionIdentificationBlock(ac *core.AppController, binDir string)
 	// поддержку — только выделить вслепую и скопировать. 340px ≈ полный
 	// UUID 8-4-4-4-12 моноширинной ширины поля.
 	hwidRow := fynewidget.NewSettingsRow(locale.T("Device ID (HWID):"), "",
-		fynewidget.FieldWithAction(350, hwidEntry, regenBtn))
+		hwidField)
 
 	return fynewidget.NewSettingsBlock(locale.T("Subscription identification"),
 		sendHWIDRow,
