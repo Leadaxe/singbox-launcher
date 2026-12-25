@@ -346,7 +346,11 @@ func showNodeInfoWindow(ac *core.AppController, proxy api.ProxyInfo, cfgPath str
 	// WG/AWG: состояние в ядре и выключатель. Секция сама решает, рисоваться
 	// ли, — по ответу ядра (addWireGuardSection).
 	if bound && !node.IsGroup() {
-		addWireGuardSection(ac, target, body, win, proxy.Name)
+		if node.Type == "masque-client" || node.Type == "masque" {
+			addMasqueSection(ac, target, body, win, proxy.Name)
+		} else {
+			addWireGuardSection(ac, target, body, win, proxy.Name)
+		}
 	}
 
 	// TLS-подробности отдельной секцией: их много и они длинные.

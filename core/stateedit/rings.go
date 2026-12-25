@@ -21,6 +21,9 @@ import (
 // DetourField — поле запроса с целью дозвона.
 const DetourField = "detour.tag"
 
+// HandshakeDetourField — поле запроса с jump-сервером.
+const HandshakeDetourField = "handshake_detour.tag"
+
 // Тексты отказов: Debug API отдаёт их как есть, окно — переводом (ключ локали —
 // английский текст).
 const (
@@ -105,7 +108,7 @@ type LinkGuard struct {
 // правка ставит ссылку, а не только включает запись.
 func WatchLinks(st *state.State, td *template.TemplateData, field string) *LinkGuard {
 	g := &LinkGuard{td: td, field: field, st: linkSnapshot(st), before: build.NewLinkGraph(st, td, false)}
-	if field == DetourField {
+	if field == DetourField || field == HandshakeDetourField {
 		// Ссылку на круг не принимаем и у выключенного сервера: включить его
 		// потом было бы нельзя.
 		g.all = build.NewLinkGraph(st, td, true)

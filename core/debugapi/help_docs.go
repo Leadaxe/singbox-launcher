@@ -431,13 +431,14 @@ var endpointDocs = map[string]endpointDoc{
 			may("detour", "object", "connect to the added servers through another one: {\"tag\": \"…\", \"folder\": \"…\"}; folder — id or name of the folder or subscription the target is in, omitted — a root name")),
 	},
 	"PATCH /state/servers": {
-		Description: "Sets or clears the server that this one is connected through. Answers {ok, server: {tag, folder_id, detour, previous}}." + circleNote + detourNote + rebuiltNote + schemaNote,
+		Description: "Sets or clears the server that this one is connected through (detour) or the jump server a WARP server over MASQUE is opened through (handshake_detour); one of the two per request, and a server has only one of them. handshake_detour: the tunnel is opened through the jump server, then the traffic goes directly, and websites see the country of the jump server; needs core 1.15.0-lx.1-rc.10 or newer where the config runs. Answers {ok, server: {tag, folder_id, detour or handshake_detour, previous, warning}}; warning — it is saved, but the tunnel will not open until this is fixed. 422 for handshake_detour also: not a WARP server, an older or unknown core, HTTP/2, an IPv6 address, a target that is off, a chain, or one whose traffic can go directly or be blocked." + circleNote + detourNote + rebuiltNote + schemaNote,
 		Query: []helpParam{
 			query("tag", true, "tag of the server"),
 			query("folder", false, "id or name of its folder; omitted — a root server"),
 		},
 		Body: body(`{"detour":{"tag":"hop"}}`,
-			must("detour", "object or null", "{\"tag\": \"…\", \"folder\": \"…\"} sets (folder is optional), null clears")),
+			may("detour", "object or null", "{\"tag\": \"…\", \"folder\": \"…\"} sets (folder is optional), null clears"),
+			may("handshake_detour", "object or null", "the jump server, the same form as detour")),
 	},
 	"DELETE /state/servers": {
 		Description: "Deletes one server and the links to it. Answers {ok, deleted: {tag, folder_id, links_removed, directions_updated, dangling}}; dangling lists rules and settings that still name it and need fixing. Its keys are lost: keep the link if it may be needed." + rebuiltNote,

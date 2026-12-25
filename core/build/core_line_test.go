@@ -123,3 +123,24 @@ func TestConfigFollowsTheCoreThatRunsIt(t *testing.T) {
 		t.Error("unknown core: lx.wg.buffers is lost")
 	}
 }
+
+// Сервер WARP с jump-сервером собран под 1.15, а исполняет конфиг ядро, которое
+// такого ключа не знает, или неизвестно какое: конфиг загружается, сервер
+// заблокирован под своим тегом и напрямую не идёт.
+func TestHandshakeDetourOnAnotherCoreIsBlocked(t *testing.T) {
+	const node = `{"type":"masque-client","tag":"warp","server":"162.159.198.2","server_port":443,"profile":"cloudflare","handshake_detour":"de"}`
+	cfg := []byte(`{"outbounds":[{"type":"selector","tag":"vpn","outbounds":["warp","de"]},{"type":"trojan","tag":"de","server":"example-1.com","server_port":443,"password":"x"}],"endpoints":[` + node + `]}`)
+	for v, blocked := range map[string]bool{"1.15.0-lx.1-rc.12": false, "1.15.0-lx.1-rc.10": false, "1.15.0-lx.1-rc.9": true, "1.14.11-lx.61": true, "": true, "unknown": true} {
+		confirmed, _ := config.ConfirmConfigForCore(cfg, v)
+		for path, out := range map[string][]byte{"machine": confirmed, "service": config.GateConfigJSONForCore(cfg, v)} {
+			if dir := os.Getenv("CORE_LINE_DUMP"); dir != "" && blocked && v == "1.14.11-lx.61" {
+				_ = os.WriteFile(filepath.Join(dir, "blocked-"+path+"@"+v+".json"), out, 0o600)
+			}
+			text := string(out)
+			if strings.Contains(text, `{"tag":"warp","type":"block"}`) != blocked || strings.Contains(text, "handshake_detour") == blocked ||
+				strings.Contains(text, "162.159.198.2") == blocked || !strings.Contains(text, `"outbounds":["warp","de"]`) {
+				t.Errorf("%s, core %q: %s", path, v, text)
+			}
+		}
+	}
+}

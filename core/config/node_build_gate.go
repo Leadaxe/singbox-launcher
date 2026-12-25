@@ -136,6 +136,7 @@ func gateBodyForCore(scheme, tag string, body []byte, target *configtypes.BuildT
 // конфиг не разобрался — возвращается как есть; при неизвестной версии
 // снимаются запрещённые ключи и ключи мгновенного отказа.
 func GateConfigJSONForCore(config []byte, version string) []byte {
+	version = nodeflow.KnownVersion(version)
 	// Пустая версия не выход: запрещённые ключи (forbidden) снимаются и при
 	// неизвестной версии ядра.
 	var root map[string]json.RawMessage
@@ -148,6 +149,7 @@ func GateConfigJSONForCore(config []byte, version string) []byte {
 	}
 	// SPEC 195: режимы urltest — старыми именами для ядра старше lx.40.
 	lowered := downgradeGroupModesInRoot(root, version)
+	blocked := blockUnsupportedInRoot(root, version)
 	// Ключи мгновенного отказа — парой и только ядру, которое их знает; при
 	// неизвестной версии снимаются.
 	if !nodeflow.FastFailSupported(version) && nodeflow.StripFastFail(root) {
@@ -159,7 +161,7 @@ func GateConfigJSONForCore(config []byte, version string) []byte {
 	restored := nodeflow.RestoreDefaults(root, version)
 	restored = nodeflow.LowerTunStack(root, version) || restored
 	raised := raiseRoot(root, version)
-	adapted := adaptSectionsInRoot(root, version) || demoted || restored || raised
+	adapted := adaptSectionsInRoot(root, version) || demoted || restored || raised || blocked
 	if len(dropped) == 0 && !lowered && !adapted {
 		return config
 	}
@@ -245,6 +247,16 @@ func StubNodesForCheck(config []byte, version string) []byte {
 	return out
 }
 
+// blockUnsupportedInRoot — узлы, которые ядру версии version не по силам и без
+// своего поля работать не должны, заблокированы (nodeflow.BlockUnsupported).
+func blockUnsupportedInRoot(root map[string]json.RawMessage, version string) bool {
+	blocked := nodeflow.BlockUnsupported(root, version)
+	for _, d := range blocked {
+		debuglog.WarnLog("Config gate: node %q is blocked: %s, the core is %s", d.Tag, d.Reason, coreVersionLabel(version))
+	}
+	return len(blocked) > 0
+}
+
 // raiseRoot — готовый конфиг, собранный под ядро старше, в форме для ядра
 // версии version (nodeflow.RaiseForCore); true — что-то изменено.
 func raiseRoot(root map[string]json.RawMessage, version string) bool {
@@ -281,7 +293,8 @@ func adaptSectionsInRoot(root map[string]json.RawMessage, version string) bool {
 // ядро не загрузит: ключи мгновенного отказа снимаются, узлы новой формы
 // пишутся старой, снятые дефолты возвращаются. true — конфиг изменён.
 func ConfirmConfigForCore(config []byte, version string) ([]byte, bool) {
-	if strings.TrimSpace(version) != "" {
+	version = nodeflow.KnownVersion(version)
+	if version != "" {
 		out := GateConfigJSONForCore(config, version)
 		return out, !bytes.Equal(out, config)
 	}
@@ -290,10 +303,11 @@ func ConfirmConfigForCore(config []byte, version string) ([]byte, bool) {
 		return config, false
 	}
 	stripped := !nodeflow.FastFailSupported(version) && nodeflow.StripFastFail(root)
+	blocked := blockUnsupportedInRoot(root, version)
 	demoted := nodeflow.DemoteNodes(root, version)
 	restored := nodeflow.RestoreDefaults(root, version)
 	restored = nodeflow.LowerTunStack(root, version) || restored
-	if !stripped && !demoted && !restored {
+	if !stripped && !demoted && !restored && !blocked {
 		return config, false
 	}
 	out, err := json.Marshal(root)

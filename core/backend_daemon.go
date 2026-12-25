@@ -390,6 +390,10 @@ func (b *DaemonBackend) applyOnce(caller string, forced bool, gen uint64) bool {
 	// устаревший config.json. Провал пересборки — отказ с диалогом, а не
 	// доставка демону старого файла.
 	stopped := func() bool { return b.stopGen.Load() != gen }
+	// Конфиг собирается под ядро службы: её могли обновить с прошлого запуска.
+	if info, err := b.admin.Info(); err == nil {
+		NoteDaemonPassport(info)
+	}
 	err := ac.rebuildConfigBeforeStart(forced, stopped)
 	if stopped() {
 		debuglog.InfoLog("daemon.%s: cancelled by Stop, config not applied", caller)
@@ -1207,3 +1211,13 @@ func (t *daemonProxyTransport) Delay(proxyName string) (int64, error) {
 
 // Убедимся на компиляции, что транспорт реализует интерфейс.
 var _ services.ProxyTransport = (*daemonProxyTransport)(nil)
+
+// MasqueStatus implements services.MasqueSource через GetMasqueStatus.
+func (t *daemonProxyTransport) MasqueStatus(tag string) (services.MasqueStatus, bool, error) {
+	client, ctx, cancel, err := t.rpc()
+	if err != nil {
+		return services.MasqueStatus{}, false, err
+	}
+	defer cancel()
+	return services.MasqueStatusRPC(ctx, client, tag)
+}

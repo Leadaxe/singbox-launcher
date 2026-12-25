@@ -47,6 +47,7 @@ type Picker struct {
 
 	btn    *widget.Button
 	label  *widget.Label
+	veil   *canvas.Rectangle // погашенный вид, см. Disable
 	widget fyne.CanvasObject
 	modal  *Modal
 	// sizer — ширина по самой длинной подписи (NewFit): как у Select в
@@ -105,8 +106,21 @@ func (p *Picker) SetSelected(opt string) {
 }
 
 // Enable / Disable — как у Select: погашенная кнопка окно выбора не открывает.
-func (p *Picker) Enable()  { p.btn.Enable() }
-func (p *Picker) Disable() { p.btn.Disable(); p.hide() }
+// Подпись и уголок лежат поверх кнопки, и тема их вместе с ней не гасит, поэтому
+// погашенный пикер прикрыт полупрозрачным фоном: текст виден, но приглушён.
+func (p *Picker) Enable() {
+	p.btn.Enable()
+	p.veil.Hide()
+}
+
+func (p *Picker) Disable() {
+	p.btn.Disable()
+	r, g, b, _ := theme.Color(theme.ColorNameBackground).RGBA()
+	p.veil.FillColor = color.NRGBA{R: uint8(r >> 8), G: uint8(g >> 8), B: uint8(b >> 8), A: 0x99}
+	p.veil.Show()
+	p.veil.Refresh()
+	p.hide()
+}
 
 // Disabled — погашен ли пикер.
 func (p *Picker) Disabled() bool { return p.btn.Disabled() }
@@ -160,7 +174,9 @@ func New(win fyne.Window, none string) *Picker {
 	p.btn = widget.NewButton("", p.show)
 	_, arrow := SmallIcon(ChevronDown)
 	arrowBox := container.NewHBox(arrow, Spacer(theme.Padding()))
-	p.widget = container.NewStack(p.btn, container.NewBorder(nil, nil, nil, arrowBox, p.label))
+	p.veil = canvas.NewRectangle(color.Transparent)
+	p.veil.Hide()
+	p.widget = container.NewStack(p.btn, container.NewBorder(nil, nil, nil, arrowBox, p.label), p.veil)
 	return p
 }
 

@@ -619,6 +619,9 @@ func showSourceEditWindowAt(
 	// clearAWGAfterDetour — снятие обфускации с узла при назначении detour.
 	// Объявлено заранее по той же причине, что и пересборка раскладки.
 	var clearAWGAfterDetour func()
+	// refreshHandshake — строка Handshake detour под нынешние тело и detour
+	// узла; она же гасит выбор detour, пока выбран jump-сервер.
+	var refreshHandshake func()
 
 	detourNone := locale.T("(none — direct)")
 	detourSelect := newDetourTreePicker(win, detourNone)
@@ -654,6 +657,9 @@ func showSourceEditWindowAt(
 		if p.Detour != nil && clearAWGAfterDetour != nil {
 			clearAWGAfterDetour()
 		}
+		if refreshHandshake != nil {
+			refreshHandshake()
+		}
 		// Раскладку пересобираем: блок обфускации виден только без detour, и
 		// без пересборки он остался бы на экране у узла, которому только что
 		// назначили выход через чужой outbound.
@@ -681,6 +687,9 @@ func showSourceEditWindowAt(
 		}
 		detourChoices = choices
 		detourSelect.SetOptions(opts, sel, choices) // onChanged не зовётся
+		if refreshHandshake != nil {
+			refreshHandshake()
+		}
 	}
 
 	// tagSpec* — правка prefix/postfix рабочей копии. TagPolicy живёт
@@ -986,6 +995,9 @@ func showSourceEditWindowAt(
 			notifyNodeDereferenced(win, scratch.NodeTagOrLabel())
 		}
 		bodySettled = append(json.RawMessage(nil), scratch.Body...)
+		if refreshHandshake != nil {
+			refreshHandshake() // адрес, HTTP и профиль правит форма
+		}
 		if refreshJSONAfterOriginRegen != nil {
 			refreshJSONAfterOriginRegen()
 		}
@@ -1002,6 +1014,38 @@ func showSourceEditWindowAt(
 			}
 		}
 		presenter.MarkAsChanged()
+	}
+	handshakeUI := newHandshakeBlock(win, func(link *wizardmodels.NodeLink) {
+		scratch.HandshakeDetour = link
+		refreshHandshake()
+	}, func() {
+		scheme, body := nodeFormBodyOf(&scratch.Node)
+		if scheme == "" {
+			return
+		}
+		body["server"] = config.HandshakeServerFix
+		if err := writeNodeFormBody(&scratch.Node, scheme, body); err != nil {
+			dialog.ShowError(err, win)
+			return
+		}
+		if refreshNodeFormAfterRegen != nil {
+			refreshNodeFormAfterRegen()
+		}
+		afterFormWrite()
+	})
+	refreshHandshake = func() {
+		folderID := ""
+		if editingNode {
+			folderID = containerIDAtOpen
+		}
+		handshakeUI.show(wizardbusiness.HandshakeRowOf(presenter.Model(), &scratch, folderID, nodeTagAtOpen, handshakeUI.none))
+		if handshakeUI.row.Applies && handshakeUI.row.Set && scratch.Detour == nil {
+			detourSelect.Disable()
+			detourHint.SetText(locale.T(handshakeBlocksDetourText))
+		} else {
+			detourSelect.Enable()
+			detourHint.SetText(locale.T(sourceDetourHintText))
+		}
 	}
 	awgUI := newAWGBlock(func() *wizardmodels.Node { return &scratch.Node }, win, afterFormWrite)
 	awgUI.load(&scratch.Node)
@@ -1037,6 +1081,7 @@ func showSourceEditWindowAt(
 		if ui := formUIFor(nodeFormEditableNode(&scratch.Node)); ui != nil {
 			ui.load(&scratch.Node)
 		}
+		refreshHandshake()
 	}
 	clearAWGAfterDetour = func() {
 		if !awgEditableNode(&scratch.Node) {
@@ -1112,6 +1157,8 @@ func showSourceEditWindowAt(
 			settingsContent.Add(wheel.Wrap(nodeTagEntry))
 			settingsContent.Add(widget.NewSeparator())
 			detourBlock()
+			refreshHandshake()
+			settingsContent.Add(handshakeUI.content)
 			// LxBox §578: исключение узла Tailscale из пресета `tailscale`
 			// (#filter читает skip_tailscale_presets).
 			if blk := skipPresetsBlock(m, nodeLink, &scratch.Node); blk != nil {
