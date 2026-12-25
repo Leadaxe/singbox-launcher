@@ -39,7 +39,7 @@ func zzRows(app fyne.App) {
 		server("🇫🇷", "France, used and selected, a very long name of a server", "WireGuard", "Ping", "", func(r *fynewidget.ListRow) { r.Used, r.Selected = true, true; r.SetName("France, used and selected, a very long name", "In use") }),
 	)
 	group := fynewidget.NewListRow(false)
-	group.SetIcon(icons.Ping)
+	group.SetIcon(icons.Refresh)
 	group.SetName("auto-proxy-out", "")
 	group.SetDetails(fynewidget.RowPart{Text: "Fastest of 2: Netherlands"})
 	group.SetValue(fynewidget.RowPart{Text: "80 ms", Color: theme.ColorNameSuccess}, 62)
