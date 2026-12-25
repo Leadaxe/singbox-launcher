@@ -9,8 +9,10 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
+	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
 	"singbox-launcher/internal/uitheme"
 )
@@ -32,17 +34,21 @@ const (
 
 // SettingsBlock — заголовок и под ним строки настроек на общем фоне,
 // разделённые тонкой линией. Спрятанная строка места и линии не занимает.
+// Блоку из одной строки заголовок не нужен: он повторил бы её имя.
 type SettingsBlock struct {
 	widget.BaseWidget
 
 	title *Label
+	note  *Label
 	rows  []fyne.CanvasObject
 }
 
 // NewSettingsBlock собирает блок; title "" — без заголовка. Строка — SettingsRow
 // или SettingsContent.
 func NewSettingsBlock(title string, rows ...fyne.CanvasObject) *SettingsBlock {
-	b := &SettingsBlock{title: NewLabel(title), rows: rows}
+	b := &SettingsBlock{title: NewLabel(title), note: NewNote(""), rows: rows}
+	b.note.SizeName = theme.SizeNameCaptionText
+	b.note.Hidden = true
 	b.title.TextStyle.Bold = true
 	b.title.Importance = widget.LowImportance
 	b.title.Hidden = title == ""
@@ -50,10 +56,17 @@ func NewSettingsBlock(title string, rows ...fyne.CanvasObject) *SettingsBlock {
 	return b
 }
 
+// WithNote — пояснение ко всему блоку, под заголовком.
+func (b *SettingsBlock) WithNote(text string) *SettingsBlock {
+	b.note.Text = text
+	b.note.Hidden = text == ""
+	return b
+}
+
 // CreateRenderer implements fyne.Widget.
 func (b *SettingsBlock) CreateRenderer() fyne.WidgetRenderer {
 	r := &settingsBlockRenderer{b: b, card: canvas.NewRectangle(nil)}
-	r.objects = append(r.objects, b.title, r.card)
+	r.objects = append(r.objects, b.title, b.note, r.card)
 	for range b.rows {
 		line := canvas.NewRectangle(nil)
 		r.lines = append(r.lines, line)
@@ -72,11 +85,22 @@ type settingsBlockRenderer struct {
 }
 
 func (r *settingsBlockRenderer) titleHeight() float32 {
-	if !r.b.title.Visible() {
-		return 0
+	var h float32
+	if r.b.title.Visible() {
+		h = r.b.title.MinSize().Height
 	}
-	return r.b.title.MinSize().Height
+	if r.b.note.Visible() {
+		h += r.b.note.MinSize().Height
+		if r.b.title.Visible() {
+			h -= settingsTextOverlap()
+		}
+	}
+	return h
 }
+
+// settingsTextOverlap прижимает пояснение к имени: поля двух надписей между
+// ними накладываются.
+func settingsTextOverlap() float32 { return 2*theme.InnerPadding() - 2 }
 
 func (r *settingsBlockRenderer) MinSize() fyne.Size {
 	var out fyne.Size
@@ -96,9 +120,19 @@ func (r *settingsBlockRenderer) MinSize() fyne.Size {
 }
 
 func (r *settingsBlockRenderer) Layout(size fyne.Size) {
+	x := settingsRowInset - theme.InnerPadding()
+	width, noteY := size.Width-2*x, float32(0)
+	if r.b.title.Visible() {
+		r.b.title.Move(fyne.NewPos(x, 0))
+		r.b.title.Resize(fyne.NewSize(width, r.b.title.MinSize().Height))
+		noteY = r.b.title.Size().Height - settingsTextOverlap()
+	}
+	if r.b.note.Visible() {
+		r.b.note.Move(fyne.NewPos(x, noteY))
+		r.b.note.Resize(fyne.NewSize(width, r.b.note.Size().Height))
+		r.b.note.Resize(fyne.NewSize(width, r.b.note.MinSize().Height))
+	}
 	y := r.titleHeight()
-	r.b.title.Move(fyne.NewPos(settingsRowInset-theme.InnerPadding(), 0))
-	r.b.title.Resize(fyne.NewSize(size.Width, y))
 	top, first := y, true
 	for i, row := range r.b.rows {
 		line := r.lines[i]
@@ -146,32 +180,74 @@ func (r *settingsBlockRenderer) Destroy() {}
 // SettingsRow — строка блока: слева имя и пояснение под ним, справа
 // управление. Нажатие по имени переключает Switch, как у галочки.
 type SettingsRow struct {
-	widget.BaseWidget
+	ttwidget.ToolTipWidget
 
 	Name *Label
 	// Note — пояснение. Текст меняют через SetNote: пустое места не занимает.
 	Note *Label
-
 	// Switch — что переключает нажатие по имени. Ставится сам, если всё
 	// управление строки — переключатель.
 	Switch *Switch
 
 	control fyne.CanvasObject
+	wide    fyne.CanvasObject // поле под именем во всю ширину
+	reset   *RowButton
+	changed bool
+	hovered bool
 	width   float32 // ширина последней раскладки
 }
 
+var (
+	_ fyne.Tappable     = (*SettingsRow)(nil)
+	_ desktop.Hoverable = (*SettingsRow)(nil)
+)
+
 // NewSettingsRow собирает строку; control может быть nil. Двоеточие в конце
-// имени снимается: оно нужно подписи, стоящей вплотную к полю. Без имени —
-// строка-пояснение.
+// имени снимается: оно нужно подписи, стоящей вплотную к полю.
 func NewSettingsRow(name, note string, control fyne.CanvasObject) *SettingsRow {
-	r := &SettingsRow{Name: NewLabel(strings.TrimRight(name, " :：")), Note: NewNote(note), control: control}
+	r := &SettingsRow{Name: NewLabel(strings.TrimRight(name, " :：")), Note: NewNote(note)}
 	r.Name.Wrapping = fyne.TextWrapWord
 	r.Note.SizeName = theme.SizeNameCaptionText
-	r.Name.Hidden = name == ""
 	r.Note.Hidden = note == ""
-	r.Switch, _ = control.(*Switch)
+	r.SetControl(control)
 	r.ExtendBaseWidget(r)
 	return r
+}
+
+// SetControl — управление справа. Ставят до показа строки.
+func (r *SettingsRow) SetControl(control fyne.CanvasObject) {
+	r.control = control
+	if sw, ok := control.(*Switch); ok {
+		r.Switch = sw
+	}
+}
+
+// SetWide — поле под именем во всю ширину: многострочное, набор значений.
+// Ставят до показа строки.
+func (r *SettingsRow) SetWide(field fyne.CanvasObject) { r.wide = field }
+
+// Wide — поле, заданное SetWide.
+func (r *SettingsRow) Wide() fyne.CanvasObject { return r.wide }
+
+// SetReset — кнопка сброса слева от управления. Видна у изменённой настройки
+// (SetChanged) и под мышью. Ставят до показа строки.
+func (r *SettingsRow) SetReset(icon fyne.Resource, tip string, tapped func()) *RowButton {
+	b := &RowButton{row: r}
+	b.Icon, b.OnTapped = icon, tapped
+	b.Importance = widget.LowImportance
+	b.Hidden = true
+	b.ExtendBaseWidget(b)
+	b.SetToolTip(tip)
+	r.reset = b
+	return b
+}
+
+// SetChanged — отличается ли настройка от умолчания.
+func (r *SettingsRow) SetChanged(changed bool) {
+	if r.changed != changed {
+		r.changed = changed
+		r.Refresh()
+	}
 }
 
 // SetNote меняет пояснение; "" убирает его.
@@ -182,6 +258,37 @@ func (r *SettingsRow) SetNote(text string) {
 	r.Note.Hidden = text == ""
 	r.Note.SetText(text)
 	r.Refresh()
+}
+
+// SetEnabled гасит имя вместе с управлением: у пустого поля выключенное почти
+// не видно.
+func (r *SettingsRow) SetEnabled(enabled bool) {
+	if r.Name.Dimmed != !enabled {
+		r.Name.Dimmed = !enabled
+		r.Name.Refresh()
+	}
+}
+
+func (r *SettingsRow) setHovered(on bool) {
+	if r.hovered == on {
+		return
+	}
+	r.hovered = on
+	if r.reset != nil {
+		r.Refresh()
+	}
+}
+
+// MouseIn implements desktop.Hoverable.
+func (r *SettingsRow) MouseIn(e *desktop.MouseEvent) {
+	r.ToolTipWidget.MouseIn(e)
+	r.setHovered(true)
+}
+
+// MouseOut implements desktop.Hoverable.
+func (r *SettingsRow) MouseOut() {
+	r.ToolTipWidget.MouseOut()
+	r.setHovered(false)
 }
 
 // Tapped implements fyne.Tappable.
@@ -197,12 +304,26 @@ func (r *SettingsRow) CreateRenderer() fyne.WidgetRenderer {
 	if r.control != nil {
 		objects = append(objects, r.control)
 	}
-	return &settingsRowRenderer{r, objects}
+	if r.wide != nil {
+		objects = append(objects, r.wide)
+	}
+	if r.reset != nil {
+		objects = append(objects, r.reset)
+	}
+	l := &settingsRowRenderer{r, objects}
+	l.showReset()
+	return l
 }
 
 type settingsRowRenderer struct {
 	r       *SettingsRow
 	objects []fyne.CanvasObject
+}
+
+func (l *settingsRowRenderer) showReset() {
+	if b := l.r.reset; b != nil {
+		b.Hidden = b.Disabled() || !(l.r.changed || l.r.hovered || b.focused)
+	}
 }
 
 func (l *settingsRowRenderer) controlSize() fyne.Size {
@@ -212,10 +333,17 @@ func (l *settingsRowRenderer) controlSize() fyne.Size {
 	return l.r.control.MinSize()
 }
 
+func (l *settingsRowRenderer) resetSize() fyne.Size {
+	if l.r.reset == nil {
+		return fyne.Size{}
+	}
+	return l.r.reset.MinSize()
+}
+
 // stacked — управлению не хватает места справа, и оно стоит под именем.
 func (l *settingsRowRenderer) stacked(control fyne.Size) bool {
 	return control.Width > settingsNarrowControl && l.r.width > 0 &&
-		l.r.width-2*settingsRowInset-control.Width < settingsNameWidth
+		l.r.width-2*settingsRowInset-control.Width-l.resetSize().Width < settingsNameWidth
 }
 
 // textHeight — имя с пояснением вместе с полями надписей; пояснение
@@ -226,34 +354,50 @@ func (l *settingsRowRenderer) textHeight() float32 {
 	}
 	h := l.r.Name.MinSize().Height
 	if l.r.Note.Visible() {
-		h += l.r.Note.MinSize().Height - l.overlap()
+		h += l.r.Note.MinSize().Height - settingsTextOverlap()
 	}
 	return h
 }
 
-func (l *settingsRowRenderer) overlap() float32 { return 2*theme.InnerPadding() - 2 }
+func (l *settingsRowRenderer) wideHeight() float32 {
+	if l.r.wide == nil {
+		return 0
+	}
+	return l.r.wide.MinSize().Height + 2*theme.Padding()
+}
 
 func (l *settingsRowRenderer) MinSize() fyne.Size {
 	control := l.controlSize()
 	w := fyne.Max(settingsNameMin, control.Width)
 	if control.Width <= settingsNarrowControl {
-		w = settingsNameMin + control.Width
+		w = settingsNameMin + control.Width + l.resetSize().Width
 	}
+	if l.r.wide != nil {
+		w = fyne.Max(w, l.r.wide.MinSize().Width)
+	}
+	return fyne.NewSize(w+2*settingsRowInset, l.lineHeight(control)+l.wideHeight())
+}
+
+// lineHeight — высота без поля во всю ширину.
+func (l *settingsRowRenderer) lineHeight(control fyne.Size) float32 {
 	h := l.textHeight()
 	if l.stacked(control) {
 		h += control.Height + theme.Padding()
 	} else {
 		h = fyne.Max(h, control.Height+2*theme.Padding())
 	}
-	return fyne.NewSize(w+2*settingsRowInset, fyne.Max(h, settingsRowHeight))
+	if l.r.wide != nil {
+		return h
+	}
+	return fyne.Max(h, settingsRowHeight)
 }
 
 func (l *settingsRowRenderer) Layout(size fyne.Size) {
 	l.r.width = size.Width
-	control := l.controlSize()
+	control, reset := l.controlSize(), l.resetSize()
 	stacked := l.stacked(control)
 	x := settingsRowInset - theme.InnerPadding()
-	w := size.Width - 2*x
+	w := size.Width - 2*x - reset.Width
 	if !stacked && control.Width > 0 {
 		w -= control.Width + theme.Padding()
 	}
@@ -261,28 +405,42 @@ func (l *settingsRowRenderer) Layout(size fyne.Size) {
 		text.Resize(fyne.NewSize(w, text.Size().Height))
 		text.Resize(fyne.NewSize(w, text.MinSize().Height))
 	}
+	line := size.Height - l.wideHeight()
+	if l.r.wide != nil {
+		l.r.wide.Move(fyne.NewPos(settingsRowInset, line))
+		l.r.wide.Resize(fyne.NewSize(size.Width-2*settingsRowInset, l.r.wide.MinSize().Height))
+	}
 	h := l.textHeight()
-	y := (size.Height - h) / 2
+	y := (line - h) / 2
 	if stacked {
 		y = 0
 	}
 	l.r.Name.Move(fyne.NewPos(x, y))
+	noteY := y
 	if l.r.Name.Visible() {
-		y += l.r.Name.Size().Height - l.overlap()
+		noteY += l.r.Name.Size().Height - settingsTextOverlap()
 	}
-	l.r.Note.Move(fyne.NewPos(x, y))
-	if control.Width == 0 {
-		return
-	}
-	l.r.control.Resize(control)
+	l.r.Note.Move(fyne.NewPos(x, noteY))
+
+	right := size.Width - settingsRowInset
+	middle := line
 	if stacked {
+		middle = h
+		l.r.control.Resize(control)
 		l.r.control.Move(fyne.NewPos(settingsRowInset, h-theme.Padding()))
-		return
+	} else if control.Width > 0 {
+		right -= control.Width
+		l.r.control.Resize(control)
+		l.r.control.Move(fyne.NewPos(right, (line-control.Height)/2))
 	}
-	l.r.control.Move(fyne.NewPos(size.Width-settingsRowInset-control.Width, (size.Height-control.Height)/2))
+	if l.r.reset != nil {
+		l.r.reset.Resize(reset)
+		l.r.reset.Move(fyne.NewPos(right-reset.Width-theme.Padding()/2, (middle-reset.Height)/2))
+	}
 }
 
 func (l *settingsRowRenderer) Refresh() {
+	l.showReset()
 	l.Layout(l.r.Size())
 	for _, o := range l.objects {
 		o.Refresh()

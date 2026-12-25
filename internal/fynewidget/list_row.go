@@ -308,8 +308,14 @@ type RowButton struct {
 	// Unavailable — у этого элемента действия нет: кнопка не появляется.
 	Unavailable bool
 
-	row     *ListRow
+	row     actionRow
 	focused bool
+}
+
+// actionRow — строка, под мышью у которой видны её кнопки.
+type actionRow interface {
+	setHovered(bool)
+	Refresh()
 }
 
 // MouseIn implements desktop.Hoverable.

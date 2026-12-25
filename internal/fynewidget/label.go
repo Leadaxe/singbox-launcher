@@ -5,6 +5,7 @@ package fynewidget
 
 import (
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
@@ -17,7 +18,11 @@ import (
 //
 // Пояснение пишут так: l := fynewidget.NewNote(text), или NewLabel и
 // l.Importance = widget.LowImportance, если важность меняется на ходу.
-type Label struct{ widget.Label }
+type Label struct {
+	widget.Label
+	// Dimmed — подпись выключенного поля: цвет выключенного.
+	Dimmed bool
+}
 
 // NewLabel — как widget.NewLabel.
 func NewLabel(text string) *Label {
@@ -36,7 +41,10 @@ func NewNote(text string) *Label {
 
 // CreateRenderer implements fyne.Widget.
 func (l *Label) CreateRenderer() fyne.WidgetRenderer {
-	return newLabelRenderer(&l.Label, l.Label.CreateRenderer())
+	r := newLabelRenderer(&l.Label, l.Label.CreateRenderer())
+	r.dimmed = &l.Dimmed
+	r.mute()
+	return r
 }
 
 // TipLabel — то же для надписи с подсказкой при наведении.
@@ -58,11 +66,12 @@ func (l *TipLabel) CreateRenderer() fyne.WidgetRenderer {
 // записывает в текст свой цвет, а потом зовёт Refresh отрисовщика.
 type labelRenderer struct {
 	fyne.WidgetRenderer
-	label *widget.Label
-	text  *widget.RichText
+	label  *widget.Label
+	text   *widget.RichText
+	dimmed *bool
 }
 
-func newLabelRenderer(label *widget.Label, r fyne.WidgetRenderer) fyne.WidgetRenderer {
+func newLabelRenderer(label *widget.Label, r fyne.WidgetRenderer) *labelRenderer {
 	out := &labelRenderer{WidgetRenderer: r, label: label}
 	for _, o := range r.Objects() {
 		if text, ok := o.(*widget.RichText); ok {
@@ -74,12 +83,18 @@ func newLabelRenderer(label *widget.Label, r fyne.WidgetRenderer) fyne.WidgetRen
 }
 
 func (r *labelRenderer) mute() {
-	if r.text == nil || r.label.Importance != widget.LowImportance {
+	color := uitheme.ColorMuted
+	switch {
+	case r.text == nil:
+		return
+	case r.dimmed != nil && *r.dimmed:
+		color = theme.ColorNameDisabled
+	case r.label.Importance != widget.LowImportance:
 		return
 	}
 	for _, s := range r.text.Segments {
 		if s, ok := s.(*widget.TextSegment); ok {
-			s.Style.ColorName = uitheme.ColorMuted
+			s.Style.ColorName = color
 		}
 	}
 }

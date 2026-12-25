@@ -256,9 +256,6 @@
   "This will generate a new UUID and the next subscription fetch will register a new device with HWID-binding providers — consuming one of your allowed device slots. The previous ID stays counted until you remove it via the provider's management bot. Continue?": {
     "value": "Создастся новый UUID — следующее обновление подписки зарегистрирует новое устройство у HWID-binding провайдеров, заняв один из ваших доступных слотов. Старый ID будет учитываться пока ты не удалишь его через бота управления провайдера. Продолжить?"
   },
-  "Language": {
-    "value": "Язык"
-  },
   "Connection": {
     "value": "Подключение"
   },
