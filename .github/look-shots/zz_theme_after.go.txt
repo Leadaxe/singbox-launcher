@@ -165,7 +165,7 @@ func zzMachines(t *testing.T, app fyne.App, ac *core.AppController, pre string) 
 	router.toggleTools()
 	closed := box.MinSize().Height
 	router.toggleTools()
-	time.Sleep(400 * time.Millisecond)
+	test.Pump(400 * time.Millisecond)
 	if closed >= before.Height || box.MinSize() != before {
 		t.Error("tools", before, closed, box.MinSize())
 	}

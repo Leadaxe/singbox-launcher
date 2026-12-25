@@ -1,7 +1,11 @@
 package test
 
 import (
+	"bytes"
+	"runtime"
+	"sync"
 	"sync/atomic"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/internal/driver/common"
@@ -49,4 +53,62 @@ func LiveFrames(w fyne.Window, max int) int {
 		n++
 	}
 	return n
+}
+
+// The driver of tests runs fyne.Do where it was called, so two goroutines draw at
+// once. The desktop driver puts it in a queue which the main goroutine empties.
+// After SetMain the driver of tests does the same: SetMain names the goroutine,
+// Pump empties the queue.
+var (
+	zzMain  string
+	zzMu    sync.Mutex
+	zzQueue []func()
+)
+
+func zzGoroutine() string {
+	b := make([]byte, 40)
+	b = b[:runtime.Stack(b, false)]
+	return string(bytes.Fields(b)[1])
+}
+
+func SetMain() {
+	zzMu.Lock()
+	zzMain = zzGoroutine()
+	zzMu.Unlock()
+}
+
+func zzDo(f func(), wait bool) {
+	me := zzGoroutine()
+	zzMu.Lock()
+	if zzMain == "" || zzMain == me {
+		zzMu.Unlock()
+		f()
+		return
+	}
+	done := make(chan struct{})
+	zzQueue = append(zzQueue, func() { f(); close(done) })
+	zzMu.Unlock()
+	if wait {
+		<-done
+	}
+}
+
+// Pump runs the queue for d, as the loop of the desktop driver.
+func Pump(d time.Duration) {
+	for end := time.Now().Add(d); ; {
+		zzMu.Lock()
+		var f func()
+		if len(zzQueue) > 0 {
+			f, zzQueue = zzQueue[0], zzQueue[1:]
+		}
+		zzMu.Unlock()
+		if f != nil {
+			f()
+			continue
+		}
+		if !time.Now().Before(end) {
+			return
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
 }

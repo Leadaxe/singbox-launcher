@@ -125,6 +125,9 @@ func TestZZLists(t *testing.T) {
 	if os.Getenv("ZZ") == "" {
 		t.Skip()
 	}
+	if os.Getenv("ZZDIRECT") == "" {
+		test.SetMain()
+	}
 	root := os.Getenv("ZZDATA")
 	t.Setenv("HOME", filepath.Join(root, "home"))
 	zzState(t, root)
@@ -154,7 +157,7 @@ func TestZZLists(t *testing.T) {
 			pre := lang + "-" + mode + "-"
 			fyne.DoAndWait(func() { configurator.ShowConfigWizard(main) })
 			resize := func(size fyne.Size) { fyne.DoAndWait(func() { w.Resize(size) }) }
-			time.Sleep(4 * time.Second)
+			test.Pump(4 * time.Second)
 			for _, x := range app.Driver().AllWindows() {
 				if zzTabs(x.Content()) != nil {
 					w = x
@@ -167,7 +170,7 @@ func TestZZLists(t *testing.T) {
 				for i, item := range tabs.Items {
 					if item.Text == locale.T(title) {
 						fyne.DoAndWait(func() { tabs.SelectIndex(i) })
-						time.Sleep(1500 * time.Millisecond)
+						test.Pump(1500 * time.Millisecond)
 						return tabs.Items[i]
 					}
 				}

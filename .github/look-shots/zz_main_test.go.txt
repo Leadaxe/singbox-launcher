@@ -90,7 +90,7 @@ func zzStates(t *testing.T, app fyne.App, a *App, ac *core.AppController, w fyne
 	ac.StateService.SetAutoPingAfterConnectEnabled(false)
 	proxies := ac.APIService.ProxiesListIn(services.ScopeLocal)
 	ac.RunningState.Set(true)
-	time.Sleep(700 * time.Millisecond)
+	test.Pump(700 * time.Millisecond)
 	fyne.DoAndWait(func() {
 		ac.APIService.SetProxiesListIn(services.ScopeLocal, proxies)
 		ac.APIService.SetActiveProxyNameIn(services.ScopeLocal, "🇳🇱 Netherlands")
@@ -99,9 +99,9 @@ func zzStates(t *testing.T, app fyne.App, a *App, ac *core.AppController, w fyne
 		a.localPanel.refreshChangedRows()
 	})
 	at(mid, "02-on")
-	time.Sleep(2 * time.Second)
+	test.Pump(2 * time.Second)
 	before := test.Refreshes()
-	time.Sleep(10 * time.Second)
+	test.Pump(10 * time.Second)
 	t.Log(pre, "idle refreshes in 10 s:", test.Refreshes()-before)
 
 	fyne.DoAndWait(func() { hover(zzRowNamed(list, "🇫🇮 Finland")) })
@@ -163,7 +163,7 @@ func zzStates(t *testing.T, app fyne.App, a *App, ac *core.AppController, w fyne
 		was[x] = true
 	}
 	fyne.DoAndWait(func() { test.Tap(zzButton(list, locale.T("Search and filters…"))) })
-	time.Sleep(400 * time.Millisecond)
+	test.Pump(400 * time.Millisecond)
 	for _, x := range app.Driver().AllWindows() {
 		if was[x] {
 			continue
@@ -191,9 +191,9 @@ func zzStates(t *testing.T, app fyne.App, a *App, ac *core.AppController, w fyne
 	})
 	ac.StateService.MarkConfigStale()
 	ac.StateService.MarkCacheStale()
-	time.Sleep(200 * time.Millisecond)
+	test.Pump(200 * time.Millisecond)
 	fyne.DoAndWait(d.updateConfigInfo)
-	time.Sleep(300 * time.Millisecond)
+	test.Pump(300 * time.Millisecond)
 	at(narrow, "13-messages-narrow")
 	at(mid, "13-messages")
 	fyne.DoAndWait(func() {
@@ -272,7 +272,7 @@ func zzStates(t *testing.T, app fyne.App, a *App, ac *core.AppController, w fyne
 	bin, cfg := ac.FileService.SingboxPath, ac.FileService.ConfigPath
 	ac.FileService.SingboxPath = bin + "-none"
 	fyne.DoAndWait(d.updateConfigInfo)
-	time.Sleep(600 * time.Millisecond)
+	test.Pump(600 * time.Millisecond)
 	fyne.DoAndWait(d.updateRunningStatus)
 	shot("20-no-core")
 	fyne.DoAndWait(func() { d.coreDownload.progress(0.4) })
@@ -280,12 +280,12 @@ func zzStates(t *testing.T, app fyne.App, a *App, ac *core.AppController, w fyne
 	ac.FileService.SingboxPath = bin
 	ac.FileService.ConfigPath = cfg + "-none"
 	fyne.DoAndWait(d.updateConfigInfo)
-	time.Sleep(600 * time.Millisecond)
+	test.Pump(600 * time.Millisecond)
 	fyne.DoAndWait(d.updateRunningStatus)
 	shot("22-no-config")
 	ac.FileService.ConfigPath = cfg
 	fyne.DoAndWait(d.updateConfigInfo)
-	time.Sleep(300 * time.Millisecond)
+	test.Pump(300 * time.Millisecond)
 	fyne.DoAndWait(func() { // Windows, шаблона нет
 		d.wintunRow.Show()
 		d.needWintun, d.needTemplate = true, true
@@ -300,7 +300,7 @@ func zzStates(t *testing.T, app fyne.App, a *App, ac *core.AppController, w fyne
 	fyne.DoAndWait(func() { d.wintunRow.Hide(); d.needWintun = false; d.updateConfigInfo() })
 
 	fyne.DoAndWait(func() { a.tabs.SelectIndex(1) })
-	time.Sleep(400 * time.Millisecond)
+	test.Pump(400 * time.Millisecond)
 	at(mid, "24-remote-no-machine")
 	fyne.DoAndWait(func() { a.tabs.SelectIndex(0) })
 
@@ -363,7 +363,7 @@ func zzStates(t *testing.T, app fyne.App, a *App, ac *core.AppController, w fyne
 
 	// крупный шрифт
 	fyne.DoAndWait(func() { app.Settings().SetTheme(zzLarge{app.Settings().Theme()}) })
-	time.Sleep(300 * time.Millisecond)
+	test.Pump(300 * time.Millisecond)
 	at(mid, "27-large-font")
 	at(w.Content().MinSize(), "27-large-font-narrow")
 }

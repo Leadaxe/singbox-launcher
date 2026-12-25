@@ -46,6 +46,8 @@ jobs:
           go mod download fyne.io/fyne/v2
           cp -R "$(go list -m -f '{{.Dir}}' fyne.io/fyne/v2)" ../fyne && chmod -R u+w ../fyne
           cp ../head/.github/look-shots/zz_live.go.txt ../fyne/test/zz_live.go
+          sed -i 's/DoFromGoroutine(f func(), _ bool) {/DoFromGoroutine(f func(), wait bool) {\n\tzzDo(f, wait)\n\treturn/' ../fyne/test/driver.go
+          sed -n '/) DoFromGoroutine/,/^}/p' ../fyne/test/driver.go
           go mod edit -replace fyne.io/fyne/v2=../fyne
           cp ../head/.github/look-shots/zz_shots_test.go.txt ui/zz_shots_test.go
           cp ../head/.github/look-shots/zz_main_test.go.txt ui/zz_main_test.go
@@ -76,6 +78,78 @@ jobs:
         if: always()
         with:
           name: look-${{ matrix.side }}
+          path: out
+          retention-days: 3
+
+  race:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [ after ]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: head
+      - uses: actions/checkout@v6
+        if: matrix.side == 'before'
+        with:
+          ref: 6913d5f66ac9dfe50b55a41d49953e0d21753a8f
+          fetch-depth: 1
+          path: tree
+      - if: matrix.side == 'after'
+        run: cp -R head tree
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: tree/go.mod
+          cache-dependency-path: tree/go.sum
+      - name: Headers
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc libgl1-mesa-dev xorg-dev libgtk-3-dev libwayland-dev libxkbcommon-dev > /dev/null
+      - name: Test driver with frames
+        working-directory: tree
+        run: |
+          go mod download fyne.io/fyne/v2
+          cp -R "$(go list -m -f '{{.Dir}}' fyne.io/fyne/v2)" ../fyne && chmod -R u+w ../fyne
+          cp ../head/.github/look-shots/zz_live.go.txt ../fyne/test/zz_live.go
+          sed -i 's/DoFromGoroutine(f func(), _ bool) {/DoFromGoroutine(f func(), wait bool) {\n\tzzDo(f, wait)\n\treturn/' ../fyne/test/driver.go
+          sed -n '/) DoFromGoroutine/,/^}/p' ../fyne/test/driver.go
+          go mod edit -replace fyne.io/fyne/v2=../fyne
+          cp ../head/.github/look-shots/zz_shots_test.go.txt ui/zz_shots_test.go
+          cp ../head/.github/look-shots/zz_main_test.go.txt ui/zz_main_test.go
+          cp ../head/.github/look-shots/zz_lists_test.go.txt ui/zz_lists_test.go
+          cp ../head/.github/look-shots/zz_theme_${{ matrix.side }}.go.txt ui/zz_theme_test.go
+      - name: Build
+        working-directory: tree
+        run: |
+          cp ../head/.github/look-shots/zz_iface_test.go.txt ui/configurator/tabs/zz_iface_test.go
+          go test -race -c -o ../ui.test ./ui & u=$!
+          go test -race -c -o ../tabs.test ./ui/configurator/tabs & t=$!
+          wait $u; wait $t
+      - name: Whose request
+        working-directory: tree/ui/configurator/tabs
+        run: ../../../../tabs.test -test.run 'TestZZForeign$|TestInterfacePick' -test.v -test.cpu 1,2,4 2>&1 | grep -v "=== RUN" | tail -60
+      - name: Races
+        if: always()
+        working-directory: tree/ui
+        run: |
+          mkdir -p ../../out
+          run() { # name part direct test
+            d=$RUNNER_TEMP/data-$1; mkdir -p $d/logs $d/home; cp -R ../../head/.github/look-shots/bin $d/bin
+            mv $d/bin/sing-box.sh $d/bin/sing-box; chmod +x $d/bin/sing-box; cp ../bin/wizard_template.json $d/bin/
+            GORACE="history_size=5" ZZ=$PWD/../../out ZZRACE=1 ZZDATA=$d ZZONE=en-true ZZPART=$2 ZZDIRECT=$3 timeout 900 ../../ui.test -test.run "$4" -test.v > ../../out/$1.log 2>&1
+            echo "$1 exit $? races $(grep -c 'WARNING: DATA RACE' ../../out/$1.log)" >> ../../out/exit.txt
+          }
+          run windows windows "" 'TestZZ$' & run main main "" 'TestZZ$' & run lists lists "" 'TestZZLists$' &
+          run lists-direct lists 1 'TestZZLists$' & wait
+          cat ../../out/exit.txt
+          ! grep -v "^lists-direct" ../../out/exit.txt | grep -v "exit 0 races 0"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: race
           path: out
           retention-days: 3
 

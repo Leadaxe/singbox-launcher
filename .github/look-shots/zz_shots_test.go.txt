@@ -27,6 +27,9 @@ var zzName = regexp.MustCompile(`[^A-Za-z0-9А-Яа-я]+`)
 
 func zzShot(t *testing.T, w fyne.Window, name string) {
 	fyne.DoAndWait(func() { test.LiveFrames(w, 60) })
+	if os.Getenv("ZZRACE") != "" {
+		return // the search for races does not need the pictures
+	}
 	dir := os.Getenv("ZZ")
 	f, err := os.Create(filepath.Join(dir, name+".png"))
 	if err != nil {
@@ -55,6 +58,9 @@ func zzTabs(o fyne.CanvasObject) *container.AppTabs {
 func TestZZ(t *testing.T) {
 	if os.Getenv("ZZ") == "" {
 		t.Skip()
+	}
+	if os.Getenv("ZZDIRECT") == "" {
+		test.SetMain()
 	}
 	root := os.Getenv("ZZDATA")
 	t.Setenv("HOME", filepath.Join(root, "home"))
@@ -90,7 +96,7 @@ func TestZZ(t *testing.T) {
 			w.Resize(fyne.NewSize(10, 10))
 			w.Resize(w.Content().MinSize())
 			t.Log(pre, "min", w.Content().MinSize(), w.Canvas().Size())
-			time.Sleep(2500 * time.Millisecond)
+			test.Pump(2500 * time.Millisecond)
 			ac.APIService.SetProxiesListIn(services.ScopeLocal, []api.ProxyInfo{
 				{Name: "auto-proxy-out", ClashType: "URLTest", Delay: 80}, {Name: "g-hold", ClashType: "URLTest", Delay: 81}, {Name: "g-failover", ClashType: "URLTest", Delay: 82}, {Name: "g-balancer", ClashType: "URLTest", Delay: 83}, {Name: "g-manual", ClashType: "Selector", Delay: 84},
 				{Name: "🇳🇱 Netherlands", ClashType: "VLESS", Delay: 120},
@@ -105,7 +111,7 @@ func TestZZ(t *testing.T) {
 			}
 			for i := range a.tabs.Items {
 				a.tabs.SelectIndex(i)
-				time.Sleep(300 * time.Millisecond)
+				test.Pump(300 * time.Millisecond)
 				zzShot(t, w, fmt.Sprintf("%smain-%d", pre, i))
 				if i == 4 { // the chat tab opens a window
 					for _, x := range app.Driver().AllWindows() {
@@ -137,7 +143,7 @@ func TestZZ(t *testing.T) {
 					}()
 					fn()
 				}()
-				time.Sleep(700 * time.Millisecond)
+				test.Pump(700 * time.Millisecond)
 				n := 0
 				for _, x := range app.Driver().AllWindows() {
 					if seen[x] {
@@ -152,7 +158,7 @@ func TestZZ(t *testing.T) {
 					}
 					for i := range tabs.Items {
 						tabs.SelectIndex(i)
-						time.Sleep(100 * time.Millisecond)
+						test.Pump(100 * time.Millisecond)
 						zzShot(t, x, fmt.Sprintf("%s%s-%d-t%d", pre, name, n, i))
 						if name == "lists" && (i == 3 || i == 4 || i == 6) {
 							size := x.Canvas().Size()
@@ -191,17 +197,17 @@ func TestZZ(t *testing.T) {
 				zzAsideRow(x, "Tokyo")
 				zzShot(t, x, pre+"sources-selected")
 				zzTapRow(x, "Личные")
-				time.Sleep(300 * time.Millisecond)
+				test.Pump(300 * time.Millisecond)
 				zzHoverRow(x, "Helsinki")
 				both("folder")
 				zzTapRow(x, "Folder", "Папка")
 				zzTapRow(x, "Proton")
-				time.Sleep(300 * time.Millisecond)
+				test.Pump(300 * time.Millisecond)
 				zzHoverRow(x, "NL-1")
 				both("subscription")
 				zzTapRow(x, "Subscription", "Подписка")
 				zzTapRow(x, "Liberty")
-				time.Sleep(300 * time.Millisecond)
+				test.Pump(300 * time.Millisecond)
 				zzTapRow(x, "Subscription", "Подписка")
 				zzShot(t, x, pre+"sources-back")
 				zzBig(t, x, root)
@@ -237,7 +243,7 @@ func zzBig(t *testing.T, x fyne.Window, root string) {
 		add[i] = fmt.Sprintf("trojan://p@h%d.example:443#Server-%04d", i, i)
 	}
 	zzPaste(x, strings.Join(add, "\n"))
-	time.Sleep(500 * time.Millisecond)
+	test.Pump(500 * time.Millisecond)
 	fyne.DoAndWait(func() { test.LiveFrames(x, 60) })
 	for _, part := range []string{"root"} {
 		start := time.Now()
