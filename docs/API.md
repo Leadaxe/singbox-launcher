@@ -68,7 +68,7 @@ The API is **self-describing** ([SPEC 078](../SPECS/078-F-C-API_SELF_DESCRIBE/SP
 
 | `class` | Meaning |
 |---|---|
-| `read` | Every `GET`, and the measurements that store nothing: `/action/ping-all`, `/proxies/delay`, `/chains/{tag}/probe`, `/assistant/check-url`, `/assistant/check-exit`, and the same calls of a machine under `/remote/machines/{id}/…` |
+| `read` | Every `GET`, and the measurements that store nothing: `/action/ping-all`, `/proxies/delay`, `/chains/{tag}/probe`, `/assistant/check-url`, `/assistant/check-exit`, `/diagnostics/*`, and the same calls of a machine under `/remote/machines/{id}/…` |
 | `change` | Writes something on this computer: adding a server, a rule, a folder, a subscription, a DNS entry, switching one thing on or off (`PATCH …/enabled`), changing or moving one DNS record, switching the exit, starting and restarting the core, rebuilding the config, taking a snapshot; also `/remote/machines/{id}/ui/connect` (points the Servers tab at a machine) and `/remote/machines/{id}/resources/{name}/download` (copies a file from it) |
 | `dangerous` | Every `DELETE` and `/traffic/clear`; replacing a whole list (`PATCH /state/rules`, `/state/dns`, `/state/dns/rules`) and `/backup/import`; `/snapshots/{name}/restore`; `/action/stop`; every change of a remote machine and pairing with one; raw calls; pairing, unpairing and settings of the local service; `/impair/*` |
 
@@ -435,6 +435,54 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 
 ---
 
+## Diagnostics `/diagnostics/*`
+
+The network and key tools of the Diagnostics screen. All of them only read: no settings and no selected server change. A check that failed is still `200`: the reason is in `outcome` (`ok`, `failed`, `timeout`, `busy`, `vpn_off`, `unsupported`) and `error`. `null` means "not known". `400` — a bad request, `404` — no such Direction or server. The names of the fields are the same in L×Box.
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/diagnostics/time?server=` | Is the clock of this computer right: `device_time`, `exact_time`, `offset_ms` (below zero the clock is slow), `precision_ms`, `source` (`ntp` or `https`), `server`, `zone`, `zone_offset_s`, `limit_ms`, `within_limit`, `advice`. Over 30 seconds a part of the servers does not connect. The clock is not changed |
+| POST | `/diagnostics/keys` | `{"kind":"wireguard"}` → `private_key`, `public_key`; with `private_key` in the body — only its `public_key`; `{"kind":"uuid"}` → `uuid`. Nothing is saved, and the answer is not written to the log |
+| POST | `/diagnostics/rule-sets` | `{"target"}` — a domain or an IP. `matches[]`: `rule_set`, `updated_at`, `matched_by` (`domain` or `ip`), `ip`, `conditional`, `rules[]` (`name`, `enabled`, `action`, `direction`). `not_checked[]` with `reason` (`not_downloaded`, `unreadable`), `checked`, `dns_error` |
+| POST | `/diagnostics/dns` | `{"name", "types"?, "server"?}` — the records by the system, by the core and by the chosen server side by side: `answers[]` (`source`, `server`, `outcome`, `elapsed_ms`, `intercepted`, `records[]`, `empty[]`, `failed[]`), `verdict`, `signs[]` |
+| POST | `/diagnostics/whois` | `{"target"}` — the owner of a domain (`registered`, `owner`, `registrar`, `created`, `updated`, `expires`, `name_servers`, `status`) or of an IP (`owner`, `network`, `range`, `country`) |
+| POST | `/diagnostics/route` | `{"url", "app"?, "source_ip"?, "udp"?}` — where an address goes, without opening it: `dns`, `rule` (`index`, `text`, `action`, `final`), `route` (`direction`, `exit`, `direct`, `blocked`), `path[]`, `findings[]` |
+| POST | `/diagnostics/exits` | `{"url", "direction"?, "exits"?, "limit"?, "wait"?}` — through which servers a site opens: `direct`, `results[]` (`exit`, `outcome`, `failed_stage`, `error`, `http_status`, `elapsed_ms`), `summary`, `not_checked[]`, `complete`. `limit` 1–100, default 20; `wait` 1–60 seconds, default 25 |
+
+- **A rule set.** The answer comes from the downloaded files: it says that the address is in the set, not that the rule fires. `conditional: true` — the set also asks for a port, a protocol, a network or a program. A domain is looked for by its name and by its addresses.
+- **DNS.** `different` is usual for big sites and proves nothing. `suspicious` needs a sign: a private or a stub address where others give a public one, or a foreign certificate at the address. `server` takes `https://…`, `tls://name`, `IP` and `IP:port`; default `https://1.1.1.1/dns-query`, because with TUN the core takes over plain requests to port 53. Such answers have `intercepted: true`.
+- **Exits.** The core opens the site through three servers at once, the selected one first, then by the known delay. When `wait` is over, `complete` is `false` and what is ready is returned.
+
+What is left without the core run as a service:
+
+| | VPN off | Classic engine |
+|---|---|---|
+| `dns` | no answer of the core | no answer of the core |
+| `route` | only the addresses given by the system, `vpn_off` | the same, `unsupported` |
+| `exits` | only `direct`, `vpn_off` | only https; no `failed_stage` and `http_status`; an Auto group may change the server by itself for a moment |
+
+Who gets the address you ask about:
+
+| Call | Who is asked |
+|---|---|
+| `time` | Cloudflare, Google and `pool.ntp.org` by NTP; if none answers, the sites of Cloudflare, Google and Yandex. No address is sent |
+| `dns` | the DNS server of the system, the DNS server of the core, the chosen server |
+| `whois` | the registry of the zone or of the network, named in `server`; IANA gives the list of registries |
+| `rule-sets`, `route` | DNS, as for any program |
+
+```bash
+# Is the clock right
+curl -s -H "Authorization: Bearer $TOKEN" "$API/diagnostics/time" | jq '{offset_ms, within_limit, advice}'
+
+# Where a site goes and through which servers it opens
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  "$API/diagnostics/route" -d '{"url":"youtube.com"}' | jq '{rule, path}'
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  "$API/diagnostics/exits" -d '{"url":"chatgpt.com","limit":10}' | jq '.summary, .results[0]'
+```
+
+---
+
 ## Traffic Profiler ([SPEC 059](../SPECS/059-F-C-TRAFFIC_PROFILER/SPEC.md))
 
 Control over the live DNS/TCP/UDP capture session and a view into the rolling buffer (the last 60 seconds; the `last` parameter is clamped to 10 minutes). The same subsystem as the **Traffic Profiler** window in Diagnostics.
@@ -578,6 +626,7 @@ window and replaces `max`, which stops at the oldest ones.
 |---|---|---|
 | POST | `/remote/machines/{id}/assistant/check-url` | `{"url", "outbound"?}` — does the address open from the machine. The answer is always of the `connection_test` kind. Core not running → `200` with `outcome: vpn_off` |
 | POST | `/remote/machines/{id}/assistant/check-exit` | `{"outbound"}` — the address and country sites see behind an exit of the machine. Core not running → `200` with `outcome: vpn_off` |
+| POST | `/remote/machines/{id}/diagnostics/…` | `rule-sets`, `dns`, `route`, `exits` — as on [this computer](#diagnostics-diagnostics). `rule-sets` reads the settings of the machine and the copies on this computer. In `dns` the server must be `https://…`, the core of the machine asks it; there is no answer of its system. `time`, `keys` and `whois` do not depend on a machine |
 | GET | `/remote/machines/{id}/assistant/overview` | The fields of `/assistant/overview` plus `machine:{id, name}`, `reachable`, `error`, `last_error`. An unreachable machine → `200` with `reachable:false`, `vpn_status:"unknown"` and what the launcher keeps in the profile. `state_error` — there is no profile or it cannot be read: `counts`, `directions` and `default_route` are `null` then. `build_checked` and `build_errors[]` are about the last build of this machine's config |
 | GET | `/remote/machines/{id}/state/log-level` | The log level saved in the profile; `404` — no profile yet |
 | PATCH | `/remote/machines/{id}/state/log-level` | `{"level"}` — save it in the profile. Answers `{ok, level, config_rebuilt:false}`; the core takes it after `…/config/rebuild?deploy=1` |
