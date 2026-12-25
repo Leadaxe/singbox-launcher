@@ -9167,5 +9167,29 @@
   },
   "Choose another server in the Direction %s.": {
     "value": "Выберите другой сервер в направлении %s."
+  },
+  "Is this a proxy, not a subscription?": {
+    "value": "Это прокси, а не подписка?"
+  },
+  "Add as HTTPS proxy": {
+    "value": "Добавить как HTTPS-прокси"
+  },
+  "Add as HTTP proxy": {
+    "value": "Добавить как HTTP-прокси"
+  },
+  "Username: %s": {
+    "value": "Имя пользователя: %s"
+  },
+  "Replaces the subscription entry in the list.": {
+    "value": "Заменит запись подписки в списке."
+  },
+  "The server certificate did not pass verification. While verification is on, this proxy will not connect.": {
+    "value": "Сертификат сервера не прошёл проверку. Пока проверка включена, этот прокси не подключится."
+  },
+  "Do not verify the certificate": {
+    "value": "Не проверять сертификат"
+  },
+  "If turned on, someone on the network could pose as this proxy and see your username, password and unencrypted traffic.": {
+    "value": "Если включить, кто-то в сети сможет выдать себя за этот прокси и увидеть имя пользователя, пароль и незашифрованный трафик."
   }
 }

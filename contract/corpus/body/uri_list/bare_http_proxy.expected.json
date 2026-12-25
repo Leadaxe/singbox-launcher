@@ -1,0 +1,100 @@
+{
+  "dropped": [
+    {
+      "code": "scheme_unsupported",
+      "index": 4,
+      "reason": "unsupported scheme",
+      "ref": "https://proxy3.example.com:443?sni=a.example.com&sni=b.example.com#TwoSni"
+    },
+    {
+      "code": "scheme_unsupported",
+      "index": 5,
+      "reason": "unsupported scheme",
+      "ref": "http://proxy4.example.com:8080?sni=a.example.com#PlainSni"
+    },
+    {
+      "code": "scheme_unsupported",
+      "index": 6,
+      "reason": "unsupported scheme",
+      "ref": "https://t.me/example"
+    },
+    {
+      "code": "scheme_unsupported",
+      "index": 7,
+      "reason": "unsupported scheme",
+      "ref": "https://example.com"
+    },
+    {
+      "code": "scheme_unsupported",
+      "index": 8,
+      "reason": "unsupported scheme",
+      "ref": "https://user:pass@tt.example.com/path"
+    },
+    {
+      "code": "scheme_unsupported",
+      "index": 9,
+      "reason": "unsupported scheme",
+      "ref": "https://user:pass@naive.example.com:443?padding=true#N"
+    }
+  ],
+  "meta": {
+    "body_kind": "uri-list"
+  },
+  "nodes": [
+    {
+      "entry": {
+        "server": "203.0.113.10",
+        "server_port": 3128,
+        "type": "http"
+      },
+      "kind": "outbound",
+      "label": "Plain",
+      "scheme": "http"
+    },
+    {
+      "entry": {
+        "password": "p@ss",
+        "server": "proxy.example.com",
+        "server_port": 8443,
+        "tls": {
+          "enabled": true,
+          "server_name": "proxy.example.com"
+        },
+        "type": "http",
+        "username": "alice"
+      },
+      "kind": "outbound",
+      "label": "Tls",
+      "scheme": "http"
+    },
+    {
+      "entry": {
+        "server": "proxy.example.com",
+        "server_port": 443,
+        "tls": {
+          "enabled": true,
+          "server_name": "cdn.example.com"
+        },
+        "type": "http"
+      },
+      "kind": "outbound",
+      "label": "Sni",
+      "scheme": "http"
+    },
+    {
+      "entry": {
+        "server": "proxy2.example.com",
+        "server_port": 443,
+        "tls": {
+          "enabled": true,
+          "server_name": "proxy2.example.com"
+        },
+        "type": "http"
+      },
+      "kind": "outbound",
+      "label": "EmptySni",
+      "scheme": "http"
+    }
+  ],
+  "v": 1
+}

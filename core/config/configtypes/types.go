@@ -1278,6 +1278,19 @@ func ProtocolDisplay(typ string) string {
 	return typ
 }
 
+// BodyProtocolDisplay — ProtocolDisplay узла с телом body: HTTP-прокси, к
+// которому подключаются по TLS, — «HTTPS» (решение владельца 25.12.2026, как в
+// L×Box). Только показ: тип в теле и ключи фильтров остаются `http`.
+func BodyProtocolDisplay(typ string, body map[string]interface{}) string {
+	if strings.EqualFold(strings.TrimSpace(typ), "http") {
+		tls, _ := body["tls"].(map[string]interface{})
+		if enabled, _ := tls["enabled"].(bool); enabled {
+			return "HTTPS"
+		}
+	}
+	return ProtocolDisplay(typ)
+}
+
 // IsExitCapable — годится ли узел ВЫХОДОМ В ИНТЕРНЕТ, то есть кандидатом в
 // состав Направления (SPEC 122 §2.3).
 //

@@ -15,6 +15,9 @@
 - **AI chat goes on reading after the launcher was closed.** When you open the chat again, interrupted reads continue by themselves if they are allowed without a question, and a line says so. Changes are never repeated.
 - **AI chat: the deletion card says how many servers go away.** The launcher writes it itself for a folder and a subscription: "Folder “Work” and 12 servers in it".
 - **Core `sing-box-lx 1.14.11-lx.61`** (was 1.14.10-lx.60). OpenVPN and OpenConnect servers no longer refuse requests right after the VPN is switched on: a connection waits for the tunnel, up to 15 seconds, and an auto group checks such a server again after 5, 15 and 30 seconds, not after 5 minutes. A WARP server over MASQUE says when its registration is deleted or the key is not its own. Hysteria2 through a narrow tunnel works again. Rules by domain now see the outer name of sites with ECH, for example `cloudflare-ech.com`: if such a site started to go the wrong way, add a rule by its IP addresses.
+- **An HTTPS proxy pasted as `https://host:port` can be added in one click.** Such a link is still tried as a subscription first. If it has never loaded, its row offers "Add as HTTPS proxy". The dialog warns about a certificate that did not pass verification and leaves verification on unless you turn it off.
+- **Subscriptions and lists with plain `http://` and `https://` proxies load.** A line is a proxy when it has a port or a username and neither a path nor parameters other than a single `sni`. Several such lines pasted into the add field at once become servers right away.
+- **An HTTPS proxy is labeled HTTPS.** Its row and its window used to say HTTP. The Protocol filter still has one HTTP chip for both.
 
 ### Technical / Internal
 - Contract 1.1.266: `append_keys` of the WireGuard `.conf` dialect. CI runs one request of the AI chat through a real core without TUN.
@@ -32,6 +35,9 @@
 - **AI-чат продолжает чтение, прерванное закрытием лаунчера.** Когда вы снова откроете чат, оно пойдёт дальше само, если разрешено без вопроса, и об этом скажет строка. Изменения сами не повторяются никогда.
 - **AI-чат: карточка удаления говорит, сколько серверов пропадёт.** Лаунчер сам пишет это для папки и подписки: «Папка «Работа» и 12 серверов в ней».
 - **Ядро `sing-box-lx 1.14.11-lx.61`** (было 1.14.10-lx.60). Серверы OpenVPN и OpenConnect больше не отказывают сразу после включения VPN: соединение ждёт туннель, до 15 секунд, а автогруппа перепроверяет такой сервер через 5, 15 и 30 секунд, а не через 5 минут. Сервер WARP через MASQUE говорит, если его регистрация удалена или ключ не от неё. Hysteria2 через узкий туннель снова работает. Правила по домену теперь видят внешнее имя сайтов с ECH, например `cloudflare-ech.com`: если такой сайт пошёл не туда, добавьте правило по его IP-адресам.
+- **HTTPS-прокси, вставленный как `https://адрес:порт`, добавляется одним нажатием.** Сначала такая ссылка по-прежнему проверяется как подписка. Если она ни разу не загрузилась, в её строке появляется «Добавить как HTTPS-прокси». Окно предупреждает о сертификате, не прошедшем проверку, и не отключает проверку без вас.
+- **Загружаются подписки и списки с обычными прокси `http://` и `https://`.** Строка считается прокси, если в ней есть порт или логин и нет ни пути, ни параметров, кроме единственного `sni`. Несколько таких строк, вставленных разом в поле добавления, сразу становятся серверами.
+- **HTTPS-прокси подписан как HTTPS.** Раньше в его строке и окне стояло HTTP. В фильтре «Протокол» для обоих по-прежнему одна кнопка HTTP.
 
 ### Техническое / Внутреннее
 - Контракт 1.1.266: `append_keys` диалекта `.conf` WireGuard. CI прогоняет запрос AI-чата через настоящее ядро без TUN.

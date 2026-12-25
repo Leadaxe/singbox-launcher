@@ -90,6 +90,12 @@ func parseSourceInput(input string, fallbackIndex int) (*parsedSourceInput, erro
 		return nil, fmt.Errorf("input is empty")
 	}
 
+	// Несколько обычных `http(s)://`, и все — прокси: сразу серверы. Одиночный
+	// адрес — сначала подписка.
+	if list, ok := subscription.BareProxyList(input); ok {
+		input = list
+	}
+
 	res := &parsedSourceInput{}
 	next := fallbackIndex
 

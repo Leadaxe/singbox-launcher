@@ -1149,6 +1149,11 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 					dropped.TextStyle = fyne.TextStyle{Italic: true}
 					lines = append(lines, container.NewBorder(nil, nil, leftPad(), nil, dropped))
 				}
+				if hint := proxyHintLine(srcPtr, func() {
+					showAddAsProxyDialog(presenter, guiState, sourceID)
+				}); hint != nil {
+					lines = append(lines, container.NewBorder(nil, nil, leftPad(), nil, hint))
+				}
 				// Эмиссионные деградации — ОТДЕЛЬНОЙ строкой, а не в общей
 				// цепочке else if: источник, потерявший члена группы, при этом
 				// вполне может быть и урезанным на последнем рубеже, и это
