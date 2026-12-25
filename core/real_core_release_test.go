@@ -663,7 +663,13 @@ func runRealCore(t *testing.T, version string) {
 	t.Cleanup(app.Quit)
 	l := newRealCoreLauncher(t)
 	ac := l.ac
+	stageBegan := time.Now()
+	stage := func(name string) {
+		t.Logf("%s: %.1f s", name, time.Since(stageBegan).Seconds())
+		stageBegan = time.Now()
+	}
 	installRealCore(t, ac, version)
+	stage("downloaded")
 	corePath := ac.FileService.SingboxPath
 	run := func(name string, args ...string) {
 		if out, err := exec.Command(name, args...).CombinedOutput(); err != nil {
@@ -706,10 +712,12 @@ func runRealCore(t *testing.T, version string) {
 	}
 	ac.StateService.MarkConfigStale()
 
+	stage("prepared")
 	if err := ac.ProcessService.Start(); err != nil {
 		t.Fatalf("start: %v", err)
 	}
 	t.Cleanup(ac.ProcessService.Stop)
+	stage("config built, checked, core started")
 	apiAnswers := func() bool {
 		conn, err := net.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", info.api))
 		if err == nil {
@@ -718,6 +726,7 @@ func runRealCore(t *testing.T, version string) {
 		return err == nil
 	}
 	waitRealCore(t, "the launcher has the list of nodes", 30*time.Second, func() bool { return len(ac.APIService.GetProxiesList()) > 0 })
+	stage("list of nodes")
 	group := ac.APIService.GetSelectedClashGroup()
 	names := map[string]bool{}
 	for _, p := range ac.APIService.GetProxiesList() {
@@ -745,11 +754,14 @@ func runRealCore(t *testing.T, version string) {
 		}
 	}
 
+	stage("two switches with a request each")
 	firstPID := ac.ProcessService.getTrackedPID()
 	ac.Backend().RestartVPN()
 	waitRealCore(t, "the core is up again after Restart", 30*time.Second, func() bool {
 		return ac.RunningState.IsRunning() && ac.ProcessService.getTrackedPID() != firstPID && apiAnswers()
 	})
+
+	stage("restarted")
 
 	// Requests to a tunnel that never comes up must not hold Stop.
 	for _, tag := range info.offline {

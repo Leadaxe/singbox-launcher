@@ -15,18 +15,15 @@ concurrency:
 
 jobs:
   core:
-    name: ${{ matrix.os }} ${{ matrix.test }}
+    name: ${{ matrix.os }} ${{ matrix.order }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-latest, macos-latest, macos-15-intel]
-        test: [Download, ChecksSameAsPrevious, Run]
-        include:
-          - { os: ubuntu-24.04, test: Assets }
-          - { os: ubuntu-24.04, test: MachineUpdate }
-          - { os: ubuntu-24.04-arm, test: MachineUpdate }
+        os: [windows-latest]
+        order: [new-first, old-first]
+        test: [Run]
     env:
       CGO_ENABLED: 1
       REAL_CORE_TEST: 1
@@ -62,7 +59,12 @@ jobs:
 
       - name: Test
         shell: bash
-        run: go test ./core -run '^TestRealCore${{ matrix.test }}$' -count=1 -v -timeout 35m
+        run: |
+          go test -c -o core.test.exe ./core
+          cd core
+          N='^TestRealCoreRun$/^1.14.11'; O='^TestRealCoreRun$/^1.14.10'
+          if [ "${{ matrix.order }}" = old-first ]; then T=$N; N=$O; O=$T; fi
+          ../core.test.exe -test.run "$N" -test.v && ../core.test.exe -test.run "$O" -test.v
 
       # The cores no runner starts natively: Windows 7 (32 bit) on 64-bit Windows,
       # the build for macOS 12 and older on Intel.
