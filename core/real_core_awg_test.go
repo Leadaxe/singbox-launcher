@@ -75,6 +75,7 @@ func TestRealCoreAWGPacketLine(t *testing.T) {
 			"unknown tag":          {"i1": good, "i3": "<zz>"},
 			"packet counter":       {"i1": good, "i3": "<c>"},
 			"the only line is bad": {"i1": "<b zz>"},
+			"every form":           {"i1": "<b ABcd><b 0x01 rest><r 0><rc 10><rd 10><t>", "i2": "text", "i3": "<d><ds><dz 2>", "i4": "<r +5>", "i5": "<t 5>"},
 			"line break":           {"i1": "<r 8>\nlisten_port=1"},
 		} {
 			t.Run(strings.TrimSpace(version+" "+name), func(t *testing.T) { runAWGPacketLine(t, version, lines) })
