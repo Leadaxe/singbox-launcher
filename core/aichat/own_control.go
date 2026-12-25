@@ -447,6 +447,8 @@ type exchange struct {
 	// patient — there are answers of the computer in the step: a cut is
 	// repeated. checking — "Check connection": one try.
 	patient, checking bool
+	// long — a summary of the conversation: it takes minutes.
+	long bool
 	// noModel — nobody needs the answer (Stop): the model is not asked.
 	noModel bool
 	// cut — its end drops the request to the chat server.
@@ -470,7 +472,7 @@ func (c *talk) newQueue() {
 
 func (c *talk) post(s *step, quiet bool, current func() bool) *reply {
 	// A repeat of the same step does not begin the queue again.
-	if s != c.queueStep && (s.only(evStart) || hasEvent(s.events, evMessage)) || c.queue == nil ||
+	if s != c.queueStep && (s.only(evStart) || hasEvent(s.events, evMessage, evCompress)) || c.queue == nil ||
 		// Another service, key or list since: how far the old one went says nothing.
 		c.device.Own != nil && !c.device.Own.sameWay(c.queueOwn) {
 		c.newQueue()
@@ -481,7 +483,7 @@ func (c *talk) post(s *step, quiet bool, current func() bool) *reply {
 	}
 	return c.exchange(&exchange{
 		body: s.body, conversation: c.id, seq: c.seq, answers: s.answers, models: c.models, queue: c.queue,
-		patient: hasEvent(s.events, evResults, evData, evRunCancelled, evContinue), current: current,
+		patient: hasEvent(s.events, evResults, evData, evRunCancelled, evContinue, evCompress), long: s.only(evCompress), current: current,
 		noModel: s.stopped, cut: c.cut,
 		route: c.route, keep: !quiet,
 		mode: func() *ownModel {
@@ -648,6 +650,8 @@ func (c *talk) deliver(x *exchange, body []byte, own *ownModel, patient bool) *r
 	limit := c.client.stepLimit
 	if own != nil && own.serverAsks() {
 		limit = limit * 8 / 5 // the server tries the models: up to 25 s each, up to 50 the last one
+	} else if x.long {
+		limit = limit * 6 / 5
 	}
 	deadline := time.Now().Add(limit)
 	for i := 0; ; i++ {

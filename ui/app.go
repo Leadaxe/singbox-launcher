@@ -105,6 +105,7 @@ func NewApp(window fyne.Window, controller *core.AppController) *App {
 	}
 	refreshChatTabIcon()
 	aichat.OnUnseenChange(controller.AIChat(), refreshChatTabIcon)
+	aichat.OpenAppLink = func(link string) { OpenLink(controller, link) }
 
 	// refreshCoreTabIcon — точка локального ядра на значке вкладки Local:
 	// серая — остановлено, зелёная — работает. Состояние удалённых машин

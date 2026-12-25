@@ -16,6 +16,7 @@ import (
 
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/paths"
+	"singbox-launcher/internal/platform"
 )
 
 const (
@@ -126,8 +127,15 @@ type Controller struct {
 	listeners  map[int]func()
 	listenerID int
 	signal     chan struct{}
-	stop       chan struct{}
-	stopOnce   sync.Once
+
+	// The poll, see poll.go. pollAgain — a conversation was finished meanwhile.
+	clock              func() time.Time // of the wall
+	random             func(n int64) int64
+	sleeps             func() bool
+	polling, pollAgain bool
+
+	stop     chan struct{}
+	stopOnce sync.Once
 }
 
 // talk — a conversation. Whatever slow it does goes on when another one is put
@@ -144,7 +152,20 @@ type talk struct {
 	gone    bool      // see chatHead
 	unseen  bool
 	draft   string
-	used    Used // of the own model
+	// See chatHead. stateRev changes with every word of the person about it: an
+	// answer of the server to what was asked before is late.
+	state    ChatState
+	closing  int // chatHead.Finish
+	wrote    MessageFrom
+	stateRev int
+	shown    []string
+	// compressedAt — when the conversation was compressed last, by the clock of the
+	// server; compressedOwn — by the person, the time is of this computer.
+	compressedAt  time.Time
+	compressedOwn bool
+	// resumeCompress — the launcher was closed in the middle, see resumeReads.
+	resumeCompress bool
+	used           Used // of the own model
 	// asleep — only the head was read; broken — the file cannot be read; dead —
 	// erased: nothing is written; deleted — erased once its changes are done.
 	asleep, broken, dead, deleted bool
@@ -228,6 +249,9 @@ func New(opts Options) *Controller {
 		guard:     opts.Guard,
 		times:     defaultGuardTimes,
 		network:   hasNetwork,
+		clock:     wallClock,
+		random:    randomUpTo,
+		sleeps:    platform.IsSleeping,
 	}
 	c.checks = newModelCaller(opts.ModelTransport, wireVersion(opts.Host.Version), c.countUsage)
 	c.checks.checking = true
@@ -364,14 +388,22 @@ type View struct {
 	// continued.
 	Chat     string   `json:"chat"`
 	ReadOnly ReadOnly `json:"read_only,omitempty"`
-	Entries  []Entry  `json:"entries"`
+	// State — finished: a new message opens it again. CanFinish — FinishChat will
+	// work.
+	State     ChatState `json:"state"`
+	CanFinish bool      `json:"can_finish"`
+	// CompressBlock and Compressing — see Chat.
+	CompressBlock CompressBlock `json:"compress_block,omitempty"`
+	Compressing   bool          `json:"compressing"`
+	Entries       []Entry       `json:"entries"`
 }
 
 func (c *talk) view() View {
 	v := View{
 		Loaded: c.loaded, Active: c.device.Active, HasPromo: c.hasPromo(), Own: c.ownView(), HasOwnKeys: len(c.device.ownKeys()) > 0, Closed: c.closed,
 		Busy: c.busy || c.working(), Status: c.status, CanWrite: c.canWrite(), CanStop: c.canStop(),
-		Chat: c.key, ReadOnly: c.readOnly(),
+		Chat: c.key, ReadOnly: c.readOnly(), State: c.currentState(), CanFinish: c.canFinish(),
+		CompressBlock: c.compressBlock(), Compressing: c.compressing(),
 		CanRetry: c.readOnly() == "" && !c.busy && !c.locked() && !c.working() && !c.cardWaits() && c.device.Active &&
 			(c.step != nil || c.hasToSend() || len(c.asks) > 0 || c.unchecked()),
 		Phase: c.phase, CanUndo: c.canUndo(), Unseen: c.unseen, Level: c.device.Level,
@@ -439,7 +471,8 @@ func (c *Controller) locked() bool { return time.Now().Before(c.lockedUntil) }
 
 // canWrite — while the assistant is at work too: the message waits for the end of
 // what has begun and goes with the nearest step.
-func (c *talk) canWrite() bool { return c.readOnly() == "" && !c.locked() }
+// The summary is the exception: a message would have the number of its step.
+func (c *talk) canWrite() bool { return c.readOnly() == "" && !c.locked() && !c.compressing() }
 
 func (c *talk) canStop() bool {
 	if !c.device.Active || c.halted || c.quiet {
@@ -612,6 +645,7 @@ func (c *Controller) load() {
 	}
 	c.now.sweepAnswers()
 	c.trim()
+	go c.pollLoop()
 	c.changed()
 }
 
@@ -626,6 +660,7 @@ func (c *Controller) Open() {
 			t.checkTimers()
 		}
 	}
+	go c.askNews(false)
 	if c.addressAsked {
 		return
 	}
@@ -764,7 +799,7 @@ func (c *Controller) turnOff(onlyOwn string) bool {
 // can be connected again.
 func (c *Controller) forgetCode() {
 	c.device.Active, c.device.Code, c.device.UsedPct, c.device.Recent = false, "", nil, nil
-	c.device.OwnOnly, c.device.OwnUsage, c.device.Account = false, nil, ""
+	c.device.OwnOnly, c.device.OwnUsage, c.device.Account, c.device.Poll = false, nil, "", nil
 	if c.device.Own != nil {
 		c.device.OwnChosen = c.device.Own.place()
 		c.device.keepOwn(*c.device.Own)
@@ -925,11 +960,13 @@ func (c *talk) keep() {
 		Head: &chatHead{
 			Kind: kindAssistant, Conversation: c.id, Title: c.title, Last: msOf(c.last), Unseen: c.unseen, Account: c.account, Bound: c.head.Bound,
 			Gone: c.gone, Pending: c.pending(), Deleted: c.deleted, extra: c.head.extra,
+			State: c.currentState(), Finish: c.closing, Wrote: c.wrote, Questions: c.questions(),
 		},
 		V: 1, Saved: time.Now().UnixMilli(), Conversation: c.id, Seq: c.seq,
 		Asks: c.asks, Next: c.next, Rated: c.rated, RateAt: msOf(c.rateAt),
 		LaterAt: msOf(c.laterAt), LaterText: c.laterText,
 		Left: msOf(c.leftAt), Relay: c.route.relay, Refused: c.refused, Used: c.used,
+		Shown: c.shown[:len(c.shown):len(c.shown)], Compressed: msOf(c.compressedAt), CompressedOwn: c.compressedOwn,
 	}
 	// Copies: these two change in place, and the bytes are made later.
 	if c.held != nil {
@@ -986,7 +1023,8 @@ func (c *talk) restore(f conversationFile) bool {
 	for _, k := range f.Consent {
 		c.consent[k] = true
 	}
-	c.asks, c.next, c.refused = f.Asks, f.Next, f.Refused
+	c.asks, c.next, c.refused, c.shown = f.Asks, f.Next, f.Refused, f.Shown
+	c.compressedAt, c.compressedOwn = timeOf(f.Compressed), f.CompressedOwn
 	c.held, c.undo = f.Held, f.Undo
 	if c.undo != nil {
 		c.Controller.leftAt = timeOf(f.Left)
@@ -1003,6 +1041,7 @@ func (c *talk) restore(f conversationFile) bool {
 		s := &step{events: f.Step.Events, body: []byte(f.Step.Body), withHelp: f.Step.Help, stopped: f.Step.Stopped}
 		if !s.only(evStart) || s.stopped {
 			c.step = s
+			c.resumeCompress = c.toCompress()
 		}
 	}
 	for _, ef := range f.Entries {
@@ -1011,7 +1050,13 @@ func (c *talk) restore(f conversationFile) bool {
 	c.laterAt, c.laterText = timeOf(f.LaterAt), f.LaterText
 	c.rateAt, c.rated = timeOf(f.RateAt), f.Rated
 	// Closed after Stop or a new message, before the end of what had begun.
-	halted := len(c.entries) > 0 && c.entries[len(c.entries)-1].kind == EntryStopped
+	halted := false
+	for i := len(c.entries) - 1; i >= 0; i-- {
+		if kind := c.entries[i].kind; kind != EntryMessage { // may come at any time
+			halted = kind == EntryStopped
+			break
+		}
+	}
 	if halted || c.typed() {
 		c.dropWaiting()
 	}
@@ -1022,7 +1067,11 @@ func (c *talk) restore(f conversationFile) bool {
 	}
 	if !halted && !c.refused && !c.cardWaits() && (c.step != nil || c.hasToSend() || len(c.asks) > 0) &&
 		!c.hasNotice(func(k NoticeKind) bool { return k == NoticeOwnModel }) {
-		c.addNotice(NoticeUpstream, nil)
+		if c.toCompress() {
+			c.addNotice(NoticeCompressFailed, nil)
+		} else {
+			c.addNotice(NoticeUpstream, nil)
+		}
 	}
 	return true
 }
@@ -1043,6 +1092,9 @@ func (c *talk) restoreEntry(f entryFile) {
 	})
 	if (e.notice == NoticeHourLimit || e.notice == NoticeDayLimit) && time.Now().Before(e.retryAt) {
 		c.lockUntil(e.retryAt)
+	}
+	if f.Kind == EntryMessage {
+		e.messageID, e.runID, e.from, e.button = f.RunID, "", fromOf(string(f.From)), goodButton(f.Button)
 	}
 	for _, call := range f.Rest {
 		e.rest = append(e.rest, c.runner.classified(call))
@@ -1131,6 +1183,7 @@ func (c *talk) send(text string, open bool) bool {
 		return false
 	}
 	c.dropWaiting()
+	c.dropCompress()
 	c.removeNotices(func(k NoticeKind) bool { return k == NoticeUndoAllFailed })
 	// Asks not begun are dropped: the server closes them before the message.
 	c.asks, c.refused = nil, false
@@ -1139,6 +1192,8 @@ func (c *talk) send(text string, open bool) bool {
 	c.arm()
 	c.draft = ""
 	c.last = time.Now()
+	c.setState(ChatOpen)
+	c.pollSoon()
 	c.add(&entry{kind: EntryUser, text: text})
 	ev := event{"type": evMessage, "text": text}
 	if open {
@@ -1198,11 +1253,14 @@ func (c *talk) stopWork() {
 	c.asks = nil
 	kept := c.next[:0:0]
 	for _, e := range c.next {
-		if k := e.kind(); k != evContinue && k != evStart && k != evStopped {
+		if k := e.kind(); k != evContinue && k != evStart && k != evStopped && k != evCompress {
 			kept = append(kept, e)
 		}
 	}
-	c.next = append(kept, event{"type": evStopped})
+	c.next = kept
+	if !(c.step != nil && c.step.only(evCompress)) { // it has no answer the person has not seen
+		c.next = append(kept, event{"type": evStopped})
+	}
 	c.again = false
 	c.laterAt, c.laterText = time.Time{}, ""
 	c.arm()
@@ -1394,6 +1452,12 @@ func (c *talk) rate(id int64, good bool) bool {
 	if !c.sendAside(ev) {
 		return false
 	}
+	switch { // the server does the same
+	case good:
+		c.setState(ChatFinished)
+	case e.good != nil && *e.good:
+		c.setState(ChatOpen)
+	}
 	e.good = &good
 	c.keep()
 	c.changed()
@@ -1484,7 +1548,7 @@ func (c *talk) pump(quiet bool) (ok bool) {
 		c.busy, c.quiet, c.status = false, false, ""
 		if !quiet {
 			// The assistant is done: it answered, waits for a card or failed.
-			if tail := c.tail(); on() && tail != before && tail != 0 && !c.gone {
+			if tail := c.tail(); on() && tail != before && tail != 0 && !c.gone && c.entries[len(c.entries)-1].kind != EntryCompressed {
 				c.unseen = true
 			}
 			c.keep()
@@ -1583,7 +1647,11 @@ func (c *talk) pump(quiet bool) (ok bool) {
 				}
 			}
 			if !quiet && !c.hasNotice(func(k NoticeKind) bool { return k == NoticeStillOffline }) {
-				c.addNotice(NoticeOffline, nil)
+				if s.only(evCompress) {
+					c.addNotice(NoticeCompressOffline, nil)
+				} else {
+					c.addNotice(NoticeOffline, nil)
+				}
 			}
 			return false
 		}
@@ -1606,6 +1674,14 @@ func (c *talk) pump(quiet bool) (ok bool) {
 			s.withHelp = true
 			s.body = c.encode(append([]event{c.help()}, s.events...))
 			continue
+		case s.only(evCompress) && refusesCompress(r) && (s.stopped || c.typed()):
+			if s.stopped {
+				c.step = nil
+			} else { // the message does not wait for "Try again"
+				c.compressRefused(r)
+				c.next = withoutKind(c.next, evCompress)
+			}
+			continue
 		case r.errorCode == errBadRequest && s.only(evContinue):
 			c.step = nil // the work on the server is over, nothing to continue
 			continue
@@ -1623,6 +1699,18 @@ func (c *talk) pump(quiet bool) (ok bool) {
 		c.step = nil
 		if hasEvent(s.events, evMessage) {
 			c.rememberConversation()
+			if c.state == ChatFinished { // finished while the message waited for "Try again"
+				c.setState(ChatOpen)
+			}
+		}
+		if c.closing > 0 { // a rating or a report after "Finish"
+			c.closing = seq
+		}
+		if s.only(evCompress) { // after Stop too: the server has done it
+			c.status = ""
+			c.onCompressed(r, s.stopped)
+			c.changed()
+			continue
 		}
 		if s.stopped {
 			c.status = ""
@@ -1638,6 +1726,7 @@ func (c *talk) pump(quiet bool) (ok bool) {
 		}
 		if r.done && !quiet {
 			c.armAfter(r.items)
+			c.pollSoon()
 		}
 		c.changed()
 	}
@@ -1648,7 +1737,7 @@ func (c *talk) pump(quiet bool) (ok bool) {
 func (c *talk) takeBack(s *step) {
 	var events []event
 	for _, e := range s.events {
-		if e.kind() != evStart && e.kind() != evContinue {
+		if e.kind() != evStart && e.kind() != evContinue && !(e.kind() == evCompress && s.stopped) {
 			events = append(events, e)
 		}
 	}
@@ -1810,25 +1899,13 @@ func (c *talk) onError(r *reply, s *step, quiet bool) bool {
 		c.addOwnNotice(r)
 		return false
 	}
+	if s.only(evCompress) && refusesCompress(r) {
+		c.compressRefused(r)
+		return false
+	}
 	switch r.errorCode {
 	case errCodeRevoked, errCodeRequired:
-		c.forgetCode()
-		c.store.writeDevice(c.device)
-		c.Controller.closed = true
-		for _, t := range append([]*talk(nil), c.talks...) {
-			if !t.asleep {
-				t.settle()
-			}
-		}
-		if r.errorCode == errCodeRevoked {
-			c.addNotice(NoticeRevoked, r)
-		} else {
-			c.addNotice(NoticeMessage, r)
-		}
-		if notice := *c.entries[len(c.entries)-1]; c != c.now {
-			notice.kept = false
-			c.now.add(&notice) // the input is closed there too
-		}
+		c.revoked(r, c)
 	case errRateLimited:
 		refuse(NoticeHourLimit)
 		c.lockUntil(r.retryAt)
@@ -1895,6 +1972,27 @@ func (c *talk) onError(r *reply, s *step, quiet bool) bool {
 		c.addNotice(NoticeMessage, r)
 	}
 	return false
+}
+
+// revoked — the server does not take the code any more; t is told first.
+func (c *Controller) revoked(r *reply, t *talk) {
+	c.forgetCode()
+	c.store.writeDevice(c.device)
+	c.closed = true
+	for _, x := range append([]*talk(nil), c.talks...) {
+		if !x.asleep {
+			x.settle()
+		}
+	}
+	if r.errorCode == errCodeRevoked {
+		t.addNotice(NoticeRevoked, r)
+	} else {
+		t.addNotice(NoticeMessage, r)
+	}
+	if notice := *t.entries[len(t.entries)-1]; t != c.now {
+		notice.kept = false
+		c.now.add(&notice) // the input is closed there too
+	}
 }
 
 // moveOn — the server does not know the conversation any more: it stays to be

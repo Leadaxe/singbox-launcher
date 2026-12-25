@@ -35,6 +35,10 @@
 //   - run — a card if Changes, Dangerous makes it red; a batch of reads is a
 //     card only while it waits, then a service line per call. Approve runs it,
 //     Decline cancels. CallView.Body unfolds; Lost — "What will be lost";
+//   - message — the L×Box team wrote: From, At, Text, Button. The launcher asks for
+//     them by itself, see poll.go; FinishChat stops it, Send begins it again;
+//   - compressed — the assistant remembers a summary of what is above, see
+//     CompressChat;
 //   - rating — "How was the conversation?": Rate; Good is set after it;
 //   - notice — Notice says which text to show, RetryAt and Limit fill it in;
 //     notices other than message and revoked offer Retry while v.CanRetry.

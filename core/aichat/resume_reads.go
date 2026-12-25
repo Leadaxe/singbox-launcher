@@ -10,6 +10,13 @@ import (
 // never repeated. The launcher starts with the system and sits in the tray:
 // nothing of this happens before the window is opened.
 func (c *talk) resumeReads() {
+	if c.resumeCompress { // the server has the same step: it is not made twice
+		c.resumeCompress = false
+		if c.toCompress() && !c.dead && c.readOnly() == "" && !c.busy {
+			c.startPump()
+		}
+		return
+	}
 	if c.dead || c.readOnly() != "" || c.busy || c.working() || c.unchecked() ||
 		c.locked() || c.refused || hasEvent(c.next, evMessage, evStopped) {
 		return

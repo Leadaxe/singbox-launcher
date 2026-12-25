@@ -14,9 +14,9 @@ import (
 func (s *Server) EnableAIChat(chat *aichat.Controller) {
 	h := aiChatHandlers{chat: chat}
 	s.chatEndpoints = []apiEndpoint{
-		{"GET", "/aichat/state", ClassRead, true, "AI chat: activation and the conversation on the screen: busy, status, entries with their ids and card states; chat — its number in /aichat/chats, read_only — why it cannot be continued: old (30 days), gone (the server does not know it), code (begun with another code), broken (its file cannot be read)", h.state},
-		{"GET", "/aichat/chats", ClassRead, true, "The conversations of this computer, the newest first: id, title, last, on_screen, unseen, busy, waits (a card waits for a decision), read_only", h.chats},
-		{"POST", "/aichat/chats", ClassDangerous, true, "{\"action\": open|delete, \"id\"}: open puts the conversation on the screen, the other actions of /aichat are about it; the previous one goes on in the background; delete erases it here, a change that has begun is finished and checked", h.chats},
+		{"GET", "/aichat/state", ClassRead, true, "AI chat: activation and the conversation on the screen: busy, status, entries with their ids and card states; chat — its number in /aichat/chats, read_only — why it cannot be continued: old (30 days), gone (the server does not know it), code (begun with another code), broken (its file cannot be read); state — open or finished; an entry of the kind message is of the L×Box team: from, at, text, button", h.state},
+		{"GET", "/aichat/chats", ClassRead, true, "The conversations of this computer, the newest first: id, title, last, on_screen, unseen, busy, waits (a card waits for a decision), read_only, state (open or finished), can_finish, compress_block (why it cannot be compressed now: read_only, busy, card, unsent, short; empty — it can), compressing, wrote (team or assistant: there is an unseen message of the L×Box team in this name)", h.chats},
+		{"POST", "/aichat/chats", ClassDangerous, true, "{\"action\": open|compress|finish|delete, \"id\"}: open puts the conversation on the screen, the other actions of /aichat are about it; the previous one goes on in the background; compress — the assistant reads a summary in place of the earlier messages, the conversation here stays whole; it may take minutes, see compressing, /aichat/stop drops it; finish — the server is not asked about it any more, a new message opens it again; delete erases it here, a change that has begun is finished and checked", h.chats},
 		{"POST", "/aichat/activate", ClassChange, true, "Activate a promo code: {\"code\"}", h.activate},
 		{"GET", "/aichat/own-model", ClassRead, true, "The screen of the own model: the services, the service and address in the form, the models by level (default_models — they are those of the service), the last outcome of every model; has_key in place of the key", h.ownModel},
 		{"POST", "/aichat/own-model", ClassDangerous, true, "The own model: {\"action\": connect|save|level|on|off|delete|list, \"service\"?: google|custom, \"address\"?, \"key\"?, \"level\"?, \"models\"?: {\"low\": [], \"medium\": [], \"high\": []}, \"default_models\"?, \"via_server\"?}; via_server — go through the L×Box server: it asks the service itself and gets the key, only where server_name is not empty; a key belongs to its service and the origin of its address: with another one the saved key of that place is used or none; list asks the service for its models; delete erases the key of the service and address, without them that of the connected model; the key is not returned", h.ownModel},
@@ -41,7 +41,7 @@ func (h aiChatHandlers) state(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, h.chat.View())
 }
 
-// chats — список разговоров; открыть и удалить один из них.
+// chats — список разговоров; открыть, закончить и удалить один из них.
 func (h aiChatHandlers) chats(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodGet {
 		h.chat.Load()
@@ -58,10 +58,15 @@ func (h aiChatHandlers) chats(w http.ResponseWriter, r *http.Request) {
 	switch req.Action {
 	case "open":
 		h.done(w, h.chat.OpenChat(req.ID), "no such conversation, see /aichat/chats")
+	case "compress":
+		why := h.chat.CompressChat(req.ID)
+		h.done(w, why == "", "it cannot be compressed now: "+string(why))
+	case "finish":
+		h.done(w, h.chat.FinishChat(req.ID), "no such conversation or it cannot be finished now, see can_finish in /aichat/chats")
 	case "delete":
 		h.done(w, h.chat.DeleteChat(req.ID), "no such conversation, see /aichat/chats")
 	default:
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "action must be open or delete"})
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "action must be open, compress, finish or delete"})
 	}
 }
 

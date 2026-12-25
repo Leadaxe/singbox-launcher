@@ -40,6 +40,10 @@ const (
 	// EntryResumed — the reads after it were cut short by the end of the launcher
 	// and went on by themselves, see resumeReads.
 	EntryResumed EntryKind = "resumed"
+	// EntryMessage — a message of the L×Box team, not an answer: From, At, Button.
+	EntryMessage EntryKind = "message"
+	// EntryCompressed — the assistant remembers a summary in place of what is above.
+	EntryCompressed EntryKind = "compressed"
 )
 
 // CardState — the state of a data or a run entry.
@@ -79,6 +83,15 @@ const (
 	NoticeUndoAskPlain NoticeKind = "undo_ask_plain"
 	// NoticeStillOffline — the changes were undone and there is still no link.
 	NoticeStillOffline NoticeKind = "still_offline"
+	// NoticeCompressOffline and NoticeCompressFailed — the conversation was not
+	// compressed: no connection; the server did not answer or refused.
+	NoticeCompressOffline NoticeKind = "compress_offline"
+	NoticeCompressFailed  NoticeKind = "compress_failed"
+	// Nothing to compress, not a failure: the conversation is short, compressed
+	// already, or the server waits for an answer of the launcher.
+	NoticeCompressShort NoticeKind = "compress_short"
+	NoticeCompressDone  NoticeKind = "compress_already"
+	NoticeCompressBusy  NoticeKind = "compress_busy"
 )
 
 // CallView — a line of a run entry.
@@ -158,7 +171,13 @@ type Entry struct {
 	// "Undo all" is there.
 	Elsewhere bool `json:"elsewhere,omitempty"`
 
-	At   *time.Time `json:"at,omitempty"`   // later, saved
+	// Message — the number of a message on the server, From — in whose name it is
+	// written, Button — nil when it has none.
+	Message string         `json:"message,omitempty"`
+	From    MessageFrom    `json:"from,omitempty"`
+	Button  *MessageButton `json:"button,omitempty"`
+
+	At   *time.Time `json:"at,omitempty"`   // later, saved, message
 	Good *bool      `json:"good,omitempty"` // rating; nil — not rated yet
 
 	Notice  NoticeKind `json:"notice,omitempty"`
@@ -255,6 +274,10 @@ type entry struct {
 
 	elsewhere bool // saved, see Entry
 
+	messageID string // message, see Entry
+	from      MessageFrom
+	button    *MessageButton // not changed in place
+
 	raw   json.RawMessage // see entryFile; not shown
 	extra map[string]json.RawMessage
 
@@ -302,6 +325,7 @@ func (e *entry) view() Entry {
 		At: timePtr(e.at), All: e.all, ByStop: e.byStop, Elsewhere: e.elsewhere, Notice: e.notice, RetryAt: timePtr(e.retryAt), Limit: e.limit,
 		Model: e.model, Detail: e.detail, ModelLimit: e.modelLimit, Path: e.path, Provider: e.provider,
 		Exit: e.exit, Answered: e.answered, AskServer: e.askServer,
+		Message: e.messageID, From: e.from, Button: e.button,
 		labels: e.labels,
 	}
 	if e.good != nil {
@@ -407,6 +431,15 @@ type chatHead struct {
 	Pending bool `json:"pending,omitempty"`
 	// Deleted — deleted by the person while its changes were running.
 	Deleted bool `json:"deleted,omitempty"`
+	// State — empty: a file of an older build, the conversation goes on.
+	State ChatState `json:"state,omitempty"`
+	// Finish — finished by the person, and the server has not been told: the last
+	// step it knows of.
+	Finish int `json:"finish,omitempty"`
+	// Wrote — among what is unseen there is a message of the team.
+	Wrote MessageFrom `json:"wrote,omitempty"`
+	// Questions — how many messages the person has sent; 0 — of an older build.
+	Questions int `json:"questions,omitempty"`
 
 	broken bool // the file cannot be read
 	// extra — the fields of a later build.
@@ -514,6 +547,11 @@ type conversationFile struct {
 	Refused bool `json:"refused,omitempty"`
 	// Used — what the conversation has spent of the own model.
 	Used Used `json:"used"`
+	// Shown — the numbers of the messages of the team that are in Entries.
+	Shown []string `json:"shown,omitempty"`
+	// Compressed and CompressedOwn — see talk.
+	Compressed    int64 `json:"compressed_at,omitempty"` // ms
+	CompressedOwn bool  `json:"compressed_own,omitempty"`
 
 	// extra — the fields of a later build, see readChat.
 	extra map[string]json.RawMessage
@@ -567,6 +605,9 @@ type entryFile struct {
 	Provider   string     `json:"provider,omitempty"`
 	RetryAt    int64      `json:"retry_at,omitempty"`
 	Limit      int        `json:"limit,omitempty"`
+	// Of a message of the team; its number is in "id".
+	From   MessageFrom    `json:"from,omitempty"`
+	Button *MessageButton `json:"button,omitempty"`
 
 	// Of a later build: raw — a record of a kind not known here, extra — fields.
 	raw   json.RawMessage
@@ -576,6 +617,7 @@ type entryFile struct {
 var knownKinds = map[EntryKind]bool{
 	EntryUser: true, EntryAnswer: true, EntryData: true, EntryRun: true, EntryLater: true, EntryRating: true, EntryNotice: true,
 	EntrySaved: true, EntryUndone: true, EntryVPNBack: true, EntryAsksFirst: true, EntryStopped: true, EntryResumed: true,
+	EntryMessage: true, EntryCompressed: true,
 }
 
 // UnmarshalJSON — a record of a later build is kept as it is: its fields may mean
@@ -659,7 +701,10 @@ func (e *entry) file(current *secretLabels) (entryFile, bool) {
 			clock := e.clock
 			f.Clock = &clock
 		}
-	case EntryAnswer, EntryData, EntryUndone, EntryVPNBack:
+	case EntryAnswer, EntryData, EntryUndone, EntryVPNBack, EntryMessage:
+		if e.kind == EntryMessage {
+			f.RunID, f.From, f.Button = e.messageID, e.from, e.button
+		}
 		// A record from before the break has a label table of its own, not kept.
 		if e.labels != nil && e.labels != current {
 			f.Text = e.labels.present(e.text, false, func(KeyRef) string { return "[key]" })

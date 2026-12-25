@@ -53,7 +53,9 @@ type talkPage struct {
 	buttons *fyne.Container
 	level   *ttwidget.Button
 	bypass  *ttwidget.Button
-	back    *listButton // see chatWindow.showBack
+	back    *listButton      // see chatWindow.showBack
+	squeeze *ttwidget.Button // "Compress"
+	finish  *ttwidget.Button
 	remove  *ttwidget.Button
 	jump    bool // another conversation: to its end
 
@@ -66,6 +68,8 @@ type talkPage struct {
 	empty    *emptyPage
 	middle   *fyne.Container
 	thinking *thinking
+	finished fyne.CanvasObject // the line at the end
+	compress *compressing
 	// selection — the message with the selected text; there is one at a time.
 	selection *selectText
 
@@ -90,15 +94,20 @@ func newTalkPage(w *chatWindow) *talkPage {
 	}
 
 	p.back = w.backToList()
+	p.squeeze = barButton(icons.Compress, func() { w.askCompress(p.view.Chat) })
+	p.finish = barButton(icons.Finish, func() { w.finishChat(p.view.Chat) })
+	p.finish.SetToolTip(locale.T("Finish the conversation"))
 	p.remove = barButton(icons.Delete, func() { w.askDelete(p.view.Chat) })
 	p.remove.SetToolTip(locale.T("Delete this conversation"))
+	p.finished = line(grayIcon(icons.Finish), locale.T("The conversation is finished"))
+	p.compress = newCompressing()
 	p.level = barButton(levelIcons[chatcore.LevelHigh], p.nextLevel)
 	p.bypass = barButton(iconLock, p.toggleBypass)
 	p.bypass.SetToolTip(locale.T("Bypass permissions"))
 	gear := barButton(theme.SettingsIcon(), func() { w.open(pageSettings) })
 	gear.SetToolTip(locale.T("AI chat settings"))
 	title := unwrappedBold(locale.T("AI chat"))
-	p.buttons = container.NewHBox(p.level, p.bypass, p.remove, gear)
+	p.buttons = container.NewHBox(p.level, p.bypass, p.squeeze, p.finish, p.remove, gear)
 	p.bar = pageHead(container.NewHBox(p.back.Container, title, layout.NewSpacer(), p.buttons))
 
 	p.feed = newColumn(feedGap)
@@ -199,10 +208,22 @@ func (p *talkPage) update(v chatcore.View) {
 	}
 	setVisible(p.level, v.Active)
 	setVisible(p.bypass, v.Active)
-	setVisible(p.buttons.Objects[3], v.Active) // the settings
+	setVisible(p.buttons.Objects[5], v.Active) // the settings
+	setEnabled(p.squeeze, v.CompressBlock == "")
+	p.squeeze.SetToolTip(compressCaption(v.CompressBlock))
+	setEnabled(p.finish, v.CanFinish)
 	setEnabled(p.remove, hasQuestion(v) || v.ReadOnly == chatcore.ReadOnlyBroken)
 	setVisible(p.inputBox, !v.Closed && v.ReadOnly == "")
 	setVisible(p.readOnly, !v.Closed && v.ReadOnly != "")
+	place := locale.T("Message")
+	if v.Compressing {
+		place = locale.T("Compressing, please wait")
+	} else if v.State == chatcore.ChatFinished {
+		place = locale.T("Write and open again")
+	}
+	if p.input.PlaceHolder != place {
+		p.input.SetPlaceHolder(place)
+	}
 	p.why.SetText(readOnlyText(v.ReadOnly))
 	setVisible(p.another, v.Closed)
 
@@ -247,7 +268,7 @@ func (p *talkPage) update(v chatcore.View) {
 // updateSend — Stop stands in place of Send while the assistant is at work or
 // waits for a card and nothing is typed.
 func (p *talkPage) updateSend() {
-	stop := p.view.CanStop && strings.TrimSpace(p.message()) == ""
+	stop := p.view.CanStop && (strings.TrimSpace(p.message()) == "" || p.view.Compressing)
 	setVisible(p.send, !stop)
 	setVisible(p.stop, stop)
 }
@@ -307,7 +328,11 @@ func (p *talkPage) updateFeed(v chatcore.View) {
 		objects = append(objects, row.object)
 	}
 	p.rows = rows
-	if v.Busy {
+	p.compress.show(v.Compressing)
+	if v.Compressing {
+		p.thinking.stop()
+		objects = append(objects, p.compress.content)
+	} else if v.Busy {
 		status := v.Status
 		if text := phaseText(v.Phase); text != "" {
 			status = text
@@ -316,6 +341,9 @@ func (p *talkPage) updateFeed(v chatcore.View) {
 		objects = append(objects, p.thinking.content)
 	} else {
 		p.thinking.stop()
+	}
+	if v.State == chatcore.ChatFinished {
+		objects = append(objects, p.finished)
 	}
 	if sameObjects(p.feed.Objects, objects) {
 		return
@@ -369,6 +397,9 @@ func (p *talkPage) rowKey(e chatcore.Entry, retry bool) string {
 	key := string(b)
 	if p.view.Closed || p.view.ReadOnly != "" {
 		key += "|closed" // there is nowhere to quote to
+	}
+	if e.Kind == chatcore.EntryMessage {
+		key += messageDate(e) // "today" of yesterday
 	}
 	if retry {
 		key += "|retry"

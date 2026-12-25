@@ -98,6 +98,9 @@ type deviceState struct {
 	Account string `json:"account,omitempty"`
 	// OnScreen — the conversation the person looked at last.
 	OnScreen string `json:"on_screen,omitempty"`
+	// Poll — when to ask the server for messages of the team, see poll.go; nil —
+	// it was never asked. Not changed in place.
+	Poll *pollState `json:"poll,omitempty"`
 	// OwnOnly — the chat was turned on with an own model: there is no promo
 	// code, the regular mode is closed.
 	OwnOnly bool `json:"own_only,omitempty"`

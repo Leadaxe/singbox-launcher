@@ -251,7 +251,7 @@ the release page in the browser. Every release carries `checksums.txt`.
   derived from the hardware. Sending is turned off in the settings, for all
   subscriptions or for one.
 - To Cloudflare, only when the user asks for WARP: the registration request with a public key generated on the device (`api.devices.cloudflare.com`, then `api.cloudflareclient.com`). Private keys stay on the device.
-- The AI chat, while it is connected: messages and the data the assistant took go to the L×Box chat server; with your own key, to the AI service you chose as well. Keys and passwords in the settings are replaced with labels. In detail: [AI Policy](AI_POLICY.md) and [what leaves the computer](AI_CHAT.md#what-leaves-the-computer-and-when).
+- The AI chat, while it is connected: messages and the data the assistant took go to the L×Box chat server; with your own key, to the AI service you chose as well. Keys and passwords in the settings are replaced with labels. While there is a conversation that is not finished, the launcher asks the same server about new messages by itself; the request has only the access key and the launcher version. In detail: [AI Policy](AI_POLICY.md) and [what leaves the computer](AI_CHAT.md#what-leaves-the-computer-and-when).
 - There is no telemetry and no analytics.
 
 ### 9.4 Files of the user

@@ -90,6 +90,9 @@ type chatRow struct {
 	on    bool
 	dot   bool
 	hover bool
+	// See Chat.
+	compressBlock chatcore.CompressBlock
+	canFinish     bool
 
 	bg     *canvas.Rectangle
 	name   *widget.Label
@@ -124,6 +127,7 @@ func (r *chatRow) set(c chatcore.Chat, now time.Time) {
 		title = locale.T("Conversation")
 	}
 	about := chatAbout(c, now)
+	r.compressBlock, r.canFinish = c.CompressBlock, c.CanFinish
 	if r.title == title && r.about == about && r.on == c.OnScreen && r.dot == c.Unseen {
 		return
 	}
@@ -149,9 +153,13 @@ func (r *chatRow) Refresh() {
 func (r *chatRow) Tapped(*fyne.PointEvent) { r.p.w.openChat(r.id) }
 
 func (r *chatRow) TappedSecondary(at *fyne.PointEvent) {
+	compress := fyne.NewMenuItem(compressCaption(r.compressBlock), func() { r.p.w.askCompress(r.id) }) // l10n-exempt: translated there
+	compress.Icon, compress.Disabled = icons.Compress, r.compressBlock != ""
+	finish := fyne.NewMenuItem(locale.T("Finish the conversation"), func() { r.p.w.finishChat(r.id) })
+	finish.Icon, finish.Disabled = icons.Finish, !r.canFinish
 	drop := fyne.NewMenuItem(locale.T("Delete"), func() { r.p.w.askDelete(r.id) })
 	drop.Icon = icons.Delete
-	widget.ShowPopUpMenuAtPosition(fyne.NewMenu("", drop), r.p.w.win.Canvas(), at.AbsolutePosition)
+	widget.ShowPopUpMenuAtPosition(fyne.NewMenu("", compress, finish, drop), r.p.w.win.Canvas(), at.AbsolutePosition)
 }
 
 func (r *chatRow) Cursor() desktop.Cursor { return desktop.PointerCursor }
@@ -182,12 +190,18 @@ func chatAbout(c chatcore.Chat, now time.Time) string {
 	switch {
 	case c.Waits:
 		state = locale.T("waiting for you")
+	case c.Compressing:
+		state = locale.T("compressing…")
 	case c.Busy:
 		state = locale.T("answering…")
+	case c.Wrote == chatcore.FromTeam:
+		state = locale.T("the L×Box team wrote")
 	case c.Unseen:
 		state = locale.T("there is an answer")
 	case c.ReadOnly != "":
 		state = locale.T("read only")
+	case c.State == chatcore.ChatFinished:
+		state = locale.T("finished")
 	}
 	day := dayText(c.Last, now, state == "")
 	switch {
@@ -357,6 +371,36 @@ func (w *chatWindow) openNext(step int) {
 func (w *chatWindow) openList() {
 	w.listOpen = true
 	w.draw()
+}
+
+// compressCaption — with the reason when it cannot be done now: a line of a menu
+// has no tooltip of its own.
+func compressCaption(b chatcore.CompressBlock) string {
+	text := locale.T("Compress the conversation")
+	if why := compressBlockText(b); why != "" {
+		text += " · " + why
+	}
+	return text
+}
+
+func (w *chatWindow) askCompress(id string) {
+	text := locale.T(compressText) + "\n\n" + locale.T("On the screen the conversation stays whole.")
+	if own := w.talk.view.Own; own != nil && own.On {
+		text += " " + locale.T("With your own model it is one request of your key.")
+	}
+	w.ask(locale.T("Compress the conversation?"), text, locale.T("Compress"), false, func() {
+		var why chatcore.CompressBlock
+		w.background(func() bool { why = w.chat.CompressChat(id); return why == "" }, func(ok bool) {
+			if text := compressBlockText(why); !ok && text != "" {
+				w.tell(locale.T("The conversation was not compressed.") + " " + upperFirst(text) + ".")
+			}
+		})
+	})
+}
+
+// finishChat — without a question: a new message opens the conversation again.
+func (w *chatWindow) finishChat(id string) {
+	w.background(func() bool { return w.chat.FinishChat(id) }, func(bool) {})
 }
 
 func (w *chatWindow) askDelete(id string) {

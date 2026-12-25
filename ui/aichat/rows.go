@@ -11,8 +11,10 @@ import (
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
+	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
 	chatcore "singbox-launcher/core/aichat"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 )
 
@@ -31,6 +33,8 @@ func (p *talkPage) newRow(e chatcore.Entry, parts []chatcore.Entry, retry bool) 
 		return p.userRow(e)
 	case chatcore.EntryAnswer:
 		return p.answerRow(e)
+	case chatcore.EntryMessage:
+		return p.messageRow(e)
 	case chatcore.EntryLater:
 		return p.laterRow(e)
 	case chatcore.EntryData:
@@ -41,6 +45,8 @@ func (p *talkPage) newRow(e chatcore.Entry, parts []chatcore.Entry, retry bool) 
 		return p.ratingRow(e)
 	case chatcore.EntryStopped:
 		return line(grayIcon(theme.MediaStopIcon()), locale.T("Stopped"))
+	case chatcore.EntryCompressed:
+		return line(grayIcon(icons.Compress), locale.T("The conversation is compressed"))
 	case chatcore.EntryResumed:
 		return line(resultIcon(true), locale.T(resumedText))
 	case chatcore.EntrySaved, chatcore.EntryUndone, chatcore.EntryVPNBack, chatcore.EntryAsksFirst:
@@ -50,6 +56,10 @@ func (p *talkPage) newRow(e chatcore.Entry, parts []chatcore.Entry, retry bool) 
 		}
 		return line(icon, wayBackText(e))
 	default:
+		switch e.Notice {
+		case chatcore.NoticeCompressShort, chatcore.NoticeCompressDone, chatcore.NoticeCompressBusy:
+			return line(grayIcon(icons.Compress), noticeText(e))
+		}
 		return p.noticeRow(e, retry)
 	}
 }
@@ -79,6 +89,35 @@ func (p *talkPage) answerRow(e chatcore.Entry) fyne.CanvasObject {
 	}
 	return newColumn(0, said(message),
 		container.NewBorder(nil, nil, nil, container.NewHBox(p.quoteButton(message), p.copyFor(text, note), flag), tight(hint(below+note))))
+}
+
+// messageRow — a message of the L×Box team: a card with the name; one written in
+// the name of the assistant looks like its answer. The text is only shown.
+func (p *talkPage) messageRow(e chatcore.Entry) fyne.CanvasObject {
+	text := present(e, e.Text)
+	shown, note := answerLimit.cut(text)
+	message := p.newAnswerText(shown, text)
+	below := container.NewHBox(layout.NewSpacer(), tight(unwrapped(note)), p.quoteButton(message), p.copyFor(text, note))
+	column := newColumn(0)
+	date := hint(messageDate(e))
+	date.Wrapping = fyne.TextWrapOff
+	if e.From == chatcore.FromAssistant {
+		column.Add(said(message))
+	} else {
+		column.Add(container.NewBorder(nil, nil, nil, date, unwrappedBold(teamName())))
+		column.Add(message)
+	}
+	if b := e.Button; b != nil {
+		button := ttwidget.NewButton(b.Label, func() { openMessageLink(b.URL) }) // l10n-exempt: a text of the server
+		button.SetToolTip(b.URL)
+		column.Add(container.New(layout.NewCustomPaddedLayout(0, 0, theme.InnerPadding(), 0), container.NewHBox(button)))
+	}
+	if e.From == chatcore.FromAssistant {
+		column.Add(container.NewBorder(nil, nil, tight(date), nil, below))
+		return column
+	}
+	column.Add(below)
+	return newPanel(cardStyle, cardPad, column)
 }
 
 // laterRow — a question the assistant promised to ask: a message with a clock.
@@ -471,7 +510,7 @@ func callStatus(e chatcore.Entry, c chatcore.CallView) fyne.CanvasObject {
 func (p *talkPage) noticeRow(e chatcore.Entry, retry bool) fyne.CanvasObject {
 	icon, style := theme.InfoIcon(), cardStyle
 	switch e.Notice {
-	case chatcore.NoticeOffline, chatcore.NoticeUpstream, chatcore.NoticeStillOffline,
+	case chatcore.NoticeOffline, chatcore.NoticeUpstream, chatcore.NoticeCompressOffline, chatcore.NoticeCompressFailed, chatcore.NoticeStillOffline,
 		chatcore.NoticeOwnModel, chatcore.NoticeUndoFailed, chatcore.NoticeUndoAsk, chatcore.NoticeUndoAskPlain:
 		icon = theme.WarningIcon()
 	case chatcore.NoticeHourLimit, chatcore.NoticeDayLimit, chatcore.NoticeCodeLimit:
