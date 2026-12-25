@@ -261,7 +261,7 @@ func BuildSettingsContent(ac *core.AppController) (fyne.CanvasObject, func()) {
 	// Subscription identification) sit together instead of being split by the
 	// Language block.
 	content := container.NewVBox(
-		fynewidget.NewSettingsBlock(locale.T("Language"), langRow),
+		fynewidget.NewSettingsBlock("", langRow),
 		fynewidget.NewSettingsBlock(locale.T("Connection"), connRows...),
 		fynewidget.NewSettingsBlock(locale.T("Subscriptions"), subRows...),
 		subIDBlock,
@@ -659,13 +659,14 @@ func buildDebugAPIRow(ac *core.AppController) fyne.CanvasObject {
 	binDir := ac.FileService.Layout.Data.Bin()
 	st := locale.LoadSettings(binDir)
 
-	status := fynewidget.NewSettingsRow(locale.T("Status: Off"), "", nil)
+	check := fynewidget.NewSwitch(nil)
+	enableRow := fynewidget.NewSettingsRow(locale.T("Enable"), "", check)
 	refreshStatus := func() {
 		addr := ac.DebugAPIAddr()
 		if addr == "" {
-			status.Name.SetText(locale.T("Status: Off"))
+			enableRow.SetNote(locale.T("Status: Off"))
 		} else {
-			status.Name.SetText(locale.Tf("Status: Listening on %s", addr))
+			enableRow.SetNote(locale.Tf("Status: Listening on %s", addr))
 		}
 	}
 	refreshStatus()
@@ -774,7 +775,6 @@ func buildDebugAPIRow(ac *core.AppController) fyne.CanvasObject {
 		portEntry.Disable()
 	}
 
-	check := fynewidget.NewSwitch(nil)
 	check.SetChecked(st.DebugAPIEnabled)
 	// Галка снимается без повторного OnChanged: иначе неудачное включение
 	// отработало бы ещё и как выключение.
@@ -849,13 +849,11 @@ func buildDebugAPIRow(ac *core.AppController) fyne.CanvasObject {
 	}
 
 	return fynewidget.NewSettingsBlock(locale.T("Debug API (localhost)"),
-		fynewidget.NewSettingsRow(locale.T("Enable"),
-			locale.T("Local read-only HTTP API for scripts and automation. Off by default. Bound to 127.0.0.1 only."), check),
+		enableRow,
 		fynewidget.SettingsContent(container.NewHBox(copyTokenBtn, regenTokenBtn)),
 		fynewidget.NewSettingsRow(locale.T("Port:"), "",
 			container.NewHBox(fynewidget.FixedWidth(90, portEntry), copyCardBtn)),
-		status,
-	)
+	).WithNote(locale.T("Local read-only HTTP API for scripts and automation. Off by default. Bound to 127.0.0.1 only."))
 }
 
 // looksLikeUUID — 8-4-4-4-12 hex check, case-insensitive. We don't

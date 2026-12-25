@@ -22,11 +22,10 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/widget"
 
 	wizardtemplate "singbox-launcher/core/template"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
-	"singbox-launcher/internal/uitheme"
 	"singbox-launcher/ui/components"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
@@ -153,17 +152,16 @@ func dnsTemplateVarRows(p *wizardpresentation.WizardPresenter, tag string, wheel
 	var rebuild func()
 	rebuild = func() {
 		rows.Objects = nil
-		rows.Add(widget.NewLabelWithStyle(
-			locale.T("Parameters"),
-			fyne.TextAlignLeading, uitheme.Heading))
+		var block []fyne.CanvasObject
 		for _, vd := range decls {
 			title := vd.Title
 			if title == "" {
 				title = vd.Name
 			}
 			store := dnsServerVarRowStore(p, m, td, tag, decls, rebuild)
-			rows.Add(wheelVarRow(wheel, vd, buildVarRow(p, m, td, vd, title, vd.Tooltip, true, gs, store)))
+			block = append(block, wheelVarRow(wheel, vd, buildVarRow(p, m, td, vd, title, vd.Tooltip, true, gs, store)))
 		}
+		rows.Add(fynewidget.NewSettingsBlock(locale.T("Parameters"), block...))
 		rows.Refresh()
 	}
 	rebuild()

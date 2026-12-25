@@ -31,7 +31,6 @@ import (
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
-	"singbox-launcher/internal/uitheme"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
 )
 
@@ -64,17 +63,9 @@ func backupSection(presenter *wizardpresentation.WizardPresenter, win fyne.Windo
 		handleBackupImport(presenter, win)
 	})
 
-	title := widget.NewLabelWithStyle(
-		locale.T("Backup"), fyne.TextAlignLeading, uitheme.Heading)
-	hint := widget.NewLabel(locale.T(settingsBackupHintText))
-	hint.Wrapping = fyne.TextWrapWord
-
-	return container.NewVBox(
-		settingsSeparatorBlock(),
-		title,
-		hint,
-		container.NewHBox(exportBtn, importBtn),
-	)
+	return fynewidget.NewSettingsBlock(locale.T("Backup"),
+		fynewidget.SettingsContent(container.NewHBox(exportBtn, importBtn)),
+	).WithNote(locale.T(settingsBackupHintText))
 }
 
 // handleBackupExport пишет файл и показывает отчёт.

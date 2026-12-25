@@ -104,15 +104,16 @@ func CreateTargetTab(presenter *wizardpresentation.WizardPresenter) fyne.CanvasO
 				// чтобы к первому клику по «+» список уже был: сама функция
 				// ничего не ждёт (SPEC 113-E M6).
 				WarmUpInterfaceHints(model)
-				box.Add(widget.NewSeparator())
 				vi := wizardtemplate.VarIndex(td.Vars)
 				resolved := wizardtemplate.ResolveTemplateVarsFor(td.Vars, model.SettingsVars, td.RawTemplate, tgt)
 				gs := presenter.GUIState()
+				var rows []fyne.CanvasObject
 				for _, vd := range targetVars {
 					rowEnabled := wizardtemplate.VarUISatisfiedFor(vd, vi, resolved, tgt)
-					box.Add(buildSettingsVarRow(presenter, model, td, vd,
+					rows = append(rows, buildSettingsVarRow(presenter, model, td, vd,
 						wizardtemplate.VarDisplayTitle(vd), wizardtemplate.VarDisplayTooltip(vd), rowEnabled, gs))
 				}
+				box.Add(fynewidget.NewSettingsBlock("", rows...))
 			}
 		}
 

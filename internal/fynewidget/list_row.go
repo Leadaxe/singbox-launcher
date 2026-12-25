@@ -316,8 +316,14 @@ type RowButton struct {
 	// MenuText — имя в меню правой кнопки; "" — надпись, без неё подсказка.
 	MenuText string
 
-	row     *ListRow
+	row     actionRow
 	focused bool
+}
+
+// actionRow — строка, под мышью у которой видны её кнопки.
+type actionRow interface {
+	setHovered(bool)
+	Refresh()
 }
 
 // MouseIn implements desktop.Hoverable.

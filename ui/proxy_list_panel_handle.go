@@ -61,6 +61,11 @@ type ProxyListPanel struct {
 	// (servers_node_info_wireguard.go). Кеш трогается только в UI-потоке.
 	endpointPoll   *proxyAutoRefresh
 	endpointStates map[string]services.EndpointStatus
+
+	// refreshChangedRows перерисовывает список, если видимые строки разошлись
+	// с данными: любой Refresh рисует всё окно, и тикеры зовут его только на
+	// перемену. Только UI-поток.
+	refreshChangedRows func()
 }
 
 // AutoRefresh возвращает тикер авто-обновления панели (nil на Local).

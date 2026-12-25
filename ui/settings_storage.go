@@ -83,7 +83,9 @@ func buildStorageSection(ac *core.AppController) (fyne.CanvasObject, func()) {
 		return s
 	}
 	render := func() {
-		modeRow.SetNote(storageModeText(info.Layout))
+		mode := storageModeText(info.Layout)
+		modeRow.SetNote(mode)
+		modeRow.Hidden = mode == ""
 		appRow.SetNote(string(info.Layout.App))
 		dataRow.SetNote(string(info.Layout.Data))
 		logsRow.SetNote(string(info.Layout.Logs))
@@ -169,10 +171,9 @@ func buildStorageSection(ac *core.AppController) (fyne.CanvasObject, func()) {
 			locale.T("Paths copied"), locale.T("Data, logs, core and template paths copied. Paste them into the bug report."))
 	})
 
-	head := fynewidget.NewSettingsRow("", locale.T("Where the launcher keeps its files. Attach “Copy paths” to bug reports."), nil)
-	all := append([]fyne.CanvasObject{head}, rows...)
-	all = append(all, fynewidget.SettingsContent(container.NewHBox(copyBtn)))
-	return fynewidget.NewSettingsBlock(locale.T("Storage"), append(all, extra...)...), refresh
+	rows = append(rows, fynewidget.SettingsContent(container.NewHBox(copyBtn)))
+	return fynewidget.NewSettingsBlock(locale.T("Storage"), append(rows, extra...)...).
+		WithNote(locale.T("Where the launcher keeps its files. Attach “Copy paths” to bug reports.")), refresh
 }
 
 // storageModeText — строка Mode: режим раскладки, для Env — какие
