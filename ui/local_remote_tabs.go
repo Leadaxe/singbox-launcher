@@ -7,6 +7,7 @@ import (
 
 	"singbox-launcher/core"
 	"singbox-launcher/core/services"
+	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/uitheme"
 )
 
@@ -109,23 +110,31 @@ func withMinimalLeftColumn(split *container.Split) fyne.CanvasObject {
 // переключение вкладки обязано отдать разделяемые слоты UIService той панели,
 // которую пользователь видит (ProxyListPanel.Activate).
 //
-// notice — плашка страховки «ядро отвергло узел» (SPEC 132 §6.1) НАД списком
-// узлов. nil допустим: вкладка строится и без неё (тесты, headless).
-// Только на Local: страховка выключает узлы ЛОКАЛЬНОГО состояния, и на Remote
-// эта полоса говорила бы о чужой машине.
-func CreateLocalTab(ac *core.AppController, notice fyne.CanvasObject) (fyne.CanvasObject, *ProxyListPanel) {
+// board — блок сообщений правой колонки; туда же уходит ошибка связи с ядром,
+// которая на Remote стоит под списком.
+func CreateLocalTab(ac *core.AppController, board *noticeBoard) (fyne.CanvasObject, *ProxyListPanel, *CoreDashboardTab) {
 	panel := CreateProxyListPanel(ac, services.ScopeLocal)
-	left := panel.Content
-	if notice != nil {
-		// Border с плашкой сверху: скрытый контейнер MinSize не занимает, и
-		// пока выключений нет, список стоит ровно там же, где стоял.
-		left = container.NewBorder(notice, nil, nil, nil, panel.Content)
+	hidden := ""
+	panel.errorLine.sink = func(topic, text string) {
+		if text == "" || text == hidden { // скрыто до следующей ошибки
+			board.Set(noticeCoreLink)
+			return
+		}
+		board.Set(noticeCoreLink, boardNotice{
+			Tone:   theme.ColorNameError,
+			Title:  text,
+			Action: locale.T("Show"),
+			Run:    func() { openErrorJournalWindow(ac, topic) },
+			Hide: func() {
+				hidden = text
+				board.Set(noticeCoreLink)
+			},
+		})
 	}
-	split := container.NewHSplit(
-		left,
-		withColumnWidth(CreateCoreDashboardTab(ac), rightColumnWidth),
-	)
-	return withMinimalLeftColumn(split), panel
+	dashboard, right := newCoreDashboard(ac, board)
+	panel.onServersChanged = dashboard.updateSummary
+	split := container.NewHSplit(panel.Content, withColumnWidth(right, rightColumnWidth))
+	return withMinimalLeftColumn(split), panel, dashboard
 }
 
 // withColumnWidth фиксирует минимальную ширину колонки, не трогая высоту:
