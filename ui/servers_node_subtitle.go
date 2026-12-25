@@ -2,12 +2,11 @@ package ui
 
 import (
 	"fmt"
-	"image/color"
 	"net"
 	"strings"
 	"time"
 
-	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/theme"
 
 	"singbox-launcher/api"
@@ -16,16 +15,13 @@ import (
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
-	"singbox-launcher/internal/nodewarn"
+	"singbox-launcher/internal/uitheme"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 )
 
-// SPEC 095 — подзаголовок узла в списке серверов.
+// SPEC 095 — подробности узла в списке серверов.
 //
-// Формат перенесён из LxBox (widgets/node_row.dart): под тегом идёт
-// «протокол·транспорт·security» — `vless·ws·Reality`, `wireguard·awg2+`, —
-// а у групп вместо протокола метка режима с размером пула и значками членов:
-// `🔀 [15] 🇩🇪🇳🇱🇫🇮`.
+// «протокол · транспорт · security», а у групп — режим, размер пула и выбор.
 //
 // Данные берутся из сгенерированного config.json: Clash API их не отдаёт.
 
@@ -83,80 +79,18 @@ const serversTitleSubtitleGap = 1
 // в подзаголовке живут эмодзи-флаги.
 const serversSubtitleMaxRunes = 42
 
-// serversDelayTextSize — размер шрифта замера.
-//
-// Чуть крупнее подзаголовка: число — то, ради чего в список смотрят чаще
-// всего, и оно должно читаться с первого взгляда.
-const serversDelayTextSize = 12
-
 // serversDelayColumnWidth — ширина зоны замера.
 //
 // Фиксированная, иначе кнопка ▶ прыгает по горизонтали от строки к строке:
 // «31 ms» и «1194 ms» дают разную ширину, и список выглядит дёргано.
 const serversDelayColumnWidth = 62
 
-// serversDelayCellHeight — высота зоны замера.
-//
-// Совпадает с высотой соседней кнопки: иначе подложка выглядит приплюснутой
-// рядом с ней.
-const serversDelayCellHeight = 30
-
-// canvasTextSetter адаптирует canvas.Text под интерфейс SetText, которого
-// ждёт pingProxy.
-//
-// Замер показывается цветным текстом, а не кнопкой: widget.Button не даёт
-// покрасить свой текст — Fyne предлагает только Importance, а тот заливает
-// весь фон, и число тонет в заливке.
-type canvasTextSetter struct {
-	text *canvas.Text
-}
-
-// SetDelay показывает удачный замер: текст и цвет строятся из ЧИСЛА.
-//
-// Отдельный вход, потому что по тексту качество связи не восстановить:
-// подпись локализована («%d ms» → «123 мс»), и любой разбор строки ломается
-// на первом же переводе. Раньше так и было — русский «123 мс» не подходил под
-// суффикс «ms» и красился как ошибка, то есть здоровый узел горел красным.
-func (s *canvasTextSetter) SetDelay(delay int64) {
-	if s == nil || s.text == nil {
-		return
-	}
-	s.text.Text = serversDelayText(delay)
-	s.text.Color = serversDelayColor(delay)
-	s.text.Refresh()
-}
-
-// SetText обновляет текст и перерисовывает его.
-//
-// Цвет ставится ПО СОДЕРЖИМОМУ, иначе прежний остаётся на новом тексте: «…»
-// после ошибки было красным (нажатие выглядело как промах). Различаются
-// ровно два известных состояния — ожидание и ошибка; всё прочее (в том числе
-// «Ping»/«Пинг» — приглашение к замеру) нейтрально и НИКОГДА не красное.
-// Числовой замер сюда не приходит: для него есть SetDelay.
-func (s *canvasTextSetter) SetText(v string) {
-	if s == nil || s.text == nil {
-		return
-	}
-	s.text.Text = v
-	switch v {
-	case serversDelayPendingText:
-		s.text.Color = theme.Color(theme.ColorNamePlaceHolder)
-	case locale.T("Error"):
-		s.text.Color = serversDelayColor(-1)
-	default:
-		s.text.Color = theme.Color(theme.ColorNamePlaceHolder)
-	}
-	s.text.Refresh()
-}
-
 // serversCoreDelayPrefix — пометка задержки, которую намерило ядро (авто-группа
 // по своему тестовому адресу), а не лаунчер по цели из настроек. Тот же знак,
 // что в LxBox; цифра при этом приглушена.
 const serversCoreDelayPrefix = "~"
 
-// serversDelayPendingText — что стоит в ячейке, пока идёт замер. Отдельная
-// константа, потому что по ней же canvasTextSetter узнаёт состояние ожидания
-// и красит его нейтрально.
+// serversDelayPendingText — что стоит в ячейке, пока идёт замер.
 const serversDelayPendingText = "…"
 
 // serversDelayMinPending — сколько «…» держится на экране минимум.
@@ -182,23 +116,19 @@ func serversDelayText(delay int64) string {
 	}
 }
 
-// serversDelayColor красит замер по качеству связи.
-//
-// Цвет несёт СЛОВО, а не фон: заливка кнопки через Importance топит текст и
-// заставляет строку кричать. Шкала как на мобиле — зелёный до 150 мс,
-// жёлтый до 300, оранжевый выше, красный на ошибке.
-func serversDelayColor(delay int64) color.Color {
+// serversDelayColor красит замер по качеству связи: до 150 мс, до 300, дальше.
+func serversDelayColor(delay int64) fyne.ThemeColorName {
 	switch {
 	case delay == -1:
-		return color.NRGBA{R: 235, G: 90, B: 90, A: 255}
+		return theme.ColorNameError
 	case delay <= 0:
-		return theme.Color(theme.ColorNamePlaceHolder)
+		return uitheme.ColorMuted
 	case delay < 150:
-		return color.NRGBA{R: 80, G: 200, B: 110, A: 255}
+		return theme.ColorNameSuccess
 	case delay < 300:
-		return color.NRGBA{R: 220, G: 190, B: 80, A: 255}
+		return theme.ColorNameWarning
 	default:
-		return color.NRGBA{R: 235, G: 150, B: 70, A: 255}
+		return uitheme.ColorSlow
 	}
 }
 
@@ -223,52 +153,41 @@ func truncateSubtitle(s string) string {
 	return string(runes[:serversSubtitleMaxRunes-1]) + "…"
 }
 
-// serversNodeSubtitle строит подзаголовок для строки списка.
+// serversNodeDetails — подробности строки: знак режима у группы и куски текста.
 //
-// Пустая строка означает «показывать нечего» — узла нет в конфиге либо это
-// служебный outbound. Вызывающий в этом случае прячет Label.
+// Пусто — узла нет в конфиге либо это служебный outbound.
 //
 // Конфиг берётся по scope (effectiveNodeConfigPath): вкладка Remote описывает
 // ядро удалённой машины, и узлы, существующие только там (её endpoint'ы,
 // её локальные источники), в локальном bin/config.json не найдутся — подпись
 // молча пропадала.
-func serversNodeSubtitle(ac *core.AppController, proxyInfo api.ProxyInfo, scope services.ProxyScope) string {
+func serversNodeDetails(ac *core.AppController, proxyInfo api.ProxyInfo, scope services.ProxyScope) (mark string, parts []string) {
 	if ac == nil || ac.FileService == nil {
-		return ""
+		return "", nil
 	}
-	nodes := wizardbusiness.LoadConfigNodes(effectiveNodeConfigPath(ac, scope))
-	node := nodes.Lookup(proxyInfo.Name)
+	node := wizardbusiness.LoadConfigNodes(effectiveNodeConfigPath(ac, scope)).Lookup(proxyInfo.Name)
 	if node == nil || node.IsService() {
-		return ""
+		return "", nil
 	}
-
 	if node.IsGroup() {
-		return groupSubtitle(node, proxyInfo.NowOrEmpty())
+		mark, text := groupDetails(node, proxyInfo.NowOrEmpty())
+		return mark, []string{text}
 	}
-	// SPEC 131 §6: узел, у которого конвейер что-то снял или привёл, говорит
-	// об этом ПЕРВЫМ делом. Состав («vless·ws·tls») читается и из окна Info,
-	// а снятое поле не видно больше нигде и молча меняет поведение узла.
-	//
-	// Глиф тот же ⚠, что у остальных пометок списка: новых знаков волна не
-	// заводит, а развилка «какой именно смысл» живёт в окне узла.
-	if warn := nodewarn.Subtitle(nodeWarningsFor(ac, proxyInfo.Name, scope)); warn != "" {
-		return warn
-	}
-	base := strings.Join(node.SubtitleParts(), "·")
+	parts = node.SubtitleParts()
 	if strings.EqualFold(node.Type, configtypes.SchemeTailscale) {
-		return tailscaleSubtitle(ac, node, proxyInfo.Name, scope, base)
+		return "", tailscaleDetails(ac, node, proxyInfo.Name, scope, parts)
 	}
-	return base
+	return "", parts
 }
 
-// tailscaleSubtitle — подзаголовок узла Tailscale: роль узла в tailnet
+// tailscaleDetails — подробности узла Tailscale: роль узла в tailnet
 // (SPEC 157). У обычного узла подзаголовок описывает транспорт, а у
 // Tailscale транспорт один и тот же, и единственное, что отличает узлы
 // друг от друга в списке, — через чей выход идёт трафик:
 //
-//	tailscale ‣ gl-mt2500 · direct 31.184.97.44:41641 — выход через машину
+//	tailscale · ‣ gl-mt2500 · direct 31.184.97.44:41641 — выход через машину
 //	                        tailnet и путь до неё (SPEC 158);
-//	tailscale·exit node     — сам узел анонсируется выходом;
+//	tailscale · exit node   — сам узел анонсируется выходом;
 //	tailscale               — выхода нет (трафик только в tailnet).
 //
 // Выход берётся с живого статуса ядра — он говорит, через кого трафик идёт
@@ -277,9 +196,9 @@ func serversNodeSubtitle(ac *core.AppController, proxyInfo api.ProxyInfo, scope 
 // же, что у группы перед выбранным узлом: смысл тот же — «идёт через».
 // Путь (direct / peer relay / relay <регион>) — из того же снимка потока,
 // только у живого выхода; пока ядро выходу не писало, пути нет и хвоста нет.
-func tailscaleSubtitle(ac *core.AppController, node *wizardbusiness.ConfigNode, tag string, scope services.ProxyScope, base string) string {
+func tailscaleDetails(ac *core.AppController, node *wizardbusiness.ConfigNode, tag string, scope services.ProxyScope, base []string) []string {
 	if adv, _ := node.Raw["advertise_exit_node"].(bool); adv {
-		return base + "·" + locale.T("exit node")
+		return append(base, locale.T("exit node"))
 	}
 	exit, path := "", ""
 	if st, ok := ac.TailscaleStatus(core.TailscaleIn(scope), tag); ok && st.ExitNode != nil {
@@ -296,10 +215,11 @@ func tailscaleSubtitle(ac *core.AppController, node *wizardbusiness.ConfigNode, 
 	if exit == "" {
 		return base
 	}
+	base = append(base, groupNowSeparator+" "+exit)
 	if path != "" {
-		exit += " · " + path
+		base = append(base, path)
 	}
-	return base + " " + groupNowSeparator + " " + exit
+	return base
 }
 
 // tailscaleExitShortName — имя выхода для подзаголовка: у MagicDNS-имени
@@ -317,32 +237,38 @@ func tailscaleExitShortName(exit string) string {
 	return exit
 }
 
-// groupSubtitle описывает группу: режим, размер пула и текущий выбор.
-//
-// Режим стоит знаком в начале строки (icons.Mark…): строка списка показывает
-// его значком с подсказкой.
+// groupDetails описывает группу: знак режима (icons.Mark…) и текст «режим, размер
+// пула: текущий выбор».
 //
 // now — тег узла, который группа держит активным (Clash API, поле "now").
 // Он важнее набора флагов: состав пула виден в «Info» и меняется редко, а
 // выбор меняется на каждом замере, и именно через него идёт трафик. Флаги
 // членов показываются только когда выбор неизвестен — иначе строка была бы
 // пустой там, где ядро ещё не отчиталось.
-func groupSubtitle(node *wizardbusiness.ConfigNode, now string) string {
+func groupDetails(node *wizardbusiness.ConfigNode, now string) (mark, text string) {
 	mark, mode := groupModeLabel(node)
-
-	label := fmt.Sprintf("%s [%d]", mark, len(node.GroupMembers))
-	if mode != "" {
-		label += " " + mode
+	n := len(node.GroupMembers)
+	switch {
+	case mark == icons.MarkManual:
+		text = locale.Tf("Manual choice, one of %d", n)
+	case mark == icons.MarkHold:
+		text = locale.Tf("Hold, one of %d", n)
+	case mark == icons.MarkFailover:
+		text = locale.Tf("Failover, one of %d", n)
+	case mark == icons.MarkBalancer:
+		text = locale.Tf("Balancer over %d", n)
+	case mode == locale.T("fastest"):
+		text = locale.Tf("Fastest of %d", n)
+	default: // незнакомый режим показывается как есть
+		text = fmt.Sprintf("%s, %d", mode, n)
 	}
-
 	if now = strings.TrimSpace(now); now != "" {
-		return label + " " + groupNowSeparator + " " + now
+		return mark, text + ": " + now
 	}
-
 	if badges := poolBadges(node.GroupMembers); badges != "" {
-		label += " " + badges
+		text += " " + badges
 	}
-	return label
+	return mark, text
 }
 
 // groupModeLabel подбирает знак и подпись режима отбора.

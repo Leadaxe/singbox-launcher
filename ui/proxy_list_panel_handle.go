@@ -66,6 +66,11 @@ type ProxyListPanel struct {
 	// с данными: любой Refresh рисует всё окно, и тикеры зовут его только на
 	// перемену. Только UI-поток.
 	refreshChangedRows func()
+	// onServersChanged — перемена в списке или выборе; тот, кто показывает
+	// используемый сервер вне списка, сверяет своё. Только UI-поток.
+	onServersChanged func()
+	// errorLine — последняя ошибка связи с ядром.
+	errorLine *errorStatusLine
 }
 
 // AutoRefresh возвращает тикер авто-обновления панели (nil на Local).
