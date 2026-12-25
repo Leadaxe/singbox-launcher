@@ -8,6 +8,7 @@ import (
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
+	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
 	chatcore "singbox-launcher/core/aichat"
 	"singbox-launcher/internal/constants"
@@ -18,7 +19,10 @@ import (
 
 // startPage — the chat is not on yet: two ways to turn it on. Nothing leaves the
 // computer from here.
-type startPage struct{ content fyne.CanvasObject }
+type startPage struct {
+	content fyne.CanvasObject
+	back    *ttwidget.Button
+}
 
 func newStartPage(w *chatWindow) *startPage {
 	way := func(icon fyne.Resource, title, text string, page pageKind) fyne.CanvasObject {
@@ -26,11 +30,14 @@ func newStartPage(w *chatWindow) *startPage {
 			newColumn(-theme.InnerPadding(), bold(title), hint(text)))
 		return fynewidget.NewTapWrap(newPanel(cardStyle, cardPad, row), func() { w.open(page) })
 	}
-	return &startPage{pageScroll(newColumn(2*theme.Padding(),
+	p := &startPage{back: w.backToList()}
+	scroll := pageScroll(newColumn(2*theme.Padding(),
 		wrapped(locale.T(introText)),
 		way(theme.MailComposeIcon(), locale.T("Enter promo code"), locale.T("The code comes from the L×Box developer."), pageCode),
 		way(theme.LoginIcon(), locale.T("Connect your own model"), locale.T("Your key of Google or another service, no promo code."), pageOwn),
-	))}
+	))
+	p.content = container.NewBorder(pageHead(container.NewHBox(p.back, unwrappedBold(locale.T("AI chat")))), nil, nil, nil, scroll)
+	return p
 }
 
 // codePage — the promo code. Nothing leaves the computer before Activate.

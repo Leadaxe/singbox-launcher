@@ -396,7 +396,7 @@ func (l *selectLayer) Tapped(ev *fyne.PointEvent) {
 
 func (l *selectLayer) TappedSecondary(ev *fyne.PointEvent) {
 	quote := fyne.NewMenuItem(locale.T("Quote"), func() { l.page().quote(l.owner) })
-	quote.Disabled = l.page().view.Closed
+	quote.Disabled = l.page().view.Closed || l.page().view.ReadOnly != ""
 	widget.ShowPopUpMenuAtPosition(fyne.NewMenu("", fyne.NewMenuItem(locale.T("Copy"), l.copy), quote),
 		l.page().w.win.Canvas(), ev.AbsolutePosition)
 }

@@ -524,12 +524,25 @@ func TestConversationFiles(t *testing.T) {
 	}
 	edit(one, func(f map[string]any) {
 		f["head"].(map[string]any)["state"], f["later_field"] = "finished", map[string]any{"a": 1}
+		message := map[string]any{"t": "message", "id": "m_1", "from": "team", "text": "Hello", "at": "later", "link": []any{1}}
+		f["shown"], f["entries"] = []any{"m_1"}, append(f["entries"].([]any), message, map[string]any{"t": "compressed", "at": 5})
+		f["entries"].([]any)[0].(map[string]any)["mark"] = 7
 	})
 	author := []byte(`{"head":{"kind":"author","last":1},"messages":[1]}`)
 	for name, data := range map[string][]byte{"author.json": author, two + ".json": []byte(`{"head":{"last":`)} {
 		if err := os.WriteFile(filepath.Join(dir, name), data, fileMode); err != nil {
 			t.Fatal(err)
 		}
+	}
+
+	devicePath := filepath.Join(s.c.store.dir, deviceFileName)
+	device, err := os.ReadFile(devicePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const poll = `"poll":{"next":12345678901234567890,"step":2}`
+	if err := os.WriteFile(devicePath, []byte("{"+poll+","+string(device[1:])), fileMode); err != nil {
+		t.Fatal(err)
 	}
 
 	s.start()
@@ -539,7 +552,9 @@ func TestConversationFiles(t *testing.T) {
 	if v := s.open(two); v.CanWrite || v.ReadOnly != ReadOnlyBroken {
 		t.Errorf("the damaged one: %+v", v)
 	}
-	s.open(one)
+	if v := s.open(one); len(v.Entries) != 2 {
+		t.Errorf("the records of a later build are shown: %+v", v.Entries)
+	}
 	s.c.mu.Lock()
 	after := s.c.now.labels.maskText("see " + testSubURL + " and " + testPastedURL)
 	s.c.mu.Unlock()
@@ -560,6 +575,20 @@ func TestConversationFiles(t *testing.T) {
 	if err != nil || !strings.HasPrefix(string(data), `{"head":{"kind":"assistant"`) || !strings.Contains(string(data), `"state":"finished"`) ||
 		!strings.Contains(string(data), `"later_field":{"a":1}`) || !strings.Contains(string(data), "fedcba9876543210") {
 		t.Errorf("the file: %v %s", err, data)
+	}
+	for _, want := range []string{
+		`"shown":["m_1"]`, `{"at":"later","from":"team","id":"m_1","link":[1],"t":"message","text":"Hello"}`, `{"at":5,"t":"compressed"}`, `"mark":7`,
+	} {
+		if !strings.Contains(string(data), want) {
+			t.Errorf("lost: %s", want)
+		}
+	}
+	s.c.SetLevel(LevelLow)
+	if err := s.c.store.flush(); err != nil {
+		t.Fatal(err)
+	}
+	if device, err := os.ReadFile(devicePath); err != nil || !strings.Contains(string(device), poll) {
+		t.Errorf("state.json: %v %s", err, device)
 	}
 
 	if !s.c.TurnOff() || len(s.c.Chats()) != 0 {

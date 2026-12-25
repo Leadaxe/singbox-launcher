@@ -108,6 +108,9 @@ type deviceState struct {
 	OwnKept   []ownModel  `json:"-"`
 	OwnChosen string      `json:"-"`
 	OwnUsage  *modelUsage `json:"own_usage,omitempty"`
+
+	// extra — the fields of a later build.
+	extra map[string]json.RawMessage
 }
 
 func newDeviceState() deviceState {
@@ -140,6 +143,9 @@ func (s *store) readDevice() deviceState {
 		return newDeviceState()
 	}
 	st := f.state()
+	if raw, err := os.ReadFile(filepath.Join(s.dir, deviceFileName)); err == nil {
+		st.extra = unknownFields(raw, f)
+	}
 	st.Active = st.Active && st.Token != ""
 	st.Level = validLevel(st.Level)
 	if len(st.Recent) > recentLimit {
@@ -260,7 +266,7 @@ func (s *store) read(name string, out any) bool {
 }
 
 func (s *store) writeDevice(st deviceState) {
-	data := marshalText(st.file())
+	data := withFields(marshalText(st.file()), st.extra)
 	s.put(deviceFileName, func() []byte { return data })
 }
 

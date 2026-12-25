@@ -255,6 +255,9 @@ type entry struct {
 
 	elsewhere bool // saved, see Entry
 
+	raw   json.RawMessage // see entryFile; not shown
+	extra map[string]json.RawMessage
+
 	notice  NoticeKind
 	retryAt time.Time
 	limit   int
@@ -430,11 +433,18 @@ func unknownFields(data []byte, known any) map[string]json.RawMessage {
 	if json.Unmarshal(data, &all) != nil {
 		return nil
 	}
-	t := reflect.TypeOf(known)
-	for i := 0; i < t.NumField(); i++ {
-		name, _, _ := strings.Cut(t.Field(i).Tag.Get("json"), ",")
-		delete(all, name)
+	forget := func(reflect.Type) {}
+	forget = func(t reflect.Type) {
+		for i := 0; i < t.NumField(); i++ {
+			if f := t.Field(i); f.Anonymous {
+				forget(f.Type)
+			} else {
+				name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+				delete(all, name)
+			}
+		}
 	}
+	forget(reflect.TypeOf(known))
 	if len(all) == 0 {
 		return nil
 	}
@@ -555,6 +565,44 @@ type entryFile struct {
 	Provider   string     `json:"provider,omitempty"`
 	RetryAt    int64      `json:"retry_at,omitempty"`
 	Limit      int        `json:"limit,omitempty"`
+
+	// Of a later build: raw — a record of a kind not known here, extra — fields.
+	raw   json.RawMessage
+	extra map[string]json.RawMessage
+}
+
+var knownKinds = map[EntryKind]bool{
+	EntryUser: true, EntryAnswer: true, EntryData: true, EntryRun: true, EntryLater: true, EntryRating: true, EntryNotice: true,
+	EntrySaved: true, EntryUndone: true, EntryVPNBack: true, EntryAsksFirst: true, EntryStopped: true, EntryResumed: true,
+}
+
+// UnmarshalJSON — a record of a later build is kept as it is: its fields may mean
+// something else.
+func (f *entryFile) UnmarshalJSON(data []byte) error {
+	var kind struct {
+		Kind EntryKind `json:"t"`
+	}
+	if err := json.Unmarshal(data, &kind); err != nil {
+		return err
+	}
+	if !knownKinds[kind.Kind] {
+		*f = entryFile{Kind: kind.Kind, raw: append(json.RawMessage(nil), data...)}
+		return nil
+	}
+	type plain entryFile
+	if err := unmarshalNumbers(data, (*plain)(f)); err != nil {
+		return err
+	}
+	f.extra = unknownFields(data, *f)
+	return nil
+}
+
+func (f entryFile) MarshalJSON() ([]byte, error) {
+	if f.raw != nil {
+		return f.raw, nil
+	}
+	type plain entryFile
+	return withFields(marshalText(plain(f)), f.extra), nil
 }
 
 // resultFile — the screen needs only the text of the error from an answer.
@@ -582,10 +630,13 @@ func timeOf(ms int64) time.Time {
 
 // file — false: this record is not kept.
 func (e *entry) file(current *secretLabels) (entryFile, bool) {
+	if e.raw != nil {
+		return entryFile{Kind: e.kind, raw: e.raw}, true
+	}
 	f := entryFile{
 		Kind: e.kind, Text: e.text, Seq: e.seq, Reported: e.reported, State: e.state,
 		What: e.what, WithApps: e.withApps, Full: e.full, RunID: e.runID, Calls: e.calls, Lost: e.lost, At: msOf(e.at), Good: e.good,
-		NoRollback: e.noRollback, Undone: e.undone, All: e.all, ByStop: e.byStop, Elsewhere: e.elsewhere, Model: e.model,
+		NoRollback: e.noRollback, Undone: e.undone, All: e.all, ByStop: e.byStop, Elsewhere: e.elsewhere, Model: e.model, extra: e.extra,
 	}
 	f.Interrupted = e.interrupted && e.state == CardWaiting
 	switch e.kind {

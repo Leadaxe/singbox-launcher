@@ -25,7 +25,7 @@ func openAIChat(ac *core.AppController) {
 // createAIChatTab — the chat has a window of its own, choosing the tab opens it;
 // here is what it is and the button to open it once more.
 func createAIChatTab(ac *core.AppController) fyne.CanvasObject {
-	button := widget.NewButtonWithIcon(locale.T("AI chat"), icons.AIChat, func() { openAIChat(ac) })
+	button := widget.NewButtonWithIcon(locale.T("Chats"), icons.AIChat, func() { openAIChat(ac) })
 	button.Importance = widget.HighImportance
 	if ac.AIChat() == nil {
 		button.Disable()

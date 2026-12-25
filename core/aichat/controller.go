@@ -390,6 +390,9 @@ func (c *talk) view() View {
 	}
 	offers := c.offersUndo()
 	for _, e := range c.entries {
+		if e.raw != nil {
+			continue
+		}
 		view := e.view()
 		view.OffersUndo = e == offers
 		view.CannotUndo = view.CannotUndo || e.kind == EntryRun && c.guard == nil
@@ -993,12 +996,16 @@ func (c *talk) restore(f conversationFile) bool {
 }
 
 func (c *talk) restoreEntry(f entryFile) {
+	if f.raw != nil {
+		c.add(&entry{kind: f.Kind, raw: f.raw, labels: c.labels})
+		return
+	}
 	e := c.add(&entry{
 		kind: f.Kind, withApps: f.WithApps, full: f.Full, text: f.Text, seq: f.Seq, reported: f.Reported, labels: c.labels, state: f.State,
 		what: f.What, runID: f.RunID, lost: f.Lost, at: timeOf(f.At), good: f.Good,
 		offset: f.Offset, carry: f.Carry, carryExtra: f.CarryExtra, fromDisk: true,
 		interrupted: f.Interrupted || f.State == CardRunning,
-		noRollback:  f.NoRollback, undone: f.Undone, all: f.All, byStop: f.ByStop, elsewhere: f.Elsewhere, model: f.Model,
+		noRollback:  f.NoRollback, undone: f.Undone, all: f.All, byStop: f.ByStop, elsewhere: f.Elsewhere, extra: f.extra, model: f.Model,
 		notice: f.Notice, detail: f.Detail, modelLimit: f.ModelLimit, path: f.Path, exit: f.Exit, answered: f.Answered, askServer: f.AskServer, provider: f.Provider, retryAt: timeOf(f.RetryAt),
 		limit: f.Limit, kept: f.Kind == EntryNotice && f.Notice != NoticeOwnModel,
 	})
