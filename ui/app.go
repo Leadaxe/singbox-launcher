@@ -372,7 +372,9 @@ func (a *App) registerShortcuts() {
 }
 
 // GetContent returns the root content for the main window.
-func (a *App) GetContent() fyne.CanvasObject { return a.tabs }
+func (a *App) GetContent() fyne.CanvasObject {
+	return container.New(&minSizeBox{min: fyne.NewSize(tabStripWidth(a.tabs.Items), 0)}, a.tabs)
+}
 
 // indexEmojiSep — returns the byte index just AFTER the first ASCII
 // space following an emoji prefix in s ("🚀 Core" → 5, "Core" → 0).

@@ -26,7 +26,7 @@ What the launcher sends outside the AI chat is described in the
 
 ## Where AI is used
 
-The AI chat (the **AI chat** button on the **Help** tab or the same item in the
+The AI chat (the **AI chat** tab of the launcher or the same item in the
 tray menu) is an optional assistant that helps to set up the launcher and find
 problems. How to use it is described in the [guide to the AI chat](AI_CHAT.md).
 

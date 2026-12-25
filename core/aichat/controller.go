@@ -357,7 +357,7 @@ func (c *Controller) View() View {
 	return v
 }
 
-// Unseen — see View.Unseen; cheap, for the tray and the Help tab.
+// Unseen — see View.Unseen; cheap, for the tray and the tab of the chat.
 func (c *Controller) Unseen() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()

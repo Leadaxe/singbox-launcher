@@ -856,7 +856,7 @@ func main() {
 	app := ui.NewApp(controller.UIService.MainWindow, controller)
 	controller.UIService.MainWindow.SetContent(fynetooltip.AddWindowToolTipLayer(
 		ui.WithMinWindowSize(app.GetContent()), controller.UIService.MainWindow.Canvas()))
-	// SPEC 098 §3.2: 1000×700 — и стартовый размер, и минимум. Растянуть
+	// SPEC 098 §3.2: ui.MinWindowSize — и стартовый размер, и минимум. Растянуть
 	// можно, сжать ниже нельзя: на вкладках Local и Remote две колонки, и
 	// ниже этого они не деградируют, а превращаются в кашу из обрезанных
 	// подписей. Прежние 350×450 остались от одноколоночной эпохи.

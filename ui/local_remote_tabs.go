@@ -3,6 +3,7 @@ package ui
 import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/theme"
 
 	"singbox-launcher/core"
 	"singbox-launcher/core/services"
@@ -152,10 +153,9 @@ func CreateRemoteTab(ac *core.AppController) (fyne.CanvasObject, *ProxyListPanel
 // MinWindowSize — минимальный и стартовый размер главного окна (§3.2).
 //
 // Растянуть можно, сжать ниже — нет: обе колонки перестают помещаться, и
-// вместо деградации получается каша из обрезанных подписей. 1000 берётся из
-// измеримого: левая колонка не ужимается ниже ~420px (иначе имена узлов
-// схлопываются в многоточие), правой нужно ~300px на строку версии ядра и
-// адрес машины, плюс поля и разделитель. 700 по высоте — блок Core занимает
+// вместо деградации получается каша из обрезанных подписей. Ширина — сумма
+// наименьших ширин колонок; если строке вкладок нужно больше, окно шире
+// (tabStripWidth). 700 по высоте — блок Core занимает
 // ~400px, ниже должно оставаться место хотя бы на несколько строк списка.
 //
 // Адаптивная раскладка (одна колонка на узких экранах) вне scope SPEC 098.
@@ -192,6 +192,18 @@ func (b *minSizeBox) MinSize(objects []fyne.CanvasObject) fyne.Size {
 		}
 	}
 	return out
+}
+
+// tabStripWidth — ширина, при которой видны все вкладки: у́же AppTabs прячет
+// последние в «…», а AI-чат должен быть на виду всегда. Считается как у кнопок
+// вкладок Fyne; у подписи есть запас на точку «новое в чате».
+func tabStripWidth(items []*container.TabItem) float32 {
+	style := fyne.TextStyle{Bold: true}
+	width := fyne.MeasureText(" ●", theme.TextSize(), style).Width + 2*theme.Padding()
+	for _, item := range items {
+		width += fyne.MeasureText(item.Text, theme.TextSize(), style).Width + 2*theme.InnerPadding() + theme.Padding()
+	}
+	return width
 }
 
 // WithMinWindowSize оборачивает контент главного окна, задавая ему нижнюю
