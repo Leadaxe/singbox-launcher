@@ -2,7 +2,6 @@ package ui
 
 import (
 	"fmt"
-	"image/color"
 	"strings"
 	"sync"
 	"time"
@@ -33,6 +32,7 @@ const (
 	machinesRemoveBodyText = "Remove %s? Its config, wizard states and client keys are deleted from this launcher.\n\nAccess on the machine itself stays registered — revoke it there with `sing-box lxd client remove`."
 	machinesUnbuiltTip     = "The settings of the machine are newer than its config. Press Deploy to build the config and send it."
 	machinesDriftTip       = "The machine runs a different config than the one saved here. Press Deploy to send it."
+	machinesServiceTip     = "Service: restart, update the core, pairing, paths and logs"
 	powerRestartBodyText   = "Restart the core on %s? Everyone routing through that machine loses VPN for a moment; if the start fails, the machine is left without a core."
 )
 
@@ -59,9 +59,14 @@ const (
 
 // machineListPanel — состояние правой колонки.
 type machineListPanel struct {
-	ac        *core.AppController
-	registry  *services.RemoteRegistry
-	list      *fyne.Container
+	ac       *core.AppController
+	registry *services.RemoteRegistry
+	list     *fyne.Container
+	// rows — строки машин по id. Живут, пока машина в реестре: перерисовка
+	// меняет их содержимое, а не пересоздаёт, и ничего под мышью не мигает.
+	rows map[string]*machineRow
+	// selected — строка, которую выделили нажатием.
+	selected  *machineRow
 	container *fyne.Container
 	// proxies — панель списка узлов слева. Панель машин ею управляет: до
 	// Connect она скрыта, после — показывается и перечитывается.
@@ -141,6 +146,7 @@ func CreateMachineListPanel(ac *core.AppController, proxies *ProxyListPanel) fyn
 		ac:             ac,
 		registry:       services.NewRemoteRegistry(ac.FileService.Layout.Data),
 		proxies:        proxies,
+		rows:           make(map[string]*machineRow),
 		health:         make(map[string]services.RemoteHealth),
 		errLog:         make(map[string][]connectFailure),
 		connectAttempt: make(map[string]int),
@@ -176,7 +182,7 @@ func CreateMachineListPanel(ac *core.AppController, proxies *ProxyListPanel) fyn
 		container.NewHBox(orderBtn, addBtn),
 	)
 
-	scroll := container.NewVScroll(p.list)
+	scroll := container.NewVScroll(container.NewBorder(nil, nil, nil, components.NewScrollGutter(), p.list))
 	p.container = container.NewBorder(container.NewVBox(header, widget.NewSeparator()), nil, nil, nil, scroll)
 	p.Reload()
 
@@ -215,316 +221,354 @@ func CreateMachineListPanel(ac *core.AppController, proxies *ProxyListPanel) fyn
 }
 
 // Reload перечитывает реестр и перерисовывает строки.
+//
+// Никаких сетевых опросов здесь: показ списка — не повод стучаться к чужим
+// хостам. Состояние машины появляется только после явного Connect.
 func (p *machineListPanel) Reload() {
 	list, err := p.registry.List()
 	if err != nil {
 		debuglog.WarnLog("machine list: read registry: %v", err)
 	}
-	p.list.RemoveAll()
+	p.showMachines(list)
+}
+
+// showMachines приводит строки списка к записям реестра.
+func (p *machineListPanel) showMachines(list []services.RemoteDaemon) {
+	activeID, _, _ := GetLxdRemoteOverride()
+	rows := make(map[string]*machineRow, len(list))
+	objects := make([]fyne.CanvasObject, 0, len(list)+1)
+	for _, d := range list {
+		row := p.rows[d.ID]
+		if row == nil {
+			row = newMachineRow(p)
+		}
+		row.update(d, d.ID == activeID)
+		rows[d.ID] = row
+		objects = append(objects, row.block)
+	}
+	p.rows = rows
 	if len(list) == 0 {
 		// Пустой список — не ошибка: пользователь ещё не сопрягался ни с чем.
 		// Говорим, что делать, вместо пустого места.
 		hint := widget.NewLabel(locale.T("No remote machines yet. Press “+ Add” and paste the invite printed by `sing-box lxd` on the machine you want to manage."))
 		hint.Wrapping = fyne.TextWrapWord
-		p.list.Add(hint)
-		p.list.Refresh()
-		return
+		objects = append(objects, hint)
 	}
-	activeID, _, _ := GetLxdRemoteOverride()
-	for _, d := range list {
-		p.list.Add(p.buildRow(d, d.ID == activeID))
-	}
+	p.list.Objects = objects
 	p.list.Refresh()
-	// Никаких сетевых опросов здесь: показ списка — не повод стучаться к
-	// чужим хостам. Состояние машины появляется только после явного Connect.
 }
 
-// buildRow — одна строка машины: имя, платформа, адрес, статус и кнопки.
-func (p *machineListPanel) buildRow(d services.RemoteDaemon, active bool) fyne.CanvasObject {
-	// Соединения с машиной ещё не было — про её ядро мы не знаем НИЧЕГО, и
+// machineRow — блок одной машины: паспорт с кнопкой Connect, а у подключённой
+// ещё ядро, действия с конфигом и дополнительные инструменты.
+//
+// Виджеты создаются один раз, update меняет их содержимое по картам панели.
+// Обработчики берут запись и состояние в момент нажатия.
+type machineRow struct {
+	p         *machineListPanel
+	d         services.RemoteDaemon
+	connected bool
+	running   bool
+
+	block      *fynewidget.SettingsBlock
+	head, core *fynewidget.ListRow
+	actions    *fyne.Container
+	tools      *revealBox
+
+	connect            *widget.Button
+	headGear, coreGear *dottedButton
+	power              *widget.Button
+	restart            *ttwidget.Button
+	configure, deploy  *dottedButton
+	resources          *widget.Button
+	more               *ttwidget.Button
+}
+
+func newMachineRow(p *machineListPanel) *machineRow {
+	r := &machineRow{p: p, head: fynewidget.NewListRow(), core: fynewidget.NewListRow()}
+	icon := func(res fyne.Resource, tip string, tapped func()) *ttwidget.Button {
+		b := fynewidget.NewIconButton(res, tip, tapped)
+		b.Importance = widget.LowImportance
+		return b
+	}
+
+	// Паспорт. Правка и удаление — над записью, а не над ядром, поэтому
+	// доступны и без соединения; Connect — про канал к адресу.
+	r.connect = widget.NewButton("", func() {
+		if r.connected {
+			p.disconnectMachine()
+			return
+		}
+		p.connectMachine(r.d)
+	})
+	// ⚙ — окно Service машины (SPEC 161 §4.1): до Connect стоит у паспорта и
+	// без точки (рецепты есть и без связи, а состояние неизвестно), после —
+	// у ядра.
+	r.headGear = newDottedButton(icon(icons.Settings, "", r.openService))
+	r.head.AddAction("", icons.Edit, locale.T("Edit name, address and platform"), func() { p.editMachine(r.d) })
+	r.head.AddAction("", icons.Delete, locale.T("Remove this machine"), func() { p.removeMachine(r.d) })
+	r.head.AddAlways(r.headGear.box, r.connect)
+
+	// Ядро. ⓘ — всё, что демон сообщил о себе: в строку не влезает.
+	info := icon(icons.Info, locale.T("What the daemon reports about itself"), func() {
+		p.showHealthDetails(r.d, p.health[r.d.ID])
+	})
+	r.coreGear = newDottedButton(icon(icons.Settings, "", r.openService))
+	r.power = widget.NewButtonWithIcon("", icons.Start, func() { p.togglePower(r.d, r.running) })
+	// ↻ — Stop и Start одним действием, только на работающем ядре: перезапуск
+	// остановленного — это просто Start.
+	r.restart = ttwidget.NewButtonWithIcon("", icons.Restart, func() { p.restartCore(r.d) })
+	r.restart.SetToolTip(locale.TN(1, "Restart the core"))
+	r.core.AddAlways(info, r.coreGear.box, r.power, r.restart)
+
+	for _, row := range []*fynewidget.ListRow{r.head, r.core} {
+		row.OnTapped = func(fyne.KeyModifier) { r.pick() }
+		row.OnSecondary = func(e *fyne.PointEvent) {
+			r.pick()
+			r.showMenu(e)
+		}
+	}
+
+	r.configure = newDottedButton(ttwidget.NewButton(locale.T("Configure"), func() {
+		configurator.ShowConfigWizardForMachine(p.ac.UIService.MainWindow, r.d)
+	}))
+	r.deploy = newDottedButton(ttwidget.NewButton(locale.T("Deploy"), func() { p.deployTo(r.d) }))
+	// RES — файлы, на которые ссылается конфиг машины (SPEC 063). Рядом с
+	// Deploy: тот заливает недостающее молча, а здесь видно, что лежит там.
+	r.resources = widget.NewButton(locale.T("RES"), func() { OpenMachineResourcesWindow(p.ac, r.d) })
+	// Стрелка прижата к правому краю: она про раскрытие, а не продолжение
+	// ряда действий.
+	r.more = icon(icons.ChevronDown, locale.T("More tools"), r.toggleTools)
+	r.actions = fynewidget.SettingsContent(container.NewBorder(nil, nil, nil, r.more,
+		container.NewHBox(r.configure.box, r.deploy.box, r.resources)))
+
+	// Инструменты раскрываются под строкой, а не всплывающим меню: блок не
+	// перекрывает соседние машины и не исчезает при промахе мышью.
+	r.tools = newRevealBox(fynewidget.SettingsContent(fynewidget.NewFlowBox(
+		widget.NewButton(locale.T("Traffic profiler"), func() { OpenMachineProfiler(p.ac, r.d) }),
+		widget.NewButton(locale.T("Diagnostics"), func() {
+			openCoreDiagnosticsWindow(p.ac, core.CoreTarget{Scope: services.ScopeRemote, MachineID: r.d.ID}, r.d.Name)
+		}),
+		widget.NewButton(locale.T("Host telemetry"), func() { OpenMachineHostWindow(p.ac, r.d) }),
+	)))
+	r.block = fynewidget.NewSettingsBlock("", r.head, r.core, r.actions, r.tools)
+	return r
+}
+
+func (r *machineRow) openService() {
+	OpenServiceWindow(r.p.ac, newRemoteServiceSource(r.p, r.d), serviceTabAuto)
+}
+
+func (r *machineRow) openWireLog() { OpenMachineWireLogWindow(r.p.ac, r.d, r.p) }
+
+// pick выделяет строку: у выделенной карандаш и корзина видны без мыши.
+func (r *machineRow) pick() {
+	if old := r.p.selected; old != nil && old != r {
+		old.head.Selected = false
+		old.head.Refresh()
+	}
+	r.p.selected = r
+	r.head.Selected = true
+	r.head.Refresh()
+}
+
+func (r *machineRow) showMenu(e *fyne.PointEvent) {
+	menu := fyne.NewMenu("",
+		fyne.NewMenuItem(locale.T("Edit"), func() { r.p.editMachine(r.d) }),
+		fyne.NewMenuItem(locale.T("Service"), r.openService),
+		fyne.NewMenuItem(locale.T("Exchange log"), r.openWireLog),
+		fyne.NewMenuItemSeparator(),
+		fyne.NewMenuItem(locale.T("Delete"), func() { r.p.removeMachine(r.d) }),
+	)
+	widget.ShowPopUpMenuAtPosition(menu, r.p.ac.UIService.MainWindow.Canvas(), e.AbsolutePosition)
+}
+
+func (r *machineRow) toggleTools() {
+	open := !r.p.moreOpen[r.d.ID]
+	r.p.moreOpen[r.d.ID] = open
+	r.showTools(open)
+	r.block.Refresh()
+	if open {
+		r.tools.animate()
+	}
+}
+
+func (r *machineRow) showTools(open bool) {
+	r.tools.Hidden = !r.connected || !open
+	icon := icons.ChevronDown
+	if open {
+		icon = icons.ChevronUp
+	}
+	r.more.SetIcon(icon)
+}
+
+// update приводит блок к состоянию машины.
+func (r *machineRow) update(d services.RemoteDaemon, active bool) {
+	p := r.p
+	r.d = d
+	// Соединения с машиной ещё не было — про её ядро мы не знаем ничего, и
 	// узнать можем только сходив по сети, чего без спроса делать нельзя.
 	//
-	// active — обязательное условие, а не только признак жирного имени:
-	// транспорт в APIService ОДИН, и подключённой может быть ровно одна
-	// машина. Без этой связки строка машины, чей канал уже перехватила
-	// соседняя, продолжала бы показывать Disconnect, статус и Deploy — а
-	// кнопки эти ходили бы по чужому каналу и отправляли бы конфиг не на ту
-	// машину, что написана в строке.
+	// active — обязательное условие: транспорт в APIService один, и
+	// подключённой может быть ровно одна машина. Без него строка, чей канал
+	// перехватила соседняя, показывала бы Deploy — а он отправил бы конфиг не
+	// на ту машину, что написана в строке.
 	health, hasHealth := p.health[d.ID]
-	connected := active && hasHealth
-
-	// Маркер состояния канала: зелёный — соединены, красный — соединялись, но
-	// машина не отвечает, серый — не подключались.
-	//
-	// Цветом рисуется круг, а не текст: widget.Label в Fyne красить нечем, а
-	// цвет здесь несёт смысл (это первое, что видно в списке из нескольких
-	// машин). Форма при этом одна — цвет не единственный различитель: рядом
-	// стоит либо Connect, либо Disconnect со статусом.
-	// Состояние считает markerFor: цвет здесь — только его отображение.
-	// Жёлтый (markerFlaky) означает «ответы перестали доходить, идут
-	// повторы» — промежуток между «всё хорошо» и «легло», в котором честного
-	// ответа ещё нет.
 	live := p.liveness[d.ID]
-	state := markerFor(connected, health, live)
-	var markerColor color.Color = theme.Color(theme.ColorNameDisabled)
+	r.connected = active && hasHealth
+	level, verdict, verdictTip := machineServiceVerdict(health, live, r.connected)
+
+	r.updateHead(active, health, live, level, verdict, verdictTip)
+
+	// До Connect видно только паспорт. Configure тоже: конфиг ссылается на
+	// `<state_dir>/resources/…`, а state_dir приезжает при соединении, и без
+	// него ядро не поднялось бы после Deploy.
+	r.core.Hidden, r.actions.Hidden = !r.connected, !r.connected
+	r.showTools(p.moreOpen[d.ID])
+	if r.connected {
+		r.updateCore(health, level, verdict, verdictTip)
+		r.updateActions(health)
+	}
+	r.block.Refresh()
+}
+
+func (r *machineRow) updateHead(active bool, health services.RemoteHealth, live machineLiveness, level serviceLevel, verdict, verdictTip string) {
+	p, d := r.p, r.d
+	// Кружок канала: зелёный — соединены, жёлтый — ответы перестали доходить,
+	// идут повторы, красный — не отвечает, серый — не подключались. Нажатие
+	// открывает журнал обмена, подсказка называет состояние словами.
+	state := markerFor(r.connected, health, live)
+	marker := icons.DotIdle
 	switch state {
 	case markerLive:
-		markerColor = theme.Color(theme.ColorNameSuccess)
+		marker = icons.DotOK
 	case markerFlaky:
-		markerColor = theme.Color(theme.ColorNameWarning)
+		marker = icons.DotWarning
 	case markerDown:
-		markerColor = theme.Color(theme.ColorNameError)
+		marker = icons.DotError
 	}
-	// Круг занимает ВСЮ выданную площадь (его MinSize = 1×1, а Layout
-	// растягивает), поэтому и GridWrap, и Center раздували точку до размера
-	// ячейки. Фиксируем размер собственной раскладкой и центрируем по
-	// вертикали, чтобы маркер стоял вровень с именем.
-	//
-	// Маркер кликабельный: он первым показывает, что с машиной что-то не так,
-	// и логично, что по нему же открывается разговор с ней. Форма при этом
-	// одна — цвет не единственный различитель: рядом стоит либо Connect, либо
-	// Disconnect со статусом, а подсказка называет состояние словами.
-	markerBox := newMachineMarker(state, markerColor, func() {
-		OpenMachineWireLogWindow(p.ac, d, p)
-	})
-
-	name := widget.NewLabelWithStyle(d.Name, fyne.TextAlignLeading,
-		fyne.TextStyle{Bold: active})
+	r.head.SetName(marker, d.Name, "")
+	r.head.SetLead(markerTooltip(state), r.openWireLog)
+	r.head.Used = active
 
 	tgt := d.Target()
-	meta := widget.NewLabel(fmt.Sprintf("%s/%s   %s", tgt.GOOS, tgt.GOARCH, d.Addr))
-
-	// Connect/Disconnect — напротив АДРЕСА: кнопка про канал именно к нему,
-	// а не про ядро на той стороне (тем занимается Start/Stop у статуса).
-	var connBtn *widget.Button
-	if connected {
-		connBtn = widget.NewButton(locale.T("Disconnect"), func() {
-			p.disconnectMachine()
-		})
-	} else if attempt := p.connectAttempt[d.ID]; attempt > 0 {
-		// Идёт попытка: кнопка неактивна и говорит, что происходит. Иначе
-		// пользователь жмёт её повторно и запускает второй цикл повторов
-		// поверх первого.
-		// Номер попытки прямо в кнопке: с повторами ожидание доходит до
-		// 15 секунд, и «идёт вторая из пяти» отвечает на вопрос «оно ещё
-		// живо или зависло» лучше, чем неподвижная надпись.
-		connBtn = widget.NewButton(
-			locale.Tf("Connecting… %d/%d", attempt, connectAttempts), nil)
-		connBtn.Disable()
-	} else {
-		connBtn = widget.NewButton(locale.T("Connect"), func() {
-			p.connectMachine(d)
+	platformText := fmt.Sprintf("%s/%s", tgt.GOOS, tgt.GOARCH)
+	var parts []fynewidget.RowPart
+	if level == serviceLevelDown {
+		parts = append(parts, fynewidget.RowPart{
+			Text: strings.Join(strings.Fields(verdict), " "), Color: theme.ColorNameError,
+			Tapped: r.openService, ToolTip: verdict + "\n\n" + verdictTip,
 		})
 	}
-	// ⚙ — окно Service машины (SPEC 161 §4.1). До Connect — без точки: окно
-	// полезно и без связи (рецепты по кэшу паспорта), но выдумывать
-	// состояние точкой нельзя. После Connect ⚙ стоит у статуса.
-	var metaRight fyne.CanvasObject = connBtn
-	if !connected {
-		metaRight = container.NewHBox(p.serviceButton(d, serviceLevelOK, ""), connBtn)
+	r.head.SetDetails(append(parts, fynewidget.RowPart{Text: platformText}, fynewidget.RowPart{Text: d.Addr})...)
+	r.head.ToolTip = d.Name + "\n" + platformText + " · " + d.Addr
+
+	r.headGear.box.Hidden = r.connected
+	r.headGear.set("", locale.T(machinesServiceTip), true)
+
+	// Номер попытки прямо в кнопке: с повторами ожидание доходит до 15 секунд,
+	// и «вторая из пяти» отвечает на вопрос «оно ещё живо или зависло».
+	// Кнопка на это время неактивна: второе нажатие запустило бы второй цикл
+	// повторов поверх первого.
+	attempt := p.connectAttempt[d.ID]
+	text := locale.T("Connect")
+	switch {
+	case r.connected:
+		text = locale.T("Disconnect")
+	case attempt > 0:
+		text = locale.Tf("Connecting… %d/%d", attempt, connectAttempts)
 	}
-	metaRow := container.NewBorder(nil, nil, nil, metaRight, meta)
+	r.connect.SetText(text)
+	setEnabled(r.connect, r.connected || attempt == 0)
+}
 
-	editBtn := ttwidget.NewButtonWithIcon("", icons.Edit, func() {
-		p.editMachine(d)
-	})
-	editBtn.SetToolTip(locale.T("Edit name, address and platform"))
-	editBtn.Importance = widget.LowImportance
-
-	removeBtn := ttwidget.NewButtonWithIcon("", icons.Delete, func() {
-		p.removeMachine(d)
-	})
-	removeBtn.SetToolTip(locale.T("Remove this machine"))
-	removeBtn.Importance = widget.LowImportance
-
-	// Правка и удаление — напротив ИМЕНИ: это операции над самой записью,
-	// а не над её ядром, поэтому доступны и без соединения.
-	nameRow := container.NewBorder(nil, nil, markerBox,
-		container.NewHBox(editBtn, removeBtn), name)
-
-	rows := []fyne.CanvasObject{nameRow, metaRow}
-
-	if !connected {
-		// До Connect строка показывает только паспорт машины. Ни статуса, ни
-		// Start/Stop, ни Deploy, ни Configure: всё это требует ответа от
-		// демона, а выдумывать его состояние — врать пользователю.
-		//
-		// Configure здесь именно поэтому: конфиг машины ссылается на её
-		// ресурс-стор `<state_dir>/resources/…`, а state_dir приезжает из
-		// /admin/info при соединении. Дать настраивать без него значило бы
-		// собрать конфиг с путём, которого на той стороне нет, — и узнать об
-		// этом только когда ядро не поднимется после Deploy.
-		rows = append(rows, widget.NewSeparator())
-		return container.NewVBox(rows...)
+func (r *machineRow) updateCore(health services.RemoteHealth, level serviceLevel, verdict, verdictTip string) {
+	r.running = health.CoreStatus == "started"
+	// Текст ошибки связи — в строке машины: две копии одной ошибки шумят.
+	r.core.SetName(nil, machineCoreTitle(health), "")
+	var parts []fynewidget.RowPart
+	if level != serviceLevelDown && verdict != "" {
+		parts = append(parts, fynewidget.RowPart{
+			Text: locale.T("older than required"), Color: theme.ColorNameWarning,
+			Tapped: r.openService, ToolTip: verdict + "\n" + locale.T(serviceCoreOlderTip),
+		})
 	}
+	// Версия — первый вопрос при разборе сбоя: умеет ли та сторона то, что мы
+	// отправляем.
+	r.core.SetDetails(append(parts, fynewidget.RowPart{Text: health.Version})...)
+	r.core.ToolTip = strings.Trim(health.Version+" · "+health.CoreStatus, " ·")
 
-	// Соединены: state_dir известен, конфиг соберётся с верными путями.
-	configureBtn := ttwidget.NewButton(locale.T("Configure"), func() {
-		configurator.ShowConfigWizardForMachine(p.ac.UIService.MainWindow, d)
-	})
+	// Точка на ⚙: жёлтая — ядро старее требуемого, красная — демон не отвечает
+	// или выключил функцию из-за папки; подсказка говорит, что чинить.
+	dot := fyne.ThemeColorName("")
+	switch level {
+	case serviceLevelDown, serviceLevelPaths:
+		dot = theme.ColorNameError
+	case serviceLevelCore:
+		dot = theme.ColorNameWarning
+	}
+	if verdictTip == "" {
+		verdictTip = locale.T(machinesServiceTip)
+	}
+	r.coreGear.set(dot, verdictTip, true)
+
+	// Машина не отвечает — управлять её ядром нечем.
+	text, icon := locale.T("Start"), icons.Start
+	if r.running {
+		text, icon = locale.T("Stop"), icons.Stop
+	}
+	r.power.SetIcon(icon)
+	r.power.SetText(text)
+	setEnabled(r.power, health.Err == "")
+	setEnabled(r.restart, health.Err == "" && r.running)
+}
+
+func (r *machineRow) updateActions(health services.RemoteHealth) {
+	p, id := r.p, r.d.ID
 	// Красная точка на Configure — последний Deploy не завёлся, и ядро
-	// откатилось на last-good. Сидит на Configure, потому что лечится там:
-	// конфиг, который не поднялся, надо поправить, а не отправить ещё раз.
-	var configureObj fyne.CanvasObject = configureBtn
+	// откатилось на last-good. Лечится там: конфиг надо поправить, а не
+	// отправить ещё раз.
 	if health.InterruptedApply {
-		configureObj = withCornerDot(configureBtn, theme.Color(theme.ColorNameError))
-		configureBtn.SetToolTip(interruptedApplyTip(health.CoreCloseTimeout))
+		r.configure.set(theme.ColorNameError, interruptedApplyTip(health.CoreCloseTimeout), true)
+	} else {
+		r.configure.set("", "", true)
 	}
 
-	// Соединились: показываем настоящий статус ядра и открываем управление.
-	//
-	// Статусы демона: idle | started | fatal (RemoteHealth.CoreStatus).
-	// Текст ошибки связи — в красной строке под статусом (verdictLine), а
-	// не здесь: две копии одной ошибки в строке машины только шумят.
-	statusText := locale.T("reachable")
+	// Жёлтая точка на Deploy — на машине работает не тот конфиг, что собран
+	// здесь (sha256 файла ≠ active_sha демона), или настройки новее конфига.
+	drift := p.configDrift(id, health)
+	p.deployDrift[id] = drift
+	dot, tip := fyne.ThemeColorName(""), ""
 	switch {
-	case health.Err != "":
-		statusText = locale.T("unreachable")
-	case health.CoreStatus != "":
-		statusText = health.CoreStatus
-	}
-	// Версия ядра идёт вместе со статусом: без неё непонятно, поддерживает ли
-	// та сторона то, что мы деплоим, — а это первый вопрос при разборе сбоя.
-	if health.Version != "" {
-		statusText = health.Version + " · " + statusText
-	}
-	status := widget.NewLabel(statusText)
-	status.Wrapping = fyne.TextWrapWord
-
-	running := health.CoreStatus == "started"
-	powerLabel, powerIcon := locale.T("Start"), icons.Start
-	if running {
-		powerLabel, powerIcon = locale.T("Stop"), icons.Stop
-	}
-	powerBtn := widget.NewButtonWithIcon(powerLabel, powerIcon, func() {
-		p.togglePower(d, running)
-	})
-	if health.Err != "" {
-		// Машина не отвечает — управлять её ядром нечем.
-		powerBtn.Disable()
-	}
-
-	// ↻ — рестарт ядра одним действием (Stop + Start). Активна только на
-	// работающем ядре: перезапуск остановленного — это просто Start.
-	restartBtn := ttwidget.NewButtonWithIcon("", icons.Restart, func() {
-		p.restartCore(d)
-	})
-	restartBtn.SetToolTip(locale.TN(1, "Restart the core"))
-	if health.Err != "" || !running {
-		restartBtn.Disable()
-	}
-
-	// (i) — всё, что демон сообщил о себе: хеши конфигов, последняя ошибка,
-	// state-dir. В строку это не влезает, а при разборе «почему на машине не
-	// то» нужно целиком.
-	infoBtn := ttwidget.NewButtonWithIcon("", icons.Info, func() {
-		p.showHealthDetails(d, health)
-	})
-	infoBtn.SetToolTip(locale.T("What the daemon reports about itself"))
-	infoBtn.Importance = widget.LowImportance
-
-	deployBtn := ttwidget.NewButton(locale.T("Deploy"), func() {
-		p.deployTo(d)
-	})
-	if health.Err != "" || p.building[d.ID] {
-		deployBtn.Disable()
-	}
-	// Оранжевая точка на Deploy — на машине работает не тот конфиг, что
-	// собран здесь (sha256 файла ≠ active_sha демона; обе стороны хешируют
-	// сырые байты). Лечится этой же кнопкой.
-	drift := p.configDrift(d.ID, health)
-	p.deployDrift[d.ID] = drift
-	var deployObj fyne.CanvasObject = deployBtn
-	switch {
-	case p.building[d.ID]:
-		deployBtn.SetToolTip(locale.T("Building the config…"))
-	case p.unbuilt[d.ID]:
-		deployObj = withCornerDot(deployBtn, theme.Color(theme.ColorNameWarning))
-		deployBtn.SetToolTip(locale.T(machinesUnbuiltTip))
+	case p.building[id]:
+		tip = locale.T("Building the config…")
+	case p.unbuilt[id]:
+		dot, tip = theme.ColorNameWarning, locale.T(machinesUnbuiltTip)
 	case drift:
-		deployObj = withCornerDot(deployBtn, theme.Color(theme.ColorNameWarning))
-		deployBtn.SetToolTip(locale.T(machinesDriftTip))
-	case p.builtConfigSHA(d.ID) != "":
-		deployBtn.SetToolTip(locale.T("The machine runs the config saved here."))
+		dot, tip = theme.ColorNameWarning, locale.T(machinesDriftTip)
+	case p.builtConfigSHA(id) != "":
+		tip = locale.T("The machine runs the config saved here.")
 	}
+	r.deploy.set(dot, tip, health.Err == "" && !p.building[id])
+	setEnabled(r.resources, health.Err == "")
+}
 
-	// RES — управление файлами, на которые ссылается конфиг машины
-	// (SPEC 063). Рядом с Deploy, потому что это его обратная сторона:
-	// Deploy заливает недостающее молча, а здесь видно, что реально лежит на
-	// той стороне и совпадает ли оно с нашим.
-	resBtn := widget.NewButton(locale.T("RES"), func() {
-		OpenMachineResourcesWindow(p.ac, d)
-	})
-	if health.Err != "" {
-		resBtn.Disable()
+// machineCoreTitle — состояние ядра машины словами. Статусы демона: idle |
+// started | fatal; незнакомый показывается как есть.
+func machineCoreTitle(h services.RemoteHealth) string {
+	if h.Err != "" {
+		return locale.T("Unreachable")
 	}
-
-	// Start/Stop — напротив СТАТУСА, который он меняет: кнопка стоит там,
-	// где виден её результат.
-	level, verdictText, verdictTip := machineServiceVerdict(health, live, connected)
-	gearObj := p.serviceButton(d, level, verdictTip)
-	statusRow := container.NewBorder(nil, nil, nil,
-		container.NewHBox(infoBtn, gearObj, powerBtn, restartBtn), status)
-	// Дополнительные инструменты — под строкой, раскрытием вниз (тот же
-	// Accordion, что «Advanced» в окне добавления машины). Не popup-меню:
-	// содержимое остаётся на месте, не перекрывает соседние машины и не
-	// исчезает при промахе мышью.
-	profilerBtn := widget.NewButton(locale.T("Traffic profiler"), func() {
-		OpenMachineProfiler(p.ac, d)
-	})
-	// Телеметрия ХОСТА — рядом с профайлером, потому что это соседний вопрос
-	// с другим ответом: профайлер показывает трафик ядра, а «почему роутер
-	// тормозит» решается только описанием машины (CPU, память, диски, темп.).
-	// Diagnostics ядра машины (URL check, STUN) — рядом с профайлером, как у
-	// своего ядра на Local.
-	diagBtn := widget.NewButton(locale.T("Diagnostics"), func() {
-		openCoreDiagnosticsWindow(p.ac, core.CoreTarget{Scope: services.ScopeRemote, MachineID: d.ID}, d.Name)
-	})
-	hostBtn := widget.NewButton(locale.T("Host telemetry"), func() {
-		OpenMachineHostWindow(p.ac, d)
-	})
-	// Своя кнопка вместо Accordion: тот в горизонтальном ряду растягивает
-	// свою шторку на всю ширину и уводит содержимое вбок — заголовок и
-	// раскрытый блок оказываются в одной строке. Здесь стрелка остаётся
-	// кнопкой в ряду, а блок живёт отдельной строкой под ним.
-	//
-	// Состояние раскрытия помним на машину: строка перерисовывается на каждом
-	// health-ответе, и без этого панель схлопывалась бы под курсором.
-	open := p.moreOpen[d.ID]
-	arrow := icons.ChevronDown
-	if open {
-		arrow = icons.ChevronUp
+	switch h.CoreStatus {
+	case "started":
+		return locale.T("Core is running")
+	case "idle":
+		return locale.T("Core is stopped")
+	case "fatal":
+		return locale.T("Core did not start")
+	case "":
+		return locale.T("Machine answers")
 	}
-	moreBtn := fynewidget.NewIconButton(arrow, locale.T("More tools"), func() {
-		p.moreOpen[d.ID] = !p.moreOpen[d.ID]
-		p.redrawRows()
-	})
-	moreBtn.Importance = widget.LowImportance
-
-	// Стрелка прижата к правому краю: она про раскрытие всей строки, а не
-	// продолжение ряда действий — встык к RES читалась бы как четвёртая
-	// кнопка того же ряда.
-	rows = append(rows, statusRow)
-	// Строка предупреждения — только при проблеме, без кнопки: лечится ⚙.
-	if verdictText != "" {
-		importance := widget.WarningImportance
-		if level == serviceLevelDown {
-			importance = widget.DangerImportance
-		}
-		rows = append(rows, fynewidget.NewLevelLabel(verdictText, importance))
-	}
-	rows = append(rows,
-		container.NewBorder(nil, nil, nil, moreBtn,
-			container.NewHBox(configureObj, deployObj, resBtn)),
-	)
-	if open {
-		// Раскрытие с анимацией высоты: мгновенный скачок содержимого не
-		// показывает, ЧТО раскрылось, — глаз теряет связь между стрелкой и
-		// появившимся блоком.
-		rows = append(rows, newRevealBox(container.NewHBox(profilerBtn, diagBtn, hostBtn)))
-	}
-	rows = append(rows, widget.NewSeparator())
-	return container.NewVBox(rows...)
+	return h.CoreStatus
 }
 
 // selectMachine делает машину активной: список прокси слева начинает
@@ -1041,40 +1085,14 @@ func (p *machineListPanel) restartCore(d services.RemoteDaemon) {
 		}, p.ac.UIService.MainWindow)
 }
 
-// serviceButton — ⚙ строки машины: окно Service. level — точка в углу
-// (жёлтая — ядро старее требуемого, красная — демон не отвечает или
-// выключил функцию из-за папки), tip —
-// что чинить словами.
-func (p *machineListPanel) serviceButton(d services.RemoteDaemon, level serviceLevel, tip string) fyne.CanvasObject {
-	btn := ttwidget.NewButtonWithIcon("", icons.Settings, func() {
-		OpenServiceWindow(p.ac, newRemoteServiceSource(p, d), serviceTabAuto)
-	})
-	btn.Importance = widget.LowImportance
-	if tip == "" {
-		tip = locale.T("Service: restart, update the core, pairing, paths and logs")
-	}
-	btn.SetToolTip(tip)
-	switch level {
-	case serviceLevelDown, serviceLevelPaths:
-		return withCornerDot(btn, theme.Color(theme.ColorNameError))
-	case serviceLevelCore:
-		return withCornerDot(btn, theme.Color(theme.ColorNameWarning))
-	}
-	return btn
-}
-
-// redrawRows перерисовывает строки из кеша health, не трогая реестр.
+// redrawRows перерисовывает строки из кеша health. Не прочёлся реестр —
+// строки остаются как были.
 func (p *machineListPanel) redrawRows() {
 	list, err := p.registry.List()
 	if err != nil {
 		return
 	}
-	activeID, _, _ := GetLxdRemoteOverride()
-	p.list.RemoveAll()
-	for _, d := range list {
-		p.list.Add(p.buildRow(d, d.ID == activeID))
-	}
-	p.list.Refresh()
+	p.showMachines(list)
 }
 
 // recordFailure запоминает неудачную попытку соединения.

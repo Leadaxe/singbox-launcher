@@ -1,11 +1,18 @@
 package ui
 
 import (
+	"strings"
+	"testing"
+	"time"
+
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/driver/desktop"
+	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 	"singbox-launcher/core"
+	"singbox-launcher/core/services"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/uitheme"
@@ -68,4 +75,99 @@ func zzRows(app fyne.App) {
 	w.SetContent(container.NewGridWithColumns(2, left, right))
 	w.Resize(fyne.NewSize(1040, 330))
 	w.Show()
+}
+
+func zzFind(x fyne.Window, names ...string) *fynewidget.ListRow {
+	for _, o := range test.LaidOutObjects(x.Content()) {
+		if r, ok := o.(*fynewidget.ListRow); ok {
+			for _, n := range names {
+				if line, _, _ := strings.Cut(r.ToolTip, "\n"); strings.Contains(line, n) {
+					return r
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func zzHasRow(x fyne.Window, name string) bool { return zzFind(x, name) != nil }
+
+func zzTapRow(x fyne.Window, names ...string) {
+	if r := zzFind(x, names...); r != nil {
+		r.Tapped(&fyne.PointEvent{Position: fyne.NewPos(60, 4)})
+	}
+}
+
+func zzHoverRow(x fyne.Window, name string) {
+	if r := zzFind(x, name); r != nil {
+		r.MouseIn(&desktop.MouseEvent{})
+	}
+}
+
+func zzAsideRow(x fyne.Window, name string) {
+	if r := zzFind(x, name); r != nil {
+		r.Tapped(&fyne.PointEvent{Position: fyne.NewPos(r.Size().Width-4, 4)})
+	}
+}
+
+func zzToggle(x fyne.Window, name string) {
+	for _, c := range test.LaidOutObjects(zzFind(x, name)) {
+		if s, ok := c.(*fynewidget.Switch); ok {
+			s.SetChecked(!s.Checked)
+			return
+		}
+	}
+}
+
+// zzMachines — машины вкладки Remote во всех состояниях.
+func zzMachines(t *testing.T, app fyne.App, ac *core.AppController, pre string) {
+	p := &machineListPanel{
+		ac: ac, registry: services.NewRemoteRegistry(ac.FileService.Layout.Data),
+		rows: map[string]*machineRow{}, health: map[string]services.RemoteHealth{},
+		connectAttempt: map[string]int{}, moreOpen: map[string]bool{}, liveness: map[string]machineLiveness{},
+		builtSums: map[string]builtConfigSum{}, deployDrift: map[string]bool{}, unbuilt: map[string]bool{}, building: map[string]bool{},
+	}
+	box := container.NewVBox()
+	add := func(id, name string, active, open bool, health *services.RemoteHealth, live machineLiveness) *machineRow {
+		if health != nil {
+			p.health[id] = *health
+		}
+		p.liveness[id], p.moreOpen[id] = live, open
+		r := newMachineRow(p)
+		p.rows[id] = r
+		r.update(services.RemoteDaemon{ID: id, Name: name, Addr: "192.168.1.1:9443", GOOS: "linux", GOARCH: "arm64"}, active)
+		box.Add(r.block)
+		return r
+	}
+	add("off", "Home server", false, false, nil, machineLiveness{})
+	p.connectAttempt["try"] = 2
+	add("try", "Connecting", true, false, nil, machineLiveness{})
+	p.unbuilt["old"] = true
+	router := add("old", "Router", true, true, &services.RemoteHealth{Version: "1.14.9-lx.50", CoreStatus: "started"}, machineLiveness{})
+	add("idle", "Stopped", true, false, &services.RemoteHealth{Version: "1.14.99-lx.99", CoreStatus: "idle", InterruptedApply: true}, machineLiveness{})
+	add("flaky", "Silent for a moment", true, false, &services.RemoteHealth{Version: "1.14.99-lx.99", CoreStatus: "started"}, machineLiveness{FailStreak: 1})
+	add("down", "VPS", true, false, &services.RemoteHealth{Err: "dial tcp 192.168.1.1:9443: connect: connection refused"}, machineLiveness{FailStreak: 3})
+	w := app.NewWindow("machines")
+	w.SetContent(box)
+	for name, width := range map[string]float32{"narrow": 0, "column": 470} {
+		w.Show()
+		w.Resize(fyne.NewSize(fyne.Max(width, box.MinSize().Width), box.MinSize().Height+100))
+		zzShot(t, w, pre+"machines-"+name)
+	}
+	t.Log(pre, "min machines", box.MinSize())
+	router.head.MouseIn(&desktop.MouseEvent{})
+	zzShot(t, w, pre+"machines-hover")
+	before := box.MinSize()
+	router.update(router.d, true) // ответ машины: раскрытое не сворачивается
+	if box.MinSize() != before {
+		t.Error("a redraw changes the height", before, box.MinSize())
+	}
+	router.toggleTools()
+	closed := box.MinSize().Height
+	router.toggleTools()
+	time.Sleep(400 * time.Millisecond)
+	if closed >= before.Height || box.MinSize() != before {
+		t.Error("tools", before, closed, box.MinSize())
+	}
+	w.Close()
 }

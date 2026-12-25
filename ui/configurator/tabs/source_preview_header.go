@@ -57,7 +57,7 @@ func sourcePreviewCard(src *corestate.Source) fyne.CanvasObject {
 
 	title := sourcePreviewCardTitle(src, meta)
 	announce := sourcePreviewAnnounceText(meta)
-	support := supportLinkButton(meta, nil)
+	support := supportLinkButton(meta)
 
 	if title == "" && announce == "" && support == nil {
 		return nil

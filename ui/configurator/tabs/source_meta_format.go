@@ -2,16 +2,11 @@ package tabs
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 	"time"
 
-	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/theme"
 	"singbox-launcher/core/config/registry"
 	corestate "singbox-launcher/core/state"
-	"singbox-launcher/internal/fynewidget"
-	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 )
 
@@ -253,8 +248,8 @@ func humanizeDuration(d time.Duration) string {
 	}
 }
 
-// metaTooltip собирает многострочный tooltip для meta-info. "Status: ok"
-// не дублируется (subtitle и так показывает fetched-time + ⚠ при ошибках).
+// metaTooltip — сведения подписки, которых нет среди subscriptionFacts: они
+// стоят в той же подсказке выше.
 func metaTooltip(meta *sourceDiag) string {
 	if meta == nil {
 		return ""
@@ -262,15 +257,6 @@ func metaTooltip(meta *sourceDiag) string {
 	lines := []string{}
 	if t := meta.profileTitle(); t != "" {
 		lines = append(lines, "Title: "+t)
-	}
-	if fetched := formatLastFetched(meta); fetched != "" {
-		lines = append(lines, "Fetched: "+fetched)
-	}
-	if quota := formatQuota(meta); quota != "" {
-		lines = append(lines, "Quota: "+quota)
-	}
-	if expires := formatExpire(meta); expires != "" {
-		lines = append(lines, "Expires: "+expires)
 	}
 	if n := meta.nodesCount(); n > 0 {
 		lines = append(lines, fmt.Sprintf("Nodes: %d", n))
@@ -290,48 +276,25 @@ func metaTooltip(meta *sourceDiag) string {
 	return strings.Join(lines, "\n")
 }
 
-// formatSourceSubtitle — вторая строка подписки: ошибка, число узлов, период
-// обновления, когда скачана, трафик, срок. Каждая часть — со своим значком.
-//
-// Пусто, если сказать нечего (новая подписка без meta). Ошибка идёт первой,
-// чтобы её было видно сразу.
-func formatSourceSubtitle(meta *sourceDiag, update *corestate.UpdateSpec, defaultReload string) []fynewidget.CaptionPart {
+// subscriptionFacts — чем подписка описывает себя в строке: когда скачана,
+// трафик, срок, период обновления. Пусто у новой подписки без meta.
+func subscriptionFacts(meta *sourceDiag, update *corestate.UpdateSpec, defaultReload string) []string {
 	if meta == nil {
 		return nil
 	}
-	var parts []fynewidget.CaptionPart
-	add := func(icon fyne.Resource, text string) {
-		parts = append(parts, fynewidget.CaptionPart{Icon: icon, Text: text})
+	var facts []string
+	if meta.lastAttemptAt() != "" {
+		facts = append(facts, formatLastFetched(meta))
 	}
-	dim := func(icon fyne.Resource) fyne.Resource { return icons.Colored(icon, theme.ColorNamePlaceHolder) }
-
-	if meta.lastStatus() == "err" {
-		text := ""
-		if c := meta.errorCount(); c > 0 {
-			text = strconv.Itoa(c)
-		}
-		add(icons.Warning, text)
-	}
-	if n := meta.nodesCount(); n > 0 {
-		add(dim(icons.Nodes), strconv.Itoa(n))
-	}
+	facts = append(facts, formatQuota(meta), formatExpire(meta))
 	interval := defaultReload
 	if update != nil && update.IntervalHours > 0 {
 		interval = fmt.Sprintf("%dh", update.IntervalHours)
 	}
 	if interval != "" {
-		add(dim(icons.Refresh), interval)
+		facts = append(facts, locale.Tf("updates every %s", interval))
 	}
-	if fetched := formatLastFetched(meta); fetched != "" && meta.lastAttemptAt() != "" {
-		add(dim(icons.Waiting), fetched)
-	}
-	if quota := formatQuota(meta); quota != "" {
-		add(dim(icons.Storage), quota)
-	}
-	if expires := formatExpire(meta); expires != "" {
-		add(dim(icons.Calendar), expires)
-	}
-	return parts
+	return facts
 }
 
 // fetchWarningTexts — per-record деградации последнего fetch'а строками

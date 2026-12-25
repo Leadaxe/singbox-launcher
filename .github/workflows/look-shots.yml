@@ -3,13 +3,13 @@ name: Look pictures
 
 on:
   push:
-    branches: [ claude/common-style-147682 ]
+    branches: [ claude/design-sources ]
 
 permissions:
   contents: read
 
 concurrency:
-  group: look-shots
+  group: look-shots-sources
   cancel-in-progress: true
 
 jobs:
@@ -62,12 +62,14 @@ jobs:
             mv $d/bin/sing-box.sh $d/bin/sing-box; chmod +x $d/bin/sing-box; cp ../bin/wizard_template.json $d/bin/
             (ZZ=$PWD/../../out ZZDATA=$d ZZONE=$c timeout 600 ../../ui.test -test.run 'TestZZ$' -test.v > ../../out/$c.log 2>&1; echo "$c exit $?" >> ../../out/exit.txt) &
           done; wait
-          cat ../../out/exit.txt; grep -h "PANIC\|panic\|FAIL\|no window\|min " ../../out/*.log | head -60
+          cat ../../out/exit.txt; grep -h "PANIC\|panic\|FAIL\|Error\|TIME\|no window\|min " ../../out/*.log | head -60
           ! grep -v "exit 0" ../../out/exit.txt
       - name: Tests of what changed
         if: always() && matrix.side == 'after'
         working-directory: tree/ui
-        run: ../../ui.test -test.run 'TestLinkHandlerCheckShowsTheSystem' -test.v
+        run: |
+          ../../ui.test -test.run 'TestLinkHandlerCheckShowsTheSystem|Heartbeat|Machine|Marker|Verdict' -test.v
+          cd .. && go test ./ui/configurator/tabs -count=1 -run 'FolderDrill|CopyHighlight|NewRow|NoteSourceRows|IsTelegramURL|NodeInFolder|Reorder|PreviewRow|PreviewWarn'
       - uses: actions/upload-artifact@v6
         if: always()
         with:

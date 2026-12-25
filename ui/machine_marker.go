@@ -53,14 +53,9 @@ func markerTooltip(state markerState) string {
 	}
 }
 
-func newMachineMarker(state markerState, fill color.Color, onTap func()) fyne.CanvasObject {
-	_, obj := newMarkerWidget(fill, markerTooltip(state), onTap)
-	return obj
-}
-
-// newMarkerWidget — тот же маркер, но с доступом к самому виджету: там, где
-// кружок живёт постоянно (строка Core Status), его состояние обновляют, а не
-// пересоздают строку целиком, как это делает список машин.
+// newMarkerWidget — маркер строки Core Status и сам виджет: его состояние
+// обновляют, а не пересоздают. В списке машин кружок — значок строки
+// (machineRow), нажатие и подсказка у него те же.
 func newMarkerWidget(fill color.Color, tooltip string, onTap func()) (*machineMarker, fyne.CanvasObject) {
 	m := &machineMarker{fill: fill, onTap: onTap}
 	m.ExtendBaseWidget(m)

@@ -1,201 +1,244 @@
-// File source_node_row.go — ОДИН шаблон строки узла для всех списков
-// (обкатка SPEC 116, заход 3: «шаблон строки внутри папки и на root-уровне
-// должен быть один и правиться из одного места»).
+// File source_node_row.go — ОДИН шаблон строки для корня списка Sources и для
+// содержимого папки и подписки: «шаблон строки внутри папки и на root-уровне
+// должен быть один и правиться из одного места».
 //
-// # Что было
+// Вид задаёт общая строка списков fynewidget.ListRow: значок или эмодзи
+// сервера, имя, одна строка подробностей (предупреждения в ней первыми,
+// цветом, и нажимаются), справа переключатель. Кнопки действий и захват
+// порядка видны под мышью, у выделенной строки и с клавиатуры; всё, что они
+// делают, есть и в меню правой кнопки.
 //
-// Строку узла рисовали ДВА места своей вёрсткой: список Sources в корне
-// (source_tab.go) и drill-down контейнера (source_folder_drilldown.go). Они
-// разъехались ровно так, как и должны были разъехаться две копии: в корне
-// заголовок — `ttwidget.Label` с обрезкой и тултипом, у узла нет карандаша
-// (клик по строке открывает то же окно), справа только корзина; в папке —
-// пара `canvas.Text`, карандаш И корзина, а клик по строке не делал ничего.
-// Эталоном принят КОРЕНЬ (решение обкатки), и живёт он теперь здесь.
-//
-// # Расклад строки
-//
-//		[захват] [галка] Имя…                                   [кнопки] [gutter]
-//		                 [ⓘ] подстрока (протокол·транспорт·security | ⚠ причина)
-//
-//	  - захват — только там, где порядок принадлежит пользователю (папка); у
-//	    подписки его нет: порядок задаёт тело провайдера, и перестановка
-//	    потерялась бы на первом же fetch. На его месте распорка той же ширины,
-//	    чтобы колонка галок не съезжала между видами;
-//	  - галка — включённость узла; у неразобранной записи выключена (собирать
-//	    из неё нечего);
-//	  - клик по строке открывает окно узла — как в корне;
-//	  - кнопки: у узла ПАПКИ только корзина (карандаш дублировал бы клик), у
-//	    узла ПОДПИСКИ кнопок нет вовсе — состав принадлежит провайдеру, и
-//	    всякая правка отменится следующим обновлением (обкатка: «в подписках
-//	    надо все кнопки отключать, оставлять только галки»);
-//	  - gutter — ширина полосы прокрутки: она рисуется ПОВЕРХ строк, и без
-//	    резерва ложилась бы на кнопки.
+// Здесь остаётся то, чего ListRow не знает: выделение, линия между строками,
+// подсветка новой строки и права — у узла подписки нет ни захвата, ни корзины:
+// состав принадлежит провайдеру.
 package tabs
 
 import (
-	"image/color"
+	"strings"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
-	"singbox-launcher/core/state"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/nodewarn"
-	"singbox-launcher/ui/components"
+	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
-// sourceNodeRowSpec — всё, что отличает одну строку узла от другой.
-//
-// Намеренно данные, а не поведение: два списка отличаются адресом узла и
-// правами над ним, а не вёрсткой. Всё, что здесь не названо, у обоих списков
-// одинаково — и остаётся одинаковым при любой правке этого файла.
-type sourceNodeRowSpec struct {
-	// Title / Subtitle — что показывать; Subtitle пустой = строки нет.
-	Title    string
-	Subtitle string
-	// SubtitleWarn — подстрока это ПРИЧИНА отбраковки, а не описание узла:
-	// красится цветом предупреждения.
-	SubtitleWarn bool
-	// SubtitleInfo — коды узла, по которым решается иконка «к сведению» в
-	// подстроке: есть ли она вообще и с какой стороны текста встаёт
-	// (nodewarn.InfoSubtitleLine). Имя строки от них не зависит — оно тег.
-	SubtitleInfo []state.NodeWarning
-	// Dimmed — узел выключен либо неразобран: заголовок гаснет.
-	Dimmed bool
-	// ToolTip — полный текст под курсором; пусто = тултипа нет.
+// sourceRowAction — кнопка строки, видимая под мышью.
+type sourceRowAction struct {
+	Icon fyne.Resource
+	Tip  string
+	Do   func()
+}
+
+// sourceRowSpec — всё, что отличает одну строку от другой.
+type sourceRowSpec struct {
+	// Key — адрес строки для выделения; "" — не выделяется.
+	Key string
+	// Icon — nil у сервера: на месте значка эмодзи из его имени.
+	Icon    fyne.Resource
+	IconTip string
+	Name    string
+	Details []fynewidget.RowPart
+	// ToolTip — подсказка под полным именем.
 	ToolTip string
-	// Service — узел служебный (релей BYPASS, SPEC 120): перед именем
-	// шестерёнка. Она говорит «этот узел здесь ради другого» — его не выбирают
-	// в Направлениях, но он живой и виден в хопах цепочки.
-	Service bool
 
-	// Checked / CheckDisabled — состояние галки включённости.
-	Checked        bool
-	CheckDisabled  bool
-	OnCheckChanged func(bool)
+	On, SwitchDisabled bool
+	// OnSwitch возвращает false, если переключить нельзя: переключатель
+	// встаёт как был.
+	OnSwitch func(on bool) bool
 
-	// Drag — захват перетаскивания; nil = на его месте распорка.
-	Drag fyne.CanvasObject
+	Actions []sourceRowAction
+	OnOpen  func()
+	OnMenu  func(*fyne.PointEvent)
 
-	// OnOpen — клик по строке (окно узла); nil = строка не кликается.
-	OnOpen func()
-	// OnMenu — правый клик; nil = меню нет.
-	OnMenu func(*fyne.PointEvent)
-	// OnDelete — корзина; nil = кнопки нет (узел подписки).
-	OnDelete func()
+	// Drag — группа перетаскивания; nil — порядок не меняется.
+	Drag  *fynewidget.DragReorderGroup
+	Index int
 
-	// CopyKey — адрес строки для подсветки свежей копии (copy_highlight.go);
-	// пусто = строка копией быть не может.
 	CopyKey rowKey
 }
 
-// newSourceNodeRow собирает строку узла по спецификации.
-//
-// Возвращает готовый виджет и сам HoverRow: вызывающему он нужен для
-// регистрации в группе перетаскивания и для проброса hover с кнопок.
-func newSourceNodeRow(spec sourceNodeRowSpec) (fyne.CanvasObject, *fynewidget.HoverRow) {
-	var row *fynewidget.HoverRow
-	rowGetter := func() *fynewidget.HoverRow { return row }
+// rowSelection — выделенная строка списка. Строки пересоздаются на каждой
+// перерисовке, поэтому помнит адрес, а не виджет.
+type rowSelection struct {
+	key string
+	row *fynewidget.ListRow
+}
 
-	// Заголовок — `ttwidget.Label` с обрезкой, как в корне: длинный тег не
-	// имеет права раздувать окно (ловушка fyne-label-minwidth-trap), а полный
-	// текст доступен тултипом.
-	title := fynewidget.NewTipLabel(spec.Title)
-	title.Wrapping = fyne.TextWrapOff
-	title.Truncation = fyne.TextTruncateEllipsis
-	if spec.Dimmed {
-		title.Importance = widget.LowImportance
+func (s *rowSelection) set(key string, row *fynewidget.ListRow) {
+	if key == "" || (s.key == key && s.row == row) {
+		return
 	}
-	if spec.ToolTip != "" {
-		title.SetToolTip(spec.ToolTip)
+	old := s.row
+	s.key, s.row = key, row
+	if old != nil && old != row {
+		old.Selected = false
+		old.Refresh()
+	}
+	row.Selected = true
+	row.Refresh()
+}
+
+// newSourceRow собирает строку по спецификации.
+func newSourceRow(spec sourceRowSpec, sel *rowSelection) fyne.CanvasObject {
+	row := fynewidget.NewListRow()
+	if spec.Icon == nil {
+		row.SetServer(spec.Name, "")
+	} else {
+		row.SetName(spec.Icon, spec.Name, "")
+	}
+	row.SetLead(spec.IconTip, nil)
+	row.SetDetails(spec.Details...)
+	row.ToolTip = strings.TrimSpace(spec.Name + "\n" + spec.ToolTip)
+	row.Off = !spec.On || spec.SwitchDisabled
+	if spec.Key != "" && spec.Key == sel.key {
+		row.Selected = true
+		sel.row = row
 	}
 
-	check := widget.NewCheck("", nil)
-	check.SetChecked(spec.Checked)
-	if spec.CheckDisabled {
-		check.Disable()
-	} else if spec.OnCheckChanged != nil {
-		check.OnChanged = spec.OnCheckChanged
+	for _, a := range spec.Actions {
+		row.AddAction("", a.Icon, a.Tip, a.Do)
+	}
+	if spec.Drag != nil {
+		row.SetGrip(fynewidget.NewDragHandle(spec.Drag, spec.Index, nil))
 	}
 
-	// Ведущий кластер: захват ЛЕВЕЕ галки (guideline вкладки Rules). Без
-	// захвата на его месте распорка — колонка галок не съезжает между видами
-	// контейнеров, а сама галка не липнет к краю списка.
-	drag := spec.Drag
-	if drag == nil {
-		drag = fynewidget.NewDragHandleSpacer()
-	}
-	leftLead := container.NewHBox(drag, fynewidget.CheckLeadingWrap(check))
-
-	rightItems := make([]fyne.CanvasObject, 0, 2)
-	if spec.OnDelete != nil {
-		delBtn := fynewidget.NewHoverForwardButtonWithIcon("", theme.DeleteIcon(),
-			spec.OnDelete, rowGetter)
-		delBtn.Importance = widget.LowImportance
-		fynewidget.SetToolTipSafe(delBtn, locale.T("Del"))
-		rightItems = append(rightItems, delBtn)
-	}
-	rightControls := container.NewHBox(
-		container.New(tightHBox{spacing: rowIconGap}, rightItems...),
-		components.NewScrollGutter(),
-	)
-
-	// Шестерёнка — ПЕРЕД именем, отдельным виджетом, а не в тексте тега: тег
-	// адресует узел в конфиге и в ссылках, украшать его нельзя.
-	var titleCell fyne.CanvasObject = title
-	if spec.Service {
-		gear := widget.NewIcon(theme.SettingsIcon())
-		titleCell = container.NewBorder(nil, nil, gear, nil, title)
-	}
-	titleRow := container.NewBorder(nil, nil, leftLead, rightControls, titleCell)
-
-	lines := []fyne.CanvasObject{titleRow}
-	if spec.Subtitle != "" {
-		// Отступ подстроки равен ширине ведущего кластера — тогда она
-		// начинается ровно под заголовком. Хардкод здесь уже ломался при
-		// смене состава кластера (см. корневой список).
-		pad := canvas.NewRectangle(color.Transparent)
-		pad.SetMinSize(fyne.NewSize(leftLead.MinSize().Width, 0))
-
-		subColor := theme.Color(theme.ColorNamePlaceHolder)
-		if spec.SubtitleWarn {
-			subColor = theme.Color(theme.ColorNameWarning)
+	sw := fynewidget.NewSwitch(nil)
+	sw.Checked = spec.On
+	if spec.SwitchDisabled {
+		sw.Disable()
+	} else if spec.OnSwitch != nil {
+		sw.OnChanged = func(on bool) {
+			if !spec.OnSwitch(on) {
+				sw.Checked = !on // SetChecked позвал бы этот же обработчик
+				sw.Refresh()
+			}
 		}
-		sub := canvas.NewText("", subColor)
-		sub.TextSize = previewSubtitleTextSize
-		// Иконка «к сведению» — В ПОДСТРОКЕ, не у имени (правка владельца):
-		// имя адресует узел, украшать его нельзя — тот же довод, что у
-		// шестерёнки служебного узла выше. Строка строится на каждый узел
-		// заново (списка-шаблона здесь нет), поэтому место знака решается
-		// сразу.
-		subLine := nodewarn.NewInfoSubtitleLine(sub)
-		subLine.SetText(spec.Subtitle, spec.SubtitleInfo)
-		lines = append(lines, container.NewBorder(nil, nil, pad, nil, subLine.Content))
+	}
+	row.AddAlways(sw)
+
+	pick := func() { sel.set(spec.Key, row) }
+	row.OnTapped = func(fyne.KeyModifier) {
+		pick()
+		if spec.OnOpen != nil {
+			spec.OnOpen()
+		}
+	}
+	// Промах мимо переключателя только выделяет строку.
+	row.OnTappedAside = pick
+	row.OnSecondary = func(e *fyne.PointEvent) {
+		pick()
+		if spec.OnMenu != nil {
+			spec.OnMenu(e)
+		}
 	}
 
-	var inner fyne.CanvasObject = titleRow
-	if len(lines) > 1 {
-		inner = container.New(tightVBox{}, lines...)
+	out := withCopyHighlight(row, spec.CopyKey)
+	if spec.Index > 0 {
+		out = container.New(rowLineLayout{}, out, widget.NewSeparator())
 	}
+	markCopyHighlightRow(out, spec.CopyKey)
+	return out
+}
 
-	inner = withCopyHighlight(inner, spec.CopyKey)
-	row = fynewidget.NewHoverRow(inner,
-		fynewidget.HoverRowConfig{IsSelected: func() bool { return false }})
-	row.WireTooltipLabelHover(&title.Label)
+// rowLineLayout — строка и линия над ней: линия стоит в промежутке между
+// строками списка и высоты строке не прибавляет.
+type rowLineLayout struct{}
 
-	// Обёртка СНАРУЖИ HoverRow — ловушка Fyne: событие достаётся самому
-	// глубокому подходящему объекту, и внутри обёртка перехватила бы hover,
-	// погасив подсветку строки. Кнопки лежат глубже и свой tap получают сами.
-	wrap := fynewidget.NewSecondaryTapWrap(row)
-	if spec.OnOpen != nil {
-		wrap.OnPrimary = func(fyne.KeyModifier) { spec.OnOpen() }
+func (rowLineLayout) MinSize(objects []fyne.CanvasObject) fyne.Size { return objects[0].MinSize() }
+
+func (rowLineLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
+	const inset = 12
+	objects[0].Move(fyne.NewPos(0, 0))
+	objects[0].Resize(size)
+	objects[1].Move(fyne.NewPos(inset, -(theme.Padding()+1)/2))
+	objects[1].Resize(fyne.NewSize(size.Width-2*inset, 1))
+}
+
+// spacedDots — «VLESS·TCP» в строке подробностей пишется «VLESS · TCP».
+func spacedDots(s string) string {
+	return strings.ReplaceAll(strings.ReplaceAll(s, " · ", "·"), "·", " · ")
+}
+
+// markedPart — текст, начатый знаком ⚠ или ❌: знак становится цветом.
+func markedPart(text string) fynewidget.RowPart {
+	p := fynewidget.RowPart{Color: theme.ColorNameWarning}
+	icon, rest := icons.SplitMark(text)
+	if icon == icons.Error {
+		p.Color = theme.ColorNameError
 	}
-	if spec.OnMenu != nil {
-		wrap.OnSecondary = spec.OnMenu
+	p.Text = rest
+	return p
+}
+
+// previewRowDetails — значок (nil у сервера) и подробности строки состава.
+// description — чем сервер или группа описывает себя, когда эмиссия его не
+// выпустила (он выключен).
+func previewRowDetails(r previewRow, description string) (icon fyne.Resource, iconTip string, parts []fynewidget.RowPart) {
+	add := func(p fynewidget.RowPart) {
+		if p.Text != "" {
+			parts = append(parts, p)
+		}
 	}
-	return wrap, row
+	if r.Unsupported {
+		add(markedPart(previewRowSubtitle(r)))
+		return nil, "", parts
+	}
+	if r.Node != nil {
+		description = previewNodeSubtitle(r.Node)
+		if r.GroupCounted {
+			description = previewGroupSubtitleCounted(r.Node, r.GroupAlive)
+			if r.GroupAlive == 0 {
+				add(markedPart(previewUnsupportedMark + " " + locale.T("no working members")))
+			}
+		}
+	}
+	add(markedPart(nodewarn.Subtitle(r.Warnings)))
+	iconTip = icons.MarkTip(description)
+	icon, description = icons.SplitMark(description)
+	if description == "" && r.Node == nil {
+		description = locale.T("off")
+	}
+	add(fynewidget.RowPart{Text: spacedDots(description)})
+	if nodewarn.HasInfo(r.Warnings) {
+		add(fynewidget.RowPart{Text: locale.T("has a note")})
+	}
+	if r.Service {
+		icon, iconTip = icons.Settings, ""
+	}
+	return icon, iconTip, parts
+}
+
+// serversText — «2 servers» или, если часть выключена, «2 of 3 servers».
+func serversText(on, total int) string {
+	switch {
+	case on != total:
+		return locale.Plural("%[2]d of %[1]d servers", total, on)
+	case total == 1:
+		return locale.T("1 server")
+	}
+	return locale.Plural("%d servers", total)
+}
+
+func warningsText(n int) string {
+	if n == 1 {
+		return locale.T("1 warning")
+	}
+	return locale.Plural("%d warnings", n)
+}
+
+// nodesOn — сколько серверов источника включено.
+func nodesOn(src *wizardmodels.Source) int {
+	n := 0
+	for i := range src.Nodes {
+		if src.Nodes[i].Enabled {
+			n++
+		}
+	}
+	return n
 }

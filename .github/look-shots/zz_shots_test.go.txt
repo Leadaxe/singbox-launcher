@@ -6,12 +6,14 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/test"
+	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/api"
 	"singbox-launcher/core"
@@ -162,8 +164,47 @@ func TestZZ(t *testing.T) {
 					t.Log("no window", name)
 				}
 			}
+			grab("lists", func() { configurator.ShowConfigWizard(w) })
+			for _, x := range app.Driver().AllWindows() {
+				if x == w || zzTabs(x.Content()) == nil {
+					continue
+				}
+				zzTabs(x.Content()).SelectIndex(0)
+				if !zzHasRow(x, "Proton") {
+					continue
+				}
+				small := x.Canvas().Size()
+				wide := fyne.NewSize(1100, small.Height)
+				both := func(name string) {
+					zzShot(t, x, pre+"sources-"+name)
+					x.Resize(wide)
+					zzShot(t, x, pre+"sources-"+name+"-wide")
+					x.Resize(small)
+				}
+				both("list")
+				zzHoverRow(x, "Proton")
+				both("hover")
+				zzAsideRow(x, "Tokyo")
+				zzShot(t, x, pre+"sources-selected")
+				zzTapRow(x, "Личные")
+				time.Sleep(300 * time.Millisecond)
+				zzHoverRow(x, "Helsinki")
+				both("folder")
+				zzTapRow(x, "Folder", "Папка")
+				zzTapRow(x, "Proton")
+				time.Sleep(300 * time.Millisecond)
+				zzHoverRow(x, "NL-1")
+				both("subscription")
+				zzTapRow(x, "Subscription", "Подписка")
+				zzTapRow(x, "Liberty")
+				time.Sleep(300 * time.Millisecond)
+				zzTapRow(x, "Subscription", "Подписка")
+				zzShot(t, x, pre+"sources-back")
+				zzBig(t, x, root)
+				break
+			}
+			zzMachines(t, app, ac, pre)
 			d := services.RemoteDaemon{ID: "router", Name: "Router", Addr: "127.0.0.1:1", GOOS: "linux", GOARCH: "arm64"}
-			grab("wizard", func() { configurator.ShowConfigWizard(w) })
 			grab("source", func() { configurator.ShowConfigWizardOpenSource(w, "🇯🇵 Tokyo") })
 			grab("rows", func() { zzRows(app) })
 			grab("profiler", func() { zzProfiler(ac) })
@@ -181,6 +222,57 @@ func TestZZ(t *testing.T) {
 			grab("errors", func() { openErrorJournalWindow(ac, "") })
 			grab("coretools", func() { openCoreDiagnosticsWindow(ac, core.CoreTarget{}, "Local") })
 			
+		}
+	}
+}
+
+// zzBig measures a list of 1000 servers: a rebuild and a scroll to the end.
+func zzBig(t *testing.T, x fyne.Window, root string) {
+	add := make([]string, 1000)
+	for i := range add {
+		add[i] = fmt.Sprintf("trojan://p@h%d.example:443#Server-%04d", i, i)
+	}
+	zzPaste(x, strings.Join(add, "\n"))
+	time.Sleep(500 * time.Millisecond)
+	fyne.DoAndWait(func() { test.LiveFrames(x, 60) })
+	for _, part := range []string{"root"} {
+		start := time.Now()
+		zzToggle(x, "Tokyo")
+		fyne.DoAndWait(func() { test.LiveFrames(x, 60) })
+		t.Log("TIME", part, "switch and redraw", time.Since(start))
+		var sc *container.Scroll
+		for _, o := range test.LaidOutObjects(x.Content()) {
+			if v, ok := o.(*container.Scroll); ok && v.Content.MinSize().Height > 5000 {
+				sc = v
+			}
+		}
+		if sc == nil {
+			t.Log("TIME no big scroll")
+			return
+		}
+		start = time.Now()
+		for i := 0; i < 100; i++ {
+			sc.Scrolled(&fyne.ScrollEvent{Scrolled: fyne.NewDelta(0, -300)})
+			fyne.DoAndWait(func() { test.LiveFrames(x, 1) })
+		}
+		t.Log("TIME objects", len(test.LaidOutObjects(sc.Content)))
+		t.Log("TIME", part, "a frame of scrolling", time.Since(start)/100)
+	}
+}
+
+// zzPaste puts text in the field of the Sources tab and presses Add.
+func zzPaste(x fyne.Window, text string) {
+	objects := test.LaidOutObjects(x.Content())
+	for _, o := range objects {
+		if e, ok := o.(*widget.Entry); ok && e.MultiLine {
+			e.SetText(text)
+			break
+		}
+	}
+	for _, o := range objects {
+		if b, ok := o.(*widget.Button); ok && b.Text == locale.T("Add") {
+			b.OnTapped()
+			return
 		}
 	}
 }
