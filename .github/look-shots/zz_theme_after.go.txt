@@ -150,8 +150,8 @@ func zzMachines(t *testing.T, app fyne.App, ac *core.AppController, pre string) 
 	w := app.NewWindow("machines")
 	w.SetContent(box)
 	for name, width := range map[string]float32{"narrow": 0, "column": 470} {
-		w.Resize(fyne.NewSize(width, 10))
 		w.Show()
+		w.Resize(fyne.NewSize(fyne.Max(width, box.MinSize().Width), box.MinSize().Height+100))
 		zzShot(t, w, pre+"machines-"+name)
 	}
 	t.Log(pre, "min machines", box.MinSize())

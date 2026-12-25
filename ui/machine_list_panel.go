@@ -343,7 +343,7 @@ func newMachineRow(p *machineListPanel) *machineRow {
 
 	// Инструменты раскрываются под строкой, а не всплывающим меню: блок не
 	// перекрывает соседние машины и не исчезает при промахе мышью.
-	r.tools = newRevealBox(fynewidget.SettingsContent(container.NewHBox(
+	r.tools = newRevealBox(fynewidget.SettingsContent(fynewidget.NewFlowBox(
 		widget.NewButton(locale.T("Traffic profiler"), func() { OpenMachineProfiler(p.ac, r.d) }),
 		widget.NewButton(locale.T("Diagnostics"), func() {
 			openCoreDiagnosticsWindow(p.ac, core.CoreTarget{Scope: services.ScopeRemote, MachineID: r.d.ID}, r.d.Name)

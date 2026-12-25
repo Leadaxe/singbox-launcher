@@ -157,12 +157,14 @@ func TestZZ(t *testing.T) {
 				}
 			}
 			grab("lists", func() { configurator.ShowConfigWizard(w) })
-			for x := range seen {
-				if x == w || zzTabs(x.Content()) == nil || !zzHasRow(x, "Proton") {
+			for _, x := range app.Driver().AllWindows() {
+				if x == w || zzTabs(x.Content()) == nil {
 					continue
 				}
-				tabs := zzTabs(x.Content())
-				tabs.SelectIndex(0)
+				zzTabs(x.Content()).SelectIndex(0)
+				if !zzHasRow(x, "Proton") {
+					continue
+				}
 				small := x.Canvas().Size()
 				wide := fyne.NewSize(1100, small.Height)
 				both := func(name string) {
