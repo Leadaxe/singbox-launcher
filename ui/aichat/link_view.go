@@ -83,7 +83,7 @@ func linkLines(c chatcore.LinkCheck) []fyne.CanvasObject {
 		text += " · " + seconds(s.Took)
 	}
 	model := locale.Tf("%s model", c.Provider)
-	lines := []fyne.CanvasObject{linkLine(resultIcon(s.OK), text+" · "+pathVia(s.Path), "")}
+	lines := []fyne.CanvasObject{linkLine(resultIcon(s.OK), text+" · "+pathVia(s.Path, s.Exit), "")}
 	switch {
 	case !c.WithModel:
 	case !s.OK:
@@ -103,11 +103,11 @@ func modelLine(name string, m chatcore.ModelCheck) fyne.CanvasObject {
 		if m.Took > 0 {
 			all = append(all, seconds(m.Took))
 		}
-		return strings.Join(append(all, pathVia(m.Path)), " · ")
+		return strings.Join(append(all, pathVia(m.Path, m.Exit)), " · ")
 	}
 	switch m.State {
 	case chatcore.ModelNoConnection:
-		return linkLine(resultIcon(false), locale.Tf("%s: no connection", name)+" · "+pathVia(m.Path), noLinkAdvice(m.Path))
+		return linkLine(resultIcon(false), locale.Tf("%s: no connection", name)+" · "+pathVia(m.Path, m.Exit), noLinkAdvice(m.Path, m.Exit))
 	case chatcore.ModelAnswers:
 		// Which one answered; that it cannot call functions is in its row.
 		return linkLine(resultIcon(m.Tools), parts(locale.Tf("%s: answers", name)), m.Model)
@@ -161,59 +161,12 @@ func seconds(d time.Duration) string {
 	return strings.ReplaceAll(locale.Tf("%s s", decimal(d.Seconds(), 1)), " ", "\u00a0")
 }
 
-// pathVia — the way of a request: "via VPN", "without VPN".
-func pathVia(p chatcore.PathKind) string {
-	switch p {
-	case chatcore.PathVPN:
-		return locale.Tf("via %s", "VPN")
-	case chatcore.PathProxy:
-		return locale.T("via the proxy of the environment")
-	case chatcore.PathOutside:
-		return locale.T("past the VPN")
-	case chatcore.PathVPNOff:
-		return locale.T("without VPN")
-	default:
-		return locale.T("path unknown")
-	}
-}
-
 // providerName — of a notice; one of an older build does not say it.
 func providerName(name string) string {
 	if name == "" {
 		return chatcore.OwnServiceOf(chatcore.ServiceGoogle).Name
 	}
 	return name
-}
-
-// noLinkText — the service was not reached: a whole sentence for the chat.
-func noLinkText(name string, p chatcore.PathKind) string {
-	switch p {
-	case chatcore.PathVPN:
-		return locale.Tf("No connection to %s through the VPN. Choose another server.", name)
-	case chatcore.PathProxy:
-		return locale.Tf("No connection to %s through the proxy of the environment. Check that proxy.", name)
-	case chatcore.PathOutside:
-		return locale.Tf(noLinkOutsideText, name)
-	case chatcore.PathVPNOff:
-		return locale.Tf("No connection to %s. Try turning on the VPN.", name)
-	default:
-		return locale.Tf("No connection to %s.", name)
-	}
-}
-
-// noLinkAdvice — the same as an advice: the check has already said the rest.
-func noLinkAdvice(p chatcore.PathKind) string {
-	switch p {
-	case chatcore.PathVPN:
-		return locale.T("Choose another server.")
-	case chatcore.PathProxy:
-		return locale.T("Check the proxy of the environment.")
-	case chatcore.PathOutside:
-		return locale.T(outsideAdviceText)
-	case chatcore.PathVPNOff:
-		return locale.T("Try turning on the VPN.")
-	}
-	return ""
 }
 
 // retryText — by the time the provider named.

@@ -132,6 +132,19 @@ type reply struct {
 	// lostPath — the provider was not reached and by what way; filled by the
 	// exchange, the server knows only that there was no answer.
 	lostPath PathKind
+	lostExit *PathExit
+	// region — it is the service of the model that refused by country, not the
+	// chat server.
+	region bool
+	// placeRefused — the same said by the provider to the launcher; by what way it
+	// was asked.
+	placeRefused bool
+	placePath    PathKind
+	placeExit    *PathExit
+	// askedModel — whom the launcher asked last; "" — the server asked.
+	askedModel string
+	// ownUsed — what the server has spent of the key of the person on this step.
+	ownUsed map[string]Used
 	// provider — the name of the service of the own model that was asked.
 	provider string
 	// words — what its last refusal said, without the key.
@@ -149,7 +162,7 @@ func parseReply(body []byte) (*reply, bool) {
 	if !ok || j["v"] == nil {
 		return nil, false
 	}
-	r := &reply{done: true, usedPct: -1, modelStatus: -1}
+	r := &reply{done: true, usedPct: -1, modelStatus: -1, ownUsed: usedIn(j["own_used"])}
 	if l, ok := j["limit"].(map[string]any); ok {
 		if n, ok := number(l["used_percent"]); ok {
 			r.usedPct = int(math.Max(0, math.Min(100, n)))
@@ -171,6 +184,7 @@ func parseReply(body []byte) (*reply, bool) {
 			r.modelStatus = int(n)
 		}
 		r.detail = textOf(e, "detail")
+		r.region = e["region"] == true
 		if n, ok := number(e["retry_after_s"]); ok && n > 0 {
 			r.retryAfter = time.Duration(n) * time.Second
 		}

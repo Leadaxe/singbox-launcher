@@ -482,25 +482,27 @@ func (p *talkPage) noticeRow(e chatcore.Entry, retry bool) fyne.CanvasObject {
 		icon, style = theme.NewErrorThemedResource(theme.ErrorIcon()), dangerStyle
 	}
 	column := newColumn(0, wrapped(noticeText(e)))
+	asks := p.addOwnFacts(column, e)
 	var action *widget.Button
 	switch e.Notice {
 	case chatcore.NoticeMessage, chatcore.NoticeRevoked:
 	case chatcore.NoticeUndoFailed:
-		action = widget.NewButton(locale.T("Try again"), func() { p.w.chat.UndoStep() })
+		action = widget.NewButton(locale.TN(1, "Try again"), func() { p.w.chat.UndoStep() })
 	case chatcore.NoticeUndoAllFailed:
-		action = widget.NewButton(locale.T("Try again"), func() { p.w.chat.UndoAll() })
+		action = widget.NewButton(locale.TN(1, "Try again"), func() { p.w.chat.UndoAll() })
 	case chatcore.NoticeUndoAsk, chatcore.NoticeUndoAskPlain:
 		action = widget.NewButton(locale.T("Undo changes"), func() { p.w.chat.UndoStep() })
 	default:
 		if retry {
-			action = widget.NewButton(locale.T("Try again"), p.w.chat.Retry)
+			action = widget.NewButton(locale.TN(1, "Try again"), p.w.chat.Retry)
 		}
 	}
 	own := e.Notice == chatcore.NoticeOwnModel && p.view.Own != nil && p.view.Own.On
 	if own && e.RetryAt != nil {
 		column.Add(p.w.retryLine(*e.RetryAt))
 	}
-	if own && retry {
+	if asks { // one question, the other buttons come after "Not now"
+	} else if own && retry {
 		row := container.NewHBox(action)
 		if p.view.HasPromo {
 			row.Add(widget.NewButton(locale.T("Use the promo code"), func() { go p.w.chat.UsePromo() }))

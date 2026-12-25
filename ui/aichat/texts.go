@@ -162,10 +162,10 @@ func noticeText(e chatcore.Entry) string {
 	case chatcore.NoticeCodeLimit:
 		return locale.T("The limit of this promo code is used up.")
 	case chatcore.NoticeOwnModel:
-		if e.Path != "" {
-			return noLinkText(providerName(e.Provider), e.Path)
+		if e.Path != "" && !e.Answered {
+			return noLinkText(providerName(e.Provider), e.Path, e.Exit)
 		}
-		return strings.TrimSpace(e.Text + "\n" + e.Detail)
+		return ownRefusalText(e)
 	case chatcore.NoticeRevoked:
 		return locale.T("Your promo code was revoked. The chat is closed on this device.")
 	case chatcore.NoticeUndoFailed:

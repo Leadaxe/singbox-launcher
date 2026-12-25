@@ -130,7 +130,8 @@ type Controller struct {
 	queueOwn       ownModel // for whom the queue was begun
 	queueStep      *step
 	checkRun       int
-	checkedOwn     ownChecks // the last outcomes, see OwnChecks
+	checkedOwn     ownChecks     // the last outcomes, see OwnChecks
+	counted        []countedStep // see countServer
 
 	// The way back, see undo.go.
 	guard     Guard
@@ -188,6 +189,7 @@ func New(opts Options) *Controller {
 	}
 	c.models = newModelCaller(opts.ModelTransport, wireVersion(opts.Host.Version), c.countUsage)
 	c.checks = newModelCaller(opts.ModelTransport, wireVersion(opts.Host.Version), c.countUsage)
+	c.checks.checking = true
 	c.begin()
 	go c.notifyLoop()
 	return c
@@ -952,7 +954,7 @@ func (c *Controller) restoreEntry(f entryFile) {
 		offset: f.Offset, carry: f.Carry, carryExtra: f.CarryExtra, fromDisk: true,
 		interrupted: f.Interrupted || f.State == CardRunning,
 		noRollback:  f.NoRollback, undone: f.Undone, all: f.All, byStop: f.ByStop, model: f.Model,
-		notice: f.Notice, detail: f.Detail, modelLimit: f.ModelLimit, path: f.Path, provider: f.Provider, retryAt: timeOf(f.RetryAt),
+		notice: f.Notice, detail: f.Detail, modelLimit: f.ModelLimit, path: f.Path, exit: f.Exit, answered: f.Answered, askServer: f.AskServer, provider: f.Provider, retryAt: timeOf(f.RetryAt),
 		limit: f.Limit, kept: f.Kind == EntryNotice && f.Notice != NoticeOwnModel,
 	})
 	if (e.notice == NoticeHourLimit || e.notice == NoticeDayLimit) && time.Now().Before(e.retryAt) {
@@ -1711,6 +1713,12 @@ func (c *Controller) onError(r *reply, s *step, quiet bool) bool {
 		c.refused = true
 		c.addNotice(kind, r)
 		c.entries[len(c.entries)-1].kept = true
+	}
+	if r.errorCode == errRegion && r.region { // the service refused the L×Box server by both ways
+		keep()
+		c.newQueue()
+		c.addOwnNotice(r)
+		return false
 	}
 	switch r.errorCode {
 	case errCodeRevoked, errCodeRequired:

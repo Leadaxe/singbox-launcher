@@ -40,7 +40,10 @@ type ClashConnMeta struct {
 	// На роутере это единственный способ различить, кто ходит: процесса там
 	// нет вовсе (find_process имеет смысл только для трафика самой машины), а
 	// клиенты — устройства в локальной сети.
-	SourceAddr      string
+	SourceAddr string
+	// SourceIP and SourcePort — the same as Clash gives it.
+	SourceIP        string `json:"sourceIP"`
+	SourcePort      string `json:"sourcePort"`
 	Network         string `json:"network"`
 	Type            string `json:"type"`
 	Host            string `json:"host"`
@@ -325,6 +328,12 @@ func fetchSnapshot(ctx context.Context, httpc *http.Client, baseURL, token strin
 		return ClashConnSnapshot{}, fmt.Errorf("decode: %w", err)
 	}
 	return snap, nil
+}
+
+// FetchConnections — the open connections of a core with a Clash API, once.
+func FetchConnections(ctx context.Context, httpc *http.Client, baseURL, token string) ([]ClashConn, error) {
+	snap, err := fetchSnapshot(ctx, httpc, baseURL, token)
+	return snap.Connections, err
 }
 
 // Current возвращает копию последнего снимка соединений.

@@ -33,6 +33,8 @@ type ownPage struct {
 	keyNote  *grayText
 	listLine *fyne.Container
 	models   *modelsView
+	via      *widget.Check // through the L×Box server
+	viaRow   fyne.CanvasObject
 	consent  fyne.CanvasObject
 	needs    *grayText // what is missing
 	check    *widget.Button
@@ -40,6 +42,8 @@ type ownPage struct {
 	remove   *widget.Button
 	failed   *widget.Label
 	link     *linkView
+	refused  *fyne.Container // the models Connect found unfit
+	question *fyne.Container // about the L×Box server, under the check
 
 	id string // of the service
 	// place — whom the key in the field is given to: with another one the field
@@ -51,13 +55,16 @@ type ownPage struct {
 	active   bool
 	attached bool // the model on the screen is connected
 	saved    bool // a key is saved for the place
+	// connecting — the check was begun by Connect; anyway — some models did not
+	// pass it, the person decides; declined — "Not now".
+	connecting, anyway, declined bool
 
 	listOf   string // the address and the key the list was asked with
 	listStop context.CancelFunc
 }
 
 func newOwnPage(w *chatWindow) *ownPage {
-	p := &ownPage{w: w, failed: wrapped(""), needs: hint(""), keyNote: hint(""), listLine: newColumn(0), getKey: newColumn(0)}
+	p := &ownPage{w: w, failed: wrapped(""), needs: hint(""), keyNote: hint(""), listLine: newColumn(0), getKey: newColumn(0), refused: newColumn(0), question: newColumn(0)}
 	p.failed.Importance = widget.DangerImportance
 
 	var names []string
@@ -96,9 +103,17 @@ func newOwnPage(w *chatWindow) *ownPage {
 		p.keep()
 	}, func() { p.relayout() })
 
+	p.via = widget.NewCheck(locale.T("Go through the L×Box server"), func(on bool) {
+		if !p.filling {
+			p.setVia(on)
+		}
+	})
+	p.viaRow = newColumn(-theme.InnerPadding(), p.via, container.NewBorder(nil, nil, gap(theme.IconInlineSize()), nil,
+		hint(locale.T("Turn on if the service does not answer from your country. The key passes through the server."))))
+
 	p.consent = consent(locale.T(activateConsentText))
 	p.check = widget.NewButton(locale.T("Check connection"), p.runCheck)
-	p.connect = widget.NewButton(locale.TN(1, "Connect"), p.send)
+	p.connect = widget.NewButton(locale.TN(1, "Connect"), p.checkAndSend)
 	p.connect.Importance = widget.HighImportance
 	p.remove = widget.NewButton(locale.T("Delete the key"), p.askRemove)
 	p.remove.Importance = widget.DangerImportance
@@ -110,6 +125,10 @@ func newOwnPage(w *chatWindow) *ownPage {
 		}
 		p.models.checking = c.Running
 		p.models.draw()
+		if !c.Running && p.connecting {
+			p.connecting = false
+			p.checkedToSend()
+		}
 	}
 
 	p.innerPage = w.newInnerPage(locale.T("Own model"), newColumn(theme.Padding(),
@@ -121,11 +140,14 @@ func newOwnPage(w *chatWindow) *ownPage {
 		newColumn(0, bold(locale.T("API key")), p.key, p.getKey, p.keyNote),
 		p.listLine,
 		p.models.content,
+		p.viaRow,
 		p.consent,
 		p.needs,
+		p.refused,
 		container.NewHBox(p.check, p.connect, p.remove),
 		p.failed,
 		p.link.content,
+		p.question,
 	))
 	return p
 }
@@ -157,6 +179,7 @@ func (p *ownPage) fill(in chatcore.OwnInput, connected bool) {
 	p.service.SetSelected(serviceName(s))
 	p.address.SetText(in.Address)
 	p.key.SetText(in.Key)
+	p.via.SetChecked(in.ViaServer)
 	p.filling = false
 	p.saved = in.Key != ""
 	p.builtIn.SetText(in.Address)
@@ -164,11 +187,6 @@ func (p *ownPage) fill(in chatcore.OwnInput, connected bool) {
 	setVisible(p.fixed, !s.Custom)
 	setVisible(p.warning, s.Custom)
 	p.fillGetKey(s)
-	if s.Custom {
-		p.keyNote.SetText(locale.T("The key does not go to our server. The conversation is kept there for 30 days."))
-	} else {
-		p.keyNote.SetText(locale.T("The key stays on this device. The conversation is kept on our server for 30 days."))
-	}
 	p.models.checks = p.w.chat.OwnChecks(in)
 	p.models.fill(s, in.Models)
 	p.failed.Hide()
@@ -234,6 +252,7 @@ func (p *ownPage) settleAddress() {
 		p.fill(saved, connected)
 	case p.place != "":
 		p.putText(p.key, "")
+		p.showVia(false) // the choice was made for another service
 		p.attached, p.saved = false, false
 	default: // a key typed before the address has not been anybody's yet
 		p.attached = connected
@@ -279,7 +298,7 @@ func (p *ownPage) update(v chatcore.View) {
 }
 
 func (p *ownPage) input() chatcore.OwnInput {
-	return chatcore.OwnInput{Service: p.id, Address: p.address.Text, Key: p.key.Text, Models: p.models.models}
+	return chatcore.OwnInput{Service: p.id, Address: p.address.Text, Key: p.key.Text, Models: p.models.models, ViaServer: p.via.Checked}
 }
 
 // keep saves what is entered: when the input is over, not at every letter.
@@ -310,6 +329,7 @@ func (p *ownPage) edited() {
 
 // outdated — the last outcome is not about what is entered now.
 func (p *ownPage) outdated() {
+	p.connecting, p.anyway, p.declined = false, false, false
 	p.failed.Hide()
 	p.link.clear()
 }
@@ -331,6 +351,14 @@ func (p *ownPage) enable() {
 	setVisible(p.plain, custom && strings.HasPrefix(chatcore.CleanAddress(p.address.Text), "http://"))
 	p.needs.SetText(needs)
 	setVisible(p.needs, needs != "")
+	onServer := in.ServerName() != ""
+	setVisible(p.viaRow, onServer)
+	note := locale.T("The key does not go to our server. The conversation is kept there for 30 days.")
+	if onServer {
+		note = locale.T("The key stays on this device unless “Go through the L×Box server” is on. The conversation is kept on our server for 30 days.")
+	}
+	p.keyNote.SetText(note)
+	setEnabled(p.via, free)
 	setEnabled(p.service, free)
 	setEnabled(p.address, free)
 	setEnabled(p.key, free)
@@ -346,6 +374,7 @@ func (p *ownPage) enable() {
 		p.models.enabled, p.models.checking = free, p.link.running
 		p.models.draw()
 	}
+	p.drawRefused()
 	p.relayout()
 }
 
@@ -363,9 +392,37 @@ func (p *ownPage) runCheck() {
 		return
 	}
 	p.failed.Hide()
+	p.declined = false
 	in := p.input()
 	p.models.unfold(true)
 	p.link.run(&in)
+}
+
+// checkAndSend — Connect asks the models that have not been checked yet first:
+// what does not fit is named, and the person decides.
+func (p *ownPage) checkAndSend() {
+	if !p.ready() {
+		return
+	}
+	if p.anyway || p.checkedAll() {
+		p.checkedToSend()
+		return
+	}
+	p.runCheck()
+	p.connecting = p.link.running
+}
+
+func (p *ownPage) checkedToSend() {
+	if p.w.closed || p.busy || p.link.running {
+		return
+	}
+	if reasons, _ := p.refusedModels(); len(reasons) > 0 && !p.anyway {
+		p.anyway = true
+		p.enable()
+		p.scroll.ScrollToBottom()
+		return
+	}
+	p.send()
 }
 
 func (p *ownPage) send() {
@@ -465,7 +522,10 @@ func (p *ownPage) showList(in chatcore.OwnInput, list chatcore.ModelList) {
 	case chatcore.ListNoConnection:
 		icon, text = resultIcon(false), locale.Tf("No connection to %s.", in.Name())
 	default:
-		text = locale.T("The service did not send a list of models. Type the names by hand")
+		text = locale.T("The service did not send a list of models. The ones below are already chosen.")
+		if chatcore.OwnServiceOf(p.id).Custom {
+			text = locale.T("The service did not send a list of models. Type the names by hand")
+		}
 	}
 	p.listLine.Objects = []fyne.CanvasObject{linkLine(icon, text, "")}
 	p.listLine.Refresh()

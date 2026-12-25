@@ -251,6 +251,9 @@ func (p *talkPage) updateFeed(v chatcore.View) {
 		}
 		if e.Notice == chatcore.NoticeOwnModel {
 			key += "|own" + strconv.FormatBool(own) + strconv.FormatBool(v.HasPromo)
+			if own {
+				key += v.Own.ServerName + strconv.FormatBool(v.Own.ViaServer)
+			}
 		}
 		if e.Kind == chatcore.EntryNotice {
 			key += "|undo" + strconv.FormatBool(v.CanUndo)

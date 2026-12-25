@@ -1745,9 +1745,16 @@ path from the server is only added to the address and redirects are not followed
 in `ai_chat/state.json`: `own_model` and `own_draft` hold Google only, the others are in
 `own_services`, so a build that knew only Google never sends a foreign key there; in the label table a key is a
 secret without a value on the disk, and `deliver` crosses it out of every body for the chat
-server, logs included. The way of a request (`PathKind`) comes from `aiChatPath` in
-`core/aichat_wiring.go`: the chat takes a proxy only from the environment, so without TUN it
-goes past the VPN.
+server, logs included. With "Go through the L×Box server" on (`own_via.go`, `ownModel.Via`, only
+for the services of `serverServices`) the server asks the provider: `deliver` writes `own_model`
+with the key after everything else is crossed out, there are no `model_requests`, and `own_used`
+of the answers is counted by difference.
+
+The way of a request is told by its transport (`core/aichat_proxy.go`): `aichat.Sent` travels in
+the context of a request, `aiChatWay` finds the connection by its local port in the list of the
+core, while it is open, and gives the server, the Direction and the pool; a request the local
+proxy did not take is said to go past the VPN. When the transport told nothing, `aiChatPath` in
+`core/aichat_wiring.go` answers for the address in general.
 
 There is one `Controller` per process, `AppController.AIChat()`. The package knows neither
 `core/debugapi` nor Fyne: calls go through its `LocalAPI` interface, and
