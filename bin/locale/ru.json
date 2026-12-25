@@ -9321,6 +9321,15 @@
   "Compressing, please wait": {
     "value": "Подождите, идёт сжатие"
   },
+  "About an earlier conversation of yours": {
+    "value": "Об одном из ваших прежних разговоров"
+  },
+  "About your conversation of %s": {
+    "value": "О вашем разговоре от %s"
+  },
+  "About your conversation of %s: “%s”": {
+    "value": "О вашем разговоре от %s: «%s»"
+  },
   "read only": {
     "value": "только чтение"
   },

@@ -241,6 +241,19 @@ func readOnlyText(r chatcore.ReadOnly) string {
 
 func teamName() string { return locale.T("L×Box team") }
 
+// letterNote — what conversation a message is about: this computer has it no
+// more.
+func letterNote(e chatcore.Entry) string {
+	if e.Started == nil {
+		return locale.T("About an earlier conversation of yours")
+	}
+	date := dateText(*e.Started, time.Now())
+	if e.About == "" {
+		return locale.Tf("About your conversation of %s", date)
+	}
+	return locale.Tf("About your conversation of %s: “%s”", date, e.About)
+}
+
 func messageDate(e chatcore.Entry) string {
 	if e.At == nil {
 		return ""
@@ -373,6 +386,9 @@ func transcript(v chatcore.View, now time.Time) string {
 				who += " (" + date + ")"
 			}
 			text := who + ":\n" + present(e, e.Text)
+			if e.Letter {
+				text += "\n(" + letterNote(e) + ")"
+			}
 			if e.Button != nil {
 				text += "\n" + e.Button.Label + ": " + e.Button.URL
 			}

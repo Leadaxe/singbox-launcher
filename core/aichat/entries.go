@@ -176,6 +176,12 @@ type Entry struct {
 	Message string         `json:"message,omitempty"`
 	From    MessageFrom    `json:"from,omitempty"`
 	Button  *MessageButton `json:"button,omitempty"`
+	// Letter — the message was written into a conversation this computer has no
+	// more; Started — when that one began, nil — not known, About — the beginning
+	// of its first question.
+	Letter  bool       `json:"letter,omitempty"`
+	Started *time.Time `json:"started,omitempty"`
+	About   string     `json:"about,omitempty"`
 
 	At   *time.Time `json:"at,omitempty"`   // later, saved, message
 	Good *bool      `json:"good,omitempty"` // rating; nil — not rated yet
@@ -277,6 +283,7 @@ type entry struct {
 	messageID string // message, see Entry
 	from      MessageFrom
 	button    *MessageButton // not changed in place
+	letter    *letterAbout   // the same
 
 	raw   json.RawMessage // see entryFile; not shown
 	extra map[string]json.RawMessage
@@ -327,6 +334,9 @@ func (e *entry) view() Entry {
 		Exit: e.exit, Answered: e.answered, AskServer: e.askServer,
 		Message: e.messageID, From: e.from, Button: e.button,
 		labels: e.labels,
+	}
+	if a := e.letter; a != nil {
+		v.Letter, v.Started, v.About = true, timePtr(timeOf(a.Started)), a.About
 	}
 	if e.good != nil {
 		good := *e.good
@@ -440,6 +450,10 @@ type chatHead struct {
 	Wrote MessageFrom `json:"wrote,omitempty"`
 	// Questions — how many messages the person has sent; 0 — of an older build.
 	Questions int `json:"questions,omitempty"`
+	// Seq — the last step the server may know.
+	Seq int `json:"seq,omitempty"`
+	// LetterOf — see talk.
+	LetterOf string `json:"letter_of,omitempty"`
 
 	broken bool // the file cannot be read
 	// extra — the fields of a later build.
@@ -547,7 +561,7 @@ type conversationFile struct {
 	Refused bool `json:"refused,omitempty"`
 	// Used — what the conversation has spent of the own model.
 	Used Used `json:"used"`
-	// Shown — the numbers of the messages of the team that are in Entries.
+	// Shown — of a build before, see moveShown; not written.
 	Shown []string `json:"shown,omitempty"`
 	// Compressed and CompressedOwn — see talk.
 	Compressed    int64 `json:"compressed_at,omitempty"` // ms
@@ -608,6 +622,7 @@ type entryFile struct {
 	// Of a message of the team; its number is in "id".
 	From   MessageFrom    `json:"from,omitempty"`
 	Button *MessageButton `json:"button,omitempty"`
+	Letter *letterAbout   `json:"letter,omitempty"`
 
 	// Of a later build: raw — a record of a kind not known here, extra — fields.
 	raw   json.RawMessage
@@ -703,7 +718,7 @@ func (e *entry) file(current *secretLabels) (entryFile, bool) {
 		}
 	case EntryAnswer, EntryData, EntryUndone, EntryVPNBack, EntryMessage:
 		if e.kind == EntryMessage {
-			f.RunID, f.From, f.Button = e.messageID, e.from, e.button
+			f.RunID, f.From, f.Button, f.Letter = e.messageID, e.from, e.button, e.letter
 		}
 		// A record from before the break has a label table of its own, not kept.
 		if e.labels != nil && e.labels != current {

@@ -164,12 +164,14 @@ subscription links the launcher already has are replaced with labels in any case
 
 * **The L×Box chat server** — always. The launcher and the L×Box mobile app use
   the same server.
-  While the launcher runs and there is a conversation that is not finished, it asks
-  this server by itself whether the L×Box team has written to you: 10 minutes after
-  the last message, 30 minutes later, then about every 2 hours. The request has only
-  the access key, the random number of this computer, and the launcher version. Finish the conversations, and
-  there are no such requests. When you finish a conversation, its number and the
-  number of its last step are sent too.
+  While the chat is on and the launcher runs, it asks this server by itself whether
+  the L×Box team has written to you. While there is a conversation that is not
+  finished: 10 minutes after the last message, 30 minutes later, then about every
+  2 hours. When all of them are finished or deleted: after the start of the launcher
+  and once a day, but never sooner than in 2 hours. The request has only the access
+  key, the random number of this computer, and the launcher version. Turning the AI
+  chat off stops these requests altogether. When you finish or delete a conversation,
+  its number and the number of its last step are sent too.
 * **An AI service** — with a promo code: it prepares the answer on the
   developer's behalf.
 * **Google or the owner of the address you entered** — with your own key: a request with your messages and the data the
@@ -261,14 +263,17 @@ of the settings.
   own model makes a summary of the conversation the chat server already has, and the
   assistant reads it from then on. No new data leaves the computer, and the earlier
   messages stay on the server for the same term.
-* **Finish a conversation** — the tick in a circle over it. The launcher stops asking
-  the server about it; a new message opens it again.
+* **Finish a conversation** — the tick in a circle over it. When all are finished,
+  the launcher rarely asks the server about new messages: after the start and once a
+  day. A new message opens the conversation again.
 * **Delete a conversation** — the bin over it. It disappears from this computer; on
   the server it is kept for up to 30 days after the last message.
 * **Delete the key** — erases from the computer the key of the service on the screen.
   If that is the connected one and there is no promo code, the chat turns off too.
-* **Turn off AI chat** — turns off the chat and removes all conversations and all saved
-  keys from the computer. It needs a connection to the chat server; without it the
+* **Turn off AI chat** — turns off the chat, stops all its requests and removes all conversations and all saved
+  keys from the computer. The access key of this computer is erased too, so the L×Box
+  team's messages about earlier conversations will not reach you after that, even if
+  you turn the chat on again. It needs a connection to the chat server; without it the
   chat stays on. What was already sent stays on the server until its 30 days are
   over.
 * **Have it deleted earlier** — write to the [contact](#contact) and give your ID

@@ -213,10 +213,11 @@ func TestPollTerms(t *testing.T) {
 	for _, x := range p.c.Chats() {
 		p.c.DeleteChat(x.ID)
 	}
+	p.c.mu.Lock()
+	p.c.device.Poll.Rest = 3 * 3600
+	p.c.mu.Unlock()
 	p.wait("the end of the request", func() bool { p.c.mu.Lock(); defer p.c.mu.Unlock(); return !p.c.polling })
-	if n := p.look(24 * time.Hour); n != 0 {
-		t.Errorf("asked %d times about nothing", n)
-	}
+	p.terms("nothing is going on", 3*time.Hour)
 }
 
 // A message of the team comes once into its own conversation, whatever goes on
@@ -277,9 +278,37 @@ func TestTeamMessage(t *testing.T) {
 	p.c.MarkSeen()
 	p.c.Close()
 	if text := p.file(first); !strings.Contains(text, `"t":"message"`) || !strings.Contains(text, `"at":1798230000000`) ||
-		!strings.Contains(text, `"button":{"label":"Update","url":"https://example.com/x"}`) || !strings.Contains(text, `"shown":["m1","m2","m3","m4"]`) ||
+		!strings.Contains(text, `"button":{"label":"Update","url":"https://example.com/x"}`) ||
 		strings.Contains(text, `"wrote"`) {
 		t.Errorf("the file: %s", text)
+	}
+	// A build before kept the numbers in the files: they are moved, nothing comes
+	// again.
+	device := filepath.Join(p.c.store.dir, deviceFileName)
+	data, err := os.ReadFile(device)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var state map[string]any
+	if err := unmarshalNumbers(data, &state); err != nil || len(state["shown"].([]any)) != 7 {
+		t.Fatalf("the numbers: %v %v", err, state["shown"])
+	}
+	delete(state, "shown")
+	path := filepath.Join(p.c.store.dir, chatFile(first))
+	old := strings.Replace(p.file(first), `"v":1,`, `"v":1,"shown":["m1","m2","m3","m4"],`, 1)
+	for name, data := range map[string][]byte{device: marshalText(state), path: []byte(old)} {
+		if err := os.WriteFile(name, data, fileMode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p.start()
+	p.c.mu.Lock()
+	moved := len(p.c.device.Shown)
+	p.c.mu.Unlock()
+	p.c.DeleteChat(first)
+	n := len(p.c.Chats())
+	if p.look(24 * time.Hour); moved != 4 || len(p.c.Chats()) != n || strings.Contains(p.file(busy), `"shown"`) {
+		t.Errorf("after an update: %d moved, %+v", moved, p.c.Chats())
 	}
 	if sent := p.server.everything(); strings.Contains(sent, "Meanwhile.") {
 		t.Error("a message of the team was sent back")
@@ -320,11 +349,8 @@ func TestFinishChat(t *testing.T) {
 	p.wait("the failure", func() bool { return p.failures() == 1 && calm() })
 	p.start()
 	p.set(func() { p.lost = false })
-	if p.state(id) != ChatFinished || p.look(10*time.Minute) != 1 || p.lastPoll() != fmt.Sprintf(`{"v":1,"finish":[{"conversation":%q,"seq":2}]}`, server) {
+	if p.state(id) != ChatFinished || p.look(restFloor-time.Second) != 0 || p.look(time.Second) != 1 || p.lastPoll() != fmt.Sprintf(`{"v":1,"finish":[{"conversation":%q,"seq":2}]}`, server) {
 		t.Errorf("not told: %v %+v", p.polls, p.line(id))
-	}
-	if n := p.look(24 * time.Hour); n != 0 {
-		t.Errorf("asked %d times when nothing is open", n)
 	}
 
 	// Written again before the server was told: it is not told at all.
@@ -403,4 +429,248 @@ func TestFinishChat(t *testing.T) {
 	if n := p.look(longest); n != 0 {
 		t.Errorf("asked %d times with the chat off", n)
 	}
+}
+
+// Nothing is going on: once after the start and once a day of work, never sooner
+// than in two hours; a lost request is repeated once, two minutes after the VPN
+// of this computer is connected.
+func TestPollAtRest(t *testing.T) {
+	p := newPollStand(t)
+	vpn := true
+	p.opts.Host.VPNOn = func() (on bool) { p.set(func() { on = vpn }); return on }
+	id := p.c.View().Chat
+	p.set(func() { p.answer = `{"v":1,"dialogs":[],"next_s":[600,1800,7200],"rest_s":86400,"spread_s":900}` })
+	p.c.FinishChat(id)
+	calm := func() bool { p.c.mu.Lock(); defer p.c.mu.Unlock(); return !p.c.polling }
+	p.wait("the server is told", func() bool { return p.asked() == 1 && calm() })
+	day, min := 24*time.Hour, time.Minute
+	p.terms("a day of work", day, day)
+
+	// A start: not sooner than in two hours after the last one, then once.
+	p.start()
+	if n := p.look(restFloor - time.Second); n != 0 {
+		t.Errorf("asked %d times before two hours", n)
+	}
+	p.start()
+	if n := p.look(time.Second) + p.look(3*time.Hour); n != 1 {
+		t.Errorf("asked %d times after a start", n)
+	}
+
+	attempts := func(f func()) int {
+		before := p.asked() + p.failures()
+		f()
+		return p.asked() + p.failures() - before
+	}
+	connect := func() { p.c.VPNConnected() }
+	// Lost at the start: one more after the VPN, no matter what comes of it.
+	for _, again := range []bool{true, false} {
+		p.look(day)
+		p.set(func() { p.lost = true })
+		p.start()
+		if n := attempts(func() { p.look(restFloor); p.look(5 * min) }); n != 1 {
+			t.Errorf("%d attempts at the start", n)
+		}
+		connect()
+		p.set(func() { p.lost = again; vpn = false })
+		if n := attempts(func() { p.look(2*min - time.Second); p.look(min) }); n != 0 {
+			t.Errorf("%d attempts too soon or without the VPN", n)
+		}
+		p.set(func() { vpn = true })
+		if n := attempts(func() { p.look(min); p.look(5 * min); connect(); p.look(5 * min) }); n != 1 {
+			t.Errorf("%d attempts after the VPN", n)
+		}
+		p.start()
+		if n := attempts(func() { connect(); p.look(90 * min) }); n != 0 {
+			t.Errorf("%d attempts within two hours after a start", n)
+		}
+		p.set(func() { p.lost = false })
+	}
+
+	// No network at the start; the VPN comes up while the request is on its way.
+	p.look(day)
+	p.set(func() { p.online = false })
+	p.start()
+	if n := attempts(func() { p.look(restFloor); p.set(func() { p.online = true }); p.look(5 * min) }); n != 0 {
+		t.Errorf("%d attempts without a network", n)
+	}
+	connect()
+	if n := attempts(func() { p.look(2 * min) }); n != 1 {
+		t.Errorf("%d attempts after the network and the VPN", n)
+	}
+	p.set(func() { p.lost = true })
+	p.start()
+	if n := attempts(func() { p.set(func() { p.now = p.now.Add(restFloor) }); connect(); p.c.askNews(false); p.look(2 * min) }); n != 2 {
+		t.Errorf("%d attempts around the VPN", n)
+	}
+	p.set(func() { p.lost = false })
+
+	// A message begins the short terms again.
+	p.c.Send("again")
+	p.wait("the answer", func() bool { return p.answered(id) })
+	p.terms("after a message", 10*min, 30*min)
+
+	// Deleted conversations change nothing, the chat that is off does.
+	p.c.DeleteChat(id)
+	p.look(day)
+	p.start()
+	if n := p.look(restFloor); n != 1 {
+		t.Errorf("without conversations asked %d times", n)
+	}
+	p.c.TurnOff()
+	if n := p.look(day); n != 0 {
+		t.Errorf("asked %d times with the chat off", n)
+	}
+}
+
+// A message into a finished conversation leaves it finished; one into a
+// conversation that is not here begins another, once.
+func TestLetters(t *testing.T) {
+	p := newPollStand(t)
+	finished := p.c.View().Chat
+	lost := p.ask("lost", said("Yes."))
+	p.wait("the answer", func() bool { return p.answered(lost) })
+	p.c.FinishChat(finished)
+	p.c.FinishChat(lost)
+	p.wait("the server is told", func() bool {
+		p.c.mu.Lock()
+		defer p.c.mu.Unlock()
+		_, open, finish := p.c.toAsk()
+		return !p.c.polling && !open && len(finish) == 0
+	})
+	lostNumber := p.serverID(lost)
+	p.says(messagesOf(p.serverID(finished), "finished", teamText("m1", "Fixed.")),
+		messagesOf(p.serverID(lost), "finished", teamText("m2", "Read already.")), messagesOf("c_other", "open"))
+	p.look(24 * time.Hour)
+	if x := p.line(finished); x.State != ChatFinished || !x.Unseen || x.Wrote != FromTeam || len(p.c.Chats()) != 2 {
+		t.Errorf("the finished one: %+v", p.c.Chats())
+	}
+
+	// Deleted with what was read: it does not come back.
+	p.c.DeleteChat(lost)
+	p.start()
+	p.look(24 * time.Hour)
+	if len(p.c.Chats()) != 1 {
+		t.Fatalf("a deleted conversation is back: %+v", p.c.Chats())
+	}
+
+	// A new message about it does, with the ones after it.
+	started := time.Date(2026, 12, 21, 12, 0, 0, 0, time.Local)
+	letter := func(messages ...string) {
+		p.says(strings.TrimSuffix(messagesOf(lostNumber, "finished", append([]string{teamText("m2", "Read already.")}, messages...)...), "}") +
+			fmt.Sprintf(`,"about":"lost","started":%d}`, started.Unix()))
+		if p.look(24*time.Hour) != 1 {
+			t.Error("not asked")
+		}
+	}
+	first, second := teamText("m3", "**Found** it, see https://news.example/x and update the launcher."), teamText("m4", "One more.")
+	letter(first)
+	list := p.c.Chats()
+	if len(list) != 2 || list[0].Title != "Found it, see https://news.example/x and update the launcher." || !list[0].Unseen || list[0].Wrote != FromTeam || list[0].CanFinish {
+		t.Fatalf("the letter: %+v", list)
+	}
+	id := list[0].ID
+	letter(first, second)
+	p.start()
+	letter(first, second)
+	v := p.open(id)
+	if got := p.kinds(v); got != "message message" || !v.CanWrite || !v.Entries[0].Letter || v.Entries[0].Started == nil || !v.Entries[0].Started.Equal(started) || len(p.c.Chats()) != 2 {
+		t.Errorf("the letters: %s %+v", got, v.Entries)
+	}
+	if v.Conversation == lostNumber || v.Entries[0].About != "lost" {
+		t.Error("the number of the lost conversation is taken")
+	}
+
+	// The answer begins an ordinary conversation: its first step names the letter.
+	p.c.Send("Thanks")
+	p.wait("the answer", func() bool { return p.answered(id) })
+	step := p.server.steps("Thanks")[0]
+	if step.Seq != 1 || step.Conversation != v.Conversation || step.ReplyTo != "m4" || step.Events[len(step.Events)-1]["text"] != "Thanks" ||
+		strings.Contains(p.server.everything(), "One more.") {
+		t.Errorf("the step: %+v", step)
+	}
+	if v := p.c.View(); v.Entries[2].Text != "Thanks" || !p.line(id).CanFinish {
+		t.Errorf("the screen: %+v", v.Entries)
+	}
+	p.terms("after the answer", 10*time.Minute)
+	p.c.Send("And more")
+	p.wait("the answer", func() bool { return p.answered(id) })
+	if step := p.server.steps("And more")[0]; step.Seq != 2 || step.ReplyTo != "" {
+		t.Errorf("the next step: %+v", step)
+	}
+	// The assistant would not learn of the next letter here: it begins another.
+	letter(first, second, teamText("m5", "The third."))
+	if list := p.c.Chats(); len(list) != 3 || list[0].Title != "The third." {
+		t.Errorf("the next letter: %+v", list)
+	}
+}
+
+// A conversation that leaves this computer is finished on the server, at once or
+// with the next poll, a restart included.
+func TestGoneIsFinished(t *testing.T) {
+	p := newPollStand(t)
+	hello := p.c.View().Chat
+	calm := func() bool { p.c.mu.Lock(); defer p.c.mu.Unlock(); return !p.c.polling }
+	finishes := func(list ...string) string {
+		for i, id := range list {
+			list[i] = fmt.Sprintf(`{"conversation":%q,"seq":1}`, id)
+		}
+		return `{"v":1,"finish":[` + strings.Join(list, ",") + `]}`
+	}
+	one, two := "", ""
+	for _, id := range []*string{&one, &two} {
+		chat := p.ask("more "+fmt.Sprint(len(p.c.Chats())), said("Yes."))
+		p.wait("the answer", func() bool { return p.answered(chat) })
+		*id = chat
+	}
+	numberOne, numberTwo := p.serverID(one), p.serverID(two)
+	p.c.DeleteChat(one)
+	p.wait("the finish", func() bool { return p.asked() == 1 && calm() })
+	if p.lastPoll() != finishes(numberOne) {
+		t.Errorf("deleted: %s", p.lastPoll())
+	}
+	// Asleep and without a connection.
+	p.start()
+	p.set(func() { p.lost = true })
+	p.open(hello)
+	p.start()
+	p.c.DeleteChat(two)
+	p.wait("the failure", func() bool { return p.failures() == 1 && calm() })
+	p.start()
+	p.set(func() { p.lost = false })
+	if p.look(3*time.Hour) != 1 || p.lastPoll() != finishes(numberTwo) || p.look(3*time.Hour) != 1 || p.lastPoll() != `{"v":1}` {
+		t.Errorf("later: %v", p.polls)
+	}
+
+	// Finished already: there is nothing to tell. A greeting alone too.
+	p.c.FinishChat(hello)
+	p.wait("the finish", func() bool { return strings.Contains(p.lastPoll(), "finish") && calm() })
+	n := p.asked()
+	p.c.DeleteChat(hello)
+	time.Sleep(20 * time.Millisecond)
+	if p.asked() != n || !calm() {
+		t.Errorf("a finished one: %s", p.lastPoll())
+	}
+
+	// Pushed out by the fifty-first.
+	var oldest string
+	for i := 0; i <= maxChats; i++ {
+		chat := p.ask(fmt.Sprintf("number %d", i), said("Yes."))
+		p.wait("the answer", func() bool { return p.answered(chat) })
+		if i == 0 {
+			oldest = p.serverID(chat)
+		}
+	}
+	p.wait("the finish", func() bool { return p.asked() == n+1 && calm() })
+	if p.lastPoll() != finishes(oldest) {
+		t.Errorf("pushed out: %s", p.lastPoll())
+	}
+
+	// No access and nothing there: nothing is erased, the next one in a day.
+	p.set(func() { p.answer = refusal(errCodeRequired) })
+	p.look(3 * time.Hour)
+	if v := p.c.View(); !v.Active || v.Closed || len(p.c.Chats()) != maxChats || !v.CanWrite {
+		t.Errorf("code_required: %+v", v)
+	}
+	p.start()
+	p.terms("after code_required", 24*time.Hour, 24*time.Hour)
 }

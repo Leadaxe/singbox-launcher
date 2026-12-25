@@ -37,6 +37,7 @@ type pollAnswer struct {
 	dialogs []pollDialog
 	terms   []int64 // seconds, nil — not said
 	spread  int64   // seconds, -1 — not said
+	rest    int64   // seconds, 0 — not said
 }
 
 type pollDialog struct {
@@ -44,6 +45,8 @@ type pollDialog struct {
 	state        ChatState // "" — not said or not known here
 	messages     []teamMessage
 	compressed   time.Time // the last time; zero — never
+	started      time.Time // zero — not said
+	about        string    // the beginning of its first question
 }
 
 // teamMessage — words written by people of L×Box or in the name of the
@@ -65,12 +68,15 @@ func (c *chatClient) poll(at address, token string, finish []finishRecord, relay
 func (r *reply) news() pollAnswer {
 	a := pollAnswer{spread: -1}
 	for _, d := range recordsIn(r.raw["dialogs"]) {
-		one := pollDialog{conversation: textOf(d, "conversation")}
+		one := pollDialog{conversation: textOf(d, "conversation"), about: titleOf(textOf(d, "about"))}
 		if s := ChatState(textOf(d, "state")); s == ChatOpen || s == ChatFinished {
 			one.state = s
 		}
 		if n, ok := number(d["compressed_at"]); ok && n > 0 {
 			one.compressed = time.Unix(int64(n), 0)
+		}
+		if n, ok := number(d["started"]); ok && n > 0 {
+			one.started = time.Unix(int64(n), 0)
 		}
 		for _, m := range recordsIn(d["messages"]) {
 			msg := teamMessage{id: textOf(m, "id"), from: fromOf(textOf(m, "from")), text: strings.TrimSpace(plainLinks(textOf(m, "text")))}
@@ -96,6 +102,9 @@ func (r *reply) news() pollAnswer {
 		if n, ok := seconds(v, minPollTerm); ok && len(a.terms) < maxPollTerms {
 			a.terms = append(a.terms, n)
 		}
+	}
+	if n, ok := seconds(r.raw["rest_s"], restFloor); ok {
+		a.rest = n
 	}
 	if n, ok := seconds(r.raw["spread_s"], 0); ok {
 		a.spread = n

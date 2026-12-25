@@ -106,6 +106,9 @@ type stepRequest struct {
 	Level       Level           `json:"level"`
 	Permissions wirePermissions `json:"permissions"`
 	Recent      []string        `json:"recent"`
+	// ReplyTo — the first step of a conversation that begins with a letter, see
+	// letters.go.
+	ReplyTo string `json:"reply_to,omitempty"`
 	// Machines — the other machines the launcher manages (the Remote tab), as
 	// saved on this computer: the assistant asks where to work. [] — there are
 	// none; absent — the person has not allowed reading the settings.

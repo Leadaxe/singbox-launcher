@@ -133,6 +133,9 @@ type Controller struct {
 	random             func(n int64) int64
 	sleeps             func() bool
 	polling, pollAgain bool
+	askedOnce          bool      // since the start of the launcher
+	vpnAt, retryAt     time.Time // see VPNConnected; zero — there is nothing to repeat
+	shownChanged       bool      // device.Shown is to be written
 
 	stop     chan struct{}
 	stopOnce sync.Once
@@ -158,7 +161,9 @@ type talk struct {
 	closing  int // chatHead.Finish
 	wrote    MessageFrom
 	stateRev int
-	shown    []string
+	// letterOf — the conversation the letters here were written into, see
+	// letters.go; empty — an ordinary one.
+	letterOf string
 	// compressedAt — when the conversation was compressed last, by the clock of the
 	// server; compressedOwn — by the person, the time is of this computer.
 	compressedAt  time.Time
@@ -621,6 +626,7 @@ func (c *Controller) findAccount() {
 
 func (c *Controller) newAccount() {
 	c.device.Account = "a_" + randomString(conversationAlphabet, 12)
+	c.device.Poll = &pollState{Asked: c.clock().UnixMilli()} // nobody could write yet
 }
 
 func (c *Controller) load() {
@@ -634,6 +640,7 @@ func (c *Controller) load() {
 		c.store.writeDevice(c.device)
 	}
 	c.loadChats()
+	c.moveShown()
 	c.loadUndo()
 	for _, t := range append([]*talk(nil), c.talks...) {
 		if t.deleted || t != c.now && !t.listed() && t.held == nil {
@@ -773,7 +780,7 @@ func (c *Controller) turnOff(onlyOwn string) bool {
 		}
 	}
 	c.forgetCode()
-	c.device.Token = ""
+	c.device.Token, c.device.Shown, c.device.Gone = "", []string{}, nil
 	if onlyOwn == "" {
 		c.device.OwnKept, c.device.OwnChosen = nil, ""
 	} else {
@@ -960,13 +967,13 @@ func (c *talk) keep() {
 		Head: &chatHead{
 			Kind: kindAssistant, Conversation: c.id, Title: c.title, Last: msOf(c.last), Unseen: c.unseen, Account: c.account, Bound: c.head.Bound,
 			Gone: c.gone, Pending: c.pending(), Deleted: c.deleted, extra: c.head.extra,
-			State: c.currentState(), Finish: c.closing, Wrote: c.wrote, Questions: c.questions(),
+			State: c.currentState(), Finish: c.closing, Wrote: c.wrote, Questions: c.questions(), LetterOf: c.letterOf, Seq: c.lastStep(),
 		},
 		V: 1, Saved: time.Now().UnixMilli(), Conversation: c.id, Seq: c.seq,
 		Asks: c.asks, Next: c.next, Rated: c.rated, RateAt: msOf(c.rateAt),
 		LaterAt: msOf(c.laterAt), LaterText: c.laterText,
 		Left: msOf(c.leftAt), Relay: c.route.relay, Refused: c.refused, Used: c.used,
-		Shown: c.shown[:len(c.shown):len(c.shown)], Compressed: msOf(c.compressedAt), CompressedOwn: c.compressedOwn,
+		Compressed: msOf(c.compressedAt), CompressedOwn: c.compressedOwn,
 	}
 	// Copies: these two change in place, and the bytes are made later.
 	if c.held != nil {
@@ -1023,7 +1030,7 @@ func (c *talk) restore(f conversationFile) bool {
 	for _, k := range f.Consent {
 		c.consent[k] = true
 	}
-	c.asks, c.next, c.refused, c.shown = f.Asks, f.Next, f.Refused, f.Shown
+	c.asks, c.next, c.refused = f.Asks, f.Next, f.Refused
 	c.compressedAt, c.compressedOwn = timeOf(f.Compressed), f.CompressedOwn
 	c.held, c.undo = f.Held, f.Undo
 	if c.undo != nil {
@@ -1094,7 +1101,7 @@ func (c *talk) restoreEntry(f entryFile) {
 		c.lockUntil(e.retryAt)
 	}
 	if f.Kind == EntryMessage {
-		e.messageID, e.runID, e.from, e.button = f.RunID, "", fromOf(string(f.From)), goodButton(f.Button)
+		e.messageID, e.runID, e.from, e.button, e.letter = f.RunID, "", fromOf(string(f.From)), goodButton(f.Button), f.Letter
 	}
 	for _, call := range f.Rest {
 		e.rest = append(e.rest, c.runner.classified(call))
@@ -1194,8 +1201,8 @@ func (c *talk) send(text string, open bool) bool {
 	c.last = time.Now()
 	c.setState(ChatOpen)
 	c.pollSoon()
-	c.add(&entry{kind: EntryUser, text: text})
 	ev := event{"type": evMessage, "text": text}
+	c.add(&entry{kind: EntryUser, text: text})
 	if open {
 		ev[linksOpenField] = true
 	}
@@ -1832,6 +1839,7 @@ func (c *talk) encode(events []event) []byte {
 		Level:       c.device.Level,
 		Permissions: wirePermissions{All: p.Bypass, Logs: p.Logs, Config: p.Config, Change: p.Change, API: p.API, Keys: p.Bypass || p.Keys},
 		Recent:      []string{},
+		ReplyTo:     c.replyTo(),
 	}
 	for _, id := range c.device.Recent {
 		if id != c.id && len(req.Recent) < recentLimit-1 {

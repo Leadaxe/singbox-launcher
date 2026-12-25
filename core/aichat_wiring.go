@@ -11,6 +11,7 @@ import (
 	"singbox-launcher/core/aichat"
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/debugapi"
+	"singbox-launcher/core/events"
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
@@ -64,6 +65,16 @@ func (ac *AppController) AIChat() *aichat.Controller {
 		ModelTransport: newAIChatRoundTripper(aiChatTransport(), ac.aiChatProxy, false).tellingWay(ac.aiChatWay),
 	})
 	server.EnableAIChat(aiChat)
+	// The same signal as of the auto-update of subscriptions: the VPN of this
+	// computer, not of the machines.
+	if ac.EventBus != nil {
+		chat := aiChat
+		ac.EventBus.Subscribe(events.VpnStateChanged, func(ev events.Event) {
+			if p, ok := ev.Payload.(events.VpnStateChangedPayload); ok && p.Running {
+				go chat.VPNConnected()
+			}
+		})
+	}
 	return aiChat
 }
 
