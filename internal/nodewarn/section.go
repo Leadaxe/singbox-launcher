@@ -58,11 +58,11 @@ import (
 
 	"singbox-launcher/core/state"
 	"singbox-launcher/internal/debuglog"
-	"singbox-launcher/internal/uitheme"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
+	"singbox-launcher/internal/uitheme"
 	"singbox-launcher/internal/urlsafe"
 )
 
