@@ -713,7 +713,7 @@ router. The example is OpenWrt on `root@192.168.10.1`, `linux/arm64`, from
 6. **Roll back** if the new core misbehaves:
 
    ```sh
-   cp /root/sing-box.1.14.2-lx.11.bak /usr/bin/sing-box && /etc/init.d/sing-box-lxd restart
+   /etc/init.d/sing-box-lxd stop && cp /root/sing-box.1.14.2-lx.11.bak /usr/bin/sing-box && /etc/init.d/sing-box-lxd start
    ```
 
 systemd: the binary is `/usr/local/bin/sing-box`, the service commands are

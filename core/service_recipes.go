@@ -476,7 +476,8 @@ func (b *recipeBuilder) linux() {
 	b.add(ServiceStep{ID: ServiceStepCoreSwap, Command: "cp " + exe + " " + PosixQuote(backup) + " && " + initCmd("stop") + " && mv " + CoreUploadPath + " " + exe +
 		" && chmod 755 " + exe + " && " + initCmd("start") + " && sleep 2 && " + exe + " version | head -n 1 && " + serviceState,
 		NeedsRoot: true}, p.Executable)
-	b.add(ServiceStep{ID: ServiceStepCoreRollback, Command: "cp " + PosixQuote(backup) + " " + exe + " && " + initCmd("restart"), NeedsRoot: true}, p.Executable)
+	// Сначала stop: в файл работающего ядра cp не пишет («Text file busy»).
+	b.add(ServiceStep{ID: ServiceStepCoreRollback, Command: initCmd("stop") + " && cp " + PosixQuote(backup) + " " + exe + " && " + initCmd("start"), NeedsRoot: true}, p.Executable)
 
 	// Установка с нуля и удаление службы.
 	if procd {
