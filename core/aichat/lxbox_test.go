@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -294,6 +295,46 @@ func TestAnswersOfLxBox(t *testing.T) {
 	if v := l.c.LxBox(); len(v.Lines) != 3 || l.token() == "" {
 		t.Errorf("erased here too: %+v", v)
 	}
+}
+
+// What one poll brings stands by the time it was written, whatever part of the
+// answer it came in; the lines before it stay where they are.
+func TestLettersOfOnePoll(t *testing.T) {
+	l := newLxBoxStand(t)
+	l.c.AgreeToWrite()
+	l.tell("Hello")
+	message := func(id string, at int) string {
+		return `{"id":"` + id + `","text":"` + id + `","at":` + strconv.Itoa(at) + `}`
+	}
+	poll := func(dialog, author string) {
+		l.set(func() {
+			l.answer = `{"v":1,"dialogs":[{"conversation":"c_gone","state":"open","started":1798230000,"about":"lost","messages":[` + dialog +
+				`]}],"author":{"open":true,"messages":[` + author + `]}}`
+		})
+		l.look(longest)
+	}
+	order := func(want string) {
+		t.Helper()
+		var ids []string
+		for _, x := range l.c.LxBox().Lines {
+			if x.Kind == LineTeam {
+				ids = append(ids, x.ID)
+				if x.Letter != strings.HasPrefix(x.ID, "d") {
+					t.Errorf("%s: about %q", x.ID, x.About)
+				}
+			}
+		}
+		if got := strings.Join(ids, " "); got != want {
+			t.Errorf("the order: %s, not %s", got, want)
+		}
+	}
+	poll(message("d3", 1798239761)+","+message("d1", 1798239740), message("a2", 1798239751))
+	order("d1 a2 d3")
+	l.start()
+	order("d1 a2 d3")
+	// Written before those, it came after them.
+	poll(message("d0", 1798239700), message("a4", 1798239800)+","+message("a2", 1798239751))
+	order("d1 a2 d3 d0 a4")
 }
 
 // One key for both chats: it lives while either needs it.

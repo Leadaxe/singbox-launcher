@@ -311,7 +311,7 @@ func (c *Controller) askOnce(finished bool) {
 		// The server has nothing for this computer, no more than that: nothing is
 		// erased, ask in a day.
 		c.told(finish)
-		c.takeAuthor(nil, turn)
+		c.takeAuthor(nil, turn, nil)
 		p := c.pollNow()
 		p.Step, p.Next = -1, c.clock().Add(p.rest()).UnixMilli()
 		c.device.Poll = &p
@@ -331,8 +331,8 @@ func (c *Controller) askOnce(finished bool) {
 	c.told(finish)
 	a := r.news()
 	c.takeTerms(a, due && open && c.device.Poll == mine)
-	news := c.takeNews(a.dialogs, revs)
-	if (c.takeAuthor(a.author, turn) || news) && !c.stopped() && c.asks() {
+	news, letters := c.takeNews(a.dialogs, revs)
+	if (c.takeAuthor(a.author, turn, letters) || news) && !c.stopped() && c.asks() {
 		c.pollSoon()
 	}
 	c.changed()
@@ -396,12 +396,12 @@ func (c *Controller) byNumber(id string) *talk {
 }
 
 // takeNews — revs: talk.stateRev when the request went. true — there was a
-// message not shown yet.
-func (c *Controller) takeNews(dialogs []pollDialog, revs map[*talk]int) (news bool) {
+// message not shown yet; letters — what is for the L×Box chat.
+func (c *Controller) takeNews(dialogs []pollDialog, revs map[*talk]int) (news bool, letters []teamLetter) {
 	for _, d := range dialogs {
 		t := c.byNumber(d.conversation)
 		if t == nil {
-			news = c.takeLetter(d) || news
+			letters = append(letters, d.letters()...)
 			continue
 		}
 		news = t.takeMessages(d.messages) || news
@@ -410,7 +410,7 @@ func (c *Controller) takeNews(dialogs []pollDialog, revs map[*talk]int) (news bo
 			t.takeState(d.state)
 		}
 	}
-	return news
+	return news, letters
 }
 
 // takeMessages shows those not shown yet. The server repeats them in every

@@ -1760,7 +1760,7 @@ not sooner than two hours after the last request (`asked`). A lost request is re
 
 The server repeats the messages in every answer; the numbers of those shown are `shown` in `state.json`, common for all
 the conversations: they outlive a deleted one. A message into a conversation that is not here goes to the L×Box
-chat (`takeLetter`), with the day and the beginning of that conversation. An older build began a conversation for it, with
+chat (`addLetters`), with the day and the beginning of that conversation. An older build began a conversation for it, with
 `letter_of` in the head; those go on, and their first step names the message in `reply_to`. A conversation erased here is finished on the server: the numbers wait in `finish` of `state.json`. The word of
 the server about the state (`head.state`) is not taken when the person has written into the conversation, finished or rated
 it since the request went (`stateRev`); a finish the server does not know of yet is kept in `head.finish`. `code_required`

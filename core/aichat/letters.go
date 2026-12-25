@@ -6,7 +6,7 @@ import (
 
 // A letter — a message of the L×Box team into a conversation this computer has no
 // more: deleted by the person or pushed out by newer ones. It goes to the L×Box
-// chat, see takeLetter. A build before began a conversation with the assistant
+// chat, see addLetters. A build before began a conversation with the assistant
 // for it, with a mark letterOf: those stay what they are.
 
 // letterAbout — what is known of that conversation.

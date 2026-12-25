@@ -547,26 +547,38 @@ func (c *Controller) ensureToken() error {
 
 // ─── answers ───
 
-// takeLetter — a message of the team into a conversation this computer has no
-// more. No consent to write is needed for it.
-func (c *Controller) takeLetter(d pollDialog) bool {
-	if d.conversation == "" {
-		return false
-	}
-	return c.addLetters(d.messages, &letterAbout{Conversation: d.conversation, Started: msOf(d.started), About: d.about})
+// teamLetter — a message for this chat; about — nil when it was written here.
+type teamLetter struct {
+	teamMessage
+	about *letterAbout
 }
 
-// takeAuthor — the answers of a poll; turn — of letters when it went.
-func (c *Controller) takeAuthor(a *authorNews, turn int) bool {
-	l := c.letters
-	if !l.Wrote {
-		return false
+// letters — the messages of the team into a conversation this computer has no
+// more. No consent to write is needed for them.
+func (d pollDialog) letters() (out []teamLetter) {
+	if d.conversation == "" {
+		return nil
 	}
+	for _, m := range d.messages {
+		out = append(out, teamLetter{m, &letterAbout{Conversation: d.conversation, Started: msOf(d.started), About: d.about}})
+	}
+	return out
+}
+
+// takeAuthor — the answers of a poll and the letters that came with them; turn —
+// of letters when it went.
+func (c *Controller) takeAuthor(a *authorNews, turn int, list []teamLetter) bool {
+	l := c.letters
 	if a == nil { // the server has erased the messages: there is nothing to wait for
 		a = &authorNews{}
 	}
-	news := c.addLetters(a.messages, nil)
-	if turn == l.turn && (l.Open != a.open || a.said) {
+	if l.Wrote {
+		for _, m := range a.messages {
+			list = append(list, teamLetter{m, nil})
+		}
+	}
+	news := c.addLetters(list)
+	if l.Wrote && turn == l.turn && (l.Open != a.open || a.said) {
 		l.Open = a.open
 		if a.said {
 			l.Closed, l.Checked = a.closed, c.clock().UnixMilli()
@@ -577,8 +589,11 @@ func (c *Controller) takeAuthor(a *authorNews, turn int) bool {
 	return news
 }
 
-func (c *Controller) addLetters(list []teamMessage, about *letterAbout) bool {
-	l, count := c.letters, 0
+// addLetters — of one poll: they stand by the time they were written, below what
+// is here already.
+func (c *Controller) addLetters(list []teamLetter) bool {
+	l, now := c.letters, c.clock().UnixMilli()
+	var fresh []*letterLine
 	for _, m := range list {
 		if !c.isNew(m.id) {
 			continue
@@ -587,21 +602,21 @@ func (c *Controller) addLetters(list []teamMessage, about *letterAbout) bool {
 		if l.has(m.id) { // the launcher was closed before the list was written
 			continue
 		}
-		now := c.clock().UnixMilli()
-		e := &letterLine{Kind: LineTeam, ID: m.id, Text: m.text, At: msOf(m.at), Got: now, From: m.from, Button: m.button, Letter: about, New: true}
+		e := &letterLine{Kind: LineTeam, ID: m.id, Text: m.text, At: msOf(m.at), Got: now, From: m.from, Button: m.button, Letter: m.about, New: true}
 		if e.At == 0 {
 			e.At = now
 		}
-		l.Entries = append(l.Entries, e)
-		count++
+		fresh = append(fresh, e)
 	}
-	if count > 0 {
-		debuglog.InfoLog("aichat: %d new messages of L×Box", count)
+	if len(fresh) > 0 {
+		sort.SliceStable(fresh, func(i, j int) bool { return fresh[i].At < fresh[j].At })
+		l.Entries = append(l.Entries, fresh...)
+		debuglog.InfoLog("aichat: %d new messages of L×Box", len(fresh))
 		c.keepLetters()
 		c.changed()
 	}
 	c.writeShown()
-	return count > 0
+	return len(fresh) > 0
 }
 
 // isOurFile — a file of the chat that is not of the AI chat: turning that one off
