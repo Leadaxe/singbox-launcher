@@ -43,7 +43,7 @@ func previewNodeSubtitle(node *config.ParsedNode) string {
 
 	parts := make([]string, 0, 3)
 	if node.Scheme != "" {
-		parts = append(parts, configtypes.ProtocolDisplay(node.Scheme))
+		parts = append(parts, configtypes.BodyProtocolDisplay(node.Scheme, node.Outbound))
 	}
 	if tr := previewTransportName(node); tr != "" {
 		parts = append(parts, tr)

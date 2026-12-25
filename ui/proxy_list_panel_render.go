@@ -80,7 +80,11 @@ func serversProxyContextMenu(ac *core.AppController, status *widget.Label, win f
 	// Disabled она подсвечивалась под курсором и закрывала меню по клику,
 	// ничего не сделав: ровно то, что человек читает как «кнопка не
 	// работает».
-	typeLine := fyne.NewMenuItem(configtypes.ProtocolDisplay(proxy.ContextMenuTypeLine(locale.T("Unknown type"))), nil)
+	var nodeBody map[string]interface{}
+	if n := wizardbusiness.LoadConfigNodes(cfgPath).Lookup(proxy.Name); n != nil {
+		nodeBody = n.Raw
+	}
+	typeLine := fyne.NewMenuItem(configtypes.BodyProtocolDisplay(proxy.ContextMenuTypeLine(locale.T("Unknown type")), nodeBody), nil)
 	typeLine.Disabled = true
 	items := []*fyne.MenuItem{typeLine}
 	// Принудительный замер — первым действием: у группы urltest он тот же

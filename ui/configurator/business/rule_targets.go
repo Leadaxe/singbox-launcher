@@ -333,14 +333,7 @@ func serverBodyDetail(raw json.RawMessage) string {
 	if typ == "tailscale" {
 		return "Tailscale" // l10n-exempt: product name
 	}
-	return configtypesProtocolDisplay(typ)
-}
-
-func configtypesProtocolDisplay(typ string) string {
-	if typ == "" {
-		return ""
-	}
-	return configtypes.ProtocolDisplay(typ)
+	return configtypes.BodyProtocolDisplay(typ, body)
 }
 
 // autoModeIconLabel — значок и подпись режима авто-группы по имени из
