@@ -87,6 +87,7 @@ func TestShots(t *testing.T) {
 		unread, light bool
 		width         float32
 		open          bool
+		blank         bool
 		act           func(w *chatWindow)
 	}
 	wide, narrow := float32(900), float32(460)
@@ -120,6 +121,7 @@ func TestShots(t *testing.T) {
 		{name: "26-too-long-wide", ai: true, agreed: true, lines: []any{question, seenAnswer}, width: wide, open: true, act: func(w *chatWindow) { w.lxBox.input.SetText(strings.Repeat("длинное сообщение ", 120)) }},
 		{name: "27-light-news-wide", ai: true, agreed: true, light: true, lines: []any{question, answer}, width: wide, open: true},
 	}
+	shots = append(shots, shot{name: "28-nothing-yet-wide", blank: true, width: wide, open: true}, shot{name: "29-nothing-yet-narrow", blank: true, width: narrow})
 	for _, s := range shots {
 		a := test.NewApp()
 		if s.light {
@@ -141,7 +143,9 @@ func TestShots(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		write("news.json", newsState(s.unread))
+		if !s.blank {
+			write("news.json", newsState(s.unread))
+		}
 		lines := s.lines
 		if lines == nil {
 			lines = []any{}

@@ -35,17 +35,17 @@ type chatsPage struct {
 	none    fyne.CanvasObject
 	rows    map[string]*chatRow
 	lxBox   *chatRow // the first one, always there
+	ask     *widget.Button
 }
 
 func newChatsPage(w *chatWindow) *chatsPage {
 	p := &chatsPage{w: w, rows: map[string]*chatRow{}, list: container.New(layout.NewCustomPaddedVBoxLayout(0))}
-	ask := widget.NewButtonWithIcon(locale.T("Ask AI"), icons.AIChat, w.newChat)
-	ask.Importance = widget.HighImportance
+	p.ask = widget.NewButtonWithIcon(locale.T("Ask AI"), icons.AIChat, w.newChat)
 	p.none = container.NewPadded(hint(locale.T("Your conversations with the assistant will be here.")))
 	head := pageHead(bold(locale.T("Chats")))
 	p.lxBox = newRow(p, icons.Pin, w.openLxBox, func() []*fyne.MenuItem { return []*fyne.MenuItem{w.stopLettersItem()} })
 	pinned := container.NewVBox(head, p.lxBox, widget.NewSeparator())
-	bottom := container.New(layout.NewCustomPaddedLayout(sideGap, sideGap, sideGap, sideGap), ask)
+	bottom := container.New(layout.NewCustomPaddedLayout(sideGap, sideGap, sideGap, sideGap), p.ask)
 	p.content = container.NewBorder(pinned, bottom, nil, nil,
 		container.NewStack(components.WheelScroll(p.list, func(o fyne.CanvasObject) *container.Scroll { return container.NewVScroll(o) }), container.NewVBox(p.none)))
 	return p
@@ -61,11 +61,24 @@ func pageHead(content fyne.CanvasObject) fyne.CanvasObject {
 	return container.NewVBox(container.NewStack(tall, in), widget.NewSeparator())
 }
 
+// setMain — one button of the window is blue: the main thing to do now.
+func setMain(b *widget.Button, on bool) {
+	importance := widget.MediumImportance
+	if on {
+		importance = widget.HighImportance
+	}
+	if b.Importance != importance {
+		b.Importance = importance
+		b.Refresh()
+	}
+}
+
 func (p *chatsPage) update(chats []chatcore.Chat, lx chatcore.LxBoxView, now time.Time) {
 	last := lx.Last
 	if last == "" {
 		last = locale.T("A person answers here, not an AI")
 	}
+	setMain(p.ask, !p.w.wide)
 	onLxBox := p.w.page == pageLxBox
 	p.lxBox.show(lxBoxName, last, onLxBox && p.w.wide, lx.Unseen)
 	rows := make(map[string]*chatRow, len(chats))

@@ -9482,5 +9482,8 @@
   },
   "No connection to the server. Nothing has changed.": {
     "value": "Нет связи с сервером. Ничего не изменилось."
+  },
+  "News come here. Write if you have a question, an idea or something does not work.": {
+    "value": "Сюда приходят новости. Напишите, если есть вопрос, идея или что-то не работает."
   }
 }

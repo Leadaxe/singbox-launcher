@@ -1,7 +1,7 @@
 # AI Policy
 
 **Application:** singbox-launcher (Windows, macOS, Linux)
-**Last updated:** 25 December 2026
+**Last updated:** 26 December 2026
 
 > Русская версия: [AI_POLICY.ru.md](AI_POLICY.ru.md)
 
@@ -9,6 +9,9 @@
 
 * AI works in the launcher only in the AI chat. Until you connect it, the chat
   sends no messages and none of your data.
+* Next to it is the L×Box chat, with news and with a person who answers. It works
+  without the AI chat too and sends something only after your consent, see
+  [Messages to L×Box](#messages-to-lbox).
 * There are two ways to connect it: a promo code or your own key, **BYOK**
   (Bring Your Own Key).
 * Either way the conversation goes through the L×Box chat server. Your own key
@@ -192,6 +195,18 @@ The chat may be turned off on the server, for everyone or only with an own key.
 Then the chat shows the message of the server, and the changes already made stay.
 What the server did not accept goes with your next message.
 
+## Messages to L×Box
+
+If you write to us in the “L×Box” chat, the text of your message, the app version, the
+system, the language and a random device number are kept on the L×Box server for 30
+days. Before it is sent, an AI model by Anthropic checks the message: it rewrites
+rudeness and swearing, and you see what was sent. The original text is then not kept. A
+person replies. No name, email or phone number is needed.
+
+Before your consent the chat sends nothing to the server, and the news come from
+GitHub. Keys and passwords in these messages are not replaced with labels: a person sees
+them. To stop the answers, press **Stop the correspondence** at the top of the chat.
+
 ## What the assistant does on the computer
 
 * By default it reads and changes the settings by itself. After you connect your
@@ -237,6 +252,8 @@ spent. With your own key the same record is made for the computer and is erased 
 | L×Box chat server | Answers you reported, with their questions | 30 days after the report |
 | L×Box chat server | Short notes about past conversations of this computer | 30 days, as the conversations themselves |
 | Computer | The 50 latest conversations | Until you delete the conversation or turn off the chat, or a newer one pushes it out |
+| L×Box server | The messages in the L×Box chat and the answers to them | 30 days |
+| Computer | The messages in the L×Box chat | Until you delete the data of the launcher; turning off the AI chat does not touch them |
 | Computer | The settings saved for **Undo all** | Up to a day; if the launcher is closed then, until its next start |
 | AI service (promo code) | Requests and answers | Up to 30 days, longer if a request breaks its rules |
 | The service you chose (your own key) | Requests and answers | By the rules of the service you chose |
@@ -271,11 +288,15 @@ of the settings.
 * **Delete the key** — erases from the computer the key of the service on the screen.
   If that is the connected one and there is no promo code, the chat turns off too.
 * **Turn off AI chat** — turns off the chat, stops all its requests and removes all conversations and all saved
-  keys from the computer. The access key of this computer is erased too, so the L×Box
-  team's messages about earlier conversations will not reach you after that, even if
-  you turn the chat on again. It needs a connection to the chat server; without it the
+  keys from the computer. The L×Box chat stays. The access key of this computer is erased
+  too, and the L×Box team's messages about earlier conversations will not reach you after
+  that, even if you turn the chat on again. If you have written in the L×Box chat, the key
+  stays: the answers come by it, and the AI chat turned on again uses the same one. It needs a connection to the chat server; without it the
   chat stays on. What was already sent stays on the server until its 30 days are
   over.
+* **Stop the correspondence** — in the L×Box chat. No more answers will come, the
+  messages stay on this computer. The access key is erased if the AI chat is off. To
+  write again, you need to agree once more.
 * **Have it deleted earlier** — write to the [contact](#contact) and give your ID
   in the chat, it is in the chat settings.
 

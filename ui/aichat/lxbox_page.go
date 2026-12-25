@@ -41,13 +41,14 @@ type lxBoxPage struct {
 	// texts makes the parts of the lines; there is nowhere to quote to.
 	texts *talkPage
 
-	write    *widget.Button
-	asking   bool // may the person write
-	input    *messageEntry
-	send     *widget.Button
-	length   *grayText
-	inputBox *fyne.Container
-	closed   *grayText
+	write       *widget.Button
+	asking      bool // may the person write
+	input       *messageEntry
+	send        *widget.Button
+	length      *grayText
+	inputBox    *fyne.Container
+	inputHeight float32
+	closed      *grayText
 }
 
 func newLxBoxPage(w *chatWindow) *lxBoxPage {
@@ -59,7 +60,6 @@ func newLxBoxPage(w *chatWindow) *lxBoxPage {
 	bar := pageHead(container.NewHBox(p.back.Container, unwrappedBold(lxBoxName), layout.NewSpacer(), p.stop))
 
 	p.write = widget.NewButtonWithIcon(locale.T("Write"), icons.Edit, p.askToWrite)
-	p.write.Importance = widget.HighImportance
 
 	p.input = newMessageEntry(p.submit)
 	p.input.SetPlaceHolder(locale.T("Message"))
@@ -101,6 +101,7 @@ func (p *lxBoxPage) update(v chatcore.LxBoxView) {
 	setVisible(p.write, v.Closed == "" && !v.Agreed)
 	setVisible(p.inputBox, v.Closed == "" && v.Agreed)
 	setEnabled(p.write, !p.asking)
+	setMain(p.write, !p.w.wide)
 	text := locale.T("Messages are not accepted right now.")
 	if v.Closed == chatcore.LettersMuted {
 		text = locale.T("You can't write from this device.")
@@ -122,6 +123,9 @@ func (p *lxBoxPage) update(v chatcore.LxBoxView) {
 	add("", "", func() fyne.CanvasObject {
 		return line(grayIcon(theme.AccountIcon()), locale.T("A person answers here, not an AI"))
 	})
+	if len(v.Lines) == 0 { // the news have their hours, the first ones are not here yet
+		add("empty", "", func() fyne.CanvasObject { return wrapped(locale.T(lxBoxAboutText)) })
+	}
 	stick := p.atBottom()
 	for i, l := range v.Lines {
 		one := l
@@ -282,6 +286,13 @@ func (p *lxBoxPage) typed() {
 	p.length.SetText(locale.Tf("%d of %d characters", n, chatcore.MaxLetter))
 	setVisible(p.length, n > lengthFrom)
 	setEnabled(p.send, n <= chatcore.MaxLetter)
+	// The field or the line over it has another height.
+	if h := p.inputBox.MinSize().Height; h != p.inputHeight && p.content != nil {
+		p.inputHeight = h
+		if c, ok := p.content.(*fyne.Container); ok {
+			c.Layout.Layout(c.Objects, c.Size())
+		}
+	}
 }
 
 func (p *lxBoxPage) submit() {

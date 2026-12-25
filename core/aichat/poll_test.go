@@ -213,9 +213,15 @@ func TestPollTerms(t *testing.T) {
 	p.start()
 	p.terms("of the server, after a restart", 2*min)
 
+	n := p.asked()
 	if id := p.c.View().Chat; !p.c.FinishChat(id) {
 		t.Fatal("not finished")
 	}
+	p.wait("the server is told", func() bool {
+		p.c.mu.Lock()
+		defer p.c.mu.Unlock()
+		return p.asked() > n && !p.c.polling
+	})
 	for _, x := range p.c.Chats() {
 		p.c.DeleteChat(x.ID)
 	}
@@ -597,7 +603,9 @@ func TestLetters(t *testing.T) {
 	old["conversation"], old["seq"] = "c_before", 1
 	old["entries"] = []any{map[string]any{"t": "message", "id": "m0", "from": "team", "text": "Before.", "at": started.UnixMilli(),
 		"letter": map[string]any{"conversation": lostNumber, "started": started.UnixMilli(), "about": "lost"}}}
-	if err := os.WriteFile(filepath.Join(p.c.store.dir, chatFile("c_before")), marshalText(old), fileMode); err != nil {
+	delete(old, "head") // it goes first
+	before := `{"head":` + string(marshalText(head)) + "," + string(marshalText(old))[1:]
+	if err := os.WriteFile(filepath.Join(p.c.store.dir, chatFile("c_before")), []byte(before), fileMode); err != nil {
 		t.Fatal(err)
 	}
 	p.start()
