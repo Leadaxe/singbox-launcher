@@ -175,15 +175,3 @@ func diagLevelIcon(level int) fyne.Resource {
 	}
 	return icons.Error
 }
-
-func diagLevelImportance(level int) widget.Importance {
-	switch level {
-	case diagLevelSuccess:
-		return widget.SuccessImportance
-	case diagLevelWarning:
-		return widget.WarningImportance
-	case diagLevelStopped:
-		return widget.LowImportance
-	}
-	return widget.DangerImportance
-}
