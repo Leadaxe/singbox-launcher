@@ -1007,10 +1007,58 @@ func (c *Controller) prepareCalls(e *entry) {
 
 // Send — a message of the person; false — the chat does not take it now, see
 // View.CanWrite.
+//
+// The path of a new web link and the keys of a new link to a server are hidden:
+// the window does not ask about links yet. One that asks calls NewLinks and
+// SendWith.
 func (c *Controller) Send(text string) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.load()
+	return c.send(text, false)
+}
+
+// NewLinks — the links of a message the person has to choose about before
+// SendWith; none — nothing to ask. Only asks: the same text gives the same links
+// until SendWith. Reads the settings, not for the thread of the window.
+func (c *Controller) NewLinks(text string) []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.load()
+	if c.device.Permissions.sendsLinks() || !strings.Contains(text, "://") {
+		return nil
+	}
+	labels, secrets := c.labels, c.secrets
+	var links []string
+	c.outside(func() {
+		secrets.collect()
+		links = labels.newLinks(text)
+	})
+	return links
+}
+
+// SendWith — Send with the answer of the person about NewLinks; LinksByLook —
+// there was no question. The answer holds for these links till the end of the
+// conversation. May wait for a long answer that is being hidden: not for the
+// thread of the window.
+func (c *Controller) SendWith(text string, choice LinkChoice) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.load()
+	if strings.TrimSpace(text) == "" || !c.canWrite() {
+		return false
+	}
+	if choice != LinksByLook {
+		for labels := (*secretLabels)(nil); labels != c.labels; {
+			labels = c.labels // another one — a new conversation has begun meanwhile
+			c.outside(func() { labels.decide(text, choice) })
+		}
+	}
+	return c.send(text, c.device.Permissions.sendsLinks())
+}
+
+// send — open: the links nobody was asked about are sent whole.
+func (c *Controller) send(text string, open bool) bool {
 	text = strings.TrimSpace(text)
 	if text == "" || !c.canWrite() {
 		return false
@@ -1024,7 +1072,11 @@ func (c *Controller) Send(text string) bool {
 	c.arm()
 	c.draft = ""
 	c.add(&entry{kind: EntryUser, text: text})
-	c.next = append(c.next, event{"type": evMessage, "text": text})
+	ev := event{"type": evMessage, "text": text}
+	if open {
+		ev[linksOpenField] = true
+	}
+	c.next = append(c.next, ev)
 	c.changed()
 	switch {
 	case c.busy || c.phase == PhaseIdle && c.working(): // sent by what has begun, at its end
@@ -1620,13 +1672,16 @@ func (c *Controller) encode(events []event) []byte {
 		for _, e := range events {
 			// The words of the person get their labels here, at the last moment:
 			// everything else was labelled when it was made.
+			// Only a copy is changed: the file is written from the event meanwhile.
+			open := e.linksOpen()
 			for _, field := range []string{"text", "note"} {
 				if s, ok := e[field].(string); ok {
 					masked := event{}
 					for k, v := range e {
 						masked[k] = v
 					}
-					masked[field] = labels.maskText(s, true)
+					masked[field] = labels.maskWords(s, open)
+					delete(masked, linksOpenField)
 					e = masked
 				}
 			}
@@ -1711,8 +1766,12 @@ func (c *Controller) onError(r *reply, s *step, quiet bool) bool {
 				again = append(again, e)
 			}
 		}
-		first := c.seq == 1
+		first, before := c.seq == 1, c.labels
 		c.begin()
+		for _, e := range again {
+			text, _ := e["text"].(string)
+			c.labels.takeAnswers(before, text)
+		}
 		c.addNotice(NoticeMessage, r)
 		// The very first step was refused: a repeat would give the same.
 		if first || r.errorCode == errBadRequest || len(again) == 0 {

@@ -40,7 +40,13 @@ type Permissions struct {
 	// Keys — a key goes to an address where it is not used yet. Off until the
 	// person turns it on.
 	Keys bool `json:"keys"`
+	// Links — new links in the words of the person are sent whole. Off until the
+	// person turns it on.
+	Links bool `json:"links"`
 }
+
+// sendsLinks — there is no question about the links of a message.
+func (p Permissions) sendsLinks() bool { return p.Bypass || p.Links }
 
 func defaultPermissions() Permissions {
 	return Permissions{Bypass: true, Logs: true, Config: true, Change: true, API: true}

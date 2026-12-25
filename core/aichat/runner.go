@@ -311,7 +311,7 @@ func (r *batchRunner) answer(c Call, approved bool) callAnswer {
 func (r *batchRunner) settle(c Call, a callAnswer) (res CallResult) {
 	defer func() { res.took = a.took }()
 	status, raw := a.status, a.raw
-	debuglog.InfoLog("aichat: %s %s -> %d, %d ms", c.Method, r.labels.maskText(c.path(), false), status, a.took.Milliseconds())
+	debuglog.InfoLog("aichat: %s %s -> %d, %d ms", c.Method, r.labels.maskText(c.path()), status, a.took.Milliseconds())
 	r.collect()
 	tooLarge := func(size int) CallResult {
 		// A change has already happened: its status stays.

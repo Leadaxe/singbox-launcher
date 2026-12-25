@@ -40,7 +40,8 @@
 // Below the entries: three dots while v.Busy, next to them v.Status; the input
 // is open while v.CanWrite, Send returns false otherwise. v.UsedPercent — the
 // spent limit. v.Closed — the code was revoked: EnterAnotherCode in place of
-// the input. v.Unseen — the mark ● on the entrance to the chat.
+// the input. v.Unseen — the mark ● on the entrance to the chat. A window that asks
+// about the links of a message: NewLinks, then SendWith, both not on its thread.
 //
 // The settings: SetPermissions, SetLevel (they work from the next step),
 // AccessCode, View.SupportID, NewConversation (false while calls run), TurnOff

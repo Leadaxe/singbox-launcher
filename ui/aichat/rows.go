@@ -414,6 +414,13 @@ func (p *talkPage) callRow(e chatcore.Entry, c chatcore.CallView, ref callRef) f
 	}
 	seen := map[string]bool{}
 	for _, u := range c.Uses {
+		if u.Link != "" { // not a key: the words of the person
+			if !seen[u.Link] {
+				seen[u.Link] = true
+				texts.Add(hint(u.Link))
+			}
+			continue
+		}
 		text := locale.Tf("uses key: %s", keyName(u.KeyRef))
 		if u.Host != "" {
 			text = locale.Tf("uses key: %s → %s", keyName(u.KeyRef), u.Host)
