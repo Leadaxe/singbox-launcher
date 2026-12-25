@@ -117,8 +117,13 @@ func newErrorJournalButton(ac *core.AppController) *widget.Button {
 	btn := widget.NewButtonWithIcon("", theme.ErrorIcon(), func() {
 		openErrorJournalWindow(ac, errorTopicAll)
 	})
+	shown := -1
 	refresh := func() {
 		n := len(errorJournalSnapshot())
+		if n == shown {
+			return // повтор той же ошибки: число на кнопке прежнее
+		}
+		shown = n
 		if n == 0 {
 			btn.SetText(locale.T("Errors"))
 			btn.Importance = widget.MediumImportance

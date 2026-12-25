@@ -2,7 +2,6 @@ package ui
 
 import (
 	"testing"
-	"time"
 
 	"singbox-launcher/api"
 )
@@ -117,35 +116,5 @@ func TestMergePreservingOrderEmptyCurrent(t *testing.T) {
 	got := mergePreservingOrder(nil, fresh)
 	if len(got) != 2 || got[0].Name != "A" || got[1].Name != "B" {
 		t.Errorf("got %v, want порядок ответа машины", got)
-	}
-}
-
-// Градиент пульса: на полном отсчёте значок яркий, к нулю уходит в тусклый,
-// и промежуточные шаги лежат между краями. Иначе «дыхание» либо не заметно,
-// либо значок пропадает совсем.
-func TestStepFade(t *testing.T) {
-	if got := stepFade(autoRefreshSteps); got != 0 {
-		t.Errorf("на полном отсчёте значок не яркий: %v", got)
-	}
-	if got := stepFade(0); got != refreshPulseFaded {
-		t.Errorf("на нуле значок не тусклый: %v", got)
-	}
-	// Монотонность: каждый следующий шаг не ярче предыдущего.
-	for left := 1; left <= autoRefreshSteps; left++ {
-		if stepFade(left) > stepFade(left-1) {
-			t.Errorf("шаг %d тусклее шага %d", left, left-1)
-		}
-	}
-	// Выход за границы не уводит за края.
-	if stepFade(999) != 0 || stepFade(-1) != refreshPulseFaded {
-		t.Errorf("за границами отсчёта: %v, %v", stepFade(999), stepFade(-1))
-	}
-}
-
-// Полный набор точек обязан совпадать с интервалом опроса: иначе индикатор
-// досчитает до нуля раньше или позже самого запроса.
-func TestAutoRefreshStepsMatchInterval(t *testing.T) {
-	if got := time.Duration(autoRefreshSteps) * time.Second; got != autoRefreshInterval {
-		t.Errorf("шагов на %v, а интервал %v", got, autoRefreshInterval)
 	}
 }

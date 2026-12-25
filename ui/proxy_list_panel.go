@@ -4,6 +4,7 @@ import (
 	"errors"
 	"image/color"
 	"os"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
@@ -455,7 +456,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 	//
 	// SPEC 113-E (M4): сбор данных — ВСЕГДА в фоне. Четыре из пяти путей
 	// вызова приходят с UI-потока (UpdateUI → ResetAPIStateFunc, колбэки
-	// успешного теста связи, клики по ↻ и по пульсу), а сбор ходит на диск и
+	// успешного теста связи, клики по ↻), а сбор ходит на диск и
 	// по gRPC к машине. Недоступный роутер держал главный цикл на весь
 	// dial-дедлайн — отсюда «зависший Stop». Виджеты трогаем строго через
 	// fyne.Do: прямые SetOptions/SetSelected из горутины бэкенда ломали
@@ -918,12 +919,38 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		return fynewidget.NewSecondaryTapWrap(stack)
 	}
 
+	rowData := func(info api.ProxyInfo) proxyRowData {
+		row := proxyRowData{info: info, subtitle: serversNodeSubtitle(ac, info, panel.scope)}
+		if networksOpen {
+			target := core.TailscaleIn(panel.scope)
+			st, ok := ac.TailscaleStatus(target, info.Name)
+			row.networks = true
+			row.networksWord, row.networksTone = networksRowState(ac.TailscaleCoreRunning(target), st, ok)
+			return row
+		}
+		row.warns = nodeWarningsFor(ac, info.Name, panel.scope)
+		if st, ok := panel.endpointStateFor(info.Name); ok {
+			row.endpointWord = endpointStateShort(st)
+			row.endpointOff = st.State == services.EndpointStateDisabled
+		}
+		row.ocSuffix, row.ocPending = openConnectRowState(ac, panel.scope, info.Name)
+		row.noExit = tailscaleHasNoExit(ac, panel.scope, info)
+		row.active = info.Name == ac.APIService.ActiveProxyNameIn(scope)
+		_, row.selected = selectedProxyNames[info.Name]
+		return row
+	}
+	// Что сейчас на экране: строки списка и их число (только UI-поток).
+	shownRows := map[fyne.CanvasObject]shownProxyRow{}
+	shownLen := 0
+
 	updateItem := func(id int, o fyne.CanvasObject) {
 		proxies := proxiesForListView()
 		if id < 0 || id >= len(proxies) {
 			return
 		}
 		proxyInfo := proxies[id]
+		row := rowData(proxyInfo)
+		shownRows[o] = shownProxyRow{id: id, data: row}
 
 		wrap := o.(*fynewidget.SecondaryTapWrap)
 		stack := wrap.Content.(*fyne.Container)
@@ -959,12 +986,9 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 			nameText.Color = theme.Color(theme.ColorNameForeground)
 			nameText.Refresh()
 			subtitleText.Color = theme.Color(theme.ColorNamePlaceHolder)
-			subtitleLine.SetText(truncateSubtitle(serversNodeSubtitle(ac, info, panel.scope)), nil)
-			target := core.TailscaleIn(panel.scope)
-			st, ok := ac.TailscaleStatus(target, info.Name)
-			word, tone := networksRowState(ac.TailscaleCoreRunning(target), st, ok)
-			delayText.Text = word
-			delayText.Color = networksToneColor(tone)
+			subtitleLine.SetText(truncateSubtitle(row.subtitle), nil)
+			delayText.Text = row.networksWord
+			delayText.Color = networksToneColor(row.networksTone)
 			delayText.Refresh()
 			delayBackground.FillColor = theme.Color(theme.ColorNameInputBackground)
 			delayBackground.Refresh()
@@ -993,23 +1017,22 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		//
 		// Имя — ЧИСТОЕ. Знака info у него больше нет (правка владельца): имя
 		// служит тегом, и всякая приписка к нему читается как часть тега.
-		nodeWarns := nodeWarningsFor(ac, proxyInfo.Name, panel.scope)
+		nodeWarns := row.warns
 		nameText.Text = truncateRunes(proxyInfo.DisplayOrName(), serversNameMaxRunes)
 		nameText.Color = theme.Color(theme.ColorNameForeground)
 		nameText.Refresh()
 
 		// SPEC 095 — подзаголовок из config.json. Узел, которого там нет
 		// (гонка перегенерации), просто остаётся без подзаголовка.
-		subtitle := serversNodeSubtitle(ac, proxyInfo, panel.scope)
-		endpointState, hasEndpointState := panel.endpointStateFor(proxyInfo.Name)
+		subtitle := row.subtitle
 		// Статус WG/AWG — в конце подзаголовка; обрезается состав, а не статус.
-		if word := endpointStateShort(endpointState); hasEndpointState && word != "" && subtitle != "" {
+		if word := row.endpointWord; word != "" && subtitle != "" {
 			suffix := " · " + word
 			subtitle = truncateRunes(subtitle, serversSubtitleMaxRunes-len([]rune(suffix))) + suffix
 		}
 		// Статус openconnect под демоном (SPEC 167 §2.5): ожидание входа или
 		// ошибка — тем же суффиксом; «sign in» на месте замера открывает диалог.
-		ocSuffix, ocPending := openConnectRowState(ac, panel.scope, proxyInfo.Name)
+		ocSuffix, ocPending := row.ocSuffix, row.ocPending
 		if ocSuffix != "" && subtitle != "" {
 			suffix := " · " + ocSuffix
 			subtitle = truncateRunes(subtitle, serversSubtitleMaxRunes-len([]rune(suffix))) + suffix
@@ -1031,14 +1054,14 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 			delayText.Color = theme.Color(theme.ColorNamePlaceHolder)
 		}
 		// Выключенный вручную узел — не сломанный: вместо красного Error.
-		if hasEndpointState && endpointState.State == services.EndpointStateDisabled {
+		if row.endpointOff {
 			delayText.Text = locale.T("off")
 			delayText.Color = theme.Color(theme.ColorNamePlaceHolder)
 		}
 		// Узел Tailscale без действующего exit node: проверка запросом к
 		// внешнему адресу к нему неприменима (SPEC 148 §8) — вместо замера
 		// «no exit», клик по нему замер не запускает.
-		noExit := tailscaleHasNoExit(ac, panel.scope, proxyInfo)
+		noExit := row.noExit
 		if noExit {
 			delayText.Text = locale.T("no exit")
 			delayText.Color = theme.Color(theme.ColorNameWarning)
@@ -1053,9 +1076,9 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		delayBackground.Refresh()
 
 		// Обновляем фон
-		if proxyInfo.Name == ac.APIService.ActiveProxyNameIn(scope) {
+		if row.active {
 			background.FillColor = color.NRGBA{R: 144, G: 238, B: 144, A: 128} // Зеленый для активного
-		} else if _, sel := selectedProxyNames[proxyInfo.Name]; sel {
+		} else if row.selected {
 			background.FillColor = color.NRGBA{R: 135, G: 206, B: 250, A: 128} // Синий для выделенных (один или несколько)
 		} else {
 			background.FillColor = color.Transparent
@@ -1156,10 +1179,30 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 	}
 
 	proxiesListWidget := widget.NewList(
-		func() int { return len(proxiesForListView()) },
+		func() int {
+			shownLen = len(proxiesForListView())
+			return shownLen
+		},
 		createItem,
 		updateItem,
 	)
+	panel.refreshChangedRows = func() {
+		rows := proxiesForListView()
+		changed := len(rows) != shownLen
+		for _, shown := range shownRows {
+			if changed {
+				break
+			}
+			changed = shown.id >= len(rows) || !reflect.DeepEqual(shown.data, rowData(rows[shown.id]))
+		}
+		if !changed {
+			return
+		}
+		// Заново: Refresh впишет сюда видимые строки, а убранные со своим
+		// прежним номером сравнивались бы вечно.
+		shownRows = map[fyne.CanvasObject]shownProxyRow{}
+		proxiesListWidget.Refresh()
+	}
 
 	syncServersListWidgetFromSelection := func() {
 		if proxiesListWidget == nil {
@@ -2073,10 +2116,6 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 
 	// Тихое авто-обновление списка узлов удалённой машины (раз в 5 секунд).
 	//
-	// Поднимается ДО вёрстки строки ниже: пульсирующий значок ставится вместо
-	// кнопки только при живом тикере, и порядок здесь решает, какой из двух
-	// вариантов попадёт в строку.
-	//
 	// Группу берём не из замыкания, а из состояния СВОЕЙ области на каждом
 	// тике: пользователь мог сменить её в дропдауне, и захваченное на старте
 	// значение опрашивало бы уже не ту группу.
@@ -2094,34 +2133,18 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 				}
 				ac.APIService.SetProxiesListIn(scope, mergePreservingOrder(ac.APIService.ProxiesListIn(scope), fresh))
 				ac.APIService.SetActiveProxyNameIn(scope, now)
-				if panel.proxiesList != nil {
-					panel.proxiesList.Refresh()
-				}
+				// Выбор внутри группы (Now) в ключ среза не входит.
+				serversViewCacheValid = false
+				panel.refreshChangedRows()
 			})
 	}
 	panel.startAutoRefresh(ac)
 	panel.startEndpointPoll(ac)
 
-	// На Remote кнопку ↻ подменяет пульсирующий индикатор: он и кнопка (тот же
-	// клик), и показ авто-обновления — значок гаснет к моменту запроса и резко
-	// возвращается в полную яркость. Отдельного элемента в строке нет, поэтому
-	// вёрстка не меняется, а «дыхание» читается боковым зрением.
-	//
-	// На Local тикера нет — там остаётся обычная кнопка.
-	var refreshRight fyne.CanvasObject = reloadGroupsBtn
-	if panel.autoRefresh != nil {
-		pulse := newRefreshPulse(func() {
-			updateSelectorList()
-			onLoadAndRefreshProxies()
-		}, locale.T("Reload the selector groups from the core"))
-		panel.autoRefresh.SetCountdownFunc(pulse.SetCountdown)
-		refreshRight = pulse.Object()
-	}
-
 	// ↻ прижата к правому краю: это действие над всей панелью (перечитать
 	// группы у ядра), а не часть выбора группы. Border разводит их по краям
 	// строки, HBox сложил бы всё встык слева.
-	groupRow := container.NewBorder(nil, nil, nil, refreshRight,
+	groupRow := container.NewBorder(nil, nil, nil, reloadGroupsBtn,
 		container.NewHBox(
 			widget.NewLabel(locale.T("Selector group:")), fynewidget.FitSelect(groupSelect), mapButton,
 		),
@@ -2193,7 +2216,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 				}
 			}
 			if networksOpen {
-				proxiesListWidget.Refresh()
+				panel.refreshChangedRows()
 			}
 		})
 	})

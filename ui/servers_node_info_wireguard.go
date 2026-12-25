@@ -121,7 +121,7 @@ func endpointToggleLabel(st services.EndpointStatus) string {
 // startEndpointPoll привязывает к панели опрос состояний WG/AWG-узлов.
 // Гейты те же, что у автообновления Remote: вкладка активна, окно видно.
 func (p *ProxyListPanel) startEndpointPoll(ac *core.AppController) {
-	p.endpointPoll = &proxyAutoRefresh{steps: endpointRefreshSteps}
+	p.endpointPoll = &proxyAutoRefresh{interval: endpointRefreshSteps * time.Second}
 	p.endpointPoll.tick = func() { p.pollEndpointStates(ac) }
 }
 
@@ -140,6 +140,9 @@ func (p *ProxyListPanel) pollEndpointStates(ac *core.AppController) {
 		return
 	}
 	src, ok := endpointSourceIn(ac, p.scope)
+	if _, _, connected := GetLxdRemoteOverride(); p.scope == services.ScopeRemote && !connected {
+		ok = false // машины нет — спрашивать некого, своё ядро здесь ни при чём
+	}
 	var states map[string]services.EndpointStatus
 	if ok {
 		var err error
@@ -150,13 +153,8 @@ func (p *ProxyListPanel) pollEndpointStates(ac *core.AppController) {
 		}
 	}
 	fyne.Do(func() {
-		if endpointStatesEqual(p.endpointStates, states) {
-			return
-		}
 		p.endpointStates = states
-		if p.proxiesList != nil {
-			p.proxiesList.Refresh()
-		}
+		p.refreshChangedRows()
 	})
 }
 
@@ -166,20 +164,6 @@ func (p *ProxyListPanel) RefreshEndpointStates(ac *core.AppController) {
 		return
 	}
 	go p.pollEndpointStates(ac)
-}
-
-func endpointStatesEqual(a, b map[string]services.EndpointStatus) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	// Пиры списку не нужны: подзаголовок строки показывает только состояние.
-	for k, v := range a {
-		w, ok := b[k]
-		if !ok || w.State != v.State || w.IdleSince != v.IdleSince {
-			return false
-		}
-	}
-	return true
 }
 
 // endpointStateFor — состояние узла из кеша панели (UI-поток).
