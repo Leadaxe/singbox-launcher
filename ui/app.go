@@ -91,7 +91,8 @@ func NewApp(window fyne.Window, controller *core.AppController) *App {
 	app.tabs = container.NewAppTabs(
 		coreTabItem,
 		app.clashAPITab,
-		container.NewTabItemWithIcon(locale.T("Diagnostics"), icons.Diagnostics, CreateDiagnosticsTab(controller)),
+		container.NewTabItemWithIcon(locale.T("Diagnostics"), icons.Diagnostics,
+			components.WheelScroll(CreateDiagnosticsTab(controller), components.WrapInScrollWithGutter)),
 		settingsTabItem,
 		aiChatTabItem,
 		container.NewTabItemWithIcon(locale.T("Help"), icons.Help, CreateHelpTab(controller)),
