@@ -155,7 +155,9 @@ func GateConfigJSONForCore(config []byte, version string) []byte {
 	}
 	// Узлы новой формы — обратно в старую, если ядро её не знает.
 	demoted := nodeflow.DemoteNodes(root, version)
-	adapted := adaptSectionsInRoot(root, version) || demoted
+	// Дефолты, без которых это ядро конфиг не загрузит.
+	restored := nodeflow.RestoreDefaults(root, version)
+	adapted := adaptSectionsInRoot(root, version) || demoted || restored
 	if len(dropped) == 0 && !lowered && !adapted {
 		return config
 	}
@@ -272,7 +274,8 @@ func ConfirmConfigForCore(config []byte, version string) ([]byte, bool) {
 	}
 	stripped := !nodeflow.FastFailSupported(version) && nodeflow.StripFastFail(root)
 	demoted := nodeflow.DemoteNodes(root, version)
-	if !stripped && !demoted {
+	restored := nodeflow.RestoreDefaults(root, version)
+	if !stripped && !demoted && !restored {
 		return config, false
 	}
 	out, err := json.Marshal(root)
@@ -285,6 +288,9 @@ func ConfirmConfigForCore(config []byte, version string) ([]byte, bool) {
 	}
 	if demoted {
 		debuglog.WarnLog("Config gate: nodes written back in the old form — core %q is not known to accept the new one", version)
+	}
+	if restored {
+		debuglog.WarnLog("Config gate: default node fields written back — core %q is not known to load without them", version)
 	}
 	return out, true
 }
@@ -301,7 +307,9 @@ func NeedsCoreConfirm(config []byte) bool {
 			return true
 		}
 	}
-	return false
+	// Узел без поля, чей дефолт берёт само только новое ядро.
+	var root map[string]json.RawMessage
+	return json.Unmarshal(jsonc.ToJSON(config), &root) == nil && nodeflow.RestoreDefaults(root, "")
 }
 
 // downgradeGroupModesInRoot переписывает режимы групп urltest в секции

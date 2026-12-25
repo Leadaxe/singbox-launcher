@@ -60,6 +60,10 @@ func ShareURIFromOutbound(out map[string]interface{}) (string, error) {
 		return "", fmt.Errorf("%w: у схемы %q нет секции uri", ErrShareURINotSupported, scheme)
 	}
 
+	// Тело из готового конфига ядра 1.15 приходит без полей, чей дефолт ядро
+	// берёт само; другой клиент по ссылке без них может понять узел иначе.
+	out = nodeflow.RestoreNodeDefaults(out)
+
 	// Служебные ключи документа полем узла не являются: `tag` — это МЕТКА
 	// (едет во фрагмент либо в ключ формы-контейнера), `type` выбрал секцию.
 	body := make(map[string]interface{}, len(out))

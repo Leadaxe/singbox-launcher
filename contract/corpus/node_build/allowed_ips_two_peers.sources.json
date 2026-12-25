@@ -1,0 +1,37 @@
+{
+  "_": "Несколько пиров: ключ остаётся у всех.",
+  "core": "1.15.0-lx.1-rc.12",
+  "sources": [
+    {
+      "kind": "server",
+      "tag": "wg",
+      "enabled": true,
+      "body": {
+        "type": "wireguard",
+        "address": [
+          "10.0.0.2/32"
+        ],
+        "private_key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+        "peers": [
+          {
+            "address": "198.51.100.1",
+            "port": 51820,
+            "public_key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+            "allowed_ips": [
+              "0.0.0.0/0",
+              "::/0"
+            ]
+          },
+          {
+            "address": "198.51.100.2",
+            "port": 51820,
+            "public_key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+            "allowed_ips": [
+              "10.0.0.0/24"
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

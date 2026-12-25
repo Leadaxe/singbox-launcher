@@ -872,7 +872,7 @@ func nodesForTarget(ctx BuildContext) *ParsedCache {
 	}
 	if cache != nil {
 		c := *cache
-		c.Endpoints = adaptNodesForTarget(c.Endpoints, ctx.Target)
+		c.Endpoints = nodeflow.OmitDefaults(adaptNodesForTarget(c.Endpoints, ctx.Target), targetCoreVersion(ctx.Target))
 		cache = &c
 	}
 	return cache

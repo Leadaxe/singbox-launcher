@@ -264,7 +264,7 @@ The node body itself — the sing-box JSON kept in the launcher state. The path 
   - Type: string_array, format `cidr`, normalized: `cidr_prefix`
   - Required: the node is dropped without it
   - If invalid: removed → [`type_invalid`](../warnings.md#type_invalid)
-  - If absent: filled in with `0.0.0.0/0`, `::/0`
+  - If absent: filled in with `0.0.0.0/0`, `::/0`; not written at build for core ≥ `1.15.0-lx.1-rc.12` when it is the only item of the list
   - Form: block `advanced`
 - <a id="body-peers-persistent-keepalive-interval"></a>**`peers.persistent_keepalive_interval`** — Keepalive interval in seconds, number or range.
   - Type: awg_range
