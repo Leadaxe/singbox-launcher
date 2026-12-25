@@ -5,7 +5,9 @@ import (
 )
 
 // A letter — a message of the L×Box team into a conversation this computer has no
-// more: deleted by the person or pushed out by newer ones.
+// more: deleted by the person or pushed out by newer ones. It goes to the L×Box
+// chat, see addLetters. A build before began a conversation with the assistant
+// for it, with a mark letterOf: those stay what they are.
 
 // letterAbout — what is known of that conversation.
 type letterAbout struct {
@@ -14,47 +16,7 @@ type letterAbout struct {
 	About        string `json:"about,omitempty"`   // the beginning of its first question
 }
 
-// letterPlace — where a letter goes: a conversation of its own, the same for the
-// next ones about the same lost one until the person answers: the assistant
-// learns of a letter with the first step only. Another place is a matter of this
-// function alone.
-func (c *Controller) letterPlace(d pollDialog) *talk {
-	for _, t := range c.talks {
-		if t.letterOf == d.conversation && t.onlyLetter() && !t.deleted && !t.broken {
-			return t
-		}
-	}
-	t := c.newTalk()
-	t.letterOf, t.title = d.conversation, letterTitle(d.messages[0].text)
-	return t
-}
-
 var plainText = strings.NewReplacer("**", "", "`", "")
-
-func letterTitle(text string) string { return titleOf(plainText.Replace(text)) }
-
-// takeLetter — only what was never shown: a conversation the person has deleted
-// does not come back with what they have read.
-func (c *Controller) takeLetter(d pollDialog) bool {
-	fresh := d.messages[:0:0]
-	for _, m := range d.messages {
-		if c.isNew(m.id) {
-			fresh = append(fresh, m)
-		}
-	}
-	if len(fresh) == 0 || d.conversation == "" {
-		return false
-	}
-	d.messages = fresh
-	t := c.letterPlace(d)
-	ok := t.takeMessages(fresh, &letterAbout{Conversation: d.conversation, Started: msOf(d.started), About: d.about})
-	if ok { // by the day it came: an old letter must not be pushed out at once
-		t.last = c.clock()
-		t.keep()
-		c.trim()
-	}
-	return ok
-}
 
 func (c *Controller) isNew(id string) bool {
 	for _, known := range c.device.Shown {
@@ -99,8 +61,8 @@ func (c *Controller) moveShown() {
 	c.store.writeDevice(c.device)
 }
 
-// remember — the numbers of the messages shown, for all the conversations: they
-// outlive those deleted.
+// remember — the numbers of the messages shown, for all the conversations and the
+// L×Box chat: they outlive those deleted.
 func (c *Controller) remember(id string) {
 	list := append(c.device.Shown[:len(c.device.Shown):len(c.device.Shown)], id)
 	if len(list) > maxShown {

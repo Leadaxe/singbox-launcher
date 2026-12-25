@@ -736,7 +736,9 @@ promo code and the keys of the own model are never returned.
 | POST | `/aichat/stop` | The **Stop** button: the request is dropped at once, the call that runs is finished, the next ones do not begin, a waiting card is closed. Nothing is undone; the server learns of it with the next message. `409` — nothing to stop (`can_stop`) |
 | POST | `/aichat/undo` | `{"what"}` — `all`: the **Undo all** button, `step`: **Undo changes** of a notice about a lost connection. The work goes on after the answer: `phase` in `/aichat/state` is empty when it is over. `409` — nothing to undo (`can_undo`) or the chat is busy |
 | POST | `/aichat/new` | Start a new conversation; the current one stays in `/aichat/chats` and goes on |
-| POST | `/aichat/off` | Turn the chat off: the code is freed, all the conversations are erased on this computer. `409` — no connection to the chat server, nothing has changed |
+| GET | `/aichat/lxbox` | The L×Box chat, there without the AI chat too. `lines`: `news` (`title`, `text`, `buttons`), `user` — a message of the person (`sent`, `sending`, `can_retry`, `error` — a refusal in the words of the server, `note` — the message was rewritten, `text` is what was sent), `message` — an answer of L×Box (`letter`, `started`, `about` — what conversation it is about). `agreed` — the consent is given, `closed` — one cannot write: `off` — nobody, `muted` — not from this device; `unseen` |
+| POST | `/aichat/lxbox` | `{"action", "text"?}` — **writes to a living person**. `open` — the chat is opened; `check` — may one write; `agree` — the consent; `send` — send `text`, up to 2000 characters, only after `agree`, its fate is in `lines`; `retry` — send again what was not sent; `stop` — stop the correspondence; `seen` — everything is read. `409` — not done |
+| POST | `/aichat/off` | Turn the chat off: the code is freed, all the conversations are erased on this computer, the L×Box chat stays. `409` — no connection to the chat server, nothing has changed |
 
 ---
 

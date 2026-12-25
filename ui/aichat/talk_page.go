@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/layout"
@@ -59,9 +58,8 @@ type talkPage struct {
 	remove  *ttwidget.Button
 	jump    bool // another conversation: to its end
 
-	scroll   *container.Scroll
+	feedScroll
 	wheel    *components.WheelThrough
-	feed     *fyne.Container
 	rows     map[int64]feedRow
 	opened   map[callRef]bool // the calls unfolded by the person
 	answers  map[callRef]*stepAnswer
@@ -110,12 +108,10 @@ func newTalkPage(w *chatWindow) *talkPage {
 	p.buttons = container.NewHBox(p.level, p.bypass, p.squeeze, p.finish, p.remove, gear)
 	p.bar = pageHead(container.NewHBox(p.back.Container, title, layout.NewSpacer(), p.buttons))
 
-	p.feed = newColumn(feedGap)
-	p.scroll = container.NewScroll(sided(p.feed))
-	p.scroll.SetMinSize(fyne.NewSize(minPageWidth, 0))
+	p.feedScroll = newFeedScroll()
 	p.wheel.SetScroll(p.scroll)
 	p.empty = newEmptyPage(p)
-	p.middle = container.New(stickLayout{p}, p.scroll)
+	p.middle = container.New(stickLayout{&p.feedScroll}, p.scroll)
 
 	p.where = widget.NewHyperlink(locale.T("Messages are sent to L×Box servers and AI services."), nil)
 	p.where.SizeName = theme.SizeNameCaptionText
@@ -345,15 +341,7 @@ func (p *talkPage) updateFeed(v chatcore.View) {
 	if v.State == chatcore.ChatFinished {
 		objects = append(objects, p.finished)
 	}
-	if sameObjects(p.feed.Objects, objects) {
-		return
-	}
-	p.feed.Objects = objects
-	if stick {
-		p.toBottom()
-	} else {
-		p.relayout()
-	}
+	p.put(objects, stick)
 }
 
 // batches — the parts of every batch under the number of its first one, and
@@ -413,52 +401,6 @@ func (p *talkPage) rowKey(e chatcore.Entry, retry bool) string {
 		}
 	}
 	return key
-}
-
-// relayout puts the rows at their places and tells the scroll their height.
-func (p *talkPage) relayout() {
-	p.settleRows()
-	// The bar is measured anew only when the place changes. Refresh would redraw
-	// every text of the conversation, and that is felt at every click.
-	at := p.scroll.Offset
-	p.scroll.Offset.Y++
-	p.scroll.ScrollToOffset(at)
-}
-
-// settleRows measures the texts at the width of the window; a row that did not
-// change is only moved.
-func (p *talkPage) settleRows() {
-	width := p.scroll.Size().Width
-	if width == 0 {
-		return // not on the screen yet
-	}
-	p.feed.Layout.Layout(p.feed.Objects, p.feed.Size())
-	settle(p.scroll.Content, width)
-	canvas.Refresh(p.feed)
-}
-
-func (p *talkPage) atBottom() bool {
-	return p.scroll.Offset.Y+p.scroll.Size().Height >= p.scroll.Content.MinSize().Height-bottomSlack
-}
-
-// stickLayout — a conversation scrolled down stays so when the window or the
-// input changes its size: at another width the texts take another height.
-type stickLayout struct{ p *talkPage }
-
-func (stickLayout) MinSize(objects []fyne.CanvasObject) fyne.Size { return objects[0].MinSize() }
-
-func (l stickLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
-	stick := l.p.atBottom()
-	objects[0].Move(fyne.Position{})
-	objects[0].Resize(size)
-	if stick && objects[0] == fyne.CanvasObject(l.p.scroll) {
-		l.p.toBottom()
-	}
-}
-
-func (p *talkPage) toBottom() {
-	p.settleRows()
-	p.scroll.ScrollToBottom()
 }
 
 // ─── what the person does ───

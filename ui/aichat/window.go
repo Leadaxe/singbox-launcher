@@ -51,6 +51,8 @@ type chatWindow struct {
 	own     *ownPage
 	talk    *talkPage
 	setup   *settingsPage
+	lxBox   *lxBoxPage
+	started bool // the first page is chosen
 	// page — what the person opened; pages — where Back leads.
 	page  pageKind
 	pages []pageKind
@@ -72,6 +74,7 @@ const (
 	pageSettings
 	pageCode
 	pageOwn
+	pageLxBox // the news and the messages of people of L×Box
 )
 
 // current is touched in the UI thread only.
@@ -126,6 +129,7 @@ func newWindow(app fyne.App, chat *chatcore.Controller) *chatWindow {
 	w.own = newOwnPage(w)
 	w.talk = newTalkPage(w)
 	w.setup = newSettingsPage(w)
+	w.lxBox = newLxBoxPage(w)
 	w.body = container.NewStack(w.loading)
 
 	w.message = widget.NewLabel("")
@@ -185,20 +189,24 @@ func (w *chatWindow) draw() {
 	if w.closed {
 		return
 	}
-	v, chats := w.chat.View(), w.chat.Chats()
-	w.list.update(chats, time.Now())
-	if has := v.Active || len(chats) > 0; has != w.hasList {
-		w.hasList = has
+	v, chats, lx := w.chat.View(), w.chat.Chats(), w.chat.LxBox()
+	if v.Loaded && !w.started {
+		// Without the AI chat there is something to read: the list comes first.
+		w.started, w.hasList, w.listOpen = true, true, !v.Active && !v.Closed
 	}
-	w.unseen = false
+	w.list.update(chats, lx, time.Now())
+	w.unseen = lx.Unseen && w.page != pageLxBox
 	for _, c := range chats {
-		w.unseen = w.unseen || c.Unseen && !c.OnScreen
+		w.unseen = w.unseen || c.Unseen && (!c.OnScreen || w.page == pageLxBox)
 	}
 	w.arrange()
 	var page fyne.CanvasObject
 	switch {
 	case !v.Loaded:
 		page = w.loading
+	case w.page == pageLxBox:
+		w.lxBox.update(lx)
+		page = w.lxBox.content
 	case w.page == pageOwn:
 		w.own.update(v)
 		page = w.own.content
@@ -221,6 +229,9 @@ func (w *chatWindow) draw() {
 		case w.talk.content:
 			w.talk.toBottom()
 			w.talk.focus()
+		case w.lxBox.content:
+			w.lxBox.toBottom()
+			w.lxBox.focus()
 		case w.code.content:
 			w.win.Canvas().Focus(w.code.input)
 		}
@@ -233,7 +244,7 @@ func (w *chatWindow) arrange() { w.split.Layout.Layout(w.split.Objects, w.split.
 
 // showBack — the arrow to the list, in a narrow window only.
 func (w *chatWindow) showBack() {
-	for _, b := range []*listButton{w.talk.back, w.start.back} {
+	for _, b := range []*listButton{w.talk.back, w.start.back, w.lxBox.back} {
 		tip := locale.T("Chats")
 		if w.unseen {
 			tip = locale.T("There are new answers")
@@ -267,7 +278,7 @@ func (w *chatWindow) open(page pageKind) {
 		return
 	}
 	w.pages = append(w.pages, w.page)
-	if page == pageTalk {
+	if page == pageTalk || page == pageLxBox {
 		w.pages = nil
 	}
 	w.turnTo(page)
@@ -289,6 +300,8 @@ func (w *chatWindow) turnTo(page pageKind) {
 		w.setup.link.clear()
 	case pageCode:
 		w.code.then = nil
+	case pageLxBox:
+		w.lxBox.leave()
 	}
 	w.page = page
 	if page == pageOwn {
@@ -341,14 +354,27 @@ func (w *chatWindow) watchFocus(done <-chan struct{}) {
 // markSeen — the last entry is before the eyes of the person: the window has
 // the focus and the conversation is scrolled down.
 func (w *chatWindow) markSeen() {
-	if w.closed || !w.body.Visible() || w.body.Objects[0] != w.talk.content || !w.talk.view.Unseen || !w.talk.atBottom() {
+	if w.closed || !w.body.Visible() {
 		return
 	}
-	// Linux does not say who has the focus: an open window counts as seen.
-	if focused, known := fynewidget.WindowFocused(w.win); known && !focused {
+	if w.body.Objects[0] == w.lxBox.content {
+		if w.lxBox.view.Unseen && w.lxBox.atBottom() && w.watched() {
+			w.chat.SeeLxBox()
+		}
 		return
 	}
-	w.chat.MarkSeen()
+	if w.body.Objects[0] != w.talk.content || !w.talk.view.Unseen || !w.talk.atBottom() {
+		return
+	}
+	if w.watched() {
+		w.chat.MarkSeen()
+	}
+}
+
+// watched — Linux does not say who has the focus: an open window counts as seen.
+func (w *chatWindow) watched() bool {
+	focused, known := fynewidget.WindowFocused(w.win)
+	return focused || !known
 }
 
 // tell shows a short message over the page.

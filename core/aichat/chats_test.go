@@ -611,7 +611,7 @@ func TestConversationFiles(t *testing.T) {
 			return err
 		}
 		data, err := os.ReadFile(path)
-		if name := d.Name(); name != deviceFileName && name != "author.json" || strings.Contains(string(data), "fedcba9876543210") {
+		if name := d.Name(); name != deviceFileName && name != newsFileName && name != "author.json" || strings.Contains(string(data), "fedcba9876543210") {
 			t.Errorf("left on the disk: %s", path)
 		}
 		return err

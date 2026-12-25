@@ -137,6 +137,10 @@ type Controller struct {
 	vpnAt, retryAt     time.Time // see VPNConnected; zero — there is nothing to repeat
 	shownChanged       bool      // device.Shown is to be written
 
+	// The L×Box chat, see lxbox.go and news.go.
+	letters *letters
+	news    *news
+
 	stop     chan struct{}
 	stopOnce sync.Once
 }
@@ -257,6 +261,8 @@ func New(opts Options) *Controller {
 		clock:     wallClock,
 		random:    randomUpTo,
 		sleeps:    platform.IsSleeping,
+		letters:   &letters{},
+		news:      &news{},
 	}
 	c.checks = newModelCaller(opts.ModelTransport, wireVersion(opts.Host.Version), c.countUsage)
 	c.checks.checking = true
@@ -275,6 +281,9 @@ func (c *Controller) Close() {
 		c.checkRun++
 		c.checks.cancel()
 		stopTimer(c.unlock)
+		if c.loaded {
+			c.keepNews() // the hours of the VPN
+		}
 		c.mu.Unlock()
 		close(c.stop)
 		_ = c.store.flush() // logged by the store
@@ -441,7 +450,7 @@ func (c *talk) view() View {
 	return v
 }
 
-// Unseen — there is something unseen in any conversation; cheap, for the tray and
+// Unseen — there is something unseen in any conversation or in the L×Box chat; cheap, for the tray and
 // the tab of the chat.
 func (c *Controller) Unseen() bool {
 	c.mu.Lock()
@@ -451,7 +460,7 @@ func (c *Controller) Unseen() bool {
 			return true
 		}
 	}
-	return false
+	return c.lxBoxUnseen()
 }
 
 // AccessCode — the code entered on this computer, for the settings with Copy.
@@ -626,7 +635,9 @@ func (c *Controller) findAccount() {
 
 func (c *Controller) newAccount() {
 	c.device.Account = "a_" + randomString(conversationAlphabet, 12)
-	c.device.Poll = &pollState{Asked: c.clock().UnixMilli()} // nobody could write yet
+	if !c.letters.Wrote {
+		c.device.Poll = &pollState{Asked: c.clock().UnixMilli()} // nobody could write yet
+	}
 }
 
 func (c *Controller) load() {
@@ -635,6 +646,8 @@ func (c *Controller) load() {
 	}
 	c.loaded = true
 	c.device = c.store.readDevice()
+	c.loadLetters()
+	c.loadNews()
 	if c.device.Active && c.device.Account == "" {
 		c.findAccount()
 		c.store.writeDevice(c.device)
@@ -760,8 +773,10 @@ func (c *Controller) Activate(code string) ActivateResult {
 	return r
 }
 
-// TurnOff — the server frees the code; all the conversations, the list of the past
-// ones and the token leave the computer. Blocks; false — no connection,
+// TurnOff — the server frees the code; all the conversations and the list of the
+// past ones leave the computer. So does the token, unless the person has written to
+// L×Box: the answers come by it, and the chat turned on again goes with the same
+// one. Blocks; false — no connection,
 // nothing has changed.
 func (c *Controller) TurnOff() bool { return c.turnOff("") }
 
@@ -780,7 +795,10 @@ func (c *Controller) turnOff(onlyOwn string) bool {
 		}
 	}
 	c.forgetCode()
-	c.device.Token, c.device.Shown, c.device.Gone = "", []string{}, nil
+	c.device.Gone = nil
+	if !c.letters.Wrote {
+		c.dropKey()
+	}
 	if onlyOwn == "" {
 		c.device.OwnKept, c.device.OwnChosen = nil, ""
 	} else {
@@ -802,11 +820,14 @@ func (c *Controller) turnOff(onlyOwn string) bool {
 	return true
 }
 
-// forgetCode — the token stays: only TurnOff drops it. The own model is kept: it
+// forgetCode — the token stays: only TurnOff and StopLetters drop it. The own model is kept: it
 // can be connected again.
 func (c *Controller) forgetCode() {
 	c.device.Active, c.device.Code, c.device.UsedPct, c.device.Recent = false, "", nil, nil
-	c.device.OwnOnly, c.device.OwnUsage, c.device.Account, c.device.Poll = false, nil, "", nil
+	c.device.OwnOnly, c.device.OwnUsage, c.device.Account = false, nil, ""
+	if !c.letters.Wrote {
+		c.device.Poll = nil
+	}
 	if c.device.Own != nil {
 		c.device.OwnChosen = c.device.Own.place()
 		c.device.keepOwn(*c.device.Own)

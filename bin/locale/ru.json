@@ -9614,5 +9614,59 @@
   },
   "%d Dec": {
     "value": "%d дек"
+  },
+  "The L×Box chat stays.": {
+    "value": "Чат «L×Box» останется."
+  },
+  "Your messages will be sent to the L×Box server.": {
+    "value": "Ваши сообщения будут уходить на сервер L×Box."
+  },
+  "An AI checks the message: it rewrites a rude one.": {
+    "value": "Сообщение проверит ИИ: грубое он перепишет."
+  },
+  "A person answers, not an AI, so not at once.": {
+    "value": "Отвечает человек, не ИИ, поэтому не сразу."
+  },
+  "Write to L×Box?": {
+    "value": "Написать в L×Box?"
+  },
+  "I agree": {
+    "value": "Согласен"
+  },
+  "Write": {
+    "value": "Написать"
+  },
+  "A person answers here, not an AI": {
+    "value": "Здесь отвечает человек, не ИИ"
+  },
+  "Messages are not accepted right now.": {
+    "value": "Сейчас сообщения не принимаются."
+  },
+  "You can't write from this device.": {
+    "value": "Писать с этого устройства нельзя."
+  },
+  "Sending…": {
+    "value": "Отправляется…"
+  },
+  "Sent. A person will answer, not at once": {
+    "value": "Отправлено. Ответит человек, не сразу"
+  },
+  "%d of %d characters": {
+    "value": "%d из %d знаков"
+  },
+  "Stop the correspondence": {
+    "value": "Прекратить переписку"
+  },
+  "Stop the correspondence?": {
+    "value": "Прекратить переписку?"
+  },
+  "No more answers will come. The messages stay on this computer; on the server they are kept for up to 30 days. To write again, you will need to agree once more.": {
+    "value": "Ответы больше не придут. Сообщения останутся на этом компьютере, а на сервере они хранятся до 30 дней. Чтобы написать снова, нужно будет ещё раз согласиться."
+  },
+  "No connection to the server. Nothing has changed.": {
+    "value": "Нет связи с сервером. Ничего не изменилось."
+  },
+  "News come here. Write if you have a question, an idea or something does not work.": {
+    "value": "Сюда приходят новости. Напишите, если есть вопрос, идея или что-то не работает."
   }
 }
