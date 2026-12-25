@@ -1684,7 +1684,6 @@ func showSourceEditWindowAt(
 								name.Color = theme.Color(theme.ColorNameForeground)
 								name.Refresh()
 
-								sub.Text = previewRowSubtitle(pr)
 								if previewRowWarn(pr) {
 									// Причина — там же, где у остальных строк
 									// «протокол·транспорт·security»: подстрока
@@ -1701,7 +1700,7 @@ func showSourceEditWindowAt(
 								// Слева у здорового узла, в конце — у узла с
 								// ✖/⚠: начало подстроки принадлежит старшему
 								// уровню.
-								subLine.Update(pr.Warnings)
+								subLine.SetText(previewRowSubtitle(pr), pr.Warnings)
 
 								identity := identities[id]
 								if pr.Unsupported {
@@ -1803,8 +1802,8 @@ func showSourceEditWindowAt(
 		)))
 	jsonScroll.SetMinSize(fyne.NewSize(0, sourceEditJSONScrollMinH))
 
-	jsonStatus := widget.NewLabel("")
-	jsonStatus.Wrapping = fyne.TextWrapWord
+	jsonStatus := fynewidget.NewIconLabel(nil, "")
+	jsonStatus.Label.Wrapping = fyne.TextWrapWord
 
 	// Поля, которые допишет сборка: только просмотр, в тело не попадают.
 	jsonAddsView := fynewidget.NewJSONView("")
@@ -2032,7 +2031,7 @@ func showSourceEditWindowAt(
 		ob := config.ChainOutboundObject(tag, c)
 		raw, err := json.MarshalIndent(ob, "", "  ")
 		if err != nil {
-			jsonStatus.SetText(locale.Tf("URI does not unpack: %s. You can write the outbound JSON by hand and press Apply.", err.Error()))
+			jsonStatus.SetMarked(locale.Tf("URI does not unpack: %s. You can write the outbound JSON by hand and press Apply.", err.Error()))
 			return
 		}
 		setJSONText(string(raw))
@@ -2040,9 +2039,9 @@ func showSourceEditWindowAt(
 		// объекта: без неё пользователь смотрит на валидный JSON и не
 		// понимает, почему маршрут не работает.
 		if reason := config.ChainEmitError(tag, c); reason != "" {
-			jsonStatus.SetText("⚠️ " + reason)
+			jsonStatus.SetMarked("⚠ " + reason)
 		} else {
-			jsonStatus.SetText(locale.T("Chain is ready to build"))
+			jsonStatus.SetMarked(locale.T("Chain is ready to build"))
 		}
 		jsonResetBtn.Enable()
 	}
@@ -2087,7 +2086,7 @@ func showSourceEditWindowAt(
 			}
 			setJSONAdds(adds)
 			setJSONText(text)
-			jsonStatus.SetText(status)
+			jsonStatus.SetMarked(status)
 			if sourceOriginURI(&scratch) != "" {
 				jsonResetBtn.Enable()
 			} else {
@@ -2099,9 +2098,9 @@ func showSourceEditWindowAt(
 		setJSONAdds("")
 		setJSONText("")
 		if raw := sourceOriginURI(&scratch); raw == "" {
-			jsonStatus.SetText(locale.T("No URI set. Paste a sing-box outbound object below and press Apply."))
+			jsonStatus.SetMarked(locale.T("No URI set. Paste a sing-box outbound object below and press Apply."))
 		} else {
-			jsonStatus.SetText(locale.Tf("URI does not unpack: %s. You can write the outbound JSON by hand and press Apply.", raw))
+			jsonStatus.SetMarked(locale.Tf("URI does not unpack: %s. You can write the outbound JSON by hand and press Apply.", raw))
 			jsonResetBtn.Enable()
 		}
 	}
@@ -2130,7 +2129,7 @@ func showSourceEditWindowAt(
 		i := row.in(model)
 		if i < 0 {
 			setJSONText("")
-			jsonStatus.SetText("")
+			jsonStatus.SetMarked("")
 			return
 		}
 		src := model.Sources[i]
@@ -2139,16 +2138,16 @@ func showSourceEditWindowAt(
 			// SPEC 116 W4: пустая папка — законное состояние, а не «ещё не
 			// обновляли»: сети за ней нет и обновлять её нечем.
 			if isFolderSource {
-				jsonStatus.SetText(locale.T("This folder has no nodes yet."))
+				jsonStatus.SetMarked(locale.T("This folder has no nodes yet."))
 			} else {
-				jsonStatus.SetText(locale.T("Subscription has not been fetched yet"))
+				jsonStatus.SetMarked(locale.T("Subscription has not been fetched yet"))
 			}
 			return
 		}
 		emitted := wizardbusiness.SourceNodesAsBuilt(model, i)
 		text, status := renderUnpackedNodes(emitted.Nodes, wizardbusiness.TailscaleRemoteRootOf(model))
 		setJSONText(text)
-		jsonStatus.SetText(status)
+		jsonStatus.SetMarked(status)
 	}
 
 	refreshJSONTab := func() {

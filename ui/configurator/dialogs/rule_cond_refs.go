@@ -19,8 +19,10 @@ import (
 	"fyne.io/fyne/v2/storage"
 	"fyne.io/fyne/v2/widget"
 
+	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
 	"singbox-launcher/internal/srstag"
@@ -37,7 +39,7 @@ type refsField struct {
 	entry *widget.Entry
 	box   *fyne.Container
 	add   *widget.Button
-	help  *widget.Button
+	help  *ttwidget.Button
 }
 
 func newRefsField(ctx *ruleFormCtx, label string, initial []string, onChange func()) *refsField {
@@ -54,7 +56,7 @@ func newRefsField(ctx *ruleFormCtx, label string, initial []string, onChange fun
 	grow.watch()
 	// SPEC 187: набор с диска — строка file://… в том же поле.
 	f.add = widget.NewButton(locale.T("Add file…"), func() { f.pickFile(ctx) })
-	f.help = widget.NewButton("?", func() {
+	f.help = fynewidget.NewIconButton(icons.Help, locale.T("Help"), func() {
 		msg := widget.NewLabel(locale.T("We recommend looking for suitable rule-set files in the project:"))
 		msg.Wrapping = fyne.TextWrapWord
 		open := widget.NewButton(locale.T("Open"), func() { _ = platform.OpenURL(ruleRefsProjectURL) })

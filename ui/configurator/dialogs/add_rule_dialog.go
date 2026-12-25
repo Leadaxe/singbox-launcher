@@ -30,6 +30,7 @@ import (
 
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/outboundutil"
 
@@ -579,7 +580,7 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 	// Preview — что правило даёт в конфиге, тем же кодом, что сборка.
 	previewView := fynewidget.NewJSONView("")
 	previewContent := container.NewBorder(
-		container.NewHBox(layout.NewSpacer(), widget.NewLabel("🔒")),
+		container.NewHBox(layout.NewSpacer(), widget.NewIcon(icons.Lock)),
 		nil, nil, nil,
 		container.NewScroll(previewView.Object()),
 	)
@@ -748,7 +749,7 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 	outboundSelect.SetWindow(dialogWindow)
 	dialogWindow.Resize(fyne.NewSize(560, 700))
 	fynewidget.CenterOnScreen(dialogWindow)
-	dialogWindow.SetContent(mainContent)
+	fynewidget.SetWindowContent(dialogWindow, mainContent)
 	if activeTabIsRaw {
 		tabs.Select(rawTabItem)
 	}
@@ -761,6 +762,7 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 		updateChildOverlay()
 		dialogWindow.Close()
 	})
+	dialogWindow.SetOnClosed(func() { fynewidget.DestroyWindowToolTipLayer(dialogWindow) })
 
 	refreshState()
 	dialogWindow.Show()

@@ -208,10 +208,8 @@ func (t *mixinsTab) addRow(i int) {
 		lines.Add(sub)
 	}
 	if reason := t.issues[m.ID]; reason != "" && m.Enabled {
-		warn := widget.NewLabel("⚠️ " + reason)
-		warn.Wrapping = fyne.TextWrapWord
-		warn.Importance = widget.DangerImportance
-		warn.SizeName = theme.SizeNameCaptionText
+		warn := fynewidget.NewLevelLabel(reason, widget.DangerImportance)
+		warn.Label.SizeName = theme.SizeNameCaptionText
 		lines.Add(warn)
 	}
 

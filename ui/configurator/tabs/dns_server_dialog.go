@@ -284,7 +284,7 @@ func showDNSServerDialog(
 		cancel.SetText(locale.T("Close"))
 		buttons = container.NewHBox(layout.NewSpacer(), cancel)
 	}
-	editWin.SetContent(container.NewBorder(nil, buttons, nil, nil, tabs))
+	fynewidget.SetWindowContent(editWin, container.NewBorder(nil, buttons, nil, nil, tabs))
 	editWin.Resize(fyne.NewSize(660, 620))
 	fynewidget.CenterOnScreen(editWin)
 	p.HoldCloseWhileOpen(editWin)

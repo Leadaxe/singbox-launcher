@@ -65,7 +65,7 @@ Deploy, профайлер и окно телеметрии. См. §11.
 | **L4** | удалённое управление | `core/debugapi` | Входящий Debug HTTP API. До контроллера добирается только через `ControllerFacade`. |
 | **L5** | ui-presentation | `ui/configurator/models`, `ui/configurator/utils`, `ui/configurator/business`, `ui/configurator/treepick`, `ui/configurator/presentation` | Модель Конфигуратора, его логика за `UIUpdater` и презентер, который связывает их с окном. `business` никогда не импортирует `presentation`. |
 | **L6** | ui-views | `ui`, `ui/configurator`, `ui/configurator/tabs`, `ui/configurator/dialogs`, `ui/configurator/outbounds_configurator`, `ui/configurator/autogroupform`, `ui/configurator/tailscaledoc`, `ui/traffic`, `ui/aichat` | Окна, вкладки и диалоги Fyne. Главные вкладки: Local, Remote, Settings, Diagnostics, Help. Вкладки Конфигуратора: Sources, Directions, Rules, DNS, Settings, Mixins, Final, у машины ещё Target. |
-| **L7** | ui-виджеты / ассеты | `internal/fynewidget`, `internal/nodewarn`, `ui/components`, `ui/icons` | Переиспользуемые виджеты, тексты и значки предупреждений узлов, SVG-иконки. Боковая библиотека: её импортируют L5 и L6, сама она импортирует L0–L1 (исключение — `nodewarn`, V7). |
+| **L7** | ui-виджеты / ассеты | `internal/fynewidget`, `internal/nodewarn`, `ui/components`, `internal/icons` | Переиспользуемые виджеты, тексты и значки предупреждений узлов, SVG-иконки. Боковая библиотека: её импортируют L5 и L6, сама она импортирует L0–L1 (исключение — `nodewarn`, V7). |
 
 Вне слоёв: корневой пакет `main` (флаги, раскладка, контроллер, цикл событий),
 `contract` (встроенный реестр, общий с LxBox; его читают L2 и L3) и инструменты

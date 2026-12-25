@@ -16,6 +16,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	tprof "singbox-launcher/internal/traffic"
 )
@@ -116,8 +117,8 @@ func buildWindowToolbar(deps WindowDeps, win fyne.Window) fyne.CanvasObject {
 //
 // Отдельно от тулбара: в окне машины тулбара нет, и кнопка живёт в ряду
 // вкладок.
-func buildOverflowButton(deps WindowDeps, win fyne.Window, live *liveView) *widget.Button {
-	overflow := widget.NewButtonWithIcon("", theme.MoreVerticalIcon(), nil)
+func buildOverflowButton(deps WindowDeps, win fyne.Window, live *liveView) *ttwidget.Button {
+	overflow := fynewidget.NewIconButton(theme.MoreVerticalIcon(), locale.T("More actions"), nil)
 	overflow.Importance = widget.LowImportance
 	overflow.OnTapped = func() {
 		menu := buildOverflowMenu(deps, win, live)

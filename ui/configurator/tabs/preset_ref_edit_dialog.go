@@ -37,6 +37,7 @@ import (
 	wizardtemplate "singbox-launcher/core/template"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/jsonfmt"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/ui/components"
@@ -404,7 +405,7 @@ func showEditPresetRefDialog(
 
 	// Lock icon справа сверху от content area — visual indicator что preview
 	// read-only (не серый-disabled, текст обычного цвета).
-	jsonLockIcon := widget.NewLabel("🔒")
+	jsonLockIcon := widget.NewIcon(icons.Lock)
 	jsonScroll := container.NewScroll(jsonView.Object())
 	jsonContent := container.NewBorder(
 		container.NewHBox(layout.NewSpacer(), jsonLockIcon),
@@ -417,7 +418,7 @@ func showEditPresetRefDialog(
 	presetHint := widget.NewLabel(locale.T("Preset definition from the wizard template, read-only."))
 	presetHint.Wrapping = fyne.TextWrapWord
 	presetContent := container.NewBorder(
-		container.NewBorder(nil, nil, nil, widget.NewLabel("🔒"), presetHint),
+		container.NewBorder(nil, nil, nil, widget.NewIcon(icons.Lock), presetHint),
 		nil, nil, nil,
 		container.NewScroll(presetView.Object()),
 	)
@@ -544,7 +545,7 @@ func showEditPresetRefDialog(
 
 	editWindow.Resize(fyne.NewSize(500, 640))
 	fynewidget.CenterOnScreen(editWindow)
-	editWindow.SetContent(dialogContent)
+	fynewidget.SetWindowContent(editWindow, dialogContent)
 	editWindow.SetCloseIntercept(func() {
 		editWindow.Close()
 	})

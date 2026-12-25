@@ -29,6 +29,8 @@ import (
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/registry"
 	"singbox-launcher/core/state"
+	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
 	"singbox-launcher/ui/configurator"
@@ -179,10 +181,10 @@ func (b *chainBanner) render(sig string, broken []brokenChain) {
 			b.box.Add(more)
 			break
 		}
-		title := widget.NewLabel("⚠ " + locale.Tf("Hop chain %q is not built", c.Tag))
-		title.TextStyle.Bold = true
-		title.Importance = widget.WarningImportance
-		title.Wrapping = fyne.TextWrapWord
+		title := fynewidget.NewIconLabel(icons.Warning, locale.Tf("Hop chain %q is not built", c.Tag))
+		title.Label.TextStyle.Bold = true
+		title.Label.Importance = widget.WarningImportance
+		title.Label.Wrapping = fyne.TextWrapWord
 		b.box.Add(title)
 		reason := c.Reason
 		if reason == "" {

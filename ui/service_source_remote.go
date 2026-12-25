@@ -25,7 +25,7 @@ import (
 const serviceRemoteRefresh = time.Second
 
 const (
-	serviceCoreOlderLineText = "⚠ Core %s is older than required (%s)"
+	serviceCoreOlderLineText = "Core %s is older than required (%s)"
 	serviceCoreOlderTip      = "Core is older than required — open Service"
 	serviceDownTip           = "Daemon does not answer — open Service"
 )
@@ -284,7 +284,7 @@ func machineServiceVerdict(h services.RemoteHealth, live machineLiveness, connec
 		if err == "" {
 			err = locale.T("the daemon does not answer")
 		}
-		return serviceLevelDown, "✖ " + err, locale.T(serviceDownTip)
+		return serviceLevelDown, err, locale.T(serviceDownTip)
 	}
 	if core.CompareCoreVersion(h.Version, constants.RequiredCoreVersion) == core.CoreVersionOlder {
 		running, required := core.CoreVersionPairLabels(h.Version, constants.RequiredCoreVersion)

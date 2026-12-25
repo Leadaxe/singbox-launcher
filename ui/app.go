@@ -12,6 +12,7 @@ import (
 	"singbox-launcher/core/debugapi"
 	"singbox-launcher/core/events"
 	"singbox-launcher/core/services"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/ui/aichat"
 	"singbox-launcher/ui/components"
@@ -55,9 +56,6 @@ func NewApp(window fyne.Window, controller *core.AppController) *App {
 	//
 	// Local создаётся первой, чтобы её callback установился (внутри живёт
 	// CreateCoreDashboardTab, который регистрирует UpdateCoreStatusFunc).
-	// Emoji-in-label (💡 default emoji presentation) — colour rendering
-	// via OS font fallback to Apple Color Emoji, matching sibling tabs
-	// (⚙️ Settings / 🔍 Diagnostics).
 	// Плашка страховки (SPEC 132 §6.1) живёт НАД списком узлов вкладки Local:
 	// выключенные серверы — это про состав списка, и сообщение о них должно
 	// стоять там же, где человек его увидит. Контейнер отдаём пустым и
@@ -75,8 +73,8 @@ func NewApp(window fyne.Window, controller *core.AppController) *App {
 	// SPEC 167 §2.5: диалоги второго фактора и SSO openconnect по стриму
 	// статуса (только daemon-режим и удалённые машины).
 	installOpenConnectAuthHooks(controller)
-	coreTabItem := container.NewTabItem(locale.T("Local"), localContent)
-	app.clashAPITab = container.NewTabItem(locale.T("🌐 Remote"), remoteContent)
+	coreTabItem := container.NewTabItemWithIcon(locale.T("Local"), icons.LocalState(false, true), localContent)
+	app.clashAPITab = container.NewTabItemWithIcon(locale.T("Remote"), icons.Remote, remoteContent)
 	// Settings — обычная вкладка со своим содержимым.
 	//
 	// Раньше она была кнопкой-подделкой: пустая вкладка, чей OnSelected
@@ -86,17 +84,17 @@ func NewApp(window fyne.Window, controller *core.AppController) *App {
 	// содержимое рендерится на месте, отдельное окно удалено за
 	// ненадобностью.
 	settingsContent, refreshSettings := BuildSettingsContent(controller)
-	settingsTabItem := container.NewTabItem(locale.T("⚙️ Settings"),
+	settingsTabItem := container.NewTabItemWithIcon(locale.T("Settings"), icons.Settings,
 		components.WheelScroll(container.NewPadded(settingsContent), components.WrapInScrollWithGutter))
-	aiChatTabItem := container.NewTabItem(aiChatTabText(controller), createAIChatTab(controller))
-	// Tab order: Local | Remote | 🔍 Diagnostics | ⚙️ Settings | 🤖 AI chat | ❓ Help.
+	aiChatTabItem := container.NewTabItemWithIcon(aiChatTabText(controller), icons.AIChat, createAIChatTab(controller))
+	// Tab order: Local | Remote | Diagnostics | Settings | AI chat | Help.
 	app.tabs = container.NewAppTabs(
 		coreTabItem,
 		app.clashAPITab,
-		container.NewTabItem(locale.T("🔍 Diagnostics"), CreateDiagnosticsTab(controller)),
+		container.NewTabItemWithIcon(locale.T("Diagnostics"), icons.Diagnostics, CreateDiagnosticsTab(controller)),
 		settingsTabItem,
 		aiChatTabItem,
-		container.NewTabItem(locale.T("❓ Help"), CreateHelpTab(controller)),
+		container.NewTabItemWithIcon(locale.T("Help"), icons.Help, CreateHelpTab(controller)),
 	)
 
 	aichat.OnUnseenChange(controller.AIChat(), func() {
@@ -104,9 +102,19 @@ func NewApp(window fyne.Window, controller *core.AppController) *App {
 		app.tabs.Refresh()
 	})
 
+	// refreshCoreTabIcon — точка локального ядра на значке вкладки Local:
+	// серая — остановлено, зелёная — работает. Состояние удалённых машин
+	// видно в их строках на вкладке Remote. Только UI-поток.
+	refreshCoreTabIcon := func() {
+		running := controller.RunningState != nil && controller.RunningState.IsRunning()
+		coreTabItem.Icon = icons.LocalState(running, app.tabs.Selected() == coreTabItem)
+		app.tabs.Refresh()
+	}
+
 	// Set tab selection handler
 	app.tabs.OnSelected = func(item *container.TabItem) {
 		app.currentTab = item
+		refreshCoreTabIcon()
 
 		// SPEC 098: вкладка определяет, с КАКИМ ядром идёт разговор.
 		//
@@ -185,41 +193,6 @@ func NewApp(window fyne.Window, controller *core.AppController) *App {
 		if needRefresh && controller.UIService != nil && controller.UIService.RefreshAPIFunc != nil {
 			controller.UIService.RefreshAPIFunc()
 		}
-	}
-
-	// refreshCoreTabIcon — динамический emoji в табе Local по состоянию
-	// sing-box. Перерисовывает label + дёргает AppTabs.Refresh чтобы
-	// табстрип реально перечитал текст. Безопасно вызывать с UI-thread
-	// (caller wrap'ит в fyne.Do).
-	//
-	// Status-indicator paradigm (как у media-плеера):
-	//   ⏸️ Local  — stopped / idle (sing-box не запущен)
-	//   ▶️ Local  — running (sing-box активен)
-	//
-	// Индикатор остался на Local, потому что показывает ЛОКАЛЬНОЕ ядро;
-	// состояние удалённых машин видно в их строках на вкладке Remote.
-	//
-	// База берётся из локали (`Local` / `Локально` / etc), эмодзи приклеивается
-	// тут чтобы не плодить per-state ключи в каждой локали.
-	coreLabelBase := locale.T("Local")
-	// Strip leading emoji + space from the locale base — text after the
-	// first space character. Locale strings ship with a default ▶️ (or
-	// previous attempt's icon) for the never-changed startup case; we
-	// override per-state below so the leading emoji from locale gets
-	// stripped to avoid double-icon.
-	if i := indexEmojiSep(coreLabelBase); i > 0 {
-		coreLabelBase = coreLabelBase[i:]
-	}
-	refreshCoreTabIcon := func() {
-		var icon string
-		switch {
-		case controller.RunningState != nil && controller.RunningState.IsRunning():
-			icon = "▶️"
-		default:
-			icon = "⏸️"
-		}
-		coreTabItem.Text = icon + " " + coreLabelBase
-		app.tabs.Refresh()
 	}
 
 	// Динамическая иконка Core подписывается на ТИПИЗИРОВАННЫЙ
@@ -374,18 +347,4 @@ func (a *App) registerShortcuts() {
 // GetContent returns the root content for the main window.
 func (a *App) GetContent() fyne.CanvasObject {
 	return container.New(&minSizeBox{min: fyne.NewSize(tabStripWidth(a.tabs.Items), 0)}, a.tabs)
-}
-
-// indexEmojiSep — returns the byte index just AFTER the first ASCII
-// space following an emoji prefix in s ("🚀 Core" → 5, "Core" → 0).
-// Used to strip a baked-in emoji from the locale's app.tab.core string
-// so we can substitute a state-driven one at runtime without each
-// locale carrying separate `app.tab.core.running` keys.
-func indexEmojiSep(s string) int {
-	for i, r := range s {
-		if r == ' ' {
-			return i + 1 // byte index after the space
-		}
-	}
-	return 0
 }

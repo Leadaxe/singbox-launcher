@@ -26,6 +26,7 @@ import (
 	"singbox-launcher/core/services"
 	wizardtemplate "singbox-launcher/core/template"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
@@ -35,7 +36,7 @@ import (
 
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
 const (
-	rulesTooltipSrsMissingEnabledText = "Rule-set file not downloaded — this rule won't work until the SRS is fetched. The launcher is downloading it in the background; you can also click ⬇ upd to retry."
+	rulesTooltipSrsMissingEnabledText = "Rule-set file not downloaded — this rule won't work until the SRS is fetched. The launcher is downloading it in the background; you can also click upd to retry."
 )
 
 // buildUnifiedRuleRows — один обход через RuleOrder, рендерит tile per slot.
@@ -314,7 +315,7 @@ func buildSinglePresetRefRow(
 	// Когда юзер выключит var управляющий remote rule_set (например geoip_enabled)
 	// → presetRefSRSEntries вернёт пустой list → облачко исчезнет.
 	var srsHF *fynewidget.HoverForwardTTButton
-	var srsWarn *ttwidget.Label
+	var srsWarn *fynewidget.IconLabel
 	srsMissingEnabled := false
 	if len(srsEntries) > 0 && model.DataDir != "" {
 		srsHF = makePresetSRSButton(presenter, model, guiState, srsEntries, showAddRuleDialog, pr, &enableOnSRSSuccess, rowGetter)
@@ -326,14 +327,17 @@ func buildSinglePresetRefRow(
 		// в уже-enabled preset, (c) load state'а с broken cache.
 		if pr.Enabled && !services.AllSRSDownloadedIn(model.DataDir, model.SrsDir(), srsEntries) {
 			srsMissingEnabled = true
-			srsWarn = ttwidget.NewLabel("⚠")
-			srsWarn.Importance = widget.WarningImportance
+			srsWarn = fynewidget.NewIconTipLabel(icons.Warning, "")
 			srsWarn.SetToolTip(locale.T(rulesTooltipSrsMissingEnabledText))
 		}
 	}
 
 	// Клик по label — тоггл checkbox'а (как в legacy custom rule row).
-	labelTap := newRowLabelToggleTap(label, enableCh)
+	lead := []fyne.CanvasObject{fynewidget.RowIcon(icons.Link)}
+	if brokenRef {
+		lead = append(lead, fynewidget.RowIcon(icons.Warning))
+	}
+	labelTap := newRowLabelToggleTap(fynewidget.NewTextLine(append(lead, label)...), enableCh)
 
 	// Shared row scaffolding (see row_scaffold.go). The conditional outbound
 	// select (only when the preset has exactly one outbound var) and the srsWarn
@@ -382,7 +386,7 @@ func buildSinglePresetRefRow(
 }
 
 // makePresetSRSButton — облачко скачивания remote rule_set'ов preset'а.
-// Текст кнопки: "Download" если не все скачаны, "Downloaded ✓" если все есть.
+// Значок кнопки: «скачать», если скачаны не все, и «в порядке», если все есть.
 // Download-flow делегирован в общий runSRSDownloadAsync (см. rules_tab.go).
 //
 // enableOnSuccess (nil-safe) — указатель на флаг "если успех, включить preset".
@@ -399,11 +403,12 @@ func makePresetSRSButton(
 	enableOnSuccess *bool,
 	rowGetter fynewidget.RowHoverGetter,
 ) *fynewidget.HoverForwardTTButton {
-	initialText := srsBtnDownload()
+	icon := srsBtnDownload()
 	if services.AllSRSDownloadedIn(model.DataDir, model.SrsDir(), entries) {
-		initialText = srsBtnDone()
+		icon = srsBtnDone()
 	}
-	btn := fynewidget.NewHoverForwardTTButton(initialText, nil, rowGetter)
+	btn := fynewidget.NewHoverForwardTTButton(locale.T("upd"), nil, rowGetter)
+	btn.Icon = icon
 	btn.Importance = widget.LowImportance
 	if tip := srsEntriesTooltip(entries); tip != "" {
 		// К списку URL добавляем КАТАЛОГ, куда файлы лягут: профилей теперь
@@ -451,14 +456,14 @@ func presetHasAddOutbounds(tpl *wizardtemplate.Preset) bool {
 	return false
 }
 
-// presetTileLabel — текст для tile preset-ref'а: 🔗 + label + non-default vars summary.
-// Префикс 🔗 — visual marker «правило из библиотеки пресетов» (kind=preset),
+// presetTileLabel — текст для tile preset-ref'а: label + non-default vars summary.
+// Значок цепи перед ним — visual marker «правило из библиотеки пресетов» (kind=preset),
 // отличает от user-добавленных inline/srs (`+Add Rule`). Origin тривиально
-// читается из state: kind=preset → 🔗, остальное — пользовательское.
+// читается из state: kind=preset → цепь, остальное — пользовательское.
 // Возвращает (text, brokenRef): brokenRef=true когда preset не найден в template.
 func presetTileLabel(pr *wizardmodels.PresetRefState, tpl *wizardtemplate.Preset) (string, bool) {
 	if tpl == nil {
-		return fmt.Sprintf("🔗 ⚠ Broken preset: %s", pr.Ref), true
+		return fmt.Sprintf("Broken preset: %s", pr.Ref), true
 	}
 	labelText := tpl.Label
 	if labelText == "" {
@@ -467,7 +472,7 @@ func presetTileLabel(pr *wizardmodels.PresetRefState, tpl *wizardtemplate.Preset
 	if summary := summarizePresetVarsCompact(pr, tpl); summary != "" {
 		labelText += "  ·  " + summary
 	}
-	return "🔗 " + labelText, false
+	return labelText, false
 }
 
 func summarizePresetVarsCompact(pr *wizardmodels.PresetRefState, tpl *wizardtemplate.Preset) string {

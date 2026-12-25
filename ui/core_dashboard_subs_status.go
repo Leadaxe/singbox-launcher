@@ -24,6 +24,10 @@ import (
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
+
+	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
+	"singbox-launcher/internal/locale"
 )
 
 // subsToastTTL — сколько финальный (success/error) тост висит до
@@ -94,21 +98,15 @@ func (tab *CoreDashboardTab) setSubsToastResult(message string, success bool) {
 
 	var icon fyne.CanvasObject
 	if success {
-		t := canvas.NewText("✓", color.NRGBA{R: 60, G: 200, B: 80, A: 255})
-		t.TextSize = 22
-		t.TextStyle = fyne.TextStyle{Bold: true}
-		icon = t
+		icon = widget.NewIcon(icons.OK)
 	} else {
-		t := canvas.NewText("✗", color.NRGBA{R: 220, G: 70, B: 70, A: 255})
-		t.TextSize = 22
-		t.TextStyle = fyne.TextStyle{Bold: true}
-		icon = t
+		icon = widget.NewIcon(icons.Error)
 	}
 
 	msg := widget.NewLabel(message)
 	msg.Wrapping = fyne.TextWrapWord
 
-	closeBtn := widget.NewButtonWithIcon("", theme.CancelIcon(), func() {
+	closeBtn := fynewidget.NewIconButton(theme.CancelIcon(), locale.T("Close"), func() {
 		tab.hideSubsToast()
 	})
 	closeBtn.Importance = widget.LowImportance

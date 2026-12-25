@@ -166,7 +166,7 @@ func newSourceNodeRow(spec sourceNodeRowSpec) (fyne.CanvasObject, *fynewidget.Ho
 		if spec.SubtitleWarn {
 			subColor = theme.Color(theme.ColorNameWarning)
 		}
-		sub := canvas.NewText(spec.Subtitle, subColor)
+		sub := canvas.NewText("", subColor)
 		sub.TextSize = previewSubtitleTextSize
 		// Иконка «к сведению» — В ПОДСТРОКЕ, не у имени (правка владельца):
 		// имя адресует узел, украшать его нельзя — тот же довод, что у
@@ -174,7 +174,7 @@ func newSourceNodeRow(spec sourceNodeRowSpec) (fyne.CanvasObject, *fynewidget.Ho
 		// заново (списка-шаблона здесь нет), поэтому место знака решается
 		// сразу.
 		subLine := nodewarn.NewInfoSubtitleLine(sub)
-		subLine.Update(spec.SubtitleInfo)
+		subLine.SetText(spec.Subtitle, spec.SubtitleInfo)
 		lines = append(lines, container.NewBorder(nil, nil, pad, nil, subLine.Content))
 	}
 

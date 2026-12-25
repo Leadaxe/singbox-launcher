@@ -21,10 +21,13 @@ import (
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/widget"
 
+	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
+
 	"singbox-launcher/core/config/registry"
 	corestate "singbox-launcher/core/state"
 	"singbox-launcher/core/warp"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/ui/components"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
@@ -93,7 +96,7 @@ func ShowAddWarpDialog(presenter *wizardpresentation.WizardPresenter, owner fyne
 
 	warpWindow.Resize(fyne.NewSize(600, 640))
 	fynewidget.CenterOnScreen(warpWindow)
-	warpWindow.SetContent(body)
+	fynewidget.SetWindowContent(warpWindow, body)
 	warpWindow.SetCloseIntercept(func() {
 		// Крестик во время прогона спрашивает «остановить?» и закрывает окно
 		// после остановки (владелец 21.12.2026). Узлы ложатся целиком или
@@ -203,7 +206,7 @@ func newWarpWGSection() *warpWGSection {
 
 	endpoint := widget.NewEntry()
 	endpoint.SetPlaceHolder("engage.cloudflareclient.com:2408") // l10n-exempt: wire endpoint
-	randEndpointBtn := widget.NewButton("🎲", func() { endpoint.SetText(warp.RandomEndpoint(nil)) })
+	randEndpointBtn := randomButton(func() { endpoint.SetText(warp.RandomEndpoint(nil)) })
 
 	// Obfuscation preset — заполняет поля ниже.
 	presetNames := make([]string, 0)
@@ -220,7 +223,7 @@ func newWarpWGSection() *warpWGSection {
 	ipSel.SetSelected("quic")
 	idEntry := widget.NewSelectEntry(warp.SNIPool)
 	idEntry.SetText("www.microsoft.com") // l10n-exempt: sample host; решение владельца 29.11 — не www.google.com
-	randIDBtn := widget.NewButton("🎲", func() { idEntry.SetText(warp.RandomSNI(nil)) })
+	randIDBtn := randomButton(func() { idEntry.SetText(warp.RandomSNI(nil)) })
 	ibSel := widget.NewSelect(registryEnum("wireguard", "ib"), nil)
 	ibSel.SetSelected("chrome")
 
@@ -328,7 +331,7 @@ func newWarpMasqueSection() *warpMasqueSection {
 	// как у masquerade-домена в WG-секции выше.
 	sni := widget.NewSelectEntry(warp.MasqueSNIPool)
 	sni.SetText(warp.RandomMasqueSNI(nil))
-	randSNIBtn := widget.NewButton("🎲", func() { sni.SetText(warp.RandomMasqueSNI(nil)) })
+	randSNIBtn := randomButton(func() { sni.SetText(warp.RandomMasqueSNI(nil)) })
 
 	idle := numEntry("")
 	idle.SetPlaceHolder("5")
@@ -530,6 +533,13 @@ func storeMasque(presenter *wizardpresentation.WizardPresenter, acc *warp.Masque
 		m.WarpAccounts.Masque = warp.MasqueToCache(acc)
 		presenter.MarkAsChanged()
 	})
+}
+
+// randomButton — кубик рядом с полем: подставить случайное значение.
+func randomButton(tapped func()) *ttwidget.Button {
+	b := ttwidget.NewButtonWithIcon("", icons.Random, tapped)
+	b.SetToolTip(locale.T("Random value"))
+	return b
 }
 
 func showWarpProgress(win fyne.Window) *dialog.CustomDialog {

@@ -4,8 +4,6 @@ import (
 	"sync"
 	"time"
 
-	"image/color"
-
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
@@ -17,6 +15,7 @@ import (
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/platform"
 )
 
@@ -280,33 +279,30 @@ func silentRefreshProxies(
 // перечитаны. Такое движение читается боковым зрением и не тянет на себя
 // внимание.
 //
-// canvas.Text, а не Button с иконкой: цвет текста меняется одним полем, тогда
-// как у кнопки нет ни цвета, ни прозрачности — пришлось бы подменять её
-// картинкой.
+// Картинка, а не Button с иконкой: у картинки есть прозрачность, у кнопки
+// нет.
 type refreshPulse struct {
-	text    *canvas.Text
+	image   *canvas.Image
 	anim    *fyne.Animation
 	content fyne.CanvasObject
 }
 
-// refreshPulseGlyph — тот же символ, что и в иконке темы (Material «refresh»):
-// круговая стрелка с разрывом справа вверху.
-const refreshPulseGlyph = "↻"
+// refreshPulseFaded — прозрачность значка на самом тусклом шаге: он ещё виден
+// и в светлой теме, и в тёмной.
+const refreshPulseFaded = 0.7
 
 func newRefreshPulse(tapped func(), tooltip string) *refreshPulse {
-	t := canvas.NewText(refreshPulseGlyph, theme.Color(theme.ColorNameForeground))
-	// Крупнее текста списка: это орган управления, а не подпись, и мелкий
-	// символ было бы не попасть мышью.
-	t.TextSize = theme.TextSize() * 1.4
-	t.Alignment = fyne.TextAlignCenter
+	img := canvas.NewImageFromResource(icons.Refresh)
+	img.FillMode = canvas.ImageFillContain
+	img.SetMinSize(fyne.NewSquareSize(theme.IconInlineSize()))
 
-	p := &refreshPulse{text: t}
+	p := &refreshPulse{image: img}
 
-	// Ширина под кнопку: голый текст занял бы ровно свои несколько пикселей, и
+	// Ширина под кнопку: голый значок занял бы ровно свои несколько пикселей, и
 	// попасть по нему мышью было бы трудно. Заодно место в строке остаётся
 	// постоянным, как было у прежней кнопки.
 	size := fyne.NewSize(theme.IconInlineSize()*2, theme.IconInlineSize()*2)
-	boxed := container.New(layout.NewGridWrapLayout(size), container.NewCenter(t))
+	boxed := container.New(layout.NewGridWrapLayout(size), container.NewCenter(img))
 
 	// TapWrap сам ставит курсор-указатель, так что кликабельность видна и без
 	// подсказки; тултипа у него нет — оборачивать ради этого в кнопку значило
@@ -324,21 +320,13 @@ func (p *refreshPulse) Object() fyne.CanvasObject {
 	return p.content
 }
 
-// pulseColors — края «дыхания»: от приглушённого к обычному цвету текста.
-//
-// Тусклый край — Disabled, а не прозрачность: он уже подобран темой под оба
-// оформления, светлое и тёмное, и значок не пропадает на фоне ни в одном.
-func pulseColors() (dim, bright color.Color) {
-	return theme.Color(theme.ColorNameDisabled), theme.Color(theme.ColorNameForeground)
-}
-
 // SetCountdown принимает шаги тикера: autoRefreshSteps — запрос только что
 // прошёл, 0 — идёт сейчас, отрицательное — тикер остановлен.
 //
 // Плавность между секундными шагами даёт анимация Fyne, а не свой таймер:
 // шагов всего пять, и без интерполяции «дыхание» выглядело бы ступенчатым.
 func (p *refreshPulse) SetCountdown(left int) {
-	if p == nil || p.text == nil {
+	if p == nil || p.image == nil {
 		return
 	}
 	fyne.Do(func() {
@@ -346,57 +334,42 @@ func (p *refreshPulse) SetCountdown(left int) {
 			p.anim.Stop()
 			p.anim = nil
 		}
-		dim, bright := pulseColors()
-
 		// Тикер остановлен — значок обычного цвета: он остаётся рабочей
 		// кнопкой, даже когда авто-обновления нет.
 		if left < 0 {
-			p.text.Color = bright
-			p.text.Refresh()
+			p.fade(0)
 			return
 		}
 
 		// Запрос прошёл (полный отсчёт впереди) — возвращаем яркость разом:
 		// это и есть тот момент, ради которого индикатор существует.
 		if left >= autoRefreshSteps {
-			p.text.Color = bright
-			p.text.Refresh()
+			p.fade(0)
 			return
 		}
 
 		// Между шагами — плавное угасание на одну секунду вперёд.
-		from := stepColor(left+1, dim, bright)
-		to := stepColor(left, dim, bright)
-		p.anim = canvas.NewColorRGBAAnimation(from, to, time.Second, func(c color.Color) {
-			p.text.Color = c
-			p.text.Refresh()
+		from, to := stepFade(left+1), stepFade(left)
+		p.anim = fyne.NewAnimation(time.Second, func(done float32) {
+			p.fade(from + (to-from)*float64(done))
 		})
 		p.anim.Start()
 	})
 }
 
-// stepColor — цвет значка на шаге left: at full steps — яркий, на нуле —
-// самый тусклый.
-func stepColor(left int, dim, bright color.Color) color.Color {
-	if autoRefreshSteps <= 0 {
-		return bright
+func (p *refreshPulse) fade(translucency float64) {
+	p.image.Translucency = translucency
+	p.image.Refresh()
+}
+
+// stepFade — прозрачность значка на шаге left: при полном отсчёте — яркий, на
+// нуле — самый тусклый.
+func stepFade(left int) float64 {
+	if autoRefreshSteps <= 0 || left >= autoRefreshSteps {
+		return 0
 	}
 	if left < 0 {
 		left = 0
 	}
-	if left > autoRefreshSteps {
-		left = autoRefreshSteps
-	}
-	return blendColor(dim, bright, float64(left)/float64(autoRefreshSteps))
-}
-
-// blendColor смешивает два цвета: k=0 → dim, k=1 → bright.
-func blendColor(dim, bright color.Color, k float64) color.Color {
-	dr, dg, db, da := dim.RGBA()
-	br, bg, bb, ba := bright.RGBA()
-	mix := func(d, b uint32) uint8 {
-		v := float64(d>>8)*(1-k) + float64(b>>8)*k
-		return uint8(v + 0.5)
-	}
-	return color.NRGBA{R: mix(dr, br), G: mix(dg, bg), B: mix(db, bb), A: mix(da, ba)}
+	return refreshPulseFaded * (1 - float64(left)/float64(autoRefreshSteps))
 }

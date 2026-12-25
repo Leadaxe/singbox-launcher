@@ -20,6 +20,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 
 	"singbox-launcher/core/build"
@@ -88,10 +89,7 @@ func renderPresetBundledDNSRows(m *wizardmodels.WizardModel, parentWindow fyne.W
 		}
 		onView := func() {
 			body, _ := jsonPrettyMarshal(srvCopy.Body)
-			header := widget.NewLabelWithStyle(
-				locale.Tf("🔒  From preset: %s", tplCopy.DisplayLabel()),
-				fyne.TextAlignLeading, fyne.TextStyle{Bold: true},
-			)
+			header := presetHeader(tplCopy.DisplayLabel())
 			helpLabel := widget.NewLabelWithStyle(
 				locale.T("Read-only preset DNS server. Toggle on/off via checkbox."),
 				fyne.TextAlignLeading, fyne.TextStyle{Italic: true},
@@ -188,16 +186,21 @@ func showBundledReadOnlyDetails(parent fyne.Window, tpl *wizardtemplate.Preset, 
 	if desc == "" {
 		desc = tpl.ID
 	}
-	header := widget.NewLabelWithStyle(
-		locale.Tf("🔒  From preset: %s", desc),
-		fyne.TextAlignLeading, fyne.TextStyle{Bold: true},
-	)
+	header := presetHeader(desc)
 	helpLabel := widget.NewLabelWithStyle(
 		locale.T("Read-only. Edit via preset variables (Rules tab → Edit). For custom DNS rules use the Extra rules editor below."),
 		fyne.TextAlignLeading, fyne.TextStyle{Italic: true},
 	)
 	helpLabel.Wrapping = fyne.TextWrapWord
 	showJSONReadOnlyDialog(parent, title, header, helpLabel, jsonBody)
+}
+
+// presetHeader — «[замок] From preset: …»: запись пришла из пресета и здесь не
+// правится.
+func presetHeader(preset string) fyne.CanvasObject {
+	l := fynewidget.NewIconLabel(icons.Lock, locale.Tf("From preset: %s", preset))
+	l.Label.TextStyle = fyne.TextStyle{Bold: true}
+	return l
 }
 
 // showJSONReadOnlyDialog — общий low-level: title + header + helpLabel + JSON pretty.
@@ -260,8 +263,6 @@ func buildPresetBundledDNSRowFromResolved(
 	if rowText == "" {
 		rowText = srv.Tag
 	}
-	rowText += " · 🔒 " + presetLabel
-
 	titleLabel := ttwidget.NewLabel(rowText)
 	titleLabel.Truncation = fyne.TextTruncateClip
 
@@ -279,6 +280,12 @@ func buildPresetBundledDNSRowFromResolved(
 		tipParts = append(tipParts, "inactive ("+srv.InactiveReason+")")
 	}
 	tip := joinSep(tipParts, " · ")
+	if tip != "" {
+		titleLabel.SetToolTip(tip)
+	}
+	preset := widget.NewLabel(presetLabel)
+	preset.Truncation = fyne.TextTruncateClip
+	line := fynewidget.NewTextLine(titleLabel, fynewidget.RowIcon(icons.Lock), preset)
 
 	var row *fynewidget.HoverRow
 	rowGetter := func() *fynewidget.HoverRow { return row }
@@ -286,7 +293,7 @@ func buildPresetBundledDNSRowFromResolved(
 	// Обработчик после SetChecked: иначе каждый рендер строки дёргал бы
 	// onToggle(srv.Enabled) — паразитный SetDNSServerEnabled + MarkAsChanged
 	// на пустом месте (ловушка SetChecked→OnChanged).
-	cwc := fynewidget.NewCheckWithContent(nil, titleLabel, fynewidget.CheckWithContentConfig{ContentToolTip: tip})
+	cwc := fynewidget.NewCheckWithContent(nil, line, fynewidget.CheckWithContentConfig{})
 	cwc.Check.SetChecked(srv.Enabled)
 	cwc.Check.OnChanged = func(checked bool) {
 		if onToggle != nil {

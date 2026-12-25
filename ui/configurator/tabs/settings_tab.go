@@ -29,7 +29,7 @@ import (
 
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
 const (
-	settingsNoInboundWarningText = "⚠ No inbound is enabled — sing-box will start, but won't accept any traffic. Turn on Enable TUN above, or Enable Proxy-in below."
+	settingsNoInboundWarningText = "No inbound is enabled — sing-box will start, but won't accept any traffic. Turn on Enable TUN above, or Enable Proxy-in below."
 )
 
 // isRemote — конфиг готовится для другой машины. От этого зависит, где
@@ -80,9 +80,7 @@ func noInboundConfigured(resolved map[string]wizardtemplate.ResolvedVar) bool {
 // Standalone row (no Reset button, no value), so it slots after the last
 // var-row regardless of layout. Locale key: wizard.settings.no_inbound_warning.
 func buildNoInboundWarningRow() fyne.CanvasObject {
-	lbl := widget.NewLabel(locale.T(settingsNoInboundWarningText))
-	lbl.Wrapping = fyne.TextWrapWord
-	lbl.Importance = widget.WarningImportance
+	lbl := fynewidget.NewLevelLabel(locale.T(settingsNoInboundWarningText), widget.WarningImportance)
 	return container.NewPadded(lbl)
 }
 
@@ -351,7 +349,7 @@ func bindInterfaceAutoDetect(
 	titleLab *ttwidget.Label,
 	resetBtn *ttwidget.Button,
 	se *widget.SelectEntry,
-	hint *widget.Label,
+	hint *fynewidget.IconLabel,
 ) {
 	if gs == nil || gs.SettingsGates == nil || td == nil {
 		return
@@ -391,7 +389,7 @@ func bindInterfaceAutoDetect(
 				td.Vars, model.SettingsVars, td.RawTemplate, target)
 			suppressed := interfacePickSuppressed(resolved)
 			_, hints, pending := interfacePickOptions(model, se.Text)
-			hint.SetText(interfaceHintForRow(
+			hint.SetMarked(interfaceHintForRow(
 				model, strings.TrimSpace(se.Text), hints, pending, suppressed))
 		}
 	})
@@ -880,12 +878,12 @@ func buildVarRow(presenter *wizardpresentation.WizardPresenter, model *wizardmod
 		se.PlaceHolder = locale.T("empty — follow system default route")
 
 		hint := newInterfaceHintLabel()
-		hint.SetText(interfaceHintForRow(model, disp, hints, pending, suppressed))
+		hint.SetMarked(interfaceHintForRow(model, disp, hints, pending, suppressed))
 
 		se.OnChanged = func(s string) {
 			s = strings.TrimSpace(s)
 			changed := store.set(name, s)
-			hint.SetText(interfaceHintForRow(model, s, hints, pending, suppressed))
+			hint.SetMarked(interfaceHintForRow(model, s, hints, pending, suppressed))
 			if changed {
 				presenter.MarkAsChanged()
 			}
@@ -900,7 +898,7 @@ func buildVarRow(presenter *wizardpresentation.WizardPresenter, model *wizardmod
 				freshNames, freshHints, stillPending := interfacePickOptions(model, se.Text)
 				hints, pending = freshHints, stillPending
 				se.SetOptions(freshNames)
-				hint.SetText(interfaceHintForRow(model, strings.TrimSpace(se.Text), freshHints, stillPending, suppressed))
+				hint.SetMarked(interfaceHintForRow(model, strings.TrimSpace(se.Text), freshHints, stillPending, suppressed))
 			})
 		})
 

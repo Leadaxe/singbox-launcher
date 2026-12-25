@@ -29,6 +29,7 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
+	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 	"singbox-launcher/api"
 	"singbox-launcher/core"
 	"singbox-launcher/core/config/configtypes"
@@ -193,7 +194,7 @@ func showCoreRuntimeWindow(ac *core.AppController, scope services.ProxyScope, tr
 			title := container.New(tightVBoxLayout{gap: serversTitleSubtitleGap}, name, sub)
 			delay := widget.NewLabel("")
 			delay.Alignment = fyne.TextAlignTrailing
-			infoBtn := widget.NewButtonWithIcon("", theme.InfoIcon(), nil)
+			infoBtn := fynewidget.NewIconButton(theme.InfoIcon(), locale.T("Details"), nil)
 			infoBtn.Importance = widget.LowImportance
 			return container.NewBorder(nil, nil, nil, container.NewCenter(container.NewHBox(delay, infoBtn)), title)
 		},
@@ -215,7 +216,7 @@ func showCoreRuntimeWindow(ac *core.AppController, scope services.ProxyScope, tr
 			}
 			sub.Refresh()
 			right.Objects[0].(*widget.Label).SetText(formatProxyDelay(p))
-			right.Objects[1].(*widget.Button).OnTapped = func() { showNodeInfoWindow(ac, withOwnDelay(ac, scope, p), cfgPath, scope) }
+			right.Objects[1].(*ttwidget.Button).OnTapped = func() { showNodeInfoWindow(ac, withOwnDelay(ac, scope, p), cfgPath, scope) }
 		},
 	)
 
@@ -239,7 +240,7 @@ func showCoreRuntimeWindow(ac *core.AppController, scope services.ProxyScope, tr
 	target, bound := nodeWindowTarget(scope)
 
 	var reload func()
-	reloadBtn := widget.NewButtonWithIcon("", theme.ViewRefreshIcon(), func() { reload() })
+	reloadBtn := fynewidget.NewIconButton(theme.ViewRefreshIcon(), locale.T("Refresh"), func() { reload() })
 	reloadBtn.Importance = widget.LowImportance
 	closeBtn := widget.NewButton(locale.T("Close"), func() { win.Close() })
 	buttons := container.NewHBox(reloadBtn, layout.NewSpacer(), closeBtn)
@@ -286,16 +287,21 @@ func showCoreRuntimeWindow(ac *core.AppController, scope services.ProxyScope, tr
 			nodesList.Refresh()
 		})
 	}
+	onClosed := func() {}
 	if src, ok := transport.(groupsChangeSource); ok {
 		trigger, stop := fynewidget.NewThrottled(coreDelaysRefreshMinGap, reloadLive)
 		if cancel, err := src.SubscribeGroupsChanged(trigger); err == nil {
-			win.SetOnClosed(func() { cancel(); stop() })
+			onClosed = func() { cancel(); stop() }
 		} else {
 			stop()
 		}
 	}
 
-	win.SetContent(container.NewBorder(nil, buttons, nil, nil, tabs))
+	win.SetOnClosed(func() {
+		onClosed()
+		fynewidget.DestroyWindowToolTipLayer(win)
+	})
+	fynewidget.SetWindowContent(win, container.NewBorder(nil, buttons, nil, nil, tabs))
 	win.Resize(fyne.NewSize(560, 480))
 	fynewidget.CenterOnScreen(win)
 	win.Show()
@@ -408,19 +414,19 @@ func coreRuntimeNodeRowWithStatus(ac *core.AppController, p api.ProxyInfo, cfgPa
 	if warn := nodewarn.Subtitle(warns); warn != "" {
 		subText = warn
 	}
-	sub := canvas.NewText(subText, theme.Color(theme.ColorNamePlaceHolder))
+	sub := canvas.NewText("", theme.Color(theme.ColorNamePlaceHolder))
 	sub.TextSize = serversSubtitleTextSize
 	// Иконка info — в подстроке. Строки этого окна не переиспользуются
 	// (обычный VBox, не widget.List), поэтому место знака выбирается сразу и
 	// навсегда — Show/Hide тут не нужен, нужен тот же Update.
 	subLine := nodewarn.NewInfoSubtitleLine(sub)
-	subLine.Update(warns)
+	subLine.SetText(subText, warns)
 	title := container.New(tightVBoxLayout{gap: serversTitleSubtitleGap}, name, subLine.Content)
 
 	delay := widget.NewLabel(status)
 	delay.Alignment = fyne.TextAlignTrailing
 
-	infoBtn := widget.NewButtonWithIcon("", theme.InfoIcon(), func() {
+	infoBtn := fynewidget.NewIconButton(theme.InfoIcon(), locale.T("Details"), func() {
 		showNodeInfoWindow(ac, withOwnDelay(ac, scope, p), cfgPath, scope)
 	})
 	infoBtn.Importance = widget.LowImportance

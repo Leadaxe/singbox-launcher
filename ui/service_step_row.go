@@ -5,13 +5,13 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
 	"singbox-launcher/core"
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/dialogs"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/ui/components"
 )
@@ -96,7 +96,7 @@ func serviceStepRow(r *serviceRunner, title, hint string, step core.ServiceStep,
 		if r.remote && !step.RunsLocally {
 			tip = locale.T(serviceRunOverSSHTip)
 		}
-		runBtn := ttwidget.NewButtonWithIcon("", theme.ComputerIcon(), func() {
+		runBtn := ttwidget.NewButtonWithIcon("", icons.Terminal, func() {
 			run := func() {
 				if err := openTerminal(cmd); err != nil {
 					dialogs.ShowError(r.win, err)

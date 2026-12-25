@@ -19,8 +19,8 @@ import (
 
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
-	"singbox-launcher/ui/icons"
 )
 
 // tailscalePeerLines — устройство tailnet строкой списка серверов (SPEC 095):
@@ -44,10 +44,9 @@ func tailscalePeerLines(p services.TailscalePeer, conn string, expanded bool, on
 		return t
 	}
 
-	mark := text("○", serversNameTextSize, dim)
+	mark := tailnetInlineIcon(icons.DotOff)
 	if p.Online {
-		mark.Text = "●"
-		mark.Color = theme.Color(theme.ColorNameSuccess)
+		mark = tailnetInlineIcon(icons.DotOK)
 	}
 	name := text(truncateRunes(p.HostName, serversNameMaxRunes), serversNameTextSize, fg)
 	name.TextStyle.Bold = true
@@ -250,9 +249,9 @@ func tailscalePathText(p services.TailscalePeer) string {
 func tailscalePathIcon(path services.TailscalePeerPath) fyne.Resource {
 	switch path {
 	case services.TailscalePathDirect:
-		return theme.NewColoredResource(icons.Bolt, theme.ColorNameSuccess)
+		return icons.Colored(icons.Auto, theme.ColorNameSuccess)
 	case services.TailscalePathPeerRelay, services.TailscalePathDERP:
-		return theme.NewColoredResource(icons.Cloud, theme.ColorNameWarning)
+		return icons.Colored(icons.Cloud, theme.ColorNameWarning)
 	}
 	return nil
 }

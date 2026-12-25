@@ -59,15 +59,3 @@ func TestDNSConfigServerTags(t *testing.T) {
 		t.Errorf("вложенные: live=%v emptied=%v", live, emptied)
 	}
 }
-
-func TestDNSGroupMembersAfterMarks(t *testing.T) {
-	if got := dnsGroupMembersAfterMarks(":  a, b", "g  ·  group"); got != ":  a, b" {
-		t.Errorf("без меток: %q", got)
-	}
-	if got := dnsGroupMembersAfterMarks(":  a, b", "g  ·  group  🔒  ⚠"); got != "  ·  a, b" {
-		t.Errorf("после меток: %q", got)
-	}
-	if got := dnsGroupMembersAfterMarks("", "g  ·  udp  🔒"); got != "" {
-		t.Errorf("не группа: %q", got)
-	}
-}

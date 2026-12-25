@@ -15,6 +15,7 @@ import (
 	"singbox-launcher/core"
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	tprof "singbox-launcher/internal/traffic"
 	uitraffic "singbox-launcher/ui/traffic"
@@ -184,13 +185,13 @@ func newTrafficProfilerButton(ac *core.AppController) *widget.Button {
 		if btn == nil {
 			return
 		}
-		label := locale.T("Traffic profiler")
+		btn.Icon = icons.Traffic
 		if trafficManager != nil && trafficManager.IsRecording() {
-			label += " ⚡"
+			btn.Icon = icons.Recording
 		}
-		btn.SetText(label)
+		btn.Refresh()
 	}
-	btn = widget.NewButton(locale.T("Traffic profiler"), func() {
+	btn = widget.NewButtonWithIcon(locale.T("Traffic profiler"), icons.Traffic, func() {
 		mgr := trafficWindowManager(ac, func() { fyne.Do(refresh) })
 		mgr.Show()
 		refresh()

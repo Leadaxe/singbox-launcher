@@ -10,11 +10,12 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
-	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
+	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/lxdclient"
 )
@@ -36,11 +37,11 @@ import (
 const (
 	serviceCommandsHintText    = "add \"commands\" to daemon.json → Troubleshooting → Suggested commands"
 	serviceUpdateConfirmText   = "The daemon will download the latest core (~60 MB) and restart itself. Connections through it will drop for a few seconds. Continue?"
-	serviceUpdateNoCommandText = "✔ Updated to %s. Commands are not available in this core version"
-	serviceUpdateRolledText    = "✖ %s did not come up, rolled back to %s"
-	serviceUpdateCoreDownText  = "⚠ Updated to %s, but the core did not start: %s — restart the service"
+	serviceUpdateNoCommandText = "Updated to %s. Commands are not available in this core version"
+	serviceUpdateRolledText    = "%s did not come up, rolled back to %s"
+	serviceUpdateCoreDownText  = "Updated to %s, but the core did not start: %s — restart the service"
 	serviceReconnectingText    = "Restarting the daemon — reconnecting… %d s"
-	serviceCommandGoneText     = "✖ The command is no longer in daemon.json"
+	serviceCommandGoneText     = "The command is no longer in daemon.json"
 )
 
 const (
@@ -69,10 +70,10 @@ type serviceCommandBar struct {
 	sel       *widget.Select
 	run       *widget.Button
 	cmdText   *widget.Label
-	outcome   *ttwidget.Label
+	outcome   *fynewidget.IconLabel
 	logText   *widget.Label
 	logScroll *container.Scroll
-	toggle    *widget.Button
+	toggle    *ttwidget.Button
 	box       *fyne.Container
 
 	state    serviceCommandsState
@@ -113,15 +114,15 @@ func newServiceCommandBar(v *serviceView) *serviceCommandBar {
 	b.cmdText = serviceNoteLabel("", widget.LowImportance)
 	b.cmdText.TextStyle = fyne.TextStyle{Monospace: true}
 	b.cmdText.Wrapping = fyne.TextWrapBreak
-	b.outcome = ttwidget.NewLabel("")
-	b.outcome.Wrapping = fyne.TextWrapWord
+	b.outcome = fynewidget.NewIconTipLabel(nil, "")
+	b.outcome.Label.Wrapping = fyne.TextWrapWord
 	b.logText = widget.NewLabelWithStyle("", fyne.TextAlignLeading, fyne.TextStyle{Monospace: true})
 	b.logText.Wrapping = fyne.TextWrapBreak
 	b.logText.Selectable = true
 	b.logScroll = container.NewVScroll(b.logText)
 	b.logScroll.SetMinSize(fyne.NewSize(0, serviceCommandLogMinHeight))
 	b.logScroll.Hide()
-	b.toggle = widget.NewButton("▾", func() { // l10n-exempt: glyph
+	b.toggle = fynewidget.NewIconButton(icons.ChevronDown, locale.T("Show or hide the log"), func() {
 		b.logOpen = !b.logOpen
 		b.refreshRow()
 	})
@@ -275,9 +276,7 @@ func (b *serviceCommandBar) current() (lxdclient.Command, bool) {
 }
 
 func (b *serviceCommandBar) setOutcome(text string, importance widget.Importance, client string) {
-	b.outcome.Text = text
-	b.outcome.Importance = importance
-	b.outcome.Refresh()
+	b.outcome.SetLevel(text, importance)
 	if client != "" {
 		b.outcome.SetToolTip(locale.Tf("started by %s", client))
 	} else {
@@ -299,10 +298,10 @@ func (b *serviceCommandBar) refreshLog() {
 	}
 	b.toggle.Show()
 	if b.logOpen {
-		b.toggle.SetText("▴") // l10n-exempt: glyph
+		b.toggle.SetIcon(icons.ChevronUp)
 		b.logScroll.Show()
 	} else {
-		b.toggle.SetText("▾") // l10n-exempt: glyph
+		b.toggle.SetIcon(icons.ChevronDown)
 		b.logScroll.Hide()
 	}
 }
@@ -375,7 +374,7 @@ func (b *serviceCommandBar) onStarted(name string, c lxdclient.Command, err erro
 		b.refreshList()
 	default:
 		debuglog.WarnLog("service window: run command %q: %v", name, err)
-		b.setOverride("✖ "+err.Error(), widget.DangerImportance)
+		b.setOverride(err.Error(), widget.DangerImportance)
 	}
 	b.refreshRow()
 }
@@ -434,7 +433,7 @@ func (b *serviceCommandBar) schedule(name string, gen int) {
 						b.setOverride(locale.T(serviceCommandGoneText), widget.DangerImportance)
 						b.refreshList()
 					} else {
-						b.setOverride("✖ "+err.Error(), widget.DangerImportance)
+						b.setOverride(err.Error(), widget.DangerImportance)
 					}
 					b.refreshRow()
 					return
@@ -745,7 +744,7 @@ func (b *serviceCommandBar) verifyUpdate() {
 				}
 				switch {
 				case errors.Is(lerr, lxdclient.ErrCommandsUnsupported):
-					b.endUpdate(locale.Tf(serviceUpdateNoCommandText, cm.Version()), widget.MediumImportance)
+					b.endUpdate(locale.Tf(serviceUpdateNoCommandText, cm.Version()), widget.SuccessImportance)
 				case lerr == nil:
 					// Команды есть, update из daemon.json убрали: итог — по версии.
 					b.finishUpdate(lxdclient.Command{Name: serviceCommandUpdate, State: lxdclient.CommandDone, ExitCode: new(int)})
@@ -776,7 +775,7 @@ func (b *serviceCommandBar) finishUpdate(c lxdclient.Command) {
 		// Новый демон может пометить прогон, оборванный его же перезапуском,
 		// как lost: версия сменилась — значит, обновление встало.
 		if now != "" && u.old != "" && now != u.old {
-			b.endUpdate(locale.Tf("✔ Updated %s → %s", u.old, now), widget.SuccessImportance)
+			b.endUpdate(locale.Tf("Updated %s → %s", u.old, now), widget.SuccessImportance)
 			return
 		}
 		b.endUpdate(locale.T("lost"), widget.DangerImportance)
@@ -800,9 +799,9 @@ func (b *serviceCommandBar) finishUpdate(c lxdclient.Command) {
 			return
 		}
 		if now != "" && u.old != "" && now != u.old {
-			b.endUpdate(locale.Tf("✔ Updated %s → %s", u.old, now), widget.SuccessImportance)
+			b.endUpdate(locale.Tf("Updated %s → %s", u.old, now), widget.SuccessImportance)
 		} else {
-			b.endUpdate(locale.Tf("✔ Already up to date (%s)", now), widget.SuccessImportance)
+			b.endUpdate(locale.Tf("Already up to date (%s)", now), widget.SuccessImportance)
 		}
 	case 1:
 		b.endUpdate(locale.T("Nothing changed"), widget.WarningImportance)
@@ -821,7 +820,7 @@ func (b *serviceCommandBar) finishUpdate(c lxdclient.Command) {
 // failUpdate — демон не вернулся за serviceUpdateWait.
 func (b *serviceCommandBar) failUpdate() {
 	debuglog.WarnLog("service window: %q did not come back after update", b.v.snap.Title)
-	b.endUpdate(locale.T("✖ The daemon did not come back"), widget.DangerImportance)
+	b.endUpdate(locale.T("The daemon did not come back"), widget.DangerImportance)
 	b.v.selectTab(serviceTabNotRunning)
 }
 

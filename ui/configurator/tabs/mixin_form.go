@@ -75,7 +75,7 @@ type mixinForm struct {
 	value              fynewidget.JSONEditor
 	valueBox           *fyne.Container
 	valueErr           *widget.Label
-	status             *widget.Label
+	status             *fynewidget.IconLabel
 	hints              *fynewidget.FlowBox
 	hintsBox           *container.Scroll
 	hintsBtn           *ttwidget.Button
@@ -104,8 +104,8 @@ func newMixinForm(m mixin.Mixin, hintsOn bool) *mixinForm {
 	f.target.OnChanged = func(string) { f.showHints(); f.changed() }
 	f.target.OnCursorChanged = f.showHints
 
-	f.status = widget.NewLabel("")
-	f.status.Wrapping = fyne.TextWrapWord
+	f.status = fynewidget.NewIconLabel(nil, "")
+	f.status.Label.Wrapping = fyne.TextWrapWord
 	f.hints = fynewidget.NewFlowBox()
 	f.hintsBox = container.NewVScroll(f.hints)
 	f.hintsBox.SetMinSize(fyne.NewSize(0, 52))
@@ -254,11 +254,11 @@ func (f *mixinForm) read() (mixin.Mixin, error) {
 }
 
 func (f *mixinForm) setStatus(text string, bad bool) {
-	f.status.Importance = widget.SuccessImportance
+	importance := widget.SuccessImportance
 	if bad {
-		f.status.Importance = widget.DangerImportance
+		importance = widget.DangerImportance
 	}
-	f.status.SetText(text)
+	f.status.SetLevel(text, importance)
 }
 
 // changed — поле поправили: Save гаснет до проверки, проверка идёт в фоне
@@ -305,21 +305,19 @@ func (f *mixinForm) show(m mixin.Mixin, valueErr error, built bool, p mixin.Prev
 	ok := valueErr == nil
 	switch _, perr := mixin.ParsePath(m.Target); {
 	case perr != nil:
-		f.setStatus("❌ syntax: "+perr.Message, true)
+		f.setStatus("syntax: "+perr.Message, true)
 		ok = false
 	case !built:
 		text := locale.T("The config is not built yet: only the syntax is checked.")
 		if f.baseErr != nil {
 			text = locale.Tf("The config was not built, only the syntax is checked: %v", f.baseErr)
 		}
-		f.setStatus(text, false)
-		f.status.Importance = widget.LowImportance
-		f.status.Refresh()
+		f.status.SetLevel(text, widget.LowImportance)
 	case p.Issue != nil:
-		f.setStatus("❌ "+p.Issue.Reason, true)
+		f.setStatus(p.Issue.Reason, true)
 		ok = false
 	default:
-		f.setStatus("✔️ "+matchesText(m.Op, p.Matches), false)
+		f.setStatus(matchesText(m.Op, p.Matches), false)
 	}
 	if valueErr == nil && p.Fragment != nil {
 		f.rows = p.Fragment.Rows
@@ -474,7 +472,7 @@ func showMixinWindow(presenter *wizardpresentation.WizardPresenter, m mixin.Mixi
 		onSave(saved)
 	}
 	cancel := widget.NewButton(locale.T("Cancel"), func() { win.Close() })
-	win.SetContent(container.NewPadded(container.NewBorder(nil,
+	fynewidget.SetWindowContent(win, container.NewPadded(container.NewBorder(nil,
 		container.NewHBox(layout.NewSpacer(), cancel, f.save), nil, nil, f.content)))
 	win.Resize(fyne.NewSize(720, 680))
 	fynewidget.CenterOnScreen(win)

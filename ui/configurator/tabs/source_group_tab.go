@@ -24,10 +24,12 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
+	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/configtypes"
 	corestate "singbox-launcher/core/state"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/ui/configurator/autogroupform"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
@@ -461,15 +463,15 @@ func (f *groupForm) rebuildMembers() {
 		cand, missing, _ := f.describe(link)
 
 		num := widget.NewLabel(fmt.Sprintf("%d.", idx+1))
-		name := widget.NewLabel(cand.Name)
+		name := fynewidget.NewIconLabel(nil, cand.Name)
 		// Длинное имя подписки или узла не должно задавать окну ширину
 		// (fyne-label-minwidth-trap).
-		name.Truncation = fyne.TextTruncateEllipsis
+		name.Label.Truncation = fyne.TextTruncateEllipsis
 		if missing {
 			// Сломанная ссылка показывается, а не выбрасывается молча: на
 			// сборке этот член выпадет, и пользователь должен видеть, какой.
-			name.SetText("⚠️ " + cand.Name)
-			name.Importance = widget.DangerImportance
+			name.SetIcon(icons.Warning)
+			name.Label.Importance = widget.DangerImportance
 		}
 		kindText := cand.Kind
 		if cand.Where != "" {
@@ -477,7 +479,7 @@ func (f *groupForm) rebuildMembers() {
 		}
 		kind := widget.NewLabel(kindText)
 		kind.Importance = widget.LowImportance
-		var edit *widget.Button
+		var edit *ttwidget.Button
 		if link.IsContainerLink() && !missing {
 			// Член-контейнер: справа — что он берёт и сколько узлов сейчас;
 			// фильтр правится тем же окном, что при добавлении.
@@ -485,25 +487,25 @@ func (f *groupForm) rebuildMembers() {
 			matched, valid := memberFilterMatch(link, pool)
 			switch {
 			case !valid:
-				name.SetText("⚠️ " + cand.Name)
-				name.Importance = widget.DangerImportance
+				name.SetIcon(icons.Warning)
+				name.Label.Importance = widget.DangerImportance
 				kind.SetText(locale.T("Invalid filter"))
 				kind.Importance = widget.DangerImportance
 			case known && len(matched) == 0:
-				name.SetText("⚠️ " + cand.Name)
-				name.Importance = widget.WarningImportance
+				name.SetIcon(icons.Warning)
+				name.Label.Importance = widget.WarningImportance
 				kind.SetText(containerMemberSummary(link, 0, true) + " · " + locale.T("No nodes match now"))
 				kind.Importance = widget.WarningImportance
 			default:
 				kind.SetText(containerMemberSummary(link, len(matched), known))
 			}
-			edit = widget.NewButtonWithIcon("", theme.DocumentCreateIcon(), func() {
+			edit = fynewidget.NewIconButton(theme.DocumentCreateIcon(), locale.T("Edit"), func() {
 				f.editContainerMember(f.members[idx], idx)
 			})
 			edit.Importance = widget.LowImportance
 		}
 
-		del := widget.NewButtonWithIcon("", theme.DeleteIcon(), func() {
+		del := fynewidget.NewIconButton(theme.DeleteIcon(), locale.T("Delete"), func() {
 			f.members = append(f.members[:idx:idx], f.members[idx+1:]...)
 			f.rebuildMembers()
 			f.changed()

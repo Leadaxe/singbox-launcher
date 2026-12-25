@@ -131,7 +131,7 @@ func formatRejectedDetail(e tprof.TrafficEvent) string {
 // setLiveRow заполняет строку newLiveRow: текст события, выход и байты, а у
 // отказа вместо них — правило.
 func setLiveRow(row *liveRow, line string, e tprof.TrafficEvent) {
-	row.text.SetText(line)
+	row.text.SetMarked(line)
 	if e.Kind == tprof.EventRejected {
 		row.rule.SetText(locale.Tf("rule: %s", e.Rule))
 		row.outbound.SetText("")
@@ -154,7 +154,8 @@ func setLiveRow(row *liveRow, line string, e tprof.TrafficEvent) {
 
 // clear — пустая строка: список короче, чем его видел Fyne.
 func (r *liveRow) clear() {
-	for _, l := range []*widget.Label{r.text, r.outbound, r.up, r.down, r.rule} {
+	r.text.Set(nil, "")
+	for _, l := range []*widget.Label{r.outbound, r.up, r.down, r.rule} {
 		l.SetText("")
 	}
 }

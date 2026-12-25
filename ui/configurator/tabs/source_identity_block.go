@@ -33,9 +33,11 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
+	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/core/config/subscription"
 	corestate "singbox-launcher/core/state"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/paths"
 )
@@ -66,7 +68,7 @@ type sourceIdentityBlock struct {
 	hashValue   *widget.Check
 	hwidCheck   *widget.Check
 	hwidEntry   *widget.Entry
-	hwidRegenBt *widget.Button
+	hwidRegenBt *ttwidget.Button
 
 	relaysCheck *widget.Check
 	// relaysInfo — сводка «сколько узлов ходят через релеи провайдера».
@@ -162,7 +164,7 @@ func newSourceIdentityBlock(srcRef func() *corestate.Source) *sourceIdentityBloc
 	}
 	// Своё значение генерируется ТЕМ ЖЕ способом, что глобальное — иначе
 	// провайдер увидел бы ID другого формата и мог его отвергнуть.
-	b.hwidRegenBt = widget.NewButtonWithIcon("", theme.ViewRefreshIcon(), func() {
+	b.hwidRegenBt = fynewidget.NewIconButton(theme.ViewRefreshIcon(), locale.T("Regenerate"), func() {
 		b.hwidEntry.SetText(locale.GenerateUUIDv4())
 	})
 	b.hwidRegenBt.Importance = widget.LowImportance

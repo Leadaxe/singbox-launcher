@@ -8,9 +8,9 @@ import (
 
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/platform"
 	"singbox-launcher/internal/urlsafe"
-	"singbox-launcher/ui/icons"
 )
 
 // supportLinkButton builds a small clickable icon for a source's provider
@@ -18,7 +18,7 @@ import (
 // panel) — no extra row height, no visible URL text.
 //
 //   - URL = meta.SupportURL (preferred) or meta.ProfileWebPageURL.
-//   - Icon: blue Telegram plane for Telegram links (t.me / tg://), else a
+//   - Icon: paper plane for Telegram links (t.me / tg://), else a
 //     generic link icon.
 //   - Tooltip: the full URL.
 //   - Click: opens the URL for safe schemes (http/https/tg, per urlsafe); an
@@ -38,7 +38,7 @@ func supportLinkButton(meta *sourceDiag, rowGetter func() *fynewidget.HoverRow) 
 
 	iconRes := icons.Link
 	if isTelegramURL(raw) {
-		iconRes = icons.Telegram
+		iconRes = icons.Send
 	}
 	safe := urlsafe.IsSafeAnnounceURL(raw)
 

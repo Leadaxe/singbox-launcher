@@ -16,6 +16,7 @@ import (
 
 	wizardtemplate "singbox-launcher/core/template"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/ui/components"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
@@ -153,21 +154,22 @@ func CreateDNSTab(presenter *wizardpresentation.WizardPresenter) fyne.CanvasObje
 				// Метки в конце строки (SPEC 109). Узнать это иначе можно
 				// было только открыв запись — а открывают далеко не каждую.
 				//
-				// 🔒 — запись объявлена шаблоном: тело неизменяемо. Тот же
+				// Замок — запись объявлена шаблоном: тело неизменяемо. Тот же
 				// глиф и тот же смысл, что у Направлений и пресетных правил.
-				// ⚙ — у записи есть настраиваемые параметры (канал, адрес
+				// Настройки — у записи есть настраиваемые параметры (канал, адрес
 				// провайдера, профиль). Тем же символом в приложении помечены
 				// настройки в трёх других местах.
+				var marks []fyne.CanvasObject
 				if templateOwned {
-					sum += "  🔒"
+					marks = append(marks, fynewidget.RowIcon(icons.Lock))
 				}
 				if tag != "" && len(dnsServerVarsFor(presenter, tag)) > 0 {
-					sum += "  ⚙"
+					marks = append(marks, fynewidget.RowIcon(icons.Settings))
 				}
-				// 📎 — выключенный сервер нужен DNS-зеркалу правила: сборка
+				// Скрепка — выключенный сервер нужен DNS-зеркалу правила: сборка
 				// включит его принудительно (SPEC 172, TEMPLATE_LANG §6.11).
 				if users := ruleDNSServerUsers(m, tag); len(users) > 0 && !wizardbusiness.DNSServerWizardEnabledRaw(raw) {
-					sum += "  📎"
+					marks = append(marks, fynewidget.RowIcon(icons.Clip))
 					note := fmt.Sprintf(locale.T("Used by rule %s: kept in the config while the rule needs it."), strings.Join(users, ", "))
 					if desc != "" {
 						desc += "\n"
@@ -175,16 +177,15 @@ func CreateDNSTab(presenter *wizardpresentation.WizardPresenter) fyne.CanvasObje
 					desc += note
 				}
 
-				// ⚠ — группа, которую сборка не выпустит: в её составе не
+				// Предупреждение — группа, которую сборка не выпустит: в её составе не
 				// осталось ни одного сервера, попадающего в конфиг (SPEC 212).
 				if emptiedGroups[tag] {
-					sum += "  ⚠"
+					marks = append(marks, fynewidget.RowIcon(icons.Warning))
 					if desc != "" {
 						desc += "\n"
 					}
 					desc += locale.T("No enabled servers in this group: it is not written to the config.")
 				}
-				sum += dnsGroupMembersAfterMarks(members, sum)
 
 				// Замок по удерживающим ссылкам (SPEC 173, как у LxBox) — у
 				// любого сервера списка, шаблонного и своего.
@@ -197,8 +198,22 @@ func CreateDNSTab(presenter *wizardpresentation.WizardPresenter) fyne.CanvasObje
 				}
 
 				// Не вызывать SyncModelToGUI здесь — он пересобирает весь список и все вкладки; только обновить селекты.
+				// Состав группы — после пометок, отдельной надписью: он длинный и
+				// обрезается первым.
+				if len(marks) == 0 {
+					sum += members
+				}
 				sumLabel := ttwidget.NewLabel(sum)
 				sumLabel.Truncation = fyne.TextTruncateClip
+				if desc != "" {
+					sumLabel.SetToolTip(desc)
+				}
+				line := fynewidget.NewTextLine(append([]fyne.CanvasObject{sumLabel}, marks...)...)
+				if len(marks) > 0 && members != "" {
+					tail := widget.NewLabel(strings.TrimPrefix(members, ":  "))
+					tail.Truncation = fyne.TextTruncateClip
+					line.Add(tail)
+				}
 				// Обработчик вешается ПОСЛЕ SetChecked (ловушка
 				// SetChecked→OnChanged): конструктор с готовым хэндлером
 				// заставлял КАЖДУЮ пересборку списка звать
@@ -206,7 +221,7 @@ func CreateDNSTab(presenter *wizardpresentation.WizardPresenter) fyne.CanvasObje
 				// с каскадом SPEC 109 это принудительно включало обратно
 				// участников группы, которых пользователь выключил, и
 				// запускало реентерабельную пересборку из середины цикла.
-				cwc := fynewidget.NewCheckWithContent(nil, sumLabel, fynewidget.CheckWithContentConfig{ContentToolTip: desc})
+				cwc := fynewidget.NewCheckWithContent(nil, line, fynewidget.CheckWithContentConfig{})
 				enCheck := cwc.Check
 				enCheck.SetChecked(wizardbusiness.DNSServerWizardEnabledRaw(raw))
 				reverting := false
@@ -296,7 +311,7 @@ func CreateDNSTab(presenter *wizardpresentation.WizardPresenter) fyne.CanvasObje
 				row = finalizeRow(serversBox, cwc.CheckLeading, right, cwc.Content, sumLabel)
 			}(i)
 		}
-		// Append bundled-preset rows в общий список (без заголовка — 🔒 в label
+		// Append bundled-preset rows в общий список (без заголовка — замок в строке
 		// показывает source).
 		for _, r := range bundledRows {
 			serversBox.Add(r)
@@ -536,7 +551,7 @@ func CreateDNSTab(presenter *wizardpresentation.WizardPresenter) fyne.CanvasObje
 	// [View All DNS Rules] и [+ Add Rule] — в шапке списка справа, как кнопки
 	// у списка серверов. Правка правил общим JSON убрана: правило правится в
 	// своём окне, общий JSON только смотрят.
-	addRuleBtn := widget.NewButton(locale.T("+ Add Rule"), func() {
+	addRuleBtn := widget.NewButtonWithIcon(locale.T("Add Rule"), icons.Add, func() {
 		showEditUserDNSRuleDialog(presenter, dialogParent(), -1, refreshAll)
 	})
 	addRuleBtn.Importance = widget.MediumImportance

@@ -20,6 +20,7 @@ import (
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
 )
@@ -28,7 +29,7 @@ import (
 const (
 	machinesDeployMissingText = "No config built for %s yet. Press Configure on its row, set it up and press Save — that writes the config this button sends."
 	powerDeployBodyText       = "Send the config to %s (%d bytes)? The daemon validates it before swapping the instance and rolls back to last-good if the new one fails to start."
-	machinesDeployOldCoreText = "⚠ %s runs core %s; this launcher builds configs for %s. The old core may reject them — it will then roll back to the last working config."
+	machinesDeployOldCoreText = "%s runs core %s; this launcher builds configs for %s. The old core may reject them — it will then roll back to the last working config."
 )
 
 // builtConfigSum — sha256 файла вместе с ключом, по которому он посчитан.
@@ -156,9 +157,7 @@ func rejectedResourceLines(items []string) string {
 // в записи машины, и смена ядра возвращает предупреждение.
 func (p *machineListPanel) confirmDeployOldCore(d services.RemoteDaemon, version string, config []byte) {
 	win := p.ac.UIService.MainWindow
-	text := widget.NewLabel(locale.Tf(machinesDeployOldCoreText, d.Name, version, constants.RequiredCoreVersion))
-	text.Wrapping = fyne.TextWrapWord
-	text.Importance = widget.WarningImportance
+	text := fynewidget.NewLevelLabel(locale.Tf(machinesDeployOldCoreText, d.Name, version, constants.RequiredCoreVersion), widget.WarningImportance)
 	ack := widget.NewCheck(locale.Tf("Don't ask again for %s on this machine", core.CoreBuildShort(version)), nil)
 
 	var dlg dialog.Dialog

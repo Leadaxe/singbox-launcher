@@ -148,7 +148,7 @@ type serviceView struct {
 	initSelect *widget.Select
 	// stateLabel — строка состояния демона; во время ожидания update
 	// строка команд пишет в неё «reconnecting… N s» каждую секунду.
-	stateLabel *widget.Label
+	stateLabel *fynewidget.IconLabel
 	cmdBar     *serviceCommandBar
 	sections   map[string]*widget.Accordion
 	pairForm   *servicePairForm
@@ -191,7 +191,7 @@ func newServiceView(ac *core.AppController, win fyne.Window, src serviceSource, 
 		v.acc.Items = append(v.acc.Items, item)
 	}
 	v.initSelect = widget.NewSelect(serviceInitOptions(), nil)
-	v.stateLabel = serviceNoteLabel("", widget.MediumImportance)
+	v.stateLabel = fynewidget.NewLevelLabel("", widget.MediumImportance)
 	v.cmdBar = newServiceCommandBar(v)
 	v.header = container.NewVBox()
 	// Одна прокрутка на всё окно, место под её полосу — колонкой справа.
@@ -333,9 +333,7 @@ func (v *serviceView) renderHeader() {
 		line, importance = wait, widget.WarningImportance
 	}
 	if line != "" {
-		v.stateLabel.Text = line
-		v.stateLabel.Importance = importance
-		v.stateLabel.Refresh()
+		v.stateLabel.SetLevel(line, importance)
 		objs = append(objs, v.stateLabel)
 	}
 	if s.InterruptedApply {
@@ -349,7 +347,7 @@ func (v *serviceView) renderHeader() {
 		if s.ServiceNoteDanger {
 			importance = widget.DangerImportance
 		}
-		objs = append(objs, serviceNoteLabel(s.ServiceNote, importance))
+		objs = append(objs, fynewidget.NewLevelLabel(s.ServiceNote, importance))
 	}
 	objs = append(objs, widget.NewSeparator(), v.cmdBar.object(), widget.NewSeparator())
 	if ssh, remote := v.src.SSH(); remote {
@@ -373,14 +371,14 @@ func (v *serviceView) onInitChanged(option string) {
 	v.update(true)
 }
 
-// serviceCoreHeaderLine — «Core <running> (required <req> ⚠)».
+// serviceCoreHeaderLine — «Core <running> (required <req>)».
 func serviceCoreHeaderLine(s serviceSnapshot) fyne.CanvasObject {
 	req := constants.RequiredCoreVersion
 	switch {
 	case s.Running == "":
 		return serviceNoteLabel(locale.Tf("Core version unknown (required %s)", req), widget.MediumImportance)
 	case serviceCoreVerdict(s) == core.CoreVersionOlder:
-		return serviceNoteLabel(locale.Tf("Core %s (required %s ⚠)", s.Running, req), widget.WarningImportance)
+		return fynewidget.NewLevelLabel(locale.Tf("Core %s (required %s)", s.Running, req), widget.WarningImportance)
 	case serviceCoreVerdict(s) == core.CoreVersionUnknown:
 		return serviceNoteLabel(locale.Tf("Core %s (required %s — cannot compare)", s.Running, req), widget.MediumImportance)
 	}
@@ -398,7 +396,7 @@ func serviceStateLine(s serviceSnapshot) (string, widget.Importance) {
 	case !s.Connected:
 		return "", widget.MediumImportance
 	case s.Reachable:
-		line := locale.T("✅ Answers")
+		line := locale.T("Answers")
 		if up := serviceAgeLabel(s.Uptime); up != "" {
 			line += " · " + locale.Tf("uptime %s", up)
 		}
@@ -408,11 +406,11 @@ func serviceStateLine(s serviceSnapshot) (string, widget.Importance) {
 		return line, widget.SuccessImportance
 	}
 	if servicePairingBroken(s.Reach) {
-		return locale.Tf("✖ The daemon refuses this launcher: %s", s.Err), widget.DangerImportance
+		return locale.Tf("The daemon refuses this launcher: %s", s.Err), widget.DangerImportance
 	}
-	line := locale.Tf("✖ Not answering: %s", s.Err)
+	line := locale.Tf("Not answering: %s", s.Err)
 	if since := serviceSinceLabel(s.DownSince); since != "" {
-		line = locale.Tf("✖ Not answering for %s: %s", since, s.Err)
+		line = locale.Tf("Not answering for %s: %s", since, s.Err)
 	}
 	if s.Attempts > 0 {
 		line += " " + locale.Tf("(%d failed checks in a row)", s.Attempts)
@@ -577,9 +575,9 @@ func interruptedApplyText(t *lxdclient.CoreCloseTimeout) string {
 // interruptedApplyTip — то же для подсказки красной точки на Configure.
 func interruptedApplyTip(t *lxdclient.CoreCloseTimeout) string {
 	if t == nil {
-		return locale.T("The last deploy did not start: the core rolled back to the last-good config. Details under ⓘ.")
+		return locale.T("The last deploy did not start: the core rolled back to the last-good config. Details are in the machine's info.")
 	}
-	return locale.Tf("The old core did not close within %d s (%s); the daemon restarted with the last working config. The new config was not applied. Details under ⓘ.", t.WaitedSeconds, t.Operation)
+	return locale.Tf("The old core did not close within %d s (%s); the daemon restarted with the last working config. The new config was not applied. Details are in the machine's info.", t.WaitedSeconds, t.Operation)
 }
 
 // servicePathProblemLines — строки шапки окна Service о выключенном демоном

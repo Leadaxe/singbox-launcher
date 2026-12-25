@@ -648,7 +648,7 @@ func (f *dnsServerForm) rebuildMembers() {
 			f.membersBox.Add(label)
 			continue
 		}
-		del := widget.NewButtonWithIcon("", theme.DeleteIcon(), func() {
+		del := fynewidget.NewIconButton(theme.DeleteIcon(), locale.T("Delete"), func() {
 			f.members = append(f.members[:idx:idx], f.members[idx+1:]...)
 			f.rebuildMembers()
 		})

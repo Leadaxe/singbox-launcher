@@ -7,7 +7,9 @@ import (
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
+	fynetooltip "github.com/dweymouth/fyne-tooltip"
 
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 )
 
@@ -35,6 +37,7 @@ type Modal struct {
 func (m *Modal) Hide() {
 	if m != nil && m.pop != nil {
 		m.pop.Hide()
+		fynetooltip.DestroyPopUpToolTipLayer(m.pop)
 		m.pop = nil
 		if m.OnHide != nil {
 			m.OnHide()
@@ -108,7 +111,7 @@ func Header(title string, onClose func()) fyne.CanvasObject {
 	head := widget.NewLabel(title)
 	head.TextStyle = fyne.TextStyle{Bold: true}
 	head.Truncation = fyne.TextTruncateEllipsis
-	closeBtn := widget.NewButtonWithIcon("", theme.CancelIcon(), onClose)
+	closeBtn := fynewidget.NewIconButton(theme.CancelIcon(), locale.T("Close"), onClose)
 	closeBtn.Importance = widget.LowImportance
 	return container.NewBorder(nil, nil, nil, closeBtn, head)
 }
@@ -128,6 +131,7 @@ func (m *Modal) show(cnv fyne.Canvas, title string, content fyne.CanvasObject, s
 		h = lim
 	}
 	m.pop.Resize(fyne.NewSize(w, h))
+	fynetooltip.AddPopUpToolTipLayer(m.pop)
 	m.pop.Show()
 }
 

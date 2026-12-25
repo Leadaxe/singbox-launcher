@@ -101,7 +101,7 @@ func ShowAddServerDialog(presenter *wizardpresentation.WizardPresenter, owner fy
 	addButton.Importance = widget.HighImportance
 	buttons := container.NewHBox(layout.NewSpacer(), cancelButton, addButton)
 
-	addWindow.SetContent(container.NewBorder(nil, buttons, nil, nil, f.container))
+	fynewidget.SetWindowContent(addWindow, container.NewBorder(nil, buttons, nil, nil, f.container))
 	addWindow.Resize(fyne.NewSize(640, 680))
 	fynewidget.CenterOnScreen(addWindow)
 	addWindow.SetCloseIntercept(func() { addWindow.Close() })

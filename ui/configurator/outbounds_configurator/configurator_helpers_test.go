@@ -52,15 +52,9 @@ func TestCollectRows(t *testing.T) {
 				if req.IsPreset {
 					t.Errorf("tmpl-req should not be IsPreset: %+v", req)
 				}
-				if req.SourceLabel != "🔒" {
-					t.Errorf("required template SourceLabel = %q, want lock emoji", req.SourceLabel)
-				}
 				opt := rows[1]
 				if !opt.IsTemplate || opt.IsRequired {
 					t.Errorf("tmpl-opt row = %+v, want IsTemplate && !IsRequired", opt)
-				}
-				if opt.SourceLabel != "" {
-					t.Errorf("non-required template SourceLabel = %q, want empty", opt.SourceLabel)
 				}
 			},
 		},
@@ -77,9 +71,6 @@ func TestCollectRows(t *testing.T) {
 				}
 				if rows[0].IsRequired {
 					t.Errorf("row should not be required when requiredTags is nil: %+v", rows[0])
-				}
-				if rows[0].SourceLabel != "" {
-					t.Errorf("SourceLabel = %q, want empty", rows[0].SourceLabel)
 				}
 			},
 		},
@@ -101,9 +92,6 @@ func TestCollectRows(t *testing.T) {
 				if r.PresetLabel != "Preset One" {
 					t.Errorf("PresetLabel = %q, want %q", r.PresetLabel, "Preset One")
 				}
-				if r.SourceLabel != "🔒 Preset One" {
-					t.Errorf("SourceLabel = %q, want %q", r.SourceLabel, "🔒 Preset One")
-				}
 			},
 		},
 		{
@@ -120,9 +108,6 @@ func TestCollectRows(t *testing.T) {
 				}
 				if r.PresetLabel != "ghost-preset" {
 					t.Errorf("PresetLabel = %q, want fallback %q", r.PresetLabel, "ghost-preset")
-				}
-				if r.SourceLabel != "🔒 ghost-preset" {
-					t.Errorf("SourceLabel = %q, want %q", r.SourceLabel, "🔒 ghost-preset")
 				}
 			},
 		},
@@ -157,10 +142,6 @@ func TestCollectRows(t *testing.T) {
 				if !r.HasUserPatch {
 					t.Errorf("row should have HasUserPatch=true: %+v", r)
 				}
-				// Required template => base label "🔒", then " ✏" appended.
-				if r.SourceLabel != "🔒 ✏" {
-					t.Errorf("SourceLabel = %q, want %q", r.SourceLabel, "🔒 ✏")
-				}
 			},
 		},
 		{
@@ -179,9 +160,6 @@ func TestCollectRows(t *testing.T) {
 				r := rows[0]
 				if !r.HasUserPatch {
 					t.Errorf("row should have HasUserPatch=true: %+v", r)
-				}
-				if r.SourceLabel != "🔒 Preset One ✏" {
-					t.Errorf("SourceLabel = %q, want %q", r.SourceLabel, "🔒 Preset One ✏")
 				}
 			},
 		},
@@ -205,9 +183,6 @@ func TestCollectRows(t *testing.T) {
 				}
 				if r.IsTemplate || r.IsPreset {
 					t.Errorf("direct row should not be template/preset: %+v", r)
-				}
-				if r.SourceLabel != "" {
-					t.Errorf("direct row SourceLabel = %q, want empty (no badge)", r.SourceLabel)
 				}
 			},
 		},
