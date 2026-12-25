@@ -24,8 +24,6 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`awg_header_invalid`](#awg_header_invalid) · `warning` — AmneziaWG: magic header {path} not applied
 - [`awg_headers_overlap`](#awg_headers_overlap) · `error` — AmneziaWG: headers {a} and {b} overlap
 - [`awg_mtu_high`](#awg_mtu_high) · `warning` — AmneziaWG: MTU above 1360
-- [`awg_packet_line_invalid`](#awg_packet_line_invalid) · `warning` — AmneziaWG: packet {path} is not sent
-- [`awg_packet_line_removed`](#awg_packet_line_removed) · `warning` — AmneziaWG: packet {path} is not sent
 - [`chain_cycle_through_direction`](#chain_cycle_through_direction) · `warning` — Chain {chain} excluded from {direction}
 - [`chain_detour_conflict`](#chain_detour_conflict) · `error` — Chain {chain}: {node} is already used by chain {other}
 - [`chain_detour_ring`](#chain_detour_ring) · `error` — Chain {chain}: {node} is on the entry and inside {group}
@@ -451,50 +449,6 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 
 - [`wireguard`](protocols/wireguard.md)
   - [`mtu`](protocols/wireguard.md#body-mtu) — the value is above `1360` when any of `jc`, `jmin`, `jmax` is set (and 25 more) → kept with a notice
-
-<a id="awg_packet_line_invalid"></a>
-### awg_packet_line_invalid
-
-**severity:** `warning` · **params:** `path`, `value`
-
-**AmneziaWG: packet {path} is not sent**
-
-- **What happened:** The line {path} has a part the core cannot read: {value}. With it the core would not start at all, so {path} does not go into the config. The server stays and connects without this packet.
-- **Why it happens:** I1–I5 are packets sent before the connection so that it looks like something else. The line is made of parts such as <b 0x01ff> or <r 16>. This one is misspelled, cut short, or written for another program.
-- **What you can do:**
-  - Nothing to do if the server works.
-  - If it does not connect, take its settings from the provider again.
-
-**Where it comes from:**
-
-- [`wireguard`](protocols/wireguard.md)
-  - [`i1`](protocols/wireguard.md#body-i1) — no core can read a tag of the line → kept in the node, not written to the config
-  - [`i2`](protocols/wireguard.md#body-i2) — no core can read a tag of the line → kept in the node, not written to the config
-  - [`i3`](protocols/wireguard.md#body-i3) — no core can read a tag of the line → kept in the node, not written to the config
-  - [`i4`](protocols/wireguard.md#body-i4) — no core can read a tag of the line → kept in the node, not written to the config
-  - [`i5`](protocols/wireguard.md#body-i5) — no core can read a tag of the line → kept in the node, not written to the config
-
-<a id="awg_packet_line_removed"></a>
-### awg_packet_line_removed
-
-**severity:** `warning` · **params:** `path`, `value`, `count`, `tags`
-
-**AmneziaWG: packet {path} is not sent**
-
-- **What happened:** The line {path} has a part this core cannot read: {value}. With it the core would not start at all, so {path} was left out for {count} server(s): {tags}. They stay in the config and connect without this packet.
-- **Why it happens:** I1–I5 are packets sent before the connection so that it looks like something else. The line has a part that a newer core knows and this one does not, or a part written with an error.
-- **What you can do:**
-  - Nothing to do if the server works.
-  - If it does not connect, take its settings from the provider again.
-
-**Where it comes from:**
-
-- [`wireguard`](protocols/wireguard.md)
-  - [`i1`](protocols/wireguard.md#body-i1) — the core that runs the config cannot read a tag of the line → not written to the config
-  - [`i2`](protocols/wireguard.md#body-i2) — the core that runs the config cannot read a tag of the line → not written to the config
-  - [`i3`](protocols/wireguard.md#body-i3) — the core that runs the config cannot read a tag of the line → not written to the config
-  - [`i4`](protocols/wireguard.md#body-i4) — the core that runs the config cannot read a tag of the line → not written to the config
-  - [`i5`](protocols/wireguard.md#body-i5) — the core that runs the config cannot read a tag of the line → not written to the config
 
 <a id="chain_cycle_through_direction"></a>
 ### chain_cycle_through_direction

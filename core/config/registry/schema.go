@@ -225,10 +225,6 @@ type Field struct {
 	// RangeForm — свои требования ФОРМЫ-ДИАПАЗОНА значения типа awg_range
 	// («N-M»), когда они отличаются от числовой формы (контракт 1.1.60).
 	RangeForm *RangeForm `json:"range_form"`
-	// LineTags — значение есть строка из тегов `<имя аргумент>` (контракт
-	// 1.1.271): какие теги какому ядру знакомы. Строку, которую ядро не
-	// прочтёт, сборка не пишет; запись узла не меняется.
-	LineTags *LineTags `json:"line_tags"`
 	// Level — уровень расширения протокола, о котором говорит наличие поля
 	// (подпись узла); словарь и порядок — `levels` тела схемы. LevelMark —
 	// суффикс подписи, который поле добавляет к итоговому уровню.
@@ -261,29 +257,6 @@ type Field struct {
 	// поле: неописанные ключи ЭТОГО объекта проходят насквозь. Ставится при
 	// загрузке по имени ключа; все обходы полей такую запись пропускают.
 	Wildcard bool `json:"-"`
-}
-
-// LineTags — словарь тегов строки и коды о строке, которую сборка не пишет:
-// InvalidCode — на узле, когда её не примет ни одно ядро, RemovedCode — в отчёте
-// сборки под ядро, которое её не примет.
-type LineTags struct {
-	Tags      map[string]LineTag `json:"tags"`
-	MaxLength int                `json:"max_length"`
-	// OldCores — у ядер младше Below предел длины ниже: ОС → предел.
-	OldCores struct {
-		Below     string         `json:"below"`
-		MaxLength map[string]int `json:"max_length"`
-	} `json:"old_cores"`
-	InvalidCode string `json:"invalid_code"`
-	RemovedCode string `json:"removed_code"`
-}
-
-// LineTag — аргумент тега: "hex" (байты, `0x` по желанию), "length" (число от 0 до
-// предела), "none" (не бывает), пусто — ядро его не читает. Since — линия ядра
-// («1.15») → первая версия, которая тег знает; пусто — знает любая.
-type LineTag struct {
-	Arg   string            `json:"arg"`
-	Since map[string]string `json:"since"`
 }
 
 // WildcardKey — имя записи wildcard в fields и её слот в order.

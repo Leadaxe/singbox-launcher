@@ -729,8 +729,6 @@ func GenerateOutboundsFromParserConfig(
 	// прогон.
 	buildCore := coreCapabilitiesFor(parserConfig.BuildTarget)
 	var coreSkips coreSkipTally
-	var removedLines removedLineTally
-	var buildWarnings []EmissionWarning
 	dropped := map[string]string{}
 
 	// SPEC 118 W4: эмиссионные деградации канонического пути (битое тело,
@@ -771,10 +769,7 @@ func GenerateOutboundsFromParserConfig(
 				if refusal := nodeflow.NodeCoreRefusal(n.Scheme, n.Outbound, buildCore); refusal != nil {
 					skippedCoreHere++
 					dropped[n.Tag] = refusal.Reason
-					if refusal.Params != nil {
-						buildWarnings = append(buildWarnings, EmissionWarning{Code: refusal.Code, Params: refusal.Params,
-							Text: refusal.Reason, SourceID: strings.TrimSpace(proxySource.ID), SourceLabel: n.Tag})
-					} else if !coreSkips.addNamed(n, proxySource, i, refusal) {
+					if !coreSkips.addNamed(n, proxySource, i, refusal) {
 						coreSkips.add(n.Scheme, refusal)
 					}
 					// Код деградации — из реестра (warnings.json): узел
@@ -784,11 +779,9 @@ func GenerateOutboundsFromParserConfig(
 						refusal.Code, n.Scheme, n.Tag, refusal.Reason)
 					continue
 				}
-				removedLines.add(n, buildCore)
 				kept = append(kept, n)
 			}
 			nodesFromSource = kept
-			buildWarnings = append(buildWarnings, removedLines.take(proxySource, i)...)
 		}
 
 		// A source whose every node was dropped by the core gate still
@@ -893,9 +886,6 @@ func GenerateOutboundsFromParserConfig(
 		if len(coreSkips.list) > 0 {
 			return diag, fmt.Errorf("no usable nodes: %s", coreSkips.list[0].Summary())
 		}
-		if len(buildWarnings) > 0 {
-			return diag, fmt.Errorf("no usable nodes: %s — %s", buildWarnings[0].SourceLabel, buildWarnings[0].Text)
-		}
 		return diag, fmt.Errorf("no nodes parsed from any source")
 	}
 
@@ -928,7 +918,6 @@ func GenerateOutboundsFromParserConfig(
 	emissionWarnings := ResolveCanonicalChainHops(parserConfig, linkTargets)
 	emissionWarnings = append(emissionWarnings, replaceWarnings...)
 	emissionWarnings = append(emissionWarnings, settingWarnings...)
-	emissionWarnings = append(emissionWarnings, buildWarnings...)
 
 	allNodes, brokenChains, chainNotes := ResolveChainSources(parserConfig, allNodes, nodesBySource, directionTagsForChains)
 	emissionWarnings = append(emissionWarnings, chainNotes...)

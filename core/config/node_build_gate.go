@@ -150,10 +150,6 @@ func GateConfigJSONForCore(config []byte, version string) []byte {
 	// SPEC 195: режимы urltest — старыми именами для ядра старше lx.40.
 	lowered := downgradeGroupModesInRoot(root, version)
 	blocked := blockUnsupportedInRoot(root, version)
-	lines := nodeflow.StripLinesForCore(root, version)
-	if len(lines) > 0 {
-		debuglog.WarnLog("Config gate: lines the core %s cannot read are not sent: %s", coreVersionLabel(version), strings.Join(lines, "; "))
-	}
 	// Ключи мгновенного отказа — парой и только ядру, которое их знает; при
 	// неизвестной версии снимаются.
 	if !nodeflow.FastFailSupported(version) && nodeflow.StripFastFail(root) {
@@ -165,7 +161,7 @@ func GateConfigJSONForCore(config []byte, version string) []byte {
 	restored := nodeflow.RestoreDefaults(root, version)
 	restored = nodeflow.LowerTunStack(root, version) || restored
 	raised := raiseRoot(root, version)
-	adapted := adaptSectionsInRoot(root, version) || demoted || restored || raised || blocked || len(lines) > 0
+	adapted := adaptSectionsInRoot(root, version) || demoted || restored || raised || blocked
 	adapted = dnsByDomainsInRoot(root, version) || adapted
 	if len(dropped) == 0 && !lowered && !adapted {
 		return config
@@ -191,12 +187,6 @@ func StubNodesForCheck(config []byte, version string) []byte {
 	var root map[string]json.RawMessage
 	if err != nil || json.Unmarshal(jsonc.ToJSON(config), &root) != nil {
 		return config
-	}
-	// Строку, незнакомую своему ядру, чужое может знать: для проверки её нет.
-	if len(nodeflow.StripLinesForCore(root, version)) > 0 {
-		if out, err := json.Marshal(root); err == nil {
-			config = out
-		}
 	}
 	core := nodeflow.CoreInfo{Version: strings.TrimSpace(version)}
 	sections := map[string][]json.RawMessage{}

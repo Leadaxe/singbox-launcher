@@ -595,12 +595,6 @@ the whole config over one bad node, so there is a loop (`coreRejectLoop`):
    goes on silently up to 200;
 4. a repeated tag, an error not about a node, or "stop" ends the loop.
 
-A node may pass `check` and still stop the core at start: the AmneziaWG lines I1–I5
-are read only there. The build leaves out a line the target core cannot read
-(`line_tags` of the registry, `nodeflow/line_tags.go`) and keeps the node. If the core
-names a node when the start fails, the message names it too (`corereject.ParseStart`);
-such a node is not switched off, since the cause may be the machine.
-
 Switched-off nodes are written to the state by address, into the current file; a
 node whose body has changed meanwhile is not touched. They go to the main window as
 a notice and stay off after a stop too.

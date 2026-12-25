@@ -7309,12 +7309,6 @@
   "Default direction \"%s\" is not available, and \"%s\" is switched off or missing. Choose another Default direction on the Rules tab.": {
     "value": "Направление по умолчанию «%s» недоступно, а «%s» выключено или его нет. Выберите другое направление по умолчанию на вкладке «Правила»."
   },
-  "The core could not start because of the server \"%s\": %s\n\nTurn this server off or take its settings from the provider again, then start the VPN.": {
-    "value": "Ядро не запустилось из-за сервера «%s»: %s\n\nВыключите этот сервер или возьмите его настройки у провайдера заново и запустите VPN."
-  },
-  "The previous config is running again.": {
-    "value": "Снова работает прежний конфиг."
-  },
   "The config was not built": {
     "value": "Конфиг не собран"
   },

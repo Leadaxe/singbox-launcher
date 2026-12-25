@@ -306,21 +306,3 @@ func TestParseSentDecodeForm(t *testing.T) {
 		t.Fatalf("SentConfigFromJSON: %+v", got)
 	}
 }
-
-// TestParseStart — отказ запуска называет узел; ключи из текста ядра в причину не
-// попадают, тег с `]: ` внутри и чужой тег разбираются как у Parse.
-func TestParseStart(t *testing.T) {
-	const dump = "setup wireguard: \nprivate_key=00aa\ni3=<c>\npublic_key=01\nallowed_ip=0.0.0.0/0: IPC error -22: failed to parse I3: unknown tag <c>"
-	for _, c := range []struct{ line, tags, tag, text string }{
-		{"start service: post-start endpoint: post-start endpoint/wireguard[My ]: AWG]: " + dump, "My ]: AWG", "My ]: AWG", "failed to parse I3: unknown tag <c>"},
-		{"start service: start outbound/ssh[a]: address already in use", "a", "a", "address already in use"},
-		{"start service: post-start endpoint: post-start endpoint/wireguard[ghost]: " + dump, "a", "", ""},
-		{"start service: start inbound/tun[a]: permission denied", "a", "", ""},
-		{"initialize outbound[0] vless[start endpoint/wireguard]: bad", "a", "", ""},
-	} {
-		r, ok := ParseStart(c.line, TagsOf(map[string]bool{c.tags: true}))
-		if ok != (c.tag != "") || r.Tag != c.tag || r.Text != c.text {
-			t.Errorf("%q: %+v, %v", c.line, r, ok)
-		}
-	}
-}
