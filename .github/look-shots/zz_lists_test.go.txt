@@ -79,7 +79,7 @@ func zzState(t *testing.T, root string) {
 	}
 }
 
-func zzWalk(o fyne.CanvasObject, visit func(fyne.CanvasObject)) {
+func zzVisit(o fyne.CanvasObject, visit func(fyne.CanvasObject)) {
 	if o == nil || !o.Visible() {
 		return
 	}
@@ -87,17 +87,17 @@ func zzWalk(o fyne.CanvasObject, visit func(fyne.CanvasObject)) {
 	switch v := o.(type) {
 	case *fyne.Container:
 		for _, c := range v.Objects {
-			zzWalk(c, visit)
+			zzVisit(c, visit)
 		}
 	case fyne.Widget:
 		for _, c := range test.WidgetRenderer(v).Objects() {
-			zzWalk(c, visit)
+			zzVisit(c, visit)
 		}
 	}
 }
 
 func zzListRows(o fyne.CanvasObject) (out []*fynewidget.ListRow) {
-	zzWalk(o, func(o fyne.CanvasObject) {
+	zzVisit(o, func(o fyne.CanvasObject) {
 		if r, ok := o.(*fynewidget.ListRow); ok {
 			out = append(out, r)
 		}
