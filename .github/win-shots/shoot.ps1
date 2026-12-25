@@ -22,31 +22,41 @@ function Shot($n) {
   $g = [System.Drawing.Graphics]::FromImage($i)
   $g.CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("$Out\$n.png"); $g.Dispose(); $i.Dispose()
 }
-$p = Start-Process $Exe -PassThru -WorkingDirectory (Split-Path $Exe)
+function Main {
+  Get-Process singbox-launcher -ErrorAction SilentlyContinue |
+    Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+}
+function Click($h, $x, $y) {
+  $c = New-Object W+P; $c.X = $x; $c.Y = $y
+  [W]::ClientToScreen($h, [ref]$c) | Out-Null
+  [W]::SetCursorPos($c.X, $c.Y) | Out-Null; Start-Sleep -Milliseconds 400
+  [W]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80
+  [W]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+}
+Start-Process $Exe -WorkingDirectory (Split-Path $Exe)
 $h = [IntPtr]::Zero
-foreach ($k in 1..60) {
-  Start-Sleep 1; $p.Refresh()
-  if ($p.HasExited) { "exited $($p.ExitCode)"; break }
-  if ($p.MainWindowHandle -ne 0) { $h = $p.MainWindowHandle; break }
+foreach ($k in 1..90) {
+  Start-Sleep 1
+  $m = Main
+  if (-not $m) { continue }
+  "$k '$($m.MainWindowTitle)'"
+  if ($m.MainWindowTitle -like "*OpenGL*") {
+    [W]::SetForegroundWindow($m.MainWindowHandle) | Out-Null; Start-Sleep 1
+    [System.Windows.Forms.SendKeys]::SendWait("{ENTER}"); Start-Sleep 3
+    Shot "ask-$k"; continue
+  }
+  $h = $m.MainWindowHandle; break
 }
 Start-Sleep 12
 Shot "start"
-Get-Process | Where-Object MainWindowTitle | ForEach-Object { "$($_.Id) $($_.ProcessName) '$($_.MainWindowTitle)'" }
 if ($h -ne 0) {
-  $p.Refresh(); $h = $p.MainWindowHandle
+  $h = (Main).MainWindowHandle
   $r = New-Object W+R; [W]::GetWindowRect($h, [ref]$r) | Out-Null
   "window $($r.L) $($r.T) $($r.Rt) $($r.B)"
   [W]::MoveWindow($h, 0, 0, $r.Rt - $r.L, $r.B - $r.T, $true) | Out-Null
   [W]::SetForegroundWindow($h) | Out-Null
-  Start-Sleep 2
+  Start-Sleep 3
   $n = 0
-  foreach ($x in 60, 182, 317, 450, 652, 60) {
-    $c = New-Object W+P; $c.X = $x; $c.Y = 21
-    [W]::ClientToScreen($h, [ref]$c) | Out-Null
-    [W]::SetCursorPos($c.X, $c.Y) | Out-Null; Start-Sleep -Milliseconds 400
-    [W]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80; [W]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
-    Start-Sleep 3
-    Shot "tab-$n"; $n++
-  }
+  foreach ($x in 60, 182, 317, 450, 652, 60) { Click $h $x 21; Start-Sleep 3; Shot "tab-$n"; $n++ }
 }
-if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+Get-Process singbox-launcher -ErrorAction SilentlyContinue | Stop-Process -Force
