@@ -34,6 +34,7 @@
 - **An AmneziaWG server with an I1–I5 line the core cannot read no longer leaves you without the VPN.** One such server, for example with `<c>` in I3, stopped the core at start, although the check of the config passed. Now only that line is left out: the server stays and connects without it, and the launcher names the line. This works for servers you already have. If the core still cannot start because of a server, the message names the server.
 - **The Remote tab with a connected machine no longer keeps the processor busy.** The fading refresh icon made the launcher redraw the whole window 60 times a second; now it does so 4 times.
 - **New icons.** All windows use one set of line icons instead of emoji; the dot on the **Local** tab is green while the core runs and gray when it is stopped. Buttons without a caption say in a tooltip what they do. The way a group chooses its server (fastest, hold, failover, balancer, manual) has an icon of the set too.
+- **A calmer look of all windows.** Bold text is lighter, explanations are easy to read in the dark and the light theme, and only the main button of a window is blue. The **Settings** tab is gathered into blocks: the name and the explanation on the left, a switch or a field on the right.
 
 ### Technical / Internal
 - With the service, the config is built for the core of the service, not of the launcher; the check by the core of the launcher gets it in its own form. A server a rolled back core cannot run is blocked in the config, not sent directly. `PATCH /state/servers` takes `handshake_detour`. gRPC stubs of core `1.15.0-lx.1-rc.12`.
@@ -78,6 +79,7 @@
 - **Сервер AmneziaWG со строкой I1–I5, которую не читает ядро, больше не оставляет без VPN.** Один такой сервер, например с `<c>` в I3, останавливал ядро при запуске, хотя проверка конфига проходила. Теперь не используется только эта строка: сервер остаётся и подключается без неё, а лаунчер её называет. Это работает и для серверов, добавленных раньше. Если ядро всё же не запустилось из-за сервера, сообщение называет этот сервер.
 - **Вкладка «Удалённые» с подключённой машиной больше не занимает процессор.** Из-за тускнеющего значка обновления лаунчер перерисовывал всё окно 60 раз в секунду, теперь 4 раза.
 - **Новые значки.** Во всех окнах один набор линейных значков вместо эмодзи; точка на вкладке **Локально** зелёная, когда ядро работает, и серая, когда остановлено. Кнопки без подписи говорят во всплывающей подсказке, что они делают. Режим группы (быстрейший, hold, failover, balancer, ручной выбор) тоже показан значком из набора.
+- **Спокойный вид всех окон.** Жирный текст стал легче, пояснения легко прочесть в тёмной и светлой теме, синяя в окне только главная кнопка. Вкладка «Настройки» собрана в блоки: слева имя и пояснение, справа переключатель или поле.
 
 ### Техническое / Внутреннее
 - В режиме службы конфиг собирается под ядро службы, а не лаунчера; ядро лаунчера проверяет его в своей форме. Сервер, который откаченному ядру не по силам, в конфиге блокируется, а не идёт напрямую. `PATCH /state/servers` принимает `handshake_detour`. Описание gRPC — от ядра `1.15.0-lx.1-rc.12`.

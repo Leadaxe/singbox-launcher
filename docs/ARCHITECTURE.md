@@ -65,7 +65,7 @@ The codebase has **eight layers** and one rule:
 | **L4** | remote control | `core/debugapi` | The inbound Debug HTTP API. Reaches the controller only through `ControllerFacade`. |
 | **L5** | ui-presentation | `ui/configurator/models`, `ui/configurator/utils`, `ui/configurator/business`, `ui/configurator/treepick`, `ui/configurator/presentation` | The Configurator's model, its logic behind `UIUpdater`, and the presenter that connects them to the window. `business` never imports `presentation`. |
 | **L6** | ui-views | `ui`, `ui/configurator`, `ui/configurator/tabs`, `ui/configurator/dialogs`, `ui/configurator/outbounds_configurator`, `ui/configurator/autogroupform`, `ui/configurator/tailscaledoc`, `ui/traffic`, `ui/aichat` | Fyne windows, tabs and dialogs. Main tabs: Local, Remote, Settings, Diagnostics, Help. Configurator tabs: Sources, Directions, Rules, DNS, Settings, Mixins, Final, plus Target for a machine. |
-| **L7** | ui-widgets / assets | `internal/fynewidget`, `internal/nodewarn`, `ui/components`, `internal/icons` | Reusable widgets, node-warning texts and icons, SVG icons. A side library: L5 and L6 import it, it imports L0–L1 (`nodewarn` is the exception, V7). |
+| **L7** | ui-widgets / assets | `internal/fynewidget`, `internal/nodewarn`, `ui/components`, `internal/icons`, `internal/uitheme` | Reusable widgets, node-warning texts and icons, SVG icons. A side library: L5 and L6 import it, it imports L0–L1 (`nodewarn` is the exception, V7). |
 
 Outside the layers: the root `main` package (flags, layout, controller, event
 loop), `contract` (the embedded registry shared with LxBox, read by L2 and L3), and
