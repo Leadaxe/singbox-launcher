@@ -93,7 +93,7 @@ func TestPublicLinks(t *testing.T) {
 			case "message", "text":
 				mask := l.maskText
 				if where == "message" {
-					mask = func(s string) string { return l.maskWords(s, LinksByLook) }
+					mask = func(s string) string { return l.maskWords(s, false) }
 				}
 				sent = strings.TrimSuffix(strings.TrimPrefix(mask("see "+c.link+" now"), "see "), " now")
 			case "subscription":
@@ -138,7 +138,7 @@ func TestPublicLinks(t *testing.T) {
 	known.mask(map[string]any{"kind": "subscription", "url": "https://sub.example/k3yk3y"})
 	for _, link := range []string{"tg://msg_url?url=https://sub.example/k3yk3y", "tg://msg_url?url=https%3A%2F%2Fsub.example%2Fk3yk3y",
 		"tg://msg_url?url=vless%3A%2F%2Fk3yk3y%40sub.example%3A443"} {
-		if sent := known.maskWords(link, LinksByLook); strings.Contains(sent, "k3yk3y") || !strings.HasPrefix(sent, "tg://msg_url?url=") {
+		if sent := known.maskWords(link, false); strings.Contains(sent, "k3yk3y") || !strings.HasPrefix(sent, "tg://msg_url?url=") {
 			t.Errorf("a known secret in tg://: %s", sent)
 		}
 	}
@@ -161,17 +161,17 @@ func TestPublicLinks(t *testing.T) {
 		}
 	}
 	said := newSecretLabels()
-	said.maskWords("see https://github.com/c?author=Leadaxe12 and "+raw+"?code=singbox-launcher", LinksByLook)
+	said.maskWords("see https://github.com/c?author=Leadaxe12 and "+raw+"?code=singbox-launcher", false)
 	for _, text := range []string{"by Leadaxe12 of singbox-launcher", "GET " + raw + "?token=" + token} {
 		if got := said.maskText(text); got != text {
 			t.Errorf("hidden with no reason: %s", got)
 		}
 	}
-	if got := said.maskWords("the words of Leadaxe12", LinksByLook); got != "the words of Leadaxe12" {
+	if got := said.maskWords("the words of Leadaxe12", false); got != "the words of Leadaxe12" {
 		t.Errorf("hidden with no reason: %s", got)
 	}
 	// A link the person sent is known from then on.
-	said.maskWords("see "+raw+"?token="+token, LinksByLook)
+	said.maskWords("see "+raw+"?token="+token, false)
 	if got := said.maskText("GET " + raw + "?token=" + token + " 200"); strings.Contains(got, token) {
 		t.Errorf("the key of a sent link: %s", got)
 	}

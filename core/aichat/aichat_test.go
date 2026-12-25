@@ -568,7 +568,7 @@ func checkLinks(t *testing.T, nodes []any) {
 	for _, c := range []struct{ sent, link, want string }{
 		{l.mask(map[string]any{"kind": "subscription", "name": "S", "url": testSubURL}).(map[string]any)["url"].(string),
 			testSubURL, `^https://sub\.example-9\.com/` + d + `KEY\d+` + d + `$`},
-		{l.maskWords(testPastedURL, LinksByLook), testPastedURL, `^https://pasted\.example-8\.com/` + d + `KEY\d+` + d + `$`},
+		{l.maskWords(testPastedURL, false), testPastedURL, `^https://pasted\.example-8\.com/` + d + `KEY\d+` + d + `$`},
 	} {
 		if !regexp.MustCompile(c.want).MatchString(c.sent) {
 			t.Errorf("a web link: %q", c.sent)

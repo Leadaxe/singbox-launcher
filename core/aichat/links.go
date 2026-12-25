@@ -21,6 +21,35 @@ type linkKey struct {
 	value, raw string
 }
 
+// nodeLinkBody reads a link to a server by the tables of the registry.
+func nodeLinkBody(link string) (scheme string, plan *linkmap.Plan, body map[string]any, ok bool) {
+	if !strings.Contains(link, "://") || strings.ContainsAny(link, "\t\r\n\\") {
+		return "", nil, nil, false
+	}
+	plans, err := linkmap.Planes()
+	if err != nil {
+		return "", nil, nil, false
+	}
+	if scheme, plan, ok = linkmap.SelectURI(plans, link); !ok {
+		return "", nil, nil, false
+	}
+	res, err := linkmap.ParseURI(plan, link, registry.MustGet().SingboxType(scheme), nil)
+	if err != nil {
+		return "", nil, nil, false
+	}
+	return scheme, plan, res.Body, true
+}
+
+// nodeLinkSecrets — the keys of a link to a server, wherever they are in it.
+func nodeLinkSecrets(link string) []string {
+	scheme, _, body, ok := nodeLinkBody(link)
+	if !ok {
+		return nil
+	}
+	secrets, _ := bodySecrets(registry.MustGet(), scheme, body)
+	return secrets
+}
+
 // nodeLinkKeys finds the keys of a link to a server by the tables of the
 // contract registry. false — they cannot be cut out one by one (the link is not
 // read, the host is inside base64 too): the whole link is hidden. names — the
@@ -29,24 +58,13 @@ type linkKey struct {
 // A key is found by its place, not by a search for its value: a short password
 // cannot be searched for, and one equal to the host would spoil the link.
 func nodeLinkKeys(link string) (keys []linkKey, names []span, ok bool) {
-	sep := strings.Index(link, "://")
-	if sep < 0 || strings.ContainsAny(link, "\t\r\n\\") {
-		return nil, nil, false
-	}
-	plans, err := linkmap.Planes()
-	if err != nil {
-		return nil, nil, false
-	}
-	scheme, plan, ok := linkmap.SelectURI(plans, link)
+	scheme, plan, body, ok := nodeLinkBody(link)
 	if !ok {
 		return nil, nil, false
 	}
+	sep := strings.Index(link, "://")
 	reg := registry.MustGet()
-	res, err := linkmap.ParseURI(plan, link, reg.SingboxType(scheme), nil)
-	if err != nil {
-		return nil, nil, false
-	}
-	secrets, hosts := bodySecrets(reg, scheme, res.Body)
+	secrets, hosts := bodySecrets(reg, scheme, body)
 
 	from, end := sep+3, len(link)
 	if i := strings.IndexByte(link, '#'); i >= from {
@@ -539,6 +557,8 @@ func isNodeLink(link string) bool { return !isWebLink(link) && subscription.IsDi
 type foundLink struct {
 	span
 	node bool
+	// allowed — the person sends it whole.
+	allowed bool
 }
 
 var (
@@ -564,7 +584,7 @@ func linksIn(text string) []foundLink {
 		if node {
 			link = strings.TrimRight(nodeLinkRe.FindString(text[from:]), nodeTail)
 		}
-		out = append(out, foundLink{span{from, from + len(link)}, node})
+		out = append(out, foundLink{span: span{from, from + len(link)}, node: node})
 		i += m[1]
 		if from+len(link) > i {
 			i = from + len(link)

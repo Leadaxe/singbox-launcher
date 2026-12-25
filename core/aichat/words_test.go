@@ -1,7 +1,10 @@
 package aichat
 
 import (
+	"encoding/base64"
 	"net/http"
+	"reflect"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -34,112 +37,215 @@ const (
 	newConf   = "[Interface]\nPrivateKey = " + newWG + "\n\n[Peer]\nEndpoint = new.example-3.com:51820\n"
 	newJSON   = `{"password":"newjsonpassword"}`
 	newLogin  = "https://me:newpassword@new.example-4.com"
+	newWGLink = "wireguard://" + "bmV3IHByaXZhdGUga2V5IG9mIGEgbGluayBmaWxlISE%3D" + "@new.example-5.com:51820?publickey=cHVibGljIGtleSBvZiBhIHBlZXIgb2YgYSBsaW5rISE%3D&address=10.0.0.2%2F32#wg"
+	newSS     = "ss://YWVzLTI1Ni1nY206bmV3c3NwYXNzd29yZA==@new.example-6.com:8388#ss"
 	newPEM    = "-----BEGIN PRIVATE KEY-----\nTkVXUEVNS0VZ\n-----END PRIVATE KEY-----"
 )
 
-// TestLinkChoice — the two choices about the links of one message; the keys found
-// by their look are labels under both, as in a log.
-func TestLinkChoice(t *testing.T) {
+// vmessLink — a link to a server with everything in base64.
+func vmessLink(uuid, name string) string {
+	return "vmess://" + base64.StdEncoding.EncodeToString([]byte(`{"v":"2","ps":"`+name+`","add":"new.example-7.com","port":"443","id":"`+uuid+`","aid":"0","net":"tcp","tls":"tls"}`))
+}
+
+// TestNewLinks — which links the person is asked about. Asking changes nothing:
+// the window was closed, the next time the question is the same.
+func TestNewLinks(t *testing.T) {
+	const knownUUID = "99999999-3333-4444-8555-666666666666"
 	l := newSecretLabels()
 	l.mask(map[string]any{"kind": "subscription", "name": "S", "url": testSubURL})
+	l.mask(map[string]any{"type": "vless", "tag": "n", "server": "a.example-1.com", "uuid": knownUUID})
 	l.collectValue(testOwnKey, OriginOther, "")
-	d := l.delimiter
-	keys := strings.Join([]string{newVLESS, newConf, newJSON, newLogin, newPEM}, "\n")
-	links := newWeb + " " + newGist + " " + newSigned
-	known := testSubURL + " " + testOwnKey
-	text := keys + "\n" + links + "\n" + known
-
-	for _, c := range []struct {
-		text string
-		want bool
-	}{
-		{newWeb, true}, {newGist, true}, {"see " + newSigned + ".", true}, {"clash://install-config?url=https%3A%2F%2Fsub.example%2Fk3y", true},
-		{known, false}, {strings.Split(testSubURL, "#")[0], false}, {testSubURL + "-other", false}, {strings.Split(testSubURL, "#")[0] + "9", true}, {keys, false},
-		{"https://github.com/a/b https://example.com tg://proxy?server=a&secret=ee12 hello", false},
-	} {
-		if got := l.hasNewLinks(c.text); got != c.want {
-			t.Errorf("new links in %q: %v", c.text, got)
-		}
-	}
-	if len(l.urls) != 0 {
-		t.Error("a question gave a label")
-	}
-
-	check := func(what, sent string) {
-		t.Helper()
-		for _, s := range []string{newUUID, newWG, "newjsonpassword", "newpassword", "TkVXUEVNS0VZ", "abcdef0123456789", testOwnKey} {
-			if strings.Contains(sent, s) {
-				t.Errorf("%s: seen: %s", what, s)
+	noName := strings.Split(testSubURL, "#")[0]
+	before := string(marshalText(l.toFile(nil)))
+	for round := 0; round < 2; round++ {
+		for _, c := range []struct {
+			text string
+			want []string
+		}{
+			// New: web links and links to servers, each one once.
+			{newWeb, []string{newWeb}}, {newGist, []string{newGist}}, {"see " + newSigned + ".", []string{newSigned}},
+			{"clash://install-config?url=https%3A%2F%2Fsub.example%2Fk3y", []string{"clash://install-config?url=https%3A%2F%2Fsub.example%2Fk3y"}},
+			{newVLESS, []string{newVLESS}}, {newWGLink, []string{newWGLink}}, {newSS, []string{newSS}}, {vmessLink(newUUID, "a"), []string{vmessLink(newUUID, "a")}},
+			{newVLESS + "\n" + newWeb + " " + newVLESS, []string{newVLESS, newWeb}},
+			// Known: a subscription by its address, a server by its key.
+			{testSubURL + " " + testOwnKey, nil}, {noName, nil}, {testSubURL + "-other", nil}, {noName + "9", []string{noName + "9"}},
+			{"vless://" + knownUUID + "@other.example-1.com:443?type=ws#x", nil}, {vmessLink(knownUUID, "b"), nil},
+			// Not a link: hidden by its look.
+			{newConf + newJSON + "\n" + newPEM, nil},
+			// Public sites: only with a password, a key or another link inside.
+			{"https://github.com/a/b https://example.com https://t.me/proxy?secret=ee12 tg://proxy?server=a&secret=ee12 hello", nil},
+			{"https://me:pw@github.com/a", []string{"https://me:pw@github.com/a"}}, {newLogin, []string{newLogin}},
+			{"https://who.github.io/c?url=" + newWeb, []string{"https://who.github.io/c?url=" + newWeb}},
+		} {
+			if got := l.newLinks(c.text); !reflect.DeepEqual(got, c.want) {
+				t.Errorf("round %d: new links in %q: %q", round, c.text, got)
 			}
 		}
-		for _, s := range []string{"@new.example-1.com:443?type=tcp#new", "Endpoint = new.example-3.com:51820", "@new.example-4.com", "https://sub.example-9.com/" + d + "KEY"} {
+	}
+	if after := string(marshalText(l.toFile(nil))); after != before {
+		t.Errorf("a question changed the table:\n%s\n%s", before, after)
+	}
+	// Nor does a message that went without a question make a link known.
+	l.maskWords(newWeb+" "+newVLESS, false)
+	if got := l.newLinks(newWeb + " " + newVLESS); len(got) != 2 {
+		t.Errorf("known from the words of the person: %q", got)
+	}
+}
+
+// TestLinkChoice — an answer holds for its links till the end of the conversation,
+// after a restart too; what is not a link is hidden by its look under any answer.
+func TestLinkChoice(t *testing.T) {
+	vmess := vmessLink(newUUID, "a")
+	links := []string{newVLESS, newWeb, newGist, newSigned, newLogin, newWGLink, newSS, vmess}
+	all := strings.Join(links, " ")
+	rest := newConf + newJSON + "\n" + newPEM
+	known := testSubURL + " " + testOwnKey
+	text := all + "\n" + rest + "\n" + known
+	for _, choice := range []LinkChoice{LinksKeep, LinksCut, "permission"} {
+		l := newSecretLabels()
+		l.mask(map[string]any{"kind": "subscription", "name": "S", "url": testSubURL})
+		l.collectValue(testOwnKey, OriginOther, "")
+		d := l.delimiter
+		open := choice == "permission"
+		if !open {
+			l.decide(text, choice)
+		}
+		url := func(n int) string { return d + "URL" + strconv.Itoa(n) + d }
+		want := all
+		if choice == LinksCut {
+			want = ""
+			for i := range links {
+				want += " " + url(i+1)
+			}
+			want = want[1:]
+		}
+		sent := l.maskWords(text, open)
+		if !strings.HasPrefix(sent, want+"\n") {
+			t.Errorf("%s: sent\n%s\nwant\n%s", choice, sent, want)
+		}
+		for _, s := range []string{newWG, "newjsonpassword", "TkVXUEVNS0VZ", "abcdef0123456789", testOwnKey} {
+			if strings.Contains(sent, s) {
+				t.Errorf("%s: seen: %s", choice, s)
+			}
+		}
+		for _, s := range []string{"Endpoint = new.example-3.com:51820", "https://sub.example-9.com/" + d + "KEY"} {
 			if !strings.Contains(sent, s) {
-				t.Errorf("%s: not seen: %s", what, s)
+				t.Errorf("%s: not seen: %s", choice, s)
 			}
 		}
 		if back, err := l.restoreBody(sent); err != nil || back != text {
-			t.Errorf("%s: came back as\n%q %v\nwant\n%q", what, back, err, text)
+			t.Errorf("%s: came back as\n%q %v\nwant\n%q", choice, back, err, text)
 		}
-	}
-	keep := l.maskWords(text, LinksKeep)
-	check("keep", keep)
-	if !strings.Contains(keep, links) {
-		t.Errorf("keep: the links are not whole: %s", keep)
-	}
-	if other := newSecretLabelsWith(d); l.maskWords(keys, LinksKeep) == keys || other.maskText(links) != links {
-		t.Error("a new link in a log")
-	}
-	cut := l.maskWords(text, LinksCut)
-	check("cut", cut)
-	url := func(n string) string { return d + "URL" + n + d }
-	if !strings.Contains(cut, url("1")+" "+url("2")+" "+url("3")+"\n") {
-		t.Errorf("cut: no whole labels: %s", cut)
-	}
 
-	for round := 0; round < 2; round++ { // the second one is after a restart
-		if got := l.maskWords(newGist+" "+newWeb+" https://new.example-9.com/x", LinksCut); got != url("2")+" "+url("1")+" "+url([]string{"4", "4"}[round]) {
-			t.Errorf("the numbers changed: %s", got)
+		for round := 0; round < 3; round++ { // the last ones are after a restart
+			// A log with the same link does not make it known.
+			log := l.maskText("GET " + newWeb + ": timeout; " + newVLESS + " " + vmess)
+			if seen := strings.Contains(log, newUUID) || strings.Contains(log, vmess); seen {
+				t.Errorf("%s: a key in a log: %s", choice, log)
+			}
+			if cut := strings.HasPrefix(log, "GET "+url(2)+": timeout; "+url(1)); cut != (choice == LinksCut) {
+				t.Errorf("%s: a link in a log: %s", choice, log)
+			}
+			if got := l.newLinks(all); (len(got) != 0) != open {
+				t.Errorf("%s: asked again: %q", choice, got)
+			}
+			if got := l.newLinks(all + "9"); len(got) == 0 {
+				t.Errorf("%s: no question about another link", choice)
+			}
+			if got := l.maskWords(text, open); got != sent {
+				t.Errorf("%s: another text:\n%s\n%s", choice, got, sent)
+			}
+			// An answer is stronger than the permission given later.
+			if got := l.maskWords(all, true); got != want {
+				t.Errorf("%s: with the permission: %s", choice, got)
+			}
+			again, err := labelsFromFile(l.toFile(nil), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			l = again
 		}
-		if got := l.maskText("GET " + newWeb + ": timeout"); got != "GET "+url("1")+": timeout" {
-			t.Errorf("a cut link in a log: %s", got)
+
+		// A conversation begun again by the server goes on with the same words.
+		next := newSecretLabelsWith(d)
+		next.takeAnswers(l, text)
+		if got := next.maskWords(all, open); got != want {
+			t.Errorf("%s: in the next conversation: %s", choice, got)
 		}
-		// The choice is of one message: the same link may be sent later.
-		if got := l.maskWords("see "+newWeb, LinksKeep); got != "see "+newWeb || !l.hasNewLinks(newWeb) {
-			t.Errorf("chosen to be sent: %s", got)
+
+		// In the settings now: a known key, but a label given before stays.
+		doc := string(marshalText(l.mask([]any{map[string]any{"kind": "subscription", "name": "New", "url": newWeb}, map[string]any{"kind": "server", "tag": "n", "raw": newVLESS}})))
+		got := l.maskWords(newWeb+" "+newVLESS, open)
+		if strings.Contains(got+doc, newUUID) || strings.Contains(got+doc, "newpath") {
+			t.Errorf("%s: a key of the settings: %s %s", choice, got, doc)
 		}
-		api, err := l.restoreAPI("/x?u=" + encodeComponent(url("1")))
-		if err != nil || api != "/x?u="+encodeComponent(newWeb) {
-			t.Errorf("a link in a path: %s %v", api, err)
+		if choice == LinksCut && (got != url(2)+" "+url(1) || !strings.Contains(doc, `"`+url(2)+`"`) || !strings.Contains(doc, `"`+url(1)+`"`)) {
+			t.Errorf("cut: another label after it was added: %s %s", got, doc)
 		}
-		uses, err := l.usesOf("/x", map[string]any{"url": url("1"), "password": d + "KEY1" + d})
-		if err != nil || len(uses) != 2 || uses[1].LinkNo != 1 || uses[1].Host != "new.example-2.com" {
-			t.Errorf("the keys of a call: %+v %v", uses, err)
+		if choice != LinksCut && (!strings.Contains(got, "https://new.example-2.com/"+d+"KEY") || !strings.Contains(got, "@new.example-1.com")) {
+			t.Errorf("%s: after it was added: %s", choice, got)
 		}
-		if _, err := l.restoreBody(url("77")); err == nil || !strings.Contains(err.Error(), "URL77") {
-			t.Errorf("an unknown label: %v", err)
-		}
-		if got := l.present("add "+url("1"), func(k KeyRef) string { return "link " + string(k.Origin) }); got != "add link message" {
-			t.Errorf("on the screen: %s", got)
+		if len(l.newLinks(newWeb+" "+newVLESS)) != 0 {
+			t.Errorf("%s: a question about a link of the settings", choice)
 		}
 		again, err := labelsFromFile(l.toFile(nil), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
-		l = again
+		if quoted := encodeComponent(newWeb); choice == LinksCut && (l.maskText(quoted) != url(2) || again.maskText(quoted) != url(2)) {
+			t.Errorf("cut: another label in another spelling: %s %s", l.maskText(quoted), again.maskText(quoted))
+		}
+		if choice != LinksCut {
+			continue
+		}
+
+		api, err := l.restoreAPI("/x?u=" + encodeComponent(url(2)))
+		if err != nil || api != "/x?u="+encodeComponent(newWeb) {
+			t.Errorf("a link in a path: %s %v", api, err)
+		}
+		uses, err := l.usesOf("/x", map[string]any{"url": url(2), "password": d + "KEY1" + d})
+		if err != nil || len(uses) != 2 || uses[1].LinkNo != 2 || uses[1].Host != "new.example-2.com" {
+			t.Errorf("the keys of a call: %+v %v", uses, err)
+		}
+		if _, err := l.restoreBody(url(77)); err == nil || !strings.Contains(err.Error(), "URL77") {
+			t.Errorf("an unknown label: %v", err)
+		}
+		if got := l.present("add "+url(2), func(k KeyRef) string { return "link " + string(k.Origin) }); got != "add link message" {
+			t.Errorf("on the screen: %s", got)
+		}
 	}
 
-	// In the settings now: known, by the name of its owner, no question.
-	l.mask(map[string]any{"kind": "subscription", "name": "New", "url": newWeb})
-	if got := l.maskWords(newWeb, LinksKeep); l.hasNewLinks(newWeb) || !strings.HasPrefix(got, "https://new.example-2.com/"+d+"KEY") {
-		t.Errorf("a link that was added: %s", got)
+	// A link the person chose to send may hold a key of the settings; a link inside
+	// JSON is a link too.
+	l := newSecretLabels()
+	l.collectValue(testOwnKey, OriginOther, "")
+	d := l.delimiter
+	web, node := newWeb+"?t="+testOwnKey, "vless://"+testOwnKey+"@h.example:443?password=newpassword1"
+	msg := `{"url_at_fetch":"` + newWeb + `","password":"newjsonpassword"} ` + web + " " + node
+	l.decide(msg, LinksKeep)
+	key := func(n string) string { return d + "KEY" + n + d }
+	got := l.maskWords(msg, false)
+	if !strings.HasPrefix(got, `{"url_at_fetch":"`+newWeb+`","password":"`+d) || !strings.Contains(got, newWeb+"?t="+key("1")) || strings.Contains(got, testOwnKey) || strings.Contains(got, "newjsonpassword") {
+		t.Errorf("a known key in a link: %s", got)
 	}
 }
 
-// TestLinkChoiceIsKept — the choice lives with its message: a repeat after a lost
-// answer and after a restart is the same request; the link behind URL1 goes into
-// the settings.
+// TestLinkChoiceIsKept — the way of the window: the question, the answer, the
+// permission; a repeat after a lost answer and after a restart is the same
+// request; the link behind URL1 goes into the settings.
 func TestLinkChoiceIsKept(t *testing.T) {
-	for _, links := range []LinkChoice{LinksKeep, LinksCut} {
+	for _, c := range []struct {
+		name   string
+		perm   Permissions
+		choice LinkChoice
+		asked  bool
+		whole  bool
+	}{
+		{"keep", Permissions{Config: true, Change: true}, LinksKeep, true, true},
+		{"cut", Permissions{Config: true, Change: true}, LinksCut, true, false},
+		{"permission", Permissions{Config: true, Change: true, Links: true}, LinksByLook, false, true},
+		{"bypass", Permissions{Bypass: true}, LinksByLook, false, true},
+	} {
 		layout := paths.Layout{Data: paths.DataDir(t.TempDir())}
 		writeJSONFile(t, platform.GetWizardStatePath(layout.Data), map[string]any{"sources": []any{}})
 		api, server := &fakeAPI{state: []byte(`{}`)}, &lineServer{}
@@ -148,57 +254,96 @@ func TestLinkChoiceIsKept(t *testing.T) {
 			c.Load()
 			return c
 		}
-		c := start()
-		if r := c.Activate("ABCD-EFGH-JKMN"); !r.OK {
+		chat := start()
+		if r := chat.Activate("ABCD-EFGH-JKMN"); !r.OK {
 			t.Fatalf("activation: %+v", r)
 		}
 		ready := func(v View) bool { return idle(v) && v.CanWrite }
-		waitFor(t, c, "the greeting", func(v View) bool { return ready(v) && len(server.all()) == 1 })
-		c.SetPermissions(Permissions{Config: true, Change: true})
-		if !c.HasNewLinks("add " + newWeb) {
-			t.Error("no question about a new link")
+		waitFor(t, chat, "the greeting", func(v View) bool { return ready(v) && len(server.all()) == 1 })
+		chat.SetPermissions(c.perm)
+		text := "add " + newWeb + " " + newVLESS
+		for i := 0; i < 2; i++ { // closed the window, sent again
+			if got := chat.NewLinks(text); (len(got) == 2) != c.asked || !c.asked && len(got) != 0 {
+				t.Errorf("%s: the question %d: %q", c.name, i, got)
+			}
 		}
 		server.down.Store(true)
 		n := len(server.all())
-		if !c.SendWith("add "+newWeb, links) {
+		if !chat.SendWith(text, c.choice) {
 			t.Fatal("the message was not taken")
 		}
-		waitFor(t, c, "the lost answer", func(v View) bool { return !v.Busy && len(server.all()) > n })
-		if err := c.store.flush(); err != nil {
+		if got := chat.NewLinks(text); len(got) != 0 { // the message may be on its way
+			t.Errorf("%s: asked again: %q", c.name, got)
+		}
+		waitFor(t, chat, "the lost answer", func(v View) bool { return !v.Busy && len(server.all()) > n })
+		// The permission taken back later is for later messages.
+		chat.SetPermissions(Permissions{Config: true, Change: true})
+		if err := chat.store.flush(); err != nil {
 			t.Fatal(err)
 		}
-		c.Close()
+		chat.Close()
 		first := server.all()[n]
-		if strings.Contains(first, newWeb) != (links == LinksKeep) || strings.Contains(first, "URL1") != (links == LinksCut) || strings.Contains(first, linkChoiceField) {
-			t.Errorf("%s: sent: %s", links, first)
+		if strings.Contains(first, text) != c.whole || strings.Contains(first, "URL2") == c.whole || strings.Contains(first, linksOpenField) {
+			t.Errorf("%s: sent: %s", c.name, first)
 		}
 
 		server.down.Store(false)
 		api.calls = nil
+		chat = start()
+		if got := chat.NewLinks(text); (len(got) == 0) != c.asked {
+			t.Errorf("%s: the question after a restart: %q", c.name, got)
+		}
 		sent := newWeb
-		if links == LinksCut {
-			sent = c.labels.delimiter + "URL1" + c.labels.delimiter
+		if !c.whole {
+			sent = chat.labels.delimiter + "URL1" + chat.labels.delimiter
 		}
 		server.script(answerOf(false, runItem("b", callItem("PATCH", "/state/servers", map[string]any{"url": sent}))), answerOf(true))
-		c = start()
 		n = len(server.all())
-		c.Retry()
-		waitFor(t, c, "the change", func(v View) bool { return ready(v) && len(server.all()) >= n+2 })
+		chat.Retry()
+		waitFor(t, chat, "the change", func(v View) bool { return ready(v) && len(server.all()) >= n+2 })
 		all := server.all()
 		if all[n] != first {
-			t.Errorf("%s: the repeat is another request:\n%s\n%s", links, all[n], first)
+			t.Errorf("%s: the repeat is another request:\n%s\n%s", c.name, all[n], first)
 		}
 		if made := api.made("PATCH /state/servers "); len(made) != 1 || !strings.Contains(made[0], `"`+newWeb+`"`) {
-			t.Errorf("%s: the settings got %q", links, made)
+			t.Errorf("%s: the settings got %q", c.name, made)
 		}
-		// A message put into a new step is encoded again by the same choice.
-		e := event{"type": evMessage, "text": "add " + newWeb, linkChoiceField: string(links)}
-		c.mu.Lock()
-		again := string(c.encode([]event{e}))
-		c.mu.Unlock()
-		if e.links() != links || strings.Contains(again, "add "+newWeb) != (links == LinksKeep) {
-			t.Errorf("%s: encoded again: %s", links, again)
+		// A message put into a new step is the same; the event is not changed.
+		e := event{"type": evMessage, "text": text, linksOpenField: c.perm.sendsLinks()}
+		chat.mu.Lock()
+		again := string(chat.encode([]event{e}))
+		chat.mu.Unlock()
+		if e.linksOpen() != c.perm.sendsLinks() || e["text"] != text || strings.Contains(again, text) != c.whole {
+			t.Errorf("%s: encoded again: %s", c.name, again)
 		}
-		c.Close()
+		// The server has forgotten the conversation: the words go into a new one by
+		// the same answer.
+		if c.asked {
+			server.script(`{"v":1,"error":{"code":"unknown_conversation","message":"m"}}`)
+			n = len(server.all())
+			if !chat.SendWith(text, LinksByLook) {
+				t.Fatal("the message was not taken")
+			}
+			waitFor(t, chat, "a new conversation", func(v View) bool { return ready(v) && len(server.all()) >= n+2 })
+			if got := server.all()[n+1]; strings.Contains(got, text) != c.whole || strings.Contains(got, "URL2") == c.whole {
+				t.Errorf("%s: in a new conversation: %s", c.name, got)
+			}
+		}
+		chat.Close()
+	}
+
+	// A file of an older build has no such permission: it is off.
+	s := newStore(paths.Layout{Data: paths.DataDir(t.TempDir())})
+	if err := s.write(deviceFileName, []byte(`{"active":true,"token":"t","permissions":{"bypass":false,"logs":true}}`)); err != nil {
+		t.Fatal(err)
+	}
+	if p := s.readDevice().Permissions; p.Links || p.sendsLinks() || !p.Logs || defaultPermissions().Links {
+		t.Errorf("the permission of an old file: %+v", p)
+	}
+	st := newDeviceState()
+	st.Token, st.Permissions = "t", Permissions{Links: true}
+	s.writeDevice(st)
+	if err := s.flush(); err != nil || !s.readDevice().Permissions.Links {
+		t.Errorf("the permission is not kept: %v", err)
 	}
 }
