@@ -101,6 +101,13 @@ type deviceState struct {
 	// Poll — when to ask the server for messages of the team, see poll.go; nil —
 	// it was never asked. Not changed in place.
 	Poll *pollState `json:"poll,omitempty"`
+	// Shown — the numbers of the messages of the team shown in any conversation,
+	// a deleted one too, the newest last. Not changed in place.
+	// nil — not moved from the files yet, see moveShown.
+	Shown []string `json:"shown"`
+	// Gone — the conversations erased here the server is to finish. Not changed
+	// in place.
+	Gone []finishRecord `json:"finish,omitempty"`
 	// OwnOnly — the chat was turned on with an own model: there is no promo
 	// code, the regular mode is closed.
 	OwnOnly bool `json:"own_only,omitempty"`
@@ -347,10 +354,21 @@ func (s *store) drain() {
 				failed = err
 			}
 		}
-		for name, make := range batch {
+		// The list of the shown messages goes after the conversations they are in.
+		names := make([]string, 0, len(batch))
+		for name := range batch {
+			if name != deviceFileName {
+				names = append(names, name)
+			}
+		}
+		if _, ok := batch[deviceFileName]; ok {
+			names = append(names, deviceFileName)
+		}
+		for _, name := range names {
 			var data []byte
-			if make != nil {
-				data = make()
+			bytesOf := batch[name]
+			if bytesOf != nil {
+				data = bytesOf()
 			}
 			if err := s.write(name, data); err != nil {
 				debuglog.WarnLog("aichat: %s not saved: %v", name, err)

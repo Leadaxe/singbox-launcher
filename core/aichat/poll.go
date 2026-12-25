@@ -8,8 +8,13 @@ import (
 )
 
 // Once in a while the launcher asks the chat server whether the L×Box team has
-// written into a conversation that is not finished. One request for the whole
-// computer, silent whatever comes of it.
+// written. One request for the whole computer, silent whatever comes of it.
+//
+// While a conversation is going on it asks by terms: 10 minutes, 30, then every
+// two hours. When none is — they are finished, read only or deleted — it asks
+// once after the start of the launcher and once a day of its work, never sooner
+// than in two hours. A request that did not get through is repeated once, two
+// minutes after the VPN is connected.
 
 // ChatState — is a conversation going on.
 type ChatState string
@@ -40,6 +45,15 @@ const (
 	// pollFirstLook — the launcher starts with the system: the network and the VPN
 	// come first.
 	pollFirstLook = 15 * time.Second
+	// restFloor and restTerm — while no conversation is going on: not sooner after
+	// the last request, a restart included, and when again after a good one.
+	restFloor = 2 * time.Hour
+	restTerm  = 24 * time.Hour
+	// afterVPN — the repeat of a lost request.
+	afterVPN = 2 * time.Minute
+	// maxShown — the numbers of messages kept in state.json: the server repeats
+	// them for thirty days.
+	maxShown = 500
 )
 
 // The terms until the server names its own, seconds.
@@ -50,11 +64,17 @@ const defaultPollSpread = 900
 // pollState — when to ask next. A new one is made at every change.
 type pollState struct {
 	Next int64 `json:"next"` // ms
-	Step int   `json:"step"` // the number of the term Next was counted by
+	Step int   `json:"step"` // the number of the term Next was counted by; -1 — it is Rest
 	// Terms and Spread — as the server said last, seconds; the last term gets a
 	// random addition up to Spread.
 	Terms  []int64 `json:"next_s,omitempty"`
 	Spread *int64  `json:"spread_s,omitempty"`
+	// While no conversation is going on. Asked — the last request, ms, whatever
+	// it was for. Failed — it did not get through and was not repeated yet. Rest —
+	// restTerm of the server, seconds.
+	Asked  int64 `json:"asked,omitempty"`
+	Failed bool  `json:"failed,omitempty"`
+	Rest   int64 `json:"rest_s,omitempty"`
 }
 
 func (p pollState) terms() []int64 {
@@ -62,6 +82,13 @@ func (p pollState) terms() []int64 {
 		return defaultPollTerms
 	}
 	return p.Terms
+}
+
+func (p pollState) rest() time.Duration {
+	if p.Rest == 0 {
+		return restTerm
+	}
+	return time.Duration(p.Rest) * time.Second
 }
 
 func (p pollState) spread() int64 {
@@ -80,6 +107,9 @@ func (p *pollState) due(now time.Time) bool {
 	most := p.spread() + 1
 	for _, t := range p.terms() {
 		most += t
+	}
+	if p.Step < 0 {
+		most = int64(p.rest()/time.Second) + 1
 	}
 	left := time.UnixMilli(p.Next).Sub(now)
 	return left <= 0 || left > time.Duration(most)*time.Second
@@ -149,45 +179,104 @@ func (c *Controller) askNews(finished bool) {
 	}
 }
 
-// toAsk — is there a conversation to ask about, and what the server has not been
-// told.
-func (c *Controller) toAsk() (open bool, finish []finishRecord) {
+// toAsk — ready: the chat is on; open: some conversation is going on; what the
+// server has not been told.
+func (c *Controller) toAsk() (ready, open bool, finish []finishRecord) {
 	if !c.loaded || !c.device.Active || c.device.Token == "" || c.stopped() {
-		return false, nil
+		return false, false, nil
 	}
 	for _, t := range c.talks {
 		if !t.listed() || t.readOnly() != "" {
 			continue
 		}
-		open = open || t.state != ChatFinished
+		open = open || t.state != ChatFinished && !t.onlyLetter()
 		if t.closing > 0 && len(finish) < maxFinish {
 			finish = append(finish, finishRecord{Conversation: t.id, Seq: t.closing})
 		}
 	}
-	return open, finish
+	for _, f := range c.device.Gone {
+		if len(finish) < maxFinish {
+			finish = append(finish, f)
+		}
+	}
+	return true, open, finish
+}
+
+// retryDue — it is time for the repeat after the VPN was connected.
+func (c *Controller) retryDue() bool {
+	return !c.retryAt.IsZero() && !c.clock().Before(c.retryAt) && (c.opts.Host.VPNOn == nil || c.opts.Host.VPNOn())
+}
+
+// restDue — the same as due while no conversation is going on.
+func (c *Controller) restDue() bool {
+	p, now := c.pollNow(), c.clock()
+	since := now.Sub(time.UnixMilli(p.Asked))
+	switch {
+	case p.Asked == 0:
+		return !c.askedOnce
+	case since < 0: // the clock was set back
+		return true
+	case since < restFloor:
+		return false
+	}
+	return !c.askedOnce || since >= p.rest()
+}
+
+// VPNConnected — the VPN of this computer came up. A request lost before that is
+// repeated once.
+func (c *Controller) VPNConnected() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.vpnAt = c.clock()
+	if c.pollNow().Failed {
+		c.retryAt = c.vpnAt.Add(afterVPN)
+	}
+}
+
+// lost — nobody has got the request. The VPN may have come up while it was on
+// its way.
+func (c *Controller) lost() {
+	p := c.pollNow()
+	p.Failed = true
+	c.device.Poll = &p
+	c.store.writeDevice(c.device)
+	if at := c.vpnAt.Add(afterVPN); !c.vpnAt.IsZero() && at.After(c.clock()) {
+		c.retryAt = at
+	}
 }
 
 func (c *Controller) askOnce(finished bool) {
-	open, finish := c.toAsk()
-	due := c.device.Poll.due(c.clock())
-	if c.sleeps() || !(due && (open || len(finish) > 0) || finished && len(finish) > 0) {
+	ready, open, finish := c.toAsk()
+	retry := !open && c.retryDue()
+	due := open && c.device.Poll.due(c.clock()) || !open && (retry || c.restDue())
+	if !ready || c.sleeps() || !(due || finished && len(finish) > 0) {
 		return
 	}
 	online := false
 	c.outside(func() { online = c.network() })
-	open, finish = c.toAsk()
-	if !online || !open && len(finish) == 0 {
-		return // no network: the term waits for it
+	if ready, open, finish = c.toAsk(); !ready {
+		return
 	}
-	if due {
-		// Before the request: whatever comes of it, the next one is not sooner.
+	if !online { // the term waits for the network
+		if !open && !retry {
+			c.askedOnce = true
+			c.lost()
+		}
+		return
+	}
+	// Before the request: whatever comes of it, the next one is not sooner.
+	p := c.pollNow()
+	if due && open {
 		step := 0
-		if p := c.device.Poll; p != nil {
+		if c.device.Poll != nil {
 			step = p.Step + 1
 		}
-		c.device.Poll = c.pollNow().after(step, c.clock(), c.random)
-		c.store.writeDevice(c.device)
+		p = *p.after(step, c.clock(), c.random)
 	}
+	p.Asked, p.Failed = c.clock().UnixMilli(), false
+	c.askedOnce, c.retryAt = true, time.Time{}
+	c.device.Poll = &p
+	c.store.writeDevice(c.device)
 	mine := c.device.Poll
 	revs := map[*talk]int{}
 	for _, t := range c.talks {
@@ -196,12 +285,27 @@ func (c *Controller) askOnce(finished bool) {
 	at, token, account, relay := c.address(), c.device.Token, c.device.Account, c.now.route.relay
 	var r *reply
 	c.outside(func() { r = c.client.poll(at, token, finish, relay) })
-	if r == nil || c.stopped() || !c.device.Active || c.device.Token != token || c.device.Account != account {
+	if c.stopped() || !c.device.Active || c.device.Token != token || c.device.Account != account {
+		return
+	}
+	if r == nil {
+		if !open && !retry {
+			c.lost()
+		}
 		return
 	}
 	switch r.errorCode {
 	case "":
-	case errCodeRevoked, errCodeRequired:
+	case errCodeRequired:
+		// The server has nothing for this computer, no more than that: nothing is
+		// erased, ask in a day.
+		c.told(finish)
+		p := c.pollNow()
+		p.Step, p.Next = -1, c.clock().Add(p.rest()).UnixMilli()
+		c.device.Poll = &p
+		c.store.writeDevice(c.device)
+		return
+	case errCodeRevoked:
 		c.revoked(r, c.now)
 		c.now.keep()
 		c.changed()
@@ -214,7 +318,7 @@ func (c *Controller) askOnce(finished bool) {
 	}
 	c.told(finish)
 	a := r.news()
-	c.takeTerms(a, due && c.device.Poll == mine)
+	c.takeTerms(a, due && open && c.device.Poll == mine)
 	if c.takeNews(a.dialogs, revs) && !c.stopped() && c.device.Active {
 		c.pollSoon()
 	}
@@ -225,13 +329,16 @@ func (c *Controller) askOnce(finished bool) {
 func (c *Controller) takeTerms(a pollAnswer, recount bool) {
 	p := c.pollNow()
 	was := p
+	if a.rest > 0 {
+		p.Rest = a.rest
+	}
 	if a.terms != nil {
 		p.Terms = a.terms
 	}
 	if a.spread >= 0 {
 		p.Spread = &a.spread
 	}
-	same := was.spread() == p.spread() && len(was.terms()) == len(p.terms())
+	same := was.spread() == p.spread() && was.Rest == p.Rest && len(was.terms()) == len(p.terms())
 	for i := 0; same && i < len(p.terms()); i++ {
 		same = was.terms()[i] == p.terms()[i]
 	}
@@ -248,6 +355,13 @@ func (c *Controller) takeTerms(a pollAnswer, recount bool) {
 // told — the server knows of these.
 func (c *Controller) told(finish []finishRecord) {
 	for _, f := range finish {
+		for i, g := range c.device.Gone {
+			if g == f {
+				c.device.Gone = append(c.device.Gone[:i:i], c.device.Gone[i+1:]...)
+				c.store.writeDevice(c.device)
+				break
+			}
+		}
 		if t := c.byNumber(f.Conversation); t != nil && t.closing == f.Seq {
 			t.wake() // the head is written with the file
 			if t.closing == f.Seq {
@@ -274,9 +388,10 @@ func (c *Controller) takeNews(dialogs []pollDialog, revs map[*talk]int) (news bo
 	for _, d := range dialogs {
 		t := c.byNumber(d.conversation)
 		if t == nil {
+			news = c.takeLetter(d) || news
 			continue
 		}
-		news = t.takeMessages(d.messages) || news
+		news = t.takeMessages(d.messages, nil) || news
 		if rev, asked := revs[t]; asked && rev == t.stateRev {
 			t.takeCompressed(d.compressed)
 			t.takeState(d.state)
@@ -287,7 +402,8 @@ func (c *Controller) takeNews(dialogs []pollDialog, revs map[*talk]int) (news bo
 
 // takeMessages shows those not shown yet. The server repeats them in every
 // answer, so nothing is lost with a connection.
-func (c *talk) takeMessages(list []teamMessage) bool {
+// letter — see letters.go; nil in their own conversation.
+func (c *talk) takeMessages(list []teamMessage, letter *letterAbout) bool {
 	if len(list) == 0 {
 		return false
 	}
@@ -295,30 +411,31 @@ func (c *talk) takeMessages(list []teamMessage) bool {
 	if c.dead || c.deleted || c.broken {
 		return false
 	}
-	shown := map[string]bool{}
-	for _, id := range c.shown {
-		shown[id] = true
-	}
-	before := len(c.shown)
+	count := 0
 	for _, m := range list {
-		if shown[m.id] {
+		if !c.isNew(m.id) {
 			continue
 		}
-		shown[m.id] = true
+		c.remember(m.id)
+		// The launcher was closed before the list was written.
+		if c.hasMessage(m.id) {
+			continue
+		}
+		count++
 		if m.at.IsZero() {
 			m.at = c.clock()
 		}
-		c.shown = append(c.shown, m.id)
-		c.add(&entry{kind: EntryMessage, messageID: m.id, from: m.from, text: m.text, at: m.at, button: m.button, labels: c.labels})
+		c.add(&entry{kind: EntryMessage, messageID: m.id, from: m.from, text: m.text, at: m.at, button: m.button, letter: letter, labels: c.labels})
 		if c.last.Before(m.at) {
 			c.last = m.at
 		}
 		c.wrote = m.from
 	}
-	if len(c.shown) == before {
+	c.writeShown()
+	if count == 0 {
 		return false
 	}
-	debuglog.InfoLog("aichat: %d new messages of the server in a conversation", len(c.shown)-before)
+	debuglog.InfoLog("aichat: %d new messages of the server in a conversation", count)
 	c.unseen = true
 	c.keep()
 	c.changed()
@@ -361,11 +478,11 @@ func (c *talk) setState(s ChatState) {
 }
 
 func (c *talk) canFinish() bool {
-	return c.currentState() == ChatOpen && c.listed() && c.readOnly() == "" && !c.busy && !c.working() && !c.cardWaits()
+	return c.currentState() == ChatOpen && !c.onlyLetter() && c.listed() && c.readOnly() == "" && !c.busy && !c.working() && !c.cardWaits()
 }
 
-// FinishChat — "Finish the conversation": the server is not asked about it any
-// more, a new message opens it again. Works without a connection: the server is
+// FinishChat — "Finish the conversation": the server is asked rarely when no other
+// one is going on, a new message opens it again. Works without a connection: the server is
 // told later. Reads a file: not for the thread of the window. false — there is no
 // such conversation, it is finished already, read only or at work.
 func (c *Controller) FinishChat(id string) bool {
@@ -381,7 +498,7 @@ func (c *Controller) FinishChat(id string) bool {
 		return false // meanwhile
 	}
 	t.setState(ChatFinished)
-	t.closing = t.seq - 1 // 0 — the server has not heard of it at all
+	t.closing = t.lastStep() // 0 — the server has not heard of it at all
 	t.keep()
 	c.changed()
 	go c.askNews(true)

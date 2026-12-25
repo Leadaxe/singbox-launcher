@@ -220,10 +220,10 @@ func setEnabled(o fyne.Disableable, on bool) {
 	}
 }
 
-// hasQuestion — the person wrote something in this conversation.
+// hasQuestion — the person or the L×Box team wrote something in this conversation.
 func hasQuestion(v chatcore.View) bool {
 	for _, e := range v.Entries {
-		if e.Kind == chatcore.EntryUser {
+		if e.Kind == chatcore.EntryUser || e.Kind == chatcore.EntryMessage {
 			return true
 		}
 	}

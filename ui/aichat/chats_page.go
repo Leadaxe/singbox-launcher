@@ -242,6 +242,12 @@ func dayText(at, now time.Time, clock bool) string {
 	case day(at) == day(now.AddDate(0, 0, -1)):
 		return locale.T("yesterday")
 	}
+	return dateText(at, now)
+}
+
+// dateText — the day of the month, with the year when it is another one.
+func dateText(at, now time.Time) string {
+	at, now = at.Local(), now.Local()
 	text := locale.Tf(dayKeys[at.Month()-1], at.Day())
 	if at.Year() != now.Year() {
 		text += " " + strconv.Itoa(at.Year())
