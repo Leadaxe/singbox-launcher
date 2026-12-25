@@ -88,11 +88,10 @@ func TestWayIsToldByTheTransport(t *testing.T) {
 		}
 	}
 	// A connection ends with the answer, and a core with a Clash API forgets it.
-	var open atomic.Bool
+	var ended atomic.Bool
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		open.Store(true)
 		time.Sleep(100 * time.Millisecond)
-		open.Store(false)
+		ended.Store(true)
 		w.WriteHeader(http.StatusBadRequest)
 	}))
 	defer server.Close()
@@ -102,7 +101,7 @@ func TestWayIsToldByTheTransport(t *testing.T) {
 	clash := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		asked++
 		list := []map[string]any{}
-		for open.Load() && len(ports) > 0 {
+		for !ended.Load() && len(ports) > 0 {
 			list = append(list, map[string]any{"id": "x", "start": time.Now(), "chains": []string{"A", "AI NL"},
 				"metadata": map[string]any{"network": "tcp", "sourcePort": <-ports}})
 		}
