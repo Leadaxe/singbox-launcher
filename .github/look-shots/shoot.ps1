@@ -46,20 +46,22 @@ function Shot($h, $n) {
   $g.CopyFromScreen($r.L, $r.T, 0, 0, $i.Size); $i.Save("$Out\$Pre-$n.png"); $g.Dispose(); $i.Dispose()
   [W]::SetWindowPos($h, [IntPtr](-2), 0, 0, 0, 0, 0x43) | Out-Null
 }
-$p = Start-Process $Exe -WorkingDirectory (Split-Path $Exe) -PassThru
-$h = [IntPtr]::Zero
-foreach ($k in 1..60) {
+Start-Process $Exe -WorkingDirectory (Split-Path $Exe)
+$main = $null
+foreach ($k in 1..90) {
   Start-Sleep 1
-  $l = [W]::Of($p.Id)
-  $q = $l | Where-Object { [W]::Title($_) -like "*OpenGL*" } | Select-Object -First 1
-  if ($q) { [W]::SetForegroundWindow($q) | Out-Null; Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait("{ENTER}"); Start-Sleep 3
-    $p = Get-Process singbox-launcher* | Select-Object -First 1; continue }
-  if ((Ask "/sections") -like "*[[]*") { break }
+  foreach ($x in Get-Process singbox-launcher* -ErrorAction SilentlyContinue) {
+    foreach ($h in [W]::Of($x.Id)) {
+      $t = [W]::Title($h)
+      if ($t -like "*OpenGL*") { "$k asks: $t"; [W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait("{ENTER}"); Start-Sleep 3 }
+      elseif ($t -like "*Launcher*") { $main = $h; $p = $x }
+    }
+  }
+  if ($main) { "$k window of $($p.Id)"; break }
 }
-Start-Sleep 12
-$p = Get-Process singbox-launcher* | Select-Object -First 1
+if (-not $main) { "NO WINDOW"; Screen "screen"; Get-Process singbox-launcher* -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.Id -Force }; exit }
+Start-Sleep 14
 $l = [W]::Of($p.Id); $l | ForEach-Object { "window $_ '$([W]::Title($_))'" }
-$main = $l | Select-Object -First 1
 Ask "/open?i=0" | Out-Null
 "$(Ask '/zz?window=0')"
 foreach ($i in 0..5) { Ask "/open?i=$i" | Out-Null; Start-Sleep 1

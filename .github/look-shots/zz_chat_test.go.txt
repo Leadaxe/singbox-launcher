@@ -129,6 +129,8 @@ func TestZZChat(t *testing.T) {
 	page := func(k pageKind) func(*chatWindow) { return func(w *chatWindow) { w.open(k) } }
 	down := func(w *chatWindow) { w.open(pageSettings); test.Pump(200 * time.Millisecond); w.setup.scroll.ScrollToBottom() }
 	asks := func(w *chatWindow) {
+		w.chat.SetPermissions(chatcore.Permissions{})
+		test.Pump(200 * time.Millisecond)
 		w.chat.NewConversation()
 		go w.chat.Send("Посмотри журнал")
 		test.Pump(900 * time.Millisecond)

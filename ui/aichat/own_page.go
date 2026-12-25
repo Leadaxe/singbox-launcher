@@ -34,7 +34,7 @@ type ownPage struct {
 	keyNote  *grayText
 	listLine *fyne.Container
 	models   *modelsView
-	via      *widget.Check // through the L×Box server
+	via      *fynewidget.Switch // through the L×Box server
 	viaRow   fyne.CanvasObject
 	consent  fyne.CanvasObject
 	needs    *grayText // what is missing
@@ -104,13 +104,13 @@ func newOwnPage(w *chatWindow) *ownPage {
 		p.keep()
 	}, func() { p.relayout() })
 
-	p.via = widget.NewCheck(locale.T("Go through the L×Box server"), func(on bool) {
+	p.via = fynewidget.NewSwitch(func(on bool) {
 		if !p.filling {
 			p.setVia(on)
 		}
 	})
-	p.viaRow = newColumn(-theme.InnerPadding(), p.via, container.NewBorder(nil, nil, gap(theme.IconInlineSize()), nil,
-		hint(locale.T("Turn on if the service does not answer from your country. The key passes through the server."))))
+	p.viaRow = fynewidget.NewSettingsBlock("", fynewidget.NewSettingsRow(locale.T("Go through the L×Box server"),
+		locale.T("Turn on if the service does not answer from your country. The key passes through the server."), p.via))
 
 	p.consent = consent(locale.T(activateConsentText))
 	p.check = widget.NewButton(locale.T("Check connection"), p.runCheck)

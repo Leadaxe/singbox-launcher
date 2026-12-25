@@ -193,6 +193,8 @@ jobs:
           CGO_ENABLED: 1
         run: |
           Copy-Item .github\look-shots\zzwin.go.txt zzwin.go
+          # The launcher starts itself again with Mesa while the first one still holds the port.
+          (Get-Content idlecheck.go -Raw).Replace('go func() { panic(http.ListenAndServe(addr, mux)) }()', 'go func() { for { _ = http.ListenAndServe(addr, mux) } }()') | Set-Content idlecheck.go
           go build -tags idlecheck -ldflags "-H windowsgui -X singbox-launcher/internal/constants.AppVersion=v2.5.0" -o new.exe .
           if ($LASTEXITCODE) { exit 1 }
       - name: Pictures
