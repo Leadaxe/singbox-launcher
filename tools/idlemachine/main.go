@@ -22,7 +22,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	"singbox-launcher/internal/daemonpb"
+	daemonpb "singbox-launcher/internal/daemonpb"
 )
 
 type machine struct {
