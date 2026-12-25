@@ -36,6 +36,9 @@ type KeyRef struct {
 	// KeyNo — which key of the subscription Owner it is: many servers share a
 	// key, and the name of one of them misleads. 0 — not a key of its servers.
 	KeyNo int `json:"key_no,omitempty"`
+	// LinkNo — a whole link the person sent and chose to cut out: the number of
+	// its label URLn. 0 — a key.
+	LinkNo int `json:"link_no,omitempty"`
 }
 
 // keyID — what a label stands for. A label inside a link is put back byte for
@@ -60,7 +63,23 @@ type secret struct {
 	same *secret
 	// home — addresses of the link the person sent the key in.
 	home map[string]bool
+	// sent — known only from the words of the person, not from the settings.
+	sent bool
 }
+
+// name — the label without its delimiters.
+func (s *secret) name() string {
+	if s.LinkNo > 0 {
+		return urlName + strconv.Itoa(s.LinkNo)
+	}
+	return keyName + strconv.Itoa(s.number)
+}
+
+// The names of labels: a key, a link cut out of the words of the person.
+const (
+	keyName = "KEY"
+	urlName = "URL"
+)
 
 func (s *secret) base() *secret {
 	if s.same != nil {
@@ -126,6 +145,9 @@ type secretLabels struct {
 	names     map[string]bool
 	byID      map[keyID]*secret
 	all       []*secret
+	// urls — the links behind URLn, in the order of their numbers.
+	urls  []*secret
+	byURL map[string]*secret
 	// lastNo — the last number given to a key of the subscription.
 	lastNo map[string]int
 
@@ -143,7 +165,7 @@ type secretLabels struct {
 	// shown — whose key stands under a number, with a lock of its own: the window
 	// asks for the names while mu is held for a long document.
 	shownMu sync.RWMutex
-	shown   map[int]shownKey
+	shown   map[string]shownKey
 
 	encodedDelimiter string
 	labelRe          *regexp.Regexp
@@ -208,6 +230,8 @@ type readLink struct {
 // maxReadLinks — the limit of the table of read links.
 const maxReadLinks = 20000
 
+const labelName = `((?:` + keyName + `|` + urlName + `)\d+)`
+
 func newSecretLabels() *secretLabels { return newSecretLabelsWith(randomDelimiter()) }
 
 func newSecretLabelsWith(delimiter string) *secretLabels {
@@ -215,7 +239,8 @@ func newSecretLabelsWith(delimiter string) *secretLabels {
 	l := &secretLabels{
 		delimiter:        delimiter,
 		names:            map[string]bool{},
-		shown:            map[int]shownKey{},
+		shown:            map[string]shownKey{},
+		byURL:            map[string]*secret{},
 		byID:             map[keyID]*secret{},
 		lastNo:           map[string]int{},
 		needles:          map[string]*needleList{},
@@ -223,8 +248,8 @@ func newSecretLabelsWith(delimiter string) *secretLabels {
 		indexed:          map[string]bool{},
 		own:              map[string]bool{},
 		encodedDelimiter: enc,
-		labelRe:          regexp.MustCompile(regexp.QuoteMeta(delimiter) + `KEY(\d+)` + regexp.QuoteMeta(delimiter)),
-		encodedLabelRe:   regexp.MustCompile(`(?i)` + regexp.QuoteMeta(enc) + `KEY(\d+)` + regexp.QuoteMeta(enc)),
+		labelRe:          regexp.MustCompile(regexp.QuoteMeta(delimiter) + labelName + regexp.QuoteMeta(delimiter)),
+		encodedLabelRe:   regexp.MustCompile(`(?i)` + regexp.QuoteMeta(enc) + labelName + regexp.QuoteMeta(enc)),
 	}
 	for _, n := range storageSecretKeys {
 		l.names[n] = true
@@ -243,6 +268,8 @@ type labelsFile struct {
 	Secrets   [][3]string `json:"secrets"`
 	// More — what else is known of a secret, by its number.
 	More map[int]secretMore `json:"more,omitempty"`
+	// URLs — the links behind URL1, URL2…
+	URLs []string `json:"urls,omitempty"`
 }
 
 type secretMore struct {
@@ -316,6 +343,9 @@ func (l *secretLabels) toFile(ownKeys map[string]string) labelsFile {
 			f.More[s.number] = more
 		}
 	}
+	for _, s := range l.urls {
+		f.URLs = append(f.URLs, s.value)
+	}
 	return f
 }
 
@@ -354,6 +384,9 @@ func labelsFromFile(f labelsFile, ownKeys map[string]string) (*secretLabels, err
 			l.linkParts(s.full(), false, keyOwner{origin: s.Origin}, nil)
 		}
 	}
+	for _, link := range f.URLs {
+		l.addURL(link)
+	}
 	return l, nil
 }
 
@@ -390,7 +423,7 @@ func encodeComponent(s string) string {
 type span struct{ from, to int }
 
 func (l *secretLabels) label(s *secret) string {
-	return l.delimiter + "KEY" + strconv.Itoa(s.number) + l.delimiter
+	return l.delimiter + s.name() + l.delimiter
 }
 
 // addNames — names of the secret variables of the template.
@@ -441,6 +474,7 @@ func (l *secretLabels) register(id keyID, o keyOwner, home map[string]bool) *sec
 		s.KeyRef = l.refOf(o)
 		l.show(s)
 	}
+	s.sent = s.sent && o.origin == OriginMessage
 	if o.node != nil && *o.node == 0 && s.Owner == o.name {
 		*o.node = s.KeyNo
 	}
@@ -466,38 +500,34 @@ func (l *secretLabels) refOf(o keyOwner) KeyRef {
 }
 
 // shownKey — what the window shows for a label. same — the number of the key
-// this one is a spelling of: its name is there; 0 — it has its own.
+// this one is a spelling of: its name is there; empty — it has its own.
 type shownKey struct {
 	ref  KeyRef
-	same int
+	same string
 }
 
 func (l *secretLabels) show(s *secret) {
 	k := shownKey{ref: s.KeyRef}
 	if s.same != nil {
-		k.same = s.same.number
+		k.same = s.same.name()
 	}
 	l.shownMu.Lock()
 	defer l.shownMu.Unlock()
-	l.shown[s.number] = k
+	l.shown[s.name()] = k
 }
 
-func (l *secretLabels) shownRef(number string) (KeyRef, bool) {
-	n, err := strconv.Atoi(number)
-	if err != nil {
-		return KeyRef{}, false
-	}
+func (l *secretLabels) shownRef(name string) (KeyRef, bool) {
 	l.shownMu.RLock()
 	defer l.shownMu.RUnlock()
-	k, ok := l.shown[n]
-	if ok && k.same != 0 {
+	k, ok := l.shown[name]
+	if ok && k.same != "" {
 		k = l.shown[k.same]
 	}
 	return k.ref, ok
 }
 
 func (l *secretLabels) add(id keyID, ref KeyRef) *secret {
-	s := &secret{number: len(l.all) + 1, keyID: id, KeyRef: ref}
+	s := &secret{number: len(l.all) + 1, keyID: id, KeyRef: ref, sent: ref.Origin == OriginMessage}
 	if id.spell != "" {
 		s.same = l.byID[keyID{value: id.value}]
 	}
@@ -507,6 +537,26 @@ func (l *secretLabels) add(id keyID, ref KeyRef) *secret {
 	if ref.KeyNo > l.lastNo[ref.Owner] {
 		l.lastNo[ref.Owner] = ref.KeyNo
 	}
+	l.indexValue(s)
+	return s
+}
+
+// addURL — the label of a whole link; the same link has the same number.
+func (l *secretLabels) addURL(link string) *secret {
+	if s := l.byURL[link]; s != nil {
+		return s
+	}
+	s := &secret{keyID: keyID{value: link}, sent: true, KeyRef: KeyRef{Origin: OriginMessage, LinkNo: len(l.urls) + 1}}
+	l.urls = append(l.urls, s)
+	l.byURL[link] = s
+	l.show(s)
+	l.indexValue(s)
+	return s
+}
+
+// indexValue — the value is found in every spelling.
+func (l *secretLabels) indexValue(s *secret) {
+	id := s.keyID
 	texts := []string{id.value}
 	if id.spell != "" {
 		texts = []string{id.spell}
@@ -525,7 +575,6 @@ func (l *secretLabels) add(id keyID, ref KeyRef) *secret {
 			l.index(needle{text: spell(text), parts: []needlePart{{key: s}}, link: strings.Contains(id.value, "://")})
 		}
 	}
-	return s
 }
 
 // spellers — the ways a value is written in what leaves the computer: as is,
@@ -688,13 +737,98 @@ func (l *secretLabels) mask(doc any) any {
 	return l.walk(doc, nil, keyOwner{origin: OriginOther}, true)
 }
 
-// maskText — a text with labels. message — the person wrote it: the path and
-// the parameters of a web link may be the key of a subscription and are hidden
-// too, unless the site is public.
-func (l *secretLabels) maskText(text string, message bool) string {
+// maskText — a text not written by the person with labels.
+func (l *secretLabels) maskText(text string) string {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return l.maskTextLocked(text, message)
+	return l.maskTextLocked(text)
+}
+
+// LinkChoice — what to do with the links the launcher does not know in one
+// message of the person.
+type LinkChoice string
+
+const (
+	// LinksByLook — nobody was asked: the path and the parameters of a web link may
+	// be the key of a subscription and are hidden, unless the site is public.
+	LinksByLook LinkChoice = ""
+	LinksKeep   LinkChoice = "keep" // the message goes through the filter of the logs
+	LinksCut    LinkChoice = "cut"  // URLn in place of each link, the rest as in the logs
+)
+
+// maskWords — the words of the person with labels.
+func (l *secretLabels) maskWords(text string, links LinkChoice) string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	owner := keyOwner{origin: OriginMessage}
+	switch links {
+	case LinksKeep:
+		c := l.textCuts(text, owner, false)
+		c.sent = true
+		return l.render(text, c)
+	case LinksCut:
+		var out strings.Builder
+		at := 0
+		for _, s := range append(l.newLinks(text), span{len(text), len(text)}) {
+			part := text[at:s.from]
+			out.WriteString(l.render(part, l.textCuts(part, owner, false)))
+			if s.to > s.from {
+				out.WriteString(l.label(l.addURL(text[s.from:s.to])))
+			}
+			at = s.to
+		}
+		return out.String()
+	}
+	return l.render(text, l.textCuts(text, owner, true))
+}
+
+// hasNewLinks — is there something to ask LinkChoice about.
+func (l *secretLabels) hasNewLinks(text string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return len(l.newLinks(text)) > 0
+}
+
+// newLinks — the links that LinksByLook hides, the logs do not and the settings
+// do not have: a web link, also inside a link of another program.
+func (l *secretLabels) newLinks(text string) (out []span) {
+	for _, found := range linksIn(text) {
+		link := text[found.from:found.to]
+		hidden := false
+		switch {
+		case found.node: // its keys are hidden whatever the choice is
+		case isTelegramApp(link):
+			hidden = len(encodedNodeLinks(link)) > 0
+		case isPublic(link):
+			hidden = len(publicLinkKeys(link)) > 0
+		case isWebLink(link):
+			_, tail := webLinkParts(link)
+			hidden = tail.to > 0
+		default:
+			s, ok := linkSpan(link, true)
+			hidden = ok && s == span{0, len(link)}
+		}
+		if !hidden {
+			continue
+		}
+		// Known also when only the name after # is another one.
+		if n := l.hitAt(text, found.from, false); n != nil && !n.isSent() && (len(n.text) >= len(link) || strings.Contains(link[:len(n.text)+1], "#")) {
+			continue
+		}
+		out = append(out, found.span)
+	}
+	return out
+}
+
+// isSent — a link known only from the words of the person.
+func (n *needle) isSent() bool {
+	for _, p := range n.parts {
+		// A link to a server is hidden by its look whatever the choice is.
+		if p.key != nil && p.key.sent && (p.key.prefix != "" || strings.Contains(p.key.value, "://") && !isNodeLink(p.key.value)) {
+			return true
+		}
+	}
+	return false
 }
 
 // cut — a part of a text replaced by a label; no key — the part stays as it is.
@@ -708,6 +842,8 @@ type cut struct {
 type cuts struct {
 	list []cut
 	open []foundLink
+	// sent — the links known only from the words of the person stay as they are.
+	sent bool
 }
 
 func (c *cuts) link(at int, parts []linkPart, names []span) {
@@ -729,15 +865,11 @@ func (c *cuts) opened(at int) *foundLink {
 	return nil
 }
 
-func (l *secretLabels) maskTextLocked(text string, message bool) string {
+func (l *secretLabels) maskTextLocked(text string) string {
 	if text == "" {
 		return text
 	}
-	owner := keyOwner{origin: OriginOther}
-	if message {
-		owner.origin = OriginMessage
-	}
-	return l.render(text, l.textCuts(text, owner, message))
+	return l.render(text, l.textCuts(text, keyOwner{origin: OriginOther}, false))
 }
 
 func (l *secretLabels) render(text string, c cuts) string {
@@ -771,7 +903,7 @@ func (l *secretLabels) render(text string, c cuts) string {
 			in = &c.open[open]
 		}
 		n := l.hitAt(text, i, in != nil)
-		if n == nil {
+		if n == nil || c.sent && n.isSent() {
 			i++
 			continue
 		}
@@ -839,8 +971,8 @@ var (
 const urlTail = ".,;:!?)]}»\\"
 
 // textCuts — what is hidden in a text by its look: keys in links, keys of INI
-// and JSON, PEM.
-func (l *secretLabels) textCuts(text string, owner keyOwner, message bool) cuts {
+// and JSON, PEM. links — any web link too, see LinksByLook.
+func (l *secretLabels) textCuts(text string, owner keyOwner, links bool) cuts {
 	var c cuts
 	whole := func(from, to int, home map[string]bool) {
 		c.list = append(c.list, cut{span{from, to}, l.register(keyID{value: text[from:to]}, owner, home)})
@@ -857,10 +989,10 @@ func (l *secretLabels) textCuts(text string, owner keyOwner, message bool) cuts 
 	for _, found := range linksIn(text) {
 		link := text[found.from:found.to]
 		var home map[string]bool
-		if message {
+		if owner.origin == OriginMessage {
 			home = addressesIn(link)
 		}
-		if found.node || message && isWebLink(link) {
+		if found.node || links && isWebLink(link) {
 			parts, names, ok := l.linkParts(link, found.node, owner, home)
 			switch {
 			case ok:
@@ -872,14 +1004,14 @@ func (l *secretLabels) textCuts(text string, owner keyOwner, message bool) cuts 
 			continue
 		}
 		if isTelegramApp(link) {
-			if message {
+			if links {
 				for _, k := range encodedNodeLinks(link) {
 					whole(found.from+k.from, found.from+k.to, home)
 				}
 			}
 			continue
 		}
-		if s, ok := linkSpan(link, message); ok {
+		if s, ok := linkSpan(link, links); ok {
 			whole(found.from+s.from, found.from+s.to, home)
 		}
 	}
@@ -921,14 +1053,15 @@ func (l *secretLabels) textCuts(text string, owner keyOwner, message bool) cuts 
 }
 
 // linkSpan — what to hide in a link that is neither a known link to a server
-// nor a web link of the person; false — nothing.
-func linkSpan(link string, message bool) (span, bool) {
+// nor a web link of the person; false — nothing. whole — a link that may have
+// another one inside is hidden as a whole.
+func linkSpan(link string, whole bool) (span, bool) {
 	at := strings.Index(link, "://") + 3
 	authority := link[at:]
 	if i := strings.IndexAny(authority, `/?#\`); i >= 0 {
 		authority = authority[:i]
 	}
-	if message && (strings.Contains(strings.ToLower(link), "%3a%2f%2f") ||
+	if whole && (strings.Contains(strings.ToLower(link), "%3a%2f%2f") ||
 		(len(authority) >= 40 && !strings.ContainsAny(authority, ".:"))) {
 		// An import link with a subscription inside, or a node link this build
 		// does not know, packed in base64.
@@ -975,16 +1108,21 @@ func (l *secretLabels) hasLabel(api string, body any) bool {
 	return strings.Contains(text, core)
 }
 
-func (l *secretLabels) byNumber(number string) (*secret, error) {
+// byName — the secret behind a label: KEY1, URL1, in a path in small letters too.
+func (l *secretLabels) byName(name string) (*secret, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	n, err := strconv.Atoi(number)
-	if err != nil || n < 1 || n > len(l.all) {
-		return nil, unknownLabelError("KEY" + number)
+	list, kind, number := l.all, strings.ToUpper(name[:len(keyName)]), name[len(keyName):]
+	if kind == urlName {
+		list = l.urls
 	}
-	s := *l.all[n-1]
+	n, err := strconv.Atoi(number)
+	if err != nil || n < 1 || n > len(list) {
+		return nil, unknownLabelError(kind + number)
+	}
+	s := *list[n-1]
 	if s.value == "" { // a key of the own model that is no more
-		return nil, unknownLabelError("KEY" + number)
+		return nil, unknownLabelError(kind + number)
 	}
 	s.KeyRef = s.base().KeyRef
 	home := s.base().home
@@ -999,7 +1137,7 @@ func (l *secretLabels) byNumber(number string) (*secret, error) {
 func (l *secretLabels) substitute(re *regexp.Regexp, s string, value func(*secret) string) (string, error) {
 	var failed error
 	out := re.ReplaceAllStringFunc(s, func(m string) string {
-		sec, err := l.byNumber(re.FindStringSubmatch(m)[1])
+		sec, err := l.byName(re.FindStringSubmatch(m)[1])
 		if err != nil {
 			failed = err
 			return m
@@ -1161,29 +1299,26 @@ func (l *secretLabels) restoreJSONText(s string) (string, error) {
 // usesOf — which keys a call gets and which hosts they go to. One key in links
 // to different hosts makes as many records.
 func (l *secretLabels) usesOf(api string, body any) ([]KeyUse, error) {
-	type place struct {
-		number int
-		host   string
-	}
+	type place struct{ name, host string }
 	seen := map[place]bool{}
-	hosted := map[int]bool{}
+	hosted := map[string]bool{}
 	var order []place
 	uses := map[place]KeyUse{}
 	var failed error
 	scan := func(s string) {
 		for _, re := range []*regexp.Regexp{l.labelRe, l.encodedLabelRe} {
 			for _, m := range re.FindAllStringSubmatchIndex(s, -1) {
-				sec, err := l.byNumber(s[m[2]:m[3]])
+				sec, err := l.byName(s[m[2]:m[3]])
 				if err != nil {
 					failed = err
 					continue
 				}
-				p := place{sec.base().number, hostAround(s, m[0], m[1], sec.full())}
+				p := place{sec.base().name(), hostAround(s, m[0], m[1], sec.full())}
 				if seen[p] {
 					continue
 				}
 				seen[p] = true
-				hosted[p.number] = hosted[p.number] || p.host != ""
+				hosted[p.name] = hosted[p.name] || p.host != ""
 				order = append(order, p)
 				uses[p] = KeyUse{KeyRef: sec.KeyRef, Host: p.host, id: sec.keyID, home: sec.home}
 			}
@@ -1204,7 +1339,7 @@ func (l *secretLabels) usesOf(api string, body any) ([]KeyUse, error) {
 	}
 	var out []KeyUse
 	for _, p := range order {
-		if p.host != "" || !hosted[p.number] {
+		if p.host != "" || !hosted[p.name] {
 			out = append(out, uses[p])
 		}
 	}
@@ -1387,7 +1522,7 @@ func (l *secretLabels) walk(v any, fields map[string]*registry.Field, o keyOwner
 		return out
 	case string:
 		if masking {
-			return l.maskTextLocked(x, false)
+			return l.maskTextLocked(x)
 		}
 		return x
 	case map[string]any:
@@ -1440,7 +1575,7 @@ func (l *secretLabels) walkMap(v map[string]any, fields map[string]*registry.Fie
 		outKey := key
 		// A password may be the very word "password": the name of a field is not it.
 		if masking && !l.isSecretName(key) {
-			outKey = l.maskTextLocked(key, false)
+			outKey = l.maskTextLocked(key)
 		}
 		list, isList := value.([]any)
 		raw, isText := value.(string)

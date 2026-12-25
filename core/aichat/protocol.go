@@ -15,6 +15,12 @@ type event map[string]any
 
 func (e event) kind() string { s, _ := e["type"].(string); return s }
 
+// linkChoiceField — LinkChoice of a message: kept with the event as long as it may
+// be sent again, never sent itself.
+const linkChoiceField = "link_choice"
+
+func (e event) links() LinkChoice { s, _ := e[linkChoiceField].(string); return LinkChoice(s) }
+
 const (
 	evStart        = "start"
 	evHelp         = "help"

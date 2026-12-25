@@ -91,7 +91,11 @@ func TestPublicLinks(t *testing.T) {
 			var sent string
 			switch where {
 			case "message", "text":
-				sent = strings.TrimSuffix(strings.TrimPrefix(l.maskText("see "+c.link+" now", where == "message"), "see "), " now")
+				mask := l.maskText
+				if where == "message" {
+					mask = func(s string) string { return l.maskWords(s, LinksByLook) }
+				}
+				sent = strings.TrimSuffix(strings.TrimPrefix(mask("see "+c.link+" now"), "see "), " now")
 			case "subscription":
 				doc := l.mask(map[string]any{"kind": "subscription", "url": c.link, "note": "GET " + c.link})
 				sent = doc.(map[string]any)["url"].(string)
@@ -134,7 +138,7 @@ func TestPublicLinks(t *testing.T) {
 	known.mask(map[string]any{"kind": "subscription", "url": "https://sub.example/k3yk3y"})
 	for _, link := range []string{"tg://msg_url?url=https://sub.example/k3yk3y", "tg://msg_url?url=https%3A%2F%2Fsub.example%2Fk3yk3y",
 		"tg://msg_url?url=vless%3A%2F%2Fk3yk3y%40sub.example%3A443"} {
-		if sent := known.maskText(link, true); strings.Contains(sent, "k3yk3y") || !strings.HasPrefix(sent, "tg://msg_url?url=") {
+		if sent := known.maskWords(link, LinksByLook); strings.Contains(sent, "k3yk3y") || !strings.HasPrefix(sent, "tg://msg_url?url=") {
 			t.Errorf("a known secret in tg://: %s", sent)
 		}
 	}
@@ -157,18 +161,18 @@ func TestPublicLinks(t *testing.T) {
 		}
 	}
 	said := newSecretLabels()
-	said.maskText("see https://github.com/c?author=Leadaxe12 and "+raw+"?code=singbox-launcher", true)
+	said.maskWords("see https://github.com/c?author=Leadaxe12 and "+raw+"?code=singbox-launcher", LinksByLook)
 	for _, text := range []string{"by Leadaxe12 of singbox-launcher", "GET " + raw + "?token=" + token} {
-		if got := said.maskText(text, false); got != text {
+		if got := said.maskText(text); got != text {
 			t.Errorf("hidden with no reason: %s", got)
 		}
 	}
-	if got := said.maskText("the words of Leadaxe12", true); got != "the words of Leadaxe12" {
+	if got := said.maskWords("the words of Leadaxe12", LinksByLook); got != "the words of Leadaxe12" {
 		t.Errorf("hidden with no reason: %s", got)
 	}
 	// A link the person sent is known from then on.
-	said.maskText("see "+raw+"?token="+token, true)
-	if got := said.maskText("GET "+raw+"?token="+token+" 200", false); strings.Contains(got, token) {
+	said.maskWords("see "+raw+"?token="+token, LinksByLook)
+	if got := said.maskText("GET " + raw + "?token=" + token + " 200"); strings.Contains(got, token) {
 		t.Errorf("the key of a sent link: %s", got)
 	}
 
@@ -182,7 +186,7 @@ func TestPublicLinks(t *testing.T) {
 	if back, err := l.restoreBody("https://raw.githubusercontent.com/⟦testtest⟧KEY1⟦testtest⟧"); err != nil || back != raw {
 		t.Errorf("the old label: %v %v", back, err)
 	}
-	if got := l.maskText("GET "+raw, false); got != "GET "+raw {
+	if got := l.maskText("GET " + raw); got != "GET "+raw {
 		t.Errorf("the address in an old conversation: %s", got)
 	}
 }

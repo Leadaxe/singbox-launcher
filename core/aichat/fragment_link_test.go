@@ -29,7 +29,7 @@ func TestLinkWithoutPath(t *testing.T) {
 			}
 		}
 	}
-	if got := c.labels.maskText("err https://site.example#text", true); got == "" {
+	if got := c.labels.maskWords("err https://site.example#text", LinksByLook); got == "" {
 		t.Error("the text is lost")
 	}
 }

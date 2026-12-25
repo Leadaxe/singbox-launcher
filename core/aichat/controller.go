@@ -1007,7 +1007,25 @@ func (c *Controller) prepareCalls(e *entry) {
 
 // Send — a message of the person; false — the chat does not take it now, see
 // View.CanWrite.
-func (c *Controller) Send(text string) bool {
+func (c *Controller) Send(text string) bool { return c.SendWith(text, LinksByLook) }
+
+// HasNewLinks — does a message have links the launcher does not know, so that the
+// person has to choose for SendWith. Reads the settings: not for the thread of the
+// window.
+func (c *Controller) HasNewLinks(text string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.load()
+	labels, secrets, found := c.labels, c.secrets, false
+	c.outside(func() {
+		secrets.collect()
+		found = labels.hasNewLinks(text)
+	})
+	return found
+}
+
+// SendWith — Send with the choice of the person about the links of this message.
+func (c *Controller) SendWith(text string, links LinkChoice) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.load()
@@ -1024,7 +1042,11 @@ func (c *Controller) Send(text string) bool {
 	c.arm()
 	c.draft = ""
 	c.add(&entry{kind: EntryUser, text: text})
-	c.next = append(c.next, event{"type": evMessage, "text": text})
+	ev := event{"type": evMessage, "text": text}
+	if links != LinksByLook {
+		ev[linkChoiceField] = string(links)
+	}
+	c.next = append(c.next, ev)
 	c.changed()
 	switch {
 	case c.busy || c.phase == PhaseIdle && c.working(): // sent by what has begun, at its end
@@ -1626,10 +1648,11 @@ func (c *Controller) encode(events []event) []byte {
 					for k, v := range e {
 						masked[k] = v
 					}
-					masked[field] = labels.maskText(s, true)
+					masked[field] = labels.maskWords(s, e.links())
 					e = masked
 				}
 			}
+			delete(e, linkChoiceField)
 			req.Events = append(req.Events, e)
 		}
 		body = marshalText(req)

@@ -568,7 +568,7 @@ func checkLinks(t *testing.T, nodes []any) {
 	for _, c := range []struct{ sent, link, want string }{
 		{l.mask(map[string]any{"kind": "subscription", "name": "S", "url": testSubURL}).(map[string]any)["url"].(string),
 			testSubURL, `^https://sub\.example-9\.com/` + d + `KEY\d+` + d + `$`},
-		{l.maskText(testPastedURL, true), testPastedURL, `^https://pasted\.example-8\.com/` + d + `KEY\d+` + d + `$`},
+		{l.maskWords(testPastedURL, LinksByLook), testPastedURL, `^https://pasted\.example-8\.com/` + d + `KEY\d+` + d + `$`},
 	} {
 		if !regexp.MustCompile(c.want).MatchString(c.sent) {
 			t.Errorf("a web link: %q", c.sent)
@@ -610,11 +610,11 @@ func checkKeyNames(t *testing.T) {
 	}
 	l.collect(state(node("d", 3), node("c", 2), node("a", 1)))
 	for value, want := range map[string]KeyRef{
-		uuid(1): {OriginNamed, "Liberty VPN", 1}, uuid(2): {OriginNamed, "Liberty VPN", 2},
-		uuid(3): {OriginNamed, "Liberty VPN", 3}, uuid(9): {OriginNamed, "alone", 0},
-		testSubURL: {OriginNamed, "Liberty VPN", 0},
+		uuid(1): {Origin: OriginNamed, Owner: "Liberty VPN", KeyNo: 1}, uuid(2): {Origin: OriginNamed, Owner: "Liberty VPN", KeyNo: 2},
+		uuid(3): {Origin: OriginNamed, Owner: "Liberty VPN", KeyNo: 3}, uuid(9): {Origin: OriginNamed, Owner: "alone", KeyNo: 0},
+		testSubURL: {Origin: OriginNamed, Owner: "Liberty VPN", KeyNo: 0},
 	} {
-		uses, err := l.usesOf("/x", l.maskText(value, false))
+		uses, err := l.usesOf("/x", l.maskText(value))
 		if err != nil || len(uses) != 1 || uses[0].KeyRef != want {
 			t.Errorf("the name of a key: %+v %v, want %+v", uses, err, want)
 		}
