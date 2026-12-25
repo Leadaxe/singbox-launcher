@@ -556,7 +556,7 @@ examples lives in [API.md](API.md); this section is about the principles.
   core of your own, `sing-box lxd --help` shows whether it does.
 - **The protected copy needs a core not older than `1.14.1-lx.12` on macOS and
   `1.14.2-lx.2` on Windows.** With an older core, or one of an unknown version, the
-  launcher offers no install or copy command and shows "Update the core first: Local
-  tab → Download/Reinstall" instead.
+  launcher offers no install or copy command and shows "Update the core to v… first:
+  Local tab → Core" instead.
 - **A remote config has no Clash API** by design — hence the gRPC sources for both
   the node list and the profiler.

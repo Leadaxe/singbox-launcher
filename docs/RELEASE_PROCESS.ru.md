@@ -306,7 +306,7 @@ git tag -d vX.Y.Z
 
 - **Где:** константа в `internal/constants/constants.go`.
 - **Источник ядра ([SPEC 072](../SPECS/072-F-C-CORE_SWITCH_SINGBOX_LX/SPEC.md)):** теперь форк **`Leadaxe/sing-box-lx`** (`constants.SingboxCoreRepo`) — он собирает XHTTP (`with_xhttp`) и AmneziaWG (`with_awg`). Версия — fork-тег вида `X.Y.Z-lx.N` (форк-бинарь печатает полный тег в `sing-box version`, поэтому строгое сравнение в Core Dashboard работает). **Windows 7 (`windows/386`)** форк теперь собирает (ассет `windows-386-legacy-windows-7`, с `v1.14.0-lx.1-rc.17`) → тоже на форке, без отдельного upstream-пути (SourceForge/legacy-машинерия удалена). Ядро качается из GitHub-релиза по HTTPS и сверяется с `SHA256SUMS` этого релиза: несовпадение отменяет установку, недоступный `SHA256SUMS` только отмечается в журнале. Поэтому `SHA256SUMS` обязан быть в каждом релизе форка.
-- **Что значит:** версия sing-box, которую `DownloadCore` поставит при «Download / Reinstall» из Core Dashboard. UI больше не предлагает «Update to latest».
+- **Что значит:** версия sing-box, которую `DownloadCore` поставит из строки **Core** вкладки Local (Download, Update или Reinstall). UI больше не предлагает «Update to latest».
 - **Кто меняет:** maintainer релиза. Бамп — отдельным коммитом перед тегом stable, или перед `gh workflow run` для пререлиза.
 - **Когда менять:** при выходе нового форк-релиза `vX.Y.Z-lx.N` (новые фичи/фиксы XHTTP/AWG, ребейз на upstream-тег) — авто-дискавери нет (by design [SPEC 046](../SPECS/046-F-C-PINNED_CORE_AND_TEMPLATE/SPEC.md)), поднимать константу вручную. Win7 (`windows/386`) — на той же `RequiredCoreVersion` (отдельной Win7-константы больше нет).
 - **Как менять:**

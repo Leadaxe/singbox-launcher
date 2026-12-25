@@ -545,7 +545,7 @@ PowerShell от администратора; удалённым macOS и Window
   своего ядра это покажет `sing-box lxd --help`.
 - **Защищённой копии нужно ядро не старше `1.14.1-lx.12` на macOS и `1.14.2-lx.2` на
   Windows.** С более старым ядром или ядром неизвестной версии лаунчер не предлагает
-  команд install и copy, а просит: «Update the core first: Local tab →
-  Download/Reinstall».
+  команд install и copy, а просит: «Update the core to v… first:
+  Local tab → Core».
 - **Clash API у remote-конфига нет** by design — отсюда и gRPC-источники для
   списка узлов и профайлера.
