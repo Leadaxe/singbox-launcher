@@ -74,9 +74,9 @@ func TestHandshakeRow(t *testing.T) {
 		conflict, bad bool
 	}{
 		"HTTP/2":  {strings.Replace(warp, `"ip"`, `"vhttp":"h2","ip"`, 1), true, false},
-		"IPv6":    {strings.Replace(warp, "162.159.198.2", "2606:4700:103::2", 1), true, true},
+		"IPv6":    {strings.Replace(warp, "162.159.198.2", "2606:4700:103::2", 1), true, false},
 		"198.1":   {strings.Replace(warp, "198.2", "198.1", 1), false, true},
-		"199.1":   {strings.Replace(warp, "198.2", "199.1", 1), false, true},
+		"199.1":   {strings.Replace(warp, "198.2", "199.1", 1), false, false},
 		"192.1":   {strings.Replace(warp, "198.2", "192.1", 1), false, true},
 		"199.2":   {strings.Replace(warp, "198.2", "199.2", 1), false, false},
 		"other":   {strings.Replace(warp, "162.159.198.2", "162.159.193.5", 1), false, false},

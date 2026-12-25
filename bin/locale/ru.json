@@ -9154,8 +9154,8 @@
   "Until then this server is left out of the VPN.": {
     "value": "До обновления этого сервера нет в VPN."
   },
-  "This server address does not work with a handshake detour. Use %s.": {
-    "value": "Этот адрес сервера не работает с Handshake detour. Нужен %s."
+  "This server address does not work with a handshake detour. Tested: %s.": {
+    "value": "Этот адрес сервера не работает с Handshake detour. Проверен %s."
   },
   "Fix": {
     "value": "Исправить"

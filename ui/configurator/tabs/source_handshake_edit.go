@@ -28,7 +28,7 @@ const (
 	handshakeCoreText         = "Needs core %s or newer. Installed: %s."
 	handshakeCoreUnknownText  = "Needs core %s or newer. The version of the core is unknown."
 	handshakeUntilThenText    = "Until then this server is left out of the VPN."
-	handshakeAddressText      = "This server address does not work with a handshake detour. Use %s."
+	handshakeAddressText      = "This server address does not work with a handshake detour. Tested: %s."
 )
 
 // handshakeNote — текст под строкой: что будет с сервером. enabled — можно ли

@@ -82,7 +82,7 @@ func SetHandshakeDetour(st *state.State, td *template.TemplateData, tag, folder 
 	node.HandshakeDetour = link
 	res.HandshakeDetour = link
 	if v.BadServer {
-		res.Warning = "the address of this server does not work with handshake_detour, use " + config.HandshakeServerFix
+		res.Warning = "the address of this server does not work with handshake_detour, tested: " + config.HandshakeServerFix
 	}
 	return res, nil
 }
