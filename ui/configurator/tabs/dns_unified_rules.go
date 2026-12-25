@@ -230,10 +230,6 @@ func buildSingleDNSUserRuleRow(
 	rowGetter := func() *fynewidget.HoverRow { return row }
 
 	title, tooltip := dnsRuleSummary(ur.Body)
-	if note := dnsUserRuleNote(model, ur.Body); note != "" {
-		title += "  ·  ⚠ " + note
-		tooltip = note + "\n\n" + tooltip
-	}
 	// Префикс пользовательского правила — эмодзи, а не «→» (U+2192): в
 	// основном шрифте темы Fyne этого глифа нет, и вместо стрелки рисовалась
 	// «плитка» U+FFFD. Эмодзи идут отдельным шрифтом и отображаются всегда —
@@ -293,6 +289,13 @@ func buildSingleDNSUserRuleRow(
 	leftLead := buildRowDragLead(dragHandle, enableCh)
 	right := buildRowEditDelCluster(editBtn, delBtn)
 	row = finalizeDragRow(dnsRulesBox, dragGroup, slotIdx, leftLead, right, label, label)
+	// Под строкой, а не в ней: строка обрезается, а совет нужен целиком.
+	if text := dnsUserRuleNote(model, ur.Body); text != "" {
+		note := widget.NewLabel("⚠ " + text)
+		note.Wrapping = fyne.TextWrapWord
+		note.Importance = widget.WarningImportance
+		dnsRulesBox.Add(note)
+	}
 }
 
 // buildSingleDNSPresetRuleRow — один tile для preset-ref DNS rule.
