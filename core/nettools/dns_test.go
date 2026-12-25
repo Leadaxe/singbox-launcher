@@ -75,13 +75,21 @@ func fakeZone(query []byte) []byte {
 // fakeDNS serves fakeZone over UDP, cutting long answers, and over TCP.
 func fakeDNS(t *testing.T) string {
 	t.Helper()
-	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	ln, err := net.Listen("tcp", pc.LocalAddr().String())
-	if err != nil {
-		t.Fatal(err)
+	var pc net.PacketConn
+	var ln net.Listener
+	// The same port for both: the one free for UDP may be taken for TCP.
+	for try := 0; ln == nil; try++ {
+		var err error
+		if pc, err = net.ListenPacket("udp", "127.0.0.1:0"); err != nil {
+			t.Fatal(err)
+		}
+		if ln, err = net.Listen("tcp", pc.LocalAddr().String()); err != nil {
+			_ = pc.Close()
+			ln = nil
+			if try == 20 {
+				t.Fatal(err)
+			}
+		}
 	}
 	t.Cleanup(func() { _ = pc.Close(); _ = ln.Close() })
 	go func() {
