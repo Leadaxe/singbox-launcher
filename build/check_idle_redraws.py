@@ -161,7 +161,11 @@ def main():
         for connected in (False, True):
             if connected:
                 debug_api("/remote/machines/box/ui/connect")
-                time.sleep(12)  # the list of nodes, their states, the first health answers
+                # The section that shows the machine reads its groups and nodes only
+                # when it is opened, and within 5 seconds.
+                for i in range(len(names)):
+                    ask("/open?i=%d" % i)
+                    time.sleep(8)
             for i, name in enumerate(names):
                 name += " + machine" if connected else ""
                 ask("/open?i=%d" % i)
