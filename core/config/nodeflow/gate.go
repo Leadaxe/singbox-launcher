@@ -290,6 +290,13 @@ func CoreAtLeast(have, want string) bool {
 	return compareCoreVersions(have, want) >= 0
 }
 
+// CoreReached — не младше ли ядро version названной версии; неизвестная версия
+// («» и не число) не дошла ни до какой.
+func CoreReached(version string) func(want string) bool {
+	version = KnownVersion(version)
+	return func(want string) bool { return version != "" && CoreAtLeast(version, want) }
+}
+
 func compareCoreVersions(have, want string) int {
 	haveBase, haveLx, havePre := splitCoreVersion(have)
 	wantBase, wantLx, wantPre := splitCoreVersion(want)

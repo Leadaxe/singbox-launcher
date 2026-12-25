@@ -1,0 +1,3 @@
+# Тип, который ядро создаёт себе само (internal_types): в конфиге оно его отвергает
+# («type chain-hop is internal and cannot be used in a config»), контракт 1.1.272.
+{"type":"chain-hop","tag":"own-hop","outbound":"a"}

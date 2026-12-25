@@ -40,8 +40,9 @@ The scheme has no link form: it comes from sing-box JSON only.
 The node body itself — the sing-box JSON kept in the launcher state. The path is the one used in that body.
 
 - <a id="body-outbounds"></a>**`outbounds`** — Ordered tags of the hops, client first.
-  - Type: string_array
+  - Type: string_array, `2–…`
   - Required: the node is dropped without it
+  - If invalid: node dropped → [`chain_invalid`](../warnings.md#chain_invalid)
 - <a id="body-rewrite"></a>**`rewrite`** — JSON merge patch applied to inner hop options.
   - Type: object
 - <a id="body-interrupt-exist-connections"></a>**`interrupt_exist_connections`** — Drop existing connections when the chain changes.
@@ -52,8 +53,8 @@ The node body itself — the sing-box JSON kept in the launcher state. The path 
 
 Every code that can be raised on a node of this scheme, including the ones coming from the shared TLS, transport, multiplex and dialer sub-schemas. Follow a code for what it means and what to do about it.
 
-- [`field_missing`](../warnings.md#field_missing)
-  - [`outbounds`](#body-outbounds) — required and missing → node dropped
+- [`chain_invalid`](../warnings.md#chain_invalid)
+  - [`outbounds`](#body-outbounds) — the value does not fit the field → node dropped
 
 ## Replacements
 
@@ -63,5 +64,5 @@ Nothing is silently replaced for this scheme.
 
 **The node is dropped**
 
-- `outbounds` — required and missing
+- `outbounds` — invalid value
 

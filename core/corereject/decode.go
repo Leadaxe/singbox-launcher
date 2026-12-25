@@ -63,18 +63,25 @@ func SentConfigFromJSON(data []byte) SentConfig {
 	return out
 }
 
-// ParseSent — разбор отказа ядра по обеим нормативным формам §9.1: сначала
-// initialize (сопоставление по тегу), при «не назван» — форма декодирования
-// (индекс → тег по отправленному конфигу).
+// ParseSent — разбор отказа ядра по трём нормативным формам §9.1: форма без
+// `initialize` (tagged.go), затем initialize (сопоставление по тегу), при «не
+// назван» — форма декодирования (индекс → тег по отправленному конфигу).
 //
-// В обеих формах узел считается названным только когда финальный тег есть в
+// Во всех формах узел считается названным только когда финальный тег есть в
 // tags (§9.3: тег без узла сопоставленным не считается).
 func ParseSent(out string, tags TagSet, sent SentConfig) (Rejection, bool) {
-	if r, ok := Parse(out, tags); ok {
-		return r, true
-	}
 	if strings.TrimSpace(out) == "" || tags == nil {
 		return Rejection{}, false
+	}
+	// Третья форма первой: она узнаётся только в начале отказа, а внутри её тега и
+	// текста может стоять что угодно, похожее на две другие.
+	for _, line := range strings.Split(out, "\n") {
+		if r, found := parseTaggedLine(strings.TrimRight(line, "\r \t"), tags); found {
+			return r, r.Tag != ""
+		}
+	}
+	if r, ok := Parse(out, tags); ok {
+		return r, true
 	}
 	for _, line := range strings.Split(out, "\n") {
 		line = strings.TrimRight(strings.TrimRight(line, "\r"), " \t")

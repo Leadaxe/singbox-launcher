@@ -645,7 +645,8 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 
 **Where it comes from:**
 
-- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+- [`chain`](protocols/chain.md)
+  - [`outbounds`](protocols/chain.md#body-outbounds) — the value does not fit the field → node dropped
 
 <a id="chain_nested_position"></a>
 ### chain_nested_position
@@ -1009,8 +1010,6 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 
 - [`anytls`](protocols/anytls.md)
   - [`tls`](protocols/anytls.md#body-tls) — required and missing → node dropped
-- [`chain`](protocols/chain.md)
-  - [`outbounds`](protocols/chain.md#body-outbounds) — required and missing → node dropped
 - [`dialer`](protocols/_dialer.md)
   - [`server`](protocols/_dialer.md#body-server) — the value does not fit the field → node dropped
 - [`hysteria`](protocols/hysteria.md)
@@ -1279,6 +1278,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
   - [`handshake_detour`](protocols/masque.md#body-handshake-detour) — conflicts with `detour` → node dropped
   - [`handshake_detour`](protocols/masque.md#body-handshake-detour) — conflicts with `profile` when `profile` is `standard` → node dropped
   - [`handshake_detour`](protocols/masque.md#body-handshake-detour) — conflicts with `server` when `server` matches `:` → node dropped
+  - [`handshake_detour`](protocols/masque.md#body-handshake-detour) — conflicts with `server` when `server` matches `:` (unless `ipv6` is set) → node dropped
   - [`handshake_detour`](protocols/masque.md#body-handshake-detour) — conflicts with `vhttp` when `vhttp` is `h2` → node dropped
 
 <a id="handshake_detour_core_unsupported"></a>

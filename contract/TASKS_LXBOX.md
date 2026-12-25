@@ -12342,3 +12342,27 @@ endpoint/wireguard[тег]: setup wireguard: … failed to parse I3: unknown tag
 
 Проверено ядрами 1.14.11-lx.61 и 1.15.0-lx.1-rc.12, двумя концами: со снятой строкой
 запрос проходит через туннель.
+
+## 266. Контракт 1.1.272 — отказ `endpoint[тег]: …`, `handshake_detour` с IPv6 (25.12.2026)
+
+1. **Третья форма отказа ядра** (`docs/PARSING_PRINCIPLES.md` §9.1). Ядро 1.15 на узле WARP
+   без ключа пишет `endpoint[<тег>]: profile cloudflare requires private_key`, без
+   `initialize`, индекса и типа. Страховка такой узел не узнавала, и новый конфиг не
+   принимался. Форма признаётся только в начале отказа и проверяется первой. Ядро 1.14 так
+   не пишет. В L×Box на ветке `claude/core-rc13` формы пока нет: `parseCoreRejection`
+   ищет `initialize ` и `outbounds[`/`endpoints[`.
+2. **`handshake_detour`, сервер IPv6.** Содержание и причины — ваши, d5b0c5629:
+   - ядру с `1.15.0-lx.1-rc.13` пара годится, если у узла есть свой `ipv6`;
+   - своего адреса нет — узел не идёт в конфиг: «with an IPv6 server address the node needs
+     its own IPv6 address» / «с адресом сервера IPv6 узлу нужен и собственный адрес IPv6»;
+   - ядру старше и при неизвестной версии — прежний отказ;
+   - порог теперь в реестре: `max_core` у первой связи `with: server`, `unless_set: [ipv6]` у
+     второй. Свою константу `kHandshakeDetourIpv6MinCore` можно снять;
+   - готовый конфиг, собранный под rc.13 и попавший к ядру старше: узел заменяется
+     блокирующим выходом, как при незнакомом ключе (§262 п. 9).
+3. **Цепочка руками.** Тело `chain` с одним узлом — узла нет, `chain_invalid` с причиной
+   (`on_invalid.reason_en`/`reason_ru`). Тип, который ядро создаёт себе само
+   (`internal_types`, сейчас `chain-hop`), — `protocol_unsupported {scheme}`.
+
+Кейсы: `node_build/handshake_ipv6_core_rc12`, `_core_rc13`, `_core_release`, `_no_own`,
+`_domain`; `authored/hard_chain_one_server_dropped`, `hard_internal_type_dropped`.

@@ -1,0 +1,15 @@
+{
+  "dropped": [
+    {
+      "code": "protocol_unsupported",
+      "index": 0,
+      "reason": "emit_error",
+      "ref": "own-hop"
+    }
+  ],
+  "meta": {
+    "container": "own"
+  },
+  "nodes": [],
+  "v": 1
+}

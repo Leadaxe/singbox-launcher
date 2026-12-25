@@ -46,6 +46,9 @@ import (
 // предупреждает (потолок MTU у AmneziaWG, решение владельца 18.09.2026).
 func materializeBody(scheme, source string, authored bool, outbound map[string]interface{}) (json.RawMessage, []configtypes.Warning, *configtypes.Warning) {
 	if _, known := registry.MustGet().Body(scheme); !known {
+		if typ, _ := outbound["type"].(string); registry.MustGet().InternalType(typ) {
+			return nil, nil, &configtypes.Warning{Code: "protocol_unsupported", Params: map[string]string{"scheme": typ}}
+		}
 		// Схема вне реестра — правил для неё нет, и выдумывать их конвейер
 		// не вправе. Тело едет как есть, минус managed-ключи сборки; так
 		// продолжает работать ручной JSON экзотического типа, ради которого

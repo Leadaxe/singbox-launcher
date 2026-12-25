@@ -225,7 +225,9 @@ func StubNodesForCheck(config []byte, version string) []byte {
 			}
 			typ, _ := body["type"].(string)
 			if scheme, known := reg.NodeSchemeForSingboxType(typ); known && refusal == nil {
-				refusal = nodeflow.NodeCoreRefusal(scheme, body, core)
+				if refusal = nodeflow.NodeCoreRefusal(scheme, body, core); refusal == nil {
+					refusal = nodeflow.PairRefusal(scheme, body, core)
+				}
 			}
 			if refusal == nil {
 				kept = append(kept, raw)
