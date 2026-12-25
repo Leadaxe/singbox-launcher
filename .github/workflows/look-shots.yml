@@ -3,13 +3,13 @@ name: Look pictures
 
 on:
   push:
-    branches: [ claude/common-style-147682 ]
+    branches: [ claude/design-main ]
 
 permissions:
   contents: read
 
 concurrency:
-  group: look-shots
+  group: look-shots-design-main
   cancel-in-progress: true
 
 jobs:
@@ -48,6 +48,7 @@ jobs:
           cp ../head/.github/look-shots/zz_live.go.txt ../fyne/test/zz_live.go
           go mod edit -replace fyne.io/fyne/v2=../fyne
           cp ../head/.github/look-shots/zz_shots_test.go.txt ui/zz_shots_test.go
+          cp ../head/.github/look-shots/zz_main_test.go.txt ui/zz_main_test.go
           cp ../head/.github/look-shots/zz_theme_${{ matrix.side }}.go.txt ui/zz_theme_test.go
       - name: Build
         working-directory: tree
@@ -57,18 +58,18 @@ jobs:
         run: |
           mkdir -p ../../out
           pids=""
-          for c in en-true en-false ru-true ru-false; do
-            d=$RUNNER_TEMP/data-$c; mkdir -p $d/logs $d/home; cp -R ../../head/.github/look-shots/bin $d/bin
+          for part in windows main; do for c in en-true en-false ru-true ru-false; do
+            d=$RUNNER_TEMP/data-$part-$c; mkdir -p $d/logs $d/home; cp -R ../../head/.github/look-shots/bin $d/bin
             mv $d/bin/sing-box.sh $d/bin/sing-box; chmod +x $d/bin/sing-box; cp ../bin/wizard_template.json $d/bin/
-            (ZZ=$PWD/../../out ZZDATA=$d ZZONE=$c timeout 600 ../../ui.test -test.run 'TestZZ$' -test.v > ../../out/$c.log 2>&1; echo "$c exit $?" >> ../../out/exit.txt) &
-          done; wait
+            (ZZ=$PWD/../../out ZZDATA=$d ZZONE=$c ZZPART=$part timeout 600 ../../ui.test -test.run 'TestZZ$' -test.v > ../../out/$part-$c.log 2>&1; echo "$part $c exit $?" >> ../../out/exit.txt) &
+          done; done; wait
           cat ../../out/exit.txt; grep -h "PANIC\|panic\|FAIL\|Error\|TIME\|no window\|min " ../../out/*.log | head -60
           ! grep -v "exit 0" ../../out/exit.txt
       - name: Tests of what changed
         if: always() && matrix.side == 'after'
         working-directory: tree/ui
         run: |
-          ../../ui.test -test.run 'TestLinkHandlerCheckShowsTheSystem|Heartbeat|Machine|Marker|Verdict' -test.v
+          ../../ui.test -test.run 'TestLinkHandlerCheckShowsTheSystem|Heartbeat|Machine|Marker|Verdict|TestUpdateRunningStatusSurvivesNilController|TestGroupDetails|TestNodeSubtitleFormat|TestPoolBadges|TestLeadingFlag|TestMinSizeBox|TestNetworks|Refresh' -test.v
           cd .. && go test ./ui/configurator/tabs -count=1 -run 'FolderDrill|CopyHighlight|NewRow|NoteSourceRows|IsTelegramURL|NodeInFolder|Reorder|PreviewRow|PreviewWarn'
       - uses: actions/upload-artifact@v6
         if: always()

@@ -70,26 +70,6 @@ func (l *cornerDotLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
 	objects[1].Move(fyne.NewPos(size.Width-l.size-3, 3))
 }
 
-// dotLayout рисует единственный объект кругом фиксированного диаметра,
-// центрируя его по вертикали в выданной площади.
-//
-// Нужен, потому что canvas.Circle сообщает MinSize 1×1 и растягивается на всю
-// ячейку: и GridWrap, и Center давали точку размером с иконку. Здесь размер
-// задаёт раскладка, а не сам объект.
-type dotLayout struct{ size float32 }
-
-func (d *dotLayout) MinSize([]fyne.CanvasObject) fyne.Size {
-	// Ширина с полем справа — маркер не должен липнуть к имени.
-	return fyne.NewSize(d.size+6, d.size)
-}
-
-func (d *dotLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
-	for _, o := range objects {
-		o.Resize(fyne.NewSize(d.size, d.size))
-		o.Move(fyne.NewPos(0, (size.Height-d.size)/2))
-	}
-}
-
 // newRevealBox оборачивает содержимое в контейнер, который «выезжает» по
 // высоте от нуля до своей минимальной.
 //

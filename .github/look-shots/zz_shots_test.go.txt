@@ -99,6 +99,10 @@ func TestZZ(t *testing.T) {
 			})
 			ac.APIService.SetActiveProxyNameIn(services.ScopeLocal, "🇳🇱 Netherlands")
 			ac.UIService.ProxiesListWidget.Refresh()
+			if os.Getenv("ZZPART") == "main" {
+				zzStates(t, app, a, ac, w, pre)
+				continue
+			}
 			for i := range a.tabs.Items {
 				a.tabs.SelectIndex(i)
 				time.Sleep(300 * time.Millisecond)
@@ -150,12 +154,12 @@ func TestZZ(t *testing.T) {
 						tabs.SelectIndex(i)
 						time.Sleep(100 * time.Millisecond)
 						zzShot(t, x, fmt.Sprintf("%s%s-%d-t%d", pre, name, n, i))
-						if name == "wizard" && (i == 3 || i == 4 || i == 6) {
+						if name == "lists" && (i == 3 || i == 4 || i == 6) {
 							size := x.Canvas().Size()
 							x.Resize(fyne.NewSize(size.Width, 2300))
-							zzShot(t, x, fmt.Sprintf("%s%s-t%d-tall", pre, name, i))
+							zzShot(t, x, fmt.Sprintf("%swizard-t%d-tall", pre, i))
 							x.Resize(fyne.NewSize(540, 2300))
-							zzShot(t, x, fmt.Sprintf("%s%s-t%d-narrow", pre, name, i))
+							zzShot(t, x, fmt.Sprintf("%swizard-t%d-narrow", pre, i))
 							x.Resize(size)
 						}
 					}

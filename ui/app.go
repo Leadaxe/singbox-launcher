@@ -32,9 +32,12 @@ type App struct {
 	localPanel  *ProxyListPanel
 	remotePanel *ProxyListPanel
 
-	// rejected — плашка «ядро выключило N серверов» на вкладке Local
+	// dashboard — правая колонка Local; notices — её блок сообщений.
+	dashboard *CoreDashboardTab
+	notices   *noticeBoard
+	// rejected — серверы, отключённые последней сборкой: их открывает «Show»
 	// (SPEC 132 §6.1, core_rejected_notice.go).
-	rejected *coreRejectedNotice
+	rejected []events.DisabledNode
 	// windowShown — видно ли главное окно (не в трее). Ведём сами: диалог
 	// предела за скрытым окном остановил бы цикл страховки навсегда.
 	windowShown     bool
@@ -55,12 +58,10 @@ func NewApp(window fyne.Window, controller *core.AppController) *App {
 	// ui/local_remote_tabs.go.
 	//
 	// Local создаётся первой, чтобы её callback установился (внутри живёт
-	// CreateCoreDashboardTab, который регистрирует UpdateCoreStatusFunc).
-	// Плашка страховки (SPEC 132 §6.1) живёт НАД списком узлов вкладки Local:
-	// выключенные серверы — это про состав списка, и сообщение о них должно
-	// стоять там же, где человек его увидит. Контейнер отдаём пустым и
-	// скрытым — до первого выключения места он не занимает.
-	localContent, localPanel := CreateLocalTab(controller, app.coreRejectedBar())
+	// newCoreDashboard, который регистрирует UpdateCoreStatusFunc).
+	app.notices = newNoticeBoard()
+	localContent, localPanel, dashboard := CreateLocalTab(controller, app.notices)
+	app.dashboard = dashboard
 	remoteContent, remotePanel := CreateRemoteTab(controller)
 	app.localPanel, app.remotePanel = localPanel, remotePanel
 	// SPEC 100 §3.8: Debug API получает Connect/Disconnect вкладки Remote.
@@ -178,6 +179,7 @@ func NewApp(window fyne.Window, controller *core.AppController) *App {
 		// Состояния WG/AWG-узлов — у панели на экране; после смены транспорта
 		// выше, чтобы опрос шёл в ядро своей области.
 		app.localPanel.EndpointPoll().SetTabActive(item == coreTabItem)
+		app.dashboard.SetTabActive(item == coreTabItem)
 		app.remotePanel.EndpointPoll().SetTabActive(item == app.clashAPITab)
 		switch item {
 		case coreTabItem:
@@ -263,6 +265,8 @@ func NewApp(window fyne.Window, controller *core.AppController) *App {
 	app.localPanel.EndpointPoll().SetWindowVisible(true)
 	app.remotePanel.EndpointPoll().SetWindowVisible(true)
 	app.localPanel.EndpointPoll().SetTabActive(true)
+	app.dashboard.SetWindowVisible(true)
+	app.dashboard.SetTabActive(true)
 	app.localPanel.RefreshEndpointStates(controller)
 	app.setWindowVisible(true)
 	// Пока окно в трее, обновлять нечего: данные никто не видит, а запросы
@@ -289,6 +293,7 @@ func NewApp(window fyne.Window, controller *core.AppController) *App {
 			}
 			app.remotePanel.AutoRefresh().SetWindowVisible(true)
 			app.localPanel.EndpointPoll().SetWindowVisible(true)
+			app.dashboard.SetWindowVisible(true)
 			app.remotePanel.EndpointPoll().SetWindowVisible(true)
 			// Тот же признак нужен страховке: диалог предела за скрытым окном
 			// остановил бы её цикл навсегда (SPEC 132 §6.2).
@@ -301,6 +306,7 @@ func NewApp(window fyne.Window, controller *core.AppController) *App {
 			}
 			app.remotePanel.AutoRefresh().SetWindowVisible(false)
 			app.localPanel.EndpointPoll().SetWindowVisible(false)
+			app.dashboard.SetWindowVisible(false)
 			app.remotePanel.EndpointPoll().SetWindowVisible(false)
 			app.setWindowVisible(false)
 		}

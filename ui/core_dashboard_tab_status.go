@@ -1,22 +1,23 @@
 package ui
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
 	"time"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core"
 	wizardtemplate "singbox-launcher/core/template"
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
-	"singbox-launcher/internal/platform"
+	"singbox-launcher/internal/uitheme"
 )
 
 // pendingOpTimeout — сколько держим кнопки выключенными после Stop, не
@@ -36,7 +37,7 @@ func (tab *CoreDashboardTab) beginStopping() {
 	tab.pendingOpGen++
 	gen := tab.pendingOpGen
 
-	tab.showCoreBusy(locale.T("Stopping..."), false)
+	tab.showCoreBusy(locale.T("Stopping..."), uitheme.ColorMuted, nil)
 
 	go func() {
 		time.Sleep(pendingOpTimeout)
@@ -53,29 +54,86 @@ func (tab *CoreDashboardTab) beginStopping() {
 	}()
 }
 
-// showCoreBusy — вид строки ядра, пока идёт запуск или остановка: Start и 🔄
-// погашены, Stop доступен, если операцию можно отменить.
-func (tab *CoreDashboardTab) showCoreBusy(statusText string, canStop bool) {
-	if tab.statusLabel != nil {
-		tab.statusLabel.Set(icons.Waiting, statusText)
+// showState — знак, слова и строка под ними. note — что сказать вместо сервера.
+func (tab *CoreDashboardTab) showState(tone fyne.ThemeColorName, words, note string, showServer bool, tip string, tap func()) {
+	if tab.power == nil {
+		return
 	}
-	if tab.startButton != nil {
-		tab.startButton.Importance = widget.MediumImportance
-		tab.startButton.Disable()
-		tab.startButton.Refresh()
+	tab.power.set(tone, tip, tap)
+	if tab.stateLabel.Text != words {
+		tab.stateLabel.SetText(words)
 	}
-	if tab.stopButton != nil {
-		if canStop {
-			tab.stopButton.Importance = widget.HighImportance
-			tab.stopButton.Enable()
+	tab.stateNote, tab.showServer = note, showServer
+	tab.updateSummary()
+}
+
+// showCoreBusy — идёт запуск, остановка или перезапуск: Start и Restart
+// погашены; cancel — чем операцию отменить (nil — нечем).
+func (tab *CoreDashboardTab) showCoreBusy(words string, tone fyne.ThemeColorName, cancel func()) {
+	tip := ""
+	if cancel != nil {
+		tip = locale.TN(1, "Stop")
+	}
+	tab.showState(tone, words, "", false, tip, cancel)
+	tab.showButtons(false, cancel != nil, false, true)
+}
+
+// showButtons — Start и Stop занимают одно место: видно то, что сейчас имеет
+// смысл; stopping оставляет погашенный Stop, пока операция идёт.
+func (tab *CoreDashboardTab) showButtons(start, stop, restart, stopping bool) {
+	if tab.startButton == nil {
+		return
+	}
+	enable := func(b fyne.Disableable, on bool) {
+		if on {
+			b.Enable()
 		} else {
-			tab.stopButton.Importance = widget.MediumImportance
-			tab.stopButton.Disable()
+			b.Disable()
 		}
-		tab.stopButton.Refresh()
 	}
-	if tab.restartButton != nil {
-		tab.restartButton.Disable()
+	show := func(o fyne.CanvasObject, on bool) {
+		if o.Visible() == on {
+			return
+		}
+		if on {
+			o.Show()
+		} else {
+			o.Hide()
+		}
+	}
+	enable(tab.startButton, start)
+	enable(tab.stopButton, stop)
+	enable(tab.restartButton, restart)
+	show(tab.stopButton, stop || stopping)
+	show(tab.startButton, start || !(stop || stopping))
+	tab.syncPrimary()
+}
+
+// syncPrimary — синяя кнопка на экране одна: первое, чего не хватает для
+// запуска, а если всё есть — сам запуск.
+func (tab *CoreDashboardTab) syncPrimary() {
+	if tab.startButton == nil || tab.wizardButton == nil || tab.coreDownload == nil || tab.wintunDownload == nil {
+		return
+	}
+	left := true
+	for _, x := range []struct {
+		btn  *widget.Button
+		want bool
+	}{
+		{tab.coreDownload.button, tab.needCore},
+		{tab.wintunDownload.button, tab.needWintun},
+		{tab.templateButton, tab.needTemplate},
+		{tab.wizardButton, tab.needConfig},
+		{tab.startButton, !tab.startButton.Disabled()},
+	} {
+		imp := widget.MediumImportance
+		if x.want && left {
+			imp, left = widget.HighImportance, false
+		}
+		if x.btn.Importance != imp {
+			x.btn.Importance = imp
+			x.btn.Refresh()
+		}
 	}
 }
 
@@ -117,112 +175,89 @@ func (tab *CoreDashboardTab) updateRunningStatus() {
 	}
 	// Запуск идёт — от кого бы он ни пришёл (кнопка, 🔄, трей, Debug API) и
 	// сколько бы ни длился. Stop его отменяет.
+	buttonState := tab.controller.GetVPNButtonState()
 	switch phase {
 	case core.StartPending:
-		tab.showCoreBusy(locale.T("Starting..."), true)
+		tab.noteCoreRunning(false) // ядро службы перезапускается, не гася состояние
+		tab.board.Set(noticeRestart)
+		tab.showCoreBusy(locale.T("Starting..."), theme.ColorNamePrimary, tab.stop)
+		if buttonState.StartEnabled {
+			// Запуск ждёт ответа «проверять дальше?»: Start поднимает окно с
+			// вопросом.
+			tab.power.set(theme.ColorNamePrimary, locale.TN(1, "Start"), tab.start)
+			tab.showButtons(true, true, false, true)
+		}
 		return
 	case core.StartCancelling:
-		tab.showCoreBusy(locale.T("Stopping..."), false)
+		tab.showCoreBusy(locale.T("Stopping..."), uitheme.ColorMuted, nil)
 		return
 	}
-	// Get button state from centralized function (same logic as Tray Menu)
-	buttonState := tab.controller.GetVPNButtonState()
 
-	// Update status label based on state
-	restartInfo := ""
-	if tab.controller.ConsecutiveCrashAttempts > 0 {
-		restartInfo = " " + locale.Tf("[restart %d/%d]", tab.controller.ConsecutiveCrashAttempts, 3)
-	}
+	tab.noteCoreRunning(buttonState.IsRunning)
+	fatal := tab.updateDaemonMarker(buttonState.IsRunning)
 
-	if buttonState.CoreChecking && !buttonState.IsRunning {
-		tab.statusLabel.Set(icons.Waiting, locale.T("Checking...")+restartInfo)
-	} else if !buttonState.BinaryExists && !buttonState.CoreChecking {
-		tab.statusLabel.Set(icons.Error, locale.T("Error: sing-box not found")+restartInfo)
-	} else if buttonState.IsRunning {
-		tab.statusLabel.Set(icons.DotOK, locale.T("Running")+restartInfo)
-	} else {
-		tab.statusLabel.Set(icons.DotIdle, locale.T("Stopped")+restartInfo)
+	var start func()
+	startTip := ""
+	if buttonState.StartEnabled {
+		start, startTip = tab.start, locale.TN(1, "Start")
 	}
-
-	// Кружок канала к демону стоит в той же строке и обновляется вместе с
-	// текстом: он про связь с демоном, а не про состояние ядра, и в
-	// daemon-режиме «Stopped» без него читалось бы как поломка.
-	tab.updateDaemonMarker(buttonState.IsRunning)
-
-	// Update buttons based on centralized state
-	if tab.startButton != nil {
-		if buttonState.StartEnabled {
-			tab.startButton.Enable()
-			tab.startButton.Importance = widget.HighImportance // Синяя кнопка, когда доступна
-			tab.startButton.Refresh()
-		} else {
-			tab.startButton.Disable()
-			tab.startButton.Importance = widget.MediumImportance // Обычная, когда недоступна
-			tab.startButton.Refresh()
-		}
+	muted := uitheme.ColorMuted
+	switch {
+	case buttonState.IsRunning:
+		tab.showState(theme.ColorNameSuccess, locale.T("Connected"), "", true, locale.TN(1, "Stop"), tab.stop)
+	case buttonState.CoreChecking:
+		tab.showState(muted, locale.T("Checking..."), "", false, "", nil)
+	case !buttonState.BinaryExists:
+		tab.showState(theme.ColorNameError, locale.T("Core is not installed"), "", false, "", nil)
+	case fatal != "":
+		tab.showState(theme.ColorNameError, locale.T("The core has failed"), fatal, false, startTip, start)
+	case tab.needConfig || tab.needTemplate && !buttonState.StartEnabled:
+		tab.showState(muted, locale.T("No config yet"), "", false, "", nil)
+	case tab.needWintun:
+		tab.showState(muted, locale.T("Wintun is missing"), "", false, "", nil)
+	default:
+		tab.showState(muted, locale.TN(1, "Off"), "", false, startTip, start)
 	}
-	if tab.stopButton != nil {
-		if buttonState.StopEnabled {
-			tab.stopButton.Enable()
-			tab.stopButton.Importance = widget.HighImportance
-			tab.stopButton.Refresh()
-		} else {
-			tab.stopButton.Disable()
-			tab.stopButton.Importance = widget.MediumImportance
-			tab.stopButton.Refresh()
-		}
-	}
-	if tab.restartButton != nil {
-		// Кнопка 🔄 — split-control «Rebuild …». Имеет смысл только когда
-		// есть `state.json`, потому что **оба** пункта меню в семантике
-		// SPEC 045 включают rebuild (state → config). Без state rebuild =
-		// no-op, а «start без rebuild» — это уже отдельная кнопка Start
-		// слева, дублировать не надо. Поэтому условие enable:
-		//   binary есть AND state.json есть
-		hasState := false
-		if tab.controller != nil && tab.controller.FileService != nil {
-			if _, err := os.Stat(platform.GetWizardStatePath(tab.controller.FileService.Layout.Data)); err == nil {
-				hasState = true
-			}
-		}
-		if buttonState.BinaryExists && hasState {
-			tab.restartButton.Enable()
-		} else {
-			tab.restartButton.Disable()
-		}
-		// Dirty marker: state edited → нужно перезапустить sing-box чтобы
-		// применить. HighImportance (синий) даёт явный визуальный сигнал.
-		//
-		// Намеренно НЕ guard'им через IsRunning: если новый launcher не сам
-		// запустил sing-box (например, sing-box крутится из другой установки
-		// лаунчера), Enable/Disable кнопки управляется отдельно через
-		// `buttonState.StopEnabled`. Цвет dirty-маркера должен ставиться
-		// независимо — даже у disabled-кнопки видно что state ждёт рестарта.
-		// Сбрасывается ProcessService.Start после RebuildConfigIfDirty
-		// (см. core/rebuild.go).
-		restartTooltip := fmt.Sprintf(locale.T("Restart sing-box (%s+R)"), platform.ShortcutModifierLabel())
-		if tab.controller.StateService != nil && tab.controller.StateService.IsConfigStale() {
-			tab.restartButton.Importance = widget.HighImportance
-			tab.restartButton.SetToolTip(locale.T("State edited — restart sing-box to apply") + " — " + restartTooltip)
-		} else {
-			tab.restartButton.Importance = widget.MediumImportance
-			tab.restartButton.SetToolTip(restartTooltip)
-		}
-		tab.restartButton.Refresh()
-	}
+	// Restart имеет смысл только при state.json: он пересобирает конфиг из
+	// него (SPEC 045).
+	tab.showButtons(buttonState.StartEnabled, buttonState.StopEnabled,
+		buttonState.BinaryExists && tab.hasState(), false)
+	tab.updateRestartNotice(buttonState.IsRunning)
 }
 
-// setConfigStatus — строка конфига: имя файла (пусто — без него), значок
-// состояния и текст.
-func (tab *CoreDashboardTab) setConfigStatus(name string, icon fyne.Resource, text string) {
-	if name == "" {
-		tab.configNameLabel.Hide()
-	} else {
-		tab.configNameLabel.SetText(name)
-		tab.configNameLabel.Show()
+// updateRestartNotice — настройки изменены, а ядро работает на прежних. Ядро
+// стоит — говорить не о чем: изменения заберёт следующий запуск.
+func (tab *CoreDashboardTab) updateRestartNotice(running bool) {
+	st := tab.controller.StateService
+	if st == nil {
+		return
 	}
-	tab.configStatusLabel.Icon = icon
-	tab.configStatusLabel.SetText(text)
+	gen := st.ConfigStaleGen()
+	if !running || !st.IsConfigStale() || gen == tab.restartHidden {
+		tab.board.Set(noticeRestart)
+		return
+	}
+	tab.board.Set(noticeRestart, boardNotice{
+		Tone:   theme.ColorNameWarning,
+		Title:  locale.T("Restart to apply the changes"),
+		Body:   locale.T("The VPN still works on the previous settings."),
+		Action: locale.T("Restart"),
+		Run:    tab.restart,
+		Hide: func() {
+			tab.restartHidden = gen
+			tab.updateRestartNotice(true)
+		},
+	})
+}
+
+// setRowNote — подробности строки; tone — важность: ошибка, предупреждение,
+// обычное пояснение.
+func setRowNote(row *fynewidget.SettingsRow, tone widget.Importance, text string) {
+	if row.Note.Importance != tone {
+		row.Note.Importance = tone
+		row.Note.Refresh()
+	}
+	row.SetNote(text)
 }
 
 func (tab *CoreDashboardTab) updateConfigInfo() {
@@ -237,96 +272,82 @@ func (tab *CoreDashboardTab) updateConfigInfo() {
 	tab.refreshStateSelector()
 
 	// Конфиг пересобран — цепочка могла выпасть или вернуться (SPEC 189).
-	tab.chainBanner.refresh()
+	tab.chains.refresh()
 
-	if tab.configStatusLabel == nil {
+	if tab.configRow == nil {
 		return
 	}
+	// Шаблон годится любой из двух (App или Data) — решает резолвер SPEC 135 §3.3.
+	tab.needTemplate = wizardtemplate.ResolveTemplate(tab.controller.FileService.Layout).Source == ""
+	tab.needConfig = false
+
 	configPath := tab.controller.FileService.ConfigPath
-	configExists := false
-	if info, err := os.Stat(configPath); err == nil {
-		modTime := info.ModTime().Format("2006-01-02")
-		// If we have a successful-update timestamp from this session, append a
-		// relative "Xm ago / Xh ago" hint so users can see the subscription
-		// freshness at a glance without digging for the pill.
-		label := modTime
-		if tab.controller.StateService != nil {
-			tab.controller.StateService.LastUpdateMutex.RLock()
-			succAt := tab.controller.StateService.LastUpdateSucceededAt
-			tab.controller.StateService.LastUpdateMutex.RUnlock()
-			if !succAt.IsZero() {
-				label += "  " + formatRelativeAge(time.Since(succAt))
+	tip := filepath.Base(configPath)
+	info, err := os.Stat(configPath)
+	switch {
+	case err == nil:
+		date := info.ModTime().Format("2006-01-02")
+		if st := tab.controller.StateService; st != nil && st.IsConfigStale() {
+			setRowNote(tab.configRow, widget.WarningImportance, locale.T("Changes are not applied yet"))
+			tip += " · " + date
+		} else {
+			setRowNote(tab.configRow, widget.LowImportance, locale.Tf("Config is up to date · %s", date))
+		}
+		if st := tab.controller.StateService; st != nil {
+			st.LastUpdateMutex.RLock()
+			at := st.LastUpdateSucceededAt
+			st.LastUpdateMutex.RUnlock()
+			if !at.IsZero() {
+				tip += "\n" + locale.Tf("Subscriptions updated at %s", at.Format("2006-01-02 15:04"))
 			}
 		}
-		tab.setConfigStatus(filepath.Base(configPath), icons.OK, label)
-		configExists = true
-	} else if os.IsNotExist(err) {
-		tab.setConfigStatus(filepath.Base(configPath), icons.Error, locale.T("not found"))
-		configExists = false
-	} else {
-		tab.setConfigStatus("", icons.Error, locale.Tf("Config error: %v", err))
-		configExists = false
+	case os.IsNotExist(err):
+		tab.needConfig = !tab.needTemplate
+		setRowNote(tab.configRow, widget.LowImportance, locale.T("No config yet: add a subscription or a server"))
+	default:
+		setRowNote(tab.configRow, widget.DangerImportance, locale.Tf("Config error: %v", err))
+	}
+	tab.configRow.SetToolTip(tip)
+
+	setVisible(tab.templateButton, tab.needTemplate)
+	setVisible(tab.wizardButton, !tab.needTemplate)
+	if tab.needTemplate {
+		tab.templateButton.Enable()
 	}
 
-	// Шаблон годится любой из двух (App или Data) — решает резолвер SPEC 135 §3.3.
-	if wizardtemplate.ResolveTemplate(tab.controller.FileService.Layout).Source == "" {
-		// Template not found — show download button, hide configurator + update.
-		if tab.templateDownloadButton != nil {
-			tab.templateDownloadButton.Show()
-			tab.templateDownloadButton.Enable()
-			tab.templateDownloadButton.Importance = widget.HighImportance
-		}
-		if tab.wizardButton != nil {
-			tab.wizardButton.Hide()
-		}
-		if tab.updateConfigButton != nil {
-			tab.updateConfigButton.Disable()
-		}
+	// ↻: есть откуда читать подписки (state.json), и обновление не идёт.
+	tab.controller.ParserMutex.Lock()
+	parserRunning := tab.controller.ParserRunning
+	tab.controller.ParserMutex.Unlock()
+	if tab.hasState() && !parserRunning && !tab.needTemplate {
+		tab.updateConfigButton.Enable()
 	} else {
-		// Template found — show configurator, hide download button.
-		if tab.templateDownloadButton != nil {
-			tab.templateDownloadButton.Hide()
-		}
-		if tab.wizardButton != nil {
-			tab.wizardButton.Show()
-			// Configurator-кнопка синеет когда нет config.json (свежий
-			// install, надо пройти конфигуратор и Save'нуть).
-			if !configExists {
-				tab.wizardButton.Importance = widget.HighImportance
-			} else {
-				tab.wizardButton.Importance = widget.MediumImportance
-			}
-			tab.wizardButton.Refresh()
-		}
-		// Update icon: enabled когда есть откуда читать parser_config
-		// (state.json — canonical) и парсер сейчас не работает.
-		// Синяя при IsCacheStale (state менялся → жми чтобы fetchнуть).
-		if tab.updateConfigButton != nil {
-			tab.controller.ParserMutex.Lock()
-			parserRunning := tab.controller.ParserRunning
-			tab.controller.ParserMutex.Unlock()
-			hasState := false
-			if tab.controller.FileService != nil {
-				if _, err := os.Stat(platform.GetWizardStatePath(tab.controller.FileService.Layout.Data)); err == nil {
-					hasState = true
-				}
-			}
-			if hasState && !parserRunning {
-				tab.updateConfigButton.Enable()
-			} else {
-				tab.updateConfigButton.Disable()
-			}
-			if tab.controller.StateService != nil && tab.controller.StateService.IsCacheStale() {
-				tab.updateConfigButton.Importance = widget.HighImportance
-			} else {
-				tab.updateConfigButton.Importance = widget.MediumImportance
-			}
-			tab.updateConfigButton.Refresh()
-		}
+		tab.updateConfigButton.Disable()
+	}
+	// Подписки ждут обновления — значок синий, а не вся кнопка: синяя кнопка
+	// на экране одна.
+	icon := icons.Refresh
+	if tab.controller.StateService != nil && tab.controller.StateService.IsCacheStale() {
+		icon = icons.Colored(icons.Refresh, theme.ColorNamePrimary)
+	}
+	if tab.updateConfigButton.Icon == nil || tab.updateConfigButton.Icon.Name() != icon.Name() {
+		tab.updateConfigButton.SetIcon(icon)
 	}
 
 	// Обновляем статус кнопок Start/Stop, так как они зависят от наличия конфига
 	tab.updateRunningStatus()
+}
+
+// setVisible показывает или прячет объект; без перемены ничего не рисует.
+func setVisible(o fyne.CanvasObject, on bool) {
+	if o.Visible() == on {
+		return
+	}
+	if on {
+		o.Show()
+	} else {
+		o.Hide()
+	}
 }
 
 // updateVersionInfo обновляет информацию о версии sing-box и подпись кнопки
@@ -343,44 +364,38 @@ func (tab *CoreDashboardTab) updateVersionInfo() error {
 		required := constants.RequiredCoreVersion
 		wrongBuild := err == nil && tab.controller.InstalledCoreUnfitForThisMacOS()
 		fyne.Do(func() {
+			tab.needCore = false
+			row, control := tab.coreRow, tab.coreDownload
+			verdict := core.CompareCoreVersion(installedVersion, required)
 			switch {
+			case tab.downloadInProgress:
+				// Идёт скачивание: место кнопки занято его ходом.
 			case wrongBuild:
 				// Intel ниже macOS 13 с обычной сборкой ядра (например, от
 				// установщика старой версии): подталкиваем к legacy-сборке.
-				tab.downloadButton.Importance = widget.HighImportance
-				tab.setSingboxState(
-					icons.Warning,
-					locale.Tf("%s (needs macOS 13)", installedVersion),
-					locale.Tf("Reinstall v%s", required),
-					-1,
-				)
+				tab.needCore = true
+				setRowNote(row, widget.WarningImportance, locale.Tf("%s (needs macOS 13)", installedVersion))
+				control.offer(locale.Tf("Reinstall v%s", required))
 			case err != nil:
-				// Бинарника нет — синяя «Download vX.Y.Z», подталкиваем к
-				// первичной установке.
-				tab.downloadButton.Importance = widget.HighImportance
-				tab.setSingboxState(
-					icons.Error,
-					locale.T("not found"),
-					locale.Tf("Download v%s", required),
-					-1,
-				)
-			case core.CompareCoreVersion(installedVersion, required) == core.CoreVersionNewer:
+				tab.needCore = true
+				setRowNote(row, widget.DangerImportance, locale.T("Not installed"))
+				control.offer(locale.Tf("Download v%s", required))
+			case verdict == core.CoreVersionNewer:
 				// Новее закреплённой — поставлена руками: не понижаем.
-				tab.setSingboxState(nil, locale.Tf("%s (newer than v%s, kept)", installedVersion, required), "", -1)
+				setRowNote(row, widget.LowImportance, locale.Tf("%s (newer than v%s, kept)", installedVersion, required))
+				control.offer("")
+			case verdict == core.CoreVersionOlder:
+				setRowNote(row, widget.LowImportance, locale.Tf("%s · %s is available", installedVersion, required))
+				control.offer(locale.T("Update"))
 			case installedVersion != required:
-				// Стоит другая версия — нейтральная «Reinstall vX.Y.Z», без
-				// подталкивания: пользователь мог поставить вручную.
-				tab.downloadButton.Importance = widget.MediumImportance
-				tab.setSingboxState(
-					nil,
-					installedVersion,
-					locale.Tf("Reinstall v%s", required),
-					-1,
-				)
+				// Сравнить нельзя: могли поставить вручную, не подталкиваем.
+				setRowNote(row, widget.LowImportance, installedVersion)
+				control.offer(locale.Tf("Reinstall v%s", required))
 			default:
-				// Версия совпадает — кнопка скрыта.
-				tab.setSingboxState(nil, installedVersion, "", -1)
+				setRowNote(row, widget.LowImportance, installedVersion)
+				control.offer("")
 			}
+			tab.syncPrimary()
 		})
 	}()
 	return nil
@@ -393,16 +408,18 @@ func (tab *CoreDashboardTab) updateWintunStatus() {
 	}
 
 	exists, err := tab.controller.CheckWintunDLL()
-	if err != nil {
-		tab.setWintunState(icons.Error, locale.T("Error checking wintun.dll"), "", -1)
-		return
-	}
-
-	if exists {
-		tab.setWintunState(icons.OK, locale.T("ok"), "", -1)
-	} else {
-		tab.wintunDownloadButton.Importance = widget.HighImportance
-		tab.setWintunState(icons.Error, locale.T("not found"), locale.T("Download"), -1)
+	tab.needWintun = err == nil && !exists
+	switch {
+	case tab.wintunDownloadInProgress:
+	case err != nil:
+		setRowNote(tab.wintunRow, widget.DangerImportance, locale.T("Error checking wintun.dll"))
+		tab.wintunDownload.offer("")
+	case exists:
+		setRowNote(tab.wintunRow, widget.LowImportance, locale.T("ok"))
+		tab.wintunDownload.offer("")
+	default:
+		setRowNote(tab.wintunRow, widget.DangerImportance, locale.T("not found"))
+		tab.wintunDownload.offer(locale.T("Download"))
 	}
 
 	// Обновляем статус кнопок Start/Stop, так как они зависят от наличия wintun.dll

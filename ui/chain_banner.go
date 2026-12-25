@@ -1,11 +1,11 @@
-// File chain_banner.go — баннер «цепочка не собрана» на вкладке ядра (SPEC 189).
+// File chain_banner.go — «цепочка не собрана» в блоке сообщений (SPEC 189).
 //
 // Решение владельца 26.11.2026 (как в LxBox): цепочка, которую сборка не
 // выпустила в config.json (кольцо, конфликт, локальный порт, позиция в
 // никуда…), заметна не только строкой отчёта сборки, а подсказкой в главном
 // окне: заголовок, причина из реестра, кнопка перехода в редактор этой
-// цепочки. Баннер держится, пока цепочка не исправлена или не удалена;
-// «Скрыть» убирает его до следующего изменения конфига.
+// цепочки. Запись держится, пока цепочка не исправлена или не удалена;
+// «Скрыть» убирает её до следующего изменения конфига.
 //
 // Источник правды — свой state.json (включённые цепочки) и собранный
 // config.json (есть ли там outbound цепочки): так баннер верен и после
@@ -20,17 +20,13 @@ import (
 	"strings"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/theme"
-	"fyne.io/fyne/v2/widget"
 	"github.com/muhammadmuzzammil1998/jsonc"
 
 	"singbox-launcher/core"
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/registry"
 	"singbox-launcher/core/state"
-	"singbox-launcher/internal/fynewidget"
-	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
 	"singbox-launcher/ui/configurator"
@@ -40,22 +36,16 @@ import (
 // — одной строкой «и ещё N».
 const chainBannerMax = 3
 
-// chainBanner — контейнер баннера и подпись скрытого конфига.
-type chainBanner struct {
-	ac  *core.AppController
-	box *fyne.Container
-	// dismissed — подпись config.json (время изменения и размер), при которой
-	// пользователь нажал «Скрыть»; другой конфиг — баннер снова виден.
-	dismissed string
+// chainNotices — записи о несобранных цепочках.
+type chainNotices struct {
+	ac    *core.AppController
+	board *noticeBoard
+	// hidden — подпись config.json (время изменения и размер), при которой
+	// пользователь скрыл запись цепочки; другой конфиг — она снова видна.
+	hidden map[string]string
 	// gen — номер последнего refresh: фоновое чтение старого вызова, пришедшее
-	// позже нового, не перерисовывает баннер. Только UI-поток.
+	// позже нового, ничего не меняет. Только UI-поток.
 	gen uint64
-}
-
-func newChainBanner(ac *core.AppController) *chainBanner {
-	b := &chainBanner{ac: ac, box: container.NewVBox()}
-	b.box.Hide()
-	return b
 }
 
 // brokenChain — включённая цепочка, которой нет в собранном конфиге.
@@ -148,7 +138,7 @@ func chainBuildReason(tag string) string {
 // state.json на тысячах узлов — десятки и сотни миллисекунд, и баннер после
 // каждой пересборки держал на них окно. Отрисовывается только итог
 // последнего вызова.
-func (b *chainBanner) refresh() {
+func (b *chainNotices) refresh() {
 	if b == nil || b.ac == nil || b.ac.FileService == nil {
 		return
 	}
@@ -166,51 +156,46 @@ func (b *chainBanner) refresh() {
 	}()
 }
 
-// render рисует баннер по уже прочитанному итогу. Только UI-поток.
-func (b *chainBanner) render(sig string, broken []brokenChain) {
-	b.box.Objects = nil
-	if len(broken) == 0 || (b.dismissed != "" && b.dismissed == sig) {
-		b.box.Hide()
-		b.box.Refresh()
-		return
-	}
-	for i, c := range broken {
-		if i == chainBannerMax {
-			more := widget.NewLabel(locale.Tf("…and %d more hop chains are not built", len(broken)-chainBannerMax))
-			more.Importance = widget.WarningImportance
-			b.box.Add(more)
-			break
+// render ставит записи по уже прочитанному итогу. Только UI-поток.
+func (b *chainNotices) render(sig string, broken []brokenChain) {
+	var list []boardNotice
+	left := 0
+	for _, c := range broken {
+		if sig != "" && b.hidden[c.Tag] == sig {
+			continue
 		}
-		title := fynewidget.NewIconLabel(icons.Warning, locale.Tf("Hop chain %q is not built", c.Tag))
-		title.Label.TextStyle.Bold = true
-		title.Label.Importance = widget.WarningImportance
-		title.Label.Wrapping = fyne.TextWrapWord
-		b.box.Add(title)
+		if len(list) == chainBannerMax {
+			left++
+			continue
+		}
 		reason := c.Reason
 		if reason == "" {
 			reason = locale.T("The chain is not in the config: open it to see what to fix.")
 		}
-		hint := widget.NewLabel(reason)
-		hint.Wrapping = fyne.TextWrapWord
-		b.box.Add(hint)
 		tag := c.Tag
-		open := widget.NewButtonWithIcon(locale.T("Open chain"), theme.DocumentCreateIcon(), func() {
-			var parent fyne.Window
-			if b.ac.UIService != nil {
-				parent = b.ac.UIService.MainWindow
-			}
-			configurator.ShowConfigWizardOpenSource(parent, tag)
+		list = append(list, boardNotice{
+			Tone:   theme.ColorNameWarning,
+			Title:  locale.Tf("Hop chain %q is not built", tag),
+			Body:   reason,
+			Action: locale.T("Open"),
+			Run: func() {
+				var parent fyne.Window
+				if b.ac.UIService != nil {
+					parent = b.ac.UIService.MainWindow
+				}
+				configurator.ShowConfigWizardOpenSource(parent, tag)
+			},
+			Hide: func() {
+				b.hidden[tag] = sig
+				b.render(sig, broken)
+			},
 		})
-		open.Importance = widget.HighImportance
-		b.box.Add(container.NewHBox(open))
 	}
-	hide := widget.NewButton(locale.T("Hide until the config changes"), func() {
-		b.dismissed = configSignature(b.ac.FileService.ConfigPath)
-		b.refresh()
-	})
-	hide.Importance = widget.LowImportance
-	b.box.Add(container.NewHBox(hide))
-	b.box.Add(widget.NewSeparator())
-	b.box.Show()
-	b.box.Refresh()
+	if left > 0 {
+		list = append(list, boardNotice{
+			Tone:  theme.ColorNameWarning,
+			Title: locale.Tf("…and %d more hop chains are not built", left),
+		})
+	}
+	b.board.Set(noticeChains, list...)
 }

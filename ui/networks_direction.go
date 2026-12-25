@@ -8,11 +8,11 @@ package ui
 
 import (
 	"fmt"
-	"image/color"
 	"os"
 	"strings"
 	"time"
 
+	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/theme"
 
 	"singbox-launcher/api"
@@ -23,6 +23,7 @@ import (
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
+	"singbox-launcher/internal/uitheme"
 )
 
 // networksTone — цвет слова состояния в строке NETWORKS.
@@ -57,14 +58,14 @@ func networksRowState(running bool, st services.TailscaleStatus, ok bool) (strin
 	return st.BackendState, networksToneNeutral
 }
 
-func networksToneColor(t networksTone) color.Color {
+func networksToneColor(t networksTone) fyne.ThemeColorName {
 	switch t {
 	case networksToneOK:
-		return theme.Color(theme.ColorNameSuccess)
+		return theme.ColorNameSuccess
 	case networksToneWarn:
-		return theme.Color(theme.ColorNameWarning)
+		return theme.ColorNameWarning
 	}
-	return theme.Color(theme.ColorNamePlaceHolder)
+	return uitheme.ColorMuted
 }
 
 // networksOptionLabel — строка пункта NETWORKS в дропдауне. Пункты Select —

@@ -474,26 +474,26 @@ func showOpenConnectBrowser(ac *core.AppController, t core.OpenConnectTarget, st
 	return d
 }
 
-// openConnectRowState — для строки узла: суффикс подзаголовка и висит ли
-// челлендж. Только узлы openconnect; без канала (классика) — пусто.
-func openConnectRowState(ac *core.AppController, scope services.ProxyScope, tag string) (suffix string, pending bool) {
+// openConnectRowState — для строки узла: слово о состоянии входа, висит ли
+// челлендж и ошибка ли это. Только узлы openconnect; без канала (классика) — пусто.
+func openConnectRowState(ac *core.AppController, scope services.ProxyScope, tag string) (suffix string, pending, failed bool) {
 	node := wizardbusiness.LoadConfigNodes(effectiveNodeConfigPath(ac, scope)).Lookup(tag)
 	if node == nil || node.Type != openConnectNodeType {
-		return "", false
+		return "", false, false
 	}
 	st, ok := ac.OpenConnectStatus(core.CoreIn(scope), tag)
 	if !ok {
-		return "", false
+		return "", false, false
 	}
 	pending = st.PendingChallengeID() != ""
 	switch {
 	case st.State == services.OpenConnectStateAuthPending || pending:
-		return locale.T("Waiting for sign-in"), pending
+		return locale.T("Waiting for sign-in"), pending, false
 	case st.State == services.OpenConnectStateError:
 		// Ошибка сертификата — коротким классом, а не обрезком текста ядра
 		// (SPEC 196 §2): суть стоит в конце длинной строки.
 		if title := openConnectCertErrorTitle(certpin.ClassifyText(st.Error)); title != "" {
-			return title, false
+			return title, false, true
 		}
 		msg := strings.TrimSpace(st.Error)
 		if msg == "" {
@@ -502,7 +502,7 @@ func openConnectRowState(ac *core.AppController, scope services.ProxyScope, tag 
 		if msg == "" {
 			msg = locale.T("error")
 		}
-		return truncateRunes(msg, openConnectRowErrorMaxRunes), false
+		return truncateRunes(msg, openConnectRowErrorMaxRunes), false, true
 	}
-	return "", false
+	return "", false, false
 }

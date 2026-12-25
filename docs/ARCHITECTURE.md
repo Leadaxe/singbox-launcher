@@ -176,8 +176,8 @@ A new kind is added only together with a real publisher and a subscriber.
 | Event | Published by | Subscribers |
 |-------|--------------|-------------|
 | **VpnStateChanged** `{Running}` | `RunningState` on a change of the running flag | auto-update (retry of failed subscriptions and rule sets, dismissal of the "updated" banner), icon of the Local tab |
-| **ConfigBuilt** `{OK, Error, Warnings, DisabledNodes}` | `RebuildConfigIfDirty` for an accepted and for a rejected config; the core check of the Configurator draft, when it disabled nodes | config status on the dashboard; notice about nodes the core rejected; the group list of the Local tab |
-| **StateChanged** `{Changed, Source, Target, MachineID}` | `StateService` (the "config is stale" mark), Save of the Configurator, writes of the state past the window (table below) | 🔄 on the dashboard; every open Configurator |
+| **ConfigBuilt** `{OK, Error, Warnings, DisabledNodes}` | `RebuildConfigIfDirty` for an accepted and for a rejected config; the core check of the Configurator draft, when it disabled nodes | config status and the message about nodes the core rejected on the Local tab; the group list of the Local tab |
+| **StateChanged** `{Changed, Source, Target, MachineID}` | `StateService` (the "config is stale" mark), Save of the Configurator, writes of the state past the window (table below) | "Restart to apply the changes" in the block of messages of the Local tab; every open Configurator |
 | **MachineAutoDeploy** `{ID, Name, Result, SHA, Note, Code}` | the machine auto-deploy sweep (§11.9) | the machine list |
 
 `StateChanged.Source` says who wrote the state. An open Configurator of the same
@@ -1700,8 +1700,8 @@ machines (`LxdRemoteTransport`); classic's Clash API has neither:
 tree, `core/services/connection_test_rpc.go`), `GetRules` with match counters
 (`core/services/rule_stats.go`, core ≥ 1.14.4-lx.39) — the By rule tab of the
 Traffic Profiler (`ui/traffic/by_rule_view.go`; `WindowDeps.RuleStats`, nil in
-classic, so the tab is absent there). The local profiler opens from the Core
-Status block of the Local tab, like a machine's on Remote. Stubs are vendored by
+classic, so the tab is absent there). The local profiler opens from the
+bottom of the right column of the Local tab, a machine's from its row on Remote. Stubs are vendored by
 `scripts/sync_daemonpb.sh`; `internal/daemonpb/SYNC_REV` is the fork revision.
 
 ### 11.14 AI chat ([SPEC 223](../SPECS/223-F-O-AI_CHAT/SPEC.md))

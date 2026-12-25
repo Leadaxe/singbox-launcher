@@ -2,19 +2,15 @@ package ui
 
 import (
 	"errors"
-	"image/color"
 	"os"
 	"reflect"
 	"sort"
-	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
@@ -29,16 +25,8 @@ import (
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
-	"singbox-launcher/internal/nodewarn"
 	"singbox-launcher/internal/platform"
 	"singbox-launcher/internal/textnorm"
-	"singbox-launcher/ui/components"
-)
-
-// Длинные тексты локализации: ключ = английский текст (SPEC 111).
-const (
-	tooltipExportUrisText         = "Copy share links for all rows visible now, in current list order (one URI per line; hidden ping-error rows are skipped; excludes selector, urltest, direct)."
-	tooltipExportUrisSelectedText = "Copy share links for selected proxies only (multiple selection), in current list order (same URI rules as the default copy)."
 )
 
 // CreateProxyListPanel строит панель списка прокси — левую колонку обеих
@@ -55,9 +43,21 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 	panel := &ProxyListPanel{scope: scope}
 	apiStatusLabel := widget.NewLabel(locale.T("Status: Not checked"))
 	panel.apiStatusLabel = apiStatusLabel
-	status := widget.NewLabel(locale.T("Click 'Load Proxies'"))
+	status := widget.NewLabel("") // пустая строка места не занимает (statusLineLayout)
 	panel.listStatusLabel = status
-	errorLine := newErrorStatusLine(ac)
+	// flash — короткий итог действия: через несколько секунд уходит сам.
+	flash := func(text string) {
+		status.SetText(text)
+		time.AfterFunc(serversStatusFlash, func() {
+			fyne.Do(func() {
+				if status.Text == text {
+					status.SetText("")
+				}
+			})
+		})
+	}
+	panel.errorLine = newErrorStatusLine(ac)
+	errorLine := panel.errorLine
 
 	var (
 		selectorOptions []string
@@ -143,17 +143,16 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 	}
 
 	var (
-		groupSelect                      *widget.Select
-		suppressSelectCallback           bool
-		applySavedSort                   func()                      // Объявляем переменную заранее, значение будет присвоено позже
-		pingAllGeneration                uint64                      // инкремент при новом «ping all» — устаревшие воркеры не трогают UI
-		selectedProxyNames               = make(map[string]struct{}) // выделение по тегу (устойчиво к фильтру/сортировке)
-		selectionAnchorVis               = -1                        // якорь для Shift+клик (индекс в текущем отображаемом списке)
-		reconcileListSelection           func()
-		applyServersPointerSelection     func(rowID int, proxyName string, tapMods fyne.KeyModifier)
-		refreshServersProxySelectionUI   func()
-		exportShareURIsButton            *ttwidget.Button
-		syncExportShareURIsButtonTooltip func()
+		groupSelect                    *ttwidget.Select
+		suppressSelectCallback         bool
+		applySavedSort                 func()                      // Объявляем переменную заранее, значение будет присвоено позже
+		pingAllGeneration              uint64                      // инкремент при новом «ping all» — устаревшие воркеры не трогают UI
+		selectedProxyNames             = make(map[string]struct{}) // выделение по тегу (устойчиво к фильтру/сортировке)
+		selectionAnchorVis             = -1                        // якорь для Shift+клик (индекс в текущем отображаемом списке)
+		reconcileListSelection         func()
+		applyServersPointerSelection   func(rowID int, proxyName string, tapMods fyne.KeyModifier)
+		refreshServersProxySelectionUI func()
+		pinging                        = map[string]bool{} // узлы, чей замер сейчас идёт
 
 		// --- Фильтр списка (servers_filter.go / servers_filter_window.go) ---
 		//
@@ -179,13 +178,12 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		serversViewCacheState serversViewCacheKey
 		serversViewCacheValid bool
 
-		serversFilterButton          *ttwidget.Button
-		serversFilterBadge           *fynewidget.BadgeDot
-		serversFilterWin             *serversFilterWindow
-		applyServersFilterUI         func()
-		syncServersFilterButton      func()
-		refreshServersFacets         func()
-		updatePingErrorsFilterButton func()
+		serversFilterBadge   *fynewidget.BadgeDot
+		serversFilterWin     *serversFilterWindow
+		applyServersFilterUI func()
+		refreshServersFacets func()
+		syncGroupTip         func()
+		syncServersFilter    func() // точка на лупе и строка «Showing 12 of 40»
 
 		// --- Псевдо-направление NETWORKS (SPEC 148, LxBox §579) ---
 		//
@@ -350,17 +348,14 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		// Примечание: автоматическое переключение на сохраненный прокси выполняется
 		// только в AutoLoadProxies при старте sing-box, здесь только обновляем список
 
-		if panel.proxiesList != nil {
-			panel.proxiesList.Refresh()
-			panel.proxiesList.ScrollToTop()
-		}
 		if reconcileListSelection != nil {
 			reconcileListSelection()
 		}
-
-		if panel.listStatusLabel != nil {
-			panel.listStatusLabel.SetText(locale.Tf("Proxies loaded for '%s'. Active: %s", group, textnorm.NormalizeProxyDisplay(now)))
+		if panel.proxiesList != nil {
+			panel.proxiesList.ScrollToTop()
 		}
+
+		status.SetText("")
 
 		// Update tray menu with new proxy list
 		if ac.UIService != nil && ac.UIService.UpdateTrayMenuFunc != nil {
@@ -645,11 +640,9 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 					panel.listStatusLabel.SetText(locale.T("Sing-box is stopped."))
 				}
 			}
-			if panel.proxiesList != nil {
-				panel.proxiesList.Refresh()
-			}
-			if syncExportShareURIsButtonTooltip != nil {
-				syncExportShareURIsButtonTooltip()
+			serversViewCacheValid = false
+			if panel.refreshChangedRows != nil {
+				panel.refreshChangedRows()
 			}
 			// Update tray menu when API state is reset
 			if ac.UIService != nil && ac.UIService.UpdateTrayMenuFunc != nil {
@@ -684,21 +677,26 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 	// роутере (no route to host) это кончалось падением всего приложения.
 	// --- Вспомогательная функция для пинга ---
 	// Delay in ProxyInfo: >0 = ms, 0 = not pinged, -1 = error (so updateItem shows correct text after list refresh).
-	pingProxy := func(proxyName string, button interface{ SetText(string) }) {
+	pingProxy := func(proxyName string) {
 		if networksOpen {
 			return // у NETWORKS замера задержки нет
 		}
 		// Замер принадлежит группе, в которой нажат (SPEC 202).
 		pingGroup := loadedGroup
+		// Индикация ожидания ставится ДО запроса и держится минимум пару
+		// кадров. Ошибка вроде «outbound not found» приходит за единицы
+		// миллисекунд — без этой паузы «…» не успевало отрисоваться, и нажатие
+		// выглядело как промах.
+		pinging[proxyName] = true
+		panel.refreshChangedRows()
 		go func() {
 			if platform.IsSleeping() {
+				fyne.Do(func() {
+					delete(pinging, proxyName)
+					panel.refreshChangedRows()
+				})
 				return
 			}
-			// Индикация ожидания: ставится ДО запроса и держится минимум
-			// пару кадров. Ошибка вроде «outbound not found» приходит за
-			// единицы миллисекунд — без этой паузы «…» не успевало
-			// отрисоваться, и нажатие выглядело как промах по кнопке.
-			fyne.Do(func() { button.SetText(serversDelayPendingText) })
 			started := time.Now()
 			transport := EffectiveProxyTransportIn(ac, scope)
 			delay, err := transport.Delay(proxyName)
@@ -706,6 +704,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 				time.Sleep(serversDelayMinPending - d)
 			}
 			fyne.Do(func() {
+				delete(pinging, proxyName)
 				rec := groupDelayRec{Delay: delay}
 				if err != nil {
 					rec = groupDelayRec{Delay: -1, Err: err.Error()}
@@ -714,52 +713,22 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 				if pingGroup != loadedGroup {
 					// Ушли на другую группу, пока шёл замер: цифра остаётся
 					// за своей группой и в чужой список не попадает.
+					panel.refreshChangedRows()
 					return
 				}
 				proxies := ac.APIService.ProxiesListIn(scope)
 				for i := range proxies {
-					if proxies[i].Name == proxyName {
-						if err != nil {
-							proxies[i].Delay = -1
-							proxies[i].DelayFromCore = false
-							if ac.APIService != nil {
-								ac.APIService.SetLastPingErrorIn(scope, proxyName, err.Error())
-							}
-							button.SetText(locale.T("Error"))
-							// Set tooltip immediately so hover shows error without needing a list refresh.
-							if tb, ok := button.(interface{ SetToolTip(string) }); ok && ac.APIService != nil {
-								tb.SetToolTip(ac.APIService.LastPingErrorIn(scope, proxyName))
-							}
-							status.SetText(locale.Tf("Delay error: %s", err.Error()))
-						} else {
-							proxies[i].Delay = delay
-							proxies[i].DelayFromCore = false
-							if ac.APIService != nil {
-								ac.APIService.SetLastPingErrorIn(scope, proxyName, "")
-							}
-							// Через SetDelay, а не SetText: цвет замера обязан
-							// считаться по ЧИСЛУ. Подпись локализована
-							// («123 мс»), и получатель, разбирающий её обратно,
-							// в русском интерфейсе принимал здоровый узел за
-							// ошибку. SetText остаётся для тех приёмников,
-							// которым цвет не нужен вовсе.
-							if ds, ok := button.(interface{ SetDelay(int64) }); ok {
-								ds.SetDelay(delay)
-							} else {
-								button.SetText(locale.Tf("%d ms", delay))
-							}
-							if tb, ok := button.(interface{ SetToolTip(string) }); ok {
-								tb.SetToolTip("")
-							}
-							status.SetText(locale.Tf("Delay: %d ms for %s", delay, textnorm.NormalizeProxyDisplay(proxyName)))
-						}
-						ac.APIService.SetProxiesListIn(scope, proxies)
-						break
+					if proxies[i].Name != proxyName {
+						continue
 					}
+					proxies[i].Delay = rec.Delay
+					proxies[i].DelayFromCore = false
+					// Причина ошибки — в подсказке места задержки.
+					ac.APIService.SetLastPingErrorIn(scope, proxyName, rec.Err)
+					ac.APIService.SetProxiesListIn(scope, proxies)
+					break
 				}
-				if reconcileListSelection != nil {
-					reconcileListSelection()
-				}
+				reconcileListSelection()
 			})
 		}()
 	}
@@ -841,86 +810,11 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 
 	// --- Создание виджета списка ---
 
-	createItem := func() fyne.CanvasObject {
-		background := canvas.NewRectangle(color.Transparent)
-		background.CornerRadius = 5
-
-		// SPEC 095 — имя и подзаголовок обязаны уместиться в ПРЕЖНЮЮ высоту
-		// строки: с ней список был плотным и читался хорошо.
-		//
-		// Оба текста — canvas.Text, а не widget.Label: Label добавляет
-		// вертикальные отступы под размер шрифта темы, и пара таких виджетов
-		// удваивает высоту строки. canvas.Text занимает ровно свою строку.
-		nameText := canvas.NewText("", theme.Color(theme.ColorNameForeground))
-		nameText.TextSize = serversNameTextSize
-		nameText.TextStyle.Bold = true
-
-		// Подзаголовок резервирует место ВСЕГДА, даже пустой: widget.List
-		// берёт высоту строки из первого созданного элемента, и скрытый
-		// подзаголовок сделал бы строки разной высоты.
-		// БЕЗ Italic: у эмодзи курсивного глифа нет, Fyne подставляет его из
-		// emoji-шрифта с другой базовой линией — флаги повисали выше наклонного текста. Подзаголовок и так отличим
-		// от имени размером и цветом.
-		subtitleText := canvas.NewText("", theme.Color(theme.ColorNamePlaceHolder))
-		subtitleText.TextSize = serversSubtitleTextSize
-
-		// Иконка info живёт В ПОДСТРОКЕ (правка владельца): обе её позиции —
-		// перед текстом и после — создаются здесь ОДИН раз и дальше только
-		// показываются/прячутся. widget.List переиспользует строки, и
-		// пересборка контейнера на каждом обновлении сломала бы разбор дерева
-		// в updateItem.
-		subtitleLine := nodewarn.NewInfoSubtitleLine(subtitleText)
-
-		titleBox := container.New(
-			tightVBoxLayout{gap: serversTitleSubtitleGap},
-			nameText, subtitleLine.Content,
-		)
-
-		switchButton := fynewidget.NewIconButton(icons.Start, locale.T("Use this server"), nil)
-
-		rowGutter := canvas.NewRectangle(color.Transparent)
-		rowGutter.SetMinSize(fyne.NewSize(components.ScrollbarGutterWidth, 0))
-
-		// Замер — КЛИКАБЕЛЬНЫЙ ЦВЕТНОЙ ТЕКСТ вместо кнопки.
-		//
-		// widget.Button не позволяет покрасить свой текст: Fyne даёт только
-		// Importance, а тот заливает весь фон — число тонет в заливке. Здесь
-		// цвет несёт само значение, а клик обрабатывает TapWrap (он же ставит
-		// курсор-указатель, чтобы зона читалась как кликабельная).
-		delayText := canvas.NewText("", theme.Color(theme.ColorNamePlaceHolder))
-		delayText.TextSize = serversDelayTextSize
-		delayText.TextStyle.Bold = true
-		delayText.Alignment = fyne.TextAlignCenter
-
-		// Фон-подложка: даёт зоне клика видимые границы и постоянную ширину,
-		// иначе кнопка ▶ прыгала бы по горизонтали от строки к строке
-		// («31 ms» против «1194 ms»).
-		delayBackground := canvas.NewRectangle(theme.Color(theme.ColorNameInputBackground))
-		delayBackground.CornerRadius = 4
-		delayBackground.SetMinSize(fyne.NewSize(serversDelayColumnWidth, serversDelayCellHeight))
-
-		delayTappable := fynewidget.NewTapWrap(
-			container.NewStack(delayBackground, container.NewCenter(delayText)), nil)
-
-		buttons := container.NewHBox(delayTappable, switchButton, rowGutter)
-
-		// titleBox без Center: тот сжал бы его по ширине, и длинное имя
-		// перестало бы использовать всю строку.
-		content := container.NewBorder(
-			nil, nil, nil,
-			container.NewCenter(buttons),
-			titleBox,
-		)
-
-		// Padding БЕЗ правой стороны: справа зазор уже даёт rowGutter, и
-		// обычный NewPadded складывался с ним в ~18pt вместо 14.
-		paddedContent := components.NewListRowPadded(content)
-		stack := container.NewStack(background, paddedContent)
-		return fynewidget.NewSecondaryTapWrap(stack)
-	}
+	createItem := newServerRow
 
 	rowData := func(info api.ProxyInfo) proxyRowData {
-		row := proxyRowData{info: info, subtitle: serversNodeSubtitle(ac, info, panel.scope)}
+		row := proxyRowData{info: info}
+		row.modeMark, row.details = serversNodeDetails(ac, info, panel.scope)
 		if networksOpen {
 			target := core.TailscaleIn(panel.scope)
 			st, ok := ac.TailscaleStatus(target, info.Name)
@@ -933,249 +827,106 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 			row.endpointWord = endpointStateShort(st)
 			row.endpointOff = st.State == services.EndpointStateDisabled
 		}
-		row.ocSuffix, row.ocPending = openConnectRowState(ac, panel.scope, info.Name)
+		row.ocSuffix, row.ocPending, row.ocError = openConnectRowState(ac, panel.scope, info.Name)
 		row.noExit = tailscaleHasNoExit(ac, panel.scope, info)
 		row.active = info.Name == ac.APIService.ActiveProxyNameIn(scope)
 		_, row.selected = selectedProxyNames[info.Name]
+		row.manySelected = len(selectedProxyNames) > 1
+		row.pinging = pinging[info.Name]
+		if info.Delay == -1 {
+			row.pingError = lastPingErr(info.Name)
+		}
 		return row
 	}
 	// Что сейчас на экране: строки списка и их число (только UI-поток).
 	shownRows := map[fyne.CanvasObject]shownProxyRow{}
 	shownLen := 0
 
+	useProxy := func(name string) {
+		if ac.APIService == nil {
+			dialogs.ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API service is not initialized")) // l10n-exempt: product name
+			return
+		}
+		_, _, clashAPIEnabled, _ := EffectiveClashAPIConfigIn(ac, scope)
+		if !clashAPIEnabled {
+			dialogs.ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API is disabled: config error")) // l10n-exempt: product name
+			return
+		}
+		go func(group string) {
+			// Транспорт берётся по области: выбранная машина на Remote,
+			// своё ядро на Local.
+			err := ac.APIService.SwitchProxyVia(EffectiveProxyTransportIn(ac, scope), scope, group, name)
+			fyne.Do(func() {
+				if err != nil {
+					dialogs.ShowError(ac.UIService.MainWindow, err)
+					status.SetText(locale.Tf("Switch error: %s", err.Error()))
+					return
+				}
+				// Active name already set in APIService.SwitchProxy; pin active row to top like after API load.
+				ac.APIService.SetProxiesListIn(scope, reorderWithPinned(ac, scope, ac.APIService.ProxiesListIn(scope)))
+				serversViewCacheValid = false
+				status.SetText("")
+				reconcileListSelection()
+				panel.proxiesList.ScrollToTop()
+				pingProxy(name)
+			})
+		}(selectedGroup)
+	}
+
+	// showRowMenu — меню правой кнопки: в нём есть всё, что делают кнопки строки.
+	showRowMenu := func(rowID int, info api.ProxyInfo, pe *fyne.PointEvent) {
+		if ac.UIService == nil || ac.UIService.MainWindow == nil {
+			return
+		}
+		win := ac.UIService.MainWindow
+		if networksOpen {
+			menu := serversProxyContextMenu(ac, status, win, info, scope, nil, nil)
+			widget.NewPopUpMenu(menu, win.Canvas()).ShowAtPosition(pe.AbsolutePosition)
+			return
+		}
+		if _, inSet := selectedProxyNames[info.Name]; len(selectedProxyNames) <= 1 || !inSet {
+			selectedProxyNames = map[string]struct{}{info.Name: {}}
+			selectionAnchorVis = rowID
+		}
+		refreshServersProxySelectionUI()
+
+		menu := serversProxyContextMenu(ac, status, win, info, scope,
+			func() { useProxy(info.Name) }, func() { pingProxy(info.Name) })
+		if st, ok := panel.endpointStateFor(info.Name); ok {
+			enable := st.State == services.EndpointStateDisabled
+			menu.Items = append(menu.Items, fyne.NewMenuItem(endpointToggleLabel(st), func() {
+				panel.toggleEndpointFromMenu(ac, status, info.Name, enable)
+			}))
+		}
+		widget.NewPopUpMenu(menu, win.Canvas()).ShowAtPosition(pe.AbsolutePosition)
+	}
+
 	updateItem := func(id int, o fyne.CanvasObject) {
 		proxies := proxiesForListView()
 		if id < 0 || id >= len(proxies) {
 			return
 		}
-		proxyInfo := proxies[id]
-		row := rowData(proxyInfo)
+		info := proxies[id]
+		row := rowData(info)
 		shownRows[o] = shownProxyRow{id: id, data: row}
 
-		wrap := o.(*fynewidget.SecondaryTapWrap)
-		stack := wrap.Content.(*fyne.Container)
-		background := stack.Objects[0].(*canvas.Rectangle)
-		paddedContent := stack.Objects[1].(*fyne.Container)
-		content := paddedContent.Objects[0].(*fyne.Container)
-
-		// Border кладёт объекты в порядке [center, right]: titleBox, кнопки.
-		titleBox := content.Objects[0].(*fyne.Container)
-		nameText := titleBox.Objects[0].(*canvas.Text)
-		// Подстрока — не голый текст, а строка с местами под иконку info
-		// (createItem): [иконка слева, текст, иконка справа].
-		subtitleLine := nodewarn.BindInfoSubtitleLine(titleBox.Objects[1])
-		subtitleText := titleBox.Objects[1].(*fyne.Container).Objects[1].(*canvas.Text)
-
-		// content.Objects: [titleBox, центрированные кнопки].
-		// buttonsBox: [кликабельный замер, ▶, распорка].
-		buttonsCenter := content.Objects[1].(*fyne.Container)
-		buttonsBox := buttonsCenter.Objects[0].(*fyne.Container)
-
-		delayTappable := buttonsBox.Objects[0].(*fynewidget.TapWrap)
-		delayStack := delayTappable.Content.(*fyne.Container)
-		delayBackground := delayStack.Objects[0].(*canvas.Rectangle)
-		delayText := delayStack.Objects[1].(*fyne.Container).Objects[0].(*canvas.Text)
-
-		switchButton := buttonsBox.Objects[1].(*ttwidget.Button)
-
-		// NETWORKS: строка узла tailnet — без выбора и замера, на месте
-		// задержки состояние узла; нажатие открывает окно узла.
-		if networksOpen {
-			info := proxyInfo
-			nameText.Text = truncateRunes(info.Name, serversNameMaxRunes)
-			nameText.Color = theme.Color(theme.ColorNameForeground)
-			nameText.Refresh()
-			subtitleText.Color = theme.Color(theme.ColorNamePlaceHolder)
-			subtitleLine.SetText(truncateSubtitle(row.subtitle), nil)
-			delayText.Text = row.networksWord
-			delayText.Color = networksToneColor(row.networksTone)
-			delayText.Refresh()
-			delayBackground.FillColor = theme.Color(theme.ColorNameInputBackground)
-			delayBackground.Refresh()
-			background.FillColor = color.Transparent
-			background.Refresh()
-			switchButton.Hide()
-			delayTappable.OnTapped = nil
-			openInfo := func() {
+		do := serverRowActions{
+			secondary: func(pe *fyne.PointEvent) { showRowMenu(id, info, pe) },
+			info: func() {
 				showNodeInfoWindow(ac, info, effectiveNodeConfigPath(ac, panel.scope), panel.scope)
-			}
-			wrap.OnPrimary = func(fyne.KeyModifier) { openInfo() }
-			wrap.OnSecondary = func(pe *fyne.PointEvent) {
-				if ac.UIService == nil || ac.UIService.MainWindow == nil {
-					return
-				}
-				win := ac.UIService.MainWindow
-				menu := serversProxyContextMenu(ac, status, win, info, scope, nil)
-				widget.NewPopUpMenu(menu, win.Canvas()).ShowAtPosition(pe.AbsolutePosition)
-			}
-			return
+			},
 		}
-		switchButton.Show()
-
-		// canvas.Text не умеет ellipsis сам — режем по длине, иначе длинное
-		// имя растянет строку и вытолкнет кнопки за край.
-		//
-		// Имя — ЧИСТОЕ. Знака info у него больше нет (правка владельца): имя
-		// служит тегом, и всякая приписка к нему читается как часть тега.
-		nodeWarns := row.warns
-		nameText.Text = truncateRunes(proxyInfo.DisplayOrName(), serversNameMaxRunes)
-		nameText.Color = theme.Color(theme.ColorNameForeground)
-		nameText.Refresh()
-
-		// SPEC 095 — подзаголовок из config.json. Узел, которого там нет
-		// (гонка перегенерации), просто остаётся без подзаголовка.
-		subtitle := row.subtitle
-		// Статус WG/AWG — в конце подзаголовка; обрезается состав, а не статус.
-		if word := row.endpointWord; word != "" && subtitle != "" {
-			suffix := " · " + word
-			subtitle = truncateRunes(subtitle, serversSubtitleMaxRunes-len([]rune(suffix))) + suffix
-		}
-		// Статус openconnect под демоном (SPEC 167 §2.5): ожидание входа или
-		// ошибка — тем же суффиксом; «sign in» на месте замера открывает диалог.
-		ocSuffix, ocPending := row.ocSuffix, row.ocPending
-		if ocSuffix != "" && subtitle != "" {
-			suffix := " · " + ocSuffix
-			subtitle = truncateRunes(subtitle, serversSubtitleMaxRunes-len([]rune(suffix))) + suffix
-		}
-		subtitleText.Color = theme.Color(theme.ColorNamePlaceHolder)
-
-		// Иконка info — во второй строке: перед составом у здорового узла, в
-		// конце у узла с деградацией (там начало строки занято значком уровня).
-		subtitleLine.SetText(truncateSubtitle(subtitle), nodeWarns)
-
-		// Замер — цветное число на нейтральной подложке; клик по нему
-		// запускает новый замер (обработчик ниже).
-		delayText.Text = serversDelayText(proxyInfo.Delay)
-		delayText.Color = serversDelayColor(proxyInfo.Delay)
-		// Задержку намерило ядро, своего пинга ещё не было: «~» и приглушённый
-		// цвет, как в LxBox. После своего замера пометка уходит.
-		if proxyInfo.DelayFromCore && proxyInfo.Delay > 0 {
-			delayText.Text = serversCoreDelayPrefix + delayText.Text
-			delayText.Color = theme.Color(theme.ColorNamePlaceHolder)
-		}
-		// Выключенный вручную узел — не сломанный: вместо красного Error.
-		if row.endpointOff {
-			delayText.Text = locale.T("off")
-			delayText.Color = theme.Color(theme.ColorNamePlaceHolder)
-		}
-		// Узел Tailscale без действующего exit node: проверка запросом к
-		// внешнему адресу к нему неприменима (SPEC 148 §8) — вместо замера
-		// «no exit», клик по нему замер не запускает.
-		noExit := row.noExit
-		if noExit {
-			delayText.Text = locale.T("no exit")
-			delayText.Color = theme.Color(theme.ColorNameWarning)
-		}
-		if ocPending {
-			delayText.Text = locale.T("sign in")
-			delayText.Color = theme.Color(theme.ColorNameWarning)
-		}
-		delayText.Refresh()
-
-		delayBackground.FillColor = theme.Color(theme.ColorNameInputBackground)
-		delayBackground.Refresh()
-
-		// Обновляем фон
-		if row.active {
-			background.FillColor = color.NRGBA{R: 144, G: 238, B: 144, A: 128} // Зеленый для активного
-		} else if row.selected {
-			background.FillColor = color.NRGBA{R: 135, G: 206, B: 250, A: 128} // Синий для выделенных (один или несколько)
+		if row.networks {
+			// Строка узла tailnet — без выбора и замера: нажатие открывает
+			// окно узла.
+			do.tapped = func(fyne.KeyModifier) { do.info() }
 		} else {
-			background.FillColor = color.Transparent
+			do.tapped = func(mods fyne.KeyModifier) { applyServersPointerSelection(id, info.Name, mods) }
+			do.use = func() { useProxy(info.Name) }
+			do.ping = func() { pingProxy(info.Name) }
+			do.signIn = func() { ShowOpenConnectChallengeFor(ac, panel.scope, info.Name) }
 		}
-		background.Refresh()
-
-		// Обновляем колбэки кнопок
-		proxyNameForCallback := proxyInfo.Name
-		rowID := id
-
-		wrap.OnPrimary = func(tapMods fyne.KeyModifier) {
-			if applyServersPointerSelection != nil {
-				applyServersPointerSelection(rowID, proxyNameForCallback, tapMods)
-			}
-		}
-		wrap.OnSecondary = func(pe *fyne.PointEvent) {
-			if ac.UIService == nil || ac.UIService.MainWindow == nil {
-				return
-			}
-			_, inSet := selectedProxyNames[proxyInfo.Name]
-			if len(selectedProxyNames) <= 1 || !inSet {
-				selectedProxyNames = map[string]struct{}{proxyInfo.Name: {}}
-				selectionAnchorVis = rowID
-			}
-			if refreshServersProxySelectionUI != nil {
-				refreshServersProxySelectionUI()
-			}
-
-			win := ac.UIService.MainWindow
-			// Ретест из меню идёт ТЕМ ЖЕ путём, что клик по числу задержки:
-			// одна точка замера, один способ показать «…», ошибку и итог.
-			retestSetter := &canvasTextSetter{text: delayText}
-			menu := serversProxyContextMenu(ac, status, win, proxyInfo, scope, func() {
-				pingProxy(proxyInfo.Name, retestSetter)
-			})
-			if st, ok := panel.endpointStateFor(proxyInfo.Name); ok {
-				enable := st.State == services.EndpointStateDisabled
-				tag := proxyInfo.Name
-				menu.Items = append(menu.Items, fyne.NewMenuItem(endpointToggleLabel(st), func() {
-					panel.toggleEndpointFromMenu(ac, status, tag, enable)
-				}))
-			}
-			pop := widget.NewPopUpMenu(menu, win.Canvas())
-			pop.ShowAtPosition(pe.AbsolutePosition)
-		}
-
-		// Замер запускается кликом по самому числу — кнопки больше нет.
-		// canvas.Text не реализует SetText, поэтому pingProxy получает
-		// тонкий адаптер, который заодно перерисовывает текст.
-		delaySetter := &canvasTextSetter{text: delayText}
-		delayTappable.OnTapped = func() {
-			pingProxy(proxyNameForCallback, delaySetter)
-		}
-		if noExit {
-			delayTappable.OnTapped = nil
-		}
-		if ocPending {
-			ocScope, ocTag := panel.scope, proxyNameForCallback
-			delayTappable.OnTapped = func() { ShowOpenConnectChallengeFor(ac, ocScope, ocTag) }
-		}
-
-		switchButton.OnTapped = func() {
-			if ac.APIService == nil {
-				dialogs.ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API service is not initialized")) // l10n-exempt: product name
-				return
-			}
-			_, _, clashAPIEnabled, _ := EffectiveClashAPIConfigIn(ac, scope)
-			if !clashAPIEnabled {
-				dialogs.ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API is disabled: config error")) // l10n-exempt: product name
-				return
-			}
-			go func(group string) {
-				// Транспорт берётся по области: выбранная машина на Remote,
-				// своё ядро на Local.
-				err := ac.APIService.SwitchProxyVia(EffectiveProxyTransportIn(ac, scope), scope, group, proxyNameForCallback)
-				fyne.Do(func() {
-					if err != nil {
-						dialogs.ShowError(ac.UIService.MainWindow, err)
-						status.SetText(locale.Tf("Switch error: %s", err.Error()))
-					} else {
-						// Active name already set in APIService.SwitchProxy; pin active row to top like after API load.
-						ac.APIService.SetProxiesListIn(scope, reorderWithPinned(ac, scope, ac.APIService.ProxiesListIn(scope)))
-						if panel.proxiesList != nil {
-							panel.proxiesList.Refresh()
-							panel.proxiesList.ScrollToTop()
-						}
-						if reconcileListSelection != nil {
-							reconcileListSelection()
-						}
-						pingProxy(proxyNameForCallback, delaySetter)
-						if panel.listStatusLabel != nil {
-							panel.listStatusLabel.SetText(locale.Tf("Switched '%s' to %s", group, textnorm.NormalizeProxyDisplay(proxyNameForCallback)))
-						}
-					}
-				})
-			}(selectedGroup)
-		}
+		serverRowOf(o).draw(row, do)
 	}
 
 	proxiesListWidget := widget.NewList(
@@ -1186,7 +937,14 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		createItem,
 		updateItem,
 	)
+	// Выделение рисует сама строка: своего у виджета списка не остаётся.
+	proxiesListWidget.HideSeparators = true
 	panel.refreshChangedRows = func() {
+		syncServersFilter()
+		syncGroupTip()
+		if panel.onServersChanged != nil {
+			panel.onServersChanged()
+		}
 		rows := proxiesForListView()
 		changed := len(rows) != shownLen
 		for _, shown := range shownRows {
@@ -1204,69 +962,18 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		proxiesListWidget.Refresh()
 	}
 
-	syncServersListWidgetFromSelection := func() {
-		if proxiesListWidget == nil {
-			return
-		}
-		vis := proxiesForListView()
-		n := len(selectedProxyNames)
-		if n == 0 {
-			ac.APIService.SetSelectedIndexIn(scope, -1)
-			proxiesListWidget.UnselectAll()
-			return
-		}
-		if n == 1 {
-			var onlyName string
-			for k := range selectedProxyNames {
-				onlyName = k
-				break
-			}
-			for i := range vis {
-				if vis[i].Name == onlyName {
-					proxiesListWidget.Select(i)
-					ac.APIService.SetSelectedIndexIn(scope, i)
-					return
-				}
-			}
-			ac.APIService.SetSelectedIndexIn(scope, -1)
-			proxiesListWidget.UnselectAll()
-			return
-		}
-		ac.APIService.SetSelectedIndexIn(scope, -1)
-		proxiesListWidget.UnselectAll()
-	}
-
-	refreshServersSelectionStatus := func() {
-		n := len(selectedProxyNames)
-		if n == 0 {
-			status.SetText(locale.T("No proxy selected"))
-			return
-		}
-		if n == 1 {
-			var name string
-			for k := range selectedProxyNames {
-				name = k
-				break
-			}
-			for _, p := range ac.APIService.ProxiesListIn(scope) {
-				if p.Name == name {
-					status.SetText(locale.Tf("Selected: %s", p.DisplayOrName()))
-					return
-				}
-			}
-			status.SetText(locale.Tf("Selected: %s", textnorm.NormalizeProxyDisplay(name)))
-			return
-		}
-		status.SetText(locale.Tf("Selected: %d proxies", n))
-	}
-
 	refreshServersProxySelectionUI = func() {
-		syncServersListWidgetFromSelection()
-		refreshServersSelectionStatus()
-		proxiesListWidget.Refresh()
-		if syncExportShareURIsButtonTooltip != nil {
-			syncExportShareURIsButtonTooltip()
+		index := -1
+		if len(selectedProxyNames) == 1 {
+			for i, p := range proxiesForListView() {
+				if _, ok := selectedProxyNames[p.Name]; ok {
+					index = i
+					break
+				}
+			}
 		}
+		ac.APIService.SetSelectedIndexIn(scope, index)
+		panel.refreshChangedRows()
 	}
 
 	applyServersPointerSelection = func(rowID int, proxyName string, tapMods fyne.KeyModifier) {
@@ -1308,17 +1015,15 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		refreshServersProxySelectionUI()
 	}
 
+	// С клавиатуры (стрелки и пробел) выделение приходит от виджета списка.
+	// Свою отметку он снимает сразу: иначе под рамкой строки лежала бы вторая
+	// заливка, а повторный пробел не срабатывал.
 	proxiesListWidget.OnSelected = func(id int) {
-		vis := proxiesForListView()
-		if id >= 0 && id < len(vis) {
+		if vis := proxiesForListView(); id >= 0 && id < len(vis) && !networksOpen {
 			selectedProxyNames = map[string]struct{}{vis[id].Name: {}}
 			selectionAnchorVis = id
-			ac.APIService.SetSelectedIndexIn(scope, id)
-		} else {
-			selectedProxyNames = make(map[string]struct{})
-			selectionAnchorVis = -1
-			ac.APIService.SetSelectedIndexIn(scope, -1)
 		}
+		proxiesListWidget.UnselectAll()
 		refreshServersProxySelectionUI()
 	}
 
@@ -1363,16 +1068,26 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		serversFacets = collectServersFacets(ac, ac.APIService.ProxiesListIn(scope), panel.scope)
 	}
 
-	syncServersFilterButton = func() {
-		if serversFilterBadge == nil {
-			return
+	filterOn := false
+	filterLine := newServersFilterLine(func() {
+		serversFilter = newServersFilterState()
+		applyServersFilterUI()
+		if serversFilterWin != nil {
+			serversFilterWin.rebuildChips()
+			serversFilterWin.refreshTitle()
 		}
-		// Признак того, что список неполон, — ТОЧКА в углу кнопки, а не её
-		// подсветка: без признака человек, вернувшийся к вкладке через час,
-		// читал бы усечённый список как «узлы пропали», а подсвеченная целиком
-		// кнопка читалась бы как «нажата» и спорила бы с обычной важностью
-		// соседей в ряду (решение владельца).
-		serversFilterBadge.SetVisible(serversFilter.Active())
+	})
+	// Признак того, что список неполон, — ТОЧКА в углу лупы и строка с числом
+	// над списком: без них человек, вернувшийся к вкладке через час, читал бы
+	// усечённый список как «узлы пропали».
+	syncServersFilter = func() {
+		on := serversFilter.Active() && !networksOpen
+		if on != filterOn {
+			filterOn = on
+			serversFilterBadge.SetVisible(on)
+		}
+		total := len(ac.APIService.ProxiesViewIn(scope))
+		filterLine.set(on && total > 0, len(proxiesForListView()), total)
 	}
 
 	// applyServersFilterUI — общий хвост любой правки фильтра: сбросить кэш
@@ -1380,23 +1095,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 	applyServersFilterUI = func() {
 		serversFilterRev++
 		serversViewCacheValid = false
-		// Иконка «глаза» описывает то, что НА ЭКРАНЕ, а не то, какой кнопкой
-		// этого добились: ошибки мог скрыть и сам Тест (см. ExcludesErrors).
-		if updatePingErrorsFilterButton != nil {
-			updatePingErrorsFilterButton()
-		}
-		syncServersFilterButton()
 		reconcileListSelection()
-		if proxiesListWidget != nil {
-			proxiesListWidget.Refresh()
-		}
-		// Сколько строк осталось — В СТРОКЕ СТАТУСА, а не только в заголовке
-		// окна: окно человек закрывает, а усечённый список остаётся, и без
-		// числа он читается как пропавшие узлы.
-		if serversFilter.Active() {
-			status.SetText(locale.Tf("Filter: %d of %d shown",
-				len(proxiesForListView()), len(ac.APIService.ProxiesListIn(scope))))
-		}
 	}
 
 	// syncServersFilterGroup — смена Selector group: снимок прежней группы
@@ -1425,14 +1124,9 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 	}
 	panel.syncFilterGroup = syncServersFilterGroup
 
-	// Переменные для отслеживания направления сортировки
-	sortNameAscending := true
-	sortDelayAscending := true
-	// Переменная для отслеживания текущего типа сортировки ("" - нет сортировки, "name" - по имени, "delay" - по задержке)
-	currentSortType := ""
-	// Сохраненное направление сортировки (используется при восстановлении сортировки)
-	savedSortNameAscending := true
-	savedSortDelayAscending := true
+	// Действующая сортировка: "" — порядок ядра, "name" — по имени, "delay" —
+	// по задержке; она же применяется к каждому следующему списку.
+	currentSortType, currentSortAscending := "", true
 
 	// Функция сортировки по имени с указанным направлением
 	sortByName := func(ascending bool) {
@@ -1442,27 +1136,16 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		}
 		sorted := make([]api.ProxyInfo, len(proxies))
 		copy(sorted, proxies)
-		// Сортировка по имени
-		if ascending {
-			sort.Slice(sorted, func(i, j int) bool {
+		sort.Slice(sorted, func(i, j int) bool {
+			if ascending {
 				return sorted[i].DisplayOrName() < sorted[j].DisplayOrName()
-			})
-			status.SetText(locale.T("Sorted by name (A-Z)"))
-		} else {
-			sort.Slice(sorted, func(i, j int) bool {
-				return sorted[i].DisplayOrName() > sorted[j].DisplayOrName()
-			})
-			status.SetText(locale.T("Sorted by name (Z-A)"))
-		}
-		currentSortType = "name"
-		savedSortNameAscending = ascending // Сохраняем направление для восстановления
+			}
+			return sorted[i].DisplayOrName() > sorted[j].DisplayOrName()
+		})
 		ac.APIService.SetProxiesListIn(scope, reorderWithPinned(ac, scope, sorted))
 		// Сортировка меняет порядок при том же delaySum — кэш видимого среза
 		// иначе отдаёт прежнюю проекцию до следующего события фильтра/выбора.
 		serversViewCacheValid = false
-		if panel.proxiesList != nil {
-			panel.proxiesList.Refresh()
-		}
 		reconcileListSelection()
 	}
 
@@ -1489,7 +1172,6 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 				}
 				return delayI < delayJ
 			})
-			status.SetText(locale.T("Sorted by delay (fastest first)"))
 		} else {
 			// Сортировка по задержке (больше - выше), прокси без задержки в начало
 			sort.Slice(sorted, func(i, j int) bool {
@@ -1504,28 +1186,20 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 				}
 				return delayI > delayJ
 			})
-			status.SetText(locale.T("Sorted by delay (slowest first)"))
 		}
 
-		currentSortType = "delay"
-		savedSortDelayAscending = ascending // Сохраняем направление для восстановления
 		ac.APIService.SetProxiesListIn(scope, reorderWithPinned(ac, scope, sorted))
 		serversViewCacheValid = false
-		if panel.proxiesList != nil {
-			panel.proxiesList.Refresh()
-		}
 		reconcileListSelection()
 	}
 
 	// Функция для применения сохраненной сортировки (присваиваем значение переменной, объявленной ранее)
 	applySavedSort = func() {
-		if currentSortType == "" {
-			return // Сортировка не применялась, оставляем список как есть
-		}
-		if currentSortType == "name" {
-			sortByName(savedSortNameAscending) // Используем сохраненное направление
-		} else if currentSortType == "delay" {
-			sortByDelay(savedSortDelayAscending) // Используем сохраненное направление
+		switch currentSortType {
+		case "name":
+			sortByName(currentSortAscending)
+		case "delay":
+			sortByDelay(currentSortAscending)
 		}
 	}
 
@@ -1545,7 +1219,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		}
 		proxies := ac.APIService.ProxiesListIn(scope)
 		if len(proxies) == 0 {
-			status.SetText(locale.T("No proxies to ping"))
+			flash(locale.T("No proxies to ping"))
 			return
 		}
 		status.SetText(locale.Tf("Pinging %d proxies...", len(proxies)))
@@ -1607,9 +1281,6 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 							}
 						}
 						ac.APIService.SetProxiesListIn(scope, updatedProxies)
-						if panel.proxiesList != nil {
-							panel.proxiesList.Refresh()
-						}
 						reconcileListSelection()
 						completed++
 						status.SetText(locale.Tf("Pinging %d/%d...", completed, total))
@@ -1635,7 +1306,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 				if atomic.LoadUint64(&pingAllGeneration) != gen {
 					return
 				}
-				status.SetText(locale.Tf("Ping test completed for %d proxies", len(proxies)))
+				flash(locale.Tf("Ping test completed for %d proxies", len(proxies)))
 			})
 		}()
 	}
@@ -1644,116 +1315,26 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 	scrollContainer := container.NewScroll(proxiesListWidget)
 	scrollContainer.SetMinSize(fyne.NewSize(0, 300))
 
-	// Кнопка сортировки по алфавиту (слева)
-	var sortByNameButton *ttwidget.Button
-	sortByNameButton = ttwidget.NewButtonWithIcon("", icons.SortName, func() {
-		// Применяем сортировку с текущим направлением (сохранит его в savedSortNameAscending)
-		sortByName(sortNameAscending)
-		// Переключаем направление для следующего раза
-		sortNameAscending = !sortNameAscending
-		// Обновляем иконку для следующего нажатия
-		if sortNameAscending {
-			sortByNameButton.SetIcon(icons.SortName)
-		} else {
-			sortByNameButton.SetIcon(icons.SortNameDesc)
-		}
-	})
-	sortByNameButton.SetToolTip(locale.T("Sort by name (toggle A–Z / Z–A)"))
-
-	exportShareURIsButton = ttwidget.NewButtonWithIcon("", theme.ContentCopyIcon(), func() {
+	copyLinks := func() {
 		if ac.UIService == nil || ac.UIService.MainWindow == nil {
 			return
 		}
-		win := ac.UIService.MainWindow
+		// Видимые строки; выделено несколько — только они.
+		var rows []api.ProxyInfo
+		for _, p := range proxiesForListView() {
+			if _, ok := selectedProxyNames[p.Name]; ok || len(selectedProxyNames) <= 1 {
+				rows = append(rows, p)
+			}
+		}
 		// Конфиг своей области: на Remote узлы списка живут в конфиге машины.
-		cfgPath := effectiveNodeConfigPath(ac, scope)
-		if strings.TrimSpace(cfgPath) == "" {
-			dialogs.ShowErrorText(win, locale.T("Servers"), locale.T("Config path is not set."))
-			return
-		}
-		allProxies := ac.APIService.ProxiesListIn(scope)
-		if len(allProxies) == 0 {
-			status.SetText(locale.T("No proxies to ping"))
-			return
-		}
-		visible := proxiesForListView()
-		if len(visible) == 0 {
-			status.SetText(locale.T("Nothing to export (no rows match the current view)."))
-			return
-		}
-		var rowsForExport []api.ProxyInfo
-		if len(selectedProxyNames) > 1 {
-			for _, p := range visible {
-				if _, ok := selectedProxyNames[p.Name]; ok {
-					rowsForExport = append(rowsForExport, p)
-				}
-			}
-			if len(rowsForExport) == 0 {
-				status.SetText(locale.T("Nothing to export (no selected rows in the current view)."))
-				return
-			}
-		} else {
-			rowsForExport = visible
-		}
-		tags := make([]string, 0, len(rowsForExport))
-		for _, p := range rowsForExport {
-			if proxyClashTypeSkippedForShareExport(p) {
-				continue
-			}
-			tags = append(tags, p.Name)
-		}
-		go func() {
-			fyne.Do(func() {
-				status.SetText(locale.T("Preparing export…"))
-			})
-			// hasKey — по всему блоку сразу: подтверждение одно на операцию,
-			// а не на каждый узел (иначе экспорт 500-узловой подписки
-			// превратился бы в 500 диалогов).
-			lines, hasKey, err := config.BuildShareURILinesWithSecretForOutboundTags(cfgPath, tags)
-			fyne.Do(func() {
-				if err != nil {
-					dialogs.ShowError(win, err)
-					return
-				}
-				if len(lines) == 0 {
-					dialogs.ShowErrorText(win, locale.T("Servers"), locale.T("No share links could be built for this list."))
-					return
-				}
-				fynewidget.ConfirmShareURISecretBulk(win, hasKey, func() {
-					// One line per server URI; full block to clipboard.
-					clipboardText := strings.Join(lines, "\n")
-					if app := fyne.CurrentApp(); app != nil && app.Clipboard() != nil {
-						app.Clipboard().SetContent(clipboardText)
-					}
-					status.SetText(locale.Tf("Clipboard: %d lines (one URI per line)", len(lines)))
-				})
-			})
-		}()
-	})
-	syncExportShareURIsButtonTooltip = func() {
-		if exportShareURIsButton == nil {
-			return
-		}
-		if len(selectedProxyNames) > 1 {
-			exportShareURIsButton.SetToolTip(locale.T(tooltipExportUrisSelectedText))
-		} else {
-			exportShareURIsButton.SetToolTip(locale.T(tooltipExportUrisText))
-		}
+		copyServerLinks(ac.UIService.MainWindow, effectiveNodeConfigPath(ac, scope), rows, flash)
 	}
-	syncExportShareURIsButtonTooltip()
 
-	// Кнопка окна фильтров — СПРАВА от копирования ссылок: и то, и другое
-	// работает с тем, что сейчас на экране, и стоять они должны рядом.
-	//
-	// Иконка темы, а не новый глиф: своих знаков вкладка не заводит
-	// (память `ui-visuals-approve-first`).
-	serversFilterButton = ttwidget.NewButtonWithIcon("", theme.SearchIcon(), func() {
+	filterButton := fynewidget.NewIconButton(theme.SearchIcon(), locale.T("Search and filters…"), func() {
 		// Сводка — перед открытием: до первого фильтра её никто не считал (и
 		// правильно: файловый разбор ради окна, которое могут не открыть),
 		// а окно без чипов выглядело бы пустым.
-		if refreshServersFacets != nil {
-			refreshServersFacets()
-		}
+		refreshServersFacets()
 		serversFilterWin = showServersFilterWindow(serversFilterHost{
 			State:  func() *serversFilterState { return &serversFilter },
 			Facets: func() serversFilterFacets { return serversFacets },
@@ -1761,89 +1342,35 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 			Counts: func() (int, int) {
 				return len(proxiesForListView()), len(ac.APIService.ProxiesListIn(scope))
 			},
-			Status: func(text string) { status.SetText(text) },
+			Status: flash,
 			Closed: func() { serversFilterWin = nil },
 		}, serversFilterWin)
 	})
-	serversFilterButton.SetToolTip(locale.T("Filters…"))
-	// Точка-индикатор активного фильтра поверх лупы; сама кнопка остаётся
-	// обычной важности (см. syncServersFilterButton).
-	serversFilterBadge = fynewidget.NewBadgeDot(serversFilterButton, theme.ColorNameWarning)
-	syncServersFilterButton()
+	filterButton.Importance = widget.LowImportance
+	serversFilterBadge = fynewidget.NewBadgeDot(filterButton, theme.ColorNameWarning)
 
-	// Кнопки пинга и сортировки по задержке (справа)
-	var sortByDelayButton *ttwidget.Button
-	sortByDelayButton = ttwidget.NewButtonWithIcon("", icons.SortDelay, func() {
-		// Применяем сортировку с текущим направлением (сохранит его в savedSortDelayAscending)
-		sortByDelay(sortDelayAscending)
-		// Переключаем направление для следующего раза
-		sortDelayAscending = !sortDelayAscending
-		// Обновляем иконку для следующего нажатия
-		if sortDelayAscending {
-			sortByDelayButton.SetIcon(icons.SortDelay)
-		} else {
-			sortByDelayButton.SetIcon(icons.SortDelayDesc)
+	var sortButton *ttwidget.Button
+	sortButton = fynewidget.NewIconButton(icons.SortDelay, locale.T("Sort"), func() {
+		item := func(text string, icon fyne.Resource, kind string, ascending bool) *fyne.MenuItem {
+			mi := fyne.NewMenuItem(text, func() {
+				currentSortType, currentSortAscending = kind, ascending
+				sortButton.SetIcon(icon)
+				applySavedSort()
+			})
+			mi.Checked = currentSortType == kind && currentSortAscending == ascending
+			return mi
 		}
+		showMenuUnder(sortButton, fyne.NewMenu("",
+			item(locale.T("By name, A to Z"), icons.SortName, "name", true),
+			item(locale.T("By name, Z to A"), icons.SortNameDesc, "name", false),
+			item(locale.T("By ping, fastest first"), icons.SortDelay, "delay", true),
+			item(locale.T("By ping, slowest first"), icons.SortDelayDesc, "delay", false),
+		))
 	})
-	sortByDelayButton.SetToolTip(locale.T("Sort by ping delay (toggle fastest first / slowest first)"))
+	sortButton.Importance = widget.LowImportance
 
-	filterPingErrorsButton := ttwidget.NewButtonWithIcon("", theme.VisibilityOffIcon(), nil)
-	// Default (medium) importance — same gray style as sort arrows and Test in this row.
-	updatePingErrorsFilterButton = func() {
-		if serversFilter.ExcludesErrors() {
-			filterPingErrorsButton.SetIcon(theme.VisibilityIcon())
-			filterPingErrorsButton.SetText("")
-			filterPingErrorsButton.SetToolTip(locale.T("Show all servers"))
-		} else {
-			filterPingErrorsButton.SetIcon(theme.VisibilityOffIcon())
-			filterPingErrorsButton.SetText("")
-			filterPingErrorsButton.SetToolTip(locale.T("Hide servers with ping errors"))
-		}
-	}
-	updatePingErrorsFilterButton()
-	setListFilterStatus := func() {
-		all := ac.APIService.ProxiesListIn(scope)
-		total := len(all)
-		avail := 0
-		for i := range all {
-			if all[i].Delay != -1 {
-				avail++
-			}
-		}
-		status.SetText(locale.Tf("Total / Available: %d / %d", total, avail))
-	}
-	// «Глаз» — ЯРЛЫК к категории «Тест» окна фильтров, а не второе состояние
-	// рядом с ней.
-	//
-	// Два независимых переключателя над одним и тем же рядом строк спорили бы:
-	// глаз прячет ошибки, Тест их показывает, и кто победил, зависело бы от
-	// того, что нажали последним. Поэтому кнопка не владеет ничем — она
-	// ставит поле HideErrors фильтра, и оба переключателя смотрят в него.
-	//
-	// Обратная связь тоже есть: выбор «ok»/«untested» в окне зажигает глаз,
-	// выбор «error» его гасит — иконка всегда описывает то, что на экране.
-	filterPingErrorsButton.OnTapped = func() {
-		if serversFilter.ExcludesErrors() {
-			// Гасим оба пути: если ошибки прятал Тест, снятие одного лишь
-			// HideErrors не изменило бы ни строки, и кнопка выглядела бы
-			// сломанной.
-			serversFilter.SetHideErrors(false)
-			if serversFilter.Test == serversTestOK || serversFilter.Test == serversTestUntested {
-				serversFilter.SetTest(serversTestAny)
-			}
-		} else {
-			serversFilter.SetHideErrors(true)
-		}
-		applyServersFilterUI()
-		if serversFilterWin != nil {
-			serversFilterWin.rebuildChips()
-			serversFilterWin.refreshTitle()
-		}
-		setListFilterStatus()
-	}
-
-	pingAllButton := ttwidget.NewButtonWithIcon(locale.T("test"), icons.Test, pingAllProxies)
-	pingAllButton.SetToolTip(locale.T("Ping all proxies in this group"))
+	pingAllButton := ttwidget.NewButtonWithIcon(locale.T("Test"), icons.Test, pingAllProxies)
+	pingAllButton.SetToolTip(locale.Tf("Ping all servers of this group (%s+P)", platform.ShortcutModifierLabel()))
 
 	// Let the controller trigger ping-all ~5s after VPN connects, so latency
 	// in the list is fresh when the user looks. Runs on the UI thread via
@@ -1859,139 +1386,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		fyne.Do(pingAllProxies)
 	}
 
-	// Настройки Ping test (endpoint для delay).
-	pingSettingsButton := ttwidget.NewButtonWithIcon("", icons.Settings, func() {
-		currentURL := api.GetPingTestURL()
-
-		// Predefined endpoints with titles from api package.
-		endpoints := []api.PingTestEndpoint{
-			api.PingTestEndpointGStatic,
-			api.PingTestEndpointGoogle,
-			api.PingTestEndpointGosuslugi,
-			api.PingTestEndpointYaStaticICO,
-		}
-
-		// Комбобокс: пресеты в выпадающем списке подставляют свой URL в
-		// поле, произвольный адрес вписывается туда же. Подпись под полем
-		// называет пресет, с которым совпал текст, или «Custom».
-		options := make([]string, 0, len(endpoints))
-		for _, ep := range endpoints {
-			options = append(options, ep.URL)
-		}
-		presetHint := fynewidget.NewLabel("")
-		presetHint.Importance = widget.LowImportance
-		updatePresetHint := func(text string) {
-			title := locale.T("Custom")
-			for _, ep := range endpoints {
-				if strings.TrimSpace(text) == ep.URL {
-					title = ep.Title
-					break
-				}
-			}
-			presetHint.SetText(title)
-		}
-
-		urlEntry := widget.NewSelectEntry(options)
-		urlEntry.SetPlaceHolder("https://example.com/generate_204") // l10n-key // l10n-exempt: sample URL
-		urlEntry.SetText(currentURL)
-		updatePresetHint(currentURL)
-		urlEntry.OnChanged = updatePresetHint
-
-		parallelChosen := strconv.Itoa(api.GetPingTestAllConcurrency())
-		parallelSelect := widget.NewSelect(pingAllConcurrencyOptions, func(v string) {
-			parallelChosen = v
-		})
-		parallelSelect.SetSelected(parallelChosen)
-
-		parallelRow := container.NewHBox(
-			widget.NewLabel(locale.T("Parallel requests (ping all):")),
-			parallelSelect,
-		)
-
-		// Бюджет одиночной проверки. Показывается в секундах, хранится в
-		// миллисекундах: секунды читаются, а ядро и Clash принимают мс.
-		timeoutChosen := strconv.Itoa(api.GetPingTestTimeoutMs() / 1000)
-		timeoutOptions := pingTestTimeoutOptions
-		if !slicesContains(timeoutOptions, timeoutChosen) {
-			// Значение не из списка (правка settings.json руками): оно
-			// добавляется отдельным пунктом, а не подменяется дефолтом —
-			// иначе сохранение диалога, где меняли только URL, молча
-			// перетирало бы бюджет пользователя.
-			timeoutOptions = append([]string{timeoutChosen}, timeoutOptions...)
-		}
-		timeoutSelect := widget.NewSelect(timeoutOptions, func(v string) {
-			timeoutChosen = v
-		})
-		timeoutSelect.SetSelected(timeoutChosen)
-
-		timeoutRow := container.NewHBox(
-			widget.NewLabel(locale.T("Single test timeout:")),
-			timeoutSelect,
-			widget.NewLabel(locale.T("s")),
-		)
-
-		content := container.NewVBox(
-			widget.NewLabel(locale.T("Ping test URL")),
-			urlEntry,
-			presetHint,
-			parallelRow,
-			timeoutRow,
-			widget.NewLabel(" "),
-		)
-
-		d := dialog.NewCustomConfirm(locale.T("Ping test settings"), locale.T("Save"), locale.T("Cancel"), content, func(ok bool) {
-			if !ok {
-				return
-			}
-			newURL := currentURL
-			if t := strings.TrimSpace(urlEntry.Text); t != "" {
-				newURL = t
-			}
-
-			prevParallel, prevTimeout := api.GetPingTestAllConcurrency(), api.GetPingTestTimeoutMs()
-			api.SetPingTestURL(newURL)
-			n, _ := strconv.Atoi(parallelChosen)
-			if n == 0 && parallelSelect.Selected != "" {
-				n, _ = strconv.Atoi(parallelSelect.Selected)
-			}
-			api.SetPingTestAllConcurrency(n)
-			if secs, err := strconv.Atoi(timeoutChosen); err == nil && secs > 0 {
-				api.SetPingTestTimeoutMs(secs * 1000)
-			}
-
-			binDir := ac.FileService.Layout.Data.Bin()
-			if !saveSettings(ac.UIService.MainWindow, binDir, func(s *locale.Settings) {
-				s.PingTestURL = api.GetPingTestURL()
-				s.PingTestAllConcurrency = api.GetPingTestAllConcurrency()
-				s.PingTestTimeoutMs = api.GetPingTestTimeoutMs()
-			}) {
-				api.SetPingTestURL(currentURL)
-				api.SetPingTestAllConcurrency(prevParallel)
-				api.SetPingTestTimeoutMs(prevTimeout)
-				return
-			}
-
-			status.SetText(locale.Tf("Ping test URL updated: %s", newURL))
-		}, ac.UIService.MainWindow)
-
-		d.Show()
-	})
-	pingSettingsButton.SetToolTip(locale.T("Ping test URL and parallel requests"))
-
-	// Группа кнопок: слева сортировка, справа пинг, настройки и сортировка по задержке
-	buttonsRow := container.NewHBox(
-		sortByNameButton,
-		exportShareURIsButton,
-		serversFilterBadge.Container,
-		layout.NewSpacer(),
-		filterPingErrorsButton,
-		sortByDelayButton,
-		pingAllButton,
-		pingSettingsButton,
-	)
-
-	// Mapping button for showing selector -> currently active outbound (queried from Clash API)
-	mapButton := ttwidget.NewButtonWithIcon("", icons.Switch, func() {
+	openCoreRuntime := func() {
 		if ac.APIService == nil {
 			dialogs.ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API service is not initialized")) // l10n-exempt: product name
 			return
@@ -2020,12 +1415,18 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 
 		// Окно опрашивает ядро само, в фоне (core_runtime_window.go).
 		showCoreRuntimeWindow(ac, scope, transport, currentSelectorOptions)
-	})
-	// subtle importance to avoid visual noise
-	mapButton.Importance = widget.LowImportance
-	mapButton.SetToolTip(locale.T("Core runtime"))
+	}
 
-	groupSelect = widget.NewSelect(selectorOptions, func(value string) {
+	// syncGroupTip — подсказка выбора группы: что это и кого в ней выбирали
+	// последним.
+	syncGroupTip = func() {
+		tip := locale.T("Selector group")
+		if last := ac.APIService.LastSelectedProxyForGroupIn(scope, selectedGroup); last != "" {
+			tip += "\n" + locale.Tf("Last used server: %s", textnorm.NormalizeProxyDisplay(last))
+		}
+		groupSelect.SetToolTip(tip)
+	}
+	groupSelect = ttwidget.NewSelect(selectorOptions, func(value string) {
 		if value == "" {
 			return
 		}
@@ -2050,15 +1451,9 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		if panel.syncFilterGroup != nil {
 			panel.syncFilterGroup(value)
 		}
+		syncGroupTip()
 		if suppressSelectCallback {
 			return
-		}
-		// Update status to show selected group and last used proxy for the group (if any)
-		lastUsed := ac.APIService.LastSelectedProxyForGroupIn(scope, value)
-		if lastUsed != "" {
-			status.SetText(locale.Tf("Selected group '%s'. Last used proxy: %s", value, textnorm.NormalizeProxyDisplay(lastUsed)))
-		} else {
-			status.SetText(locale.Tf("Selected group '%s'.", value))
 		}
 		// Update tray menu when group changes
 		if ac.UIService != nil && ac.UIService.UpdateTrayMenuFunc != nil {
@@ -2107,13 +1502,6 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 	// уходит с пустой группой.
 	panel.reloadGroups = updateSelectorList
 
-	reloadGroupsBtn := ttwidget.NewButtonWithIcon("", theme.ViewRefreshIcon(), func() {
-		updateSelectorList()
-		onLoadAndRefreshProxies()
-	})
-	reloadGroupsBtn.SetToolTip(locale.T("Reload the selector groups from the core"))
-	reloadGroupsBtn.Importance = widget.LowImportance
-
 	// Тихое авто-обновление списка узлов удалённой машины (раз в 5 секунд).
 	//
 	// Группу берём не из замыкания, а из состояния СВОЕЙ области на каждом
@@ -2141,25 +1529,47 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 	panel.startAutoRefresh(ac)
 	panel.startEndpointPoll(ac)
 
-	// ↻ прижата к правому краю: это действие над всей панелью (перечитать
-	// группы у ядра), а не часть выбора группы. Border разводит их по краям
-	// строки, HBox сложил бы всё встык слева.
-	groupRow := container.NewBorder(nil, nil, nil, reloadGroupsBtn,
-		container.NewHBox(
-			widget.NewLabel(locale.T("Selector group:")), fynewidget.FitSelect(groupSelect), mapButton,
-		),
+	remoteIdle := false // Remote без выбранной машины
+	var moreButton *ttwidget.Button
+	moreButton = fynewidget.NewIconButton(theme.MoreVerticalIcon(), locale.T("More actions"), func() {
+		copyText := locale.T("Copy server links")
+		if n := len(selectedProxyNames); n > 1 {
+			copyText = locale.Tf("Copy links of %d selected", n)
+		}
+		item := func(text string, icon fyne.Resource, idle bool, run func()) *fyne.MenuItem {
+			mi := fyne.NewMenuItemWithIcon(text, icon, run)
+			mi.Disabled = remoteIdle && !idle
+			return mi
+		}
+		reload := item(locale.T("Reload groups"), icons.Refresh, true, func() {
+			updateSelectorList()
+			onLoadAndRefreshProxies()
+		})
+		runtime := item(locale.T("Core runtime…"), icons.Switch, false, openCoreRuntime)
+		if networksOpen {
+			showMenuUnder(moreButton, fyne.NewMenu("", reload, runtime))
+			return
+		}
+		showMenuUnder(moreButton, fyne.NewMenu("",
+			item(copyText, icons.Copy, false, copyLinks),
+			reload,
+			item(locale.T("Test settings…"), icons.Settings, false, func() { showPingTestSettings(ac, flash) }),
+			runtime,
+		))
+	})
+	moreButton.Importance = widget.LowImportance
+
+	topControls := container.NewVBox(
+		container.NewBorder(nil, nil, nil,
+			container.NewHBox(serversFilterBadge.Container, sortButton, pingAllButton, moreButton),
+			groupSelect),
+		filterLine.box,
 	)
-	topControls := container.NewVBox(groupRow, widget.NewSeparator(), buttonsRow)
 
 	// --- NETWORKS: пункт дропдауна, режим списка, опрос состава ---
 	//
-	// Кнопки сортировки, фильтров, копирования ссылок и замера при NETWORKS
-	// скрыты: выбора и замера у псевдо-направления нет (LxBox §579 §1–2).
-	networksHidden := []fyne.CanvasObject{
-		sortByNameButton, exportShareURIsButton,
-		serversFilterBadge.Container, filterPingErrorsButton, sortByDelayButton,
-		pingAllButton, pingSettingsButton,
-	}
+	// Сортировки, фильтра и замера у псевдо-направления нет (LxBox §579 §1–2).
+	networksHidden := []fyne.CanvasObject{serversFilterBadge.Container, sortButton, pingAllButton}
 	setGroupOptions = func(opts []string) {
 		networksOption = ""
 		all := opts
@@ -2189,12 +1599,9 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 			panel.Content.Refresh()
 		}
 		serversViewCacheValid = false
-		proxiesListWidget.UnselectAll()
-		proxiesListWidget.Refresh()
+		status.SetText("")
+		panel.refreshChangedRows()
 		proxiesListWidget.ScrollToTop()
-		if networksOpen {
-			status.SetText(locale.Tf("NETWORKS: %d nodes", len(networksTags)))
-		}
 	}
 	// Обе панели: у Remote — узлы NETWORKS выбранной машины по её
 	// собранному конфигу и статус её ядра (SPEC 148 §2).
@@ -2227,11 +1634,13 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 
 	contentContainer := container.NewBorder(
 		topControls,
-		container.NewVBox(status, errorLine.btn),
+		container.NewVBox(container.New(statusLineLayout{status}, status), errorLine.btn),
 		nil,
 		nil,
 		scrollContainer,
 	)
+	syncServersFilter()
+	syncGroupTip()
 
 	// Remote без выбранной машины: собеседника нет, и нажимать в панели
 	// нечего — любое действие ушло бы в пустоту.
@@ -2241,13 +1650,10 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 	// каждом Connect. Каркас стоит на месте, кнопки серые — это и читается как
 	// «здесь пока нечего делать». Панель включается по Connect
 	// (SetEnabled из machine_list_panel).
-	disableable := []fyne.Disableable{groupSelect, mapButton}
-	for _, o := range buttonsRow.Objects {
-		if d, ok := o.(fyne.Disableable); ok {
-			disableable = append(disableable, d)
-		}
-	}
+	// Перечитать группы в «⋮» можно и без машины.
+	disableable := []fyne.Disableable{groupSelect, filterButton, sortButton, pingAllButton}
 	panel.setEnabled = func(on bool) {
+		remoteIdle = !on
 		for _, d := range disableable {
 			if on {
 				d.Enable()
@@ -2265,6 +1671,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		}
 	}
 
-	panel.Content = contentContainer
+	// Рамка строк не касается краёв колонки.
+	panel.Content = container.New(layout.NewCustomPaddedLayout(0, 0, theme.Padding(), theme.Padding()), contentContainer)
 	return panel
 }

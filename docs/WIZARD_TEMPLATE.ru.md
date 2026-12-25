@@ -403,6 +403,6 @@ Control-construct: включает/исключает поля или элем�
 | `unknown runtime global @runtime.x` | поле namespace вне `platform`/`arch`/`target`. |
 
 Чтобы попробовать изменённый шаблон, замените файл, путь к которому показывает
-**Settings → Storage → Template**, и выберите **Rebuild config only** или **Rebuild & restart sing-box** на вкладке **Local**. Уже открытое окно Конфигуратора нужно
+**Settings → Storage → Template**, и выберите **Rebuild config only** или **Rebuild & restart sing-box** в меню **⋮** строки **Configurator** на вкладке **Local**. Уже открытое окно Конфигуратора нужно
 открыть заново. После обновления лаунчера файл в каталоге данных заменяется шаблоном новой
 версии.

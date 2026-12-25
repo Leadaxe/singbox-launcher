@@ -9,6 +9,7 @@
 //	│ [!] Source    [Proton 40][BL: ЧЁРНЫЕ… 12]      │
 //	│     Test      [any][ok][error][untested]       │
 //	│               ping ≤ [   ] ms                  │
+//	│ Hide servers with ping errors            [ o ] │
 //	│ [ Invert all ]              [ Reset ] [ Close ]│
 //	└────────────────────────────────────────────────┘
 //
@@ -354,6 +355,7 @@ func showServersFilterWindow(host serversFilterHost, existing *serversFilterWind
 	//
 	// Порог пинга — ПЯТЫЙ чип того же взаимоисключающего ряда (решение
 	// владельца), а поле числа при нём только уточняет выбранный вариант.
+	var hideErrors *fynewidget.Switch
 	testChips := newFilterRadioChips(
 		[]string{
 			locale.T("any"), locale.T("ok"), locale.T("error"),
@@ -362,9 +364,10 @@ func showServersFilterWindow(host serversFilterHost, existing *serversFilterWind
 		int(st().Test),
 		func(i int) {
 			// Через SetTest, а не присваиванием: выбор «error» обязан
-			// погасить «глаз» панели, иначе режим показывал бы пустоту
+			// погасить «скрыть с ошибкой», иначе режим показывал бы пустоту
 			// (см. servers_filter.go).
 			st().SetTest(serversTestMode(i))
+			hideErrors.SetChecked(st().HideErrors)
 			apply()
 		})
 	testChips.chips[serversTestPing].SetToolTip(locale.T(filterPingTooltipText))
@@ -420,6 +423,19 @@ func showServersFilterWindow(host serversFilterHost, existing *serversFilterWind
 		fynewidget.NewFlowBox(append(testChips.objects,
 			pingEntryWrap, fynewidget.HintText(locale.T("ms")))...))
 
+	// «Скрыть с ошибкой» — не то же, что «ok»: непроверенные остаются. «ok»,
+	// «untested» и «ping ≤» ошибок и так не показывают; «error» его снимает.
+	hideErrors = fynewidget.NewSwitch(func(on bool) {
+		if on == st().HideErrors {
+			return // значение подставили из состояния
+		}
+		st().SetHideErrors(on)
+		testChips.set(int(st().Test))
+		apply()
+	})
+	hideErrors.Checked = st().HideErrors
+	hideErrorsRow := fynewidget.NewSettingsRow(locale.T("Hide servers with ping errors"), "", hideErrors)
+
 	// ── Нижний ряд ─────────────────────────────────────────────────────────
 	invertAll := ttwidget.NewButton(locale.T("Invert all"), nil)
 	invertAll.Importance = widget.LowImportance
@@ -459,6 +475,7 @@ func showServersFilterWindow(host serversFilterHost, existing *serversFilterWind
 		protocolInvert.SetSelected(f.ProtocolsInvert)
 		sourceInvert.SetSelected(f.SourcesInvert)
 		testChips.set(int(f.Test))
+		hideErrors.SetChecked(f.HideErrors)
 		pingEntry.SetText(f.PingText)
 		syncInvertAll()
 		syncRegexError()
@@ -496,6 +513,7 @@ func showServersFilterWindow(host serversFilterHost, existing *serversFilterWind
 		fynewidget.CategoryRow(protocolInvert, locale.T("Protocol"), protocolFlow),
 		sourceRow,
 		testRow,
+		hideErrorsRow,
 		filterKeepsHint(),
 	)
 

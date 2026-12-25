@@ -189,6 +189,12 @@ type SettingsRow struct {
 	// Switch — что переключает нажатие по имени. Ставится сам, если всё
 	// управление строки — переключатель.
 	Switch *Switch
+	// OnTapped — нажатие по строке мимо управления, когда переключателя в ней
+	// нет.
+	OnTapped func()
+	// Compact — узкая колонка: управление уходит под имя, только когда имени не
+	// остаётся и наименьшей ширины.
+	Compact bool
 
 	control fyne.CanvasObject
 	wide    fyne.CanvasObject // поле под именем во всю ширину
@@ -296,6 +302,8 @@ func (r *SettingsRow) MouseOut() {
 func (r *SettingsRow) Tapped(*fyne.PointEvent) {
 	if r.Switch != nil && !r.Switch.Disabled() {
 		r.Switch.SetChecked(!r.Switch.Checked)
+	} else if r.Switch == nil && r.OnTapped != nil {
+		r.OnTapped()
 	}
 }
 
@@ -343,8 +351,12 @@ func (l *settingsRowRenderer) resetSize() fyne.Size {
 
 // stacked — управлению не хватает места справа, и оно стоит под именем.
 func (l *settingsRowRenderer) stacked(control fyne.Size) bool {
+	name := settingsNameWidth
+	if l.r.Compact {
+		name = settingsNameMin
+	}
 	return control.Width > settingsNarrowControl && l.r.width > 0 &&
-		l.r.width-2*settingsRowInset-control.Width-l.resetSize().Width < settingsNameWidth
+		l.r.width-2*settingsRowInset-control.Width-l.resetSize().Width < name
 }
 
 // textHeight — имя с пояснением вместе с полями надписей; пояснение
