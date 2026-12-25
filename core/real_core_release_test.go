@@ -630,6 +630,9 @@ func askThroughProxy(port int, timeout time.Duration) (string, error) {
 	}
 	defer func() { _ = resp.Body.Close() }()
 	body, err := io.ReadAll(resp.Body)
+	if err == nil && resp.StatusCode != http.StatusOK {
+		err = fmt.Errorf("the core answered %s", resp.Status)
+	}
 	return strings.TrimSpace(string(body)), err
 }
 
@@ -672,6 +675,9 @@ func runRealCore(t *testing.T, version string) {
 		run("sh", "-c", platform.GetSetCapCommand(corePath))
 	case "windows": // the runner is elevated: the core starts from the protected copy
 		if classicElevatedUsesCopy() {
+			// Twice: under the built-in Administrator of the runner the first copy
+			// leaves the logs folder to him, the second one hands it to Administrators.
+			run(corePath, "lxd", "--service=copy")
 			run(corePath, "lxd", "--service=copy")
 		}
 	}
