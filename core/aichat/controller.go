@@ -1008,15 +1008,9 @@ func (c *Controller) prepareCalls(e *entry) {
 // Send — a message of the person; false — the chat does not take it now, see
 // View.CanWrite.
 //
-// The path of a new web link and the keys of a new link to a server are hidden:
-// the window does not ask about links yet. One that asks calls NewLinks and
-// SendWith.
-func (c *Controller) Send(text string) bool {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.load()
-	return c.send(text, false)
-}
+// Nobody is asked about new links: they are hidden unless the permissions let
+// them go. The window asks: NewLinks and SendWith.
+func (c *Controller) Send(text string) bool { return c.SendWith(text, LinksByLook) }
 
 // NewLinks — the links of a message the person has to choose about before
 // SendWith; none — nothing to ask. Only asks: the same text gives the same links

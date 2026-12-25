@@ -107,7 +107,7 @@ The permissions in the chat settings apply to these data too.
 
 ### What is cut out
 
-In settings, configs and your messages the launcher replaces keys, passwords and
+In settings and configs the launcher replaces keys, passwords and
 the secret part of subscription links with labels before sending; the addresses
 of servers and of subscription sites stay visible. Links to public sites — GitHub,
 Wikipedia, Telegram and the like — are sent whole, only a password and a key in them
@@ -116,6 +116,12 @@ the computer. Nothing is cut out of the logs except your keys of AI services,
 passwords in links and keys in the links the launcher knows or you sent. A password
 typed as plain text in a message may not be recognised — do not write passwords in
 the chat.
+
+If your message has a new link to a subscription, a server or a page, the launcher
+asks before sending: send with it or cut it out. The assistant does not see a link
+that was cut out, but can add it to the launcher. A link goes without asking if you
+turned on **Always trust** or **Bypass permissions**. The keys and subscriptions the
+launcher already has are replaced with labels in any case.
 
 ## Where the data goes
 
