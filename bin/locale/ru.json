@@ -9249,6 +9249,66 @@
   "L×Box team": {
     "value": "Команда L×Box"
   },
+  "Compress the conversation": {
+    "value": "Сжать разговор"
+  },
+  "Compress the conversation?": {
+    "value": "Сжать разговор?"
+  },
+  "Compress": {
+    "value": "Сжать"
+  },
+  "The assistant will remember the main things: your task, the settings and the changes made. It will forget the details of earlier messages and may ask again.": {
+    "value": "AI-помощь запомнит главное: вашу задачу, настройки и сделанные изменения. Подробности прежних сообщений она забудет и может переспросить."
+  },
+  "On the screen the conversation stays whole.": {
+    "value": "На экране переписка останется целиком."
+  },
+  "With your own model it is one request of your key.": {
+    "value": "Со своей моделью это один запрос с вашего ключа."
+  },
+  "Compressing the conversation…": {
+    "value": "Сжимаю разговор…"
+  },
+  "The conversation is compressed": {
+    "value": "Разговор сжат"
+  },
+  "compressing…": {
+    "value": "сжимается…"
+  },
+  "The conversation was not compressed.": {
+    "value": "Не получилось сжать разговор."
+  },
+  "No connection to the chat server. The conversation was not compressed.": {
+    "value": "Нет связи с сервером чата. Не получилось сжать разговор."
+  },
+  "the assistant is busy": {
+    "value": "AI-помощь занята"
+  },
+  "a card is waiting": {
+    "value": "карточка ждёт ответа"
+  },
+  "a message was not sent": {
+    "value": "сообщение не отправлено"
+  },
+  "too short yet": {
+    "value": "пока короткий"
+  },
+  "Delete this conversation": {
+    "value": "Удалить этот разговор"
+  },
+  "The conversation is short as it is": {
+    "value": "Разговор и так короткий"
+  },
+  "Already compressed": {
+    "value": "Уже сжат"
+  },
+  "Not now: the previous step is not finished": {
+    "value": "Не сейчас: прежний шаг не закончен"
+  },
+  "You can write when it is compressed": {
+    "value": "Написать можно, когда разговор сожмётся"
+  },
   "read only": {
     "value": "только чтение"
   },
@@ -9263,9 +9323,6 @@
   },
   "Delete this conversation?": {
     "value": "Удалить разговор?"
-  },
-  "Delete this conversation": {
-    "value": "Удалить этот разговор"
   },
   "It will disappear from this computer. On the server the conversation is kept for up to 30 days after the last message.": {
     "value": "Он исчезнет с этого компьютера. На сервере переписка хранится до 30 дней после последнего сообщения."

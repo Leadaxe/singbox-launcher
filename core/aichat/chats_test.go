@@ -534,7 +534,7 @@ func TestConversationFiles(t *testing.T) {
 	edit(one, func(f map[string]any) {
 		f["head"].(map[string]any)["mood"], f["later_field"] = "finished", map[string]any{"a": 1}
 		message := map[string]any{"t": "letter", "id": "m_1", "from": "team", "text": "Hello", "at": "later", "link": []any{1}}
-		f["seen"], f["entries"] = []any{"m_1"}, append(f["entries"].([]any), message, map[string]any{"t": "compressed", "at": 5})
+		f["seen"], f["entries"] = []any{"m_1"}, append(f["entries"].([]any), message, map[string]any{"t": "folded", "at": 5})
 		f["entries"].([]any)[0].(map[string]any)["mark"] = 7
 	})
 	author := []byte(`{"head":{"kind":"author","last":1},"messages":[1]}`)
@@ -586,7 +586,7 @@ func TestConversationFiles(t *testing.T) {
 		t.Errorf("the file: %v %s", err, data)
 	}
 	for _, want := range []string{
-		`"seen":["m_1"]`, `{"at":"later","from":"team","id":"m_1","link":[1],"t":"letter","text":"Hello"}`, `{"at":5,"t":"compressed"}`, `"mark":7`,
+		`"seen":["m_1"]`, `{"at":"later","from":"team","id":"m_1","link":[1],"t":"letter","text":"Hello"}`, `{"at":5,"t":"folded"}`, `"mark":7`,
 	} {
 		if !strings.Contains(string(data), want) {
 			t.Errorf("lost: %s", want)

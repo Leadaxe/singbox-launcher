@@ -278,6 +278,7 @@ func (c *Controller) takeNews(dialogs []pollDialog, revs map[*talk]int) (news bo
 		}
 		news = t.takeMessages(d.messages) || news
 		if rev, asked := revs[t]; asked && rev == t.stateRev {
+			t.takeCompressed(d.compressed)
 			t.takeState(d.state)
 		}
 	}

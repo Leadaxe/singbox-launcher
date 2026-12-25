@@ -43,6 +43,7 @@ type pollDialog struct {
 	conversation string
 	state        ChatState // "" — not said or not known here
 	messages     []teamMessage
+	compressed   time.Time // the last time; zero — never
 }
 
 // teamMessage — words written by people of L×Box or in the name of the
@@ -67,6 +68,9 @@ func (r *reply) news() pollAnswer {
 		one := pollDialog{conversation: textOf(d, "conversation")}
 		if s := ChatState(textOf(d, "state")); s == ChatOpen || s == ChatFinished {
 			one.state = s
+		}
+		if n, ok := number(d["compressed_at"]); ok && n > 0 {
+			one.compressed = time.Unix(int64(n), 0)
 		}
 		for _, m := range recordsIn(d["messages"]) {
 			msg := teamMessage{id: textOf(m, "id"), from: fromOf(textOf(m, "from")), text: strings.TrimSpace(plainLinks(textOf(m, "text")))}

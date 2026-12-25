@@ -153,6 +153,7 @@ func newWindow(app fyne.App, chat *chatcore.Controller) *chatWindow {
 		go chat.Left()
 		close(done)
 		w.talk.thinking.stop()
+		w.talk.compress.show(false)
 		if w.messageTimer != nil {
 			w.messageTimer.Stop()
 		}

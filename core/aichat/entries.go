@@ -42,6 +42,8 @@ const (
 	EntryResumed EntryKind = "resumed"
 	// EntryMessage — a message of the L×Box team, not an answer: From, At, Button.
 	EntryMessage EntryKind = "message"
+	// EntryCompressed — the assistant remembers a summary in place of what is above.
+	EntryCompressed EntryKind = "compressed"
 )
 
 // CardState — the state of a data or a run entry.
@@ -81,6 +83,15 @@ const (
 	NoticeUndoAskPlain NoticeKind = "undo_ask_plain"
 	// NoticeStillOffline — the changes were undone and there is still no link.
 	NoticeStillOffline NoticeKind = "still_offline"
+	// NoticeCompressOffline and NoticeCompressFailed — the conversation was not
+	// compressed: no connection; the server did not answer or refused.
+	NoticeCompressOffline NoticeKind = "compress_offline"
+	NoticeCompressFailed  NoticeKind = "compress_failed"
+	// Nothing to compress, not a failure: the conversation is short, compressed
+	// already, or the server waits for an answer of the launcher.
+	NoticeCompressShort NoticeKind = "compress_short"
+	NoticeCompressDone  NoticeKind = "compress_already"
+	NoticeCompressBusy  NoticeKind = "compress_busy"
 )
 
 // CallView — a line of a run entry.
@@ -427,6 +438,8 @@ type chatHead struct {
 	Finish int `json:"finish,omitempty"`
 	// Wrote — among what is unseen there is a message of the team.
 	Wrote MessageFrom `json:"wrote,omitempty"`
+	// Questions — how many messages the person has sent; 0 — of an older build.
+	Questions int `json:"questions,omitempty"`
 
 	broken bool // the file cannot be read
 	// extra — the fields of a later build.
@@ -536,6 +549,9 @@ type conversationFile struct {
 	Used Used `json:"used"`
 	// Shown — the numbers of the messages of the team that are in Entries.
 	Shown []string `json:"shown,omitempty"`
+	// Compressed and CompressedOwn — see talk.
+	Compressed    int64 `json:"compressed_at,omitempty"` // ms
+	CompressedOwn bool  `json:"compressed_own,omitempty"`
 
 	// extra — the fields of a later build, see readChat.
 	extra map[string]json.RawMessage
@@ -601,7 +617,7 @@ type entryFile struct {
 var knownKinds = map[EntryKind]bool{
 	EntryUser: true, EntryAnswer: true, EntryData: true, EntryRun: true, EntryLater: true, EntryRating: true, EntryNotice: true,
 	EntrySaved: true, EntryUndone: true, EntryVPNBack: true, EntryAsksFirst: true, EntryStopped: true, EntryResumed: true,
-	EntryMessage: true,
+	EntryMessage: true, EntryCompressed: true,
 }
 
 // UnmarshalJSON — a record of a later build is kept as it is: its fields may mean

@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 
 	chatcore "singbox-launcher/core/aichat"
 	"singbox-launcher/internal/constants"
@@ -33,6 +34,7 @@ const (
 
 	bypassOnText   = "The assistant does everything below without asking. It still asks before deleting data, stopping the VPN or changing a remote machine."                                       // l10n-key
 	bypassOffText  = "The assistant does what is on below without asking. It asks in the chat about the rest."                                                                                      // l10n-key
+	compressText   = "The assistant will remember the main things: your task, the settings and the changes made. It will forget the details of earlier messages and may ask again."                 // l10n-key
 	undoAllText    = "The settings will return to how they were before the assistant's first change at %s. What you changed yourself after that will be undone too. The VPN may drop for a moment." // l10n-key
 	noRollbackText = "If the connection to the assistant is lost after this, the changes will not be undone automatically."                                                                         // l10n-key
 
@@ -159,6 +161,16 @@ func noticeText(e chatcore.Entry) string {
 		return locale.T("No connection to the chat server. Your message is not lost.")
 	case chatcore.NoticeUpstream:
 		return locale.T("The assistant did not answer. Your message is not lost.")
+	case chatcore.NoticeCompressOffline:
+		return locale.T("No connection to the chat server. The conversation was not compressed.")
+	case chatcore.NoticeCompressFailed:
+		return locale.T("The conversation was not compressed.")
+	case chatcore.NoticeCompressShort:
+		return locale.T("The conversation is short as it is")
+	case chatcore.NoticeCompressDone:
+		return locale.T("Already compressed")
+	case chatcore.NoticeCompressBusy:
+		return locale.T("Not now: the previous step is not finished")
 	case chatcore.NoticeCodeLimit:
 		return locale.T("The limit of this promo code is used up.")
 	case chatcore.NoticeOwnModel:
@@ -184,6 +196,32 @@ func noticeText(e chatcore.Entry) string {
 		}
 	}
 	return present(e, e.Text)
+}
+
+// compressBlockText — why a conversation cannot be compressed, in a word or two;
+// empty — it can.
+func compressBlockText(b chatcore.CompressBlock) string {
+	switch b {
+	case chatcore.CompressReadOnly:
+		return locale.T("read only")
+	case chatcore.CompressBusy:
+		return locale.T("the assistant is busy")
+	case chatcore.CompressCard:
+		return locale.T("a card is waiting")
+	case chatcore.CompressUnsent:
+		return locale.T("a message was not sent")
+	case chatcore.CompressShort:
+		return locale.T("too short yet")
+	}
+	return ""
+}
+
+func upperFirst(s string) string {
+	r := []rune(s)
+	if len(r) > 0 {
+		r[0] = unicode.ToUpper(r[0])
+	}
+	return string(r)
 }
 
 // readOnlyText — why a conversation cannot be continued; empty — it can.
@@ -357,6 +395,8 @@ func transcript(v chatcore.View, now time.Time) string {
 			parts = append(parts, "↩ "+wayBackText(e))
 		case chatcore.EntryResumed:
 			parts = append(parts, "✓ "+locale.T(resumedText))
+		case chatcore.EntryCompressed:
+			parts = append(parts, "— "+locale.T("The conversation is compressed"))
 		case chatcore.EntryStopped:
 			parts = append(parts, "■ "+locale.T("Stopped"))
 		}

@@ -159,7 +159,13 @@ type talk struct {
 	wrote    MessageFrom
 	stateRev int
 	shown    []string
-	used     Used // of the own model
+	// compressedAt — when the conversation was compressed last, by the clock of the
+	// server; compressedOwn — by the person, the time is of this computer.
+	compressedAt  time.Time
+	compressedOwn bool
+	// resumeCompress — the launcher was closed in the middle, see resumeReads.
+	resumeCompress bool
+	used           Used // of the own model
 	// asleep — only the head was read; broken — the file cannot be read; dead —
 	// erased: nothing is written; deleted — erased once its changes are done.
 	asleep, broken, dead, deleted bool
@@ -386,7 +392,10 @@ type View struct {
 	// work.
 	State     ChatState `json:"state"`
 	CanFinish bool      `json:"can_finish"`
-	Entries   []Entry   `json:"entries"`
+	// CompressBlock and Compressing — see Chat.
+	CompressBlock CompressBlock `json:"compress_block,omitempty"`
+	Compressing   bool          `json:"compressing"`
+	Entries       []Entry       `json:"entries"`
 }
 
 func (c *talk) view() View {
@@ -394,6 +403,7 @@ func (c *talk) view() View {
 		Loaded: c.loaded, Active: c.device.Active, HasPromo: c.hasPromo(), Own: c.ownView(), HasOwnKeys: len(c.device.ownKeys()) > 0, Closed: c.closed,
 		Busy: c.busy || c.working(), Status: c.status, CanWrite: c.canWrite(), CanStop: c.canStop(),
 		Chat: c.key, ReadOnly: c.readOnly(), State: c.currentState(), CanFinish: c.canFinish(),
+		CompressBlock: c.compressBlock(), Compressing: c.compressing(),
 		CanRetry: c.readOnly() == "" && !c.busy && !c.locked() && !c.working() && !c.cardWaits() && c.device.Active &&
 			(c.step != nil || c.hasToSend() || len(c.asks) > 0 || c.unchecked()),
 		Phase: c.phase, CanUndo: c.canUndo(), Unseen: c.unseen, Level: c.device.Level,
@@ -461,7 +471,8 @@ func (c *Controller) locked() bool { return time.Now().Before(c.lockedUntil) }
 
 // canWrite — while the assistant is at work too: the message waits for the end of
 // what has begun and goes with the nearest step.
-func (c *talk) canWrite() bool { return c.readOnly() == "" && !c.locked() }
+// The summary is the exception: a message would have the number of its step.
+func (c *talk) canWrite() bool { return c.readOnly() == "" && !c.locked() && !c.compressing() }
 
 func (c *talk) canStop() bool {
 	if !c.device.Active || c.halted || c.quiet {
@@ -949,13 +960,13 @@ func (c *talk) keep() {
 		Head: &chatHead{
 			Kind: kindAssistant, Conversation: c.id, Title: c.title, Last: msOf(c.last), Unseen: c.unseen, Account: c.account, Bound: c.head.Bound,
 			Gone: c.gone, Pending: c.pending(), Deleted: c.deleted, extra: c.head.extra,
-			State: c.currentState(), Finish: c.closing, Wrote: c.wrote,
+			State: c.currentState(), Finish: c.closing, Wrote: c.wrote, Questions: c.questions(),
 		},
 		V: 1, Saved: time.Now().UnixMilli(), Conversation: c.id, Seq: c.seq,
 		Asks: c.asks, Next: c.next, Rated: c.rated, RateAt: msOf(c.rateAt),
 		LaterAt: msOf(c.laterAt), LaterText: c.laterText,
 		Left: msOf(c.leftAt), Relay: c.route.relay, Refused: c.refused, Used: c.used,
-		Shown: c.shown[:len(c.shown):len(c.shown)],
+		Shown: c.shown[:len(c.shown):len(c.shown)], Compressed: msOf(c.compressedAt), CompressedOwn: c.compressedOwn,
 	}
 	// Copies: these two change in place, and the bytes are made later.
 	if c.held != nil {
@@ -1013,6 +1024,7 @@ func (c *talk) restore(f conversationFile) bool {
 		c.consent[k] = true
 	}
 	c.asks, c.next, c.refused, c.shown = f.Asks, f.Next, f.Refused, f.Shown
+	c.compressedAt, c.compressedOwn = timeOf(f.Compressed), f.CompressedOwn
 	c.held, c.undo = f.Held, f.Undo
 	if c.undo != nil {
 		c.Controller.leftAt = timeOf(f.Left)
@@ -1029,6 +1041,7 @@ func (c *talk) restore(f conversationFile) bool {
 		s := &step{events: f.Step.Events, body: []byte(f.Step.Body), withHelp: f.Step.Help, stopped: f.Step.Stopped}
 		if !s.only(evStart) || s.stopped {
 			c.step = s
+			c.resumeCompress = c.toCompress()
 		}
 	}
 	for _, ef := range f.Entries {
@@ -1054,7 +1067,11 @@ func (c *talk) restore(f conversationFile) bool {
 	}
 	if !halted && !c.refused && !c.cardWaits() && (c.step != nil || c.hasToSend() || len(c.asks) > 0) &&
 		!c.hasNotice(func(k NoticeKind) bool { return k == NoticeOwnModel }) {
-		c.addNotice(NoticeUpstream, nil)
+		if c.toCompress() {
+			c.addNotice(NoticeCompressFailed, nil)
+		} else {
+			c.addNotice(NoticeUpstream, nil)
+		}
 	}
 	return true
 }
@@ -1166,6 +1183,7 @@ func (c *talk) send(text string, open bool) bool {
 		return false
 	}
 	c.dropWaiting()
+	c.dropCompress()
 	c.removeNotices(func(k NoticeKind) bool { return k == NoticeUndoAllFailed })
 	// Asks not begun are dropped: the server closes them before the message.
 	c.asks, c.refused = nil, false
@@ -1235,11 +1253,14 @@ func (c *talk) stopWork() {
 	c.asks = nil
 	kept := c.next[:0:0]
 	for _, e := range c.next {
-		if k := e.kind(); k != evContinue && k != evStart && k != evStopped {
+		if k := e.kind(); k != evContinue && k != evStart && k != evStopped && k != evCompress {
 			kept = append(kept, e)
 		}
 	}
-	c.next = append(kept, event{"type": evStopped})
+	c.next = kept
+	if !(c.step != nil && c.step.only(evCompress)) { // it has no answer the person has not seen
+		c.next = append(kept, event{"type": evStopped})
+	}
 	c.again = false
 	c.laterAt, c.laterText = time.Time{}, ""
 	c.arm()
@@ -1527,7 +1548,7 @@ func (c *talk) pump(quiet bool) (ok bool) {
 		c.busy, c.quiet, c.status = false, false, ""
 		if !quiet {
 			// The assistant is done: it answered, waits for a card or failed.
-			if tail := c.tail(); on() && tail != before && tail != 0 && !c.gone {
+			if tail := c.tail(); on() && tail != before && tail != 0 && !c.gone && c.entries[len(c.entries)-1].kind != EntryCompressed {
 				c.unseen = true
 			}
 			c.keep()
@@ -1626,7 +1647,11 @@ func (c *talk) pump(quiet bool) (ok bool) {
 				}
 			}
 			if !quiet && !c.hasNotice(func(k NoticeKind) bool { return k == NoticeStillOffline }) {
-				c.addNotice(NoticeOffline, nil)
+				if s.only(evCompress) {
+					c.addNotice(NoticeCompressOffline, nil)
+				} else {
+					c.addNotice(NoticeOffline, nil)
+				}
 			}
 			return false
 		}
@@ -1648,6 +1673,14 @@ func (c *talk) pump(quiet bool) (ok bool) {
 		case r.errorCode == errNeedHelp && !s.withHelp:
 			s.withHelp = true
 			s.body = c.encode(append([]event{c.help()}, s.events...))
+			continue
+		case s.only(evCompress) && refusesCompress(r) && (s.stopped || c.typed()):
+			if s.stopped {
+				c.step = nil
+			} else { // the message does not wait for "Try again"
+				c.compressRefused(r)
+				c.next = withoutKind(c.next, evCompress)
+			}
 			continue
 		case r.errorCode == errBadRequest && s.only(evContinue):
 			c.step = nil // the work on the server is over, nothing to continue
@@ -1672,6 +1705,12 @@ func (c *talk) pump(quiet bool) (ok bool) {
 		}
 		if c.closing > 0 { // a rating or a report after "Finish"
 			c.closing = seq
+		}
+		if s.only(evCompress) { // after Stop too: the server has done it
+			c.status = ""
+			c.onCompressed(r, s.stopped)
+			c.changed()
+			continue
 		}
 		if s.stopped {
 			c.status = ""
@@ -1698,7 +1737,7 @@ func (c *talk) pump(quiet bool) (ok bool) {
 func (c *talk) takeBack(s *step) {
 	var events []event
 	for _, e := range s.events {
-		if e.kind() != evStart && e.kind() != evContinue {
+		if e.kind() != evStart && e.kind() != evContinue && !(e.kind() == evCompress && s.stopped) {
 			events = append(events, e)
 		}
 	}
@@ -1858,6 +1897,10 @@ func (c *talk) onError(r *reply, s *step, quiet bool) bool {
 		keep()
 		c.newQueue()
 		c.addOwnNotice(r)
+		return false
+	}
+	if s.only(evCompress) && refusesCompress(r) {
+		c.compressRefused(r)
 		return false
 	}
 	switch r.errorCode {

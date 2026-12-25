@@ -75,6 +75,7 @@ var (
 	Close         = themed("close")
 	Check         = themed("check")
 	Finish        = themed("ok")
+	Compress      = themed("compress")
 	External      = themed("external")
 	Terminal      = themed("terminal")
 	Window        = themed("window")

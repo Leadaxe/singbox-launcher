@@ -14,6 +14,7 @@ import (
 	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
 	chatcore "singbox-launcher/core/aichat"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 )
 
@@ -44,6 +45,8 @@ func (p *talkPage) newRow(e chatcore.Entry, parts []chatcore.Entry, retry bool) 
 		return p.ratingRow(e)
 	case chatcore.EntryStopped:
 		return line(grayIcon(theme.MediaStopIcon()), locale.T("Stopped"))
+	case chatcore.EntryCompressed:
+		return line(grayIcon(icons.Compress), locale.T("The conversation is compressed"))
 	case chatcore.EntryResumed:
 		return line(resultIcon(true), locale.T(resumedText))
 	case chatcore.EntrySaved, chatcore.EntryUndone, chatcore.EntryVPNBack, chatcore.EntryAsksFirst:
@@ -53,6 +56,10 @@ func (p *talkPage) newRow(e chatcore.Entry, parts []chatcore.Entry, retry bool) 
 		}
 		return line(icon, wayBackText(e))
 	default:
+		switch e.Notice {
+		case chatcore.NoticeCompressShort, chatcore.NoticeCompressDone, chatcore.NoticeCompressBusy:
+			return line(grayIcon(icons.Compress), noticeText(e))
+		}
 		return p.noticeRow(e, retry)
 	}
 }
@@ -503,7 +510,7 @@ func callStatus(e chatcore.Entry, c chatcore.CallView) fyne.CanvasObject {
 func (p *talkPage) noticeRow(e chatcore.Entry, retry bool) fyne.CanvasObject {
 	icon, style := theme.InfoIcon(), cardStyle
 	switch e.Notice {
-	case chatcore.NoticeOffline, chatcore.NoticeUpstream, chatcore.NoticeStillOffline,
+	case chatcore.NoticeOffline, chatcore.NoticeUpstream, chatcore.NoticeCompressOffline, chatcore.NoticeCompressFailed, chatcore.NoticeStillOffline,
 		chatcore.NoticeOwnModel, chatcore.NoticeUndoFailed, chatcore.NoticeUndoAsk, chatcore.NoticeUndoAskPlain:
 		icon = theme.WarningIcon()
 	case chatcore.NoticeHourLimit, chatcore.NoticeDayLimit, chatcore.NoticeCodeLimit:

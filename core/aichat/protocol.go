@@ -37,6 +37,8 @@ const (
 	// calls marked skipped were not run. First in the step with the next message.
 	evStopped    = "stopped"
 	evCheckModel = "check_model"
+	// evCompress — alone in its step, see compress.go.
+	evCompress = "compress"
 )
 
 // Error codes of the server the client acts on.

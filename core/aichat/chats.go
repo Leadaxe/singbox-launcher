@@ -40,6 +40,10 @@ type Chat struct {
 	State    ChatState `json:"state"`
 	// CanFinish — FinishChat will work.
 	CanFinish bool `json:"can_finish"`
+	// CompressBlock — why CompressChat will not work, empty — it will. Compressing
+	// — it is at work.
+	CompressBlock CompressBlock `json:"compress_block,omitempty"`
+	Compressing   bool          `json:"compressing"`
 	// Wrote — there is an unseen message of the team, in this name.
 	Wrote MessageFrom `json:"wrote,omitempty"`
 }
@@ -66,6 +70,7 @@ func (c *Controller) Chats() []Chat {
 				ID: t.key, Title: t.title, Last: t.last, OnScreen: t == c.now, Unseen: t.unseen,
 				Busy: t.busy || t.working(), Waits: t.cardWaits(), ReadOnly: t.readOnly(),
 				State: t.currentState(), CanFinish: t.canFinish(),
+				CompressBlock: t.compressBlock(), Compressing: t.compressing(),
 			}
 			if t.unseen {
 				x.Wrote = t.wrote
