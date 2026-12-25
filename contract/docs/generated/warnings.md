@@ -68,6 +68,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`hysteria_server_ports_item_invalid`](#hysteria_server_ports_item_invalid) · `warning` — Hysteria: port hopping range dropped
 - [`json_field_unknown`](#json_field_unknown) · `info` — Configuration: field {query_name} not read
 - [`masque_core_unsupported`](#masque_core_unsupported) · `warning` — WARP MASQUE node cannot run on this core
+- [`masque_field_not_carried`](#masque_field_not_carried) · `warning` — MASQUE: {path} is not used on this core
 - [`masque_tls_field_ignored`](#masque_tls_field_ignored) · `info` — MASQUE: TLS field {path} not used
 - [`masque_tls_fragment_h3`](#masque_tls_fragment_h3) · `info` — MASQUE over h3: {path} removed
 - [`masque_vhttp_invalid`](#masque_vhttp_invalid) · `warning` — MASQUE: HTTP version {value} set to h3
@@ -896,6 +897,8 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
   - [`realm`](protocols/hysteria2.md#body-realm) — conflicts with `server_ports` → removed
   - [`realm`](protocols/hysteria2.md#body-realm) — conflicts with `server` → removed
   - [`server_ports`](protocols/hysteria2.md#body-server-ports) — conflicts with `realm` → removed
+- [`masque`](protocols/masque.md)
+  - [`sni`](protocols/masque.md#body-sni) — conflicts with `tls.server_name` → removed
 - [`openconnect`](protocols/openconnect.md)
   - [`tls.certificate_authority_path`](protocols/openconnect.md#body-tls-certificate-authority-path) — conflicts with `tls.certificate_authority` → removed
   - [`tls.client_certificate_path`](protocols/openconnect.md#body-tls-client-certificate-path) — conflicts with `tls.client_certificate` → removed
@@ -1330,10 +1333,27 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 **WARP MASQUE node cannot run on this core**
 
 - **What happened:** The node uses a MASQUE setting that this core no longer has ({reason}). The node was excluded from the config, because the core rejects such a node and would refuse to start the whole config; the remaining nodes work.
-- **Why it happens:** Core 1.15 replaced the old MASQUE node with a new one, and the app rewrites the node for it. A few settings have no equivalent there: switched-off keep-alive, a node limited to TCP or UDP only, a client key on a server that is not Cloudflare WARP.
+- **Why it happens:** Core 1.15 replaced the old MASQUE node with a new one, and the app rewrites the node for it. A field the core never had, a request address that is not https, or no valid address inside the tunnel cannot be rewritten.
 - **What you can do:**
   - Remove the setting named in the message from the node.
   - Add WARP again with the wizard: its nodes work on both cores.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="masque_field_not_carried"></a>
+### masque_field_not_carried
+
+**severity:** `warning` · **params:** `path`
+
+**MASQUE: {path} is not used on this core**
+
+- **What happened:** Core 1.15 has no such setting for a MASQUE node. The node stays in the config and works without {path}.
+- **Why it happens:** Core 1.15 replaced the old MASQUE node with a new one, and the app rewrites the node for it. The new one cannot switch keep-alive off, carries both TCP and UDP, takes a client key only for Cloudflare WARP, and the TLS version limit fits HTTP/2 only.
+- **What you can do:**
+  - Nothing to do if the node works.
+  - To get rid of the message, remove the setting from the node.
 
 **Where it comes from:**
 
@@ -2643,6 +2663,8 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 
 **Where it comes from:**
 
+- [`masque`](protocols/masque.md)
+  - [`skip_cert_verify`](protocols/masque.md#body-skip-cert-verify) — the value is `true` → kept with a notice
 - [`openconnect`](protocols/openconnect.md)
   - [`tls.insecure`](protocols/openconnect.md#body-tls-insecure) — the value is `true` → kept with a notice
 - [`tls`](protocols/_tls.md)
@@ -2828,6 +2850,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
   - [`ipv6`](protocols/masque.md#body-ipv6) — the value does not fit the field → removed
   - [`mtu`](protocols/masque.md#body-mtu) — the value does not fit the field → removed
   - [`profile`](protocols/masque.md#body-profile) — the value does not fit the field → removed
+  - [`sni`](protocols/masque.md#body-sni) — the value does not fit the field → removed
 - [`multiplex`](protocols/_multiplex.md)
   - [`brutal.down_mbps`](protocols/_multiplex.md#body-brutal-down-mbps) — the value does not fit the field → removed
   - [`brutal.up_mbps`](protocols/_multiplex.md#body-brutal-up-mbps) — the value does not fit the field → removed

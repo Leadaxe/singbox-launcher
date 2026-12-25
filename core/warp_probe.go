@@ -174,7 +174,7 @@ func BuildWARPProbeConfig(uri, tag string, port int, secret, coreVersion string)
 	if err != nil {
 		return nil, fmt.Errorf("candidate node: %w", err)
 	}
-	_, moved, dropped := nodeflow.PromoteNodes(map[string]json.RawMessage{}, []json.RawMessage{rawNode}, nil, coreVersion)
+	_, moved, dropped, _ := nodeflow.PromoteNodes(map[string]json.RawMessage{}, []json.RawMessage{rawNode}, nil, coreVersion)
 	if len(dropped) > 0 {
 		return nil, fmt.Errorf("candidate node: %s", dropped[0].Reason)
 	}

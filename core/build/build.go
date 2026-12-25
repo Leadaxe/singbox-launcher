@@ -896,9 +896,12 @@ func promoteNodesForTarget(cache *ParsedCache, cfg map[string]json.RawMessage, o
 		root[k] = v
 	}
 	version := targetCoreVersion(target)
-	keep, moved, dropped := nodeflow.PromoteNodes(root, cache.Outbounds, cache.Endpoints, version)
+	keep, moved, dropped, notes := nodeflow.PromoteNodes(root, cache.Outbounds, cache.Endpoints, version)
 	for _, d := range dropped {
 		debuglog.WarnLog("Build gate: node %q left out of the config for core %s: %s", d.Tag, version, d.Reason)
+	}
+	for _, n := range notes {
+		debuglog.WarnLog("Build gate: node %q goes to core %s without %s (%s): the core has no such setting", n.Tag, version, n.Path, n.Code)
 	}
 	if len(moved)+len(dropped) == 0 {
 		return cache, cfg, order

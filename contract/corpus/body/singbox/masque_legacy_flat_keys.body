@@ -1,7 +1,7 @@
 # sing-box: masque с плоскими legacy-ключами network/sni/skip_cert_verify рядом
-# с каноническими vhttp и tls.server_name. Значения НЕ переносятся (0.8.0,
-# D-078): ключей нет в body.fields реестра (они в body.skipped), и санитайзер
-# снимает каждый общим unknown_key — на всех входах, а не только на импорте
-# sing-box. Канонические vhttp и tls.server_name остаются как были
-# (SPEC 142 B1, контракт 1.1.57).
+# с каноническими vhttp и tls.server_name. network — не имя поля masque ни в
+# одном ядре, снимается общим unknown_key. sni и skip_cert_verify с контракта
+# 1.1.269 принимаются: ядро 1.14 читает их, ядру 1.15 их переписывает сборка.
+# Рядом с tls.server_name плоский sni снимается (field_conflict): решает
+# основное поле, а два имени ядро отвергает вместе со всем конфигом.
 {"type": "masque", "tag": "masque-legacy-flat", "server": "192.0.2.44", "server_port": 443, "profile": "cloudflare", "vhttp": "h3", "network": "h2", "private_key": "MHcCAQEEIB5oxGzgOdLvTY2aAbRsyJslxnlvPpOzLR076h3cgsncoAoGCCqGSM49AwEHoUQDQgAEDQBTbtpEikpJDklVHdnMhgIR8YatYDJLUILDQWGdwBbqaLiKKiuawVQz6MIaHr0I/4mNM/TfUUnoENKv9qZEWw==", "public_key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEDQBTbtpEikpJDklVHdnMhgIR8YatYDJLUILDQWGdwBbqaLiKKiuawVQz6MIaHr0I/4mNM/TfUUnoENKv9qZEWw==", "ip": "172.16.0.2/32", "sni": "legacy.example-14.com", "skip_cert_verify": true, "tls": {"server_name": "masque.example-14.com"}}

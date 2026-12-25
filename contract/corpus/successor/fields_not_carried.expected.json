@@ -1,0 +1,96 @@
+{
+  "endpoints": [
+    {
+      "type": "masque-client",
+      "tag": "ping-off",
+      "server": "162.159.198.2",
+      "server_port": 443,
+      "profile": "cloudflare",
+      "private_key": "cHJpdmF0ZS1rZXk=",
+      "public_key": "cHVibGljLWtleQ==",
+      "address": [
+        "172.16.0.2/32"
+      ]
+    },
+    {
+      "type": "masque-client",
+      "tag": "tcp-only",
+      "server": "162.159.198.2",
+      "server_port": 443,
+      "profile": "cloudflare",
+      "private_key": "cHJpdmF0ZS1rZXk=",
+      "public_key": "cHVibGljLWtleQ==",
+      "address": [
+        "172.16.0.2/32"
+      ]
+    },
+    {
+      "type": "masque-client",
+      "tag": "udp-only",
+      "server": "162.159.198.2",
+      "server_port": 443,
+      "profile": "cloudflare",
+      "private_key": "cHJpdmF0ZS1rZXk=",
+      "public_key": "cHVibGljLWtleQ==",
+      "address": [
+        "172.16.0.2/32"
+      ]
+    },
+    {
+      "type": "masque-client",
+      "tag": "standard-key",
+      "server": "162.159.198.2",
+      "server_port": 443,
+      "address": [
+        "172.16.0.2/32"
+      ],
+      "headers": {
+        "Host": "masque.example"
+      },
+      "path": "/ip",
+      "tls": {
+        "enabled": true
+      }
+    },
+    {
+      "type": "masque-client",
+      "tag": "max-auto",
+      "server": "162.159.198.2",
+      "server_port": 443,
+      "profile": "cloudflare",
+      "private_key": "cHJpdmF0ZS1rZXk=",
+      "public_key": "cHVibGljLWtleQ==",
+      "address": [
+        "172.16.0.2/32"
+      ],
+      "tls": {
+        "min_version": "1.2"
+      }
+    },
+    {
+      "type": "masque-client",
+      "tag": "engine",
+      "server": "162.159.198.2",
+      "server_port": 443,
+      "profile": "cloudflare",
+      "private_key": "cHJpdmF0ZS1rZXk=",
+      "public_key": "cHVibGljLWtleQ==",
+      "address": [
+        "172.16.0.2/32"
+      ]
+    },
+    {
+      "type": "masque-client",
+      "tag": "certs",
+      "server": "162.159.198.2",
+      "server_port": 443,
+      "profile": "cloudflare",
+      "private_key": "cHJpdmF0ZS1rZXk=",
+      "public_key": "cHVibGljLWtleQ==",
+      "address": [
+        "172.16.0.2/32"
+      ]
+    }
+  ],
+  "outbounds": []
+}

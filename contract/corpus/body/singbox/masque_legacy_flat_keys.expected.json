@@ -15,26 +15,26 @@
           "server_name": "masque.example-14.com"
         },
         "type": "masque",
-        "vhttp": "h3"
+        "vhttp": "h3",
+        "skip_cert_verify": true
       },
       "kind": "outbound",
       "label": "masque-legacy-flat",
       "scheme": "masque",
       "warnings": [
         {
-          "code": "unknown_key",
-          "path": "network",
-          "value": "h2"
+          "code": "field_conflict",
+          "path": "sni"
         },
         {
-          "code": "unknown_key",
+          "code": "tls_insecure",
           "path": "skip_cert_verify",
           "value": "true"
         },
         {
           "code": "unknown_key",
-          "path": "sni",
-          "value": "legacy.example-14.com"
+          "path": "network",
+          "value": "h2"
         }
       ]
     }
