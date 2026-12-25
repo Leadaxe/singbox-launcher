@@ -157,7 +157,6 @@ func TestZZ(t *testing.T) {
 			grab("chats", func() { aichat.Open(app, ac.AIChat()) })
 			grab("profiler", func() { zzProfiler(ac) })
 			grab("service", func() { OpenConnectionWindow(ac, func() {}) })
-			grab("svc", func() { OpenServiceWindow(ac, newLocalServiceSource(ac, w, func() {}), serviceTabCore) })
 			grab("node", func() {
 				showNodeInfoWindow(ac, api.ProxyInfo{Name: "🇳🇱 Netherlands", ClashType: "VLESS"}, ac.FileService.ConfigPath, services.ScopeLocal)
 			})

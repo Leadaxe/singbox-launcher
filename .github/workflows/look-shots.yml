@@ -51,9 +51,7 @@ jobs:
           cp ../head/.github/look-shots/zz_theme_${{ matrix.side }}.go.txt ui/zz_theme_test.go
       - name: Build
         working-directory: tree
-        run: |
-          go build ./...
-          go test -c -o ../ui.test ./ui
+        run: go test -c -o ../ui.test ./ui
       - name: Pictures
         working-directory: tree/ui
         run: |
@@ -76,3 +74,21 @@ jobs:
           name: look-${{ matrix.side }}
           path: out
           retention-days: 3
+
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Headers
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc libgl1-mesa-dev xorg-dev libgtk-3-dev libwayland-dev libxkbcommon-dev > /dev/null
+      - run: go build ./...
+      - run: go run ./tools/win7guard
+      - run: go run ./tools/l10n/l10n_check --strict
+      - run: go run ./tools/l10n/hardcoded_check
