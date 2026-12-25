@@ -54,7 +54,7 @@ func JudgeHandshake(raw []byte, detour bool, coreVersion string) HandshakeVerdic
 	v.OldCore = coreVersion == "" || !nodeflow.CoreAtLeast(coreVersion, field.MinCore)
 	delete(body, buildDetourField) // о нём говорит Detour
 	body[buildHandshakeDetourField] = "-"
-	if c := reg.ManagedConflict(scheme, buildHandshakeDetourField, body); c != nil {
+	if c := reg.ManagedConflict(scheme, buildHandshakeDetourField, body, nodeflow.CoreReached(coreVersion)); c != nil {
 		v.Conflict = c.ReasonEn
 		if locale.GetLang() == "ru" && c.ReasonRu != "" {
 			v.Conflict = c.ReasonRu

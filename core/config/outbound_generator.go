@@ -925,6 +925,7 @@ func GenerateOutboundsFromParserConfig(
 	// как у деградаций подписок.
 	linkTargets.SetDirectionNames(directionLinkNames(parserConfig))
 	linkTargets.SetTerminals(directions.DirectTag, directions.BlockTag)
+	linkTargets.coreVersion = buildCore.Version
 	emissionWarnings := ResolveCanonicalChainHops(parserConfig, linkTargets)
 	emissionWarnings = append(emissionWarnings, replaceWarnings...)
 	emissionWarnings = append(emissionWarnings, settingWarnings...)

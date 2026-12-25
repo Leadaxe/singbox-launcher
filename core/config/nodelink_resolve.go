@@ -69,7 +69,10 @@ const (
 // NodeLinkTargets — словарь целей резолва на одну сборку.
 type NodeLinkTargets struct {
 	// terminals — прямой и блокирующий выходы (SetTerminals).
-	terminals map[string]bool
+	// coreVersion — ядро, которое исполнит конфиг: часть пар с handshake_detour
+	// зависит от версии.
+	coreVersion string
+	terminals   map[string]bool
 	// byFolder — узлы папок: folderId → сырой тег → финальный тег.
 	byFolder map[string]map[string]*ParsedNode
 	// byRootTag — корневое пространство финальных тегов (верхние узлы).
@@ -632,7 +635,7 @@ func ApplyCanonicalNodeLinks(
 		}
 	}
 	for _, n := range allNodes {
-		if w := handshakeDetourConflict(n); w != nil {
+		if w := handshakeDetourConflict(n, targets.coreVersion); w != nil {
 			dropped[n] = true
 			at := addr(n, w.Text)
 			at.Code, at.Params = w.Code, w.Params

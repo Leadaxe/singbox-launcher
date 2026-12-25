@@ -589,7 +589,7 @@ runs `check` on it, and only an accepted candidate is renamed to `config.json`.
 **The core rejected a node** ([SPEC 132](../SPECS/132-F-N-CORE_REJECTED_NODE_AUTO_DISABLE/SPEC.md)). The core refuses
 the whole config over one bad node, so there is a loop (`coreRejectLoop`):
 
-1. `core/corereject` finds the node in the core's text: by tag, or by position for a decode error;
+1. `core/corereject` finds the node in the core's text: by tag, or by position for a decode error (three forms, PARSING_PRINCIPLES §9.1);
 2. the node is switched off with the reason, the config is rebuilt and checked again;
 3. after 10 nodes the user is asked whether to continue; an entry without a person
    goes on silently up to 200;

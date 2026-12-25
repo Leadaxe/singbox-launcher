@@ -167,7 +167,7 @@ func NewFormRefusal(body map[string]interface{}, core CoreInfo) *CoreRefusal {
 				return &CoreRefusal{Code: f.OnCoreUnsupported.Code, Path: path, Reason: reason}
 			}
 		}
-		return nil
+		return PairRefusal(scheme, body, core)
 	}
 	return nil
 }

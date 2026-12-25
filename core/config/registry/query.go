@@ -45,6 +45,10 @@ func (r *Registry) NodeSchemeForSingboxType(t string) (string, bool) {
 	return s, true
 }
 
+// InternalType — тип, который ядро создаёт себе само и в конфиге отвергает
+// (`internal_types`, контракт 1.1.272).
+func (r *Registry) InternalType(t string) bool { return r.internalTypes[t] }
+
 // AcceptsSource — приходит ли узел схемы входом source (`sources`).
 func (r *Registry) AcceptsSource(scheme, source string) bool {
 	for _, v := range r.sources[scheme] {
@@ -239,8 +243,10 @@ func (r *Registry) YieldsTo(scheme, with string, body map[string]interface{}) []
 // ManagedConflict — связь `conflicts` с `action: drop_node` (контракт
 // 1.1.261) у поля path, которое пишет сборка, действующая при этом теле: такая
 // пара снимает узел. body — тело с проставленными ссылками (сам path, detour).
-// nil — поле в теле не задано или пары нет. Трактовка связи — как у YieldsTo.
-func (r *Registry) ManagedConflict(scheme, path string, body map[string]interface{}) *Relation {
+// reached — не младше ли ядро, которое исполнит конфиг, названной версии:
+// связь с MaxCore на таком ядре не действует. nil — поле в теле не задано или
+// пары нет. Трактовка связи — как у YieldsTo.
+func (r *Registry) ManagedConflict(scheme, path string, body map[string]interface{}, reached func(version string) bool) *Relation {
 	f, ok := r.Field(scheme, path)
 	if !ok || !f.Managed {
 		return nil
@@ -251,6 +257,9 @@ func (r *Registry) ManagedConflict(scheme, path string, body map[string]interfac
 	for i := range f.Conflicts {
 		c := &f.Conflicts[i]
 		if c.Action != CoreUnsupportedDropNode || !c.When.HoldsOn(body) {
+			continue
+		}
+		if c.MaxCore != "" && reached(c.MaxCore) {
 			continue
 		}
 		if _, present := bodyValue(body, c.With); !present {

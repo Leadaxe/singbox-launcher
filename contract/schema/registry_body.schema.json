@@ -230,7 +230,8 @@
           "description": "Контракт 1.1.261, только у `conflicts` поля с `managed`. Такое поле в теле узла не живёт, поэтому пару судит СБОРКА — по телу со всеми ссылками, которые она пишет, до их разрешения: `when` верно, `with` задан — узел снимается с кодом `code` (параметры `tag` и `reason`). Ни поле, ни сосед не уступают."
         },
         "reason_en": { "type": "string", "description": "Причина словами для параметра `reason` кода; только при `action`." },
-        "reason_ru": { "type": "string", "description": "То же по-русски." }
+        "reason_ru": { "type": "string", "description": "То же по-русски." },
+        "max_core": { "type": "string", "description": "Контракт 1.1.272, только при `action`: ядру этой версии и новее пара годится, связь не действует. Версия неизвестна — действует." }
       },
       "required": ["code"],
       "additionalProperties": false
@@ -320,6 +321,8 @@
           "type": "string",
           "description": "Только у action=unwrap: имя члена объекта-обёртки, который становится значением поля (hysteria v1 obfs: `password` из {type, password} hysteria2)."
         },
+        "reason_en": { "type": "string", "description": "Контракт 1.1.272: причина словами для параметра `reason` кода." },
+        "reason_ru": { "type": "string", "description": "То же по-русски." },
         "else_code": {
           "type": "string",
           "description": "Только у action=unwrap: код, когда объект-обёртка годного члена `key` не несёт и поле снято. Без него — type_invalid."
