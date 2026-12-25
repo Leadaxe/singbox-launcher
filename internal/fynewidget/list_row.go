@@ -27,11 +27,15 @@ const (
 	listRowGrip    float32 = 14
 	listRowMinText float32 = 90
 	listRowBar     float32 = 3
+	listRowMark    float32 = 13 // значок внутри подробностей
 )
 
 // RowPart — кусок текста строки.
 type RowPart struct {
 	Text string
+	// Icon — значок перед текстом (только в подробностях); с ним текст может
+	// быть пустым, и точка-разделитель перед куском не ставится.
+	Icon fyne.Resource
 	// Color — имя цвета темы; "" — обычный для этого места.
 	Color fyne.ThemeColorName
 	// Tapped — что делает нажатие; nil — нажимается вся строка.
@@ -59,6 +63,9 @@ type ListRow struct {
 	// Selected — выделена: рамка. Used — используется: синяя тень слева.
 	// Off — выключена: текст приглушён.
 	Selected, Used, Off bool
+	// HoverOnly — выделение кнопок действий не открывает: выделено несколько
+	// строк, и действие у каждой читалось бы как общее.
+	HoverOnly bool
 
 	flag     string
 	icon     fyne.Resource
@@ -115,7 +122,7 @@ func (r *ListRow) SetServer(name, mark string) {
 func (r *ListRow) SetDetails(parts ...RowPart) {
 	r.details = r.details[:0]
 	for _, p := range parts {
-		if p.Text != "" {
+		if p.Text != "" || p.Icon != nil {
 			r.details = append(r.details, p)
 		}
 	}
@@ -158,7 +165,7 @@ func (r *ListRow) SetGrip(h *DragHandle) {
 
 // actionsVisible — видны ли сейчас кнопки действий.
 func (r *ListRow) actionsVisible() bool {
-	if r.hovered || r.focused || r.Selected {
+	if r.hovered || r.focused || r.Selected && !r.HoverOnly {
 		return true
 	}
 	for _, b := range r.actions {
@@ -209,7 +216,7 @@ func (r *ListRow) regionAt(p fyne.Position) int {
 		return rowRegionValue
 	}
 	for i := range r.details {
-		if i < len(r.draw.details) && in(r.draw.details[i], 0) {
+		if i < len(r.draw.details) && (in(r.draw.details[i], 0) || in(r.draw.marks[i], 2)) {
 			return i
 		}
 	}
@@ -365,7 +372,8 @@ type listRowRenderer struct {
 	shade                   *canvas.LinearGradient
 	icon                    *canvas.Image
 	flag, name, mark, value *canvas.Text
-	details                 []*canvas.Text // текст с разделителем впереди, ужатый по ширине
+	details                 []*canvas.Text  // текст с разделителем впереди, ужатый по ширине
+	marks                   []*canvas.Image // marks[i] — значок куска i
 	objects                 []fyne.CanvasObject
 }
 
@@ -435,12 +443,17 @@ func (d *listRowRenderer) update() {
 
 	for len(d.details) < len(r.details) {
 		d.details = append(d.details, canvas.NewText("", nil))
+		mark := canvas.NewImageFromResource(nil)
+		mark.FillMode = canvas.ImageFillContain
+		d.marks = append(d.marks, mark)
 		d.objects = nil
 	}
 	for i, t := range d.details {
 		t.Hidden = i >= len(r.details)
+		d.marks[i].Hidden = t.Hidden || r.details[i].Icon == nil
 		if !t.Hidden {
 			t.TextSize, t.Color = small, pick(r.details[i], muted)
+			d.marks[i].Resource = r.details[i].Icon
 		}
 	}
 
@@ -559,7 +572,16 @@ func (d *listRowRenderer) Layout(size fyne.Size) {
 	for i, p := range d.r.details {
 		t := d.details[i]
 		text := p.Text
-		if i > 0 {
+		switch m := d.marks[i]; {
+		case p.Icon != nil:
+			if i > 0 {
+				at, left = at+listRowGap, left-listRowGap
+			}
+			m.Hidden = left < listRowMark
+			m.Move(fyne.NewPos(at, top+nameH+(detailH-listRowMark)/2))
+			m.Resize(fyne.NewSquareSize(listRowMark))
+			at, left = at+listRowMark+4, left-listRowMark-4
+		case i > 0:
 			text = " · " + text
 		}
 		setFitted(t, text, left)
@@ -617,8 +639,8 @@ func (d *listRowRenderer) Objects() []fyne.CanvasObject {
 		return d.objects
 	}
 	d.objects = []fyne.CanvasObject{d.back, d.shade, d.bar, d.icon, d.flag, d.name, d.mark, d.value}
-	for _, t := range d.details {
-		d.objects = append(d.objects, t)
+	for i, t := range d.details {
+		d.objects = append(d.objects, t, d.marks[i])
 	}
 	if d.r.grip != nil {
 		d.objects = append(d.objects, d.r.grip)

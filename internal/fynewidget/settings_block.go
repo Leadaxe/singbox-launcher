@@ -11,6 +11,7 @@ import (
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
+	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
 	"singbox-launcher/internal/uitheme"
 )
@@ -146,7 +147,7 @@ func (r *settingsBlockRenderer) Destroy() {}
 // SettingsRow — строка блока: слева имя и пояснение под ним, справа
 // управление. Нажатие по имени переключает Switch, как у галочки.
 type SettingsRow struct {
-	widget.BaseWidget
+	ttwidget.ToolTipWidget
 
 	Name *Label
 	// Note — пояснение. Текст меняют через SetNote: пустое места не занимает.
@@ -155,6 +156,9 @@ type SettingsRow struct {
 	// Switch — что переключает нажатие по имени. Ставится сам, если всё
 	// управление строки — переключатель.
 	Switch *Switch
+	// OnTapped — нажатие по строке мимо управления, когда переключателя в ней
+	// нет.
+	OnTapped func()
 
 	control fyne.CanvasObject
 	width   float32 // ширина последней раскладки
@@ -188,6 +192,8 @@ func (r *SettingsRow) SetNote(text string) {
 func (r *SettingsRow) Tapped(*fyne.PointEvent) {
 	if r.Switch != nil && !r.Switch.Disabled() {
 		r.Switch.SetChecked(!r.Switch.Checked)
+	} else if r.Switch == nil && r.OnTapped != nil {
+		r.OnTapped()
 	}
 }
 

@@ -27,6 +27,8 @@ const (
 	//
 	// ColorNameDisabled для пояснений не годится: это цвет выключенного.
 	ColorMuted = theme.ColorNamePlaceHolder
+	// ColorSlow — медленный сервер: между предупреждением и ошибкой.
+	ColorSlow fyne.ThemeColorName = "launcherSlow"
 )
 
 //go:embed font/NotoSans-Medium.ttf
@@ -125,6 +127,7 @@ var dark = map[fyne.ThemeColorName]color.Color{
 	theme.ColorNameScrollBarBackground: rgb(0x1e1e22),
 	theme.ColorNameSuccess:             rgb(0x45d16f),
 	theme.ColorNameWarning:             rgb(0xf5a524),
+	ColorSlow:                          rgb(0xf0803c),
 }
 
 var light = map[fyne.ThemeColorName]color.Color{
@@ -144,4 +147,5 @@ var light = map[fyne.ThemeColorName]color.Color{
 	theme.ColorNameScrollBarBackground: rgb(0xe6e6eb),
 	theme.ColorNameSuccess:             rgb(0x1a7f37),
 	theme.ColorNameWarning:             rgb(0x965f00),
+	ColorSlow:                          rgb(0xb04a00),
 }
