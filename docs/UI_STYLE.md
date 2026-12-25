@@ -40,6 +40,9 @@ fynewidget.NewSettingsBlock(locale.T("Connection"),
 
 - A row has the name with the explanation under it on the left, and a switch, a field or a list on the right. The row removes the colon at the end of the name.
 - When the width is not enough, a wide field goes under the name; a switch stays on the right.
+- A changed setting has a reset button to the left of its field (`SetReset`, `SetChanged`); at the others it appears under the pointer.
+- A multi-line field or a set of values goes under the name in full width: `SetWide`.
+- `WithNote` adds an explanation to the whole block. A block of one row needs no title.
 - Change the explanation with `SetNote`: an empty one takes no space. A hidden row leaves neither space nor a line.
 - `SettingsContent` is a row of full width: a set of buttons, an error message.
 
@@ -48,3 +51,12 @@ fynewidget.NewSettingsBlock(locale.T("Connection"),
 `fynewidget.Switch` is for a setting that acts at once. It is a `widget.Check` with another look: the same fields, `OnChanged` and the space key. A click on the name of the row switches it too.
 
 A checkbox stays in lists where you choose items and where a button confirms the choice.
+
+## List row
+
+`fynewidget.ListRow` is one row for all lists: servers, sources, rules, DNS.
+
+- Always visible: the icon, the name, one line of details, `AddAlways` (a switch, the choice of a direction). A warning is a part of the same line in its own color; it can be clicked and has its own tooltip.
+- Under the pointer, on the selected row and from the keyboard: `AddAction` and the `SetGrip` drag handle. The right-click menu has the same actions.
+- `Selected` draws a frame, `Used` a blue shade on the left, `Off` dims the text.
+- `SetServer` sets the name of a server. The only emoji at the start of the name takes the place of the icon; if there are several, or it is not the first, the name stays whole. This changes only what is shown: the tooltip, menus, windows and copying use the full name.
