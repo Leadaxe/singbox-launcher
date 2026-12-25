@@ -155,6 +155,9 @@ type secretLabels struct {
 	byURL map[string]*secret
 	// allowed — the links the person chose to send whole.
 	allowed map[string]bool
+	// open — links of big subscriptions, without the fragment: seen as they are
+	// everywhere.
+	open map[string]bool
 	// lastNo — the last number given to a key of the subscription.
 	lastNo map[string]int
 
@@ -249,6 +252,7 @@ func newSecretLabelsWith(delimiter string) *secretLabels {
 		shown:            map[string]shownKey{},
 		byURL:            map[string]*secret{},
 		allowed:          map[string]bool{},
+		open:             map[string]bool{},
 		byID:             map[keyID]*secret{},
 		lastNo:           map[string]int{},
 		needles:          map[string]*needleList{},
@@ -688,16 +692,19 @@ func (l *secretLabels) linkParts(link string, node bool, o keyOwner, home map[st
 		names = read.names
 	} else {
 		info, tail := webLinkParts(link)
+		opened := l.open[withoutFragment(link)]
 		if info.to > 0 {
 			parts = append(parts, linkPart{info, l.register(keyID{value: link[info.from:info.to]}, o, home)})
 		}
-		if isPublic(link) {
+		switch {
+		case opened: // the login alone is a key: it opens the site, not the file
+		case isPublic(link):
 			for _, k := range publicLinkKeys(link) {
 				// Found again only in its link: the value may be an ordinary word.
 				id := keyID{value: link[k.from:k.to], prefix: link[:k.from]}
 				parts = append(parts, linkPart{k, l.register(id, o, home)})
 			}
-		} else if tail.to > 0 {
+		case tail.to > 0:
 			id := keyID{value: link[tail.from:], prefix: link[:tail.from]}
 			parts = append(parts, linkPart{tail, l.register(id, o, home)})
 		}
@@ -732,6 +739,49 @@ func (l *secretLabels) indexLink(link string, parts []linkPart) {
 			}
 			n.tail = spell(text[kept:])
 			l.index(n)
+		}
+	}
+}
+
+func withoutFragment(link string) string {
+	link, _, _ = strings.Cut(strings.TrimSpace(link), "#")
+	return link
+}
+
+// openLink — the link of a big subscription is not hidden any more, also where it
+// was met before: one link must look the same everywhere.
+func (l *secretLabels) openLink(link string) {
+	link = strings.TrimSpace(link)
+	plain := withoutFragment(link)
+	if !isWebLink(link) || l.open[plain] || l.byURL[link] != nil {
+		return // the person chose to cut it out
+	}
+	l.open[plain] = true
+	for _, text := range []string{link, plain} {
+		for _, spell := range spellers {
+			text := spell(text)
+			if _, known := l.indexed[text]; !known {
+				continue
+			}
+			delete(l.indexed, text)
+			list := l.needles[text[:minPlainLength]]
+			kept := list.list[:0]
+			for _, n := range list.list {
+				if n.text != text {
+					kept = append(kept, n)
+				}
+			}
+			list.list = kept
+		}
+	}
+}
+
+func (l *secretLabels) openBigLinks(sources []any) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, v := range sources {
+		if source, _ := v.(map[string]any); isBigSubscription(source) {
+			l.openLink(firstText(source, "url"))
 		}
 	}
 }
@@ -832,6 +882,7 @@ func (l *secretLabels) isNewLink(text string, found foundLink) bool {
 	}
 	hidden := false
 	switch {
+	case l.open[withoutFragment(link)]:
 	case isTelegramApp(link):
 		hidden = len(encodedNodeLinks(link)) > 0
 	case isPublic(link):
@@ -1706,6 +1757,9 @@ func (l *secretLabels) walkMap(v map[string]any, fields map[string]*registry.Fie
 		}
 	}
 	subscription := isSubscription(v)
+	if u, _ := v["url"].(string); u != "" && isBigSubscription(v) {
+		l.openLink(u)
+	}
 	if n := subscriptionSite(v["url"]); subscription && n != "" && !named(v) {
 		o.name, o.origin = n, OriginNamed
 	}

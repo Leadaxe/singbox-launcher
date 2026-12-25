@@ -57,6 +57,9 @@ type ControllerFacade interface {
 	GetSelectedClashGroup() string
 	GetSingboxVersion() string
 	GetConfigPath() string
+	// ConfigStale — настройки изменены после сборки config.json. Отметка живёт в
+	// памяти: после перезапуска лаунчера её нет.
+	ConfigStale() bool
 	GetLastUpdateSucceededAt() time.Time
 	GetLauncherVersion() string
 	// GetLayout — data layout (SPEC 135): /debug/snapshot, /state and
@@ -604,12 +607,20 @@ func (s *Server) handleVersion(w http.ResponseWriter, _ *http.Request) {
 func (s *Server) handleState(w http.ResponseWriter, _ *http.Request) {
 	out := map[string]any{
 		"running":                s.facade.IsRunning(),
-		"active_proxy":           s.facade.GetActiveProxyName(),
+		"active_proxy":           s.activeProxy(),
 		"selected_group":         s.facade.GetSelectedClashGroup(),
 		"singbox_version":        s.facade.GetSingboxVersion(),
 		"subs_last_updated_unix": unixOrNull(s.facade.GetLastUpdateSucceededAt()),
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// activeProxy — выбранный узел; "" — VPN выключен или список ещё не загружен.
+func (s *Server) activeProxy() string {
+	if !s.facade.IsRunning() {
+		return ""
+	}
+	return s.facade.GetActiveProxyName()
 }
 
 func (s *Server) handleProxies(w http.ResponseWriter, _ *http.Request) {

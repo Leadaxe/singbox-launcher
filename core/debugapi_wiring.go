@@ -48,6 +48,10 @@ func (f *debugAPIFacade) GetSelectedClashGroup() string {
 	return f.ac.APIService.SelectedClashGroupIn(services.ScopeLocal)
 }
 
+func (f *debugAPIFacade) ConfigStale() bool {
+	return f.ac.StateService != nil && f.ac.StateService.IsConfigStale()
+}
+
 func (f *debugAPIFacade) GetSingboxVersion() string {
 	v, err := f.ac.GetInstalledCoreVersion()
 	if err != nil {

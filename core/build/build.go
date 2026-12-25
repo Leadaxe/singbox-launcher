@@ -155,6 +155,9 @@ type Result struct {
 	// позиций ≥ 1.
 	GraphWarnings []GraphWarning
 
+	// DroppedNodes — записи, снятые последним рубежом: финальный тег → почему.
+	DroppedNodes map[string]string
+
 	// RuleTargetsMissing — правила маршрута, снятые сборкой: их цели нет в
 	// конфиге (контракт 1.1.194, `rule_target_missing`; как в L×Box).
 	RuleTargetsMissing []RuleTargetMissing
@@ -325,6 +328,7 @@ func buildWithoutMixins(ctx BuildContext) (Result, error) {
 	res.ExcludedSources = losses.excluded
 	res.DetourStripped = losses.stripped
 	res.GraphWarnings = losses.warnings
+	res.DroppedNodes = losses.dropped
 	res.RuleTargetsMissing = losses.route.rules
 	res.RouteFinalLost = losses.route.final
 	res.DNSDetoursMissing = losses.route.dnsDetours

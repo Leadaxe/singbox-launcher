@@ -101,16 +101,16 @@ func findSubscription(st *state.State, ref string) (int, error) {
 	return named, nil
 }
 
-// GetSubscription — подписка, её узлы строками и запись состояния без узлов.
-func GetSubscription(st *state.State, ref string) (SubscriptionView, []ServerView, state.Source, error) {
+// GetSubscription — подписка и запись состояния без узлов.
+func GetSubscription(st *state.State, ref string) (SubscriptionView, state.Source, error) {
 	i, err := findSubscription(st, ref)
 	if err != nil {
-		return SubscriptionView{}, nil, state.Source{}, err
+		return SubscriptionView{}, state.Source{}, err
 	}
 	src := &st.Sources[i]
 	record := *src
 	record.Nodes = nil
-	return subscriptionView(src), memberViews(src), record, nil
+	return subscriptionView(src), record, nil
 }
 
 // AddSubscriptionRequest — новая подписка.

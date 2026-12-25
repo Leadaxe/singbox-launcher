@@ -158,6 +158,40 @@ type OutboundGenerationResult struct {
 	// `direct`/`block` и хопы, собранные не из канона, узлами не являются:
 	// их тег не сопоставляется, и страховка на них не действует.
 	NodeLinks map[string]configtypes.NodeLink
+
+	// DroppedNodes — узлы, которые эмиссия не выпустила: финальный тег → почему.
+	// Записи отчёта адресованы источнику, а вопрос «почему этого сервера нет в
+	// конфиге» — об одном узле.
+	DroppedNodes map[string]string
+}
+
+// droppedNodes добавляет в out узлы before, которых нет в after. Причина — из
+// записей warnings с параметром tag; последняя: пустой группе предшествуют
+// записи о её членах.
+func droppedNodes(out map[string]string, before, after []*ParsedNode, warnings []EmissionWarning) {
+	alive := make(map[string]bool, len(after))
+	for _, n := range after {
+		if n != nil {
+			alive[n.Tag] = true
+		}
+	}
+	reasons := map[string]string{}
+	for _, w := range warnings {
+		if tag := w.Params["tag"]; tag != "" && w.Text != "" {
+			reasons[tag] = w.Text
+		}
+	}
+	for _, n := range before {
+		if n == nil || n.Tag == "" || alive[n.Tag] {
+			continue
+		}
+		if why, ok := reasons[n.Tag]; ok {
+			out[n.Tag] = why
+		} else if _, known := out[n.Tag]; !known {
+			// Без записи узлы снимает только проверка колец detour.
+			out[n.Tag] = locale.Tf(emitDetourCycleText, n.Tag)
+		}
+	}
 }
 
 // NodeOrigin — чей это узел: ULID источника и его человеческая подпись.
@@ -695,6 +729,7 @@ func GenerateOutboundsFromParserConfig(
 	// прогон.
 	buildCore := coreCapabilitiesFor(parserConfig.BuildTarget)
 	var coreSkips coreSkipTally
+	dropped := map[string]string{}
 
 	// SPEC 118 W4: эмиссионные деградации канонического пути (битое тело,
 	// пустая группа, снятое умолчание) — тот же адресат, что у причин
@@ -733,6 +768,7 @@ func GenerateOutboundsFromParserConfig(
 			for _, n := range nodesFromSource {
 				if refusal := nodeflow.NodeCoreRefusal(n.Scheme, n.Outbound, buildCore); refusal != nil {
 					skippedCoreHere++
+					dropped[n.Tag] = refusal.Reason
 					if !coreSkips.addNamed(n, proxySource, i, refusal) {
 						coreSkips.add(n.Scheme, refusal)
 					}
@@ -926,7 +962,12 @@ func GenerateOutboundsFromParserConfig(
 	// снимается с detour_unavailable (1.1.171), detour на себя и кольца —
 	// fail-closed, prune по членам.
 	var linkWarnings []EmissionWarning
+	for _, b := range brokenChains {
+		dropped[b.Tag] = b.Reason
+	}
+	linked := allNodes
 	allNodes, linkWarnings = ApplyCanonicalNodeLinks(parserConfig.ParserConfig.Proxies, nodesBySource, allNodes, linkTargets)
+	droppedNodes(dropped, linked, allNodes, linkWarnings)
 	emissionWarnings = append(emissionWarnings, linkWarnings...)
 	emissionWarnings = append(emissionWarnings,
 		directionOptionWarnings(parserConfig.ParserConfig.Outbounds, declaredOptionNames, optionNodeTags)...)
@@ -969,7 +1010,9 @@ func GenerateOutboundsFromParserConfig(
 	// detour (на теги шаблонных/preset-групп и на выброшенных здесь) не
 	// трогаются: их снимает с detour_unavailable граф-санитайзер (core/build),
 	// которому виден полный набор тегов.
+	linked = allNodes
 	allNodes = sanitizeNodeDetours(allNodes)
+	droppedNodes(dropped, linked, allNodes, nil)
 	// Локальные селекторы собираются по nodesBySource — выброшенный узел не
 	// должен остаться в составе группы призраком.
 	pruneNodesBySource(nodesBySource, allNodes)
@@ -1028,6 +1071,7 @@ func GenerateOutboundsFromParserConfig(
 		outJSONs, epJSON, err := EmitNodeJSONsFor(node, parserConfig.TailscaleRemoteStateDirRoot)
 		if err != nil {
 			debuglog.WarnLog("GenerateOutboundsFromParserConfig: Failed to generate JSON for node %s: %v", node.Tag, err)
+			dropped[node.Tag] = err.Error()
 			continue
 		}
 		if epJSON != "" {
@@ -1141,6 +1185,7 @@ func GenerateOutboundsFromParserConfig(
 		NodeOrigins:          nodeOrigins,
 		RecordFlags:          recordFlags,
 		NodeLinks:            nodeLinks,
+		DroppedNodes:         dropped,
 	}, nil
 }
 

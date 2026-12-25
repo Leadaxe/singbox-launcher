@@ -210,6 +210,8 @@ type entry struct {
 	what  []DataKind
 	// withApps — the list of apps was asked for too; a computer has none.
 	withApps bool
+	// full — the server asked for the settings with the bodies of the servers.
+	full bool
 
 	runID   string
 	calls   []Call
@@ -412,6 +414,7 @@ type entryFile struct {
 	State    CardState  `json:"state,omitempty"`
 	What     []DataKind `json:"what,omitempty"`
 	WithApps bool       `json:"with_apps,omitempty"`
+	Full     bool       `json:"full,omitempty"`
 	// Interrupted — see entry; written while the window was not opened yet.
 	Interrupted bool         `json:"interrupted,omitempty"`
 	RunID       string       `json:"id,omitempty"`
@@ -471,7 +474,7 @@ func timeOf(ms int64) time.Time {
 func (e *entry) file(current *secretLabels) (entryFile, bool) {
 	f := entryFile{
 		Kind: e.kind, Text: e.text, Seq: e.seq, Reported: e.reported, State: e.state,
-		What: e.what, WithApps: e.withApps, RunID: e.runID, Calls: e.calls, Lost: e.lost, At: msOf(e.at), Good: e.good,
+		What: e.what, WithApps: e.withApps, Full: e.full, RunID: e.runID, Calls: e.calls, Lost: e.lost, At: msOf(e.at), Good: e.good,
 		NoRollback: e.noRollback, Undone: e.undone, All: e.all, ByStop: e.byStop, Model: e.model,
 	}
 	f.Interrupted = e.interrupted && e.state == CardWaiting

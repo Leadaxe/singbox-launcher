@@ -116,14 +116,14 @@ func proxyByName(list []api.ProxyInfo, name string) *api.ProxyInfo {
 type groupLookup = func(group string) ([]api.ProxyInfo, string, error)
 
 // exitOf — узел, на который группа tag ведёт сейчас, через вложенные группы
-// (Направление → автовыбор → узел), и число её участников. Не группа или
-// ядро не ответило — пусто.
-func exitOf(lookup groupLookup, tag string) (exit string, members int) {
+// (Направление → автовыбор → узел), и её участники. Не группа или ядро не
+// ответило — ошибка.
+func exitOf(lookup groupLookup, tag string) (members []api.ProxyInfo, exit string, err error) {
 	list, selected, err := lookup(tag)
 	if err != nil {
-		return "", 0
+		return nil, "", err
 	}
-	members = len(list)
+	members = list
 	seen := map[string]bool{tag: true}
 	for selected != "" && !seen[selected] {
 		seen[selected] = true
@@ -138,7 +138,7 @@ func exitOf(lookup groupLookup, tag string) (exit string, members int) {
 		}
 		list, selected = next, nextSelected
 	}
-	return selected, members
+	return members, selected, nil
 }
 
 // checkedCore — ядро, через которое идёт проверка: этого компьютера или другой
@@ -525,7 +525,7 @@ func (s *Server) checkExitOn(w http.ResponseWriter, r *http.Request, resolve cor
 	// друга не зависят.
 	node := make(chan string, 1)
 	go func() {
-		name, _ := exitOf(services.GroupLookup(transport), tag)
+		_, name, _ := exitOf(services.GroupLookup(transport), tag)
 		node <- name
 	}()
 	res, err := src.GetURLViaOutbound(tag, exitTraceURL, nil)
@@ -565,10 +565,11 @@ func (s *Server) checkExitOn(w http.ResponseWriter, r *http.Request, resolve cor
 // ── /assistant/overview ──────────────────────────────────────────
 
 type overviewDirection struct {
-	Tag         string `json:"tag"`
-	Name        string `json:"name"`
-	Enabled     bool   `json:"enabled"`
-	ExitCount   int    `json:"exit_count"`
+	Tag     string `json:"tag"`
+	Name    string `json:"name"`
+	Enabled bool   `json:"enabled"`
+	directionExits
+	// CurrentExit — "": ядро не ответило, выбранный выход неизвестен.
 	CurrentExit string `json:"current_exit"`
 }
 
@@ -600,13 +601,15 @@ func (s *Server) handleAssistantOverview(w http.ResponseWriter, r *http.Request)
 		"engine":                 s.facade.EngineMode(),
 		"vpn_status":             status,
 		"selected_group":         s.facade.GetSelectedClashGroup(),
-		"active_proxy":           s.facade.GetActiveProxyName(),
+		"active_proxy":           s.activeProxy(),
 		"subs_last_updated_unix": unixOrNull(s.facade.GetLastUpdateSucceededAt()),
 	}
 
 	overviewBuild(out, "")
 
-	st, err := s.facade.LoadState()
+	acc := s.localStateAccess()
+	st, err := acc.load()
+	known := err == nil || errors.Is(err, state.ErrNotFound)
 	if err != nil {
 		// Свежая установка или нечитаемое состояние: остальная сводка верна.
 		if !errors.Is(err, state.ErrNotFound) {
@@ -618,7 +621,13 @@ func (s *Server) handleAssistantOverview(w http.ResponseWriter, r *http.Request)
 	if running {
 		lookup = services.GroupLookup(s.facade.LocalTransport())
 	}
-	s.overviewState(out, st, lookup)
+	if group := s.facade.GetSelectedClashGroup(); out["active_proxy"] == "" && lookup != nil && group != "" {
+		// Вкладка Servers ещё не загрузила список: выбранное знает ядро.
+		if _, selected, err := lookup(group); err == nil {
+			out["active_proxy"] = selected
+		}
+	}
+	s.overviewState(out, acc, st, known, lookup)
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -638,37 +647,70 @@ func overviewBuild(out map[string]any, owner string) {
 }
 
 // overviewState — часть сводки из настроек. lookup — группы работающего ядра;
-// nil — ядро не запущено.
-func (s *Server) overviewState(out map[string]any, st *state.State, lookup groupLookup) {
-	out["default_route"] = ""
+// nil — ядро не запущено. known false — настройки не прочитаны: нули и пустой
+// список значили бы «ничего нет», поэтому null.
+func (s *Server) overviewState(out map[string]any, acc stateAccess, st *state.State, known bool, lookup groupLookup) {
+	built, groups := s.builtConfigOf(acc, st)
+	out["config_stale"] = built.Stale
+	if !known {
+		out["default_route"], out["counts"], out["directions"] = nil, nil, nil
+		return
+	}
+	out["default_route"] = s.defaultRoute(st)
+	out["counts"] = overviewCounts(st)
+	out["directions"] = s.overviewDirections(st, exitsSource{lookup, groups})
+}
+
+// defaultRoute — Default direction; не выбирали — умолчание шаблона.
+func (s *Server) defaultRoute(st *state.State) string {
 	for _, v := range st.Vars {
-		if v.Name == routeFinalVar {
-			out["default_route"] = v.Value
+		if v.Name == routeFinalVar && v.Value != "" {
+			return v.Value
 		}
 	}
-	out["counts"] = overviewCounts(st)
-	out["directions"] = s.overviewDirections(st, lookup)
+	if td := s.editTemplate(); td != nil {
+		for _, v := range td.Vars {
+			if v.Name == routeFinalVar {
+				return v.DefaultValue.ForTarget(build.TargetSpecFromState(st))
+			}
+		}
+	}
+	return ""
 }
 
 func overviewCounts(st *state.State) map[string]int {
 	c := map[string]int{
 		"subscriptions": 0, "folders": 0, "servers": 0, "chains": 0, "nodes": 0,
+		"servers_enabled": 0, "nodes_enabled": 0,
 		"rules": len(st.Rules), "rules_enabled": 0,
 		"dns_servers": len(st.DNS.Servers), "dns_rules": len(st.DNS.Rules),
 	}
 	for i := range st.Sources {
 		src := &st.Sources[i]
+		on := 0
+		for k := range src.Nodes {
+			if src.Enabled && src.Nodes[k].Enabled {
+				on++
+			}
+		}
 		switch src.Kind {
 		case state.SourceKindSubscription:
 			c["subscriptions"]++
 			c["nodes"] += len(src.Nodes)
+			c["nodes_enabled"] += on
 		case state.SourceKindFolder:
 			c["folders"]++
 			c["servers"] += len(src.Nodes)
 			c["nodes"] += len(src.Nodes)
+			c["servers_enabled"] += on
+			c["nodes_enabled"] += on
 		case state.SourceKindServer:
 			c["servers"]++
 			c["nodes"]++
+			if src.Enabled {
+				c["servers_enabled"]++
+				c["nodes_enabled"]++
+			}
 		case state.SourceKindChain:
 			c["chains"]++
 		}
@@ -682,14 +724,14 @@ func overviewCounts(st *state.State) map[string]int {
 }
 
 // overviewDirections — Направления, как их видит сборка, с выбранным сейчас
-// выходом работающего ядра.
-func (s *Server) overviewDirections(st *state.State, lookup groupLookup) []overviewDirection {
+// выходом работающего ядра. У выключенного выходов нет: в конфиг оно не идёт.
+func (s *Server) overviewDirections(st *state.State, exits exitsSource) []overviewDirection {
 	dirs := build.ResolveDirections(st.Directions, s.editTemplate(), build.TargetSpecFromState(st))
 	out := make([]overviewDirection, 0, len(dirs))
 	for _, d := range dirs {
 		v := overviewDirection{Tag: d.Tag, Name: d.Tag, Enabled: !d.Disabled}
-		if lookup != nil && v.Enabled {
-			v.CurrentExit, v.ExitCount = exitOf(lookup, d.Tag)
+		if v.Enabled {
+			_, v.CurrentExit, v.directionExits = exits.of(d.Tag)
 		}
 		out = append(out, v)
 	}

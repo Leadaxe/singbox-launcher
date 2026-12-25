@@ -4,8 +4,8 @@ package core
 
 import (
 	"singbox-launcher/core/config"
-	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/core/state"
+	"singbox-launcher/core/stateedit"
 )
 
 // findNodeByFinalTag — узел, которому сборка дала тег finalTag, и его запись
@@ -27,28 +27,12 @@ func findNodeByFinalTag(s *state.State, finalTag string) (*state.Source, *state.
 }
 
 func emittedNode(s *state.State, finalTag string, allSources bool) (*state.Source, *state.Node) {
-	for _, t := range finalNodeTags(s, allSources) {
+	for _, t := range stateedit.FinalNodeTags(s, allSources, nil) {
 		if t.Tag == finalTag {
 			return nodeAt(s, t)
 		}
 	}
 	return nil, nil
-}
-
-// finalNodeTags — финальные теги узлов состояния; allSources — как если бы
-// выключенные источники были включены. Системных тегов шаблона здесь нет.
-func finalNodeTags(s *state.State, allSources bool) []config.FinalNodeTag {
-	pc := &config.ParserConfig{}
-	pc.ParserConfig.Outbounds = append([]configtypes.Direction(nil), s.Directions...)
-	for i := range s.Sources {
-		ps := s.Sources[i].ToProxySourceV4()
-		if allSources && ps.Canonical != nil {
-			ps.Disabled = false
-		}
-		pc.ParserConfig.Proxies = append(pc.ParserConfig.Proxies, ps)
-	}
-	nodes, _ := config.FinalNodeTags(pc, nil)
-	return nodes
 }
 
 // TaggedNode — узел состояния под тегом, который дала ему сборка.
@@ -88,7 +72,7 @@ func TaggedNodes(s *state.State) []TaggedNode {
 		}
 	}
 	addAll := func(on bool) {
-		for _, t := range finalNodeTags(s, !on) {
+		for _, t := range stateedit.FinalNodeTags(s, !on, nil) {
 			src := &s.Sources[t.Source]
 			if src.Enabled != on {
 				continue

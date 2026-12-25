@@ -37,6 +37,9 @@ func (s *Server) machineStateAccess(id string) stateAccess {
 			return state.Update(path, mutate)
 		}, constants.ConfigTargetRemote, id),
 		path: path,
+
+		configPath: platform.GetRemoteConfigPathFor(s.remote.DataDir, id),
+		owner:      id,
 	}
 }
 

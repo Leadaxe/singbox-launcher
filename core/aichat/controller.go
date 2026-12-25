@@ -949,7 +949,7 @@ func (c *Controller) restore(f conversationFile) bool {
 
 func (c *Controller) restoreEntry(f entryFile) {
 	e := c.add(&entry{
-		kind: f.Kind, withApps: f.WithApps, text: f.Text, seq: f.Seq, reported: f.Reported, labels: c.labels, state: f.State,
+		kind: f.Kind, withApps: f.WithApps, full: f.Full, text: f.Text, seq: f.Seq, reported: f.Reported, labels: c.labels, state: f.State,
 		what: f.What, runID: f.RunID, lost: f.Lost, at: timeOf(f.At), good: f.Good,
 		offset: f.Offset, carry: f.Carry, carryExtra: f.CarryExtra, fromDisk: true,
 		interrupted: f.Interrupted || f.State == CardRunning,
@@ -1939,6 +1939,7 @@ func (c *Controller) onRequest(a ask) {
 	}
 	e := c.add(&entry{kind: EntryData, what: what, text: textOf(a, "why"), labels: c.labels, state: CardWaiting})
 	e.withApps = apps
+	e.full = a["full"] == true
 	if c.granted().containsAll(what) {
 		c.sendData(e)
 	}
@@ -1957,22 +1958,16 @@ func (c *Controller) sendData(e *entry) {
 	c.keep() // the launcher may be closed before it is gathered
 	c.changed()
 	var data map[string]any
-	sizes := map[string]int{}
+	room := c.room()
 	c.outside(func() {
-		data = builder.build(e.what)
-		for k, v := range data {
-			sizes[k] = len(marshalText(v))
-		}
+		data = builder.build(e.what, e.full)
+		fitData(data, room)
 	})
 	if epoch != c.epoch {
 		return
 	}
 	ev := event{"type": evData}
-	room := c.room() / len(e.what)
 	for k, v := range data {
-		if size := sizes[k]; size > room {
-			v = map[string]any{"error": "too large, read the parts through the API", "size": size}
-		}
 		ev[k] = v
 	}
 	if e.withApps {
@@ -1981,6 +1976,40 @@ func (c *Controller) sendData(e *entry) {
 	c.next = append(c.next, ev)
 	e.state = CardDone
 	c.changed()
+}
+
+// fitData fits the kinds into room: each has an equal share, the settings also
+// get what the others left.
+func fitData(data map[string]any, room int) {
+	share, left := room/len(data), room
+	tooLarge := func(size int) any {
+		return map[string]any{"error": "too large, read the parts through the API", "size": size}
+	}
+	for k, v := range data {
+		if k == string(KindConfig) {
+			continue
+		}
+		size := len(marshalText(v))
+		if size > share {
+			data[k] = tooLarge(size)
+			continue
+		}
+		left -= size
+	}
+	config, ok := data[string(KindConfig)]
+	if !ok {
+		return
+	}
+	size := 0
+	if c, ok := config.(*configSnapshot); ok {
+		config, size = c.fit(left)
+	} else {
+		size = len(marshalText(config))
+	}
+	if size > left {
+		config = tooLarge(size)
+	}
+	data[string(KindConfig)] = config
 }
 
 func (c *Controller) onRun(a ask) {

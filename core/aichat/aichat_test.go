@@ -263,8 +263,7 @@ func TestSecretsDoNotLeave(t *testing.T) {
 		"kind": "server", "tag": "machine-node", "body": map[string]any{"type": "vless", "server": "m.example-6.com", "uuid": "99999999-8888-4777-8666-555555555555"},
 	}}}
 
-	// Two sets: every type of server at once goes as a short list, a small one —
-	// in full.
+	// Two sets: every type of server at once and a small one.
 	for _, set := range []struct {
 		name  string
 		nodes []any
@@ -314,7 +313,7 @@ func TestSecretsDoNotLeave(t *testing.T) {
 
 			// Everything the assistant may ask for, in one answer.
 			server.script(answerOf(false,
-				map[string]any{"type": "request", "what": []any{"config", "logs", "device", "network", "apps"}, "why": "to look"},
+				map[string]any{"type": "request", "what": []any{"config", "logs", "device", "network", "apps"}, "full": true, "why": "to look"},
 				runItem("b1", callItem("GET", "/state/full", nil), callItem("GET", "/config/text", nil), callItem("GET", "/cache.db", nil)),
 			), answerOf(true, map[string]any{"type": "text", "text": "Seen."}))
 			nodeLink := "vless://11111111-2222-4333-8444-555555555555@pasted.example-5.com:443?type=tcp"

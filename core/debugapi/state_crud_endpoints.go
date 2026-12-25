@@ -124,7 +124,16 @@ func (s *Server) stateServersWith(w http.ResponseWriter, r *http.Request, acc st
 			writeJSON(w, stateErrStatus(err), map[string]any{"error": err.Error()})
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"servers": stateedit.ListServers(st)})
+		rows, stale := s.nodeStates(acc, st)
+		all := r.URL.Query().Get("all") == "1"
+		servers := make([]stateedit.NodeState, 0, len(rows))
+		for _, row := range rows {
+			kind := st.Sources[row.Source].Kind
+			if all || kind == state.SourceKindServer || kind == state.SourceKindFolder {
+				servers = append(servers, row)
+			}
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"servers": servers, "config_stale": stale})
 
 	case http.MethodPost:
 		if !guardStateSchema(w, acc) {

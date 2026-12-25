@@ -21,6 +21,7 @@ import (
 	"strings"
 
 	"singbox-launcher/core/config"
+	"singbox-launcher/core/services"
 	"singbox-launcher/core/state"
 	"singbox-launcher/core/stateedit"
 )
@@ -47,11 +48,11 @@ func (s *Server) stateItemRows() []struct {
 		{"DELETE", "/subscriptions", ClassDangerous, "Delete a subscription with its nodes (?subscription=)", s.subscriptionDelete},
 		{"PATCH", "/subscriptions/enabled", ClassChange, "Switch a subscription on or off (?subscription=)", s.enabledWith(enableSubscription)},
 
-		{"GET", "/chains", ClassRead, "List chains; ?tag=&folder= — one", nodesGet(state.SourceKindChain, "chain")},
+		{"GET", "/chains", ClassRead, "List chains; ?tag=&folder= — one", s.nodesGet(state.SourceKindChain, "chain")},
 		{"DELETE", "/chains", ClassDangerous, "Delete a chain (?tag=&folder=&target=)", s.nodeDelete(state.SourceKindChain, "chain")},
 		{"PATCH", "/chains/enabled", ClassChange, "Switch a chain on or off (?tag=&folder=)", s.enabledWith(enableNode(state.SourceKindChain, "chain"))},
 
-		{"GET", "/groups", ClassRead, "List auto groups made by hand; ?tag=&folder= — one", nodesGet(state.SourceKindAuto, "group")},
+		{"GET", "/groups", ClassRead, "List auto groups made by hand; ?tag=&folder= — one", s.nodesGet(state.SourceKindAuto, "group")},
 		{"DELETE", "/groups", ClassDangerous, "Delete an auto group (?tag=&folder=&target=)", s.nodeDelete(state.SourceKindAuto, "group")},
 		{"PATCH", "/groups/enabled", ClassChange, "Switch an auto group on or off (?tag=&folder=)", s.enabledWith(enableNode(state.SourceKindAuto, "group"))},
 
@@ -331,12 +332,19 @@ func (s *Server) subscriptionsGet(w http.ResponseWriter, r *http.Request, acc st
 		writeJSON(w, http.StatusOK, map[string]any{"subscriptions": stateedit.ListSubscriptions(st)})
 		return
 	}
-	view, nodes, record, err := stateedit.GetSubscription(st, ref)
+	view, record, err := stateedit.GetSubscription(st, ref)
 	if err != nil {
 		writeStateEditError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"subscription": view, "nodes": nodes, "record": record})
+	rows, stale := s.nodeStates(acc, st)
+	nodes := []stateedit.NodeState{}
+	for _, row := range rows {
+		if row.FolderID == view.ID {
+			nodes = append(nodes, row)
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"subscription": view, "nodes": nodes, "record": record, "config_stale": stale})
 }
 
 // addSubscriptionReq — тело POST /state/subscriptions.
@@ -389,7 +397,13 @@ func (s *Server) subscriptionDelete(w http.ResponseWriter, r *http.Request, acc 
 
 // ── Цепочки и авто-группы ────────────────────────────────────────
 
-func nodesGet(kind state.SourceKind, key string) stateHandler {
+// placedNode — цепочка или авто-группа и её место в конфиге.
+type placedNode struct {
+	stateedit.NodeDetail
+	stateedit.InConfig
+}
+
+func (s *Server) nodesGet(kind state.SourceKind, key string) stateHandler {
 	return func(w http.ResponseWriter, r *http.Request, acc stateAccess) {
 		st, ok := readState(w, r, acc)
 		if !ok {
@@ -397,7 +411,13 @@ func nodesGet(kind state.SourceKind, key string) stateHandler {
 		}
 		q := r.URL.Query()
 		if q.Get("tag") == "" {
-			writeJSON(w, http.StatusOK, map[string]any{key + "s": stateedit.ListNodes(st, kind)})
+			list := stateedit.ListNodes(st, kind)
+			out := make([]placedNode, len(list))
+			rows, stale := s.nodeStates(acc, st)
+			for i, v := range list {
+				out[i] = placedNode{v, takePlace(rows, v.ServerView)}
+			}
+			writeJSON(w, http.StatusOK, map[string]any{key + "s": out, "config_stale": stale})
 			return
 		}
 		view, record, err := stateedit.GetNode(st, kind, q.Get("tag"), q.Get("folder"))
@@ -405,8 +425,20 @@ func nodesGet(kind state.SourceKind, key string) stateHandler {
 			writeStateEditError(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{key: view, "record": record})
+		rows, stale := s.nodeStates(acc, st)
+		writeJSON(w, http.StatusOK, map[string]any{key: placedNode{view, takePlace(rows, view.ServerView)}, "record": record, "config_stale": stale})
 	}
+}
+
+// takePlace — место узла v; тёзки забирают свои строки по порядку.
+func takePlace(rows []stateedit.NodeState, v stateedit.ServerView) stateedit.InConfig {
+	for i := range rows {
+		if r := &rows[i]; r.Source >= 0 && r.Tag == v.Tag && r.Kind == v.Kind && r.FolderID == v.FolderID {
+			r.Source = -1
+			return r.InConfig
+		}
+	}
+	return stateedit.InConfig{}
 }
 
 func (s *Server) nodeDelete(kind state.SourceKind, key string) stateHandler {
@@ -429,9 +461,19 @@ func (s *Server) directionsGet(w http.ResponseWriter, r *http.Request, acc state
 	if !ok {
 		return
 	}
+	built, groups := s.builtConfigOf(acc, st)
+	exits := exitsSource{groups: groups}
+	if acc.local && s.facade.IsRunning() {
+		exits.lookup = services.GroupLookup(s.facade.LocalTransport())
+	}
 	tag := r.URL.Query().Get("tag")
 	if tag == "" {
-		writeJSON(w, http.StatusOK, map[string]any{"directions": stateedit.ListDirections(st, s.editTemplate())})
+		list := stateedit.ListDirections(st, s.editTemplate())
+		rows := make([]directionRow, len(list))
+		for i, v := range list {
+			rows[i] = exits.row(v, listedExits)
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"directions": rows, "config_stale": built.Stale})
 		return
 	}
 	view, body, err := stateedit.GetDirection(st, s.editTemplate(), tag)
@@ -439,7 +481,7 @@ func (s *Server) directionsGet(w http.ResponseWriter, r *http.Request, acc state
 		writeStateEditError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"direction": view, "body": body})
+	writeJSON(w, http.StatusOK, map[string]any{"direction": exits.row(view, listedExitsOne), "body": body, "config_stale": built.Stale})
 }
 
 func (s *Server) directionDelete(w http.ResponseWriter, r *http.Request, acc stateAccess) {

@@ -49,6 +49,9 @@ type fakeFacade struct {
 	rebuilds    int
 	rebuildErrV error
 
+	configPath string // "" — собранного конфига нет
+	stale      bool
+
 	transport services.ProxyTransport
 	coreLog   []string
 }
@@ -58,7 +61,8 @@ func (f *fakeFacade) GetProxiesList() []api.ProxyInfo { return f.proxies }
 func (f *fakeFacade) GetActiveProxyName() string      { return f.active }
 func (f *fakeFacade) GetSelectedClashGroup() string   { return f.group }
 func (f *fakeFacade) GetSingboxVersion() string       { return f.version }
-func (f *fakeFacade) GetConfigPath() string           { return "/tmp/config.json" }
+func (f *fakeFacade) GetConfigPath() string           { return f.configPath }
+func (f *fakeFacade) ConfigStale() bool               { return f.stale }
 func (f *fakeFacade) GetLayout() paths.Layout {
 	return paths.Layout{App: paths.AppDir(f.dataDir), Data: paths.DataDir(f.dataDir)}
 }

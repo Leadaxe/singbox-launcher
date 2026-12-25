@@ -581,45 +581,60 @@ func bodyType(body json.RawMessage) string {
 
 // ServerView — строка списка серверов: корневой узел или член папки.
 type ServerView struct {
-	Tag      string `json:"tag"`
-	Kind     string `json:"kind"`
-	Type     string `json:"type,omitempty"`
-	Enabled  bool   `json:"enabled"`
-	FolderID string `json:"folder_id,omitempty"`
-	Folder   string `json:"folder,omitempty"`
+	Tag  string `json:"tag"`
+	Kind string `json:"kind"`
+	Type string `json:"type,omitempty"`
+	// Enabled — на деле: включены и сам узел, и его папка или подписка.
+	Enabled bool `json:"enabled"`
+	// OffBy — что выключено: server, source (папка или подписка) или both; пусто у
+	// включённого.
+	OffBy string `json:"off_by,omitempty"`
+	// OffReason — почему узел выключил не человек: слова ядра, которое его не
+	// приняло, или разбора, который его не прочёл.
+	OffReason string `json:"off_reason,omitempty"`
+	FolderID  string `json:"folder_id,omitempty"`
+	Folder    string `json:"folder,omitempty"`
 }
 
-// ListServers — корневые серверы и члены папок (kind=folder) в порядке
-// состояния: то, что адресует DeleteServer.
-func ListServers(st *state.State) []ServerView {
-	out := []ServerView{}
-	for i := range st.Sources {
-		src := &st.Sources[i]
-		switch src.Kind {
-		case state.SourceKindServer:
-			out = append(out, serverView(&src.Node, nil))
-		case state.SourceKindFolder:
-			out = append(out, memberViews(src)...)
-		}
+// offBy — значение поля off_by: что из двух выключено.
+func offBy(server, source bool) string {
+	switch {
+	case server && source:
+		return "both"
+	case server:
+		return "server"
+	case source:
+		return "source"
 	}
-	return out
+	return ""
+}
+
+func coreRejection(n *state.Node) string {
+	for _, w := range n.Warnings {
+		if w.Code != state.WarnCoreRejected {
+			continue
+		}
+		if why := w.Params["reason"]; why != "" {
+			return why
+		}
+		return "rejected by the core"
+	}
+	return ""
 }
 
 // serverView — строка узла; src — его папка или подписка, nil — корень.
 func serverView(n *state.Node, src *state.Source) ServerView {
-	v := ServerView{Tag: n.Tag, Kind: string(n.Kind), Type: bodyType(n.Body), Enabled: n.Enabled}
+	v := ServerView{Tag: n.Tag, Kind: string(n.Kind), Type: bodyType(n.Body), OffBy: offBy(!n.Enabled, src != nil && !src.Enabled)}
+	if v.Enabled = v.OffBy == ""; !n.Enabled {
+		v.OffReason = coreRejection(n)
+	}
+	if n.IsUnsupported() {
+		v.OffReason = n.Reason
+	}
 	if src != nil {
 		v.FolderID, v.Folder = src.ID, src.Name
 	}
 	return v
-}
-
-func memberViews(src *state.Source) []ServerView {
-	out := make([]ServerView, 0, len(src.Nodes))
-	for k := range src.Nodes {
-		out = append(out, serverView(&src.Nodes[k], src))
-	}
-	return out
 }
 
 // DeleteServerResult — исход удаления узла.

@@ -26,10 +26,14 @@ const (
 // DNSServerView — строка списка DNS-серверов.
 type DNSServerView struct {
 	// Tag — тег сервера; у сервера пресета — `<пресет>:<тег>`, как в конфиге.
-	Tag     string              `json:"tag"`
-	Index   int                 `json:"index"`
-	Kind    state.DNSServerKind `json:"kind"`
-	Enabled bool                `json:"enabled"`
+	Tag   string              `json:"tag"`
+	Index int                 `json:"index"`
+	Kind  state.DNSServerKind `json:"kind"`
+	// Enabled — на деле: у сервера пресета включено и правило, которое его даёт.
+	Enabled bool `json:"enabled"`
+	// OffBy — что выключено: server, source (правило-пресет, которое его даёт) или
+	// both.
+	OffBy string `json:"off_by,omitempty"`
 	// Required — сервер нужен шаблону: не выключается и не удаляется.
 	Required bool     `json:"required,omitempty"`
 	UsedBy   []UsedBy `json:"used_by"`
@@ -130,10 +134,23 @@ func (e *DNSEditor) required(srv state.DNSServer) bool {
 func (e *DNSEditor) serverView(i int) DNSServerView {
 	srv := e.State.DNS.Servers[i]
 	tag := dnsServerTag(srv)
+	off := offBy(!srv.Enabled, srv.Kind == state.DNSServerKindPreset && !presetRuleOn(e.State, srv.Ref))
 	return DNSServerView{
-		Tag: tag, Index: i, Kind: srv.Kind, Enabled: srv.Enabled, Required: e.required(srv),
+		Tag: tag, Index: i, Kind: srv.Kind, Enabled: off == "", OffBy: off, Required: e.required(srv),
 		UsedBy: e.refs(tag, true), TurnOffNeedsTarget: srv.Enabled && len(e.refs(tag, false)) > 0, Record: srv,
 	}
+}
+
+// presetRuleOn — включено ли правило-пресет, которое даёт сервер ref
+// (`<пресет>:<тег>`).
+func presetRuleOn(st *state.State, ref string) bool {
+	id, _, _ := strings.Cut(ref, ":")
+	for i := range st.Rules {
+		if r := &st.Rules[i]; r.Kind == state.RuleKindPreset && r.Ref == id && r.Enabled {
+			return true
+		}
+	}
+	return false
 }
 
 // Servers — DNS-серверы в порядке состояния.
