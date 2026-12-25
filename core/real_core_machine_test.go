@@ -134,6 +134,7 @@ func TestRealCoreMachineUpdate(t *testing.T) {
 	mixed := freeRealCorePort(t)
 	s, info := realCoreRunState(t, mixed, 0)
 	s.Target, s.TargetPlatform, s.TargetArch = constants.ConfigTargetRemote, "linux", runtime.GOARCH
+	s.RefreshParserConfig()
 	snap, _, err := buildSnapshotFromState(s, ac.FileService.Layout, nil, l.td)
 	if err != nil {
 		t.Fatal(err)

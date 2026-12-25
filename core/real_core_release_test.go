@@ -522,7 +522,7 @@ func offlineNodes(t *testing.T) []map[string]any {
 	sources, _ := corpusSources(t)
 	var out []map[string]any
 	for _, want := range []string{
-		"body/singbox/openvpn_client_endpoint.body", "body/singbox/openconnect_endpoint.body",
+		"body/ovpn/tls_basic.body", "body/singbox/openconnect_endpoint.body",
 		"body/singbox/endpoints_wireguard.body", "body/wgconf/ini_awg_full.body",
 		"uri/masque/default_vhttp_h3.uri", "uri/wireguard/warp_masquerade_ip_id_ib.uri",
 		"obfs=salamander",
@@ -541,6 +541,7 @@ func offlineNodes(t *testing.T) []map[string]any {
 					t.Fatal(err)
 				}
 				toLoopback(node)
+				delete(node, "x_future_key") // the corpus checks here that unknown keys are kept
 				node["tag"] = fmt.Sprintf("offline-%d-%v", len(out), node["type"])
 				out = append(out, node)
 				found = true
