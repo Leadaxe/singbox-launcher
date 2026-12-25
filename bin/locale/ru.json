@@ -3293,7 +3293,7 @@
     "value": "на этой машине не найден"
   },
   "empty — follow system default route": {
-    "value": "пусто — системный маршрут по умолчанию"
+    "value": "пусто — маршрут по умолчанию"
   },
   "The machine answers. Click to see the exchange log.": {
     "value": "Машина отвечает. Нажмите, чтобы посмотреть журнал обмена."
@@ -3670,8 +3670,19 @@
   "no working members": {
     "value": "нет живых членов"
   },
-  "node error(s)": {
-    "value": "ошибок узлов"
+  "%d node(s) with errors": {
+    "value": "узлов с ошибками: %d"
+  },
+  "1 error": {
+    "value": "1 ошибка"
+  },
+  "%d errors": {
+    "value": {
+      "one": "%d ошибка",
+      "few": "%d ошибки",
+      "many": "%d ошибок",
+      "other": "%d ошибки"
+    }
   },
   "Regen": {
     "value": "Пересобрать"

@@ -225,6 +225,13 @@ func serversText(on, total int) string {
 	return locale.Plural("%d servers", total)
 }
 
+func errorsText(n int) string {
+	if n == 1 {
+		return locale.T("1 error")
+	}
+	return locale.Plural("%d errors", n)
+}
+
 func warningsText(n int) string {
 	if n == 1 {
 		return locale.T("1 warning")

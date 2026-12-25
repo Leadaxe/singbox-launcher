@@ -469,8 +469,7 @@ func folderDrillHeader(
 		}})
 	}
 	if warnCount > 0 {
-		text := fmt.Sprintf("%d %s", warnCount, locale.T("node error(s)"))
-		summary(text, text, theme.ColorNameError, func(r previewRow) bool {
+		summary(errorsText(warnCount), locale.Tf("%d node(s) with errors", warnCount), theme.ColorNameError, func(r previewRow) bool {
 			return previewRowsBroken([]previewRow{r}) > 0
 		})
 	}
