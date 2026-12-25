@@ -37,16 +37,27 @@ the others wait for their turn.
   messages and may ask again. On the screen the conversation stays whole, **Undo all** works. It may take more than a
   minute: you can open another conversation or close the window, and **Stop** drops it. The L×Box team can compress a
   conversation too, then the line **The conversation is compressed** appears in it.
-- To delete one, open it and click the bin, or right-click its line. It disappears from this computer; on the server the
-  conversation is kept for up to 30 days after the last message.
+- To delete one, open it and click the bin, or right-click its line. It disappears from this computer, the server counts it as
+  finished, and the messages are kept there for up to 30 days after the last message.
 - Keys, with Ctrl or, on a Mac, with Command: **N** — a new conversation, **PageUp** and **PageDown** — the previous and
   the next one, **Shift+Backspace** — delete.
 
 **The L×Box team may write first.** When we have found the cause of your trouble or released a fix, a message comes into
 the same conversation: a card signed **L×Box team**, sometimes with a button. Only the orange dot tells about it, there are
-no pop-up windows. For this the launcher, while it runs or sits in the tray, asks the chat server: 10 minutes after the
-last message, 30 minutes later, then about every 2 hours. The server may name other terms. When every conversation is
-finished or read only, the launcher does not ask.
+no pop-up windows. A finished conversation stays finished until you write in it. If this computer has the conversation no
+more, the message begins a new one, and a line under it says what conversation it is about; when you answer, the assistant
+learns what was written to you. What you have read does not come again, and a deleted conversation does not come back by
+itself.
+
+To learn of messages, the launcher, while it runs or sits in the tray, asks the chat server by itself:
+
+- there is a conversation that is not finished — 10 minutes after the last message, 30 minutes later, then about every
+  2 hours;
+- all conversations are finished, read only or deleted — once after the start and then once a day, but never sooner than
+  in 2 hours. A request that did not get through is repeated once, 2 minutes after the VPN is connected.
+
+The server may name other terms. To stop these requests altogether, turn the AI chat off in its settings:
+the team's messages about earlier conversations will not reach you after that, even if you turn the chat on again.
 
 If the launcher itself is closed while the assistant is reading, the reading goes on when you open the chat window again,
 and a line in the chat says so. Until you open it, what was read is not sent. It goes on by itself only if everything asked for
@@ -209,9 +220,9 @@ It cannot record the traffic of another machine.
 | Before and after a change on this computer | A check that the chat server and the relay answer, without identifiers | Chat server, relay |
 | You press **Stop** | Nothing at once; a note about it goes with your next message | Chat server, then the AI service |
 | You report an answer or rate the conversation | The number of the answer, or the rating: good or bad | Chat server |
-| The launcher runs and there is a conversation that is not finished: after 10 minutes, 30 minutes, then about every 2 hours | A request whether the L×Box team has written. It has only the access key, the random token of this computer, and the launcher version; no numbers or text of conversations | Chat server |
+| The chat is on and the launcher runs: while there is a conversation that is not finished, after 10 minutes, 30 minutes, then about every 2 hours; when there is none, after the start and once a day | A request whether the L×Box team has written. It has only the access key, the random token of this computer, and the launcher version; no numbers or text of conversations | Chat server |
 | You compress a conversation | The command to compress; the server has the conversation already. The summary is written by the AI service or, with your own model, by it: one request of your key | Chat server, then the AI service |
-| You finish a conversation | The token, the number of the conversation and of its last step | Chat server |
+| You finish or delete a conversation, or a newer one pushes it out | The token, the number of the conversation and of its last step | Chat server |
 | You turn the AI chat off | A request that frees the code | Chat server |
 
 If the server does not open directly or does not accept a request from this connection, the same request goes through a relay on Google. It
@@ -276,7 +287,7 @@ The `ai_chat` folder in the launcher's data folder holds the token, the promo co
 usage of the day, the chat settings and the 50 latest conversations; the answers of the launcher to the assistant's commands are kept in full only for the conversation on the screen. In the
 conversation itself and in the answers labels stand in place of keys; the table of labels with the real values is in the
 same file as the conversation: without it the launcher could not go on with it after a restart. The table stays on this
-computer and is not sent to the server. These files are not part of backups. A conversation is erased when you delete it or when newer ones push it out; all of them — when you turn the chat off. Your keys of AI services are only in the settings of the chat, not in the saved
+computer and is not sent to the server. These files are not part of backups. The numbers of the L×Box team's messages you were shown stay in the settings of the chat after a conversation is deleted, so that what you have read does not come again. A conversation is erased when you delete it or when newer ones push it out; all of them — when you turn the chat off. Your keys of AI services are only in the settings of the chat, not in the saved
 conversation. **Delete the key** erases the key of the service on the page, connected or not; turning the chat off erases all of them.
 
 The saved settings lie in the `snapshots` folder next to it, with the keys, like the settings themselves. They never leave

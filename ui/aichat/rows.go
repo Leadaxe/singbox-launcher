@@ -108,7 +108,7 @@ func (p *talkPage) messageRow(e chatcore.Entry) fyne.CanvasObject {
 		column.Add(message)
 	}
 	if e.Letter {
-		column.Add(tight(hint(letterNote(e))))
+		column.Add(container.New(layout.NewCustomPaddedLayout(0, tightPadding, theme.InnerPadding()-tightPadding, 0), tight(hint(letterNote(e)))))
 	}
 	if b := e.Button; b != nil {
 		button := ttwidget.NewButton(b.Label, func() { openMessageLink(b.URL) }) // l10n-exempt: a text of the server

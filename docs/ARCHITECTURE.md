@@ -1750,14 +1750,21 @@ conversation and of the answers are made by the writer of the store, and the len
 results in JSON is counted once, outside (`weigh`). The names of the keys on the screen have
 a lock of their own: the one of the label table is held for the whole of a long document.
 
-While there is a conversation that is not finished, the launcher asks the server about messages of the L×Box team
-(`poll.go`; only `poll_exchange.go` knows the fields of the exchange): one request for the whole computer. The term
-is kept in `state.json` (`poll`) and compared with the clock once a minute: a timer set for the whole term would stand
-still while the computer sleeps. The term is moved before the request, so a failure does not lead to frequent repeats.
-The server repeats the messages in every answer; the numbers of those shown are `shown` in the file of the
-conversation. The word of the server about the state (`head.state`) is not taken when the person has written into the
-conversation, finished or rated it since the request went (`stateRev`); a finish the server does not know of yet is
-kept in `head.finish`.
+While the chat is on, the launcher asks the server about messages of the L×Box team (`poll.go`; only
+`poll_exchange.go` knows the fields of the exchange): one request for the whole computer, without the numbers of
+conversations. The term is kept in `state.json` (`poll`) and compared with the clock once a minute: a timer set for the
+whole term would stand still while the computer sleeps. The term is moved before the request, so a failure does not lead
+to frequent repeats. While a conversation is open, the terms are `next_s`; otherwise once after the start and in `rest_s`,
+not sooner than two hours after the last request (`asked`). A lost request is repeated once, two minutes after
+`events.VpnStateChanged`, the same event as of the auto-update of subscriptions; the machines do not send it.
+
+The server repeats the messages in every answer; the numbers of those shown are `shown` in `state.json`, common for all
+the conversations: they outlive a deleted one. A message into a conversation that is not here is placed by `letterPlace`
+(`letters.go`): a new conversation with a number of its own, `letter_of` in the head; its first step names the message in
+`reply_to`. A conversation erased here is finished on the server: the numbers wait in `finish` of `state.json`. The word of
+the server about the state (`head.state`) is not taken when the person has written into the conversation, finished or rated
+it since the request went (`stateRev`); a finish the server does not know of yet is kept in `head.finish`. `code_required`
+in the answer to a poll means "nothing yet".
 
 Compressing a conversation (`compress.go`) is an ordinary step with the only event `compress`, so an own model, a repeat
 after a cut and **Stop** work as for a message. No message is taken until the answer comes: it would have the number of the
