@@ -1,27 +1,34 @@
 package ui
 
 import (
+	"errors"
 	"fmt"
 	"image/png"
 	"os"
 	"path/filepath"
-	"regexp"
 	"testing"
 	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/test"
+	"fyne.io/fyne/v2/theme"
+	"fyne.io/fyne/v2/widget"
+	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
 	"singbox-launcher/api"
 	"singbox-launcher/core"
+	"singbox-launcher/core/events"
 	"singbox-launcher/core/services"
+	"singbox-launcher/core/state"
+	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/paths"
-	"singbox-launcher/ui/configurator"
+	"singbox-launcher/internal/uitheme"
 )
 
-var zzName = regexp.MustCompile(`[^A-Za-z0-9А-Яа-я]+`)
 
 func zzShot(t *testing.T, w fyne.Window, name string) {
 	fyne.DoAndWait(func() { test.LiveFrames(w, 60) })
@@ -32,22 +39,6 @@ func zzShot(t *testing.T, w fyne.Window, name string) {
 	}
 	defer f.Close()
 	_ = png.Encode(f, w.Canvas().Capture())
-}
-
-func zzTabs(o fyne.CanvasObject) *container.AppTabs {
-	switch v := o.(type) {
-	case *container.AppTabs:
-		return v
-	case *container.Scroll:
-		return zzTabs(v.Content)
-	case *fyne.Container:
-		for _, c := range v.Objects {
-			if r := zzTabs(c); r != nil {
-				return r
-			}
-		}
-	}
-	return nil
 }
 
 func TestZZ(t *testing.T) {
@@ -97,82 +88,327 @@ func TestZZ(t *testing.T) {
 			})
 			ac.APIService.SetActiveProxyNameIn(services.ScopeLocal, "🇳🇱 Netherlands")
 			ac.UIService.ProxiesListWidget.Refresh()
-			for i := range a.tabs.Items {
-				a.tabs.SelectIndex(i)
-				time.Sleep(300 * time.Millisecond)
-				zzShot(t, w, fmt.Sprintf("%smain-%d", pre, i))
-				if i == 4 { // the chat tab opens a window
-					for _, x := range app.Driver().AllWindows() {
-						if x != w {
-							x.Resize(fyne.NewSize(880, 640))
-							zzShot(t, x, pre+"chats")
-						}
-					}
-				}
-			}
-			a.tabs.SelectIndex(3)
-			size := w.Canvas().Size()
-			w.Resize(fyne.NewSize(size.Width, 2100))
-			zzShot(t, w, pre+"settings-full")
-			w.Resize(size)
-			a.tabs.SelectIndex(0)
-			w.Resize(fyne.NewSize(844, 710))
-			zzShot(t, w, pre+"main-wide")
-			seen := map[fyne.Window]bool{}
-			grab := func(name string, fn func()) {
-				for _, x := range app.Driver().AllWindows() {
-					seen[x] = true
-				}
-				func() {
-					defer func() {
-						if r := recover(); r != nil {
-							t.Log("PANIC", name, r)
-						}
-					}()
-					fn()
-				}()
-				time.Sleep(700 * time.Millisecond)
-				n := 0
-				for _, x := range app.Driver().AllWindows() {
-					if seen[x] {
-						continue
-					}
-					seen[x] = true
-					n++
-					tabs := zzTabs(x.Content())
-					if tabs == nil {
-						zzShot(t, x, fmt.Sprintf("%s%s-%d", pre, name, n))
-						continue
-					}
-					for i := range tabs.Items {
-						tabs.SelectIndex(i)
-						time.Sleep(100 * time.Millisecond)
-						zzShot(t, x, fmt.Sprintf("%s%s-%d-t%d", pre, name, n, i))
-					}
-				}
-				if n == 0 {
-					t.Log("no window", name)
-				}
-			}
-			d := services.RemoteDaemon{ID: "router", Name: "Router", Addr: "127.0.0.1:1", GOOS: "linux", GOARCH: "arm64"}
-			grab("wizard", func() { configurator.ShowConfigWizard(w) })
-			grab("source", func() { configurator.ShowConfigWizardOpenSource(w, "🇯🇵 Tokyo") })
-			grab("rows", func() { zzRows(app) })
-			grab("profiler", func() { zzProfiler(ac) })
-			grab("service", func() { OpenConnectionWindow(ac, func() {}) })
-			grab("node", func() {
-				showNodeInfoWindow(ac, api.ProxyInfo{Name: "🇳🇱 Netherlands", ClashType: "VLESS"}, ac.FileService.ConfigPath, services.ScopeLocal)
-			})
-			grab("addmachine", func() { OpenAddMachineWindow(ac, func() {}) })
-			grab("host", func() { OpenMachineHostWindow(ac, d) })
-			grab("resources", func() { OpenMachineResourcesWindow(ac, d) })
-			grab("editmachine", func() {
-				OpenEditMachineWindow(ac, services.NewRemoteRegistry(l.Data), d, func() {})
-			})
-			grab("log", func() { OpenLogViewerWindow(ac) })
-			grab("errors", func() { openErrorJournalWindow(ac, "") })
-			grab("coretools", func() { openCoreDiagnosticsWindow(ac, core.CoreTarget{}, "Local") })
-			
+			zzStates(t, app, a, ac, w, pre)
 		}
 	}
+}
+
+// zzWalk обходит дерево вместе с виджетами.
+func zzWalk(o fyne.CanvasObject, f func(fyne.CanvasObject)) {
+	if o == nil {
+		return
+	}
+	f(o)
+	switch v := o.(type) {
+	case *fyne.Container:
+		for _, c := range v.Objects {
+			zzWalk(c, f)
+		}
+	case fyne.Widget:
+		for _, c := range test.WidgetRenderer(v).Objects() {
+			zzWalk(c, f)
+		}
+	}
+}
+
+func zzRowNamed(o fyne.CanvasObject, name string) *serverRow {
+	var out *serverRow
+	zzWalk(o, func(o fyne.CanvasObject) {
+		if c, ok := o.(*fyne.Container); ok {
+			if r, ok := c.Layout.(*serverRow); ok && r.tag == name {
+				out = r
+			}
+		}
+	})
+	return out
+}
+
+func zzButton(o fyne.CanvasObject, tip string) *ttwidget.Button {
+	var out *ttwidget.Button
+	zzWalk(o, func(o fyne.CanvasObject) {
+		if b, ok := o.(*ttwidget.Button); ok && b.ToolTip() == tip && out == nil {
+			out = b
+		}
+	})
+	return out
+}
+
+func zzStates(t *testing.T, app fyne.App, a *App, ac *core.AppController, w fyne.Window, pre string) {
+	d, list := a.dashboard, a.localPanel.Content
+	narrow := w.Content().MinSize()
+	wide := fyne.NewSize(1100, 780)
+	mid := fyne.NewSize(880, 740)
+	hover := func(r *serverRow) {
+		r.row.MouseIn(&desktop.MouseEvent{PointEvent: fyne.PointEvent{Position: fyne.NewPos(60, 10)}})
+	}
+	tap := func(r *serverRow, mods fyne.KeyModifier) {
+		r.row.MouseDown(&desktop.MouseEvent{Modifier: mods})
+		r.row.Tapped(&fyne.PointEvent{Position: fyne.NewPos(60, 10)})
+	}
+	shot := func(name string) { zzShot(t, w, pre+name) }
+	at := func(size fyne.Size, name string) {
+		w.Resize(size)
+		shot(name)
+	}
+	at(narrow, "01-off-narrow")
+	at(mid, "01-off")
+	at(wide, "01-off-wide")
+
+	// ядро работает
+	ac.StateService.SetAutoPingAfterConnectEnabled(false)
+	proxies := ac.APIService.ProxiesListIn(services.ScopeLocal)
+	ac.RunningState.Set(true)
+	time.Sleep(700 * time.Millisecond)
+	fyne.DoAndWait(func() {
+		ac.APIService.SetProxiesListIn(services.ScopeLocal, proxies)
+		ac.APIService.SetActiveProxyNameIn(services.ScopeLocal, "🇳🇱 Netherlands")
+		d.board.Set(noticeChains)
+		d.startedAt = time.Now().Add(-134 * time.Minute)
+		a.localPanel.refreshChangedRows()
+	})
+	at(mid, "02-on")
+	time.Sleep(2 * time.Second)
+	before := test.Refreshes()
+	time.Sleep(10 * time.Second)
+	t.Log(pre, "idle refreshes in 10 s:", test.Refreshes()-before)
+
+	fyne.DoAndWait(func() { hover(zzRowNamed(list, "🇫🇮 Finland")) })
+	shot("03-hover")
+	fyne.DoAndWait(func() { tap(zzRowNamed(list, "🇩🇪 Germany"), 0) })
+	shot("04-selected-and-hover")
+	fyne.DoAndWait(func() { zzRowNamed(list, "🇫🇮 Finland").row.MouseOut(); tap(zzRowNamed(list, "🇳🇱 Netherlands"), 0) })
+	shot("05-used-and-selected")
+	fyne.DoAndWait(func() {
+		tap(zzRowNamed(list, "🇩🇪 Germany"), fyne.KeyModifierControl)
+		tap(zzRowNamed(list, "g-hold"), fyne.KeyModifierControl)
+		hover(zzRowNamed(list, "g-hold"))
+	})
+	shot("06-many-selected")
+	fyne.DoAndWait(func() { zzRowNamed(list, "g-hold").row.MouseOut(); test.Tap(zzButton(list, locale.T("More actions"))) })
+	shot("07-menu-more")
+	pop := func() {
+		fyne.DoAndWait(func() {
+			for _, o := range w.Canvas().Overlays().List() {
+				w.Canvas().Overlays().Remove(o)
+			}
+		})
+	}
+	pop()
+	fyne.DoAndWait(func() { test.Tap(zzButton(list, locale.T("Sort"))) })
+	shot("08-menu-sort")
+	pop()
+	fyne.DoAndWait(func() {
+		zzRowNamed(list, "🇩🇪 Germany").row.TappedSecondary(&fyne.PointEvent{AbsolutePosition: fyne.NewPos(150, 260)})
+	})
+	shot("09-menu-row")
+	pop()
+	fyne.DoAndWait(func() { test.Tap(d.moreConfigButton) })
+	shot("10-menu-config")
+	pop()
+
+	// фильтр
+	was := map[fyne.Window]bool{}
+	for _, x := range app.Driver().AllWindows() {
+		was[x] = true
+	}
+	fyne.DoAndWait(func() { test.Tap(zzButton(list, locale.T("Search and filters…"))) })
+	time.Sleep(400 * time.Millisecond)
+	for _, x := range app.Driver().AllWindows() {
+		if was[x] {
+			continue
+		}
+		fyne.DoAndWait(func() {
+			zzWalk(x.Content(), func(o fyne.CanvasObject) {
+				if s, ok := o.(*fynewidget.Switch); ok {
+					s.SetChecked(true)
+				}
+			})
+		})
+		zzShot(t, x, pre+"11-filter-window")
+		fyne.DoAndWait(x.Close)
+	}
+	fyne.DoAndWait(func() { tap(zzRowNamed(list, "🇳🇱 Netherlands"), 0) })
+	shot("12-filter-on")
+
+	// сообщения
+	fyne.DoAndWait(func() {
+		RecordBackgroundError(errorTopicClashAPI, "Clash API", errors.New("connection refused"))
+		a.localPanel.errorLine.Show(errorTopicClashAPI)
+		a.showCoreRejected([]events.DisabledNode{{Tag: "🇫🇷 France"}, {Tag: "🇪🇸 Spain, a long name"}})
+		d.chains.render("x", []brokenChain{{Tag: "chain-1"}, {Tag: "chain-2"}, {Tag: "chain-3"}, {Tag: "chain-4"}})
+		d.board.Set(noticeSources, boardNotice{Title: sourceUpdateText(core.SourceUpdateNotice{Subscriptions: true, RuleSets: true, Servers: 40}), Hide: func() {}})
+	})
+	ac.StateService.MarkConfigStale()
+	ac.StateService.MarkCacheStale()
+	time.Sleep(200 * time.Millisecond)
+	fyne.DoAndWait(d.updateConfigInfo)
+	time.Sleep(300 * time.Millisecond)
+	at(narrow, "13-messages-narrow")
+	at(mid, "13-messages")
+	at(fyne.NewSize(mid.Width, 1250), "13-messages-tall")
+	fyne.DoAndWait(func() {
+		d.board.Set(noticeSources)
+		d.chains.render("x", nil)
+		a.localPanel.errorLine.Hide()
+		a.notices.Set(noticeRejected)
+	})
+	at(mid, "14-restart-needed")
+	ac.StateService.ClearConfigStale()
+	ac.StateService.ClearCacheStale()
+	fyne.DoAndWait(d.updateConfigInfo)
+
+	// подписки
+	fyne.DoAndWait(func() { d.setSubsToastInProgress("Fetching 3/5: https://example.com/sub", 0.6) })
+	shot("15-subs-going")
+	fyne.DoAndWait(func() { d.setSubsToastResult(locale.T("Subscriptions refreshed; press Rebuild or Restart to apply"), true) })
+	shot("16-subs-done")
+	fyne.DoAndWait(func() { d.setSubsToastResult("fetch subscription: dial tcp: lookup example.invalid: no such host", false) })
+	shot("17-subs-error")
+	fyne.DoAndWait(d.hideSubsToast)
+
+	// переходы
+	for i, words := range []string{"Starting...", "Stopping...", "Restarting..."} {
+		fyne.DoAndWait(func() {
+			switch i {
+			case 0:
+				d.showCoreBusy(locale.T(words), theme.ColorNamePrimary, d.stop)
+			case 1:
+				d.showCoreBusy(locale.T(words), uitheme.ColorMuted, nil)
+			case 2:
+				d.showCoreBusy(locale.T(words), theme.ColorNamePrimary, nil)
+			}
+		})
+		shot(fmt.Sprintf("18-busy-%d", i))
+	}
+
+	// служба: ядро упало, не отвечает, ядро старее
+	fyne.DoAndWait(func() {
+		d.showState(theme.ColorNameError, locale.T("The core has failed"), "start service: initialize inbound/tun[tun-in]: configure tun interface: operation not permitted", false, "", d.start)
+		d.showButtons(true, false, true, false)
+		d.serviceBtn.SetIcon(icons.DotError)
+		d.serviceBtn.Show()
+		d.connDot.Show()
+		d.board.Set(noticeService, boardNotice{Tone: theme.ColorNameError, Title: locale.T("The service is not answering"),
+			Body: locale.T("The daemon is not answering. Check that the service is running (Connection settings)."), Action: locale.T("Open settings"), Hide: func() {}})
+		d.board.Set(noticeCoreOld, boardNotice{Tone: theme.ColorNameWarning, Title: locale.T("The service core is old"),
+			Body: locale.Tf(serviceCoreOlderLineText, "lx.59", "lx.61"), Action: locale.T("Open settings"), Hide: func() {}})
+	})
+	shot("19-service")
+	fyne.DoAndWait(func() {
+		d.serviceBtn.Hide()
+		d.connDot.Hide()
+		d.board.Set(noticeService)
+		d.board.Set(noticeCoreOld)
+	})
+
+	// чего-то нет
+	ac.RunningState.Set(false)
+	bin, cfg := ac.FileService.SingboxPath, ac.FileService.ConfigPath
+	ac.FileService.SingboxPath = bin + "-none"
+	fyne.DoAndWait(d.updateConfigInfo)
+	time.Sleep(600 * time.Millisecond)
+	fyne.DoAndWait(d.updateRunningStatus)
+	shot("20-no-core")
+	fyne.DoAndWait(func() { d.coreDownload.progress(0.4) })
+	shot("21-core-downloading")
+	ac.FileService.SingboxPath = bin
+	ac.FileService.ConfigPath = cfg + "-none"
+	fyne.DoAndWait(d.updateConfigInfo)
+	time.Sleep(600 * time.Millisecond)
+	fyne.DoAndWait(d.updateRunningStatus)
+	shot("22-no-config")
+	ac.FileService.ConfigPath = cfg
+	fyne.DoAndWait(d.updateConfigInfo)
+	time.Sleep(300 * time.Millisecond)
+	fyne.DoAndWait(func() { // Windows, шаблона нет
+		d.wintunRow.Show()
+		d.needWintun, d.needTemplate = true, true
+		setRowNote(d.wintunRow, widget.DangerImportance, locale.T("not found"))
+		d.wintunDownload.offer(locale.T("Download"))
+		d.wizardButton.Hide()
+		d.templateButton.Show()
+		d.showState(uitheme.ColorMuted, locale.T("Wintun is missing"), "", false, "", nil)
+		d.showButtons(false, false, false, false)
+	})
+	shot("23-windows-no-template")
+	fyne.DoAndWait(func() { d.wintunRow.Hide(); d.updateConfigInfo() })
+
+	fyne.DoAndWait(func() { a.tabs.SelectIndex(1) })
+	time.Sleep(400 * time.Millisecond)
+	at(mid, "24-remote-no-machine")
+	fyne.DoAndWait(func() { a.tabs.SelectIndex(0) })
+
+	// все виды строки
+	rows := container.NewVBox()
+	row := func(name string, f func(*proxyRowData)) {
+		data := proxyRowData{info: api.ProxyInfo{Name: name}, details: []string{"WireGuard"}}
+		f(&data)
+		o := newServerRow()
+		nop := func() {}
+		serverRowOf(o).draw(data, serverRowActions{tapped: func(fyne.KeyModifier) {}, use: nop, ping: nop, info: nop, signIn: nop})
+		rows.Add(o)
+	}
+	row("🇫🇷 WireGuard up", func(d *proxyRowData) { d.endpointWord = locale.T("up"); d.info.Delay = 210 })
+	row("🇫🇷 WireGuard off", func(d *proxyRowData) { d.endpointWord, d.endpointOff = locale.T("off"), true })
+	row("Pinging", func(d *proxyRowData) { d.pinging = true })
+	row("🇺🇸 Slow", func(d *proxyRowData) { d.info.Delay = 640; d.details = []string{"VLESS", "tcp", "Reality+Vision"} })
+	row("From the core", func(d *proxyRowData) { d.info.Delay, d.info.DelayFromCore = 120, true })
+	row("Error", func(d *proxyRowData) { d.info.Delay, d.pingError = -1, "context deadline exceeded" })
+	row("Sign in", func(d *proxyRowData) { d.details = []string{"OpenConnect"}; d.ocSuffix, d.ocPending = locale.T("Waiting for sign-in"), true })
+	row("OpenConnect error", func(d *proxyRowData) { d.details = []string{"OpenConnect"}; d.ocSuffix, d.ocError = "certificate has expired", true })
+	row("No exit", func(d *proxyRowData) { d.details, d.noExit = []string{"Tailscale"}, true })
+	row("Tailscale", func(d *proxyRowData) { d.details = []string{"Tailscale", "‣ gl-mt2500", "direct 31.184.97.44:41641"}; d.info.Delay = 60 })
+	row("Warnings", func(d *proxyRowData) { d.warns = []state.NodeWarning{{Code: "field_missing", Path: "uuid", Params: map[string]string{"field": "uuid"}}, {Code: "field_missing", Path: "x", Params: map[string]string{"field": "x"}}} })
+	row("NETWORKS running", func(d *proxyRowData) { d.details, d.networks, d.networksWord, d.networksTone = []string{"Tailscale"}, true, locale.T("running"), networksToneOK })
+	row("NETWORKS sign-in", func(d *proxyRowData) { d.details, d.networks, d.networksWord, d.networksTone = []string{"Tailscale"}, true, locale.T("sign-in needed"), networksToneWarn })
+	x := app.NewWindow("rows")
+	x.SetContent(rows)
+	x.Resize(fyne.NewSize(420, 660))
+	x.Show()
+	zzShot(t, x, pre+"25-rows")
+	x.Resize(fyne.NewSize(300, 660))
+	zzShot(t, x, pre+"25-rows-narrow")
+
+	// 1000 серверов
+	big := make([]api.ProxyInfo, 0, 1000)
+	for i := 0; i < 1000; i++ {
+		big = append(big, api.ProxyInfo{Name: fmt.Sprintf("🇳🇱 Netherlands %d", i), ClashType: "VLESS", Delay: int64(i)})
+	}
+	fyne.DoAndWait(func() {
+		ac.APIService.SetProxiesListIn(services.ScopeLocal, big)
+		t0 := time.Now()
+		a.localPanel.refreshChangedRows()
+		t1 := time.Now()
+		for i := 0; i < 100; i++ {
+			a.localPanel.proxiesList.ScrollToOffset(float32(i * 400))
+		}
+		t2 := time.Now()
+		for i := 0; i < 100; i++ {
+			a.localPanel.refreshChangedRows()
+		}
+		t.Log(pre, "1000 servers: show", t1.Sub(t0), "a page of scroll", t2.Sub(t1)/100, "idle check", time.Since(t2)/100)
+	})
+	shot("26-thousand")
+	fyne.DoAndWait(func() {
+		a.localPanel.proxiesList.ScrollToTop()
+		ac.APIService.SetProxiesListIn(services.ScopeLocal, proxies)
+		a.localPanel.refreshChangedRows()
+	})
+
+	// крупный шрифт
+	fyne.DoAndWait(func() { app.Settings().SetTheme(zzLarge{app.Settings().Theme()}) })
+	time.Sleep(300 * time.Millisecond)
+	at(mid, "27-large-font")
+	at(w.Content().MinSize(), "27-large-font-narrow")
+}
+
+type zzLarge struct{ fyne.Theme }
+
+func (z zzLarge) Size(n fyne.ThemeSizeName) float32 {
+	k := float32(1)
+	switch n {
+	case theme.SizeNameText, theme.SizeNameCaptionText, theme.SizeNameSubHeadingText, theme.SizeNameHeadingText, theme.SizeNameInlineIcon:
+		k = 1.4
+	}
+	return z.Theme.Size(n) * k
 }

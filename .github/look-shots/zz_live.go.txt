@@ -1,6 +1,8 @@
 package test
 
 import (
+	"sync/atomic"
+
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/internal/driver/common"
 )
@@ -10,7 +12,12 @@ var (
 	zzLive  = map[fyne.Window]*common.Canvas{}
 )
 
-func (c *canvas) Refresh(o fyne.CanvasObject) { zzDirty = true; c.WindowlessCanvas.Refresh(o) }
+var zzRefreshes int64
+
+// Refreshes — сколько раз окно просили перерисовать.
+func Refreshes() int64 { return atomic.LoadInt64(&zzRefreshes) }
+
+func (c *canvas) Refresh(o fyne.CanvasObject) { zzDirty = true; atomic.AddInt64(&zzRefreshes, 1); c.WindowlessCanvas.Refresh(o) }
 
 type zzImpl struct{ *canvas }
 

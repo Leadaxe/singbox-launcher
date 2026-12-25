@@ -67,7 +67,7 @@ jobs:
       - name: Tests of what changed
         if: always() && matrix.side == 'after'
         working-directory: tree/ui
-        run: ../../ui.test -test.run 'TestLinkHandlerCheckShowsTheSystem' -test.v
+        run: ../../ui.test -test.run 'TestUpdateRunningStatusSurvivesNilController|TestGroupDetails|TestNodeSubtitleFormat|TestPoolBadges|TestLeadingFlag|TestMinSizeBox|TestNetworks|TestLinkHandlerCheckShowsTheSystem|Refresh' -test.v
       - uses: actions/upload-artifact@v6
         if: always()
         with:
