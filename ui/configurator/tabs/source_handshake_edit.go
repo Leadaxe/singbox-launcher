@@ -18,7 +18,6 @@ const (
 	handshakeTitleText        = "Handshake detour"
 	handshakeHintText         = "WARP opens through a jump server and keeps its country. Traffic then goes directly."
 	handshakeSetText          = "WARP opens through %s, then traffic goes directly. Websites see that server's country."
-	handshakeBlocksDetourText = "Not available with a handshake detour."
 	handshakeDetourSetText    = "Not available with a detour server."
 	handshakeNotAvailableText = "Not available: %s."
 	handshakeLostText         = "%s is not available, so this server is left out of the VPN. Pick another jump server or none."

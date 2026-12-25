@@ -36,6 +36,7 @@ import (
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
 const (
 	sourceDetourHintText         = "Connections go through the chosen server first — a proxy chain."
+	handshakeBlocksDetourText    = "Not available with a handshake detour."
 	sourcePreviewNoCacheHintText = "Disabled subscriptions are not auto-fetched, so this one has no nodes yet. Click below to fetch it once without enabling it."
 	sourceTagVarsHintText        = "Variables (work in both fields): {$tag} original node tag · {$server} address · {$port} port · {$scheme} protocol (also {$protocol}) · {$label} name from the link's #fragment · {$comment} comment · {$num} node number from 1"
 )
