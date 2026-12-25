@@ -202,6 +202,9 @@ func tabStripWidth(items []*container.TabItem) float32 {
 	width := fyne.MeasureText(" ●", theme.TextSize(), style).Width + 2*theme.Padding()
 	for _, item := range items {
 		width += fyne.MeasureText(item.Text, theme.TextSize(), style).Width + 2*theme.InnerPadding() + theme.Padding()
+		if item.Icon != nil {
+			width += theme.IconInlineSize() + theme.Padding()
+		}
 	}
 	return width
 }

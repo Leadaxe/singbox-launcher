@@ -26,6 +26,7 @@ import (
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/nodewarn"
 	"singbox-launcher/internal/platform"
@@ -228,7 +229,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		// мигнуть перед правильным текстом.
 		if strings.Contains(err.Error(), "service is not started") {
 			errorLine.Hide()
-			panel.apiStatusLabel.SetText(locale.T("✅ gRPC (daemon) · core stopped"))
+			panel.apiStatusLabel.SetText(locale.T("gRPC (daemon) · core stopped"))
 			if panel.listStatusLabel != nil {
 				panel.listStatusLabel.SetText(locale.T("The core is stopped — press Start to load the node list."))
 			}
@@ -242,7 +243,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 			}
 			return
 		}
-		panel.apiStatusLabel.SetText(locale.T("❌ gRPC unavailable"))
+		panel.apiStatusLabel.SetText(locale.T("gRPC unavailable"))
 		// Машина недоступна по сети (роутер перезагружается, сменился Wi-Fi,
 		// кабель): показывать сырой «rpc error: code = Unavailable desc =
 		// transport: Error while dialing…» — значит пугать текстом, из
@@ -562,7 +563,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 						reportGRPCError(err, lanHint)
 						return
 					}
-					panel.apiStatusLabel.SetText(locale.T("✅ gRPC (daemon)"))
+					panel.apiStatusLabel.SetText(locale.T("gRPC (daemon)"))
 					errorLine.Hide()
 					updateSelectorList()
 					onLoadAndRefreshProxies()
@@ -572,7 +573,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		}
 		_, _, clashAPIEnabled, _ := EffectiveClashAPIConfigIn(ac, scope)
 		if !clashAPIEnabled {
-			panel.apiStatusLabel.SetText(locale.T("❌ Clash API Off (Config Error)"))
+			panel.apiStatusLabel.SetText(locale.T("Clash API Off (Config Error)"))
 			dialogs.ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API is disabled: config error")) // l10n-exempt: product name
 			return
 		}
@@ -603,12 +604,12 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 					// смене вкладки), и окна копились стопкой. Ошибка — в
 					// журнале Diagnostics → Errors и в строке под списком
 					// (клик — журнал по теме).
-					panel.apiStatusLabel.SetText(locale.T("❌ Clash API Off (Error)"))
+					panel.apiStatusLabel.SetText(locale.T("Clash API Off (Error)"))
 					RecordBackgroundError(errorTopicClashAPI, "Clash API", err) // l10n-exempt: product name
 					errorLine.Show(errorTopicClashAPI)
 					return
 				}
-				panel.apiStatusLabel.SetText(locale.T("✅ Clash API On"))
+				panel.apiStatusLabel.SetText(locale.T("Clash API On"))
 				errorLine.Hide()
 				// Обновить список селекторов после успешного подключения (sing-box запущен, конфиг загружен)
 				updateSelectorList()
@@ -875,7 +876,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 			nameText, subtitleLine.Content,
 		)
 
-		switchButton := widget.NewButton("▶️", nil)
+		switchButton := fynewidget.NewIconButton(icons.Start, locale.T("Use this server"), nil)
 
 		rowGutter := canvas.NewRectangle(color.Transparent)
 		rowGutter.SetMinSize(fyne.NewSize(components.ScrollbarGutterWidth, 0))
@@ -949,7 +950,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		delayBackground := delayStack.Objects[0].(*canvas.Rectangle)
 		delayText := delayStack.Objects[1].(*fyne.Container).Objects[0].(*canvas.Text)
 
-		switchButton := buttonsBox.Objects[1].(*widget.Button)
+		switchButton := buttonsBox.Objects[1].(*ttwidget.Button)
 
 		// NETWORKS: строка узла tailnet — без выбора и замера, на месте
 		// задержки состояние узла; нажатие открывает окно узла.
@@ -1016,13 +1017,11 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 			suffix := " · " + ocSuffix
 			subtitle = truncateRunes(subtitle, serversSubtitleMaxRunes-len([]rune(suffix))) + suffix
 		}
-		subtitleText.Text = truncateSubtitle(subtitle)
 		subtitleText.Color = theme.Color(theme.ColorNamePlaceHolder)
-		subtitleText.Refresh()
 
 		// Иконка info — во второй строке: перед составом у здорового узла, в
-		// конце у узла с деградацией (там начало строки занято ❌/⚠).
-		subtitleLine.Update(nodeWarns)
+		// конце у узла с деградацией (там начало строки занято значком уровня).
+		subtitleLine.SetText(truncateSubtitle(subtitle), nodeWarns)
 
 		// Замер — цветное число на нейтральной подложке; клик по нему
 		// запускает новый замер (обработчик ниже).
@@ -1607,20 +1606,19 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 
 	// Кнопка сортировки по алфавиту (слева)
 	var sortByNameButton *ttwidget.Button
-	sortByNameButton = ttwidget.NewButton("↑", func() {
+	sortByNameButton = ttwidget.NewButtonWithIcon("", icons.SortName, func() {
 		// Применяем сортировку с текущим направлением (сохранит его в savedSortNameAscending)
 		sortByName(sortNameAscending)
 		// Переключаем направление для следующего раза
 		sortNameAscending = !sortNameAscending
 		// Обновляем иконку для следующего нажатия
 		if sortNameAscending {
-			sortByNameButton.SetText("↑")
+			sortByNameButton.SetIcon(icons.SortName)
 		} else {
-			sortByNameButton.SetText("↓")
+			sortByNameButton.SetIcon(icons.SortNameDesc)
 		}
 	})
 	sortByNameButton.SetToolTip(locale.T("Sort by name (toggle A–Z / Z–A)"))
-	sortNameLabel := widget.NewLabel(locale.T("A…Z"))
 
 	exportShareURIsButton = ttwidget.NewButtonWithIcon("", theme.ContentCopyIcon(), func() {
 		if ac.UIService == nil || ac.UIService.MainWindow == nil {
@@ -1630,7 +1628,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		// Конфиг своей области: на Remote узлы списка живут в конфиге машины.
 		cfgPath := effectiveNodeConfigPath(ac, scope)
 		if strings.TrimSpace(cfgPath) == "" {
-			dialogs.ShowErrorText(win, locale.T("🖥️ Servers"), locale.T("Config path is not set."))
+			dialogs.ShowErrorText(win, locale.T("Servers"), locale.T("Config path is not set."))
 			return
 		}
 		allProxies := ac.APIService.ProxiesListIn(scope)
@@ -1678,7 +1676,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 					return
 				}
 				if len(lines) == 0 {
-					dialogs.ShowErrorText(win, locale.T("🖥️ Servers"), locale.T("No share links could be built for this list."))
+					dialogs.ShowErrorText(win, locale.T("Servers"), locale.T("No share links could be built for this list."))
 					return
 				}
 				fynewidget.ConfirmShareURISecretBulk(win, hasKey, func() {
@@ -1735,16 +1733,16 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 
 	// Кнопки пинга и сортировки по задержке (справа)
 	var sortByDelayButton *ttwidget.Button
-	sortByDelayButton = ttwidget.NewButton("↑", func() {
+	sortByDelayButton = ttwidget.NewButtonWithIcon("", icons.SortDelay, func() {
 		// Применяем сортировку с текущим направлением (сохранит его в savedSortDelayAscending)
 		sortByDelay(sortDelayAscending)
 		// Переключаем направление для следующего раза
 		sortDelayAscending = !sortDelayAscending
 		// Обновляем иконку для следующего нажатия
 		if sortDelayAscending {
-			sortByDelayButton.SetText("↑")
+			sortByDelayButton.SetIcon(icons.SortDelay)
 		} else {
-			sortByDelayButton.SetText("↓")
+			sortByDelayButton.SetIcon(icons.SortDelayDesc)
 		}
 	})
 	sortByDelayButton.SetToolTip(locale.T("Sort by ping delay (toggle fastest first / slowest first)"))
@@ -1804,7 +1802,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		setListFilterStatus()
 	}
 
-	pingAllButton := ttwidget.NewButton(locale.T("test"), pingAllProxies)
+	pingAllButton := ttwidget.NewButtonWithIcon(locale.T("test"), icons.Test, pingAllProxies)
 	pingAllButton.SetToolTip(locale.T("Ping all proxies in this group"))
 
 	// Let the controller trigger ping-all ~5s after VPN connects, so latency
@@ -1822,7 +1820,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 	}
 
 	// Настройки Ping test (endpoint для delay).
-	pingSettingsButton := ttwidget.NewButton("⚙", func() {
+	pingSettingsButton := ttwidget.NewButtonWithIcon("", icons.Settings, func() {
 		currentURL := api.GetPingTestURL()
 
 		// Predefined endpoints with titles from api package.
@@ -1943,7 +1941,6 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 	// Группа кнопок: слева сортировка, справа пинг, настройки и сортировка по задержке
 	buttonsRow := container.NewHBox(
 		sortByNameButton,
-		sortNameLabel,
 		exportShareURIsButton,
 		serversFilterBadge.Container,
 		layout.NewSpacer(),
@@ -1954,7 +1951,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 	)
 
 	// Mapping button for showing selector -> currently active outbound (queried from Clash API)
-	mapButton := widget.NewButton("⇄", func() {
+	mapButton := ttwidget.NewButtonWithIcon("", icons.Switch, func() {
 		if ac.APIService == nil {
 			dialogs.ShowErrorText(ac.UIService.MainWindow, "Clash API", locale.T("API service is not initialized")) // l10n-exempt: product name
 			return
@@ -1986,6 +1983,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 	})
 	// subtle importance to avoid visual noise
 	mapButton.Importance = widget.LowImportance
+	mapButton.SetToolTip(locale.T("Core runtime"))
 
 	groupSelect = widget.NewSelect(selectorOptions, func(value string) {
 		if value == "" {
@@ -2138,7 +2136,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 	// Кнопки сортировки, фильтров, копирования ссылок и замера при NETWORKS
 	// скрыты: выбора и замера у псевдо-направления нет (LxBox §579 §1–2).
 	networksHidden := []fyne.CanvasObject{
-		sortByNameButton, sortNameLabel, exportShareURIsButton,
+		sortByNameButton, exportShareURIsButton,
 		serversFilterBadge.Container, filterPingErrorsButton, sortByDelayButton,
 		pingAllButton, pingSettingsButton,
 	}

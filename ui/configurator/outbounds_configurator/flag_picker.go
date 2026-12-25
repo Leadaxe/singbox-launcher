@@ -54,6 +54,7 @@ import (
 	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/internal/emojitag"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/textnorm"
 	"singbox-launcher/ui/components"
@@ -163,6 +164,7 @@ func showFlagPickerPopup(
 	// считается по единственной строке и раздувала бы окно (память
 	// `fyne-label-minwidth-trap`), да и строки шли бы вдвое реже.
 	type listRow struct {
+		icon  fyne.Resource // вошёл или нет; nil — узел внутри папки
 		text  string
 		color color.Color
 	}
@@ -171,15 +173,21 @@ func showFlagPickerPopup(
 	nodeList := widget.NewList(
 		func() int { return len(rows) },
 		func() fyne.CanvasObject {
+			icon := canvas.NewImageFromResource(nil)
+			icon.FillMode = canvas.ImageFillContain
+			icon.SetMinSize(fyne.NewSquareSize(theme.Size(theme.SizeNameCaptionText)))
 			t := canvas.NewText("", color.White)
 			t.TextSize = theme.Size(theme.SizeNameCaptionText)
-			return t
+			return container.New(layout.NewCustomPaddedHBoxLayout(theme.Padding()), icon, t)
 		},
 		func(id int, o fyne.CanvasObject) {
 			if id < 0 || id >= len(rows) {
 				return
 			}
-			if t, ok := o.(*canvas.Text); ok {
+			if row, ok := o.(*fyne.Container); ok {
+				icon, t := row.Objects[0].(*canvas.Image), row.Objects[1].(*canvas.Text)
+				icon.Resource = rows[id].icon
+				icon.Refresh()
 				t.Text = rows[id].text
 				t.Color = rows[id].color
 				t.Refresh()
@@ -237,9 +245,9 @@ func showFlagPickerPopup(
 			var row listRow
 			in := filteredSet[u.Node]
 			if in {
-				row = listRow{text: "✓ " + nodeText(u.Node), color: pickerRowInColor}
+				row = listRow{icon: icons.Included, text: nodeText(u.Node), color: pickerRowInColor}
 			} else {
-				row = listRow{text: "✗ " + nodeText(u.Node), color: pickerRowOutColor}
+				row = listRow{icon: icons.Excluded, text: nodeText(u.Node), color: pickerRowOutColor}
 			}
 			group := []listRow{row}
 			for _, m := range u.Members {

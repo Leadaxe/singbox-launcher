@@ -158,7 +158,7 @@ func showNodeInfoWindow(ac *core.AppController, proxy api.ProxyInfo, cfgPath str
 		// горутину — сеть, и для удалённой машины это RTT до роутера.
 		memberRows := make(map[string]*widget.Label, len(node.GroupMembers))
 		memberDelays := make(map[string]*widget.Label, len(node.GroupMembers))
-		memberPenalties := make(map[string]*widget.Label, len(node.GroupMembers))
+		memberPenalties := make(map[string]*fynewidget.IconLabel, len(node.GroupMembers))
 		for _, member := range node.GroupMembers {
 			row := memberRow(member, nodes)
 			memberRows[member] = row
@@ -170,7 +170,7 @@ func showNodeInfoWindow(ac *core.AppController, proxy api.ProxyInfo, cfgPath str
 			memberDelays[member] = delay
 			// Штрафы участника (GetGroup, только fastest / hold) — между
 			// именем и задержкой; пусто, пока их нет.
-			penalties := widget.NewLabel("")
+			penalties := fynewidget.NewIconLabel(nil, "")
 			penalties.Hide()
 			memberPenalties[member] = penalties
 			body.Add(container.NewBorder(nil, nil, nil,
@@ -647,7 +647,7 @@ func nodeInfoPoolSection(ac *core.AppController, target core.CoreTarget, group, 
 			return
 		}
 		box.RemoveAll()
-		refresh := widget.NewButtonWithIcon("", theme.ViewRefreshIcon(), func() { load(false) })
+		refresh := fynewidget.NewIconButton(theme.ViewRefreshIcon(), locale.T("Refresh"), func() { load(false) })
 		refresh.Importance = widget.LowImportance
 		box.Add(widget.NewSeparator())
 		box.Add(container.NewBorder(nil, nil, nil, refresh, sectionHeader(locale.T("Live balancer pool (gRPC)"))))

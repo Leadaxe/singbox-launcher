@@ -8,6 +8,8 @@ import (
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
 
+	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	tprof "singbox-launcher/internal/traffic"
 )
@@ -20,8 +22,8 @@ import (
 // Отличие одно — колонка состояния: у записи сессии соединения бывают уже
 // закрытыми, а в живом обзоре машины закрытых нет вовсе.
 
-// colState — ширина колонки состояния. По длине «closed» плюс место под «⚠».
-const colState = 62
+// colState — ширина колонки состояния. По длине «closed» плюс место под значок.
+const colState = 78
 
 // connRecordRow — переиспользуемая строка widget.List. Fyne создаёт виджет
 // один раз на видимую строку и переиспользует его при прокрутке, поэтому
@@ -29,7 +31,7 @@ const colState = 62
 type connRecordRow struct {
 	widget.BaseWidget
 
-	state    *widget.Label
+	state    *fynewidget.IconLabel
 	dest     *widget.Label
 	port     *widget.Label
 	age      *widget.Label
@@ -52,7 +54,7 @@ func newConnRecordRow() *connRecordRow {
 		return l
 	}
 	r := &connRecordRow{
-		state:    cell(fyne.TextAlignLeading, false),
+		state:    fynewidget.NewIconLabel(nil, ""),
 		dest:     cell(fyne.TextAlignLeading, true),
 		port:     cell(fyne.TextAlignTrailing, false),
 		age:      cell(fyne.TextAlignTrailing, false),
@@ -81,6 +83,7 @@ func (r *connRecordRow) CreateRenderer() fyne.WidgetRenderer {
 
 // set перекладывает запись в ячейки.
 func (r *connRecordRow) set(d tprof.ConnRecord) {
+	var icon fyne.Resource
 	state := locale.T("open")
 	if d.ClosedAt != nil {
 		state = locale.T("closed")
@@ -88,9 +91,9 @@ func (r *connRecordRow) set(d tprof.ConnRecord) {
 	if len(d.Issues) > 0 {
 		// Значок в колонке состояния, а не приклеенный к хосту: иначе он
 		// сдвигал бы текст назначения и ломал бы столбец.
-		state = "⚠ " + state
+		icon = icons.Warning
 	}
-	r.state.SetText(state)
+	r.state.Set(icon, state)
 
 	// Домен, а при его отсутствии — адрес: соединение по голому IP домена не
 	// имеет вовсе, и пустая колонка не сказала бы, куда оно шло.

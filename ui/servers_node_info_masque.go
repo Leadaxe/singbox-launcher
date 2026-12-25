@@ -16,11 +16,12 @@ import (
 	"singbox-launcher/core"
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 )
 
-// masqueStateText — слова состояния и отметка. Неизвестное — как есть.
-func masqueStateText(st services.MasqueStatus) (text, mark string, imp widget.Importance) {
+// masqueStateText — слова состояния и значок. Неизвестное — как есть.
+func masqueStateText(st services.MasqueStatus) (text string, icon fyne.Resource) {
 	switch st.State {
 	case services.MasqueStateUp:
 		text = locale.T("connected")
@@ -32,15 +33,15 @@ func masqueStateText(st services.MasqueStatus) (text, mark string, imp widget.Im
 		case "h1":
 			text += " · HTTP/1.1"
 		}
-		return text, "●", widget.SuccessImportance
+		return text, icons.DotOK
 	case services.MasqueStateConnecting:
-		return locale.T("connecting…"), "●", widget.WarningImportance
+		return locale.T("connecting…"), icons.DotWarning
 	case services.MasqueStateDown:
-		return locale.T("not connected, trying again"), "●", widget.WarningImportance
+		return locale.T("not connected, trying again"), icons.DotWarning
 	case services.MasqueStateAsleep:
-		return locale.T("asleep, wakes up on use"), "○", widget.LowImportance
+		return locale.T("asleep, wakes up on use"), icons.DotOff
 	}
-	return st.State, "○", widget.LowImportance
+	return st.State, icons.DotOff
 }
 
 // masqueRow — строка раздела; Error — красным.
@@ -113,14 +114,13 @@ func addMasqueSection(ac *core.AppController, target core.CoreTarget, body *fyne
 }
 
 func buildMasqueSection(read func() (services.MasqueStatus, bool), box *fyne.Container, win fyne.Window, initial services.MasqueStatus) {
-	mark, state := widget.NewLabel(""), widget.NewLabel("")
+	mark, state := widget.NewIcon(nil), widget.NewLabel("")
 	state.Truncation = fyne.TextTruncateEllipsis
 	rows := container.NewVBox()
 	shown := ""
 	apply := func(st services.MasqueStatus) {
-		text, sign, imp := masqueStateText(st)
-		mark.Importance = imp
-		mark.SetText(sign)
+		text, icon := masqueStateText(st)
+		mark.SetResource(icon)
 		state.SetText(text)
 		list := masqueRows(st, time.Now())
 		var sum strings.Builder

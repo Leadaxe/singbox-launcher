@@ -187,7 +187,7 @@
 | `internal/fynewidget` | Widgets without knowledge of the application: rows with hover, chips, JSON editor, dragging of rows, tooltips, system file dialog without blocking the window (`PickNative`), merging of frequent redraws (`NewThrottled`). |
 | `internal/nodewarn` | Node warnings in the user's language: texts from the registry, icons, a section for windows. Imports `core/state` (violation V7). |
 | `ui/components` | The overlay that brings a child window forward on a click (`ClickRedirect`), scrollbar gutter, wheel forwarding. |
-| `ui/icons` | Embedded SVG icons. |
+| `internal/icons` | The icon set of the launcher and its theme: `Theme` replaces the standard Fyne icons, `LocalState` draws the core state on the Local tab. The SVG files are written by `tools/icons/make.py`, not by hand: Fyne recolors only a filled outline. Imported by `core/uiservice` too. |
 
 ---
 

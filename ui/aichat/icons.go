@@ -7,6 +7,8 @@ import (
 	"fyne.io/fyne/v2/theme"
 
 	chatcore "singbox-launcher/core/aichat"
+
+	"singbox-launcher/internal/icons"
 )
 
 var (
@@ -28,30 +30,16 @@ var (
 	knightGlobeSVG []byte
 	//go:embed icons/queen_globe.svg
 	queenGlobeSVG []byte
-	//go:embed icons/lock.svg
-	lockSVG []byte
-	//go:embed icons/lock_open.svg
-	lockOpenSVG []byte
-	//go:embed icons/flag.svg
-	flagSVG []byte
-	//go:embed icons/quote.svg
-	quoteSVG []byte
-	//go:embed icons/chat.svg
-	chatSVG []byte
-	//go:embed icons/good.svg
-	goodSVG []byte
-	//go:embed icons/bad.svg
-	badSVG []byte
 )
 
 var (
-	iconLock     = themed("aichat-lock.svg", lockSVG)
-	iconLockOpen = themed("aichat-lock-open.svg", lockOpenSVG)
-	iconFlag     = themed("aichat-flag.svg", flagSVG)
-	iconQuote    = themed("aichat-quote.svg", quoteSVG)
-	iconChat     = themed("aichat-chat.svg", chatSVG)
-	iconGood     = themed("aichat-good.svg", goodSVG)
-	iconBad      = themed("aichat-bad.svg", badSVG)
+	iconLock     = icons.Lock
+	iconLockOpen = icons.LockOpen
+	iconFlag     = icons.Flag
+	iconQuote    = icons.Quote
+	iconChat     = icons.Chat
+	iconGood     = icons.Good
+	iconBad      = icons.Bad
 
 	// The level is a chess piece: a pawn, a knight, a queen.
 	levelIcons = map[chatcore.Level]fyne.Resource{

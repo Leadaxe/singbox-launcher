@@ -88,7 +88,7 @@ type ruleDNSTab struct {
 	ipVersionNote *widget.Label
 	blockHTTPS    *widget.Check
 	narrowNote    *widget.Label
-	noEffect      *widget.Label
+	noEffect      *fynewidget.IconLabel
 	hint          *widget.Label
 	// fate — список правила для DNS не годится (ядро 1.15).
 	fate   *widget.Label
@@ -141,9 +141,7 @@ func newRuleDNSTab(model *wizardmodels.WizardModel, initial *corestate.RuleDNS, 
 	d.narrowNote.Wrapping = fyne.TextWrapWord
 	d.narrowNote.Importance = widget.LowImportance
 	d.narrowNote.Hide()
-	d.noEffect = widget.NewLabel(RuleDNSNoEffectMark())
-	d.noEffect.Wrapping = fyne.TextWrapWord
-	d.noEffect.Importance = widget.WarningImportance
+	d.noEffect = fynewidget.NewLevelLabel(locale.T(ruleDNSNoEffectText), widget.WarningImportance)
 	d.noEffect.Hide()
 	d.fate = widget.NewLabel("")
 	d.fate.Wrapping = fyne.TextWrapWord

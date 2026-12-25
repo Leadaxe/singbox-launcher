@@ -35,6 +35,7 @@ import (
 	"singbox-launcher/core/lxboxlink"
 	corestate "singbox-launcher/core/state"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
 	"singbox-launcher/ui/components"
@@ -95,7 +96,7 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 	//
 	// Текст переключает applyFolderDrillChrome — между корнем, папкой и
 	// подпиской, как раньше переключал текст метки.
-	wireguardHelpButton := ttwidget.NewButton("?", func() {
+	wireguardHelpButton := ttwidget.NewButtonWithIcon("", icons.Help, func() {
 		if err := platform.OpenURL(directLinksDocURL); err != nil {
 			dialog.ShowError(fmt.Errorf("failed to open docs: %w", err), guiState.Window)
 		}
@@ -436,8 +437,8 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 	// Header row: label on the left; the three add-source actions (Add WARP,
 	// Add from file, Free community servers) hidden behind a compact ⋮ overflow
 	// menu (same pattern as ui/traffic/toolbar.go) so the header stays clean.
-	var overflowBtn *widget.Button
-	overflowBtn = widget.NewButtonWithIcon("", theme.MoreVerticalIcon(), func() {
+	var overflowBtn *ttwidget.Button
+	overflowBtn = fynewidget.NewIconButton(theme.MoreVerticalIcon(), locale.T("More actions"), func() {
 		var items []*fyne.MenuItem
 		if drill.active() {
 			// SPEC 116 W13, режим папки: остаются ровно те пункты, чей
@@ -834,7 +835,7 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 					if supported, _ := config.ChainSupportedByCore(); supported {
 						label += "  " + locale.Tf("[chain: %d]", len(src.Hops))
 					} else {
-						label += "  " + locale.T("[chain] ⚠️ core has no chain support")
+						label += "  " + locale.T("[chain] core has no chain support")
 					}
 				}
 				label = wizardutils.TruncateStringEllipsis(label, wizardutils.MaxLabelRunes, "...")
@@ -939,7 +940,13 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 					leftBlock = prefixLabel
 				}
 				_ = tagPostfix
-				var rowCenter fyne.CanvasObject = container.NewBorder(nil, nil, leftBlock, nil, sourceLabel)
+				var sourceLabelLine fyne.CanvasObject = sourceLabel
+				if src.Kind == corestate.SourceKindChain {
+					if supported, _ := config.ChainSupportedByCore(); !supported {
+						sourceLabelLine = fynewidget.NewTextLine(sourceLabel, fynewidget.RowIcon(icons.Warning))
+					}
+				}
+				var rowCenter fyne.CanvasObject = container.NewBorder(nil, nil, leftBlock, nil, sourceLabelLine)
 
 				// Enable/disable toggle — persists to Source.Enabled.
 				// Dim the label importance so disabled rows are visibly inactive.
@@ -1015,19 +1022,17 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 					fynewidget.SetToolTipSafe(refreshBtn, locale.T("Fetch this subscription now"))
 				}
 
-				// SPEC 061 Phase 3: ⚠ / 📢 icon-button — persistent affordance to
+				// SPEC 061 Phase 3: warning / announce icon-button — persistent affordance to
 				// open the source-error dialog when meta carries an error or a
 				// provider announce. Placed to the LEFT of copy/edit so the
 				// row's edit/delete cluster keeps a stable visual position.
 				var noticeBtn *fynewidget.HoverForwardButton
 				if isSubscription && meta != nil && (meta.lastStatus() == "err" || (meta.providerAnnounce() != nil && !meta.providerAnnounce().IsEmpty())) {
-					icon := theme.WarningIcon()
+					icon := fyne.Resource(icons.Warning)
 					tooltipKey := "Subscription update failed — click for details" // l10n-key
 					if meta.lastStatus() != "err" {
 						// Success-with-notice path: provider sent content + announce.
-						// Use info-styled icon. We don't have an info-theme icon
-						// in our minimal set, fall back to QuestionIcon (📢-ish).
-						icon = theme.QuestionIcon()
+						icon = icons.Announce
 						tooltipKey = "Provider sent a notice — click to read" // l10n-key
 					}
 					srcLabel := shortLabel
@@ -1105,10 +1110,8 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 				}
 				lines := []fyne.CanvasObject{titleRow}
 				if isSubscription {
-					if subtitle := formatSourceSubtitle(meta, srcPtr.Update, defaultReload); subtitle != "" {
-						subtitleText := canvas.NewText(subtitle, theme.Color(theme.ColorNamePlaceHolder))
-						subtitleText.TextSize = theme.CaptionTextSize()
-						lines = append(lines, container.NewBorder(nil, nil, leftPad(), nil, subtitleText))
+					if parts := formatSourceSubtitle(meta, srcPtr.Update, defaultReload); len(parts) > 0 {
+						lines = append(lines, container.NewBorder(nil, nil, leftPad(), nil, fynewidget.NewCaptionLine(parts)))
 					}
 				}
 				// Вторая строка «что это»: у сервера протокол, у группы режим
@@ -1116,37 +1119,37 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 				// что у подзаголовка в списке серверов (слово владельца
 				// 01.12.2026).
 				if subtitle := sourceRowSubtitle(srcPtr, m.Sources); subtitle != "" {
-					subtitleText := canvas.NewText(subtitle, theme.Color(theme.ColorNamePlaceHolder))
-					subtitleText.TextSize = theme.CaptionTextSize()
-					lines = append(lines, container.NewBorder(nil, nil, leftPad(), nil, subtitleText))
+					icon, text := icons.SplitMark(subtitle)
+					lines = append(lines, container.NewBorder(nil, nil, leftPad(), nil,
+						fynewidget.NewCaptionLine([]fynewidget.CaptionPart{{Icon: icon, Text: text}})))
 				}
 				if exclusionReason != "" {
 					// Wrapping обязателен: Label без него отдаёт всю строку как
 					// min-width и раздувает окно визарда на весь экран
 					// (fyne-ловушка). Причина бывает длинной — имя источника
 					// плюс имя ненайденного узла.
-					warn := widget.NewLabel(locale.Tf("⚠ Excluded from the config: %s", exclusionReason))
-					warn.Wrapping = fyne.TextWrapWord
-					warn.Importance = widget.WarningImportance
-					warn.TextStyle = fyne.TextStyle{Italic: true}
+					warn := fynewidget.NewIconLabel(icons.Warning, locale.Tf("Excluded from the config: %s", exclusionReason))
+					warn.Label.Wrapping = fyne.TextWrapWord
+					warn.Label.Importance = widget.WarningImportance
+					warn.Label.TextStyle = fyne.TextStyle{Italic: true}
 					lines = append(lines, container.NewBorder(nil, nil, leftPad(), nil, warn))
 				} else if parseFailedReason != "" {
 					// После исключения, но ДО «снято N»: источник без узлов
 					// снятых узлов не имеет, а исключение (ссылка не
 					// разрешилась) ближе к корню, если случилось и то и другое.
-					empty := widget.NewLabel(locale.Tf("⚠ No nodes from this source: %s", parseFailedReason))
-					empty.Wrapping = fyne.TextWrapWord
-					empty.Importance = widget.WarningImportance
-					empty.TextStyle = fyne.TextStyle{Italic: true}
+					empty := fynewidget.NewIconLabel(icons.Warning, locale.Tf("No nodes from this source: %s", parseFailedReason))
+					empty.Label.Wrapping = fyne.TextWrapWord
+					empty.Label.Importance = widget.WarningImportance
+					empty.Label.TextStyle = fyne.TextStyle{Italic: true}
 					lines = append(lines, container.NewBorder(nil, nil, leftPad(), nil, empty))
 				} else if droppedNodes > 0 {
 					// else if: источник, выпавший целиком, узлов уже не имеет —
 					// вторая строка про «снято N» рядом с «исключён» была бы
 					// про один и тот же факт дважды.
-					dropped := widget.NewLabel(locale.Tf("⚠ %d node(s) dropped: %s", droppedNodes, droppedReason))
-					dropped.Wrapping = fyne.TextWrapWord
-					dropped.Importance = widget.MediumImportance
-					dropped.TextStyle = fyne.TextStyle{Italic: true}
+					dropped := fynewidget.NewIconLabel(icons.Warning, locale.Tf("%d node(s) dropped: %s", droppedNodes, droppedReason))
+					dropped.Label.Wrapping = fyne.TextWrapWord
+					dropped.Label.Importance = widget.MediumImportance
+					dropped.Label.TextStyle = fyne.TextStyle{Italic: true}
 					lines = append(lines, container.NewBorder(nil, nil, leftPad(), nil, dropped))
 				}
 				if hint := proxyHintLine(srcPtr, func() {
@@ -1161,10 +1164,10 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 				// частично.
 				for _, w := range emitWarnings {
 					// Причина уже переведена движком — здесь только знак.
-					emitLabel := widget.NewLabel("⚠ " + w)
-					emitLabel.Wrapping = fyne.TextWrapWord
-					emitLabel.Importance = widget.MediumImportance
-					emitLabel.TextStyle = fyne.TextStyle{Italic: true}
+					emitLabel := fynewidget.NewIconLabel(icons.Warning, w)
+					emitLabel.Label.Wrapping = fyne.TextWrapWord
+					emitLabel.Label.Importance = widget.MediumImportance
+					emitLabel.Label.TextStyle = fyne.TextStyle{Italic: true}
 					lines = append(lines, container.NewBorder(nil, nil, leftPad(), nil, emitLabel))
 				}
 				// SPEC 131 §6: деградации КОНВЕЙЕРА — своей строкой и ПОСЛЕ
@@ -1178,10 +1181,10 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 				// источников целиком (тот же довод, по которому причины
 				// отбраковки уехали из Preview в Overview).
 				if warned := sourceWarnedNodes(&src); warned > 0 {
-					wl := widget.NewLabel(locale.Tf("⚠ %d node(s) with warnings", warned))
-					wl.Wrapping = fyne.TextWrapWord
-					wl.Importance = widget.MediumImportance
-					wl.TextStyle = fyne.TextStyle{Italic: true}
+					wl := fynewidget.NewIconLabel(icons.Warning, locale.Tf("%d node(s) with warnings", warned))
+					wl.Label.Wrapping = fyne.TextWrapWord
+					wl.Label.Importance = widget.MediumImportance
+					wl.Label.TextStyle = fyne.TextStyle{Italic: true}
 					lines = append(lines, container.NewBorder(nil, nil, leftPad(), nil, wl))
 				}
 				// Подстрока подтянута к имени: строка заголовка выше своего

@@ -12,6 +12,7 @@ import (
 	"singbox-launcher/core"
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/dialogs"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/ui/components"
 )
@@ -22,8 +23,8 @@ import (
 // приходят готовыми из localServiceRows и встают на место рецепта.
 
 const (
-	serviceAnswersText        = "✅ The daemon answers — nothing to fix here."
-	serviceAnswersUptimeText  = "✅ The daemon answers, uptime %s — nothing to fix here."
+	serviceAnswersText        = "The daemon answers — nothing to fix here."
+	serviceAnswersUptimeText  = "The daemon answers, uptime %s — nothing to fix here."
 	serviceUnknownStateText   = "The daemon has not been checked yet: connect to the machine to see whether it answers. The steps below use the last known paths."
 	serviceLikelyDownText     = "Likely: the service is stopped or crash-looping."
 	serviceLikelyPairingText  = "Likely: a pairing problem, not the service — the daemon answers but refuses this launcher."
@@ -141,7 +142,7 @@ func buildNotRunningTab(c *serviceTabCtx) fyne.CanvasObject {
 			text = locale.Tf(serviceAnswersUptimeText, up)
 		}
 		return serviceVBox(
-			serviceNoteLabel(text, widget.SuccessImportance),
+			fynewidget.NewLevelLabel(text, widget.SuccessImportance),
 			restart(0, locale.T("Restart it"), ""),
 			c.step(0, locale.T("Read the log"), "", core.ServiceStepLogTail, false),
 			guides,
@@ -189,14 +190,14 @@ func buildCoreTab(c *serviceTabCtx) fyne.CanvasObject {
 	s := c.s
 	req := constants.RequiredCoreVersion
 	verdict := serviceCoreVerdict(s)
-	var lead *widget.Label
+	var lead fyne.CanvasObject
 	switch {
 	case verdict == core.CoreVersionOlder:
-		lead = serviceNoteLabel(locale.Tf("Running %s, required %s", s.Running, req), widget.WarningImportance)
+		lead = fynewidget.NewLevelLabel(locale.Tf("Running %s, required %s", s.Running, req), widget.WarningImportance)
 	case verdict == core.CoreVersionCurrent:
-		lead = serviceNoteLabel(locale.Tf("✅ Core %s is current", s.Running), widget.SuccessImportance)
+		lead = fynewidget.NewLevelLabel(locale.Tf("Core %s is current", s.Running), widget.SuccessImportance)
 	case verdict == core.CoreVersionNewer:
-		lead = serviceNoteLabel(locale.Tf("✅ Core %s is newer than required (%s)", s.Running, req), widget.SuccessImportance)
+		lead = fynewidget.NewLevelLabel(locale.Tf("Core %s is newer than required (%s)", s.Running, req), widget.SuccessImportance)
 	case s.Running == "":
 		lead = serviceNoteLabel(locale.Tf("The daemon has not reported its core version yet (required %s).", req), widget.MediumImportance)
 	default:
@@ -463,19 +464,19 @@ func servicePairingStatus(s serviceSnapshot) fyne.CanvasObject {
 	case !s.Loaded:
 		return nil
 	case !s.Paired:
-		return serviceNoteLabel(locale.T("✖ Not paired yet"), widget.DangerImportance)
+		return fynewidget.NewLevelLabel(locale.T("Not paired yet"), widget.DangerImportance)
 	case s.Connected && s.Reachable:
-		return serviceNoteLabel(locale.T("✅ Paired · certificate ok"), widget.SuccessImportance)
+		return fynewidget.NewLevelLabel(locale.T("Paired · certificate ok"), widget.SuccessImportance)
 	case !s.Connected:
 		return serviceNoteLabel(locale.T("Paired — connect to check the certificate."), widget.MediumImportance)
 	}
 	switch s.Reach {
 	case core.ReachCertChanged:
-		return serviceNoteLabel(locale.Tf("✖ The daemon's certificate changed: %s", s.Err), widget.DangerImportance)
+		return fynewidget.NewLevelLabel(locale.Tf("The daemon's certificate changed: %s", s.Err), widget.DangerImportance)
 	case core.ReachNotTrusted:
-		return serviceNoteLabel(locale.Tf("✖ The daemon does not trust this launcher: %s", s.Err), widget.DangerImportance)
+		return fynewidget.NewLevelLabel(locale.Tf("The daemon does not trust this launcher: %s", s.Err), widget.DangerImportance)
 	case core.ReachChannelMismatch:
-		return serviceNoteLabel(locale.Tf("✖ The TLS mode does not match the daemon's: %s", s.Err), widget.DangerImportance)
+		return fynewidget.NewLevelLabel(locale.Tf("The TLS mode does not match the daemon's: %s", s.Err), widget.DangerImportance)
 	}
 	return serviceNoteLabel(locale.T("Paired — the daemon does not answer, so the certificate cannot be checked now."), widget.MediumImportance)
 }

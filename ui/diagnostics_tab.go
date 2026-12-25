@@ -19,6 +19,7 @@ import (
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/paths"
 	"singbox-launcher/internal/platform"
@@ -173,7 +174,7 @@ func CreateDiagnosticsTab(ac *core.AppController) fyne.CanvasObject {
 	}
 	ipServiceSelect := widget.NewSelect(ipServiceLabels, nil)
 	ipServiceSelect.SetSelectedIndex(0)
-	ipServiceOpenBtn := widget.NewButtonWithIcon(locale.T("Open in browser"), theme.ComputerIcon(), func() {
+	ipServiceOpenBtn := widget.NewButtonWithIcon(locale.T("Open in browser"), icons.External, func() {
 		idx := -1
 		for i, label := range ipServiceLabels {
 			if label == ipServiceSelect.Selected {
@@ -191,7 +192,7 @@ func CreateDiagnosticsTab(ac *core.AppController) fyne.CanvasObject {
 	})
 	ipServicesRow := container.NewBorder(nil, nil, nil, ipServiceOpenBtn, ipServiceSelect)
 
-	openLogWindowButton := widget.NewButtonWithIcon(locale.T("Log window"), theme.ViewRestoreIcon(), func() {
+	openLogWindowButton := widget.NewButtonWithIcon(locale.T("Log window"), icons.Window, func() {
 		OpenLogViewerWindow(ac)
 	})
 
@@ -212,9 +213,7 @@ func CreateDiagnosticsTab(ac *core.AppController) fyne.CanvasObject {
 			dialogs.ShowError(ac.UIService.MainWindow, err)
 		}
 	})
-	// Без иконки — в locale string уже есть 🛑 (по требованию юзера).
-	// MediaStopIcon (⏹) дублировал бы visual.
-	killSingBoxButton := widget.NewButton(locale.T("🛑 Kill Sing-Box"), func() {
+	killSingBoxButton := widget.NewButtonWithIcon(locale.T("Kill Sing-Box"), icons.Power, func() {
 		go func() {
 			if !killSingBoxPanic(ac) {
 				return

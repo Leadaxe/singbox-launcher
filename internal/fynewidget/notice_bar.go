@@ -25,9 +25,8 @@
 //
 // Фон — `theme.ColorNameWarning` с альфой: сплошной оранжевый под текстом
 // темы нечитаем в обеих темах, а приглушённый читается и там, и там, не
-// заводя собственных констант цвета. Значок ⚠ — тот же глиф, которым весь
-// проект метит проблему узла (nodewarn.WarnMark); новых глифов не заводим
-// (память `ui-visuals-approve-first`).
+// заводя собственных констант цвета. Значок — тот же «внимание», которым весь
+// проект метит проблему узла.
 //
 // go1.20-совместимо (Win7-джоба): без slices/maps/min/max/clear.
 package fynewidget
@@ -41,6 +40,10 @@ import (
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
+
+	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
+	"singbox-launcher/internal/icons"
+	"singbox-launcher/internal/locale"
 )
 
 // noticeBarBgAlpha — насколько приглушён фон плашки (доля от 255).
@@ -48,9 +51,6 @@ import (
 // 38/255 ≈ 15%: пятно читается как выделенная область в обеих темах, а текст
 // поверх остаётся текстом темы, не требуя своего цвета.
 const noticeBarBgAlpha = 38
-
-// noticeBarMark — знак плашки. Тот же ⚠, что у деградаций узла.
-const noticeBarMark = "⚠"
 
 // NoticeBar — полоса-уведомление со значком, заголовком, текстом и двумя
 // действиями справа.
@@ -62,10 +62,10 @@ const noticeBarMark = "⚠"
 type NoticeBar struct {
 	widget.BaseWidget
 
-	title  *widget.Label
+	title  *IconLabel
 	body   *widget.Label
 	action *widget.Button
-	close  *widget.Button
+	close  *ttwidget.Button
 	bg     *canvas.Rectangle
 }
 
@@ -77,13 +77,13 @@ func NewNoticeBar(title, body, actionText string, onAction, onClose func()) *Not
 	b := &NoticeBar{}
 	b.ExtendBaseWidget(b)
 
-	b.title = widget.NewLabel(noticeBarMark + " " + title)
-	b.title.TextStyle.Bold = true
+	b.title = NewIconLabel(icons.Warning, title)
+	b.title.Label.TextStyle.Bold = true
 	// БЕЗ Wrapping и с Truncation: заголовок — одна короткая строка, переносить
 	// в ней нечего, а TextWrapWord дал бы min-width в ОДНО слово, и Border,
 	// поставив такой Label сверху, ужал бы его до этой ширины.
-	b.title.Wrapping = fyne.TextWrapOff
-	b.title.Truncation = fyne.TextTruncateEllipsis
+	b.title.Label.Wrapping = fyne.TextWrapOff
+	b.title.Label.Truncation = fyne.TextTruncateEllipsis
 
 	// Текст — произвольной длины (до трёх имён узлов плюс хвост), Wrapping
 	// обязателен (ловушка в шапке файла).
@@ -96,7 +96,7 @@ func NewNoticeBar(title, body, actionText string, onAction, onClose func()) *Not
 		b.action.Importance = widget.LowImportance
 	}
 	if onClose != nil {
-		b.close = widget.NewButtonWithIcon("", theme.CancelIcon(), onClose)
+		b.close = NewIconButton(theme.CancelIcon(), locale.T("Close"), onClose)
 		b.close.Importance = widget.LowImportance
 	}
 	return b
@@ -108,7 +108,7 @@ func (b *NoticeBar) SetText(title, body string) {
 	if b == nil {
 		return
 	}
-	b.title.SetText(noticeBarMark + " " + title)
+	b.title.SetText(title)
 	b.body.SetText(body)
 }
 

@@ -13,6 +13,7 @@ import (
 
 	chatcore "singbox-launcher/core/aichat"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 )
 
@@ -202,7 +203,7 @@ func (p *ownPage) fillGetKey(s chatcore.OwnService) {
 		for i, step := range s.KeySteps {
 			steps.Add(wrapped(strconv.Itoa(i+1) + ". " + locale.T(step)))
 		}
-		open := widget.NewButtonWithIcon(locale.Tf("Open %s", s.KeySite), theme.ComputerIcon(), func() { openURL(s.KeyPage) })
+		open := widget.NewButtonWithIcon(locale.Tf("Open %s", s.KeySite), icons.External, func() { openURL(s.KeyPage) })
 		guide := newColumn(0, steps, hint(locale.T("You do not need to set up payment (Set up billing).")), container.NewHBox(open))
 		guide.Hide()
 		link := widget.NewHyperlink(locale.T("Get a key"), nil)

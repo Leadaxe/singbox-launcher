@@ -85,8 +85,11 @@ func openCoreDiagnosticsWindow(ac *core.AppController, target core.CoreTarget, s
 		container.NewTabItem(locale.T("STUN [UDP]"), stunContent(ac, target)),
 		container.NewTabItem(locale.T("Network Quality"), nq),
 	)
-	win.SetOnClosed(stopNQ)
-	win.SetContent(tabs)
+	win.SetOnClosed(func() {
+		stopNQ()
+		fynewidget.DestroyWindowToolTipLayer(win)
+	})
+	fynewidget.SetWindowContent(win, tabs)
 	win.Resize(fyne.NewSize(620, 640))
 	fynewidget.CenterOnScreen(win)
 	win.Show()
@@ -237,7 +240,7 @@ func stunContent(ac *core.AppController, target core.CoreTarget) fyne.CanvasObje
 	local := target.Scope == services.ScopeLocal
 
 	serverEntry := newSTUNServerField()
-	helpBtn := widget.NewButtonWithIcon("", theme.HelpIcon(), func() {
+	helpBtn := fynewidget.NewIconButton(theme.HelpIcon(), locale.T("Help"), func() {
 		if err := platform.OpenURL(alwaysOnlineSTUNURL); err != nil {
 			debuglog.ErrorLog("stun: open STUN list: %v", err)
 		}
@@ -488,7 +491,7 @@ func stunRow(key, value string, copyable bool) fyne.CanvasObject {
 	v.Selectable = true
 	var right fyne.CanvasObject
 	if copyable && value != "" {
-		b := widget.NewButtonWithIcon("", theme.ContentCopyIcon(), func() { setClipboard(value) })
+		b := fynewidget.NewIconButton(theme.ContentCopyIcon(), locale.T("Copy"), func() { setClipboard(value) })
 		b.Importance = widget.LowImportance
 		right = b
 	}

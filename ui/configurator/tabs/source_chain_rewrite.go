@@ -24,6 +24,7 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 )
 
@@ -50,7 +51,7 @@ type rewriteEditor struct {
 	// rebuild: обновление текста ошибки не должно пересоздавать Entry, в
 	// который пользователь прямо сейчас печатает (иначе фокус и курсор
 	// остаются на отсоединённом экземпляре).
-	errLabels []*widget.Label
+	errLabels []*fynewidget.IconLabel
 }
 
 func newRewriteEditor(onChange func()) *rewriteEditor {
@@ -205,7 +206,7 @@ func (e *rewriteEditor) rebuild() {
 			e.refreshErrors()
 		}
 
-		del := widget.NewButtonWithIcon("", theme.DeleteIcon(), func() {
+		del := fynewidget.NewIconButton(theme.DeleteIcon(), locale.T("Delete"), func() {
 			e.rows = append(e.rows[:idx:idx], e.rows[idx+1:]...)
 			e.rebuild()
 			e.changed()
@@ -221,9 +222,7 @@ func (e *rewriteEditor) rebuild() {
 
 		e.box.Add(row)
 
-		warn := widget.NewLabel("")
-		warn.Importance = widget.WarningImportance
-		warn.Wrapping = fyne.TextWrapWord
+		warn := fynewidget.NewLevelLabel("", widget.WarningImportance)
 		warn.Hide()
 		e.errLabels = append(e.errLabels, warn)
 		e.box.Add(warn)
@@ -249,7 +248,7 @@ func (e *rewriteEditor) refreshErrors() {
 			break
 		}
 		if msg := e.rowError(i); msg != "" {
-			warn.SetText("⚠️ " + msg)
+			warn.SetText(msg)
 			warn.Show()
 		} else {
 			warn.Hide()

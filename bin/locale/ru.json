@@ -3,17 +3,11 @@
   "Local": {
     "value": "Локально"
   },
-  "🌐 Remote": {
-    "value": "🌐 Удалённые"
-  },
-  "🖥️ Servers": {
-    "value": "🖥️ Серверы"
+  "Remote": {
+    "value": "Удалённые"
   },
   "MACHINES": {
     "value": "МАШИНЫ"
-  },
-  "+ Add": {
-    "value": "+ Добавить"
   },
   "Add remote machine": {
     "value": "Добавить машину"
@@ -217,14 +211,8 @@
   "No config built for %s yet. Press Configure on its row, set it up and press Save — that writes the config this button sends.": {
     "value": "Для %s ещё не собран конфиг. Нажмите «Настроить» в её строке, настройте и нажмите Save — это запишет тот файл, который отправляет эта кнопка."
   },
-  "🔍 Diagnostics": {
-    "value": "🔍 Диагностика"
-  },
-  "❓ Help": {
-    "value": "❓ Справка"
-  },
-  "⚙️ Settings": {
-    "value": "⚙️ Настройки"
+  "Help": {
+    "value": "Справка"
   },
   "Settings": {
     "value": "Настройки"
@@ -274,20 +262,17 @@
   "Connection": {
     "value": "Подключение"
   },
-  "Core Status Checking...": {
-    "value": "Статус ядра: Проверка..."
+  "Core Status": {
+    "value": "Статус ядра"
   },
-  "Core Status ❌ Error: sing-box not found": {
-    "value": "Статус ядра ❌ Ошибка: sing-box не найден"
+  "Error: sing-box not found": {
+    "value": "Ошибка: sing-box не найден"
   },
-  "Core Status 🔄 Restarting...": {
-    "value": "Статус ядра 🔄 Перезапуск..."
+  "Restarting...": {
+    "value": "Перезапуск..."
   },
-  "Core Status ✅ Running": {
-    "value": "Статус ядра ✅ Работает"
-  },
-  "Core Status ⏸️ Stopped": {
-    "value": "Статус ядра ⏸️ Остановлен"
+  "Running": {
+    "value": "Работает"
   },
   "Start": {
     "value": "Запустить",
@@ -313,12 +298,6 @@
   },
   "Checking config...": {
     "value": "Проверка конфига..."
-  },
-  "%s ✅ %s": {
-    "value": "%s ✅ %s"
-  },
-  "%s ❌ not found": {
-    "value": "%s ❌ не найден"
   },
   "Config error: %v": {
     "value": "Ошибка конфига: %v"
@@ -404,8 +383,8 @@
   "A new Debug API token is active. Use “Copy token” to grab it.": {
     "value": "Новый токен Debug API активен. Нажмите «Копировать токен», чтобы скопировать."
   },
-  "⚙️ Configurator": {
-    "value": "⚙️ Конфигуратор"
+  "Configurator": {
+    "value": "Конфигуратор"
   },
   "Download Config Template": {
     "value": "Скачать шаблон конфига"
@@ -427,9 +406,6 @@
   },
   "Checking...": {
     "value": "Проверка..."
-  },
-  "❌ not found": {
-    "value": "❌ не найден"
   },
   "Download": {
     "value": "Скачать"
@@ -461,8 +437,8 @@
   "ok": {
     "value": "ok"
   },
-  "❌ Error checking wintun.dll": {
-    "value": "❌ Ошибка проверки wintun.dll"
+  "Error checking wintun.dll": {
+    "value": "Ошибка проверки wintun.dll"
   },
   "Config Template": {
     "value": "Шаблон конфига"
@@ -500,8 +476,8 @@
   "Configuration Not Found": {
     "value": "Конфигурация не найдена"
   },
-  "⚠️ Configuration file not found!\n\nThe file %s is missing from the bin/ folder.\n\nTo get started:\n1. open ⚙️ Configurator\n2. add subscription URLs in the Sources tab and click Save\n3. click 🔄 Update on this dashboard to fetch and build config\n4. press Start\n": {
-    "value": "⚠️ Файл конфигурации не найден!\n\nФайл %s отсутствует в папке bin/.\n\nДля начала работы:\n1. откройте ⚙️ Конфигуратор\n2. добавьте URL подписок на вкладке Sources и нажмите Save\n3. нажмите 🔄 Обновить — будут скачаны подписки и собран config\n4. нажмите Start\n"
+  "Configuration file not found!\n\nThe file %s is missing from the bin/ folder.\n\nTo get started:\n1. open Configurator\n2. add subscription URLs in the Sources tab and click Save\n3. click Update on this dashboard to fetch and build config\n4. press Start\n": {
+    "value": "Файл конфигурации не найден!\n\nФайл %s отсутствует в папке bin/.\n\nДля начала работы:\n1. откройте Конфигуратор\n2. добавьте URL подписок на вкладке Sources и нажмите Save\n3. нажмите Обновить — будут скачаны подписки и собран config\n4. нажмите Start\n"
   },
   "Information": {
     "value": "Информация"
@@ -601,8 +577,8 @@
   "Config folder": {
     "value": "Папка конфига"
   },
-  "🛑 Kill Sing-Box": {
-    "value": "🛑 Завершить Sing-Box"
+  "Kill Sing-Box": {
+    "value": "Завершить Sing-Box"
   },
   "Kill": {
     "value": "Завершение"
@@ -610,8 +586,8 @@
   "Sing-Box killed if running.": {
     "value": "Sing-Box завершён (если был запущен)."
   },
-  "📦 Version: %s": {
-    "value": "📦 Версия: %s"
+  "Version: %s": {
+    "value": "Версия: %s"
   },
   "Checking for updates...": {
     "value": "Проверка обновлений..."
@@ -619,20 +595,20 @@
   "Unable to check for updates": {
     "value": "Не удалось проверить обновления"
   },
-  "🆕 Update available: %s\nCurrent: %s": {
-    "value": "🆕 Доступно обновление: %s\nТекущая: %s"
+  "Update available: %s\nCurrent: %s": {
+    "value": "Доступно обновление: %s\nТекущая: %s"
   },
-  "✅ You are using a development build\nCurrent: %s\nLatest release: %s": {
-    "value": "✅ Вы используете сборку разработчика\nТекущая: %s\nПоследний релиз: %s"
+  "You are using a development build\nCurrent: %s\nLatest release: %s": {
+    "value": "Вы используете сборку разработчика\nТекущая: %s\nПоследний релиз: %s"
   },
-  "✅ You are using the latest version\nCurrent: %s": {
-    "value": "✅ Вы используете последнюю версию\nТекущая: %s"
+  "You are using the latest version\nCurrent: %s": {
+    "value": "Вы используете последнюю версию\nТекущая: %s"
   },
-  "💬 Telegram Channel": {
-    "value": "💬 Telegram-канал"
+  "Telegram Channel": {
+    "value": "Telegram-канал"
   },
-  "🐙 GitHub Repository": {
-    "value": "🐙 Репозиторий GitHub"
+  "GitHub Repository": {
+    "value": "Репозиторий GitHub"
   },
   "Language:": {
     "value": "Язык:"
@@ -640,11 +616,8 @@
   "Language changed. Restart the app to apply fully.": {
     "value": "Язык изменён. Перезапустите приложение для полного применения."
   },
-  "📥 Download translations": {
-    "value": "📥 Скачать переводы"
-  },
-  "⬇": {
-    "value": "⬇"
+  "Download translations": {
+    "value": "Скачать переводы"
   },
   "Translations downloaded (%d). Restart to see new languages.": {
     "value": "Переводы загружены (%d). Перезапустите для отображения новых языков."
@@ -654,9 +627,6 @@
   },
   "Downloading...": {
     "value": "Загрузка..."
-  },
-  "🔄": {
-    "value": "🔄"
   },
   "STUN [UDP]": {
     "value": "STUN [UDP]"
@@ -798,14 +768,14 @@
   "Clash API disabled due to config error": {
     "value": "Clash API отключён из-за ошибки конфига"
   },
-  "❌ Clash API Off (Error)": {
-    "value": "❌ Clash API выключен (ошибка)"
+  "Clash API Off (Error)": {
+    "value": "Clash API выключен (ошибка)"
   },
-  "❌ Clash API Off (Config Error)": {
-    "value": "❌ Clash API выключен (ошибка конфига)"
+  "Clash API Off (Config Error)": {
+    "value": "Clash API выключен (ошибка конфига)"
   },
-  "✅ Clash API On": {
-    "value": "✅ Clash API включён"
+  "Clash API On": {
+    "value": "Clash API включён"
   },
   "Status: Not running": {
     "value": "Статус: Не запущен"
@@ -923,9 +893,6 @@
   },
   "Config path is not set.": {
     "value": "Путь к конфигу не задан."
-  },
-  "A…Z": {
-    "value": "А…Я"
   },
   "Select selector group": {
     "value": "Выберите группу селектора"
@@ -1076,8 +1043,8 @@
   "%s — %d node(s) skipped: %s": {
     "value": "%s — пропущено узлов: %d — %s"
   },
-  "⚠ %d node(s) dropped: %s": {
-    "value": "⚠ снято узлов: %d — %s"
+  "%d node(s) dropped: %s": {
+    "value": "снято узлов: %d — %s"
   },
   "Build OK": {
     "value": "Сборка прошла"
@@ -1103,8 +1070,8 @@
   "No template variables in this profile.": {
     "value": "В этом профиле нет переменных шаблона."
   },
-  "⚠ No inbound is enabled — sing-box will start, but won't accept any traffic. Turn on Enable TUN above, or Enable Proxy-in below.": {
-    "value": "⚠ Ни один inbound не включён — sing-box запустится, но не будет принимать трафик. Включите Enable TUN выше или Enable Proxy-in ниже."
+  "No inbound is enabled — sing-box will start, but won't accept any traffic. Turn on Enable TUN above, or Enable Proxy-in below.": {
+    "value": "Ни один inbound не включён — sing-box запустится, но не будет принимать трафик. Включите Enable TUN выше или Enable Proxy-in ниже."
   },
   "Reset": {
     "value": "Сброс",
@@ -1241,11 +1208,11 @@
   "%d server(s) from %d source(s)": {
     "value": "%d сервер(ов) из %d источник(ов)"
   },
-  "  ⚠️ %d error(s)": {
-    "value": "  ⚠️ %d ошибок"
+  "%d error(s)": {
+    "value": "ошибок: %d"
   },
-  "🔄 Refresh from sources": {
-    "value": "🔄 Обновить подписки"
+  "Refresh from sources": {
+    "value": "Обновить подписки"
   },
   "Fetch this subscription now": {
     "value": "Загрузить эту подписку сейчас"
@@ -1491,14 +1458,14 @@
   "· %d of %d nodes": {
     "value": "· %d из %d узлов"
   },
-  "[chain] ⚠️ core has no chain support": {
-    "value": "[цепочка] ⚠️ ядро не умеет цепочки"
+  "[chain] core has no chain support": {
+    "value": "[цепочка] ядро не умеет цепочки"
   },
-  "⚠ No nodes from this source: %s": {
-    "value": "⚠ Узлов из этого источника нет: %s"
+  "No nodes from this source: %s": {
+    "value": "Узлов из этого источника нет: %s"
   },
-  "⚠ Excluded from the config: %s": {
-    "value": "⚠ Исключён из конфига: %s"
+  "Excluded from the config: %s": {
+    "value": "Исключён из конфига: %s"
   },
   "Fold into": {
     "value": "Свернуть в"
@@ -1662,14 +1629,8 @@
   "No DNS rules.": {
     "value": "Нет DNS-правил."
   },
-  "⬇ upd": {
-    "value": "⬇ upd"
-  },
-  "🔄 upd": {
-    "value": "🔄 upd"
-  },
-  "✔️ upd": {
-    "value": "✔️ upd"
+  "upd": {
+    "value": "upd"
   },
   "Template file bin/%s not found.": {
     "value": "Файл шаблона bin/%s не найден."
@@ -1689,11 +1650,8 @@
   "Delete custom rule \"%s\"?": {
     "value": "Удалить пользовательское правило «%s»?"
   },
-  "➕ Add Rule": {
-    "value": "➕ Добавить правило"
-  },
-  "📚 Add from library": {
-    "value": "📚 Добавить из библиотеки"
+  "Add from library": {
+    "value": "Добавить из библиотеки"
   },
   "Append copies of template presets to your rules list.": {
     "value": "Добавить в список копии пресетов из шаблона."
@@ -1716,8 +1674,8 @@
   "Drag to reorder": {
     "value": "Перетащите, чтобы изменить порядок"
   },
-  "Rule-set file not downloaded — this rule won't work until the SRS is fetched. The launcher is downloading it in the background; you can also click ⬇ upd to retry.": {
-    "value": "Файл rule-set не скачан — это правило не будет работать пока SRS не загружен. Launcher скачивает в фоне; можно нажать ⬇ upd для ручного retry."
+  "Rule-set file not downloaded — this rule won't work until the SRS is fetched. The launcher is downloading it in the background; you can also click upd to retry.": {
+    "value": "Файл rule-set не скачан — это правило не будет работать пока SRS не загружен. Launcher скачивает в фоне; можно нажать upd для ручного retry."
   },
   "Default direction": {
     "value": "Направление по умолчанию"
@@ -1804,9 +1762,6 @@
   },
   "Source file not found — the last copy is used": {
     "value": "Исходный файл не найден — используется последняя копия"
-  },
-  "−": {
-    "value": "−"
   },
   "Select Processes": {
     "value": "Выбор процессов"
@@ -1976,8 +1931,8 @@
   "Raw outbound JSON": {
     "value": "Raw JSON outbound"
   },
-  "📖 Documentation": {
-    "value": "📖 Документация"
+  "Documentation": {
+    "value": "Документация"
   },
   "Switch to Preview to see nodes for this outbound.": {
     "value": "Перейдите на вкладку «Превью», чтобы увидеть узлы для этого outbound."
@@ -2006,8 +1961,8 @@
   " | Also includes: %s": {
     "value": " | Также включает: %s"
   },
-  " | ⚠️ %d source error(s)": {
-    "value": " | ⚠️ %d ошибок источников"
+  " | %d source error(s)": {
+    "value": " | %d ошибок источников"
   },
   "ParserConfig is not available": {
     "value": "ParserConfig недоступен"
@@ -2402,8 +2357,8 @@
   "Stop VPN when quitting the launcher": {
     "value": "Останавливать VPN при выходе из лаунчера"
   },
-  "❌ Installed core has no lxd support (a sing-box-lx build with the lxd command is required)": {
-    "value": "❌ Ядро без поддержки lxd (нужна сборка sing-box-lx с командой lxd)"
+  "Installed core has no lxd support (a sing-box-lx build with the lxd command is required)": {
+    "value": "Ядро без поддержки lxd (нужна сборка sing-box-lx с командой lxd)"
   },
   "Stop the VPN before switching the core engine.": {
     "value": "Остановите VPN перед сменой движка ядра."
@@ -2432,11 +2387,11 @@
   "(daemon log buffer is empty — no core output yet)": {
     "value": "(буфер логов демона пуст — ядро ещё ничего не вывело)"
   },
-  "✅ gRPC (daemon)": {
-    "value": "✅ gRPC (демон)"
+  "gRPC (daemon)": {
+    "value": "gRPC (демон)"
   },
-  "❌ gRPC unavailable": {
-    "value": "❌ gRPC недоступен"
+  "gRPC unavailable": {
+    "value": "gRPC недоступен"
   },
   "Live balancer pool (gRPC)": {
     "value": "Живой пул балансировщика (gRPC)"
@@ -2570,11 +2525,11 @@
   "The core inside the daemon failed: %s. Click for connection settings.": {
     "value": "Ядро внутри демона упало: %s. Нажмите для настроек подключения."
   },
-  "The daemon is not answering. Check that the service is running (⚙).": {
-    "value": "Демон не отвечает. Проверьте, что служба запущена (⚙)."
+  "The daemon is not answering. Check that the service is running (Connection settings).": {
+    "value": "Демон не отвечает. Проверьте, что служба запущена (настройки подключения)."
   },
-  "✅ gRPC (daemon) · core stopped": {
-    "value": "✅ gRPC (демон) · ядро остановлено"
+  "gRPC (daemon) · core stopped": {
+    "value": "gRPC (демон) · ядро остановлено"
   },
   "The core is stopped — press Start to load the node list.": {
     "value": "Ядро остановлено — нажмите Start, чтобы загрузить список узлов."
@@ -2621,11 +2576,8 @@
   "Connect to this machine first: its config points at the machine's own resource store, and that path comes from the daemon when you connect.": {
     "value": "Сначала подключитесь к машине: её конфиг ссылается на собственное хранилище ресурсов, а этот путь приходит от демона при соединении."
   },
-  "Core Status ⏳ Starting...": {
-    "value": "Статус ядра ⏳ Запуск..."
-  },
-  "Core Status ⏳ Stopping...": {
-    "value": "Статус ядра ⏳ Остановка..."
+  "Stopping...": {
+    "value": "Остановка..."
   },
   "Stop the core": {
     "value": "Остановить ядро"
@@ -2653,8 +2605,8 @@
   "The machine runs the config saved here.": {
     "value": "На машине работает конфиг, сохранённый здесь."
   },
-  "The last deploy did not start: the core rolled back to the last-good config. Details under ⓘ.": {
-    "value": "Последняя отправка не завелась: ядро откатилось на прежний удачный конфиг. Подробности под ⓘ."
+  "The last deploy did not start: the core rolled back to the last-good config. Details are in the machine's info.": {
+    "value": "Последняя отправка не завелась: ядро откатилось на прежний удачный конфиг. Подробности — в сведениях о машине."
   },
   "Built config sha256 (local)": {
     "value": "sha256 собранного здесь конфига"
@@ -2700,14 +2652,14 @@
   "Upload all missing": {
     "value": "Залить всё недостающее"
   },
-  "✓ match": {
-    "value": "✓ совпадает"
+  "match": {
+    "value": "совпадает"
   },
-  "✗ not on server": {
-    "value": "✗ нет на сервере"
+  "not on server": {
+    "value": "нет на сервере"
   },
-  "≠ content differs": {
-    "value": "≠ содержимое расходится"
+  "content differs": {
+    "value": "содержимое расходится"
   },
   "local copy updated %s": {
     "value": "локальная копия обновлена %s"
@@ -2724,8 +2676,8 @@
   "and %d more": {
     "value": "и ещё %d"
   },
-  "⚠ only on server": {
-    "value": "⚠ только на сервере"
+  "only on server": {
+    "value": "только на сервере"
   },
   "Delete from the machine": {
     "value": "Удалить с машины"
@@ -2865,23 +2817,23 @@
   "swap %s of %s": {
     "value": "swap %s из %s"
   },
-  "⚠ This machine is recorded as %s, but the daemon runs on %s. config.json is built for the recorded platform — fix it in the machine settings.": {
-    "value": "⚠ Машина записана как %s, а демон работает на %s. config.json собирается под записанную платформу — поправьте её в настройках машины."
+  "This machine is recorded as %s, but the daemon runs on %s. config.json is built for the recorded platform — fix it in the machine settings.": {
+    "value": "Машина записана как %s, а демон работает на %s. config.json собирается под записанную платформу — поправьте её в настройках машины."
   },
-  "⚠ This machine is recorded as %s, but the daemon reports %s. config.json is built for the recorded architecture — fix it in the machine settings.": {
-    "value": "⚠ Машина записана как %s, а демон сообщает %s. config.json собирается под записанную архитектуру — поправьте её в настройках машины."
+  "This machine is recorded as %s, but the daemon reports %s. config.json is built for the recorded architecture — fix it in the machine settings.": {
+    "value": "Машина записана как %s, а демон сообщает %s. config.json собирается под записанную архитектуру — поправьте её в настройках машины."
   },
   "by design": {
     "value": "так задумано"
   },
-  "🔒 ro": {
-    "value": "🔒 ro"
+  "ro": {
+    "value": "ro"
   },
-  "★ state": {
-    "value": "★ state"
+  "state": {
+    "value": "state"
   },
-  "🔒 ro · ★ state": {
-    "value": "🔒 ro · ★ state"
+  "ro · state": {
+    "value": "ro · state"
   },
   "%dd %s": {
     "value": "%dд %s"
@@ -3129,14 +3081,11 @@
   "Search domain / IP / process…": {
     "value": "Поиск домена / IP / процесса…"
   },
-  "⏸ Pause": {
-    "value": "⏸ Пауза"
+  "Pause": {
+    "value": "Пауза"
   },
-  "▶ Resume": {
-    "value": "▶ Продолжить"
-  },
-  "🗑 Clear": {
-    "value": "🗑 Очистить"
+  "Resume": {
+    "value": "Продолжить"
   },
   "Target: (none)": {
     "value": "Цель: (нет)"
@@ -3215,9 +3164,6 @@
   },
   "Read-only. Edit via preset variables (Rules tab → Edit). For custom DNS rules use the Extra rules editor below.": {
     "value": "Только чтение. Правится через переменные пресета (вкладка Rules → Изменить). Для своих DNS-правил используйте редактор ниже."
-  },
-  "+ Add Rule": {
-    "value": "+ Правило"
   },
   "View All DNS Rules": {
     "value": "Все DNS-правила"
@@ -3912,8 +3858,8 @@
   "%d node(s) dial through %d provider relay(s)": {
     "value": "%d узл(ов) ходят через %d релей(ев) провайдера"
   },
-  "The machine did not return its groups — press ↻ to retry": {
-    "value": "Машина не вернула свои группы — нажмите ↻ для повтора"
+  "The machine did not return its groups — press Refresh to retry": {
+    "value": "Машина не вернула свои группы — нажмите «Обновить» для повтора"
   },
   "The input was recognized, but nothing was added.": {
     "value": "Ввод распознан, но добавлять оказалось нечего."
@@ -4179,8 +4125,8 @@
   "⚠ %d warning(s) on %d node(s)": {
     "value": "⚠ предупреждений: %d у %d узл(ов)"
   },
-  "⚠ %d node(s) with warnings": {
-    "value": "⚠ узлов с предупреждениями: %d"
+  "%d node(s) with warnings": {
+    "value": "узлов с предупреждениями: %d"
   },
   " · %d with warnings": {
     "value": " · из них с предупреждениями: %d"
@@ -5040,8 +4986,8 @@
   "Keep mine": {
     "value": "Оставить своё"
   },
-  "%s  ✓ sha256 matches SHA256SUMS": {
-    "value": "%s  ✓ sha256 совпадает с SHA256SUMS"
+  "%s  sha256 matches SHA256SUMS": {
+    "value": "%s  sha256 совпадает с SHA256SUMS"
   },
   "%s · %s/%s · service %s (%s)": {
     "value": "%s · %s/%s · служба %s (%s)"
@@ -5087,9 +5033,6 @@
   },
   "Core %s (required %s — cannot compare)": {
     "value": "Ядро %s (требуется %s — сравнить нельзя)"
-  },
-  "Core %s (required %s ⚠)": {
-    "value": "Ядро %s (требуется %s ⚠)"
   },
   "Core %s (required %s)": {
     "value": "Ядро %s (требуется %s)"
@@ -5366,8 +5309,8 @@
   "The old core did not close within %d s (%s); the daemon restarted with the last working config. The new config was not applied.": {
     "value": "Старое ядро не закрылось за %d с (%s); демон перезапустился с последним рабочим конфигом. Новый конфиг не применён."
   },
-  "The old core did not close within %d s (%s); the daemon restarted with the last working config. The new config was not applied. Details under ⓘ.": {
-    "value": "Старое ядро не закрылось за %d с (%s); демон перезапустился с последним рабочим конфигом. Новый конфиг не применён. Подробности под ⓘ."
+  "The old core did not close within %d s (%s); the daemon restarted with the last working config. The new config was not applied. Details are in the machine's info.": {
+    "value": "Старое ядро не закрылось за %d с (%s); демон перезапустился с последним рабочим конфигом. Новый конфиг не применён. Подробности — в сведениях о машине."
   },
   "The last deploy did not start: the core rolled back to the last-good config.": {
     "value": "Последний деплой не запустился: ядро откатилось на последний рабочий конфиг (last-good)."
@@ -5447,17 +5390,17 @@
   "— the core restarted —": {
     "value": "— ядро перезапустилось —"
   },
-  "⚠ %s runs core %s; this launcher builds configs for %s. The old core may reject them — it will then roll back to the last working config.": {
-    "value": "⚠ На %s работает ядро %s, а этот лаунчер собирает конфиги под %s. Старое ядро может их отвергнуть — тогда оно откатится на последний рабочий конфиг."
+  "%s runs core %s; this launcher builds configs for %s. The old core may reject them — it will then roll back to the last working config.": {
+    "value": "На %s работает ядро %s, а этот лаунчер собирает конфиги под %s. Старое ядро может их отвергнуть — тогда оно откатится на последний рабочий конфиг."
   },
-  "⚠ Core %s is older than required (%s)": {
-    "value": "⚠ Ядро %s старее требуемого (%s)"
+  "Core %s is older than required (%s)": {
+    "value": "Ядро %s старее требуемого (%s)"
   },
-  "✅ Answers": {
-    "value": "✅ Отвечает"
+  "Answers": {
+    "value": "Отвечает"
   },
-  "✅ Core %s is current": {
-    "value": "✅ Ядро %s актуально"
+  "Core %s is current": {
+    "value": "Ядро %s актуально"
   },
   "%s (newer than v%s, kept)": {
     "value": "%s (новее v%s, остаётся)"
@@ -5495,38 +5438,38 @@
   "DNS rule \"%s\": core 1.15 does not take strategy in a DNS rule, the general DNS setting is used.": {
     "value": "DNS-правило «%s»: ядро 1.15 не принимает strategy в DNS-правиле, действует общая настройка DNS."
   },
-  "✅ Core %s is newer than required (%s)": {
-    "value": "✅ Ядро %s новее требуемого (%s)"
+  "Core %s is newer than required (%s)": {
+    "value": "Ядро %s новее требуемого (%s)"
   },
-  "✅ Paired · certificate ok": {
-    "value": "✅ Сопряжено · сертификат в порядке"
+  "Paired · certificate ok": {
+    "value": "Сопряжено · сертификат в порядке"
   },
-  "✅ The daemon answers — nothing to fix here.": {
-    "value": "✅ Демон отвечает — здесь чинить нечего."
+  "The daemon answers — nothing to fix here.": {
+    "value": "Демон отвечает — здесь чинить нечего."
   },
-  "✅ The daemon answers, uptime %s — nothing to fix here.": {
-    "value": "✅ Демон отвечает, работает %s — здесь чинить нечего."
+  "The daemon answers, uptime %s — nothing to fix here.": {
+    "value": "Демон отвечает, работает %s — здесь чинить нечего."
   },
-  "✖ Not answering for %s: %s": {
-    "value": "✖ Не отвечает уже %s: %s"
+  "Not answering for %s: %s": {
+    "value": "Не отвечает уже %s: %s"
   },
-  "✖ Not answering: %s": {
-    "value": "✖ Не отвечает: %s"
+  "Not answering: %s": {
+    "value": "Не отвечает: %s"
   },
-  "✖ Not paired yet": {
-    "value": "✖ Ещё не сопряжено"
+  "Not paired yet": {
+    "value": "Ещё не сопряжено"
   },
-  "✖ The TLS mode does not match the daemon's: %s": {
-    "value": "✖ Режим TLS не совпадает с режимом демона: %s"
+  "The TLS mode does not match the daemon's: %s": {
+    "value": "Режим TLS не совпадает с режимом демона: %s"
   },
-  "✖ The daemon does not trust this launcher: %s": {
-    "value": "✖ Демон не доверяет этому лаунчеру: %s"
+  "The daemon does not trust this launcher: %s": {
+    "value": "Демон не доверяет этому лаунчеру: %s"
   },
-  "✖ The daemon refuses this launcher: %s": {
-    "value": "✖ Демон отказывает этому лаунчеру: %s"
+  "The daemon refuses this launcher: %s": {
+    "value": "Демон отказывает этому лаунчеру: %s"
   },
-  "✖ The daemon's certificate changed: %s": {
-    "value": "✖ Сертификат демона сменился: %s"
+  "The daemon's certificate changed: %s": {
+    "value": "Сертификат демона сменился: %s"
   },
   "The daemon engine is not active yet: it switches on by itself once the service answers and the launcher is paired (stop the VPN first if it is running).": {
     "value": "Daemon-движок ещё не активен: он включится сам, когда служба ответит и лаунчер будет сопряжён (если VPN запущен — сначала остановите его)."
@@ -5666,23 +5609,23 @@
   "updating…": {
     "value": "обновление…"
   },
-  "✔ Already up to date (%s)": {
-    "value": "✔ Уже актуально (%s)"
+  "Already up to date (%s)": {
+    "value": "Уже актуально (%s)"
   },
-  "✔ Updated %s → %s": {
-    "value": "✔ Обновлено %s → %s"
+  "Updated %s → %s": {
+    "value": "Обновлено %s → %s"
   },
-  "✔ Updated to %s. Commands are not available in this core version": {
-    "value": "✔ Обновлено до %s. Команды недоступны в этой версии ядра"
+  "Updated to %s. Commands are not available in this core version": {
+    "value": "Обновлено до %s. Команды недоступны в этой версии ядра"
   },
-  "✖ %s did not come up, rolled back to %s": {
-    "value": "✖ %s не поднялось, откат на %s"
+  "%s did not come up, rolled back to %s": {
+    "value": "%s не поднялось, откат на %s"
   },
-  "✖ The command is no longer in daemon.json": {
-    "value": "✖ Команды больше нет в daemon.json"
+  "The command is no longer in daemon.json": {
+    "value": "Команды больше нет в daemon.json"
   },
-  "✖ The daemon did not come back": {
-    "value": "✖ Демон не вернулся"
+  "The daemon did not come back": {
+    "value": "Демон не вернулся"
   },
   "Paste the invite printed by the daemon and click Pair. Installing or updating the service pairs the launcher automatically, so an invite is only needed when that did not happen:\n\n- \"Mint an invite\" in the Pairing section issues a new invite and pairs with it (Windows asks for administrator rights).\n- Or run the command below in a terminal opened as administrator, then paste the printed invite into the pairing field.\n\nThe code is one-time: it burns after a successful pairing. The secret field is only for daemons running without TLS.": {
     "value": "Вставьте приглашение, которое печатает демон, и нажмите «Сопрячь». Установка или обновление службы сопрягает лаунчер автоматически, поэтому приглашение нужно, только если этого не произошло:\n\n- «Выпустить приглашение» в разделе Pairing выпускает новое приглашение и сопрягается по нему (Windows запросит права администратора).\n- Или выполните команду ниже в консоли, открытой от имени администратора, затем вставьте напечатанное приглашение в поле сопряжения.\n\nКод одноразовый — сгорает после успешного сопряжения. Поле секрета нужно только для демонов без TLS."
@@ -5693,8 +5636,8 @@
   "Open Not running": {
     "value": "Открыть Not running"
   },
-  "⚠ Updated to %s, but the core did not start: %s — restart the service": {
-    "value": "⚠ Обновлено до %s, но ядро не запустилось: %s — перезапустите службу"
+  "Updated to %s, but the core did not start: %s — restart the service": {
+    "value": "Обновлено до %s, но ядро не запустилось: %s — перезапустите службу"
   },
   "Auto-deploy subscription updates": {
     "value": "Авто-деплой обновлений подписок"
@@ -6332,11 +6275,8 @@
   "The name conflicts with the rule %q — choose another one.": {
     "value": "Имя конфликтует с правилом %q — выберите другое."
   },
-  "+ Condition": {
-    "value": "+ Условие"
-  },
-  "+ Rule": {
-    "value": "+ Правило"
+  "Condition": {
+    "value": "Условие"
   },
   "A rule set may also contain ports and processes. For “or” with other conditions, use a Rule group.": {
     "value": "Набор может содержать и порты, и процессы. Для «или» с другими условиями — группа правил."
@@ -7738,11 +7678,11 @@
   "Rejected connections need the daemon mode.": {
     "value": "Отклонённым соединениям нужен режим демона."
   },
-  "📋 Paste rules": {
-    "value": "📋 Вставить правила"
+  "Paste rules": {
+    "value": "Вставить правила"
   },
-  "🔗 Copy as link": {
-    "value": "🔗 Копировать ссылкой"
+  "Copy as link": {
+    "value": "Копировать ссылкой"
   },
   "Import rules from a link or the https address of a rules file.": {
     "value": "Импорт правил по ссылке или по https-адресу файла правил."
@@ -8083,14 +8023,11 @@
   "wintun.dll download failed": {
     "value": "Не удалось скачать wintun.dll"
   },
-  "⏺ Recording · %s · %d domains · %d IPs · %d ev%s": {
-    "value": "⏺ Запись · %s · доменов: %d · IP: %d · событий: %d%s"
+  "Recording · %s · %d domains · %d IPs · %d ev%s": {
+    "value": "Запись · %s · доменов: %d · IP: %d · событий: %d%s"
   },
-  "🔒  From preset: %s": {
-    "value": "🔒  Из пресета: %s"
-  },
-  "🔗 Open %s": {
-    "value": "🔗 Открыть %s"
+  "From preset: %s": {
+    "value": "Из пресета: %s"
   },
   "%s: line %d is not readable": {
     "value": "%s: строка %d не читается"
@@ -8251,8 +8188,8 @@
   "May contain addresses of sites and servers.": {
     "value": "Может содержать адреса сайтов и серверов."
   },
-  "Servers, rules, subscriptions. Keys, passwords and the secret part of links to subscriptions that are not public are cut out.": {
-    "value": "Серверы, правила, подписки. Ключи, пароли и секретная часть ссылок на непубличные подписки вырезаются."
+  "Servers, rules, subscriptions. Keys, passwords and the secret part of subscription links are cut out; a list of more than 500 servers goes with an open link.": {
+    "value": "Серверы, правила, подписки. Ключи, пароли и секретная часть ссылок на подписки вырезаются; у списков больше 500 серверов ссылка уходит открытой."
   },
   "Servers, rules, Directions, DNS, settings and VPN restart.": {
     "value": "Серверы, правила, направления, DNS, настройки и перезапуск VPN."
@@ -8510,8 +8447,8 @@
   "How was the conversation?": {
     "value": "Как вам разговор?"
   },
-  "Describe a problem or what you want to set up. The assistant reads the app settings and logs and makes the changes itself. Keys, passwords and the secret part of links to subscriptions that are not public are cut out of the settings. What it does without asking is set in the chat settings.": {
-    "value": "Опишите проблему или что хотите настроить. AI-помощь сама читает настройки и журнал приложения и вносит изменения. Ключи, пароли и секретная часть ссылок на непубличные подписки из настроек вырезаются. Что она делает без вопросов, задаётся в настройках чата."
+  "Describe a problem or what you want to set up. The assistant reads the app settings and logs and makes the changes itself. Keys, passwords and the secret part of subscription links are cut out of the settings; a list of more than 500 servers goes with an open link. What it does without asking is set in the chat settings.": {
+    "value": "Опишите проблему или что хотите настроить. AI-помощь сама читает настройки и журнал приложения и вносит изменения. Ключи, пароли и секретная часть ссылок на подписки из настроек вырезаются; у списков больше 500 серверов ссылка уходит открытой. Что она делает без вопросов, задаётся в настройках чата."
   },
   "By activating I agree that this data is sent to and processed on the servers of L×Box and AI services.": {
     "value": "Активируя, даю согласие на передачу и обработку этих данных на серверах L×Box и AI-сервисов."
@@ -8519,8 +8456,8 @@
   "I agree that this data is sent to and processed on the servers of L×Box and AI services.": {
     "value": "Даю согласие на передачу и обработку этих данных на серверах L×Box и AI-сервисов."
   },
-  "Servers with addresses, rules, subscriptions. Keys, passwords and the secret part of links to subscriptions that are not public are cut out.": {
-    "value": "Серверы с адресами, правила, подписки. Ключи, пароли и секретная часть ссылок на непубличные подписки вырезаются."
+  "Servers with addresses, rules, subscriptions. Keys, passwords and the secret part of subscription links are cut out; a list of more than 500 servers goes with an open link.": {
+    "value": "Серверы с адресами, правила, подписки. Ключи, пароли и секретная часть ссылок на подписки вырезаются; у списков больше 500 серверов ссылка уходит открытой."
   },
   "Operating system and its version, launcher and core versions, how the core is started.": {
     "value": "Операционная система и её версия, версии лаунчера и ядра, способ запуска ядра."
@@ -8627,8 +8564,8 @@
   "asked later": {
     "value": "спросила позже"
   },
-  "🤖 AI assistant": {
-    "value": "🤖 AI-помощница"
+  "AI assistant": {
+    "value": "AI-помощница"
   },
   "Ask in plain words: it finds why a site does not open and changes the settings for you.": {
     "value": "Спросите своими словами: найдёт, почему не открывается сайт, и поменяет настройки за вас."
@@ -9278,5 +9215,26 @@
   },
   "If turned on, someone on the network could pose as this proxy and see your username, password and unencrypted traffic.": {
     "value": "Если включить, кто-то в сети сможет выдать себя за этот прокси и увидеть имя пользователя, пароль и незашифрованный трафик."
+  },
+  "Random value": {
+    "value": "Случайное значение"
+  },
+  "Pick by country": {
+    "value": "Выбрать по стране"
+  },
+  "Back": {
+    "value": "Назад"
+  },
+  "More actions": {
+    "value": "Другие действия"
+  },
+  "More tools": {
+    "value": "Другие инструменты"
+  },
+  "Show or hide the log": {
+    "value": "Показать или скрыть журнал"
+  },
+  "Use this server": {
+    "value": "Включить этот сервер"
   }
 }

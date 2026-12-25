@@ -36,7 +36,7 @@ import (
 
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
 const (
-	configNotFoundMessageText = "⚠️ Configuration file not found!\n\nThe file %s is missing from the bin/ folder.\n\nTo get started:\n1. open ⚙️ Configurator\n2. add subscription URLs in the Sources tab and click Save\n3. click 🔄 Update on this dashboard to fetch and build config\n4. press Start\n"
+	configNotFoundMessageText = "Configuration file not found!\n\nThe file %s is missing from the bin/ folder.\n\nTo get started:\n1. open Configurator\n2. add subscription URLs in the Sources tab and click Save\n3. click Update on this dashboard to fetch and build config\n4. press Start\n"
 )
 
 // AppController - the main structure encapsulating all application state and logic.

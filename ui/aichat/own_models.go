@@ -176,7 +176,7 @@ func (v *modelsView) draw() {
 }
 
 func (v *modelsView) row(n int, name string, remove func()) fyne.CanvasObject {
-	button := widget.NewButtonWithIcon("", theme.CancelIcon(), remove)
+	button := fynewidget.NewIconButton(theme.CancelIcon(), locale.T("Delete"), remove)
 	button.Importance = widget.LowImportance
 	setEnabled(button, v.enabled)
 	right := container.NewHBox()
@@ -258,7 +258,7 @@ func newModelField(v *modelsView, pick func(string)) *modelField {
 			pick(name)
 		}
 	}
-	arrow := widget.NewButtonWithIcon("", theme.MenuDropDownIcon(), func() { f.show(!f.open) })
+	arrow := fynewidget.NewIconButton(theme.MenuDropDownIcon(), locale.T("Models"), func() { f.show(!f.open) })
 	arrow.Importance = widget.LowImportance
 	f.entry.ActionItem = arrow
 	f.content = newColumn(0, f.entry, f.rows)

@@ -3,9 +3,11 @@ package ui
 import (
 	"time"
 
+	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/widget"
 
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 )
 
@@ -28,20 +30,20 @@ func formatRelativeAge(d time.Duration) string {
 
 // downloadComponentState represents UI components for download state management
 type downloadComponentState struct {
-	statusLabel *widget.Label
+	statusLabel *fynewidget.IconLabel
 	button      *widget.Button
 	progressBar *widget.ProgressBar
 	placeholder *canvas.Rectangle
 }
 
 // setDownloadState - управляет состоянием компонента загрузки (лейбл, кнопка, прогресс)
-// statusText: текст для статус-лейбла (если "", не менять)
+// statusIcon, statusText: значок (nil — без него) и текст статус-лейбла (если "", не менять)
 // buttonText: текст кнопки (если "", скрыть кнопку; иначе показать с этим текстом и включить)
 // progress: значение прогресса (если < 0, скрыть прогресс; иначе показать с этим значением 0.0-1.0)
-func (tab *CoreDashboardTab) setDownloadState(component downloadComponentState, statusText string, buttonText string, progress float64) {
+func (tab *CoreDashboardTab) setDownloadState(component downloadComponentState, statusIcon fyne.Resource, statusText string, buttonText string, progress float64) {
 	// Управление статус-лейблом
 	if statusText != "" && component.statusLabel != nil {
-		component.statusLabel.SetText(statusText)
+		component.statusLabel.Set(statusIcon, statusText)
 	}
 
 	// Управление прогресс-баром
@@ -95,14 +97,14 @@ func (tab *CoreDashboardTab) setDownloadState(component downloadComponentState, 
 // statusText: текст для статус-лейбла (если "", не менять)
 // buttonText: текст кнопки (если "", скрыть кнопку; иначе показать с этим текстом и включить)
 // progress: значение прогресса (если < 0, скрыть прогресс; иначе показать с этим значением 0.0-1.0)
-func (tab *CoreDashboardTab) setWintunState(statusText string, buttonText string, progress float64) {
+func (tab *CoreDashboardTab) setWintunState(statusIcon fyne.Resource, statusText string, buttonText string, progress float64) {
 	component := downloadComponentState{
 		statusLabel: tab.wintunStatusLabel,
 		button:      tab.wintunDownloadButton,
 		progressBar: tab.wintunDownloadProgress,
 		placeholder: tab.wintunDownloadPlaceholder,
 	}
-	tab.setDownloadState(component, statusText, buttonText, progress)
+	tab.setDownloadState(component, statusIcon, statusText, buttonText, progress)
 	if tab.wintunHelpBtn != nil {
 		if buttonText != "" || progress >= 0 {
 			tab.wintunHelpBtn.Show()
@@ -116,14 +118,14 @@ func (tab *CoreDashboardTab) setWintunState(statusText string, buttonText string
 // statusText: текст для статус-лейбла (если "", не менять)
 // buttonText: текст кнопки (если "", скрыть кнопку; иначе показать с этим текстом и включить)
 // progress: значение прогресса (если < 0, скрыть прогресс; иначе показать с этим значением 0.0-1.0)
-func (tab *CoreDashboardTab) setSingboxState(statusText string, buttonText string, progress float64) {
+func (tab *CoreDashboardTab) setSingboxState(statusIcon fyne.Resource, statusText string, buttonText string, progress float64) {
 	component := downloadComponentState{
 		statusLabel: tab.singboxStatusLabel,
 		button:      tab.downloadButton,
 		progressBar: tab.downloadProgress,
 		placeholder: tab.downloadPlaceholder,
 	}
-	tab.setDownloadState(component, statusText, buttonText, progress)
+	tab.setDownloadState(component, statusIcon, statusText, buttonText, progress)
 	if tab.singboxHelpBtn != nil {
 		if buttonText != "" || progress >= 0 {
 			tab.singboxHelpBtn.Show()

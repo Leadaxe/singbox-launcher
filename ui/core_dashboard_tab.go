@@ -27,6 +27,8 @@ import (
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
+	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
 	"singbox-launcher/ui/configurator"
@@ -50,9 +52,9 @@ type CoreDashboardTab struct {
 	chainBanner *chainBanner
 
 	// UI elements
-	statusLabel         *widget.Label  // Full status: "Core Status" + icon + text
-	singboxStatusLabel  *widget.Label  // sing-box status (version or "not found")
-	singboxHelpBtn      *widget.Button // "?" help button, hidden when Download is hidden
+	statusLabel         *fynewidget.IconLabel // состояние ядра после слов «Core Status»: значок и текст
+	singboxStatusLabel  *fynewidget.IconLabel // sing-box status (version or "not found")
+	singboxHelpBtn      *ttwidget.Button      // "?" help button, hidden when Download is hidden
 	downloadButton      *widget.Button
 	downloadProgress    *widget.ProgressBar // Progress bar for download
 	downloadContainer   fyne.CanvasObject   // Container for button/progress bar
@@ -65,15 +67,16 @@ type CoreDashboardTab struct {
 	// статуса вернул бы им активный вид посреди операции. О запуске знает
 	// core (StartPhase), своего признака у окна нет.
 	pendingOp                 bool
-	pendingOpGen              uint64              // поколение операции — отсекает просроченный таймаут
-	pendingOpMismatchTicks    int                 // подряд тиков со СТАБИЛЬНО противоположным состоянием
-	wintunStatusLabel         *widget.Label       // wintun.dll status
-	wintunHelpBtn             *widget.Button      // "?" help button, hidden when Download is hidden
-	wintunDownloadButton      *widget.Button      // wintun.dll download button
-	wintunDownloadProgress    *widget.ProgressBar // Progress bar for wintun.dll download
-	wintunDownloadContainer   fyne.CanvasObject   // Container for wintun button/progress bar
-	wintunDownloadPlaceholder *canvas.Rectangle   // keeps width when button hidden
-	configStatusLabel         *widget.Button      // Используем Button для возможности клика
+	pendingOpGen              uint64                // поколение операции — отсекает просроченный таймаут
+	pendingOpMismatchTicks    int                   // подряд тиков со СТАБИЛЬНО противоположным состоянием
+	wintunStatusLabel         *fynewidget.IconLabel // wintun.dll status
+	wintunHelpBtn             *ttwidget.Button      // "?" help button, hidden when Download is hidden
+	wintunDownloadButton      *widget.Button        // wintun.dll download button
+	wintunDownloadProgress    *widget.ProgressBar   // Progress bar for wintun.dll download
+	wintunDownloadContainer   fyne.CanvasObject     // Container for wintun button/progress bar
+	wintunDownloadPlaceholder *canvas.Rectangle     // keeps width when button hidden
+	configNameLabel           *widget.Button        // имя файла конфига; кнопка, потому что нажимается
+	configStatusLabel         *widget.Button        // состояние конфига: значок и дата, тоже нажимается
 	templateDownloadButton    *widget.Button
 	wizardButton              *widget.Button
 	stateSelect               *widget.Select      // dropdown of saved named states (bottom row)
@@ -90,7 +93,7 @@ type CoreDashboardTab struct {
 	// то же, что ⚙ и строка предупреждения у машины на Remote.
 	connBtn     *ttwidget.Button
 	connDot     *canvas.Circle
-	coreOldLine *widget.Label
+	coreOldLine *fynewidget.IconLabel
 
 	// Subscription operation panel — single in-place toast under Exit
 	// button. Updates as progress changes; final state (✓/✗ + ×) auto-hides
@@ -143,7 +146,7 @@ func CreateCoreDashboardTab(ac *core.AppController) fyne.CanvasObject {
 	}
 
 	// Горизонтальная линия и кнопка Exit в конце списка
-	exitButton := widget.NewButton(locale.T("Exit"), ac.GracefulExit)
+	exitButton := widget.NewButtonWithIcon(locale.T("Exit"), icons.Exit, ac.GracefulExit)
 	// Кнопка Exit в отдельной строке с отступом вниз
 	contentItems = append(contentItems, widget.NewLabel("")) // Отступ
 	contentItems = append(contentItems, container.NewCenter(exitButton))
@@ -263,27 +266,23 @@ func CreateCoreDashboardTab(ac *core.AppController) fyne.CanvasObject {
 
 // createStatusRow creates a row with status and buttons
 func (tab *CoreDashboardTab) createStatusRow() fyne.CanvasObject {
-	// Объединяем все в один label: "Core Status" + иконка + текст статуса
-	tab.statusLabel = widget.NewLabel(locale.T("Core Status Checking..."))
-	tab.statusLabel.Wrapping = fyne.TextWrapOff       // Отключаем перенос текста
-	tab.statusLabel.Alignment = fyne.TextAlignLeading // Выравнивание текста
-	tab.statusLabel.Importance = widget.MediumImportance
+	tab.statusLabel = fynewidget.NewIconLabel(icons.Waiting, locale.T("Checking..."))
 
 	// Start/Stop уходят в фон (сборка, проверка ядром, пароль или gRPC), и
 	// ответ может прийти через секунды. Без немедленной реакции кнопка
 	// выглядит «залипшей»: нажатие принято, а интерфейс не меняется —
 	// пользователь жмёт ещё раз. «Starting…» рисует updateRunningStatus по
 	// StartPhase — одинаково для кнопки, меню 🔄, трея и Debug API.
-	startButton := widget.NewButton(locale.TN(1, "Start"), func() {
+	startButton := widget.NewButtonWithIcon(locale.TN(1, "Start"), icons.Start, func() {
 		core.StartSingBoxProcess()
 	})
 
-	stopButton := widget.NewButton(locale.TN(1, "Stop"), func() {
+	stopButton := widget.NewButtonWithIcon(locale.TN(1, "Stop"), icons.Stop, func() {
 		tab.beginStopping()
 		core.StopSingBoxProcess()
 	})
 
-	restartButton := ttwidget.NewButton("🔄", nil)
+	restartButton := ttwidget.NewButtonWithIcon("", icons.Restart, nil)
 	restartButton.Importance = widget.MediumImportance
 	restartButton.SetToolTip(fmt.Sprintf(locale.T("Restart sing-box (%s+R)"), platform.ShortcutModifierLabel()))
 	tab.startButton = startButton
@@ -315,8 +314,7 @@ func (tab *CoreDashboardTab) createStatusRow() fyne.CanvasObject {
 			tab.stopButton.Refresh()
 		}
 		if tab.statusLabel != nil {
-			tab.statusLabel.SetText(locale.T("Core Status 🔄 Restarting..."))
-			tab.statusLabel.Refresh()
+			tab.statusLabel.Set(icons.Restart, locale.T("Restarting..."))
 		}
 		tab.restartButton.Disable()
 		tab.restartButton.Refresh()
@@ -414,16 +412,16 @@ func (tab *CoreDashboardTab) createStatusRow() fyne.CanvasObject {
 			}
 		})
 	}
-	connBtn := ttwidget.NewButton("⚙", openConn)
+	connBtn := ttwidget.NewButtonWithIcon("", icons.Settings, openConn)
 	connBtn.SetToolTip(locale.T("Connection settings: core engine and daemon pairing"))
 	connBtn.Importance = widget.LowImportance
 	tab.connBtn = connBtn
 	tab.connDot = canvas.NewCircle(theme.Color(theme.ColorNameWarning))
 	tab.connDot.Hide()
 	connObj := container.New(&cornerDotLayout{size: 8}, connBtn, tab.connDot)
-	tab.coreOldLine = widget.NewLabel("")
-	tab.coreOldLine.Wrapping = fyne.TextWrapWord
-	tab.coreOldLine.Importance = widget.WarningImportance
+	tab.coreOldLine = fynewidget.NewIconLabel(icons.Warning, "")
+	tab.coreOldLine.Label.Wrapping = fyne.TextWrapWord
+	tab.coreOldLine.Label.Importance = widget.WarningImportance
 	tab.coreOldLine.Hide()
 
 	// Кружок состояния канала к демону — в начале строки, перед «Core Status»,
@@ -440,7 +438,7 @@ func (tab *CoreDashboardTab) createStatusRow() fyne.CanvasObject {
 	tab.daemonMarkerBox.Hide()
 
 	statusContainer := container.NewBorder(nil, nil,
-		container.NewHBox(tab.daemonMarkerBox, tab.statusLabel), connObj,
+		container.NewHBox(tab.daemonMarkerBox, fynewidget.InlineRow(widget.NewLabel(locale.T("Core Status")), tab.statusLabel)), connObj,
 	)
 
 	buttonsContainer := container.NewCenter(
@@ -448,7 +446,7 @@ func (tab *CoreDashboardTab) createStatusRow() fyne.CanvasObject {
 	)
 	// Инструменты своего ядра — под Start/Stop, как у машины на Remote:
 	// профайлер (с вкладкой By rule) и Diagnostics (URL check, STUN).
-	diagBtn := widget.NewButton(locale.T("Diagnostics"), func() {
+	diagBtn := widget.NewButtonWithIcon(locale.T("Diagnostics"), icons.Diagnostics, func() {
 		openCoreDiagnosticsWindow(tab.controller, core.CoreIn(services.ScopeLocal), locale.T("This computer"))
 	})
 	toolsContainer := container.NewCenter(container.NewHBox(newTrafficProfilerButton(tab.controller), diagBtn))
@@ -473,11 +471,15 @@ func (tab *CoreDashboardTab) createConfigBlock() fyne.CanvasObject {
 	// Делаем кнопку похожей на Label (без рамки)
 	title.Importance = widget.LowImportance
 
-	// Используем Button для configStatusLabel, чтобы сделать его кликабельным
-	tab.configStatusLabel = widget.NewButton(locale.T("Checking config..."), func() {
+	// Имя файла и состояние — кнопки без рамки, чтобы они нажимались.
+	onStatusTap := func() {
 		debuglog.DebugLog("CoreDashboard: Config status label clicked, reading config...")
 		tab.readConfigOnDemand()
-	})
+	}
+	tab.configNameLabel = widget.NewButton("", onStatusTap)
+	tab.configNameLabel.Importance = widget.LowImportance
+	tab.configNameLabel.Hide()
+	tab.configStatusLabel = widget.NewButton(locale.T("Checking config..."), onStatusTap)
 	tab.configStatusLabel.Importance = widget.LowImportance
 
 	// Создаем прогрессбар и статус для парсера
@@ -514,7 +516,7 @@ func (tab *CoreDashboardTab) createConfigBlock() fyne.CanvasObject {
 	tab.updateConfigButton.Importance = widget.MediumImportance
 	tab.updateConfigButton.SetToolTip(fmt.Sprintf(locale.T("Update subscriptions (%s+U)"), platform.ShortcutModifierLabel()))
 
-	tab.wizardButton = widget.NewButton(locale.T("⚙️ Configurator"), func() {
+	tab.wizardButton = widget.NewButtonWithIcon(locale.T("Configurator"), icons.Configurator, func() {
 		// Get parent window from AppController
 		ac := core.GetController()
 		parentWindow := ac.GetMainWindow()
@@ -522,7 +524,7 @@ func (tab *CoreDashboardTab) createConfigBlock() fyne.CanvasObject {
 	})
 	tab.wizardButton.Importance = widget.MediumImportance
 
-	tab.templateDownloadButton = widget.NewButton(locale.T("Download Config Template"), func() {
+	tab.templateDownloadButton = widget.NewButtonWithIcon(locale.T("Download Config Template"), icons.Download, func() {
 		tab.downloadConfigTemplate()
 	})
 	tab.templateDownloadButton.Importance = widget.MediumImportance
@@ -535,7 +537,7 @@ func (tab *CoreDashboardTab) createConfigBlock() fyne.CanvasObject {
 	statusRow := container.NewHBox(
 		title,
 		layout.NewSpacer(),
-		tab.configStatusLabel,
+		fynewidget.InlineRow(tab.configNameLabel, tab.configStatusLabel),
 	)
 
 	// SPEC 045 фаза 9: убрана отдельная Refresh+Rebuild кнопка. Теперь
@@ -570,7 +572,7 @@ func (tab *CoreDashboardTab) createVersionBlock() fyne.CanvasObject {
 	title := widget.NewLabel(locale.T("Sing-box"))
 	title.Importance = widget.MediumImportance
 
-	singboxHelpBtn := widget.NewButton("?", func() {
+	singboxHelpBtn := fynewidget.NewIconButton(icons.Help, locale.T("Help"), func() {
 		msg := locale.T(singboxHelpMsgText)
 		if suffix := core.SingboxAssetSuffix(); suffix != "" {
 			// Use the pinned RequiredCoreVersion in the filename hint — this
@@ -599,12 +601,12 @@ func (tab *CoreDashboardTab) createVersionBlock() fyne.CanvasObject {
 		content := container.NewVBox(widget.NewLabel(msg), urlLink, openBinBtn)
 		dialogs.ShowCustom(tab.controller.GetMainWindow(), locale.T("Sing-box"), locale.T("Close"), content)
 	})
+	singboxHelpBtn.Importance = widget.LowImportance
 	tab.singboxHelpBtn = singboxHelpBtn
 
-	tab.singboxStatusLabel = widget.NewLabel(locale.T("Checking..."))
-	tab.singboxStatusLabel.Wrapping = fyne.TextWrapOff
+	tab.singboxStatusLabel = fynewidget.NewIconLabel(nil, locale.T("Checking..."))
 
-	tab.downloadButton = widget.NewButton(locale.T("Download"), func() {
+	tab.downloadButton = widget.NewButtonWithIcon(locale.T("Download"), icons.Download, func() {
 		tab.handleDownload()
 	})
 	tab.downloadButton.Importance = widget.MediumImportance
@@ -711,7 +713,7 @@ func (tab *CoreDashboardTab) handleDownload() {
 	}
 	tab.downloadInProgress = true
 	tab.downloadButton.Disable()
-	tab.setSingboxState("", "", 0.0)
+	tab.setSingboxState(nil, "", "", 0.0)
 
 	progressChan := make(chan core.DownloadProgress, 10)
 
@@ -726,7 +728,7 @@ func (tab *CoreDashboardTab) handleDownload() {
 		for progress := range progressChan {
 			fyne.Do(func() {
 				progressValue := float64(progress.Progress) / 100.0
-				tab.setSingboxState("", "", progressValue)
+				tab.setSingboxState(nil, "", "", progressValue)
 
 				switch progress.Status {
 				case "done":
@@ -737,7 +739,7 @@ func (tab *CoreDashboardTab) handleDownload() {
 					dialogs.ShowInfo(tab.controller.GetMainWindow(), locale.T("Download Complete"), progress.Message)
 				case "error":
 					tab.downloadInProgress = false
-					tab.setSingboxState("", locale.Tf("Download v%s", constants.RequiredCoreVersion), -1)
+					tab.setSingboxState(nil, "", locale.Tf("Download v%s", constants.RequiredCoreVersion), -1)
 					binDir := tab.controller.FileService.Layout.Data.Bin()
 					// Log the real cause: the dialog only ever said "see the log",
 					// while nothing actually wrote the failure to the log.
@@ -774,7 +776,7 @@ func (tab *CoreDashboardTab) createWintunBlock() fyne.CanvasObject {
 	title := widget.NewLabel(locale.T("Wintun"))
 	title.Importance = widget.MediumImportance
 
-	wintunHelpBtn := widget.NewButton("?", func() {
+	wintunHelpBtn := fynewidget.NewIconButton(icons.Help, locale.T("Help"), func() {
 		archDir := "amd64"
 		if runtime.GOARCH == "arm64" {
 			archDir = "arm64"
@@ -799,12 +801,12 @@ func (tab *CoreDashboardTab) createWintunBlock() fyne.CanvasObject {
 		content := container.NewVBox(widget.NewLabel(msg), urlLink, openBinBtn)
 		dialogs.ShowCustom(tab.controller.GetMainWindow(), locale.T("Wintun"), locale.T("Close"), content)
 	})
+	wintunHelpBtn.Importance = widget.LowImportance
 	tab.wintunHelpBtn = wintunHelpBtn
 
-	tab.wintunStatusLabel = widget.NewLabel(locale.T("Checking..."))
-	tab.wintunStatusLabel.Wrapping = fyne.TextWrapOff
+	tab.wintunStatusLabel = fynewidget.NewIconLabel(nil, locale.T("Checking..."))
 
-	tab.wintunDownloadButton = widget.NewButton(locale.T("Download"), func() {
+	tab.wintunDownloadButton = widget.NewButtonWithIcon(locale.T("Download"), icons.Download, func() {
 		tab.handleWintunDownload()
 	})
 	tab.wintunDownloadButton.Importance = widget.MediumImportance
@@ -844,7 +846,7 @@ func (tab *CoreDashboardTab) handleWintunDownload() {
 
 	tab.wintunDownloadInProgress = true
 	tab.wintunDownloadButton.Disable()
-	tab.setWintunState("", "", 0.0)
+	tab.setWintunState(nil, "", "", 0.0)
 
 	go func() {
 		progressChan := make(chan core.DownloadProgress, 10)
@@ -858,7 +860,7 @@ func (tab *CoreDashboardTab) handleWintunDownload() {
 		for progress := range progressChan {
 			fyne.Do(func() {
 				progressValue := float64(progress.Progress) / 100.0
-				tab.setWintunState("", "", progressValue)
+				tab.setWintunState(nil, "", "", progressValue)
 
 				if progress.Status == "done" {
 					tab.wintunDownloadInProgress = false
@@ -866,7 +868,7 @@ func (tab *CoreDashboardTab) handleWintunDownload() {
 					dialogs.ShowInfo(tab.controller.GetMainWindow(), locale.T("Download Complete"), progress.Message)
 				} else if progress.Status == "error" {
 					tab.wintunDownloadInProgress = false
-					tab.setWintunState("", locale.T("Download"), -1)
+					tab.setWintunState(nil, "", locale.T("Download"), -1)
 					// wintun.dll ищется рядом с выбранным ядром (SPEC 135 §3.3) —
 					// туда же её и класть руками.
 					coreDir := filepath.Dir(tab.controller.FileService.WintunPath)

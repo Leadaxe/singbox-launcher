@@ -10,6 +10,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 )
 
@@ -25,7 +26,7 @@ func newSourceUpdateBanner(ac *core.AppController) *sourceUpdateBanner {
 	b.label = widget.NewLabel("")
 	b.label.Importance = widget.HighImportance
 	b.label.Wrapping = fyne.TextWrapWord
-	closeBtn := widget.NewButtonWithIcon("", theme.CancelIcon(), func() {
+	closeBtn := fynewidget.NewIconButton(theme.CancelIcon(), locale.T("Close"), func() {
 		ac.DismissSourceUpdateNotice()
 	})
 	closeBtn.Importance = widget.LowImportance

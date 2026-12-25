@@ -8,7 +8,6 @@ import (
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
-	"fyne.io/fyne/v2/widget"
 )
 
 // listPanelStripeAlpha — прозрачность полосы зебры: цвет текста темы поверх
@@ -154,14 +153,14 @@ const legendGap = 2
 // цвета фона темы) совпадают с ним по обе стороны линии — шва нет. Вложенные
 // рамки так же прозрачны, поэтому подложка на любой глубине того же цвета;
 // вложенность читается по контурам.
-func NewLegendPanel(left fyne.CanvasObject, note *widget.Label, right, content fyne.CanvasObject) *fyne.Container {
+func NewLegendPanel(left fyne.CanvasObject, note *IconLabel, right, content fyne.CanvasObject) *fyne.Container {
 	outline := canvas.NewRectangle(color.Transparent)
 	outline.CornerRadius = theme.InputRadiusSize()
 	leftBg := canvas.NewRectangle(color.Transparent)
 	rightBg := canvas.NewRectangle(color.Transparent)
 	var noteObj fyne.CanvasObject = layout.NewSpacer()
 	if note != nil {
-		note.Truncation = fyne.TextTruncateEllipsis
+		note.Label.Truncation = fyne.TextTruncateEllipsis
 		noteObj = note
 	}
 	l := &legendPanelLayout{outline: outline, leftBg: leftBg, rightBg: rightBg, left: left, note: note, noteObj: noteObj, right: right}
@@ -172,7 +171,7 @@ func NewLegendPanel(left fyne.CanvasObject, note *widget.Label, right, content f
 type legendPanelLayout struct {
 	outline, leftBg, rightBg *canvas.Rectangle
 	left, noteObj, right     fyne.CanvasObject
-	note                     *widget.Label
+	note                     *IconLabel
 	content                  fyne.CanvasObject
 }
 
@@ -235,7 +234,7 @@ func (l *legendPanelLayout) Layout(_ []fyne.CanvasObject, size fyne.Size) {
 
 	nw := float32(0)
 	if l.note != nil && l.note.Visible() {
-		want := fyne.MeasureText(l.note.Text, theme.TextSize(), l.note.TextStyle).Width + 2*theme.InnerPadding()
+		want := l.note.textWidth()
 		avail := rx - 2*legendGap - (lx + lw)
 		nw = want
 		if avail < nw {

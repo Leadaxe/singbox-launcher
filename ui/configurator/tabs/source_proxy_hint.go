@@ -14,6 +14,8 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	corestate "singbox-launcher/core/state"
+	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
@@ -34,8 +36,8 @@ func proxyHintLine(src *corestate.Source, onTap func()) fyne.CanvasObject {
 	if !ok {
 		return nil
 	}
-	question := widget.NewLabel("⚠ " + locale.T("Is this a proxy, not a subscription?"))
-	question.Importance = widget.WarningImportance
+	question := fynewidget.NewIconLabel(icons.Warning, locale.T("Is this a proxy, not a subscription?"))
+	question.Label.Importance = widget.WarningImportance
 	add := widget.NewHyperlink(addAsProxyText(link), nil)
 	add.OnTapped = onTap
 	return container.NewHBox(question, add)
@@ -116,8 +118,7 @@ func addAsProxyContent(src *corestate.Source, link string) (fyne.CanvasObject, f
 		return box, func() bool { return false }
 	}
 	if wizardbusiness.ProxyCertCheckFailed(src) {
-		line("⚠ " + locale.T("The server certificate did not pass verification. While verification is on, this proxy will not connect.")).
-			Importance = widget.WarningImportance
+		box.Add(fynewidget.NewLevelLabel(locale.T("The server certificate did not pass verification. While verification is on, this proxy will not connect."), widget.WarningImportance))
 	}
 	skip := widget.NewCheck(locale.T("Do not verify the certificate"), nil)
 	box.Add(skip)

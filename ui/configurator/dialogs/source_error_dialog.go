@@ -44,6 +44,7 @@ import (
 	"singbox-launcher/core/config/subscription"
 	"singbox-launcher/core/state"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
 	"singbox-launcher/internal/urlsafe"
@@ -73,10 +74,11 @@ func ShowSourceErrorDialog(parent fyne.Window, sourceLabel string, meta *SourceD
 		return
 	}
 
-	title := dialogTitle(sourceLabel, meta)
+	title, icon := dialogTitle(sourceLabel, meta)
 	body := buildSourceErrorBody(parent, meta)
 
 	d := dialog.NewCustom(title, locale.T("Close"), body, parent)
+	d.SetIcon(icon)
 	d.Resize(fyne.NewSize(520, 380))
 	d.Show()
 }
@@ -84,23 +86,23 @@ func ShowSourceErrorDialog(parent fyne.Window, sourceLabel string, meta *SourceD
 // dialogTitle picks the most informative header for the modal.
 // ProviderAnnounce.ProfileTitle wins (provider-supplied display name);
 // fallback to the source row's own label; final fallback to a generic
-// string so the title bar is never blank.
-func dialogTitle(sourceLabel string, meta *SourceDiag) string {
-	prefix := "⚠ "
+// string so the title bar is never blank. The icon tells an error from a notice.
+func dialogTitle(sourceLabel string, meta *SourceDiag) (title string, icon fyne.Resource) {
+	icon = icons.Warning
 	if meta.Status.LastStatus != "err" && meta.Meta.ProviderAnnounce != nil && !meta.Meta.ProviderAnnounce.IsEmpty() {
 		// Success-with-notice path → info, not warning.
-		prefix = "📢 "
+		icon = icons.Announce
 	}
 	if meta.Meta.ProviderAnnounce != nil && meta.Meta.ProviderAnnounce.ProfileTitle != "" {
-		return prefix + meta.Meta.ProviderAnnounce.ProfileTitle
+		return meta.Meta.ProviderAnnounce.ProfileTitle, icon
 	}
 	if meta.Meta.ProfileTitle != "" {
-		return prefix + meta.Meta.ProfileTitle
+		return meta.Meta.ProfileTitle, icon
 	}
 	if sourceLabel != "" {
-		return prefix + sourceLabel
+		return sourceLabel, icon
 	}
-	return prefix + "Subscription"
+	return "Subscription", icon
 }
 
 // buildSourceErrorBody assembles the scrollable content area. Sections
@@ -235,7 +237,7 @@ func buildURLAffordance(parent fyne.Window, raw string) fyne.CanvasObject {
 		return lbl
 	}
 	host := hostnameForButton(raw)
-	btn := widget.NewButton(locale.Tf("🔗 Open %s", host), func() {
+	btn := widget.NewButtonWithIcon(locale.Tf("Open %s", host), icons.External, func() {
 		if err := platform.OpenURL(raw); err != nil {
 			debuglog.WarnLog("source_error_dialog: OpenURL(%s): %v", raw, err)
 		}

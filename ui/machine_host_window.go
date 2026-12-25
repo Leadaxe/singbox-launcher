@@ -16,6 +16,7 @@ import (
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/lxdclient"
 	"singbox-launcher/ui/components"
@@ -226,7 +227,7 @@ type hostView struct {
 	machineUp *widget.Label
 	machineSw *widget.Label
 	// archWarn — расхождение записанной платформы машины с настоящей.
-	archWarn *widget.Label
+	archWarn *fynewidget.IconLabel
 	// wantOS/wantArch — платформа, выбранная оператором при добавлении машины.
 	// Под неё собирается config.json (SPEC 098 §2.4), поэтому ошибка здесь
 	// не косметическая: конфиг уедет на машину, для которой он не собран.
@@ -293,7 +294,7 @@ type hostView struct {
 // вовсе, а MTU ради ширины окна стоял без подписи.
 type hostIfaceCard struct {
 	root   *fyne.Container
-	name   *widget.Label
+	name   *fynewidget.IconLabel
 	speeds *widget.Label
 	mtu    *widget.Label
 	addrs  *widget.Label
@@ -313,7 +314,7 @@ func newHostView() *hostView {
 		machine:     hostBoldLabel(locale.T("Reading host telemetry…")),
 		machineUp:   widget.NewLabelWithStyle("", fyne.TextAlignTrailing, fyne.TextStyle{}),
 		machineSw:   hostDimLabel(""),
-		archWarn:    widget.NewLabel(""),
+		archWarn:    fynewidget.NewIconLabel(icons.Warning, ""),
 		errBar:      widget.NewLabel(""),
 		cpuTitle:    hostBoldLabel(""),
 		cpuBar:      hostBar(),
@@ -345,7 +346,7 @@ func newHostView() *hostView {
 	v.machine.Truncation = fyne.TextTruncateEllipsis
 	v.machineSw.Wrapping = fyne.TextWrapOff
 	v.machineSw.Truncation = fyne.TextTruncateEllipsis
-	v.archWarn.Wrapping = fyne.TextWrapWord
+	v.archWarn.Label.Wrapping = fyne.TextWrapWord
 	v.archWarn.Hide()
 	v.disksHint.Wrapping = fyne.TextWrapWord
 	v.ifacesHint.Wrapping = fyne.TextWrapWord
@@ -923,7 +924,7 @@ func hostSameOrder(a, b []string) bool {
 // ответ демона.
 func newHostIfaceCard() *hostIfaceCard {
 	c := &hostIfaceCard{
-		name:   widget.NewLabelWithStyle("", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
+		name:   fynewidget.NewIconLabel(icons.DotOff, ""),
 		speeds: widget.NewLabel(""),
 		mtu:    widget.NewLabelWithStyle("", fyne.TextAlignTrailing, fyne.TextStyle{}),
 		addrs:  widget.NewLabel(""),
@@ -932,8 +933,7 @@ func newHostIfaceCard() *hostIfaceCard {
 	}
 	// Имя не переносится: это одно слово-идентификатор, и разорванное пополам
 	// оно перестаёт быть именем.
-	c.name.Wrapping = fyne.TextWrapOff
-	c.name.Truncation = fyne.TextTruncateEllipsis
+	c.name.Label.Truncation = fyne.TextTruncateEllipsis
 	c.speeds.Wrapping = fyne.TextWrapOff
 	c.mtu.Wrapping = fyne.TextWrapOff
 	// Адреса — единственная строка неограниченной длины: у v6-интерфейса их
@@ -975,11 +975,14 @@ func hostIndent() fyne.CanvasObject {
 func (c *hostIfaceCard) set(i lxdclient.HostInterface) {
 	// Лежачие гаснут кружком и не жирные: карточка остаётся на месте, но
 	// перестаёт спорить за внимание с работающими.
-	marker := "○"
-	if i.Up {
-		marker = "●"
+	if style := (fyne.TextStyle{Bold: i.Up}); c.name.Label.Text != i.Name || c.name.Label.TextStyle != style {
+		c.name.Label.TextStyle = style
+		if i.Up {
+			c.name.Set(icons.DotOK, i.Name)
+		} else {
+			c.name.Set(icons.DotOff, i.Name)
+		}
 	}
-	hostSetLabel(c.name, marker+" "+i.Name, fyne.TextStyle{Bold: i.Up})
 	// Лежачий гасит и скорости: «— down —» курсивом читается как пояснение, а
 	// не как значение.
 	hostSetLabel(c.speeds, hostIfaceSpeeds(i), fyne.TextStyle{Italic: !i.Up})

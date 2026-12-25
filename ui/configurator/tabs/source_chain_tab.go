@@ -278,9 +278,7 @@ func (f *chainForm) Content() fyne.CanvasObject {
 	var head []fyne.CanvasObject
 
 	if f.unsupported != "" {
-		warn := widget.NewLabel("⚠️ " + f.unsupported)
-		warn.Wrapping = fyne.TextWrapWord
-		warn.Importance = widget.WarningImportance
+		warn := fynewidget.NewLevelLabel(f.unsupported, widget.WarningImportance)
 		head = append(head, warn, widget.NewSeparator())
 	}
 
@@ -375,7 +373,7 @@ func (f *chainForm) rebuildHops() {
 		kind := widget.NewLabel(cand.KindText())
 		kind.Importance = widget.LowImportance
 
-		del := widget.NewButtonWithIcon("", theme.DeleteIcon(), func() {
+		del := fynewidget.NewIconButton(theme.DeleteIcon(), locale.T("Delete"), func() {
 			f.hops = append(f.hops[:idx:idx], f.hops[idx+1:]...)
 			f.rebuildHops()
 			f.changed()
@@ -393,9 +391,7 @@ func (f *chainForm) rebuildHops() {
 	}
 
 	for _, msg := range f.conflicts() {
-		warn := widget.NewLabel("⚠️ " + msg)
-		warn.Importance = widget.WarningImportance
-		warn.Wrapping = fyne.TextWrapWord
+		warn := fynewidget.NewLevelLabel(msg, widget.WarningImportance)
 		f.hopsBox.Add(warn)
 	}
 

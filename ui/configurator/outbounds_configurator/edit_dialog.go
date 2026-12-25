@@ -25,6 +25,7 @@ import (
 	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/core/template"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
 	"singbox-launcher/internal/textnorm"
@@ -159,7 +160,7 @@ func ShowEditDialog(
 		filterInvertCheck.SetChecked(!filterInvertCheck.Checked)
 		syncInvertBtn()
 	}
-	filterPickerBtn := widget.NewButton("🌐", func() {
+	filterPickerBtn := ttwidget.NewButtonWithIcon("", icons.Globe, func() {
 		var nodes []*config.ParsedNode
 		var pickerProxies []config.ProxySource
 		if editPresenter != nil {
@@ -189,10 +190,11 @@ func ShowEditDialog(
 			})
 	})
 	filterPickerBtn.Importance = widget.LowImportance
+	filterPickerBtn.SetToolTip(locale.T("Pick by country"))
 	// Compose: [entry stretches] [button 30px].
 	// SPEC 104: ссылка на справку по регуляркам с примерами — форма
 	// принимает тело выражения, и пользователю негде узнать синтаксис.
-	filterHelpBtn := ttwidget.NewButton("?", func() {
+	filterHelpBtn := ttwidget.NewButtonWithIcon("", icons.Help, func() {
 		if err := platform.OpenURL(directionFilterDocURL); err != nil {
 			dialog.ShowError(fmt.Errorf("%s: %w", locale.T("failed to open documentation"), err), parent)
 		}
@@ -301,7 +303,7 @@ func ShowEditDialog(
 	rawScroll.SetMinSize(fyne.NewSize(400, 360))
 
 	// Raw documentation button
-	rawDocButton := widget.NewButton(locale.T("📖 Documentation"), func() {
+	rawDocButton := widget.NewButtonWithIcon(locale.T("Documentation"), icons.Library, func() {
 		if err := platform.OpenURL(directionFilterDocURL); err != nil {
 			dialog.ShowError(fmt.Errorf("%s: %w", locale.T("failed to open documentation"), err), parent)
 		}
@@ -779,7 +781,7 @@ func ShowEditDialog(
 			status += locale.Tf(" | Also includes: %s", strings.Join(cfg.AddOutbounds, ", "))
 		}
 		if errorCount > 0 {
-			status += locale.Tf(" | ⚠️ %d source error(s)", errorCount)
+			status += locale.Tf(" | %d source error(s)", errorCount)
 		}
 		previewStatusLabel.SetText(status)
 	}

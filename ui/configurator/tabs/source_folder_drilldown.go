@@ -105,6 +105,7 @@ import (
 	"errors"
 	"fmt"
 	"image/color"
+	"strconv"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -114,9 +115,11 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
+	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 	corestate "singbox-launcher/core/state"
 	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/ui/components"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
@@ -478,9 +481,8 @@ func folderDrillHeader(
 	// могут стоять глубоко в списке, и без сводки состав выглядит здоровым,
 	// пока не проскроллишь до них (обкатка, заход 3).
 	if warnCount > 0 {
-		w := widget.NewLabel(fmt.Sprintf("%s %d %s",
-			previewUnsupportedMark, warnCount, locale.T("node error(s)")))
-		w.Importance = widget.WarningImportance
+		w := fynewidget.NewIconLabel(icons.Warning, fmt.Sprintf("%d %s", warnCount, locale.T("node error(s)")))
+		w.Label.Importance = widget.WarningImportance
 		rightItems = append(rightItems, w)
 	}
 
@@ -490,10 +492,8 @@ func folderDrillHeader(
 	// каким его прислал провайдер. Сложить их в одно число значило бы
 	// объявить сломанным то, что работает.
 	if warned := previewRowsWarned(rows); warned > 0 {
-		w := widget.NewLabel(fmt.Sprintf("%s %d",
-			previewUnsupportedMark, warned))
-		w.Importance = widget.MediumImportance
-		fynewidget.SetToolTipSafe(w, locale.Tf("⚠ %d node(s) with warnings", warned))
+		w := fynewidget.NewIconTipLabel(icons.Warning, strconv.Itoa(warned))
+		w.SetToolTip(locale.Tf("%d node(s) with warnings", warned))
 		rightItems = append(rightItems, w)
 	}
 
@@ -694,7 +694,7 @@ func applyFolderDrillChrome(
 	previewAllBtn *widget.Button,
 	addEntry *widget.Entry,
 	addBtn *widget.Button,
-	overflowBtn *widget.Button,
+	overflowBtn *ttwidget.Button,
 	kind corestate.SourceKind,
 	inContainer bool,
 ) {
@@ -711,10 +711,14 @@ func applyFolderDrillChrome(
 				addEntry.Disable()
 			}
 		}
-		for _, b := range []*widget.Button{addBtn, overflowBtn} {
-			if b == nil {
-				continue
-			}
+		var buttons []fyne.Disableable
+		if addBtn != nil {
+			buttons = append(buttons, addBtn)
+		}
+		if overflowBtn != nil {
+			buttons = append(buttons, overflowBtn)
+		}
+		for _, b := range buttons {
 			if enabled {
 				b.Enable()
 			} else {

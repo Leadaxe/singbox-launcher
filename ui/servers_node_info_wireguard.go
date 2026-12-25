@@ -26,6 +26,8 @@ import (
 	"singbox-launcher/core"
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/paths"
 	"singbox-launcher/internal/platform"
@@ -67,16 +69,16 @@ func endpointStateLabel(state string) string {
 	return state
 }
 
-// endpointStateMark — отметка состояния, как у пиров: ● зелёная — работает,
-// ● красная — выключен вручную, ○ серая — спит, освобождён, не собран.
-func endpointStateMark(state string) (string, widget.Importance) {
+// endpointStateIcon — отметка состояния, как у пиров: зелёная точка —
+// работает, красная — выключен вручную, кружок — спит, освобождён, не собран.
+func endpointStateIcon(state string) fyne.Resource {
 	switch state {
 	case services.EndpointStateUp:
-		return "●", widget.SuccessImportance
+		return icons.DotOK
 	case services.EndpointStateDisabled:
-		return "●", widget.DangerImportance
+		return icons.DotError
 	}
-	return "○", widget.LowImportance
+	return icons.DotOff
 }
 
 func endpointStateText(st services.EndpointStatus) string {
@@ -272,7 +274,7 @@ func buildWireGuardSection(source func() (services.EndpointSource, bool), box *f
 	// или применения конфига, говорит тултип.
 	btn = ttwidget.NewButton("", nil)
 	btn.SetToolTip(locale.T("Until the core restarts or the config is applied."))
-	stateMark := widget.NewLabel("")
+	stateMark := widget.NewIcon(nil)
 	stateText := widget.NewLabel("")
 	stateText.Truncation = fyne.TextTruncateEllipsis
 
@@ -281,12 +283,7 @@ func buildWireGuardSection(source func() (services.EndpointSource, bool), box *f
 	apply := func(st services.EndpointStatus) {
 		current = st
 		peers.update(st.Peers, time.Now())
-		mark, imp := endpointStateMark(st.State)
-		if stateMark.Importance != imp {
-			stateMark.Importance = imp
-			stateMark.Refresh()
-		}
-		stateMark.SetText(mark)
+		stateMark.SetResource(endpointStateIcon(st.State))
 		stateText.SetText(endpointStateText(st))
 		if st.State == services.EndpointStateDisabled {
 			btn.SetText(locale.T("Enable"))
@@ -394,7 +391,8 @@ type wireGuardPeerRows struct {
 }
 
 type wireGuardPeerRow struct {
-	mark, addr, age, rx, tx *widget.Label
+	mark              *widget.Icon
+	addr, age, rx, tx *widget.Label
 	// copyAddr — адрес последнего опроса для «Copy address»; пусто — пункта нет.
 	copyAddr string
 }
@@ -441,15 +439,11 @@ func (r *wireGuardPeerRows) update(peers []services.EndpointPeer, now time.Time)
 // хранит его и после ухода пира.
 func (row *wireGuardPeerRow) apply(p services.EndpointPeer, now time.Time, rxGrew bool) {
 	online := wireGuardPeerOnline(p, now, rxGrew)
-	mark, imp := "○", widget.LowImportance
 	if online {
-		mark, imp = "●", widget.SuccessImportance
+		row.mark.SetResource(icons.DotOK)
+	} else {
+		row.mark.SetResource(icons.DotOff)
 	}
-	if row.mark.Importance != imp {
-		row.mark.Importance = imp
-		row.mark.Refresh()
-	}
-	row.mark.SetText(mark)
 
 	row.copyAddr = ""
 	if p.LastHandshake.IsZero() {
@@ -476,7 +470,7 @@ func (row *wireGuardPeerRow) apply(p services.EndpointPeer, now time.Time, rxGre
 // копированием справа.
 func (r *wireGuardPeerRows) newRow(key string) (*wireGuardPeerRow, fyne.CanvasObject) {
 	row := &wireGuardPeerRow{
-		mark: widget.NewLabel(""),
+		mark: widget.NewIcon(nil),
 		addr: widget.NewLabel(""),
 		age:  widget.NewLabel(""),
 		rx:   widget.NewLabel(""),
@@ -486,8 +480,8 @@ func (r *wireGuardPeerRows) newRow(key string) (*wireGuardPeerRow, fyne.CanvasOb
 	keyLabel := widget.NewLabel(shortPeerKey(key))
 	keyLabel.Importance = widget.LowImportance
 
-	var more *widget.Button
-	more = widget.NewButtonWithIcon("", theme.MoreHorizontalIcon(), func() {
+	var more *ttwidget.Button
+	more = fynewidget.NewIconButton(theme.MoreHorizontalIcon(), locale.T("More actions"), func() {
 		items := []*fyne.MenuItem{}
 		if row.copyAddr != "" {
 			addr := row.copyAddr

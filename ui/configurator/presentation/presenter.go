@@ -34,6 +34,7 @@ import (
 
 	"singbox-launcher/core"
 	corestate "singbox-launcher/core/state"
+	"singbox-launcher/internal/fynewidget"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
@@ -213,6 +214,7 @@ func (p *WizardPresenter) ClearOutboundEditWindow() { p.openOutboundEditWindow =
 func (p *WizardPresenter) HoldCloseWhileOpen(w fyne.Window) {
 	p.heldWindows = append(p.heldWindows, w)
 	w.SetOnClosed(func() {
+		fynewidget.DestroyWindowToolTipLayer(w)
 		for i, h := range p.heldWindows {
 			if h == w {
 				p.heldWindows = append(p.heldWindows[:i:i], p.heldWindows[i+1:]...)

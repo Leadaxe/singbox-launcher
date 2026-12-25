@@ -41,6 +41,7 @@ import (
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
 	"singbox-launcher/internal/srstag"
@@ -76,9 +77,11 @@ func srsGroupDeadline(n int) time.Duration {
 	return d
 }
 
-func srsBtnDownload() string { return locale.T("⬇ upd") }
-func srsBtnLoading() string  { return locale.T("🔄 upd") }
-func srsBtnDone() string     { return locale.T("✔️ upd") }
+// Значок кнопки «upd» — состояние наборов правила: не скачаны, качаются,
+// скачаны.
+func srsBtnDownload() fyne.Resource { return icons.Download }
+func srsBtnLoading() fyne.Resource  { return icons.Waiting }
+func srsBtnDone() fyne.Resource     { return icons.OK }
 
 // srsEntriesTooltip возвращает строку URL для tooltip кнопки SRS.
 // customRuleSRSEntries возвращает записи SRS для строки правила, если это пресет с rule_sets; иначе ok=false.
@@ -183,7 +186,7 @@ func srsEntriesTooltip(entries []services.SRSEntry) string {
 // auto-download-on-open сценария (open configurator → preset enabled но SRS
 // потёрты): мы тихо пробуем скачать, на failure только лог. Иначе при
 // каждом открытии configurator'а без сети юзера бы засыпало popup'ами.
-// Button text всё равно вернётся к "⬇ upd" — юзер увидит что не скачано и
+// Значок кнопки вернётся к «скачать» — юзер увидит что не скачано и
 // может попробовать вручную.
 func runSRSDownloadAsync(
 	presenter *wizardpresentation.WizardPresenter,
@@ -199,7 +202,7 @@ func runSRSDownloadAsync(
 		return
 	}
 	btn.Disable()
-	btn.SetText(srsBtnLoading())
+	btn.SetIcon(srsBtnLoading())
 	dataDir, srsDir := model.DataDir, model.SrsDir()
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), srsGroupDeadline(len(srsEntries)))
@@ -212,14 +215,14 @@ func runSRSDownloadAsync(
 		presenter.UpdateUI(func() {
 			btn.Enable()
 			if err != nil {
-				btn.SetText(srsBtnDownload())
+				btn.SetIcon(srsBtnDownload())
 				debuglog.WarnLog("rules_tab: SRS download failed: %v", err)
 				if !silent {
 					showSRSDownloadFailed(guiState, model, srsEntries, err)
 				}
 				return
 			}
-			btn.SetText(srsBtnDone())
+			btn.SetIcon(srsBtnDone())
 			if outboundSelect != nil {
 				outboundSelect.Enable()
 			}
@@ -348,22 +351,22 @@ func rulesToolbarButtons(
 	p *wizardpresentation.WizardPresenter,
 	showAddRuleDialog ShowAddRuleDialogFunc,
 ) fyne.CanvasObject {
-	addRule := widget.NewButton(locale.T("➕ Add Rule"), func() {
+	addRule := widget.NewButtonWithIcon(locale.T("Add Rule"), icons.Add, func() {
 		showAddRuleDialog(p, nil, -1)
 	})
 	addRule.Importance = widget.LowImportance
-	addLib := widget.NewButton(locale.T("📚 Add from library"), func() {
+	addLib := widget.NewButtonWithIcon(locale.T("Add from library"), icons.Library, func() {
 		ShowRulesLibraryDialog(p, showAddRuleDialog)
 	})
 	addLib.Importance = widget.LowImportance
 	setTooltip(addLib, locale.T("Append copies of template presets to your rules list."))
 	// SPEC 220: правила ссылкой — общий с L×Box формат lxbox://rules/.
-	pasteRules := widget.NewButton(locale.T("📋 Paste rules"), func() {
+	pasteRules := widget.NewButtonWithIcon(locale.T("Paste rules"), icons.Paste, func() {
 		ShowPasteRulesDialog(p, showAddRuleDialog)
 	})
 	pasteRules.Importance = widget.LowImportance
 	setTooltip(pasteRules, locale.T("Import rules from a link or the https address of a rules file."))
-	copyLink := widget.NewButton(locale.T("🔗 Copy as link"), func() {
+	copyLink := widget.NewButtonWithIcon(locale.T("Copy as link"), icons.Link, func() {
 		ShowCopyRulesLinkDialog(p)
 	})
 	copyLink.Importance = widget.LowImportance
@@ -462,6 +465,7 @@ func buildSingleCustomRuleRow(
 	if mark != "" {
 		labelText += "  ·  " + mark
 	}
+	var lead fyne.CanvasObject
 	partsOutMissing := partsUseOut && wizardmodels.RulePartsOutChoice(customRule) == ""
 	if partsUseOut {
 		labelText += "  ·  " + locale.Tf("%d rules", len(customRule.Rule.Rules))
@@ -469,7 +473,7 @@ func buildSingleCustomRuleRow(
 	if partsOutMissing {
 		// Как у пресета с потерянной целью (паритет с L×Box): без выбора
 		// правило не выпускается.
-		labelText = "⚠ " + labelText
+		lead = fynewidget.RowIcon(icons.Warning)
 	}
 	label := ttwidget.NewLabel(labelText)
 	label.Wrapping = fyne.TextWrapOff
@@ -512,7 +516,11 @@ func buildSingleCustomRuleRow(
 	leftLead := buildRowDragLead(dragHandle, checkbox)
 	rightCluster := container.NewHBox(buildRowEditDelCluster(editButton, deleteButton), outboundWidget)
 
-	labelTap := newRowLabelToggleTap(label, checkbox)
+	var labelLine fyne.CanvasObject = label
+	if lead != nil {
+		labelLine = fynewidget.NewTextLine(lead, label)
+	}
+	labelTap := newRowLabelToggleTap(labelLine, checkbox)
 	var center fyne.CanvasObject = labelTap
 	if srsHF != nil {
 		center = container.NewBorder(nil, nil, nil, srsHF, labelTap)
@@ -665,7 +673,7 @@ func deleteCustomRuleSlot(
 	refreshRulesTabFromPresenter(presenter, showAddRuleDialog)
 }
 
-// createCustomRuleSRSButton создает кнопку ⬇/🔄/✔️ для пользовательского SRS-правила.
+// createCustomRuleSRSButton создает кнопку «upd» для пользовательского SRS-правила.
 func createCustomRuleSRSButton(
 	presenter *wizardpresentation.WizardPresenter,
 	model *wizardmodels.WizardModel,
@@ -678,11 +686,12 @@ func createCustomRuleSRSButton(
 	enableRuleOnSRSSuccess *bool,
 	rowGetter fynewidget.RowHoverGetter,
 ) *fynewidget.HoverForwardTTButton {
-	initialText := srsBtnDownload()
+	icon := srsBtnDownload()
 	if services.AllSRSDownloadedIn(model.DataDir, model.SrsDir(), srsEntries) {
-		initialText = srsBtnDone()
+		icon = srsBtnDone()
 	}
-	btn := fynewidget.NewHoverForwardTTButton(initialText, nil, rowGetter)
+	btn := fynewidget.NewHoverForwardTTButton(locale.T("upd"), nil, rowGetter)
+	btn.Icon = icon
 	btn.Importance = widget.LowImportance
 	if t := srsEntriesTooltip(srsEntries); t != "" {
 		btn.SetToolTip(t + srsLastUpdatedHint(model, srsEntries) + srsMissingSourceHint(srsEntries))

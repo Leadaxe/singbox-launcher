@@ -15,6 +15,7 @@ import (
 	"singbox-launcher/core"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 )
 
@@ -230,7 +231,7 @@ type errorStatusLine struct {
 
 func newErrorStatusLine(ac *core.AppController) *errorStatusLine {
 	l := &errorStatusLine{}
-	l.btn = ttwidget.NewButton("", func() {
+	l.btn = ttwidget.NewButtonWithIcon("", icons.Error, func() {
 		openErrorJournalWindow(ac, l.topic)
 	})
 	l.btn.Alignment = widget.ButtonAlignLeading
@@ -264,7 +265,7 @@ func (l *errorStatusLine) refresh() {
 		return
 	}
 	e := entries[len(entries)-1]
-	text := "❌ " + locale.Tf("%s: no connection", e.source)
+	text := locale.Tf("%s: no connection", e.source)
 	if e.count > 1 {
 		text += fmt.Sprintf(" ×%d", e.count)
 	}

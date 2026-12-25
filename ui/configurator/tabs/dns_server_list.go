@@ -154,21 +154,6 @@ func dnsConfigServerTags(m *wizardmodels.WizardModel) (live, emptied map[string]
 	return live, emptied
 }
 
-// dnsGroupMembersAfterMarks — состав группы в виде, который дописывается к
-// строке: после метки (🔒 ⚙ ⚠) двоеточие читалось бы как часть метки, там
-// состав отделяется точкой, как остальные части строки.
-func dnsGroupMembersAfterMarks(members, line string) string {
-	if members == "" {
-		return ""
-	}
-	for _, mark := range []string{"🔒", "⚙", "⚠", "📎"} {
-		if strings.HasSuffix(line, mark) {
-			return "  ·  " + strings.TrimPrefix(members, ":  ")
-		}
-	}
-	return members
-}
-
 func dnsGroupMembersSummary(obj map[string]interface{}, liveTags map[string]bool) string {
 	if obj == nil || obj["type"] != "group" {
 		return ""

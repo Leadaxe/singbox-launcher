@@ -11,8 +11,8 @@ import (
 
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
 const (
-	hostArchMismatchText = "⚠ This machine is recorded as %s, but the daemon reports %s. config.json is built for the recorded architecture — fix it in the machine settings."
-	hostOsMismatchText   = "⚠ This machine is recorded as %s, but the daemon runs on %s. config.json is built for the recorded platform — fix it in the machine settings."
+	hostArchMismatchText = "This machine is recorded as %s, but the daemon reports %s. config.json is built for the recorded architecture — fix it in the machine settings."
+	hostOsMismatchText   = "This machine is recorded as %s, but the daemon runs on %s. config.json is built for the recorded platform — fix it in the machine settings."
 )
 
 // Форматирование телеметрии хоста (SPEC 068 форка, §10b документации демона).
@@ -149,11 +149,11 @@ func hostFDText(open, limit *int) string {
 func hostMountFlags(m lxdclient.HostMount) string {
 	switch {
 	case m.ReadOnly && m.HoldsStateDir:
-		return locale.T("🔒 ro · ★ state")
+		return locale.T("ro · state")
 	case m.ReadOnly:
-		return locale.T("🔒 ro")
+		return locale.T("ro")
 	case m.HoldsStateDir:
-		return locale.T("★ state")
+		return locale.T("state")
 	default:
 		return ""
 	}

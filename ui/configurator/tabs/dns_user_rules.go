@@ -177,7 +177,7 @@ func showEditUserDNSRuleDialog(
 	dialogContent := container.NewBorder(nil, buttons, nil, nil, ed.tabs)
 	editWin.Resize(fyne.NewSize(500, 600))
 	fynewidget.CenterOnScreen(editWin)
-	editWin.SetContent(dialogContent)
+	fynewidget.SetWindowContent(editWin, dialogContent)
 	editWin.SetCloseIntercept(func() { editWin.Close() })
 	presenter.HoldCloseWhileOpen(editWin)
 	editWin.Show()

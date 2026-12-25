@@ -13,6 +13,7 @@ import (
 
 	"singbox-launcher/core/config/registry"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
@@ -58,9 +59,9 @@ func newGroupEditor(ctx *ruleFormCtx, g wizardmodels.RuleGroup, onRemove func())
 
 	title := widget.NewLabel(locale.T("Rule group"))
 	title.TextStyle = fyne.TextStyle{Bold: true}
-	remove := widget.NewButtonWithIcon("", theme.CancelIcon(), onRemove)
+	remove := fynewidget.NewIconButton(theme.CancelIcon(), locale.T("Delete"), onRemove)
 	remove.Importance = widget.LowImportance
-	addRule := widget.NewButton(locale.T("+ Rule"), func() {
+	addRule := widget.NewButtonWithIcon(locale.T("Rule"), icons.Add, func() {
 		ge.rules = append(ge.rules, newCondStackEditor(ctx, wizardmodels.RuleCondStack{}))
 		ge.relayout()
 		ctx.changed()
@@ -90,7 +91,7 @@ func (ge *groupEditor) relayout() {
 			ge.rulesBox.Add(ruleJoinLabel(join))
 		}
 		rule := r
-		remove := widget.NewButtonWithIcon("", theme.CancelIcon(), func() {
+		remove := fynewidget.NewIconButton(theme.CancelIcon(), locale.T("Delete"), func() {
 			st, err := rule.read(false)
 			ge.ctx.confirmRemove(st, err, locale.T("Remove this rule?"), func() { ge.removeRule(rule) })
 		})

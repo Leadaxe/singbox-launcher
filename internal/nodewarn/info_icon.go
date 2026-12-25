@@ -32,11 +32,13 @@ package nodewarn
 
 import (
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core/state"
+	"singbox-launcher/internal/icons"
 )
 
 // InfoIconSize — сторона квадрата под иконкой info в строке узла.
@@ -110,6 +112,9 @@ func InfoIconAccentCell() fyne.CanvasObject {
 // Обе иконки живут в дереве ВСЕГДА и лишь прячутся: Show/Hide не меняет состав
 // контейнера, а tightSubtitleLayout пропускает скрытые объекты и в MinSize, и
 // в Layout — места невидимый знак не занимает.
+//
+// Ведущее место общее: у узла с проблемой там значок её уровня, а знак уровня
+// из начала текста уходит (SetText).
 type InfoSubtitleLine struct {
 	// Content — готовый контейнер: вставляется туда, где раньше стоял один
 	// текст подстроки.
@@ -121,7 +126,7 @@ type InfoSubtitleLine struct {
 
 // NewInfoSubtitleLine оборачивает объект подстроки (canvas.Text у списков) в
 // строку с местами под иконку слева и справа.
-func NewInfoSubtitleLine(text fyne.CanvasObject) *InfoSubtitleLine {
+func NewInfoSubtitleLine(text *canvas.Text) *InfoSubtitleLine {
 	l := &InfoSubtitleLine{lead: InfoIconCell(), trail: InfoIconCell()}
 	l.lead.Hide()
 	l.trail.Hide()
@@ -166,6 +171,28 @@ func infoIconSides(in []state.NodeWarning) (lead, trail bool) {
 		return false, true
 	}
 	return true, false
+}
+
+// SetText показывает подстроку text узла с кодами in: знак уровня в её начале
+// («⚠ …», «❌ …») становится значком, info встаёт на своё место.
+func (l *InfoSubtitleLine) SetText(text string, in []state.NodeWarning) {
+	if l == nil {
+		return
+	}
+	mark, rest := icons.SplitMark(text)
+	c := l.Content.(*fyne.Container)
+	t := c.Objects[1].(*canvas.Text)
+	t.Text = rest
+	t.Refresh()
+	l.Update(in)
+	lead := l.lead.(*fyne.Container).Objects[0].(*widget.Icon)
+	if mark != nil {
+		lead.SetResource(mark)
+		l.lead.Show()
+	} else {
+		lead.SetResource(InfoIcon())
+	}
+	c.Refresh()
 }
 
 // Update ставит иконку на своё место по кодам узла.

@@ -22,6 +22,7 @@ import (
 
 	"singbox-launcher/core/config/registry"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/ui/components"
 	wizardmodels "singbox-launcher/ui/configurator/models"
@@ -276,12 +277,12 @@ func newCondFrame(ctx *ruleFormCtx, cond registry.RuleCondition, values map[stri
 		anyOf.Importance = widget.LowImportance
 		left.Add(anyOf)
 	}
-	remove := widget.NewButtonWithIcon("", theme.CancelIcon(), onRemove)
+	remove := fynewidget.NewIconButton(theme.CancelIcon(), locale.T("Delete"), onRemove)
 	remove.Importance = widget.LowImportance
-	var note *widget.Label
+	var note *fynewidget.IconLabel
 	if len(cond.Platforms) > 0 && !condPlatformHas(cond.Platforms, ctx.goos) {
-		note = widget.NewLabel("⚠ " + locale.T("Has no effect on this machine"))
-		note.Importance = widget.WarningImportance
+		note = fynewidget.NewIconLabel(icons.Warning, locale.T("Has no effect on this machine"))
+		note.Label.Importance = widget.WarningImportance
 	}
 	body := container.NewVBox()
 
