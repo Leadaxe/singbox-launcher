@@ -354,6 +354,9 @@ func (tab *CoreDashboardTab) updateVersionInfo() error {
 					locale.Tf("Download v%s", required),
 					-1,
 				)
+			case core.CompareCoreVersion(installedVersion, required) == core.CoreVersionNewer:
+				// Новее закреплённой — поставлена руками: не понижаем.
+				tab.setSingboxState(locale.Tf("%s (newer than v%s, kept)", installedVersion, required), "", -1)
 			case installedVersion != required:
 				// Стоит другая версия — нейтральная «Reinstall vX.Y.Z», без
 				// подталкивания: пользователь мог поставить вручную.

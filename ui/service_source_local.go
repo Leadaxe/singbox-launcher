@@ -153,6 +153,7 @@ func (s *localServiceSource) Snapshot() serviceSnapshot {
 	l.NeedsInstall = c.NeedsInstall() || c.State == core.DaemonServiceNotInstalled
 	l.NeedsBootstrap = c.NeedsBootstrap()
 	l.InstallSupported = c.InstallSupported()
+	l.KeptVersion = c.KeptVersion
 	l.CoreTooOld = c.State == core.DaemonServiceCoreTooOld
 	l.LauncherVersion = c.LauncherVersion
 	if !l.InstallSupported && !l.CoreTooOld {

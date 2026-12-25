@@ -138,7 +138,8 @@ func cronetLibAvailable(singboxPath string) bool {
 
 // coreVersionForBuildGate — версия ядра, которое исполнит конфиг этого
 // компьютера (config.CoreVersionProbe): в режиме службы — её копия ядра, она
-// может быть старше или новее ядра лаунчера, иначе установленное ядро. Служба
+// может быть старше или новее ядра лаунчера; в classic — защищённая копия, если
+// она новее и запустится она; иначе установленное ядро. Служба
 // версию ещё не назвала — установленное: из него её и ставят.
 //
 // Пустая строка = «версия неизвестна»: гейт по версии тогда не применяется
@@ -152,6 +153,8 @@ func (ac *AppController) coreVersionForBuildGate() string {
 		if v := nodeflow.KnownVersion(DaemonCachedVersion()); v != "" {
 			return v
 		}
+	} else if v := ac.classicNewerCopyVersion(); v != "" {
+		return v
 	}
 	version, err := ac.GetInstalledCoreVersion()
 	if err != nil {

@@ -5459,6 +5459,15 @@
   "✅ Core %s is current": {
     "value": "✅ Ядро %s актуально"
   },
+  "%s (newer than v%s, kept)": {
+    "value": "%s (новее v%s, остаётся)"
+  },
+  "This core stays: the launcher does not replace it with an older one.": {
+    "value": "Это ядро остаётся: лаунчер не заменяет его более старым."
+  },
+  "The service core %s is newer than the launcher core %s: it stays, Install or update the service does not replace it.": {
+    "value": "Ядро службы %s новее ядра лаунчера %s: оно остаётся, «Установить или обновить службу» его не заменит."
+  },
   "✅ Core %s is newer than required (%s)": {
     "value": "✅ Ядро %s новее требуемого (%s)"
   },
