@@ -4,7 +4,9 @@ import (
 	"net/url"
 	"strings"
 
+	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/widget"
+	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/fynewidget"
@@ -13,45 +15,44 @@ import (
 	"singbox-launcher/internal/urlsafe"
 )
 
-// supportLinkButton builds a small clickable icon for a source's provider
-// support / web-page link, to sit inline in the row's action cluster (info
-// panel) — no extra row height, no visible URL text.
-//
-//   - URL = meta.SupportURL (preferred) or meta.ProfileWebPageURL.
-//   - Icon: paper plane for Telegram links (t.me / tg://), else a
-//     generic link icon.
-//   - Tooltip: the full URL.
-//   - Click: opens the URL for safe schemes (http/https/tg, per urlsafe); an
-//     unsafe-but-present URL still shows the icon + tooltip but does not open.
-//   - Nothing present → nil (caller omits the button).
-func supportLinkButton(meta *sourceDiag, rowGetter func() *fynewidget.HoverRow) *fynewidget.HoverForwardButton {
+// supportLink — ссылка провайдера на поддержку или страницу подписки:
+// meta.SupportURL, без неё meta.ProfileWebPageURL. Значок — самолётик у
+// Telegram, иначе цепочка. ok=false — ссылки нет. Небезопасная схема
+// показывается, но не открывается (urlsafe).
+func supportLink(meta *sourceDiag) (icon fyne.Resource, link string, open func(), ok bool) {
 	if meta == nil {
-		return nil
+		return nil, "", nil, false
 	}
 	raw := strings.TrimSpace(meta.supportURL())
 	if raw == "" {
 		raw = strings.TrimSpace(meta.profileWebPageURL())
 	}
 	if raw == "" {
-		return nil
+		return nil, "", nil, false
 	}
-
-	iconRes := icons.Link
+	icon = icons.Link
 	if isTelegramURL(raw) {
-		iconRes = icons.Send
+		icon = icons.Send
 	}
-	safe := urlsafe.IsSafeAnnounceURL(raw)
-
-	btn := fynewidget.NewHoverForwardButtonWithIcon("", iconRes, func() {
-		if !safe {
+	return icon, raw, func() {
+		if !urlsafe.IsSafeAnnounceURL(raw) {
 			return
 		}
 		if err := platform.OpenURL(raw); err != nil {
 			debuglog.WarnLog("source support link: open %q failed: %v", raw, err)
 		}
-	}, rowGetter)
+	}, true
+}
+
+// supportLinkButton — supportLink кнопкой с адресом в подсказке; nil — ссылки
+// нет.
+func supportLinkButton(meta *sourceDiag) *ttwidget.Button {
+	icon, link, open, ok := supportLink(meta)
+	if !ok {
+		return nil
+	}
+	btn := fynewidget.NewIconButton(icon, link, open)
 	btn.Importance = widget.LowImportance
-	fynewidget.SetToolTipSafe(btn, raw)
 	return btn
 }
 

@@ -904,8 +904,8 @@ func foldGroupTags(s *wizardmodels.Source) []string {
 
 // sourceRowSubtitle — вторая строка источника в списке Sources, в том же
 // виде, что подзаголовок в списке серверов: у сервера — «протокол·транспорт·
-// защита», у группы — режим и состав, у папки — что это папка, у свёрнутой
-// папки или подписки — какими узлами она стоит в конфиге.
+// защита», у группы — режим и состав, у свёрнутой папки или подписки — какими
+// узлами она стоит в конфиге.
 func sourceRowSubtitle(src *wizardmodels.Source, sources []wizardmodels.Source) string {
 	if src == nil {
 		return ""
@@ -922,14 +922,8 @@ func sourceRowSubtitle(src *wizardmodels.Source, sources []wizardmodels.Source) 
 	case corestate.SourceKindAuto:
 		text = groupRowSubtitle(src, sources)
 	case corestate.SourceKindFolder, corestate.SourceKindSubscription:
-		if src.Kind == corestate.SourceKindFolder {
-			text = "\U0001F4C1 " + locale.T("folder")
-		}
 		if tags := foldGroupTags(src); len(tags) > 0 {
-			if text != "" {
-				text += " · "
-			}
-			text += locale.Tf("folded into %d node(s): %s", len(tags), strings.Join(tags, ", "))
+			text = locale.Tf("folded into %d node(s): %s", len(tags), strings.Join(tags, ", "))
 		}
 	}
 	// Обрезка по числу знаков: строка рисуется canvas.Text без переноса, и

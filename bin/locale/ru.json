@@ -86,9 +86,6 @@
   "The core on this machine is not running. Press Start in its row.": {
     "value": "Ядро на этой машине не запущено. Нажмите «Запустить» в её строке."
   },
-  "reachable": {
-    "value": "доступна"
-  },
   "Edit name, address and platform": {
     "value": "Изменить имя, адрес и платформу"
   },
@@ -1448,15 +1445,6 @@
   },
   "Chain": {
     "value": "Цепочка"
-  },
-  "[chain: %d]": {
-    "value": "[цепочка: %d]"
-  },
-  "· %d nodes": {
-    "value": "· %d узлов"
-  },
-  "· %d of %d nodes": {
-    "value": "· %d из %d узлов"
   },
   "[chain] core has no chain support": {
     "value": "[цепочка] ядро не умеет цепочки"
@@ -5383,9 +5371,6 @@
   },
   "the daemon does not answer": {
     "value": "демон не отвечает"
-  },
-  "unreachable": {
-    "value": "недоступен"
   },
   "uptime %s": {
     "value": "работает %s"
@@ -9431,5 +9416,92 @@
   },
   "answering…": {
     "value": "отвечает…"
+  },
+  "%[2]d of %[1]d servers": {
+    "value": {
+      "one": "%[2]d из %[1]d сервера",
+      "few": "%[2]d из %[1]d серверов",
+      "many": "%[2]d из %[1]d серверов",
+      "other": "%[2]d из %[1]d серверов"
+    }
+  },
+  "%d servers": {
+    "value": {
+      "one": "%d сервер",
+      "few": "%d сервера",
+      "many": "%d серверов",
+      "other": "%d сервера"
+    }
+  },
+  "1 server": {
+    "value": "1 сервер"
+  },
+  "%d warnings": {
+    "value": {
+      "one": "%d предупреждение",
+      "few": "%d предупреждения",
+      "many": "%d предупреждений",
+      "other": "%d предупреждения"
+    }
+  },
+  "1 warning": {
+    "value": "1 предупреждение"
+  },
+  "Back to the sources": {
+    "value": "Назад к источникам"
+  },
+  "Core did not start": {
+    "value": "Ядро не запустилось"
+  },
+  "Core is running": {
+    "value": "Ядро работает"
+  },
+  "Core is stopped": {
+    "value": "Ядро остановлено"
+  },
+  "Exchange log": {
+    "value": "Журнал обмена"
+  },
+  "Machine answers": {
+    "value": "Машина отвечает"
+  },
+  "Support page": {
+    "value": "Поддержка провайдера"
+  },
+  "Update error": {
+    "value": "Ошибка обновления"
+  },
+  "config build: %s": {
+    "value": "сборка конфига: %s"
+  },
+  "gave no servers": {
+    "value": "не дал серверов"
+  },
+  "has a note": {
+    "value": "есть пояснение"
+  },
+  "left out: %d": {
+    "value": "не вошло: %d"
+  },
+  "not in the config": {
+    "value": "не в конфиге"
+  },
+  "older than required": {
+    "value": "старее требуемого"
+  },
+  "servers in the chain: %d": {
+    "value": "серверов в цепочке: %d"
+  },
+  "this core cannot build chains": {
+    "value": "это ядро не умеет цепочки"
+  },
+  "update failed ×%d": {
+    "value": "не обновилась ×%d"
+  },
+  "update failed": {
+    "value": "не обновилась"
+  },
+  "updates every %s": {
+    "value": "обновляется каждые %s"
   }
 }
