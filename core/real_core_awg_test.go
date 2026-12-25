@@ -132,7 +132,18 @@ func runAWGPacketLine(t *testing.T, version string, lines map[string]string) {
 	if err := l.ac.RebuildConfigIfDirty(true); err != nil {
 		t.Fatalf("build: %v", err)
 	}
-	startCoreConfig(t, binary, l.configPath)
+	// A socket bound to the network card does not reach the server on this machine.
+	var built map[string]any
+	if raw, err := os.ReadFile(l.configPath); err != nil || json.Unmarshal(raw, &built) != nil {
+		t.Fatalf("config.json: %v", err)
+	}
+	delete(built["route"].(map[string]any), "auto_detect_interface")
+	raw, _ = json.Marshal(built)
+	clientPath := filepath.Join(t.TempDir(), "client.json")
+	if err := os.WriteFile(clientPath, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	startCoreConfig(t, binary, clientPath)
 	proxied := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{DisableKeepAlives: true,
 		Proxy: http.ProxyURL(&url.URL{Scheme: "http", Host: fmt.Sprintf("127.0.0.1:%d", mixed)})}}
 	var last error
@@ -148,6 +159,5 @@ func runAWGPacketLine(t *testing.T, version string, lines map[string]string) {
 		}
 		last = fmt.Errorf("%s %q", resp.Status, got)
 	}
-	config, _ := os.ReadFile(l.configPath)
-	t.Fatalf("no answer through the tunnel: %v\n%s", last, config)
+	t.Fatalf("no answer through the tunnel: %v\n%s", last, raw)
 }
