@@ -144,6 +144,7 @@ func CreateFinalTab(presenter *wizardpresentation.WizardPresenter, guiState *wiz
 		showBtn.Hide()
 	}
 	runner.onDone = func(text string, err error) {
+		progress.Stop() // Hide анимацию не останавливает: она перерисовывала бы окно и дальше
 		progress.Hide()
 		progressLabel.Hide()
 
