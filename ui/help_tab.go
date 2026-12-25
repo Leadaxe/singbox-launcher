@@ -15,7 +15,6 @@ import (
 	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
-	"singbox-launcher/ui/aichat"
 )
 
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
@@ -116,33 +115,5 @@ func CreateHelpTab(ac *core.AppController) fyne.CanvasObject {
 			githubLink,
 			layout.NewSpacer(),
 		),
-		widget.NewSeparator(),
-		aiChatEntrance(ac),
 	)
-}
-
-// aiChatEntrance — a block of its own for the AI chat: a heading, one line
-// about what it is, and the button; a dot in the caption of the button says
-// that there is something new in the chat.
-func aiChatEntrance(ac *core.AppController) fyne.CanvasObject {
-	chat := ac.AIChat()
-	button := widget.NewButton(aichat.EntranceLabel(chat), func() { // l10n-exempt: translated in ui/aichat
-		aichat.Open(ac.UIService.Application, chat)
-	})
-	button.Importance = widget.HighImportance
-	if chat == nil {
-		button.Disable()
-	}
-	aichat.OnUnseenChange(chat, func() { button.SetText(aichat.EntranceLabel(chat)) }) // l10n-exempt: translated in ui/aichat
-
-	heading := widget.NewLabelWithStyle(locale.T("🤖 AI assistant"), fyne.TextAlignCenter, fyne.TextStyle{Bold: true})
-	about := widget.NewLabel(locale.T("Ask in plain words: it finds why a site does not open and changes the settings for you."))
-	about.Alignment = fyne.TextAlignCenter
-	about.Wrapping = fyne.TextWrapWord
-
-	return container.NewPadded(container.NewVBox(
-		heading,
-		about,
-		container.NewHBox(layout.NewSpacer(), button, layout.NewSpacer()),
-	))
 }

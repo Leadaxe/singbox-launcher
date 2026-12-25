@@ -168,7 +168,7 @@
 | `ui/configurator/autogroupform` | Form of auto-group settings, shared by a Direction and a folded subscription. |
 | `ui/configurator/tailscaledoc` | "?" buttons at Tailscale fields that open the official documentation. |
 | `ui/traffic` | The Traffic Profiler window: live list, by process, by client, by rule. |
-| `ui/aichat` | The window of the AI chat: access code, conversation with cards, settings. The entrances are the tray menu and the Help tab. |
+| `ui/aichat` | The window of the AI chat: access code, conversation with cards, settings. The entrances are the AI chat tab and the tray menu. |
 
 `ui`:
 

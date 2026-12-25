@@ -13,6 +13,7 @@ import (
 	"singbox-launcher/core/events"
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/ui/aichat"
 	"singbox-launcher/ui/components"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 )
@@ -87,16 +88,21 @@ func NewApp(window fyne.Window, controller *core.AppController) *App {
 	settingsContent, refreshSettings := BuildSettingsContent(controller)
 	settingsTabItem := container.NewTabItem(locale.T("⚙️ Settings"),
 		components.WheelScroll(container.NewPadded(settingsContent), components.WrapInScrollWithGutter))
-	// Tab order: Core | Servers | 🔍 Diagnostics | ⚙️ Settings | ❓ Help.
-	// Settings sits between Diagnostics and Help — close to other
-	// "launcher behavior" controls and one click away from Help.
+	aiChatTabItem := container.NewTabItem(aiChatTabText(controller), createAIChatTab(controller))
+	// Tab order: Local | Remote | 🔍 Diagnostics | ⚙️ Settings | 🤖 AI chat | ❓ Help.
 	app.tabs = container.NewAppTabs(
 		coreTabItem,
 		app.clashAPITab,
 		container.NewTabItem(locale.T("🔍 Diagnostics"), CreateDiagnosticsTab(controller)),
 		settingsTabItem,
+		aiChatTabItem,
 		container.NewTabItem(locale.T("❓ Help"), CreateHelpTab(controller)),
 	)
+
+	aichat.OnUnseenChange(controller.AIChat(), func() {
+		aiChatTabItem.Text = aiChatTabText(controller)
+		app.tabs.Refresh()
+	})
 
 	// Set tab selection handler
 	app.tabs.OnSelected = func(item *container.TabItem) {
@@ -148,6 +154,8 @@ func NewApp(window fyne.Window, controller *core.AppController) *App {
 			// Пути раздела Storage (SPEC 135 §4.1): ядро могли скачать,
 			// версия ядра могла стать известной — перечитываем при входе.
 			refreshSettings()
+		case aiChatTabItem:
+			openAIChat(controller)
 		}
 		// Авто-обновление списка узлов идёт только на видимой вкладке Remote:
 		// опрашивать машину, пока пользователь смотрит на Local, незачем.
