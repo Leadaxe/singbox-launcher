@@ -835,7 +835,8 @@ func buildVarRow(presenter *wizardpresentation.WizardPresenter, model *wizardmod
 
 		field := container.NewVBox(se, hint)
 		row.SetEnabled(rowEnabled)
-		row.SetControl(fynewidget.FixedWidth(settingsFieldWidth, field))
+		// Шире прочих: подсказка внутри пустого поля видна целиком.
+		row.SetControl(fynewidget.FixedWidth(330, field))
 		setVarFieldToolTip(toolTip, se)
 		applySettingsRowDisabled(rowEnabled, resetBtn, se)
 		bindRowGate(gs, vd, rowEnabled, row, resetBtn, se)
