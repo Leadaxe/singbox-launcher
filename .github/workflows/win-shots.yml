@@ -1,0 +1,66 @@
+# Temporary: pictures of the real window on Windows with software OpenGL.
+name: Windows window pictures
+
+on:
+  push:
+    branches: [ claude/icons-tail ]
+
+permissions:
+  contents: read
+
+jobs:
+  shots:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Build
+        shell: cmd
+        env:
+          CGO_ENABLED: 1
+          GOOS: windows
+          GOARCH: amd64
+          APP_VERSION: v2.5.0
+        run: |
+          go install github.com/akavel/rsrc@latest
+          call build\build_windows.bat silent
+      - name: Lay out
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v2.5.0 -p "*win64-full.zip" -D dl
+          Expand-Archive (Get-ChildItem dl\*.zip).FullName app
+          $old = Get-ChildItem app -Recurse -Filter singbox-launcher*.exe | Select-Object -First 1
+          $root = $old.DirectoryName
+          $new = Get-ChildItem . -Filter singbox-launcher*.exe | Select-Object -First 1
+          "old $($old.FullName) new $($new.FullName)"
+          Copy-Item $new.FullName $old.FullName -Force
+          Copy-Item .github\win-shots\bin $root -Recurse -Force
+          New-Item -ItemType Directory -Force "$root\bin\locale" | Out-Null
+          Copy-Item bin\locale\*.json "$root\bin\locale" -Force
+          Copy-Item bin\wizard_template.json "$root\bin" -Force
+          Get-ChildItem $root -Recurse -File | ForEach-Object { "$($_.Length) $($_.FullName)" }
+          "EXE=$($old.FullName)" >> $env:GITHUB_ENV
+          "ROOT=$root" >> $env:GITHUB_ENV
+      - name: Pictures
+        shell: pwsh
+        run: ./.github/win-shots/shoot.ps1 -Exe $env:EXE -Out "$pwd\out"
+      - name: Logs
+        if: always()
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item "$env:ROOT\logs" out\logs -Recurse -ErrorAction SilentlyContinue
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: win-shots
+          path: out
+          retention-days: 3

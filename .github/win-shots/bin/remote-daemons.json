@@ -1,0 +1,1 @@
+[{"id": "router", "name": "Router", "addr": "127.0.0.1:1", "goos": "linux", "goarch": "arm64", "init_system": "procd"}, {"id": "vps", "name": "VPS", "addr": "127.0.0.1:2"}]
