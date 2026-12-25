@@ -240,7 +240,7 @@ func (c *chatClient) once(ctx context.Context, at address, relay bool, path stri
 	r := c.direct(ctx, at.Server, path, body, token)
 	if r != nil {
 		c.mu.Lock()
-		c.regionBlocked = r.errorCode == errRegion
+		c.regionBlocked = r.errorCode == errRegion && !r.region
 		c.mu.Unlock()
 	}
 	return r
@@ -341,6 +341,7 @@ type probeAnswer struct {
 	backup bool   // only the relay
 	url    string // nobody answered — the direct one
 	took   time.Duration
+	sent   *Sent
 }
 
 // probe — the same for the eyes of the person: the direct way is shown when it
@@ -352,7 +353,9 @@ func (c *chatClient) probe(at address) probeAnswer {
 	ctx, cancel := context.WithTimeout(context.Background(), pingTimeout)
 	defer cancel()
 	began := time.Now()
-	try := func(target string, skip bool) <-chan time.Duration { // 0 — no answer
+	ctxDirect, sentDirect := withSent(ctx, true)
+	ctxRelay, sentRelay := withSent(ctx, true)
+	try := func(ctx context.Context, target string, skip bool) <-chan time.Duration { // 0 — no answer
 		out := make(chan time.Duration, 1)
 		if skip {
 			out <- 0
@@ -374,14 +377,14 @@ func (c *chatClient) probe(at address) probeAnswer {
 		return out
 	}
 	directURL := at.Server + pathHealth
-	direct, relay := try(directURL, blocked), try(at.Relay, at.Relay == "")
+	direct, relay := try(ctxDirect, directURL, blocked), try(ctxRelay, at.Relay, at.Relay == "")
 	var spare time.Duration
 	var grace <-chan time.Time
 	for direct != nil || relay != nil {
 		select {
 		case took := <-direct:
 			if direct = nil; took > 0 {
-				return probeAnswer{ok: true, url: directURL, took: took}
+				return probeAnswer{ok: true, url: directURL, took: took, sent: sentDirect}
 			}
 			if spare > 0 {
 				relay = nil
@@ -395,9 +398,9 @@ func (c *chatClient) probe(at address) probeAnswer {
 		}
 	}
 	if spare > 0 {
-		return probeAnswer{ok: true, backup: true, url: at.Relay, took: spare}
+		return probeAnswer{ok: true, backup: true, url: at.Relay, took: spare, sent: sentRelay}
 	}
-	return probeAnswer{url: directURL, took: time.Since(began)}
+	return probeAnswer{url: directURL, took: time.Since(began), sent: sentDirect}
 }
 
 // alive — a sign-in page of a network or a stub of the provider is not an

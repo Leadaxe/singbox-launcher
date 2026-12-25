@@ -77,8 +77,8 @@ that it was stopped with your next message.
 
 ## Your own model
 
-With your own model the requests to it go from this computer with your key. The key never goes to the L×Box server;
-the conversation still does: the server writes the requests to the model, runs the assistant's tools and keeps the
+With your own model the requests to it go from this computer with your key. The key goes to the L×Box server only if you
+turn on **Go through the L×Box server**; the conversation goes there in any case: the server writes the requests to the model, runs the assistant's tools and keeps the
 conversation.
 
 - **Service.** **Google** is filled in: the address and the models are there, only the key is needed, and **Get a key**
@@ -93,17 +93,27 @@ conversation.
   others may be empty. When the address and the key are entered, the launcher asks the service for its models. Choose from
   the list or type a name. The model needs a context window of at least 128K tokens and must be able to call functions.
   **Restore defaults** brings back the models of Google.
+- **Go through the L×Box server** is off until you turn it on. With it on, the launcher passes the key to the L×Box server
+  together with the message, and the server itself contacts the service. The setting is there for Google and, by the exact
+  address, for OpenAI (`https://api.openai.com/v1`), OpenRouter (`https://openrouter.ai/api/v1`) and DeepSeek
+  (`https://api.deepseek.com`); requests to other addresses always go from this computer. When the service refuses by
+  country, the chat asks whether to turn it on: **Through the L×Box server** sends the same question again, **Not now**
+  leaves **Try again** and **Enter promo code**.
 - **Intelligence** is chosen in the chat, by the button with the chess piece; a level without models is not shown. The
   launcher asks the models in turn, from the chosen level down. The next one is
   asked when the one before it is over its limit, overloaded or silent; with a custom address, also when the service says
   that the model is not paid for or not allowed. A key that is not accepted and a lost connection
-  stop the queue. Under an answer stands the name of the model that gave it.
+  stop the queue. Under an answer stands the name of the model that gave it, a refusal names the model that refused; a
+  refusal by country also says by what way the request went.
+- **Connect** asks every model that has not been checked yet, one request to each. Those that do not fit are named with the
+  reason, and the button becomes **Connect anyway**.
 - **It asks before every change.** Connecting your own model turns off **Bypass permissions** and **Change
   configuration** once. You can turn them on again.
 - **Usage.** Under the conversation the launcher shows how many requests and tokens this chat has spent today; click the
-  line for details. It counts them itself, the numbers in your account with the service may differ.
-- **Check connection** checks the L×Box server and every model you entered, one request to each, and says by what way each request went: **via VPN**,
-  **past the VPN**, **without VPN** or **via the proxy of the environment**. With **Enable TUN** on, the requests of the
+  line for details. It counts them itself, those made by the L×Box server too; the numbers in your account with the service may differ.
+- **Check connection** checks the L×Box server and every model you entered, one request to each, and says by what way each request went: through which server,
+  **via VPN** when the core did not name it, **via Direct** when a routing rule leads past the VPN, **past the VPN**,
+  **without VPN**, **via the proxy of the environment** or **through the L×Box server**. With **Enable TUN** on, the requests of the
   launcher go into the VPN by your routing rules. Without it the chat goes through the local proxy of the core
   (**Enable proxy-in**), by the same rules; when that is off too, past the VPN. A proxy set in the environment variables
   comes first. A model on this computer or in the home network is reached directly. When the L×Box server has no way
@@ -152,6 +162,7 @@ It cannot record the traffic of another machine.
 | You press **Connect** for your own model, or **Check connection** with it before that | A random token made by the launcher, the launcher version, the operating system, the language. Not the key | Chat server |
 | You entered an address and a key of your own model, or opened its page with a saved key | A request for the list of models, with your key in the header | The AI service you chose (Google or a custom address), from this computer |
 | Your own model answers or is checked | The request written by the chat server: its instructions, the conversation and the data with labels in place of keys. With your key in the header | The AI service you chose (Google or a custom address), from this computer |
+| The same with **Go through the L×Box server** on | Your key with every request of the conversation and of the check, the name of the service and its models. The request to the service is sent by the server | Chat server, then the AI service you chose |
 | The AI service you chose answers | Its answer, with your key crossed out of it | Chat server |
 | A new conversation begins | A note that it began, the chosen level and permissions | Chat server, then the AI service |
 | You send a message | Its text, with keys and passwords replaced by labels | Chat server, then the AI service |
@@ -168,13 +179,13 @@ passes the request to the chat server and stores nothing.
 
 The relay also takes over when the server does not answer directly in 60 seconds; an action asked for in such a request
 still runs once. Once an answer came through the relay, the conversation stays on it to the end, after a restart of the
-launcher too; a new conversation tries the direct way again. If there is no answer in 150 seconds by either way, the chat
+launcher too; a new conversation tries the direct way again. If there is no answer in 150 seconds (240 with **Go through the L×Box server** on) by either way, the chat
 says that there is no connection.
 
 With your own model "then the AI service" in the table means the service you chose, reached from this computer with your
-key. Requests to the model go only to the address of that service: for Google it is built into the launcher
+key or, with **Go through the L×Box server** on, by that server with your key. Requests to the model go only to the address of that service: for Google it is built into the launcher
 (`generativelanguage.googleapis.com`), a custom address is entered by you. The address is never taken from the chat server
-and never sent to it. The key of one service is not sent to the address of another. To show the list of models, the launcher asks the service
+and never sent to it; with **Go through the L×Box server** on the server gets the name of the service and has the address itself. The key of one service is not sent to the address of another. To show the list of models, the launcher asks the service
 for it with your key as soon as the address and the key are entered. The launcher does not follow a redirect with a key. An address that begins with `http://` works too, but then the key and the conversation go without
 encryption; the page says so: **An http:// address: the key goes unencrypted**.
 
@@ -239,7 +250,7 @@ the computer. The launcher deletes them itself when there is nothing to take bac
 - Reported answers with their questions, for 30 days.
 - For each promo code: when it was activated and last used, how many messages it sent and how much of its limit is
   spent.
-- Your keys of AI services are not there. The service you chose for your own model keeps requests and answers
+- Your keys of AI services are not kept there. The service you chose for your own model keeps requests and answers
   by its own rules.
 - The AI service keeps requests and answers for up to 30 days under its own rules.
 

@@ -40,6 +40,8 @@ const (
 	PathVPN     PathKind = "vpn"     // the VPN is on and takes the traffic of programs (TUN)
 	PathProxy   PathKind = "proxy"   // through the proxy set for programs in the system environment
 	PathOutside PathKind = "outside" // the VPN is on without TUN: past it
+	PathDirect  PathKind = "direct"  // the VPN is on, a routing rule sends the request past it
+	PathServer  PathKind = "server"  // the L×Box server asks the service
 	PathVPNOff  PathKind = "vpn_off" // the VPN is off
 	PathUnknown PathKind = "unknown" // the VPN is on, more is not known
 )

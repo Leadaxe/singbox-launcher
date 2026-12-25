@@ -6630,7 +6630,12 @@
     "value": "Добавление серверов"
   },
   "Try again": {
-    "value": "Попробовать снова"
+    "value": "Попробовать снова",
+    "special": {
+      "1": {
+        "value": "Повторить"
+      }
+    }
   },
   "(saved account)": {
     "value": "(сохранённый аккаунт)"
@@ -8810,9 +8815,6 @@
   "The conversation and the saved API keys of all your models are removed from this device.": {
     "value": "Разговор и сохранённые API-ключи всех ваших моделей удаляются с этого устройства."
   },
-  "The key stays on this device. The conversation is kept on our server for 30 days.": {
-    "value": "Ключ остаётся на устройстве. Переписка хранится на нашем сервере 30 дней."
-  },
   "The model could not be checked. Try again later.": {
     "value": "Не удалось проверить модель. Попробуйте позже."
   },
@@ -9081,5 +9083,64 @@
   },
   "An http:// address: the key goes unencrypted": {
     "value": "Адрес http:// — ключ идёт без шифрования"
+  },
+  "%s does not answer from this country": {
+    "value": "%s не отвечает из этой страны"
+  },
+  "Requests can be sent through the L×Box server. Your key will pass through it.": {
+    "value": "Можно отправлять запросы через сервер L×Box. Ваш ключ будет проходить через него."
+  },
+  "through the L×Box server": {
+    "value": "через сервер L×Box"
+  },
+  "Through the L×Box server": {
+    "value": "Через сервер L×Box"
+  },
+  "Go through the L×Box server": {
+    "value": "Ходить через сервер L×Box"
+  },
+  "Turn on if the service does not answer from your country. The key passes through the server.": {
+    "value": "Включите, если сервис не отвечает из вашей страны. Ключ проходит через сервер."
+  },
+  "The key stays on this device unless “Go through the L×Box server” is on. The conversation is kept on our server for 30 days.": {
+    "value": "Ключ остаётся на устройстве, если не включена галка «Ходить через сервер L×Box». Переписка хранится на нашем сервере 30 дней."
+  },
+  "pool of %d servers": {
+    "value": {
+      "one": "пул из %d сервера",
+      "few": "пул из %d серверов",
+      "many": "пул из %d серверов",
+      "other": "пул из %d серверов"
+    }
+  },
+  "Request path: %s": {
+    "value": "Путь запроса: %s"
+  },
+  "Connect anyway": {
+    "value": "Всё равно подключить"
+  },
+  "Did not pass the check:": {
+    "value": "Не прошли проверку:"
+  },
+  "The service did not send a list of models. The ones below are already chosen.": {
+    "value": "Сервис не прислал список моделей. Ниже уже выбраны готовые."
+  },
+  "No connection to the service": {
+    "value": "Нет связи с сервисом"
+  },
+  "No connection to %s through “%s” (Direction %s). Choose another server.": {
+    "value": "Нет связи с %s через «%s» (направление %s). Выберите другой сервер."
+  },
+  "No connection to %s through “%s”. Choose another server.": {
+    "value": "Нет связи с %s через «%s». Выберите другой сервер."
+  },
+  "No connection to %s directly, without the VPN. A routing rule says so: choose a Direction in it.": {
+    "value": "Нет связи с %s напрямую, без VPN. Так велит правило маршрутизации: выберите в нём направление."
+  },
+  "A routing rule sends it past the VPN: choose a Direction in it.": {
+    "value": "Правило маршрутизации ведёт мимо VPN: выберите в нём направление."
+  },
+  "Choose another server in the Direction %s.": {
+    "value": "Выберите другой сервер в направлении %s."
   }
 }

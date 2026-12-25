@@ -190,6 +190,9 @@ type ownModel struct {
 	// Models — the queues of the person; nil — those of the service, a new build
 	// may bring others.
 	Models map[Level][]string
+	// Via — "Go through the L×Box server": see serverAsks. The setting belongs to
+	// its service.
+	Via bool
 }
 
 func (o ownModel) service() OwnService { return OwnServiceOf(o.Service) }
@@ -248,6 +251,8 @@ type googleRecord struct {
 	Key   string `json:"key"`
 	Level Level  `json:"level"`
 	On    bool   `json:"on"`
+	// Via — a build that does not know it asks Google by itself.
+	Via bool `json:"via_server,omitempty"`
 }
 
 // serviceRecord — a service of the field own_services; of Google only the queues
@@ -258,6 +263,7 @@ type serviceRecord struct {
 	Key     string             `json:"key,omitempty"`
 	Level   Level              `json:"level,omitempty"`
 	Models  map[Level][]string `json:"models,omitempty"`
+	Via     bool               `json:"via_server,omitempty"`
 }
 
 type servicesFile struct {
@@ -280,7 +286,7 @@ func (d deviceState) file() deviceFile {
 	f, s := deviceFile{deviceState: d}, servicesFile{Chosen: d.OwnChosen}
 	put := func(o ownModel, connected bool) {
 		if o.Service == ServiceGoogle {
-			r := &googleRecord{Key: o.Key, Level: o.Level, On: o.On}
+			r := &googleRecord{Key: o.Key, Level: o.Level, On: o.On, Via: o.Via}
 			if connected {
 				f.Google = r
 			} else {
@@ -294,7 +300,7 @@ func (d deviceState) file() deviceFile {
 		if connected {
 			s.Connected, s.On = o.place(), o.On
 		}
-		s.List = append(s.List, serviceRecord{Service: o.Service, Address: o.Address, Key: o.Key, Level: o.Level, Models: o.Models})
+		s.List = append(s.List, serviceRecord{Service: o.Service, Address: o.Address, Key: o.Key, Level: o.Level, Models: o.Models, Via: o.Via})
 	}
 	for _, o := range d.OwnKept {
 		put(o, false)
@@ -323,7 +329,7 @@ func (f deviceFile) state() deviceState {
 			googleModels = cleanModels(r.Models)
 			continue
 		}
-		o := ownModel{Service: r.Service, Address: CleanAddress(r.Address), Key: r.Key, Level: validOwnLevel(r.Level), Models: cleanModels(r.Models)}
+		o := ownModel{Service: r.Service, Address: CleanAddress(r.Address), Key: r.Key, Level: validOwnLevel(r.Level), Models: cleanModels(r.Models), Via: r.Via}
 		if len(o.Models) == 0 {
 			o.Models = nil
 		}
@@ -341,7 +347,7 @@ func (f deviceFile) state() deviceState {
 		if r == nil || i == 0 && broken {
 			continue
 		}
-		o := ownModel{Service: ServiceGoogle, Key: r.Key, Level: validOwnLevel(r.Level), Models: googleModels}
+		o := ownModel{Service: ServiceGoogle, Key: r.Key, Level: validOwnLevel(r.Level), Models: googleModels, Via: r.Via}
 		if i == 0 {
 			o.On = r.On
 			d.Own = &o

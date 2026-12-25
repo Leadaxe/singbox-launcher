@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 
+	"singbox-launcher/core/aichat"
 	"singbox-launcher/core/config"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/platform"
@@ -44,6 +45,16 @@ func (ac *AppController) hasAIChatProxy(address string) bool {
 	return err == nil && ac.aiChatProxy(u) != nil
 }
 
+func isThisComputer(address string) bool {
+	u, err := url.Parse(address)
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback() || host == "localhost" || strings.HasSuffix(host, ".localhost")
+}
+
 func isHomeHost(host string) bool {
 	host = strings.ToLower(host)
 	if ip := net.ParseIP(host); ip != nil {
@@ -60,6 +71,8 @@ type aiChatRoundTripper struct {
 	direct     *http.Transport
 	proxy      func(*url.URL) *url.URL
 	lastResort bool
+	// way — see aiChatWay; nil — nobody asks.
+	way func(address *url.URL, port string, lost bool) (aichat.PathKind, *aichat.PathExit)
 }
 
 type aiChatProxyKey struct{}
@@ -78,10 +91,39 @@ func aiChatProxied(direct *http.Transport) *http.Transport {
 	return t
 }
 
+func (t *aiChatRoundTripper) tellingWay(way func(*url.URL, string, bool) (aichat.PathKind, *aichat.PathExit)) *aiChatRoundTripper {
+	t.way = way
+	return t
+}
+
+// RoundTrip also tells the way of a request that is asked about, see
+// aichat.Sent: while its connection is open, the core still names it.
 func (t *aiChatRoundTripper) RoundTrip(r *http.Request) (*http.Response, error) {
+	sent := aichat.SentOf(r.Context())
+	if sent == nil || t.way == nil {
+		resp, _, err := t.roundTrip(r)
+		return resp, err
+	}
+	port := &aiChatPort{}
+	resp, past, err := t.roundTrip(r.WithContext(context.WithValue(r.Context(), aiChatPortKey{}, port)))
+	switch {
+	case past:
+		sent.Went(aichat.PathOutside, nil)
+	case errors.Is(r.Context().Err(), context.Canceled): // nobody waits
+	case err != nil || sent.Always || resp.StatusCode >= http.StatusBadRequest:
+		if kind, exit := t.way(r.URL, port.last(), err != nil); kind != "" {
+			sent.Went(kind, exit)
+		}
+	}
+	return resp, err
+}
+
+// roundTrip — past: the local proxy did not take the request, it went directly.
+func (t *aiChatRoundTripper) roundTrip(r *http.Request) (resp *http.Response, past bool, err error) {
 	proxy := t.proxy(r.URL)
 	if proxy == nil {
-		return t.direct.RoundTrip(r)
+		resp, err = t.direct.RoundTrip(r)
+		return resp, false, err
 	}
 	var sent atomic.Bool
 	ctx := context.WithValue(r.Context(), aiChatProxyKey{}, proxy)
@@ -90,13 +132,13 @@ func (t *aiChatRoundTripper) RoundTrip(r *http.Request) (*http.Response, error) 
 	if r.Body != nil && r.GetBody != nil {
 		body, err := r.GetBody()
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		first.Body = body
 	}
-	resp, err := aiChatProxied(t.direct).RoundTrip(first)
+	resp, err = aiChatProxied(t.direct).RoundTrip(first)
 	if err == nil {
-		return resp, nil
+		return resp, false, nil
 	}
 	var op *net.OpError
 	noProxy := errors.As(err, &op) && op.Op == "proxyconnect"
@@ -105,8 +147,9 @@ func (t *aiChatRoundTripper) RoundTrip(r *http.Request) (*http.Response, error) 
 		if r.Body != nil {
 			_ = r.Body.Close()
 		}
-		return nil, err
+		return nil, false, err
 	}
 	debuglog.WarnLog("aichat: %s through the local proxy of the core: %v; directly now", r.URL.Host, err)
-	return t.direct.RoundTrip(r)
+	resp, err = t.direct.RoundTrip(r)
+	return resp, true, err
 }

@@ -17,7 +17,7 @@ func (s *Server) EnableAIChat(chat *aichat.Controller) {
 		{"GET", "/aichat/state", ClassRead, true, "AI chat: activation, busy, status, entries with their ids and card states", h.state},
 		{"POST", "/aichat/activate", ClassChange, true, "Activate a promo code: {\"code\"}", h.activate},
 		{"GET", "/aichat/own-model", ClassRead, true, "The screen of the own model: the services, the service and address in the form, the models by level (default_models — they are those of the service), the last outcome of every model; has_key in place of the key", h.ownModel},
-		{"POST", "/aichat/own-model", ClassDangerous, true, "The own model: {\"action\": connect|save|level|on|off|delete|list, \"service\"?: google|custom, \"address\"?, \"key\"?, \"level\"?, \"models\"?: {\"low\": [], \"medium\": [], \"high\": []}, \"default_models\"?}; a key belongs to its service and the origin of its address: with another one the saved key of that place is used or none; list asks the service for its models; delete erases the key of the service and address, without them that of the connected model; the key is not returned", h.ownModel},
+		{"POST", "/aichat/own-model", ClassDangerous, true, "The own model: {\"action\": connect|save|level|on|off|delete|list, \"service\"?: google|custom, \"address\"?, \"key\"?, \"level\"?, \"models\"?: {\"low\": [], \"medium\": [], \"high\": []}, \"default_models\"?, \"via_server\"?}; via_server — go through the L×Box server: it asks the service itself and gets the key, only where server_name is not empty; a key belongs to its service and the origin of its address: with another one the saved key of that place is used or none; list asks the service for its models; delete erases the key of the service and address, without them that of the connected model; the key is not returned", h.ownModel},
 		{"POST", "/aichat/check", ClassChange, true, "Check connection: the chat server and, with {\"model\": true}, every model of the own service as saved; each takes a request of its key", h.check},
 		{"POST", "/aichat/message", ClassChange, true, "Send a message: {\"text\"}; the answer appears in /aichat/state", h.message},
 		{"POST", "/aichat/decision", ClassDangerous, true, "Decide on an entry: {\"id\", \"action\": approve|disable|decline|report|good|bad, \"note\"?}", h.decision},
@@ -100,6 +100,7 @@ func (h aiChatHandlers) ownModel(w http.ResponseWriter, r *http.Request) {
 		Level    string                    `json:"level"`
 		Models   map[aichat.Level][]string `json:"models"`
 		Defaults bool                      `json:"default_models"`
+		Via      *bool                     `json:"via_server"`
 	}
 	if !h.post(w, r, &req) {
 		return
@@ -143,6 +144,9 @@ func (h aiChatHandlers) ownModel(w http.ResponseWriter, r *http.Request) {
 	} else if req.Models != nil {
 		in.Models = req.Models
 	}
+	if req.Via != nil {
+		in.ViaServer = *req.Via
+	}
 	ok, failure := true, "no own model is connected"
 	switch req.Action {
 	case "connect":
@@ -185,6 +189,7 @@ func (h aiChatHandlers) ownForm(in aichat.OwnInput, connected bool) map[string]a
 	return map[string]any{
 		"services": services, "service": in.Service, "name": in.Name(), "address": in.Address, "has_key": in.Key != "",
 		"connected": connected, "level": in.Level, "models": models, "default_models": !in.Changed(), "checks": h.chat.OwnChecks(in),
+		"via_server": in.ViaServer, "server_name": in.ServerName(),
 	}
 }
 
