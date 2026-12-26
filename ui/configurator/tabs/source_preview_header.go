@@ -37,6 +37,8 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	corestate "singbox-launcher/core/state"
+	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/uitheme"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 )
 
@@ -53,16 +55,16 @@ func sourcePreviewCard(src *corestate.Source) fyne.CanvasObject {
 	}
 	meta := diagOf(src)
 
-	title := sourcePreviewCardTitle(src, meta)
+	title := sourcePreviewCardTitle(src)
 	announce := sourcePreviewAnnounceText(meta)
-	support := supportLinkButton(meta, nil)
+	support := supportLinkButton(meta)
 
 	if title == "" && announce == "" && support == nil {
 		return nil
 	}
 
 	titleLabel := widget.NewLabel(title)
-	titleLabel.TextStyle = fyne.TextStyle{Bold: true}
+	titleLabel.TextStyle = uitheme.Heading
 	// Ловушка fyne-label-minwidth-trap: Label без переноса задаёт окну
 	// min-width своей строкой. Имя провайдера бывает длинным, а у подписки без
 	// имени сюда попадает URL — окно раздувалось бы на весь экран.
@@ -80,7 +82,7 @@ func sourcePreviewCard(src *corestate.Source) fyne.CanvasObject {
 
 	box := container.NewVBox(titleRow)
 	if announce != "" {
-		msg := widget.NewLabel(announce)
+		msg := fynewidget.NewLabel(announce)
 		msg.Wrapping = fyne.TextWrapWord
 		msg.Importance = widget.LowImportance
 		box.Add(msg)
@@ -90,10 +92,7 @@ func sourcePreviewCard(src *corestate.Source) fyne.CanvasObject {
 }
 
 // sourcePreviewCardTitle — как источник зовут в шапке Preview.
-func sourcePreviewCardTitle(src *corestate.Source, meta *sourceDiag) string {
-	if t := strings.TrimSpace(meta.profileTitle()); t != "" {
-		return t
-	}
+func sourcePreviewCardTitle(src *corestate.Source) string {
 	return strings.TrimSpace(wizardbusiness.SourceDisplayName(*src))
 }
 

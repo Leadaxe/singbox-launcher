@@ -4,7 +4,6 @@ package tabs
 import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/ui/configurator/outbounds_configurator"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
@@ -28,15 +27,7 @@ func CreateDirectionsTab(presenter *wizardpresentation.WizardPresenter) fyne.Can
 	configuratorContent, refreshOutboundsConfigurator := outbounds_configurator.NewConfiguratorContent(guiState.Window, presenter, onConfiguratorApply)
 	guiState.RefreshOutboundsConfiguratorList = refreshOutboundsConfigurator
 
-	// Ведущий разделитель убран — см. topBlock выше: строку под вкладками
-	// рисует сам AppTabs. Замыкающий оставлен: он отбивает список от низа
-	// окна.
-	content := container.NewVBox(
-		configuratorContent,
-		widget.NewSeparator(),
-	)
-
-	scrollContainer := container.NewScroll(content)
+	scrollContainer := container.NewVScroll(container.NewVBox(configuratorContent))
 	// Нижняя граница, а не высота: скролл — корень вкладки, и AppTabs отдаёт
 	// ему всю площадь. Прежний минимум «62 % высоты окна на момент создания»
 	// становился минимумом всего Мастера (AppTabs считает его по всем

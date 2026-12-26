@@ -40,6 +40,10 @@ func lineText(o fyne.CanvasObject) (text string, style fyne.TextStyle, ok bool) 
 	switch l := o.(type) {
 	case *ttwidget.Label:
 		return l.Text, l.TextStyle, true
+	case *TipLabel:
+		return l.Text, l.TextStyle, true
+	case *Label:
+		return l.Text, l.TextStyle, true
 	case *widget.Label:
 		return l.Text, l.TextStyle, true
 	}
@@ -154,7 +158,7 @@ func tipIcon(icon fyne.Resource, tip string, side float32) fyne.CanvasObject {
 		img.SetMinSize(fyne.NewSquareSize(side))
 		return img
 	}
-	i := ttwidget.NewIcon(icon)
+	i := NewTipIcon(icon)
 	i.SetToolTip(tip)
 	return container.NewGridWrap(fyne.NewSquareSize(side), i)
 }

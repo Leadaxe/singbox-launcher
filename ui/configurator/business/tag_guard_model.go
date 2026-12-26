@@ -18,6 +18,7 @@ import (
 	"strings"
 
 	corestate "singbox-launcher/core/state"
+	"singbox-launcher/core/stateedit"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
@@ -44,7 +45,7 @@ func ModelTagOwners(model *wizardmodels.WizardModel) map[string]string {
 		d := &model.GlobalOutbounds[i]
 		claim(d.Tag, "Direction")
 		if d.Auto != nil && d.Tag != "" {
-			claim(d.AutoTag(), "Direction auto group")
+			claim(d.AutoTag(), directionAutoOwner)
 		}
 	}
 	for _, tag := range ModelReplaceTags(model) {
@@ -76,16 +77,7 @@ func ModelReplaceTags(model *wizardmodels.WizardModel) []string {
 }
 
 // replaceTagsOf — теги свёртки одного источника; nil — не свёрнут.
-func replaceTagsOf(s *wizardmodels.Source) []string {
-	r := s.Replace
-	if r == nil || strings.TrimSpace(r.Tag) == "" {
-		return nil
-	}
-	if r.Mode == corestate.FolderReplaceBoth {
-		return []string{r.Tag, r.Tag + "-auto"}
-	}
-	return []string{r.Tag}
-}
+func replaceTagsOf(s *wizardmodels.Source) []string { return stateedit.FoldTags(s) }
 
 // ModelRootNodeTags — теги ВЕРХНИХ узлов (вне папок): server, chain, auto в
 // корне `sources[]`.
@@ -142,6 +134,13 @@ func KnownRuleTargetTags(model *wizardmodels.WizardModel) map[string]bool {
 	return known
 }
 
+// ReservedAutoOwner — имя `<Направление>-auto` при выключенном автовыборе: в
+// конфиге его нет, но включить автовыбор, пока имя занято, нельзя.
+const ReservedAutoOwner = "Direction auto-select"
+
+// directionAutoOwner — имя включённого автовыбора Направления.
+const directionAutoOwner = "Direction auto group"
+
 // ReplaceTagOwner — кто, КРОМЕ свёртки самого источника sourceIndex, уже
 // носит тег tag: вид владельца той же формулой, что у ModelTagOwners; ""
 // — тег свободен.
@@ -150,19 +149,25 @@ func KnownRuleTargetTags(model *wizardmodels.WizardModel) map[string]bool {
 // предупреждение, а не запрет. Сборка решает сама: Направление, свёртка
 // выше по списку или тег шаблона — свёртка не соберётся (replace_tag_conflict),
 // узел-тёзка получит суффикс.
+// Имя автовыбора Направления названо и тогда, когда сам автовыбор выключен
+// (ReservedAutoOwner).
 func ReplaceTagOwner(model *wizardmodels.WizardModel, sourceIndex int, tag string) string {
 	tag = strings.TrimSpace(tag)
 	if model == nil || tag == "" {
 		return ""
 	}
-	for i := range model.GlobalOutbounds {
-		d := &model.GlobalOutbounds[i]
+	dirs := rootNames(model).Directions // автовыбор Направления шаблона виден только там
+	for i := range dirs {
+		d := &dirs[i]
 		if strings.TrimSpace(d.Tag) == tag {
 			return "Direction"
 		}
 		if d.Auto != nil && d.Tag != "" && d.AutoTag() == tag {
-			return "Direction auto group"
+			return directionAutoOwner
 		}
+	}
+	if stateedit.AutoSelectOf(dirs, tag, "") != "" {
+		return ReservedAutoOwner
 	}
 	for i := range model.Sources {
 		if i == sourceIndex {

@@ -117,7 +117,6 @@ func OpenMachineWireLogWindow(ac *core.AppController, d services.RemoteDaemon, s
 		setClipboard(h + "\n\n" + t)
 	})
 	closeBtn := widget.NewButton(locale.T("Close"), func() { win.Close() })
-	closeBtn.Importance = widget.HighImportance
 
 	win.SetContent(container.NewPadded(container.NewBorder(
 		container.NewVBox(summary, widget.NewSeparator()),

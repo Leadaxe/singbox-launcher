@@ -101,8 +101,11 @@ type checkContentWrap struct {
 
 func newCheckContentWrap(check *widget.Check, content fyne.CanvasObject, contentToolTip string) fyne.CanvasObject {
 	w := &checkContentWrap{check: check, child: content}
-	if lbl, ok := content.(*ttwidget.Label); ok {
+	switch lbl := content.(type) {
+	case *ttwidget.Label:
 		w.ttLabel = lbl
+	case *TipLabel:
+		w.ttLabel = &lbl.Label
 	}
 	w.ExtendBaseWidget(w)
 

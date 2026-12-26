@@ -17,6 +17,7 @@ import (
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 	"singbox-launcher/ui/components"
 )
 
@@ -139,7 +140,7 @@ func OpenMachineResourcesWindow(ac *core.AppController, d services.RemoteDaemon)
 // resourceRow — строка одного ресурса: имя, размеры, состояние и действия.
 func resourceRow(win fyne.Window, registry *services.RemoteRegistry,
 	d services.RemoteDaemon, e services.ResourceEntry, reload func()) fyne.CanvasObject {
-	name := widget.NewLabelWithStyle(e.Name, fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+	name := widget.NewLabelWithStyle(e.Name, fyne.TextAlignLeading, uitheme.Heading)
 
 	var stateText string
 	var stateIcon fyne.Resource
@@ -174,7 +175,7 @@ func resourceRow(win fyne.Window, registry *services.RemoteRegistry,
 			text += locale.T("in use by the machine's config — the previous version stays there")
 		}
 		if text != "" {
-			l := widget.NewLabel(text)
+			l := fynewidget.NewLabel(text)
 			l.Truncation = fyne.TextTruncateEllipsis
 			l.Importance = widget.LowImportance
 			detail = l

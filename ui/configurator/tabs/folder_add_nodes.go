@@ -127,7 +127,7 @@ func (f *folderAddNodes) showPasteDialog() {
 
 	// Ловушка fyne-label-minwidth-trap: подсказка обязана переноситься, иначе
 	// одна длинная строка задаёт диалогу min-width во весь экран.
-	hint := widget.NewLabel(locale.T(folderAddNodesPasteHintText))
+	hint := fynewidget.NewLabel(locale.T(folderAddNodesPasteHintText))
 	hint.Wrapping = fyne.TextWrapWord
 	hint.Importance = widget.LowImportance
 
@@ -240,6 +240,9 @@ func (f *folderAddNodes) applyFiles(paths []string) {
 		}
 		total.Added += res.Added
 		total.SkippedSubscriptions += res.SkippedSubscriptions
+		if len(res.Skipped) > 0 {
+			failed = append(failed, name+":\n"+wizardbusiness.SkippedText(res.Skipped))
+		}
 	}
 	f.finish(total, failed)
 }
@@ -264,9 +267,7 @@ func (f *folderAddNodes) applyInput(text, defaultTag string) {
 
 // humanError переводит машинную формулировку ядра в текст локали.
 //
-// Единственный случай, который стоит перевода, — подписка в папке: остальные
-// ошибки ядра («no valid URLs to add», «битый JSON») пользователь читает
-// как есть, они уже так показываются на вкладке Sources.
+// У подписки в папке свой текст с советом; отказы разбора переводит locale.
 //
 // Сравнение сентинелом, а не подстрокой сообщения: правка формулировки в
 // business не должна тихо отключать перевод.
@@ -277,7 +278,7 @@ func (f *folderAddNodes) humanError(err error) error {
 	if errors.Is(err, wizardbusiness.ErrSubscriptionInFolder) {
 		return fmt.Errorf("%s", locale.T(folderAddNodesSubscriptionText))
 	}
-	return err
+	return locale.LocalErr(err)
 }
 
 // addWarp — генератор Cloudflare WARP: тот же диалог, что в Sources, только
@@ -322,6 +323,13 @@ func (f *folderAddNodes) finish(res wizardbusiness.FolderFillResult, failed []st
 	if res.SkippedSubscriptions > 0 {
 		failed = append(failed, locale.T(folderAddNodesSubscriptionText))
 	}
+	if len(failed) == 0 && len(res.Skipped) > 0 {
+		reportFolderNotAdded(f.win, res)
+		return
+	}
+	if len(res.Skipped) > 0 {
+		failed = append(failed, wizardbusiness.SkippedText(res.Skipped))
+	}
 	if len(failed) > 0 {
 		body := widget.NewLabel(strings.Join(failed, "\n"))
 		body.Wrapping = fyne.TextWrapWord
@@ -341,6 +349,18 @@ func (f *folderAddNodes) finish(res wizardbusiness.FolderFillResult, failed []st
 	dialogs.ShowAutoHideInfo(fyne.CurrentApp(), f.win,
 		locale.T("Nodes added"),
 		locale.Tf("%d node(s) added to the folder.", res.Added))
+}
+
+// reportFolderNotAdded — итог добавления в папку, когда легло не всё.
+func reportFolderNotAdded(win fyne.Window, res wizardbusiness.FolderFillResult) {
+	title, lead := locale.T("Nothing added"), ""
+	if res.Added > 0 {
+		title, lead = locale.T("Nodes added"), locale.Tf("%d node(s) added to the folder.", res.Added)
+	}
+	if res.SkippedSubscriptions > 0 {
+		lead = strings.TrimSpace(lead + "\n" + locale.T(folderAddNodesSubscriptionText))
+	}
+	reportNotAdded(win, title, lead, res.Skipped)
 }
 
 // folderAddNodesHeader — шапка списка узлов: счётчик слева, кнопка справа.

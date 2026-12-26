@@ -1,0 +1,370 @@
+{
+  "messages": [
+    {
+      "id": "001-welcome-guide",
+      "launcher": {
+        "since_version": "2.5.0",
+        "min_active_hours": 3,
+        "min_session_minutes": 5,
+        "i18n": {
+          "en": {
+            "title": "What else the launcher can do",
+            "message": "Hi! Your VPN is already working. Here is what to try next:\n\n• Configurator → Rules: choose which sites and programs go through the VPN and which go directly. Ready-made sets are turned on with a tick.\n\n• Diagnostics → Address check: if a site does not open, you see which rule it follows and through which server it goes.\n\n• Chats → Ask AI: the AI looks at your settings, finds the cause and offers a fix. It needs a promo code or your own key, for example from Google.",
+            "links": [
+              {
+                "label": "Open the description",
+                "url": "@guideLink"
+              },
+              {
+                "label": "Telegram group",
+                "url": "@tgLink"
+              }
+            ]
+          },
+          "ru": {
+            "title": "Что ещё умеет лаунчер",
+            "message": "Привет! VPN у тебя уже работает. Вот с чего удобно продолжить:\n\n• Конфигуратор → «Правила»: выбери, какие сайты и программы идут через VPN, а какие напрямую. Готовые наборы включаются галочкой.\n\n• «Диагностика» → «Проверка адреса»: если сайт не открывается, видно, по какому правилу и через какой сервер он идёт.\n\n• «Чаты» → «Спросить AI»: AI посмотрит твои настройки, найдёт причину и предложит исправление. Нужен промокод или свой ключ, например от Google.",
+            "links": [
+              {
+                "label": "Открыть описание",
+                "url": "@guideLink"
+              },
+              {
+                "label": "Telegram-группа",
+                "url": "@tgLink"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "002-telegram",
+      "launcher": {
+        "since_version": "2.5.0",
+        "min_active_hours": 12,
+        "min_session_minutes": 5,
+        "i18n": {
+          "en": {
+            "title": "Questions and ideas: in Telegram",
+            "message": "In the group people ask about setup, share what they have learned and say what is missing. Much of the launcher came from such requests.\n\nTell us what does not work for you or what you miss on your computer. I am there and I read it.\n\nYou can also write right here, in this chat: a person will answer.",
+            "links": [
+              {
+                "label": "Open the group",
+                "url": "@tgLink"
+              },
+              {
+                "label": "Description",
+                "url": "@guideLink"
+              }
+            ]
+          },
+          "ru": {
+            "title": "Вопросы и идеи — в Telegram",
+            "message": "В группе спрашивают про настройку, делятся опытом и предлагают, чего не хватает. Многое в лаунчере появилось после таких просьб.\n\nПиши, что у тебя не получается или чего не хватает на компьютере. Я там бываю и читаю.\n\nНаписать можно и прямо здесь, в этом чате: ответит человек.",
+            "links": [
+              {
+                "label": "Открыть группу",
+                "url": "@tgLink"
+              },
+              {
+                "label": "Описание",
+                "url": "@guideLink"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "003-star",
+      "launcher": {
+        "since_version": "2.5.0",
+        "min_active_hours": 24,
+        "min_session_minutes": 5,
+        "i18n": {
+          "en": {
+            "title": "Give the project a star on GitHub",
+            "message": "The launcher is free, with no ads and no subscriptions, and it will stay that way. The code is open.\n\nI ask for one thing: give the project a star on GitHub. Stars help other people find it, and they show me that the work is needed.",
+            "links": [
+              {
+                "label": "Give a star",
+                "url": "@repoLink"
+              },
+              {
+                "label": "Support the project",
+                "url": "@donatePage"
+              }
+            ]
+          },
+          "ru": {
+            "title": "Поставь звезду на GitHub",
+            "message": "Лаунчер бесплатный, без рекламы и подписок, и таким останется. Код открыт.\n\nПрошу об одном: поставь проекту звезду на GitHub. По звёздам его находят другие люди, а я вижу, что работа нужна.",
+            "links": [
+              {
+                "label": "Поставить звезду",
+                "url": "@repoLink"
+              },
+              {
+                "label": "Поддержать проект",
+                "url": "@donatePage"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "004-share",
+      "launcher": {
+        "since_version": "2.5.0",
+        "min_active_hours": 24,
+        "min_session_minutes": 5,
+        "i18n": {
+          "en": {
+            "title": "Recommend the launcher to friends",
+            "message": "If the launcher has been useful to you, send the link to someone it can help too.\n\nThere are builds for Windows 7, 10 and 11 and for macOS 10.13 and newer. On Windows 10 and 11 the installer is the easiest way. The system may show a warning at the first start: what to press is in the description, under Installation.",
+            "links": [
+              {
+                "label": "Download the launcher",
+                "url": "@selfLink"
+              }
+            ]
+          },
+          "ru": {
+            "title": "Посоветуй лаунчер друзьям",
+            "message": "Если лаунчер тебе пригодился, пришли ссылку тому, кому он тоже поможет.\n\nЕсть сборки для Windows 7, 10 и 11 и для macOS, начиная с 10.13. На Windows 10 и 11 проще всего взять установщик. При первом запуске система может показать предупреждение: что нажать, написано в описании, в разделе «Установка».",
+            "links": [
+              {
+                "label": "Скачать лаунчер",
+                "url": "@selfLink"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "launcher-phone",
+      "skip": true,
+      "launcher": {
+        "since_version": "2.5.0",
+        "min_active_hours": 30,
+        "min_session_minutes": 5,
+        "i18n": {
+          "en": {
+            "title": "For your phone: L×Box",
+            "message": "For Android we have L×Box: the same core, the same subscriptions and rules.\n\nNo need to set everything up again. In the launcher open Configurator → Final → Backup, save the file and load it into L×Box on the phone: servers, rules and DNS move together. The file holds the passwords of your servers, so do not send it to others.\n\nL×Box is on Google Play, F-Droid and GitHub, free and without ads.",
+            "links": [
+              {
+                "label": "Google Play",
+                "url": "https://play.google.com/store/apps/details?id=com.leadaxe.lxbox"
+              },
+              {
+                "label": "GitHub",
+                "url": "@lxboxLink"
+              }
+            ]
+          },
+          "ru": {
+            "title": "На телефон — L×Box",
+            "message": "Для Android у нас есть L×Box: то же ядро, те же подписки и правила.\n\nНастраивать заново не нужно. В лаунчере открой Конфигуратор → «Итог» → «Резервная копия», сохрани файл и загрузи его в L×Box на телефоне: серверы, правила и DNS переедут вместе. В файле есть пароли серверов, поэтому другим его не отправляй.\n\nL×Box есть в Google Play, F-Droid и на GitHub, бесплатный и без рекламы.",
+            "links": [
+              {
+                "label": "Google Play",
+                "url": "https://play.google.com/store/apps/details?id=com.leadaxe.lxbox"
+              },
+              {
+                "label": "GitHub",
+                "url": "@lxboxLink"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "005-profiler",
+      "launcher": {
+        "since_version": "2.5.0",
+        "min_active_hours": 36,
+        "min_session_minutes": 5,
+        "i18n": {
+          "en": {
+            "title": "Where your programs connect",
+            "message": "The Local tab has the Traffic profiler. It shows which program connects to which site, through which server, and what failed.\n\nIt helps when a program does not work through the VPN, goes past it or connects somewhere you did not expect. Open the profiler, start the program and watch its rows.",
+            "links": [
+              {
+                "label": "How to use it",
+                "url": "https://github.com/Leadaxe/singbox-launcher/blob/main/docs/TRAFFIC_PROFILER.md"
+              },
+              {
+                "label": "Support the project",
+                "url": "@donatePage"
+              }
+            ]
+          },
+          "ru": {
+            "title": "Куда подключаются твои программы",
+            "message": "На вкладке «Локально» есть «Профайлер трафика». Он показывает, какая программа к какому сайту подключается, через какой сервер и что не удалось.\n\nПомогает, когда программа не работает через VPN, идёт мимо него или обращается туда, куда ты не ждал. Открой профайлер, запусти программу и смотри на её строки.",
+            "links": [
+              {
+                "label": "Как им пользоваться",
+                "url": "https://github.com/Leadaxe/singbox-launcher/blob/main/docs/TRAFFIC_PROFILER.ru.md"
+              },
+              {
+                "label": "Поддержать проект",
+                "url": "@donatePage"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "006-under-the-hood",
+      "launcher": {
+        "since_version": "2.5.0",
+        "min_active_hours": 42,
+        "min_session_minutes": 5,
+        "i18n": {
+          "en": {
+            "title": "What is inside the launcher",
+            "message": "Connections in the launcher are the work of a separate program, the core. Regular sing-box was not enough for us, so we made our own: sing-box-lx.\n\nWhat we added:\n\n• AmneziaWG and the newest Xray servers with REALITY;\n\n• Cloudflare WARP over MASQUE: from the outside such a connection looks like ordinary HTTPS;\n\n• groups that share the load between servers, and if one fails, open the connection through another.\n\nConfigs of regular sing-box work without changes. The core is open, and other clients and routers use it too. The map behind the button shows step by step how traffic passes through it.\n\nIf you like it, give the core a star as well: it has a GitHub project of its own.",
+            "links": [
+              {
+                "label": "Map of the core",
+                "url": "https://leadaxe.github.io/sing-box-lx/?lang=en"
+              },
+              {
+                "label": "Star the sing-box-lx core",
+                "url": "@coreLink"
+              }
+            ]
+          },
+          "ru": {
+            "title": "Что у лаунчера внутри",
+            "message": "Соединениями в лаунчере занимается отдельная программа, ядро. Обычного sing-box нам не хватило, и мы сделали своё: sing-box-lx.\n\nЧто добавили:\n\n• AmneziaWG и свежие серверы Xray с REALITY;\n\n• Cloudflare WARP через MASQUE: снаружи такое соединение похоже на обычный HTTPS;\n\n• группы, которые делят нагрузку между серверами, а если один отказал, открывают соединение через другой.\n\nКонфиги обычного sing-box подходят без правок. Ядро открытое, его берут и другие клиенты, и роутеры. На карте по кнопке видно по шагам, как через него идёт трафик.\n\nПонравилось — поставь звезду и ядру, у него свой проект на GitHub.",
+            "links": [
+              {
+                "label": "Карта ядра",
+                "url": "https://leadaxe.github.io/sing-box-lx/?lang=ru"
+              },
+              {
+                "label": "Звезда ядру sing-box-lx",
+                "url": "@coreLink"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "launcher-router",
+      "skip": true,
+      "launcher": {
+        "since_version": "2.5.0",
+        "min_active_hours": 48,
+        "min_session_minutes": 5,
+        "i18n": {
+          "en": {
+            "title": "VPN on your router, from this same window",
+            "message": "The launcher can manage more than this computer. On the Remote tab you can connect a router, your own server or another Mac: each has its own servers and rules, and you start it, stop it and watch its traffic from here.\n\nThis way the VPN on the router works for several devices at home at once, and nothing has to be installed on them.",
+            "links": [
+              {
+                "label": "How to connect a router",
+                "url": "https://github.com/Leadaxe/singbox-launcher/blob/main/docs/DAEMON_AND_REMOTE.md#4-remote-machines"
+              }
+            ]
+          },
+          "ru": {
+            "title": "VPN на роутере — из этого же окна",
+            "message": "Лаунчер управляет не только этим компьютером. На вкладке «Удалённые» можно подключить роутер, свой сервер или другой Mac: у каждого свои серверы и правила, а запуск, остановка и трафик видны отсюда.\n\nТак VPN на роутере работает сразу для нескольких устройств дома, и ставить на них ничего не нужно.",
+            "links": [
+              {
+                "label": "Как подключить роутер",
+                "url": "https://github.com/Leadaxe/singbox-launcher/blob/main/docs/DAEMON_AND_REMOTE.ru.md#4-удалённые-машины"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "007-review",
+      "launcher": {
+        "since_version": "2.5.0",
+        "min_active_hours": 48,
+        "min_session_minutes": 5,
+        "i18n": {
+          "en": {
+            "title": "How does the launcher work for you?",
+            "message": "Tell the group in two or three sentences: which system you have, which servers, what works well and what gets in the way. It will help those who are still choosing, and me.\n\nFound a bug? Write on GitHub. Give the launcher version and your system, and describe what you did before the error: the cause is found faster that way.",
+            "links": [
+              {
+                "label": "Telegram group",
+                "url": "@tgLink"
+              },
+              {
+                "label": "Report a bug",
+                "url": "@issuesLink"
+              }
+            ]
+          },
+          "ru": {
+            "title": "Как у тебя работает лаунчер?",
+            "message": "Расскажи в группе в двух-трёх предложениях: какая у тебя система, какие серверы, что работает хорошо, а что мешает. Это поможет тем, кто ещё выбирает, и мне.\n\nНашёл ошибку — напиши на GitHub. Укажи версию лаунчера и систему и опиши, что ты делал перед ошибкой: так причину найти быстрее.",
+            "links": [
+              {
+                "label": "Telegram-группа",
+                "url": "@tgLink"
+              },
+              {
+                "label": "Сообщить об ошибке",
+                "url": "@issuesLink"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "008-donate",
+      "launcher": {
+        "since_version": "2.5.0",
+        "min_active_hours": 72,
+        "min_session_minutes": 5,
+        "i18n": {
+          "en": {
+            "title": "Support the project",
+            "message": "I make the launcher in my free time, and servers cost money. The project lives on donations, it has no other income.\n\nIf the launcher is useful to you, support it with any amount, once. All the ways are behind the button, cryptocurrency too.\n\nI will not ask for money here again, from now on only news and useful things. Thank you!",
+            "links": [
+              {
+                "label": "Support the project",
+                "url": "@donatePage"
+              },
+              {
+                "label": "Give a star",
+                "url": "@repoLink"
+              }
+            ]
+          },
+          "ru": {
+            "title": "Поддержи проект",
+            "message": "Лаунчер я делаю в свободное время, а серверы стоят денег. Проект живёт на пожертвования, других доходов у него нет.\n\nЕсли лаунчер тебе полезен, поддержи его любой суммой, один раз. Все способы за кнопкой, есть и криптовалюта.\n\nБольше просить о деньгах здесь не буду, дальше только новости и полезное. Спасибо!",
+            "links": [
+              {
+                "label": "Поддержать проект",
+                "url": "@donatePage"
+              },
+              {
+                "label": "Поставить звезду",
+                "url": "@repoLink"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

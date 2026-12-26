@@ -7,41 +7,15 @@ import (
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
-// PresetVarGateValues — values the `#enable` of a preset variable is read
-// against in the preset form: the template's global variables, overlaid by
-// the preset's own variables (form value, else the default) — a local name
-// is stronger, as in the build.
-func PresetVarGateValues(model *wizardmodels.WizardModel, tpl *wizardtemplate.Preset, working map[string]string) map[string]string {
-	out := map[string]string{}
-	for k, v := range PresetGlobalVars(model) {
-		out[k] = v
-	}
-	if tpl == nil {
-		return out
-	}
-	for _, v := range tpl.Vars {
-		val := v.Default
-		if w, ok := working[v.Name]; ok && w != "" {
-			val = w
-		}
-		out[v.Name] = val
-	}
-	return out
-}
-
 // PresetVarEnabled — the preset variable's `#enable` holds for the current
 // form values; a variable without `#enable` is always enabled. The legacy
-// if / if_or of a preset variable hide the row instead and are not read here.
+// if / if_or of a preset variable hide the row instead (Preset.VarShown).
 func PresetVarEnabled(model *wizardmodels.WizardModel, tpl *wizardtemplate.Preset, v *wizardtemplate.PresetVar, working map[string]string) bool {
-	gate := wizardtemplate.NormalizeGate(v.EnableRaw(), nil, nil)
-	if gate == nil {
-		return true
-	}
 	var target wizardtemplate.TargetSpec
 	if model != nil {
 		target = model.Target
 	}
-	return gate.SatisfiedVars(PresetVarGateValues(model, tpl, working), target)
+	return tpl.VarEnabled(v, working, PresetGlobalVars(model), target)
 }
 
 // PresetVarLevels — nesting of the preset form fields (wizard_ui internal

@@ -157,6 +157,23 @@ func TestMachineSaveBuildsFromWhatWasSaved(t *testing.T) {
 		t.Errorf("потери сборки пропали: %+v", b.remoteBuildLosses())
 	}
 
+	// Запись о сборке переживает перезапуск: каждая сверка — новым реестром.
+	if err := os.WriteFile(filepath.Join(layout.Data.Bin(), "remote-daemons.json"), []byte(`[{"id":"m1","name":"M","addr":"127.0.0.1:1"}]`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	configPath := platform.GetRemoteConfigPathFor(layout.Data, "m1")
+	if err := os.WriteFile(configPath, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	unbuilt := func(what string, want bool) {
+		t.Helper()
+		if got := services.NewRemoteRegistry(layout.Data).SavedConfigStale("m1"); got != want {
+			t.Errorf("%s: настройки машины новее конфига: %v, ожидалось %v", what, got, want)
+		}
+	}
+	b.recordMachineBuild(services.NewRemoteRegistry(layout.Data), "m1", configPath, nil, nil)
+	unbuilt("собран из сохранённого", false)
+
 	// Вердикт ядра возвращается в окно; узлу с другим телом он не достаётся.
 	m.Sources[0].Nodes[0] = node("OLD", "moved.example")
 	d := b.draftDisabler()
@@ -175,6 +192,26 @@ func TestMachineSaveBuildsFromWhatWasSaved(t *testing.T) {
 	}
 	if m.Sources[0].Nodes[1].CoreRejectedReason() != "bad uuid" || m.Sources[0].Nodes[0].CoreRejectedReason() != "" {
 		t.Errorf("вердикт ядра в окне: NEW %q, OLD %q", m.Sources[0].Nodes[1].CoreRejectedReason(), m.Sources[0].Nodes[0].CoreRejectedReason())
+	}
+	b.recordMachineBuild(services.NewRemoteRegistry(layout.Data), "m1", configPath, nil, d.rejected)
+	unbuilt("узел сменили за время проверки", true)
+	if err := corestate.Update(d.statePath, func(s *corestate.State) error {
+		old := node("OLD", "old.example")
+		old.SetCoreRejected("bad uuid")
+		s.Sources[0].Nodes[0] = old
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	b.builtFrom = save.written // тело узла прежнее, оба узла выключены и там, и там
+	core.ApplyCoreRejections(b.builtFrom, []core.CoreRejection{{Link: corestate.NodeLink{FolderID: "sub", Tag: "OLD"}, Reason: "bad uuid", Body: node("OLD", "old.example").Body}})
+	b.recordMachineBuild(services.NewRemoteRegistry(layout.Data), "m1", configPath, nil, nil)
+	unbuilt("узлы выключило ядро", false)
+	if err := corestate.Update(d.statePath, func(s *corestate.State) error {
+		s.Sources[0].Nodes[0] = node("OLD", "moved.example")
+		return nil
+	}); err != nil {
+		t.Fatal(err)
 	}
 	saved := func() []corestate.Node {
 		t.Helper()

@@ -1,0 +1,85 @@
+{
+  "nodes": {
+    "a": {
+      "type": "wireguard",
+      "i1": null
+    },
+    "b": {
+      "type": "wireguard",
+      "i1": null
+    },
+    "c": {
+      "type": "wireguard",
+      "i2": null
+    },
+    "d": {
+      "type": "wireguard",
+      "i4": null
+    },
+    "e": {
+      "type": "wireguard",
+      "i5": null
+    },
+    "f": {
+      "type": "wireguard",
+      "i1": null
+    }
+  },
+  "left_out": [],
+  "report": [
+    {
+      "code": "awg_packet_line_removed",
+      "params": {
+        "path": "i1",
+        "value": "<q>",
+        "count": "1",
+        "tags": "a"
+      }
+    },
+    {
+      "code": "awg_packet_line_removed",
+      "params": {
+        "path": "i1",
+        "value": "<b zz>",
+        "count": "1",
+        "tags": "b"
+      }
+    },
+    {
+      "code": "awg_packet_line_removed",
+      "params": {
+        "path": "i2",
+        "value": "<b 0x01",
+        "count": "1",
+        "tags": "c"
+      }
+    },
+    {
+      "code": "awg_packet_line_removed",
+      "params": {
+        "path": "i4",
+        "value": "\\n",
+        "count": "1",
+        "tags": "d"
+      }
+    },
+    {
+      "code": "awg_packet_line_removed",
+      "params": {
+        "path": "i5",
+        "value": "<r -1>",
+        "count": "1",
+        "tags": "e"
+      }
+    },
+    {
+      "code": "awg_packet_line_removed",
+      "params": {
+        "path": "i1",
+        "value": "<>",
+        "count": "1",
+        "tags": "f"
+      }
+    }
+  ]
+}

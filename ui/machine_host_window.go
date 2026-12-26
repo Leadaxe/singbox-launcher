@@ -19,6 +19,7 @@ import (
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/lxdclient"
+	"singbox-launcher/internal/uitheme"
 	"singbox-launcher/ui/components"
 )
 
@@ -92,7 +93,7 @@ const (
 
 	// hostWindowChrome — отступы между ячейками, поля Padded-контейнера и
 	// полоса прокрутки справа.
-	hostWindowChrome = 64
+	hostWindowChrome = 80
 
 	// hostIfaceIndent — отступ продолжающих строк карточки интерфейса.
 	//
@@ -221,6 +222,9 @@ func CloseMachineHostWindow(id string) {
 // тике сбрасывала бы позицию скролла — раз в две секунды это делает список
 // интерфейсов нечитаемым.
 type hostView struct {
+	// sections — всё под шапкой; до первого ответа машины скрыто.
+	sections []fyne.CanvasObject
+
 	// Шапка машины — две строки: чем машина является (модель, арх, аптайм по
 	// правому краю) и что на ней стоит (прошивка, ядро).
 	machine   *widget.Label
@@ -402,7 +406,7 @@ func hostBar() *widget.ProgressBar {
 }
 
 func hostBoldLabel(s string) *widget.Label {
-	return widget.NewLabelWithStyle(s, fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+	return widget.NewLabelWithStyle(s, fyne.TextAlignLeading, uitheme.Heading)
 }
 
 // hostDimLabel — пояснения под таблицами: курсивом, чтобы не спорить за
@@ -598,10 +602,11 @@ func (v *hostView) content() fyne.CanvasObject {
 		v.archWarn,
 	)
 
-	body := container.NewVBox(
-		machineHead,
-		v.errBar,
-		widget.NewSeparator(),
+	body, root := fynewidget.NewSections()
+	body.Add(machineHead)
+	body.Add(v.errBar)
+	body.Add(widget.NewSeparator())
+	v.sections = []fyne.CanvasObject{
 		top,
 		thermalRow,
 		widget.NewSeparator(),
@@ -614,8 +619,12 @@ func (v *hostView) content() fyne.CanvasObject {
 		ifacesHead,
 		v.ifaces,
 		v.ifacesHint,
-	)
-	return components.WrapInScrollWithGutter(body)
+	}
+	for _, o := range v.sections {
+		o.Hide()
+		body.Add(o)
+	}
+	return components.WrapInScrollWithGutter(root)
 }
 
 // hostHead — ячейка шапки: та же фиксированная ширина, что у данных под ней.
@@ -624,7 +633,7 @@ func hostHead(s string, w float32, trailing bool) fyne.CanvasObject {
 	if trailing {
 		align = fyne.TextAlignTrailing
 	}
-	return hostFixedWidth(widget.NewLabelWithStyle(s, align, fyne.TextStyle{Bold: true}), w)
+	return hostFixedWidth(widget.NewLabelWithStyle(s, align, uitheme.Heading), w)
 }
 
 // hostDisksHeader — шапка таблицы дисков.
@@ -665,9 +674,17 @@ func (v *hostView) update(h lxdclient.HostInfo, hErr error,
 			v.errBar.SetText(locale.Tf("Could not read host telemetry: %v", hErr))
 		}
 		v.errBar.Show()
+		if v.sections != nil {
+			v.machine.Hide() // «Reading…» рядом с ошибкой неверно
+		}
 		return
 	}
 	v.errBar.Hide()
+	for _, o := range v.sections {
+		o.Show()
+	}
+	v.sections = nil
+	v.machine.Show()
 
 	v.machine.SetText(hostMachineTitle(h))
 	v.machineUp.SetText(hostMachineUptime(h))

@@ -55,7 +55,7 @@ func (e *ConfigRejectedError) Error() string {
 	if !e.byCore() {
 		return fmt.Sprintf("config.json was not replaced: %v", e.Err)
 	}
-	return fmt.Sprintf("config.json was not replaced, the core did not accept the new config: %v", e.Err)
+	return "config.json was not replaced, the core did not accept the new config: " + coreRefusalText(e.Err)
 }
 
 func (e *ConfigRejectedError) Unwrap() error { return e.Err }
@@ -108,7 +108,7 @@ func validateConfigViaSingBox(singboxPath, configPath string) error {
 	}
 	// Strip ANSI color codes from sing-box output.
 	msg := stripANSI(string(out))
-	msg = strings.TrimSpace(msg)
+	msg = reasonFirst(strings.TrimSpace(msg))
 	if msg == "" {
 		msg = err.Error()
 	}
@@ -117,6 +117,22 @@ func validateConfigViaSingBox(singboxPath, configPath string) error {
 		msg = msg[:1500] + "\n... (truncated, see sing-box.log)"
 	}
 	return fmt.Errorf("%s", msg)
+}
+
+// reasonFirst — вывод ядра, где причина отказа (от последней строки FATAL и дальше)
+// стоит перед предупреждениями: ядро 1.15 печатает их много, и причина терялась в
+// конце или за пределом длины.
+func reasonFirst(out string) string {
+	at := strings.LastIndex(out, "FATAL")
+	if at < 0 {
+		return out
+	}
+	at = strings.LastIndex(out[:at], "\n") + 1
+	before := strings.TrimSpace(out[:at])
+	if before == "" {
+		return out
+	}
+	return strings.TrimSpace(out[at:]) + "\n" + before
 }
 
 // stripANSI removes ANSI escape sequences (ESC [ ... m) from output.
@@ -150,13 +166,15 @@ func stripANSI(s string) string {
 //	  → in-memory parse → outboundscache.Snapshot
 //	  → core/build.BuildConfig
 //	  → atomic write config.json
+//	  → отпечаток настроек в settings.json (config_stale.go)
 //	  → ClearConfigStale + ConfigBuilt event
 //
 // Auto-Update fallback: если хоть одна enabled subscription без `.raw` —
 // сначала зовёт `ConfigService.UpdateConfigFromSubscriptions` (network),
 // затем продолжает.
 //
-// No-op условие: оба dirty-маркера чисты И полный raw cache на диске
+// No-op условие: оба dirty-маркера чисты, настройки на диске — те, из которых
+// собран config.json (config_stale.go), И полный raw cache на диске
 // (skipped when forced=true — UI кнопка Rebuild всегда полностью пересобирает).
 //
 // Возвращает:
@@ -258,12 +276,15 @@ func (ac *AppController) rebuildConfig(isForced bool, abandoned func() bool) (fa
 	// тоже.
 	_, statErr := os.Stat(ac.FileService.ConfigPath)
 	configMissing := errors.Is(statErr, os.ErrNotExist)
-	if !isForced && !configMissing && !cacheMissing && !templateFetched && !ac.StateService.IsCacheStale() && !ac.StateService.IsConfigStale() {
+	// Отпечаток — до сборки: из этих настроек она и идёт.
+	builtFrom := state.SettingsPrint(s)
+	stateNewer := state.BuiltFromOther(builtFrom, locale.LoadSettings(layout.Data.Bin()).ConfigStatePrint)
+	if !isForced && !configMissing && !cacheMissing && !templateFetched && !stateNewer && !ac.StateService.IsCacheStale() && !ac.StateService.IsConfigStale() {
 		return nil
 	}
 
-	debuglog.InfoLog("RebuildConfigIfDirty: rebuilding config.json (forced=%v update_dirty=%v restart_dirty=%v cache_missing_initially=%v)",
-		isForced, ac.StateService.IsCacheStale(), ac.StateService.IsConfigStale(), cacheMissing)
+	debuglog.InfoLog("RebuildConfigIfDirty: rebuilding config.json (forced=%v update_dirty=%v restart_dirty=%v state_newer=%v cache_missing_initially=%v)",
+		isForced, ac.StateService.IsCacheStale(), ac.StateService.IsConfigStale(), stateNewer, cacheMissing)
 
 	// SPEC 112-B часть B / SPEC 115: попытка сборки открывается ЗДЕСЬ, за
 	// noop-развилкой, а не в эмиссии выше. Разбор идёт до развилки, и
@@ -321,14 +342,15 @@ func (ac *AppController) rebuildConfig(isForced bool, abandoned func() bool) (fa
 	// автообновление подписок, API /action/rebuild-config.
 	disabler := &savedStateDisabler{s: s, path: statePath}
 	decide, questionCancelled := ac.rebuildDecider()
-	check := coreRejectCheck
+	asked := ac.verdicts.once(coreRejectCheck)
+	check := asked
 	if abandoned != nil {
 		// Текст отмены узла не называет, поэтому цикл на нём останавливается.
 		check = func(singboxPath, configPath string) error {
 			if abandoned() {
 				return errStartCancelled
 			}
-			return coreRejectCheck(singboxPath, configPath)
+			return asked(singboxPath, configPath)
 		}
 	}
 	loop := &coreRejectLoop{
@@ -425,6 +447,10 @@ func (ac *AppController) rebuildConfig(isForced bool, abandoned func() bool) (fa
 		if err := locale.MarkConfigCoreVersion(layout.Data.Bin(), ac.coreVersionForBuildGate()); err != nil {
 			debuglog.WarnLog("config: core version mark not saved: %v", err)
 		}
+		if len(disabler.disabled) > 0 {
+			builtFrom = state.SettingsPrint(s) // узлы выключены и в собранном конфиге, и в файле
+		}
+		ac.stampConfigStatePrint(layout, builtFrom, staleGen)
 	}
 
 	// Step 5.5: orphan GC для bin/rule-sets/. Параллельно тому что
@@ -582,6 +608,9 @@ func (ac *AppController) rebuildConfigBeforeStart(forced bool, abandoned func() 
 	}
 	if IsConfigRejected(err) {
 		debuglog.WarnLog("pre-start rebuild: the start goes on without a new config: %v", err)
+		if abandoned == nil || !abandoned() {
+			ac.raiseMainWindow() // причина показана диалогом, а окно может быть в трее
+		}
 	}
 	return ignoreConfigRejected(err)
 }

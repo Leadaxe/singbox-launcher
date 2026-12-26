@@ -46,6 +46,7 @@ func (p *WizardPresenter) machineBuilder(save *pendingSave) *WizardPresenter {
 	m.AutoParseInProgress = false // разбор окна идёт по модели окна
 	b := NewWizardPresenter(m, &GUIState{}, p.templateLoader)
 	b.draftOwner = p
+	b.builtFrom = save.written
 	return b
 }
 

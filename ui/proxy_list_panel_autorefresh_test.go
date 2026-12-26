@@ -120,32 +120,41 @@ func TestMergePreservingOrderEmptyCurrent(t *testing.T) {
 	}
 }
 
-// Градиент пульса: на полном отсчёте значок яркий, к нулю уходит в тусклый,
-// и промежуточные шаги лежат между краями. Иначе «дыхание» либо не заметно,
-// либо значок пропадает совсем.
-func TestStepFade(t *testing.T) {
-	if got := stepFade(autoRefreshSteps); got != 0 {
-		t.Errorf("на полном отсчёте значок не яркий: %v", got)
+// Опрос NETWORKS стоит, пока вкладки нет на экране, а при входе на неё и при
+// возврате окна из трея спрашивает сразу, не дожидаясь периода.
+func TestNetworksPollOnlyOnScreenAndAtOnce(t *testing.T) {
+	asked := make(chan struct{}, 10)
+	r := networksPoll(nil, 0, nil)
+	if !r.atOnce || r.interval != networksPollInterval {
+		t.Fatalf("NETWORKS: at once %v, every %v", r.atOnce, r.interval)
 	}
-	if got := stepFade(0); got != refreshPulseFaded {
-		t.Errorf("на нуле значок не тусклый: %v", got)
-	}
-	// Монотонность: каждый следующий шаг не ярче предыдущего.
-	for left := 1; left <= autoRefreshSteps; left++ {
-		if stepFade(left) > stepFade(left-1) {
-			t.Errorf("шаг %d тусклее шага %d", left, left-1)
+	r.tick, r.interval = func() { asked <- struct{}{} }, time.Hour
+	defer r.Stop()
+	wait := func(what string, want bool) {
+		t.Helper()
+		limit := 2 * time.Second
+		if !want {
+			limit = 100 * time.Millisecond
+		}
+		select {
+		case <-asked:
+			if !want {
+				t.Fatalf("%s: asked", what)
+			}
+		case <-time.After(limit):
+			if want {
+				t.Fatalf("%s: not asked at once", what)
+			}
 		}
 	}
-	// Выход за границы не уводит за края.
-	if stepFade(999) != 0 || stepFade(-1) != refreshPulseFaded {
-		t.Errorf("за границами отсчёта: %v, %v", stepFade(999), stepFade(-1))
-	}
-}
-
-// Полный набор точек обязан совпадать с интервалом опроса: иначе индикатор
-// досчитает до нуля раньше или позже самого запроса.
-func TestAutoRefreshStepsMatchInterval(t *testing.T) {
-	if got := time.Duration(autoRefreshSteps) * time.Second; got != autoRefreshInterval {
-		t.Errorf("шагов на %v, а интервал %v", got, autoRefreshInterval)
-	}
+	r.SetWindowVisible(true)
+	wait("another tab", false)
+	r.SetTabActive(true)
+	wait("the tab is opened", true)
+	r.SetWindowVisible(false)
+	wait("the window is in the tray", false)
+	r.SetWindowVisible(true)
+	wait("the window is back", true)
+	r.SetTabActive(false)
+	wait("the tab is left", false)
 }

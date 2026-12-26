@@ -804,6 +804,11 @@ func (s *sanitizer) value(path, prefix string, f *registry.Field, raw interface{
 	v = s.applyMaxWhen(path, f, v)
 	s.noteNormalized(path, f, raw, v)
 	s.advisory(path, prefix, f, v)
+	if f.LineTags != nil {
+		if tag, ok := badLineTag(f.LineTags, v, nil); !ok {
+			s.warn(f.LineTags.InvalidCode, path, v, f.Secret, map[string]string{"path": path, "value": tag})
+		}
+	}
 	s.deferCoerce(path, f, v)
 	return v, true
 }

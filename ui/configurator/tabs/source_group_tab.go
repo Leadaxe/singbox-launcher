@@ -14,7 +14,6 @@ package tabs
 import (
 	"encoding/json"
 	"fmt"
-	"net/url"
 	"strconv"
 	"strings"
 
@@ -25,12 +24,15 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
+	"singbox-launcher/core/build"
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/configtypes"
 	corestate "singbox-launcher/core/state"
+	"singbox-launcher/core/stateedit"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 	"singbox-launcher/ui/configurator/autogroupform"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
@@ -51,34 +53,6 @@ type groupMemberCandidate struct {
 	Where string
 	// Loop — цель ведёт обратно в эту группу: видна, выбрать нельзя.
 	Loop bool
-}
-
-// groupMemberKey — ключ члена для равенства: один и тот же член второй раз в
-// группу не встаёт. У члена-контейнера в ключ входит фильтр (контракт
-// 1.1.201): один контейнер бывает членом несколько раз с разными фильтрами.
-func groupMemberKey(l corestate.NodeLink) string {
-	key := groupMemberTargetKey(l)
-	if l.IsContainerLink() {
-		if body := strings.TrimSpace(l.Filter); body != "" {
-			key += "\x02" + body
-			if l.Invert {
-				key += "\x03"
-			}
-		}
-	}
-	return key
-}
-
-// groupMemberTargetKey — ключ ЦЕЛИ члена (без фильтра): по нему член
-// находит своего кандидата. Вид входит в ключ только у ссылки на весь
-// контейнер: тег у неё пуст, и без вида она совпала бы с «никем» в том же
-// контейнере. Узел и Направление в корне делят одно пространство имён, их
-// различает сам тег.
-func groupMemberTargetKey(l corestate.NodeLink) string {
-	if l.IsContainerLink() {
-		return "\x01" + strings.TrimSpace(l.FolderID)
-	}
-	return hopLinkKey(corestate.NodeLink{FolderID: strings.TrimSpace(l.FolderID), Tag: strings.TrimSpace(l.Tag)})
 }
 
 // collectGroupMemberCandidates — всё, на что группа selfTag может сослаться:
@@ -111,16 +85,11 @@ func collectGroupMemberCandidates(model *wizardmodels.WizardModel, selfTag strin
 	// иначе строгий резолв такого члена выбросит.
 	var directions, nodes []groupMemberCandidate
 	directionNames := map[string]bool{}
-	for i := range model.GlobalOutbounds {
-		d := &model.GlobalOutbounds[i]
-		if d.Disabled || strings.TrimSpace(d.Tag) == "" {
-			continue
-		}
-		names := []string{d.Tag}
-		if d.Auto != nil {
-			names = append(names, d.AutoTag())
-		}
-		for n, name := range names {
+	// После слияния с шаблоном: у записи-ссылки автовыбор объявлен там, и без
+	// слияния двойник `<tag>-auto` не виден.
+	resolved := build.ResolveDirections(model.GlobalOutbounds, model.TemplateData, model.Target)
+	for i := range resolved {
+		for n, name := range stateedit.GroupDirectionNames(&resolved[i]) {
 			if directionNames[name] || name == selfTag {
 				continue
 			}
@@ -174,10 +143,10 @@ func collectGroupMemberCandidates(model *wizardmodels.WizardModel, selfTag strin
 				raw = strings.TrimSpace(n.Tag)
 			}
 			link := corestate.NodeLink{Type: configtypes.LinkTypeNode, FolderID: folderID, Tag: raw}
-			if raw == "" || seen[groupMemberKey(link)] {
+			if raw == "" || seen[stateedit.GroupMemberKey(link)] {
 				continue
 			}
-			seen[groupMemberKey(link)] = true
+			seen[stateedit.GroupMemberKey(link)] = true
 			kind := locale.T("node")
 			if n.Scheme == configtypes.SchemeGroup {
 				kind = locale.T("group")
@@ -191,23 +160,17 @@ func collectGroupMemberCandidates(model *wizardmodels.WizardModel, selfTag strin
 	var containers []groupMemberCandidate
 	for i := range model.Sources {
 		s := &model.Sources[i]
-		if s.ID == "" || !s.Enabled {
+		typ := stateedit.GroupContainerType(s)
+		if typ == "" {
 			continue
 		}
-		switch s.Kind {
-		case corestate.SourceKindFolder:
-			containers = append(containers, groupMemberCandidate{
-				Link: corestate.NodeLink{Type: configtypes.LinkTypeFolder, FolderID: s.ID},
-				Name: containerShortName(s),
-				Kind: locale.T("whole folder"),
-			})
-		case corestate.SourceKindSubscription:
-			containers = append(containers, groupMemberCandidate{
-				Link: corestate.NodeLink{Type: configtypes.LinkTypeSubscription, FolderID: s.ID},
-				Name: containerShortName(s),
-				Kind: locale.T("whole subscription"),
-			})
+		kind := locale.T("whole folder")
+		if typ == configtypes.LinkTypeSubscription {
+			kind = locale.T("whole subscription")
 		}
+		containers = append(containers, groupMemberCandidate{
+			Link: corestate.NodeLink{Type: typ, FolderID: s.ID}, Name: containerShortName(s), Kind: kind,
+		})
 	}
 	out := make([]groupMemberCandidate, 0, len(directions)+len(containers)+len(nodes))
 	out = append(out, directions...)
@@ -216,24 +179,8 @@ func collectGroupMemberCandidates(model *wizardmodels.WizardModel, selfTag strin
 	return out
 }
 
-// containerShortName — имя папки или подписки для строки списка. У подписки
-// без имени подписью служит её URL — от него берётся только хост: полный
-// адрес с токеном в списке не читается и раздувает строку.
-func containerShortName(s *wizardmodels.Source) string {
-	// Подписка без своего имени зовётся заголовком провайдера (Profile-Title).
-	if strings.TrimSpace(s.Name) == "" && s.Meta != nil {
-		if title := strings.TrimSpace(s.Meta.ProfileTitle); title != "" {
-			return title
-		}
-	}
-	name := strings.TrimSpace(wizardbusiness.SourceDisplayName(*s))
-	if strings.HasPrefix(name, "http://") || strings.HasPrefix(name, "https://") {
-		if u, err := url.Parse(name); err == nil && u.Host != "" {
-			return u.Host
-		}
-	}
-	return name
-}
+// containerShortName — имя папки или подписки для строки списка.
+func containerShortName(s *wizardmodels.Source) string { return wizardbusiness.SourceDisplayName(*s) }
 
 // groupLoopTargets — корневые группы и цепочки, от которых путь ведёт обратно
 // в группу selfTag: членом их брать нельзя (ядро отвергает кольцо). Считается
@@ -300,6 +247,8 @@ type groupForm struct {
 	popup      *treepick.Modal
 	membersBox *fyne.Container
 	autoForm   *autogroupform.Form
+	// autoBlock — автовыбор на вкладке Settings; у selector спрятан.
+	autoBlock fyne.CanvasObject
 	// settingsView / membersView — две вкладки окна группы (Settings и
 	// Members · N, решение владельца 04.12.2026): одна форма, одно
 	// сохранение, правки при переключении вкладок живут в самой форме.
@@ -309,6 +258,8 @@ type groupForm struct {
 	// вкладки «Members · N».
 	onMembersCount func(n int)
 
+	// was — группа, с которой окно открыто.
+	was     *corestate.AutoGroup
 	members []corestate.NodeLink
 	cands   []groupMemberCandidate
 	lookup  map[string]groupMemberCandidate
@@ -328,7 +279,7 @@ func (f *groupForm) setCandidates(cands []groupMemberCandidate) {
 	f.cands = cands
 	f.lookup = make(map[string]groupMemberCandidate, len(cands))
 	for _, c := range cands {
-		f.lookup[groupMemberTargetKey(c.Link)] = c
+		f.lookup[stateedit.GroupMemberTargetKey(c.Link)] = c
 	}
 }
 
@@ -354,7 +305,7 @@ func (f *groupForm) Load(tag string, g *corestate.AutoGroup) {
 	f.tagEntry.SetText(tag)
 	f.tagEntry.OnChanged = handler
 
-	f.members = nil
+	f.was, f.members = g, nil
 	var strategy *corestate.AutoStrategy
 	if g != nil {
 		f.members = append([]corestate.NodeLink(nil), g.Members...)
@@ -362,20 +313,15 @@ func (f *groupForm) Load(tag string, g *corestate.AutoGroup) {
 		strategy = &s
 	}
 	f.autoForm.Load(strategy)
+	if g != nil && g.GroupType == "selector" {
+		f.autoBlock.Hide()
+	}
 	f.rebuildMembers()
 }
 
-// Collect читает форму в группу. Ручная группа — всегда urltest: ручной
-// selector — это Направление.
+// Collect читает форму в группу.
 func (f *groupForm) Collect() *corestate.AutoGroup {
-	g := &corestate.AutoGroup{
-		GroupType: "urltest",
-		Members:   append([]corestate.NodeLink(nil), f.members...),
-	}
-	if a := f.autoForm.Collect(); a != nil {
-		g.Strategy = *a
-	}
-	return g
+	return stateedit.GroupFromForm(f.was, f.members, f.autoForm.Collect())
 }
 
 // MembersTabTitle — заголовок вкладки состава: «Members · N».
@@ -404,7 +350,7 @@ func (f *groupForm) Build() {
 
 	// Content формы автовыбора ставит на селект режима СВОЙ обработчик
 	// (видимость блока пула) — наш вешается после и зовёт его первым.
-	autoContent := f.autoForm.Content(nil, widget.NewLabel(locale.T("Auto-select mode")))
+	autoContent := f.autoForm.Content("", locale.T("Auto-select mode"))
 	syncMode := f.autoForm.ModeSelect.OnChanged
 	f.autoForm.ModeSelect.OnChanged = func(s string) {
 		if syncMode != nil {
@@ -413,9 +359,9 @@ func (f *groupForm) Build() {
 		f.changed()
 	}
 
-	f.settingsView = container.NewVBox(
-		chainFormRow(locale.T("Group name"), f.tagEntry),
-		widget.NewSeparator(),
+	f.autoBlock = autoContent
+	f.settingsView = fynewidget.NewCards(
+		fynewidget.NewSettingsBlock("", sourceFieldRow(locale.T("Group name"), f.tagEntry)),
 		autoContent,
 	)
 	f.membersView = container.NewVBox(
@@ -427,7 +373,7 @@ func (f *groupForm) Build() {
 
 // describe — как член выглядит в списке; missing — цели больше нет.
 func (f *groupForm) describe(link corestate.NodeLink) (cand groupMemberCandidate, missing, pending bool) {
-	if c, ok := f.lookup[groupMemberTargetKey(link)]; ok {
+	if c, ok := f.lookup[stateedit.GroupMemberTargetKey(link)]; ok {
 		// Вид ссылки обязан совпасть с видом цели: под тегом Направления
 		// теперь может стоять узел — сборка такую ссылку не разрешит.
 		typ := link.Type
@@ -477,7 +423,7 @@ func (f *groupForm) rebuildMembers() {
 		if cand.Where != "" {
 			kindText += " · " + cand.Where
 		}
-		kind := widget.NewLabel(kindText)
+		kind := fynewidget.NewLabel(kindText)
 		kind.Importance = widget.LowImportance
 		var edit *ttwidget.Button
 		if link.IsContainerLink() && !missing {
@@ -525,7 +471,7 @@ func (f *groupForm) rebuildMembers() {
 		f.membersBox.Add(row)
 	}
 	if len(f.members) == 0 {
-		empty := widget.NewLabel(locale.T("No members yet — add at least one. An empty group is not put into the config."))
+		empty := fynewidget.NewLabel(locale.T("No members yet — add at least one. An empty group is not put into the config."))
 		empty.Importance = widget.LowImportance
 		empty.Wrapping = fyne.TextWrapWord
 		f.membersBox.Add(empty)
@@ -587,7 +533,7 @@ func (f *groupForm) pickMember() {
 	}
 	chosen := make(map[string]bool, len(f.members))
 	for _, m := range f.members {
-		chosen[groupMemberKey(m)] = true
+		chosen[stateedit.GroupMemberKey(m)] = true
 	}
 	children := map[string][]*groupMemberCandidate{}
 	titles := map[string]string{
@@ -713,7 +659,7 @@ func (f *groupForm) pickMember() {
 			label := c.Objects[0].(*fynewidget.IconLabel)
 			left := c.Objects[1].(*fyne.Container)
 			indent := left.Objects[0]
-			icon := left.Objects[1].(*fyne.Container).Objects[0].(*fyne.Container).Objects[0].(*widget.Icon)
+			icon := left.Objects[1].(*fyne.Container).Objects[0].(*fyne.Container).Objects[0].(*fynewidget.Icon)
 			if row.branch != "" {
 				indent.Hide()
 				if open[row.branch] || query != "" {
@@ -721,7 +667,7 @@ func (f *groupForm) pickMember() {
 				} else {
 					icon.SetResource(detourChevronRight)
 				}
-				label.Label.TextStyle = fyne.TextStyle{Bold: true}
+				label.Label.TextStyle = uitheme.Heading
 				label.Label.Importance = widget.MediumImportance
 				label.Set(nil, title(row.branch))
 				return
@@ -733,7 +679,7 @@ func (f *groupForm) pickMember() {
 			}
 			// Контейнер не «занят»: его можно добавить ещё раз с другим
 			// фильтром.
-			taken := !row.cand.Link.IsContainerLink() && chosen[groupMemberKey(row.cand.Link)]
+			taken := !row.cand.Link.IsContainerLink() && chosen[stateedit.GroupMemberKey(row.cand.Link)]
 			if taken {
 				icon.SetResource(detourCheck)
 			} else {
@@ -760,7 +706,7 @@ func (f *groupForm) pickMember() {
 			f.editContainerMember(row.cand.Link, -1)
 			return true
 		}
-		if row.cand.Loop || chosen[groupMemberKey(row.cand.Link)] {
+		if row.cand.Loop || chosen[stateedit.GroupMemberKey(row.cand.Link)] {
 			return false
 		}
 		f.hidePopup()
@@ -802,7 +748,7 @@ func (f *groupForm) pickMember() {
 		for i := range rows {
 			r := rows[i]
 			if r.branch != "" || (!r.cand.Link.IsContainerLink() &&
-				(r.cand.Loop || chosen[groupMemberKey(r.cand.Link)])) {
+				(r.cand.Loop || chosen[stateedit.GroupMemberKey(r.cand.Link)])) {
 				continue
 			}
 			if only != nil {
@@ -903,8 +849,8 @@ func foldGroupTags(s *wizardmodels.Source) []string {
 
 // sourceRowSubtitle — вторая строка источника в списке Sources, в том же
 // виде, что подзаголовок в списке серверов: у сервера — «протокол·транспорт·
-// защита», у группы — режим и состав, у папки — что это папка, у свёрнутой
-// папки или подписки — какими узлами она стоит в конфиге.
+// защита», у группы — режим и состав, у свёрнутой папки или подписки — какими
+// узлами она стоит в конфиге.
 func sourceRowSubtitle(src *wizardmodels.Source, sources []wizardmodels.Source) string {
 	if src == nil {
 		return ""
@@ -921,14 +867,8 @@ func sourceRowSubtitle(src *wizardmodels.Source, sources []wizardmodels.Source) 
 	case corestate.SourceKindAuto:
 		text = groupRowSubtitle(src, sources)
 	case corestate.SourceKindFolder, corestate.SourceKindSubscription:
-		if src.Kind == corestate.SourceKindFolder {
-			text = "\U0001F4C1 " + locale.T("folder")
-		}
 		if tags := foldGroupTags(src); len(tags) > 0 {
-			if text != "" {
-				text += " · "
-			}
-			text += locale.Tf("folded into %d node(s): %s", len(tags), strings.Join(tags, ", "))
+			text = locale.Tf("folded into %d node(s): %s", len(tags), strings.Join(tags, ", "))
 		}
 	}
 	// Обрезка по числу знаков: строка рисуется canvas.Text без переноса, и

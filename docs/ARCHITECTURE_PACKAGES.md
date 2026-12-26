@@ -59,7 +59,7 @@
 | Package | Responsibility |
 |---|---|
 | `core/state` | The state: schema, load, migrations, writing, rules, DNS records, node addresses (list below). |
-| `core/stateedit` | Edits of the state the way the Configurator makes them, for the Debug API ([SPEC 160](../SPECS/160-F-C-STATE_API_CRUD/SPEC.md)). Does not save and does not rebuild. |
+| `core/stateedit` | Edits of the state the way the Configurator makes them, for the Debug API ([SPEC 160](../SPECS/160-F-C-STATE_API_CRUD/SPEC.md)); checks shared with the windows: circles of links, members of an auto group, hops of a chain. Does not save and does not rebuild. |
 | `core/template` | `wizard_template.json`: which copy to read, downloading, variables, presets, `#if`, loops over nodes, validation, the build target (`TargetSpec`). |
 | `core/mixin` | Mixins: the path language, applying the edits to the finished config, preview and suggestions. Knows nothing of the state or the build. |
 | `core/build` | `BuildConfig` and the resolvers: the pure build of `config.json` (list below). |
@@ -114,6 +114,7 @@
 | `core/uiservice` | Fyne application, main window, tray icon, registry of Configurator windows, callbacks that the UI fills. |
 | `core/aichat` | The AI chat without its window ([SPEC 223](../SPECS/223-F-O-AI_CHAT/SPEC.md)): exchange with the chat server, labels in place of keys, calls of the local API by their class, the conversations on the disk and the line in which they change the settings. |
 | `core/services` | Services with state (list below). |
+| `core/nettools` | Network and key tools of Diagnostics and `/diagnostics/*`: exact time, WireGuard keys and UUIDs, search in rule sets, DNS, WHOIS, where an address goes, through which servers it opens. |
 | `core` | `AppController` and everything that runs around the core (list below). |
 
 `core/services`:
@@ -188,6 +189,7 @@
 | `internal/nodewarn` | Node warnings in the user's language: texts from the registry, icons, a section for windows. Imports `core/state` (violation V7). |
 | `ui/components` | The overlay that brings a child window forward on a click (`ClickRedirect`), scrollbar gutter, wheel forwarding. |
 | `internal/icons` | The icon set of the launcher and its theme: `Theme` replaces the standard Fyne icons, `LocalState` draws the core state on the Local tab. The SVG files are written by `tools/icons/make.py`, not by hand: Fyne recolors only a filled outline. Imported by `core/uiservice` too. |
+| `internal/uitheme` | The theme of all windows: colors, corner radii, Noto Sans Medium instead of bold. The icons come from `internal/icons`. The rules are in [UI_STYLE.md](UI_STYLE.md). |
 
 ---
 
@@ -198,9 +200,29 @@
 | root `main` | Flags, layout, OpenGL check, controller, single instance, event loop. |
 | `contract` | The contract with LxBox: registry, schemas, corpus, documents; embeds the registry into the program. |
 | `contract/tools/gendocs` | Generates `contract/docs/generated` from the registry. |
+| `tools/idlemachine` | CI: a fake remote machine for the check of redraws at rest. |
 | `tools/l10n/l10n_check` | CI: every `locale.T` key has a translation, no extra ones. |
 | `tools/l10n/hardcoded_check` | CI: visible text does not go past `internal/locale`. |
 | `tools/paths_guard` | CI: nothing writes into AppDir. |
 | `tools/tplfmt` | Formats the template JSON the way `internal/jsonfmt` does. |
 | `tools/win7guard` | CI: common code has nothing newer than Go 1.20. |
 | `build/win7stub/go-fyne-pretty-view` | Empty replacement of the JSON-view library for the Windows 7 build. |
+| `third_party/fyne-tooltip` | Copy of the tooltip library (BSD-3-Clause) with one change: a tooltip appears after 1.5 seconds. |
+
+## The launcher at rest
+
+What the launcher does when nobody touches it, and what keeps it cheap (measured on 2026-12-26 with Fyne 2.8.5).
+
+**The rule: no change — no `Refresh`.** Fyne cannot repaint a part of a window: any `Refresh` or `SetText` of any object draws the whole window, and `Label.SetText` does not compare the text. A poll on a timer therefore compares the answer with what is on the screen and returns if they match. The list of servers does it in `refreshChangedRows` (`ui/proxy_list_panel.go`). The refresh icon of the **Remote** tab that faded all the time cost a third of a core because of this.
+
+**The floor is the main loop of Fyne.** It asks the system for events 60 times a second, for a hidden window too. Share of one core on an Apple M runner of GitHub Actions, 60 seconds, one or two measurements per line:
+
+| | Share |
+|---|---|
+| Empty Fyne window | 1.0–1.2 % |
+| Launcher, any tab, focused or not | 1.0–1.75 % |
+| Launcher, window hidden in the tray | 1.65 % |
+
+**The check.** `gh workflow run ci.yml --ref <branch> -f run_mode=idle` opens every section and counts the frames at rest, without a machine and with a fake one; it is a part of `run_mode=tests` too. How it works and how to see who redraws is written in `build/check_idle_redraws.py`.
+
+**Rejected: a fork of Fyne that waits for events instead of asking for them.** At rest the loop slept in `glfw.WaitEventsTimeout`, and events, `fyne.Do` and animations woke it. An empty window took 0.15 % instead of 1.1 %, the launcher in focus 0.47 % instead of 1.0–1.3 %. On Linux updates reached the screen in 10–12 ms and animations kept 60 frames a second. The tray, macOS, Windows and the sleep of the computer were not checked. The owner decided on 2026-12-26 that 1–1.5 % is acceptable: the gain is not worth a fork that has to be moved to every new Fyne.

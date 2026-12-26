@@ -5,6 +5,39 @@
   "description": "Схема секции \"body\" реестра контракта: описание тела узла sing-box, из которого работают санитайзер и эмиттер обеих сторон (лаунчер и LxBox). Применяется к contract/registry/protocols/<scheme>.json, tls.json, transports.json, multiplex.json, dialer.json. Существующие секции uri.* и policy.* этой схемой не покрываются.",
   "type": "object",
   "definitions": {
+    "lineTags": {
+      "description": "Значение — строка из тегов `<имя аргумент>` (контракт 1.1.271). Запись узла не меняется; сборка не пишет строку, которую ядро не прочтёт: тег не из словаря или ещё не известен этому ядру, негодный аргумент, нет `>`, перевод строки. Текст вне тегов ядро пропускает.",
+      "type": "object",
+      "properties": {
+        "tags": {
+          "type": "object",
+          "description": "Имя тега (регистр значим) → правило. `arg`: `hex` — непустые байты, `0x` необязателен; `length` — целое от 0 до предела; `none` — аргумента нет; без `arg` ядро аргумент не читает. `since`: линия ядра (`1.15`) → первая версия этой линии, которая тег знает; линия новее всех названных знает, не названная старше и неизвестная версия — нет.",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "arg": { "enum": ["hex", "length", "none"] },
+              "since": { "type": "object", "additionalProperties": { "type": "string" } }
+            },
+            "additionalProperties": false
+          }
+        },
+        "max_length": { "type": "integer", "description": "Предел аргумента `length`." },
+        "old_cores": {
+          "type": "object",
+          "description": "У ядер младше `below` и у неизвестной версии предел ниже на отдельных ОС: ОС → предел.",
+          "properties": {
+            "below": { "type": "string" },
+            "max_length": { "type": "object", "additionalProperties": { "type": "integer" } }
+          },
+          "required": ["below", "max_length"],
+          "additionalProperties": false
+        },
+        "invalid_code": { "type": "string", "description": "Код узла: строку не примет ни одно ядро. Параметры `path`, `value` — первая негодная часть." },
+        "removed_code": { "type": "string", "description": "Код отчёта сборки: строка снята под это ядро. Параметры `path`, `value`, `count`, `tags`, одна запись на источник, строку и часть." }
+      },
+      "required": ["tags", "max_length", "invalid_code", "removed_code"],
+      "additionalProperties": false
+    },
     "coreRejects": {
       "description": "Признак отказа ядра (контракт 1.1.87, LxBox §577): нарушение правила роняет старт ВСЕГО конфига. Ставится рядом с `code` правила, которое помечает: у объекта правила (`on_invalid`, элемент `conflicts`/`requires`, `default_when`, `min_when`, `id_space`, `max_when`, `coerce_when`, элемент `body.relations`) — это правило; у самого поля — правила поля без своего объекта (тип, `values`, `format`, `pattern`, `required`, `forbidden_for` с кодом поля `code`), кроме кодов из `forbidden_codes`. Правило с признаком — ЖЁСТКОЕ: применяется и к авторскому телу (PARSING_PRINCIPLES §10). Без признака правило мягкое: на авторском теле оно только сообщает, предупреждение получает `applied: false`.",
       "type": "boolean"
@@ -197,7 +230,8 @@
           "description": "Контракт 1.1.261, только у `conflicts` поля с `managed`. Такое поле в теле узла не живёт, поэтому пару судит СБОРКА — по телу со всеми ссылками, которые она пишет, до их разрешения: `when` верно, `with` задан — узел снимается с кодом `code` (параметры `tag` и `reason`). Ни поле, ни сосед не уступают."
         },
         "reason_en": { "type": "string", "description": "Причина словами для параметра `reason` кода; только при `action`." },
-        "reason_ru": { "type": "string", "description": "То же по-русски." }
+        "reason_ru": { "type": "string", "description": "То же по-русски." },
+        "max_core": { "type": "string", "description": "Контракт 1.1.272, только при `action`: ядру этой версии и новее пара годится, связь не действует. Версия неизвестна — действует." }
       },
       "required": ["code"],
       "additionalProperties": false
@@ -287,6 +321,8 @@
           "type": "string",
           "description": "Только у action=unwrap: имя члена объекта-обёртки, который становится значением поля (hysteria v1 obfs: `password` из {type, password} hysteria2)."
         },
+        "reason_en": { "type": "string", "description": "Контракт 1.1.272: причина словами для параметра `reason` кода." },
+        "reason_ru": { "type": "string", "description": "То же по-русски." },
         "else_code": {
           "type": "string",
           "description": "Только у action=unwrap: код, когда объект-обёртка годного члена `key` не несёт и поле снято. Без него — type_invalid."
@@ -680,6 +716,7 @@
           "type": "string",
           "description": "Правило поля не утверждено: ссылка на пункт решения владельца. До решения действует сегодняшнее поведение, on_invalid не ставится."
         },
+        "line_tags": { "$ref": "#/definitions/lineTags" },
         "advisory": {
           "description": "Значения, которые ядро принимает, но узел получает информационный код (ss legacy-шифры → ss_method_legacy; tls.insecure=true → tls_insecure). Поле НЕ меняется — этим advisory отличается от on_invalid. Три формы: `values` — код на перечисленных значениях; `except` — код на любом значении, КРОМЕ перечисленных (правило вида «все, кто не умеет X» — перечислять в values весь остальной словарь значило бы дублировать enum); `when` — условие по соседнему полю, без которого правило вешалось бы на узлы, к которым отношения не имеет (отпечаток без гибридного шара — только при заданном reality, D-119). Значение бывает и булевым: у bool-поля домен закрыт типом, а не списком `values`, и правило «код ровно на true» иначе не записать (контракт 1.1.6).",
           "type": "array",

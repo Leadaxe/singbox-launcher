@@ -165,6 +165,13 @@ func (r *RemoteRegistry) keepDeployedConfig(id string, built, sent []byte) {
 	if err != nil {
 		_ = os.Remove(tmp)
 		debuglog.WarnLog("remote deploy: %q: keep the deployed config: %v", id, err)
+		return
+	}
+	// Настройки те же, сменился только файл: запись о сборке идёт за ним.
+	if d, ok, _ := r.Get(id); ok && d.Built != nil && d.Built.ConfigSHA == sumHex(built) {
+		if err := r.SetBuilt(id, MachineBuild{ConfigSHA: sumHex(sent), StatePrint: d.Built.StatePrint}); err != nil {
+			debuglog.WarnLog("remote deploy: %q: build record: %v", id, err)
+		}
 	}
 }
 

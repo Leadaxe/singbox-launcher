@@ -1,0 +1,15 @@
+{
+  "dropped": [
+    {
+      "code": "chain_invalid",
+      "index": 0,
+      "reason": "emit_error",
+      "ref": "own-chain"
+    }
+  ],
+  "meta": {
+    "container": "own"
+  },
+  "nodes": [],
+  "v": 1
+}

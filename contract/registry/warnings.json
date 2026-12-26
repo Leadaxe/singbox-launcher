@@ -1345,6 +1345,56 @@
       "dart": null,
       "go": "core/config/nodeflow/gate.go:NodeCoreRefusal (узловой гейт ядра по on_core_unsupported реестра); вызов — core/config/outbound_generator.go:GenerateOutboundsFromParserConfig; теги сборки — core/core_capabilities.go:AppController.CoreBuildTags; реестр — protocols/wireguard.json on_core_unsupported полей AWG 3.x и range_form peers[].persistent_keepalive_interval"
     },
+    "awg_packet_line_invalid": {
+      "severity": "warning",
+      "params": [
+        "path",
+        "value"
+      ],
+      "title_en": "AmneziaWG: packet {path} is not sent",
+      "title_ru": "AmneziaWG: пакет {path} не отправляется",
+      "text_en": "The line {path} has a part the core cannot read: {value}. With it the core would not start at all, so {path} does not go into the config. The server stays and connects without this packet.",
+      "text_ru": "В строке {path} есть часть, которую ядро не читает: {value}. С ней ядро не запустилось бы вовсе, поэтому {path} в конфиг не идёт. Сервер остаётся и подключается без этого пакета.",
+      "cause_en": "I1–I5 are packets sent before the connection so that it looks like something else. The line is made of parts such as <b 0x01ff> or <r 16>. This one is misspelled, cut short, or written for another program.",
+      "cause_ru": "I1–I5 — пакеты, которые уходят перед соединением, чтобы оно выглядело чем-то другим. Строка состоит из частей вроде <b 0x01ff> или <r 16>. Эта записана с ошибкой, обрезана или рассчитана на другую программу.",
+      "fix_en": [
+        "Nothing to do if the server works.",
+        "If it does not connect, take its settings from the provider again."
+      ],
+      "fix_ru": [
+        "Если сервер работает, делать ничего не нужно.",
+        "Если он не подключается, возьмите настройки у провайдера заново."
+      ],
+      "desc": "Контракт 1.1.271. Код узла: строку `line_tags` не примет ни одно ядро (тега нет в словаре, негодный аргумент, нет «>», перевод строки). Запись узла не меняется, строку снимает сборка. `value` — первая негодная часть.",
+      "dart": null,
+      "go": "core/config/nodeflow/line_tags.go:badLineTag, sanitizer.scalar"
+    },
+    "awg_packet_line_removed": {
+      "severity": "warning",
+      "params": [
+        "path",
+        "value",
+        "count",
+        "tags"
+      ],
+      "title_en": "AmneziaWG: packet {path} is not sent",
+      "title_ru": "AmneziaWG: пакет {path} не отправляется",
+      "text_en": "The line {path} has a part this core cannot read: {value}. With it the core would not start at all, so {path} was left out for {count} server(s): {tags}. They stay in the config and connect without this packet.",
+      "text_ru": "В строке {path} есть часть, которую это ядро не читает: {value}. С ней ядро не запустилось бы вовсе, поэтому {path} не пишется. Серверов: {count} ({tags}). Они остаются в конфиге и подключаются без этого пакета.",
+      "cause_en": "I1–I5 are packets sent before the connection so that it looks like something else. The line has a part that a newer core knows and this one does not, or a part written with an error.",
+      "cause_ru": "I1–I5 — пакеты, которые уходят перед соединением, чтобы оно выглядело чем-то другим. В строке есть часть, которую знает ядро новее, а это не знает, или часть, записанная с ошибкой.",
+      "fix_en": [
+        "Nothing to do if the server works.",
+        "If it does not connect, take its settings from the provider again."
+      ],
+      "fix_ru": [
+        "Если сервер работает, делать ничего не нужно.",
+        "Если он не подключается, возьмите настройки у провайдера заново."
+      ],
+      "desc": "Контракт 1.1.271. Код сборки: строка `line_tags` не по силам ядру, которое исполнит конфиг, и снята; одна запись на источник, строку и тег. Запись узла не меняется: ядро новее может строку знать.",
+      "dart": null,
+      "go": "core/config/removed_lines.go, снятие — core/config/nodeflow/gate.go:GateForCore"
+    },
     "awg_headers_overlap": {
       "severity": "error",
       "params": [
@@ -2241,19 +2291,19 @@
       "title_ru": "Узел {tag} исключён: открыть его через {target} нельзя",
       "text_en": "WARP node {tag} is opened through {target} to exit in its country, but {target} is missing or does not guarantee that. The node was left out of the config on purpose: it could silently exit in your own country.",
       "text_ru": "Узел WARP {tag} открывается через {target}, чтобы выходить в его стране, но {target} недоступен или этого не гарантирует. Узел исключён из конфига намеренно: он мог бы молча выйти в интернет с вашей собственной страной.",
-      "cause_en": "The server or direction chosen for opening WARP was deleted, switched off or left out of the config itself, or its own path leads back through this WARP node. The same happens when it can connect directly or block: it is a direct outbound, or a direction or group that has a direct connection or a block among its options, even next to servers. A chain cannot open WARP. In a node pasted or imported as JSON the name belongs to someone else's list and points at nothing here.",
-      "cause_ru": "Сервер или Направление, через которые открывается WARP, удалены, выключены или сами не попали в конфиг, либо их путь ведёт обратно через этот узел WARP. То же, когда они могут подключить напрямую или заблокировать: это прямой выход либо Направление или группа, где среди вариантов есть прямое подключение или блокировка, даже рядом с серверами. Цепочка открывать WARP не может. У узла, вставленного или импортированного как JSON, это имя из чужого списка, и здесь оно никуда не указывает.",
+      "cause_en": "The server or direction chosen for opening WARP was deleted, switched off or left out of the config itself, or its own path leads back through this WARP node. The same happens when it is a direct connection or a block itself, or a direction or group where there is a block, where a direct connection is the only option, or where it can be picked automatically. A direct connection next to servers is fine when you choose by hand. A chain cannot open WARP. In a node pasted or imported as JSON the name belongs to someone else's list and points at nothing here.",
+      "cause_ru": "Сервер или Направление, через которые открывается WARP, удалены, выключены или сами не попали в конфиг, либо их путь ведёт обратно через этот узел WARP. То же, когда это само прямое подключение или блокировка либо Направление или группа, где есть блокировка, где кроме прямого подключения ничего нет или где его может взять автовыбор. Прямое подключение рядом с серверами годится, если выбираете вы сами. Цепочка открывать WARP не может. У узла, вставленного или импортированного как JSON, это имя из чужого списка, и здесь оно никуда не указывает.",
       "fix_en": [
         "Bring {target} back: restore it or switch it on.",
-        "If {target} is a direction or a group, leave only servers in it, or choose one server for opening WARP.",
+        "If {target} is a direction or a group, take the block out of it and leave at least one server; in an automatic one leave only servers. Or choose one server for opening WARP.",
         "If the node should open without another server, remove that server where it was chosen: the node will then exit in your own country."
       ],
       "fix_ru": [
         "Верните {target}: восстановите или включите.",
-        "Если {target} — Направление или группа, оставьте в нём только серверы или выберите для открытия WARP один сервер.",
+        "Если {target} — Направление или группа, уберите оттуда блокировку и оставьте хотя бы один сервер, а в автовыборе — одни серверы. Или выберите для открытия WARP один сервер.",
         "Если узел должен открываться без другого сервера, снимите этот сервер там, где его выбирали: тогда узел будет выходить с вашей собственной страной."
       ],
-      "desc": "Контракт 1.1.261, SPEC 204 ядра. Цель ссылки handshake_detour не разрешилась, выключена, сама не попала в конфиг или ведёт обратно (сам узел, кольцо) либо может увести в прямой или блокирующий выход (1.1.263: достаточно одного такого выхода в составе группы) — узел-носитель выпадает; ссылка в записи НЕ стирается. Строже detour_unavailable намеренно: там узел без хопа остаётся, здесь без ключа сменилась бы страна выхода. Тот же код — когда ключ пришёл в теле узла со входа (атрибут on_input поля): тег чужого списка здесь ничего не называет.",
+      "desc": "Контракт 1.1.261, SPEC 204 ядра. Цель ссылки handshake_detour не разрешилась, выключена, сама не попала в конфиг или ведёт обратно (сам узел, кольцо) либо не годится: сам прямой или блокирующий выход, группа с блокировкой, с одним прямым выходом или с прямым выходом под автовыбором (1.1.276) — узел-носитель выпадает; ссылка в записи НЕ стирается. Строже detour_unavailable намеренно: там узел без хопа остаётся, здесь без ключа сменилась бы страна выхода. Тот же код — когда ключ пришёл в теле узла со входа (атрибут on_input поля): тег чужого списка здесь ничего не называет.",
       "dart": null,
       "go": "EmissionWarning.Code в отчёт сборки: core/config/handshake_detour.go (резолв и состав групп), последний рубеж — core/build/outbound_graph_sanitize.go; ключ в теле со входа — core/config/nodeflow/sanitize.go (on_input реестра protocols/masque.json)"
     },

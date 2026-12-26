@@ -44,7 +44,7 @@ const (
 	serviceDesktopCoreText    = "On %s the service is installed on the machine itself: run the core's `lxd --service=install` there as administrator — it installs or updates the service in place."
 	serviceNewerCoreText      = "This core stays: the launcher does not replace it with an older one."
 	serviceKeptCoreText       = "The service core %s is newer than the launcher core %s: it stays, Install or update the service does not replace it."
-	serviceLocalCoreText      = "Launcher core %s (required %s). The service runs its own copy of it; download a newer core on the Core tab of the dashboard, then install or update the service."
+	serviceLocalCoreText      = "Launcher core %s (required %s). The service runs its own copy of it; download a newer core on the Local tab, then install or update the service."
 	serviceLocalUpdateText    = "The service updates itself: Update downloads the new core and restarts the service. Progress and the log are in the Daemon command row above."
 	serviceLocalNoUpdateText  = "This service cannot update itself yet (its core is older than 1.14.8-lx.52 or it was installed without the update command): install or update it once below with a core of 1.14.8-lx.52 or newer, after that Update works from here."
 	serviceRepairWhenText     = "Re-pair when the error says \"certificate changed\" or \"not paired\", the service was reinstalled or its state dir was wiped."
@@ -188,7 +188,7 @@ func buildNotRunningTab(c *serviceTabCtx) fyne.CanvasObject {
 
 func buildCoreTab(c *serviceTabCtx) fyne.CanvasObject {
 	s := c.s
-	req := constants.RequiredCoreVersion
+	req := serviceRequiredCore(s)
 	verdict := serviceCoreVerdict(s)
 	var lead fyne.CanvasObject
 	switch {
@@ -212,7 +212,7 @@ func buildCoreTab(c *serviceTabCtx) fyne.CanvasObject {
 	case c.rec.Unsupported:
 		serviceAdd(box, serviceNoteLabel(locale.T(serviceOpenRCText), widget.MediumImportance))
 	case s.Local != nil:
-		buildLocalCore(c, box, selfUpdate && localCoreSelfUpdates(s.Running))
+		buildLocalCore(c, box, selfUpdate && localCoreSelfUpdates(s.Running) && localUpdateReaches(s))
 	case s.Platform.GOOS == "linux":
 		buildLinuxCore(c, box, verdict)
 	default:
@@ -236,6 +236,12 @@ func localCoreSelfUpdates(running string) bool {
 	return false
 }
 
+// localUpdateReaches — доведёт ли Update службы до выбранного ядра: команда берёт
+// обычные выпуски, то есть основную линию, и старше работающего не ставит.
+func localUpdateReaches(s serviceSnapshot) bool {
+	return serviceRequiredCore(s) == constants.RequiredCoreVersion && core.CoreLineOf(s.Running) != core.CoreLinePreview
+}
+
 // buildLocalCore — локальная служба. Демон с командой update (macOS) —
 // кнопка Update: тот же путь, что update в строке команд (статус, лог,
 // ожидание рестарта). Без неё — ядро лаунчера и «Install or update service»
@@ -253,8 +259,8 @@ func buildLocalCore(c *serviceTabCtx, box *fyne.Container, selfUpdate bool) {
 		}
 		return
 	}
-	serviceAdd(box, serviceNoteLabel(locale.Tf(serviceLocalCoreText, l.LauncherVersion, constants.RequiredCoreVersion), widget.MediumImportance))
-	if c.v.cmdBar.cm() != nil {
+	serviceAdd(box, serviceNoteLabel(locale.Tf(serviceLocalCoreText, l.LauncherVersion, serviceRequiredCore(c.s)), widget.MediumImportance))
+	if c.v.cmdBar.cm() != nil && !localCoreSelfUpdates(c.s.Running) {
 		serviceAdd(box, serviceNoteLabel(locale.T(serviceLocalNoUpdateText), widget.MediumImportance))
 	}
 	if l.KeptVersion != "" {
@@ -421,7 +427,7 @@ func buildPairingTab(c *serviceTabCtx) fyne.CanvasObject {
 		serviceAdd(box, serviceVBox(
 			serviceStepTitle(serviceNumbered(2, locale.T("Paste what it printed"))),
 			c.v.wheel.Wrap(container.NewBorder(nil, nil, nil, f.btn, f.invite)),
-			f.advanced,
+			f.advanced.Block,
 			f.status,
 		))
 	}
@@ -501,19 +507,18 @@ func buildReferenceTab(c *serviceTabCtx) fyne.CanvasObject {
 	case !s.PassportAt.IsZero():
 		pathsTitle = locale.Tf(servicePathsAgoText, serviceSinceLabel(s.PassportAt))
 	}
-	paths := widget.NewForm(
-		serviceRefPath(locale.T("Core binary"), p.Executable),
-		serviceRefPath(locale.T("Service"), p.ServiceFile),
-		serviceRefPath(locale.T("State dir"), p.StateDir),
-		serviceRefPath(locale.T("Settings"), stateFile("daemon.json")),
-		serviceRefPath(locale.T("Last-good"), stateFile("last_good.json")),
-		serviceRefPath(locale.T("Log"), p.LogPath),
-	)
+	paths := fynewidget.NewInfoList()
+	paths.AddObject(locale.T("Core binary"), serviceRefPathValue(p.Executable))
+	paths.AddObject(locale.T("Service"), serviceRefPathValue(p.ServiceFile))
+	paths.AddObject(locale.T("State dir"), serviceRefPathValue(p.StateDir))
+	paths.AddObject(locale.T("Settings"), serviceRefPathValue(stateFile("daemon.json")))
+	paths.AddObject(locale.T("Last-good"), serviceRefPathValue(stateFile("last_good.json")))
+	paths.AddObject(locale.T("Log"), serviceRefPathValue(p.LogPath))
 	if p.ServiceBinary.Value != "" {
-		paths.Append(locale.T("Service binary"), serviceRefPathValue(p.ServiceBinary))
+		paths.AddObject(locale.T("Service binary"), serviceRefPathValue(p.ServiceBinary))
 	}
 	if p.InstallRecord.Value != "" {
-		paths.Append(locale.T("Install record"), serviceRefPathValue(p.InstallRecord))
+		paths.AddObject(locale.T("Install record"), serviceRefPathValue(p.InstallRecord))
 	}
 	// Каталоги демона (lx.53+): строка — только когда демон их сообщил.
 	for _, d := range []struct {
@@ -526,7 +531,7 @@ func buildReferenceTab(c *serviceTabCtx) fyne.CanvasObject {
 		{locale.T("Taildrop inbox"), p.TaildropDir},
 	} {
 		if d.path.Value != "" {
-			paths.Append(d.name, serviceRefPathValue(d.path))
+			paths.AddObject(d.name, serviceRefPathValue(d.path))
 		}
 	}
 
@@ -535,13 +540,12 @@ func buildReferenceTab(c *serviceTabCtx) fyne.CanvasObject {
 		tls = fmt.Sprintf("%t", *p.TLS)
 	}
 	keys := serviceDaemonJSONKeys(s.Running)
-	daemonJSON := widget.NewForm(
-		serviceRefValue(keys.listen, locale.T("where it answers"), p.Listen.Value),
-		serviceRefValue(keys.tls, locale.T("mTLS on/off"), tls),
-		serviceRefValue(keys.secret, locale.T("Bearer for tls:false"), locale.T("shown on the machine only")),
-		serviceRefValue(keys.logFile, locale.T("log path"), p.LogPath.Value),
-		serviceRefValue(keys.logMax, locale.T("rotation: size MB / backups / age h"), "1 / 1 / 24"),
-	)
+	daemonJSON := fynewidget.NewInfoList()
+	serviceRefValue(daemonJSON, keys.listen, locale.T("where it answers"), p.Listen.Value)
+	serviceRefValue(daemonJSON, keys.tls, locale.T("mTLS on/off"), tls)
+	serviceRefValue(daemonJSON, keys.secret, locale.T("Bearer for tls:false"), locale.T("shown on the machine only"))
+	serviceRefValue(daemonJSON, keys.logFile, locale.T("log path"), p.LogPath.Value)
+	serviceRefValue(daemonJSON, keys.logMax, locale.T("rotation: size MB / backups / age h"), "1 / 1 / 24")
 
 	liveLog := ttwidget.NewButton(locale.T("Live log window"), func() { c.v.src.OpenLiveLog(c.v.win) })
 	if !s.LiveLog {
@@ -553,10 +557,10 @@ func buildReferenceTab(c *serviceTabCtx) fyne.CanvasObject {
 
 	return serviceVBox(
 		serviceStepTitle(pathsTitle),
-		paths,
+		paths.Object(),
 		widget.NewSeparator(),
 		serviceStepTitle(locale.T(serviceDaemonJSONText)),
-		daemonJSON,
+		daemonJSON.Object(),
 		c.step(0, locale.T("Show it"), "", core.ServiceStepShowConfig, false),
 		widget.NewSeparator(),
 		serviceStepTitle(locale.T("Logs")),
@@ -586,30 +590,28 @@ func serviceDaemonJSONKeys(running string) daemonJSONKeys {
 }
 
 // serviceRefPath — строка пути: значение, пометка default и ⧉.
-func serviceRefPath(name string, p core.ServicePath) *widget.FormItem {
-	return widget.NewFormItem(name, serviceRefPathValue(p))
-}
-
 func serviceRefPathValue(p core.ServicePath) fyne.CanvasObject {
 	value := widget.NewLabel(p.Value)
 	value.Wrapping = fyne.TextWrapBreak
 	right := container.NewHBox()
 	if p.Default {
-		mark := widget.NewLabel(locale.T("default"))
+		mark := fynewidget.NewLabel(locale.T("default"))
 		mark.Importance = widget.LowImportance
 		right.Add(mark)
 	}
-	right.Add(NewCopyButton("Copy the path", func() (string, bool) { return p.Value, p.Value != "" }))
+	copyBtn := NewCopyButton("Copy the path", func() (string, bool) { return p.Value, p.Value != "" })
+	copyBtn.Importance = widget.LowImportance
+	right.Add(copyBtn)
 	return container.NewBorder(nil, nil, nil, right, value)
 }
 
 // serviceRefValue — ключ daemon.json: что он значит и значение у машины.
-func serviceRefValue(key, meaning, value string) *widget.FormItem {
+func serviceRefValue(list *fynewidget.InfoList, key, meaning, value string) {
 	text := meaning
 	if value != "" {
 		text += ":  " + value
 	}
 	l := widget.NewLabel(text)
 	l.Wrapping = fyne.TextWrapWord
-	return widget.NewFormItem(key, l)
+	list.AddObject(key, l)
 }

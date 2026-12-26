@@ -8,6 +8,8 @@ import (
 	"context"
 	"errors"
 	"io"
+	"sort"
+	"strings"
 	"time"
 
 	"google.golang.org/grpc/codes"
@@ -53,6 +55,8 @@ type ConnectionTestStage struct {
 	Error    string
 	// Attrs — атрибуты этапа (у group: type, mode, selected).
 	Attrs map[string]string
+	// Answers — записи ответа DNS у этапа app_dns: атрибут answer повторяется.
+	Answers []string
 }
 
 // ConnectionTestFinding — вывод ядра по итогам проверки.
@@ -64,8 +68,12 @@ type ConnectionTestFinding struct {
 
 // ConnectionTestResult — итог проверки (последнее сообщение стрима).
 type ConnectionTestResult struct {
-	Error           string
-	RootCause       uint32
+	Error string
+	// RootCause — ID этапа, на котором всё кончилось; 0 — такого нет. Уже без
+	// ошибки ядра, см. realCause.
+	RootCause uint32
+	// NoAnswer — проверка до ответа сайта дошла до конца, а ответа нет.
+	NoAnswer        bool
 	Findings        []ConnectionTestFinding
 	Status          int
 	Elapsed         time.Duration
@@ -83,6 +91,40 @@ type ConnectionTestResult struct {
 // работающего ядра (локальный демон или удалённая машина; у Clash API нет).
 type ConnectionTestSource interface {
 	ConnectionTest(ctx context.Context, tag, url string, headers []HTTPHeader, onStage func(ConnectionTestStage)) (ConnectionTestResult, error)
+}
+
+// Глубина проверки — как ConnectionTestDepth ядра.
+const (
+	DepthHTTP    = ""        // до ответа сайта
+	DepthConnect = "connect" // до соединения с сайтом, без запроса
+	DepthRoute   = "route"   // DNS и выбор пути, без соединения
+	DepthDNS     = "dns"     // только запросы DNS программы
+)
+
+// ConnectionProbe — что и от чьего имени проверить.
+type ConnectionProbe struct {
+	URL string
+	// Tag — узел или группа; "" — по правилам маршрутизации.
+	Tag     string
+	Headers []HTTPHeader
+	Depth   string
+	// AppDNS — сначала запросы DNS, которые сделала бы программа: без них
+	// правила по IP не решаются.
+	AppDNS bool
+	UDP    bool
+	// Fresh — мимо кэша DNS и с новыми соединениями.
+	Fresh bool
+	// Источник: путь программы и адрес устройства в сети.
+	ProcessPath string
+	SourceIP    string
+	// Timeout — 0: ConnectionTestTimeout.
+	Timeout time.Duration
+}
+
+// ConnectionProbeSource — транспорт, умеющий проверку с выбором глубины и
+// источника. Выбор в группах проверка не меняет.
+type ConnectionProbeSource interface {
+	ConnectionProbe(ctx context.Context, probe ConnectionProbe, onStage func(ConnectionTestStage)) (ConnectionTestResult, error)
 }
 
 func stageResultName(r daemonpb.ConnectionTestStageResult) string {
@@ -128,17 +170,44 @@ func connectionTestMaxBytes(tag string) uint32 {
 // событие этапа. Тело ответа не запрашивается сверх минимума: его показывает
 // отдельный GetURLViaOutbound.
 func ConnectionTestRPC(ctx context.Context, client daemonpb.StartedServiceClient, tag, url string, headers []HTTPHeader, onStage func(ConnectionTestStage)) (ConnectionTestResult, error) {
-	stream, err := client.StartConnectionTest(ctx, &daemonpb.ConnectionTestRequest{
-		Link:        url,
+	return ConnectionProbeRPC(ctx, client, ConnectionProbe{URL: url, Tag: tag, Headers: headers}, onStage)
+}
+
+// ConnectionProbeRPC — ConnectionTestRPC с глубиной и источником.
+func ConnectionProbeRPC(ctx context.Context, client daemonpb.StartedServiceClient, probe ConnectionProbe, onStage func(ConnectionTestStage)) (ConnectionTestResult, error) {
+	tag, timeout := probe.Tag, probe.Timeout
+	if timeout <= 0 {
+		timeout = ConnectionTestTimeout
+	}
+	request := &daemonpb.ConnectionTestRequest{
+		Link:        probe.URL,
 		OutboundTag: tag,
+		AppDNS:      probe.AppDNS,
+		Fresh:       probe.Fresh,
 		Depth:       daemonpb.ConnectionTestDepth_DEPTH_HTTP,
-		Timeout:     uint32(ConnectionTestTimeout / time.Millisecond),
+		Timeout:     uint32(timeout / time.Millisecond),
 		MaxBytes:    connectionTestMaxBytes(tag),
-		Headers:     requestHeaderPairs(headers),
-	})
+		Headers:     requestHeaderPairs(probe.Headers),
+	}
+	switch probe.Depth {
+	case DepthDNS:
+		request.Depth = daemonpb.ConnectionTestDepth_DEPTH_DNS
+	case DepthConnect:
+		request.Depth = daemonpb.ConnectionTestDepth_DEPTH_CONNECT
+	case DepthRoute:
+		request.Depth = daemonpb.ConnectionTestDepth_DEPTH_ROUTE
+	}
+	if probe.UDP {
+		request.Network = "udp"
+	}
+	if probe.ProcessPath != "" || probe.SourceIP != "" {
+		request.Source = &daemonpb.ConnectionTestSource{ProcessPath: probe.ProcessPath, SourceIP: probe.SourceIP}
+	}
+	stream, err := client.StartConnectionTest(ctx, request)
 	if err != nil {
 		return ConnectionTestResult{}, connectionTestErr(err)
 	}
+	stages := map[uint32]ConnectionTestStage{}
 	for {
 		ev, rerr := stream.Recv()
 		if rerr == io.EOF {
@@ -148,19 +217,22 @@ func ConnectionTestRPC(ctx context.Context, client daemonpb.StartedServiceClient
 			return ConnectionTestResult{}, connectionTestErr(rerr)
 		}
 		if st := ev.GetStage(); st != nil {
+			stage := stageFromPB(st)
+			stages[stage.ID] = stage
 			if onStage != nil {
-				onStage(stageFromPB(st))
+				onStage(stage)
 			}
 			continue
 		}
 		if r := ev.GetResult(); r != nil {
 			out := ConnectionTestResult{
 				Error:           r.GetError(),
-				RootCause:       r.GetRootCause(),
+				RootCause:       realCause(stages, r.GetRootCause()),
 				Status:          int(r.GetHttpStatus()),
 				Elapsed:         time.Duration(r.GetElapsedMs()) * time.Millisecond,
 				StagesTruncated: r.GetStagesTruncated(),
 			}
+			out.NoAnswer = probe.Depth == DepthHTTP && out.Error == "" && out.RootCause == 0 && out.Status == 0
 			if tag == "" {
 				out.Body = r.GetBody()
 				out.Truncated = r.GetTruncated()
@@ -182,6 +254,74 @@ func ConnectionTestRPC(ctx context.Context, client daemonpb.StartedServiceClient
 	}
 }
 
+const stageAppDNS = "app_dns"
+
+// realCause поправляет причину отказа: ядро иногда называет ею запрос DNS
+// (обычно HTTPS), хотя адрес программа получила по другому запросу, а упало
+// соединение. Тогда причина — первый неудачный этап вне DNS программы, самый
+// глубокий в своей ветке; такого нет — причины нет.
+func realCause(stages map[uint32]ConnectionTestStage, root uint32) uint32 {
+	query := appDNSOf(stages, root)
+	if query == 0 {
+		return root
+	}
+	resolved := false
+	ids := make([]uint32, 0, len(stages))
+	for id, st := range stages {
+		ids = append(ids, id)
+		if st.Kind == stageAppDNS && id != query && st.Result != StageFailed {
+			resolved = resolved || hasAddress(st.Answers)
+		}
+	}
+	if !resolved {
+		return root
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	next := func(parent uint32) uint32 { // 0 — откуда угодно
+		for _, id := range ids {
+			st := stages[id]
+			if st.Result == StageFailed && id != parent && (parent == 0 || st.Parent == parent) && appDNSOf(stages, id) == 0 {
+				return id
+			}
+		}
+		return 0
+	}
+	cause := next(0)
+	for i := 0; i < len(ids); i++ {
+		deeper := next(cause)
+		if cause == 0 || deeper == 0 {
+			break
+		}
+		cause = deeper
+	}
+	return cause
+}
+
+// appDNSOf — запрос DNS программы, внутри которого этап id; 0 — он не там.
+func appDNSOf(stages map[uint32]ConnectionTestStage, id uint32) uint32 {
+	for i := 0; i <= len(stages); i++ {
+		st, ok := stages[id]
+		if !ok {
+			return 0
+		}
+		if st.Kind == stageAppDNS {
+			return id
+		}
+		id = st.Parent
+	}
+	return 0
+}
+
+// hasAddress — есть ли среди записей «A 120 192.0.2.1» адрес.
+func hasAddress(answers []string) bool {
+	for _, a := range answers {
+		if f := strings.Fields(a); len(f) > 0 && (f[0] == "A" || f[0] == "AAAA") {
+			return true
+		}
+	}
+	return false
+}
+
 // stageFromPB — этап проверки в форме лаунчера.
 func stageFromPB(st *daemonpb.ConnectionTestStage) ConnectionTestStage {
 	return ConnectionTestStage{
@@ -194,7 +334,18 @@ func stageFromPB(st *daemonpb.ConnectionTestStage) ConnectionTestStage {
 		Result:   stageResultName(st.GetResult()),
 		Error:    st.GetError(),
 		Attrs:    stageAttrs(st.GetAttrs()),
+		Answers:  stageAnswers(st.GetAttrs()),
 	}
+}
+
+func stageAnswers(attrs []*daemonpb.ConnectionTestAttr) []string {
+	var out []string
+	for _, a := range attrs {
+		if a.GetKey() == "answer" {
+			out = append(out, a.GetValue())
+		}
+	}
+	return out
 }
 
 func stageAttrs(attrs []*daemonpb.ConnectionTestAttr) map[string]string {
@@ -228,4 +379,16 @@ func (t *LxdRemoteTransport) ConnectionTest(ctx context.Context, tag, url string
 	cctx, longCancel := context.WithTimeout(ctx, ConnectionTestTimeout+5*time.Second)
 	defer longCancel()
 	return ConnectionTestRPC(cctx, client, tag, url, headers, onStage)
+}
+
+// ConnectionProbe implements ConnectionProbeSource.
+func (t *LxdRemoteTransport) ConnectionProbe(ctx context.Context, probe ConnectionProbe, onStage func(ConnectionTestStage)) (ConnectionTestResult, error) {
+	client, _, cancel, err := t.rpc()
+	if err != nil {
+		return ConnectionTestResult{}, err
+	}
+	cancel()
+	cctx, longCancel := context.WithTimeout(ctx, ConnectionTestTimeout+5*time.Second)
+	defer longCancel()
+	return ConnectionProbeRPC(cctx, client, probe, onStage)
 }

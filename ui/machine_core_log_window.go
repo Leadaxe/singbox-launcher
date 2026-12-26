@@ -102,7 +102,6 @@ func OpenMachineCoreLogWindow(ac *core.AppController, d services.RemoteDaemon) {
 
 	copyBtn := widget.NewButton(locale.T("Copy"), func() { setClipboard(render()) })
 	closeBtn := widget.NewButton(locale.T("Close"), func() { win.Close() })
-	closeBtn.Importance = widget.HighImportance
 	win.SetContent(container.NewPadded(container.NewBorder(nil,
 		container.NewBorder(nil, nil, copyBtn, closeBtn), nil, nil, body)))
 	win.Resize(fyne.NewSize(820, 540))

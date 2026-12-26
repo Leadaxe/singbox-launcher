@@ -3,7 +3,6 @@ package tabs
 import (
 	"errors"
 	"image/color"
-	"strings"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -14,9 +13,11 @@ import (
 	fynetooltip "github.com/dweymouth/fyne-tooltip"
 	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
+	wizardtemplate "singbox-launcher/core/template"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 	"singbox-launcher/ui/components"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
@@ -101,7 +102,7 @@ func ShowRulesLibraryDialog(p *wizardpresentation.WizardPresenter, showAddRuleDi
 		lbl := ttwidget.NewLabel(labelText)
 		lbl.Wrapping = fyne.TextWrapOff
 		lbl.Truncation = fyne.TextTruncateEllipsis
-		if d := strings.TrimSpace(pr.Description); d != "" {
+		if d := wizardtemplate.DisplayText(pr.Description); d != "" {
 			lbl.SetToolTip(d)
 		}
 
@@ -156,7 +157,7 @@ func ShowRulesLibraryDialog(p *wizardpresentation.WizardPresenter, showAddRuleDi
 	// PopUp + tooltip layer: строим dialog руками вместо dialog.NewCustom —
 	// последний прячет underlying *widget.PopUp за интерфейс, не позволяя
 	// прицепить AddPopUpToolTipLayer.
-	titleLabel := widget.NewLabelWithStyle(locale.T("Rule library"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+	titleLabel := widget.NewLabelWithStyle(locale.T("Rule library"), fyne.TextAlignLeading, uitheme.Heading)
 	separator := widget.NewSeparator()
 
 	var popup *widget.PopUp

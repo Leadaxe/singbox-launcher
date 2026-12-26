@@ -24,8 +24,10 @@ import (
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
+	"singbox-launcher/internal/uitheme"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 )
 
@@ -218,7 +220,7 @@ func showOpenConnectForm(ac *core.AppController, t core.OpenConnectTarget, st co
 		get      func() string
 	}
 	var values []fieldValue
-	form := widget.NewForm()
+	var form []fyne.CanvasObject
 	var firstEntry *widget.Entry
 	entries := 0
 	for _, f := range ch.Form {
@@ -254,12 +256,12 @@ func showOpenConnectForm(ac *core.AppController, t core.OpenConnectTarget, st co
 			} else if len(labels) > 0 {
 				sel.SetSelectedIndex(0)
 			}
-			form.Append(label, sel)
+			form = append(form, fynewidget.NewWideRow(label, "", sel))
 			values = append(values, fieldValue{key: f.Key(), get: func() string { return byLabel[sel.Selected] }})
 		case kind == "password":
 			e := widget.NewPasswordEntry()
 			e.SetText(f.Value)
-			form.Append(label, e)
+			form = append(form, fynewidget.NewWideRow(label, "", e))
 			entries++
 			if firstEntry == nil {
 				firstEntry = e
@@ -268,7 +270,7 @@ func showOpenConnectForm(ac *core.AppController, t core.OpenConnectTarget, st co
 		default:
 			e := widget.NewEntry()
 			e.SetText(f.Value)
-			form.Append(label, e)
+			form = append(form, fynewidget.NewWideRow(label, "", e))
 			entries++
 			if firstEntry == nil {
 				firstEntry = e
@@ -276,7 +278,9 @@ func showOpenConnectForm(ac *core.AppController, t core.OpenConnectTarget, st co
 			values = append(values, fieldValue{key: f.Key(), get: func() string { return e.Text }})
 		}
 	}
-	content.Add(form)
+	if len(form) > 0 {
+		content.Add(fynewidget.NewSettingsBlock("", form...))
+	}
 	status := openConnectStatusLabel()
 	content.Add(status)
 
@@ -403,7 +407,7 @@ func showOpenConnectBrowser(ac *core.AppController, t core.OpenConnectTarget, st
 
 	content := container.NewVBox(openConnectHeader(ch))
 	intro := widget.NewLabel(locale.T("Sign in in your browser"))
-	intro.TextStyle = fyne.TextStyle{Bold: true}
+	intro.TextStyle = uitheme.Heading
 	content.Add(intro)
 
 	safe := openConnectWebURL(br.URL)
@@ -473,26 +477,26 @@ func showOpenConnectBrowser(ac *core.AppController, t core.OpenConnectTarget, st
 	return d
 }
 
-// openConnectRowState — для строки узла: суффикс подзаголовка и висит ли
-// челлендж. Только узлы openconnect; без канала (классика) — пусто.
-func openConnectRowState(ac *core.AppController, scope services.ProxyScope, tag string) (suffix string, pending bool) {
+// openConnectRowState — для строки узла: слово о состоянии входа, висит ли
+// челлендж и ошибка ли это. Только узлы openconnect; без канала (классика) — пусто.
+func openConnectRowState(ac *core.AppController, scope services.ProxyScope, tag string) (suffix string, pending, failed bool) {
 	node := wizardbusiness.LoadConfigNodes(effectiveNodeConfigPath(ac, scope)).Lookup(tag)
 	if node == nil || node.Type != openConnectNodeType {
-		return "", false
+		return "", false, false
 	}
 	st, ok := ac.OpenConnectStatus(core.CoreIn(scope), tag)
 	if !ok {
-		return "", false
+		return "", false, false
 	}
 	pending = st.PendingChallengeID() != ""
 	switch {
 	case st.State == services.OpenConnectStateAuthPending || pending:
-		return locale.T("Waiting for sign-in"), pending
+		return locale.T("Waiting for sign-in"), pending, false
 	case st.State == services.OpenConnectStateError:
 		// Ошибка сертификата — коротким классом, а не обрезком текста ядра
 		// (SPEC 196 §2): суть стоит в конце длинной строки.
 		if title := openConnectCertErrorTitle(certpin.ClassifyText(st.Error)); title != "" {
-			return title, false
+			return title, false, true
 		}
 		msg := strings.TrimSpace(st.Error)
 		if msg == "" {
@@ -501,7 +505,7 @@ func openConnectRowState(ac *core.AppController, scope services.ProxyScope, tag 
 		if msg == "" {
 			msg = locale.T("error")
 		}
-		return truncateRunes(msg, openConnectRowErrorMaxRunes), false
+		return truncateRunes(msg, openConnectRowErrorMaxRunes), false, true
 	}
-	return "", false
+	return "", false, false
 }

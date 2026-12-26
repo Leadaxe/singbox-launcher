@@ -37,6 +37,8 @@ const (
 	// calls marked skipped were not run. First in the step with the next message.
 	evStopped    = "stopped"
 	evCheckModel = "check_model"
+	// evCompress — alone in its step, see compress.go.
+	evCompress = "compress"
 )
 
 // Error codes of the server the client acts on.
@@ -104,6 +106,9 @@ type stepRequest struct {
 	Level       Level           `json:"level"`
 	Permissions wirePermissions `json:"permissions"`
 	Recent      []string        `json:"recent"`
+	// ReplyTo — the first step of a conversation that begins with a letter, see
+	// letters.go.
+	ReplyTo string `json:"reply_to,omitempty"`
 	// Machines — the other machines the launcher manages (the Remote tab), as
 	// saved on this computer: the assistant asks where to work. [] — there are
 	// none; absent — the person has not allowed reading the settings.
@@ -149,6 +154,8 @@ type reply struct {
 	provider string
 	// words — what its last refusal said, without the key.
 	words string
+
+	raw map[string]any // the whole answer, see news
 }
 
 // parseReply — false when this is not an answer of the chat server: a proxy
@@ -162,7 +169,7 @@ func parseReply(body []byte) (*reply, bool) {
 	if !ok || j["v"] == nil {
 		return nil, false
 	}
-	r := &reply{done: true, usedPct: -1, modelStatus: -1, ownUsed: usedIn(j["own_used"])}
+	r := &reply{done: true, usedPct: -1, modelStatus: -1, ownUsed: usedIn(j["own_used"]), raw: j}
 	if l, ok := j["limit"].(map[string]any); ok {
 		if n, ok := number(l["used_percent"]); ok {
 			r.usedPct = int(math.Max(0, math.Min(100, n)))

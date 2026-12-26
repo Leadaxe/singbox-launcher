@@ -61,11 +61,9 @@ func OpenEditMachineWindow(ac *core.AppController, registry *services.RemoteRegi
 
 	// Колесо над полями двигает форму, а не уходит в поле.
 	wheel := components.NewWheelThrough()
-	body := container.NewVBox(
-		wheel.Wrap(machineEditPassport(win, registry, d, reload)),
-		widget.NewSeparator(),
+	body := fynewidget.NewCards(
+		wheel.Wrap(machineEditPassport(ac, win, registry, d, reload)),
 		machineEditRePair(win, registry, d, wheel, reload),
-		widget.NewSeparator(),
 		machineEditCopyProfile(ac, win, registry, d, reload),
 	)
 	scroll := components.WrapInScrollWithGutter(body)
@@ -77,12 +75,17 @@ func OpenEditMachineWindow(ac *core.AppController, registry *services.RemoteRegi
 	win.Show()
 }
 
+// machineFieldRow — строка окон машины с полем справа.
+func machineFieldRow(name string, field fyne.CanvasObject) *fynewidget.SettingsRow {
+	return fynewidget.NewSettingsRow(name, "", fynewidget.FixedWidth(270, field))
+}
+
 // machineEditPassport — имя, адрес и платформа записи.
 //
-// Save правит ТОЛЬКО реестр: ключи и пин лежат отдельно и переживают
+// Save правит реестр, а сменённую платформу — и в профиле машины: ключи и пин лежат отдельно и переживают
 // переименование машины и смену её адреса — ровно поэтому смена адреса не
 // требует пере-сопряжения (Update их не трогает).
-func machineEditPassport(win fyne.Window, registry *services.RemoteRegistry,
+func machineEditPassport(ac *core.AppController, win fyne.Window, registry *services.RemoteRegistry,
 	d services.RemoteDaemon, reload func()) fyne.CanvasObject {
 	nameEntry := widget.NewEntry()
 	nameEntry.SetText(d.Name)
@@ -109,26 +112,21 @@ func machineEditPassport(win fyne.Window, registry *services.RemoteRegistry,
 		goarchSelect.Disable()
 	}
 
-	form := widget.NewForm(
-		widget.NewFormItem(locale.T("Name"), nameEntry),
-		widget.NewFormItem(locale.T("Address"), addrEntry),
-		widget.NewFormItem(locale.T("SSH"), sshEntry),
-		widget.NewFormItem(locale.T("Platform"), goosSelect),
-		widget.NewFormItem(locale.T("Architecture"), goarchSelect),
-	)
+	reported := ""
 	if fromPassport {
-		reported := widget.NewLabel(locale.T("reported by the daemon"))
-		reported.Importance = widget.LowImportance
-		form.Append("", reported)
+		reported = locale.T("reported by the daemon")
 	}
 	// SPEC 164: согласие на фоновые вызовы к машине — флаг в её записи.
-	autoDeployCheck := widget.NewCheck(locale.T("Auto-deploy subscription updates"), nil)
+	autoDeployRow, autoDeployCheck := fynewidget.NewSwitchRow(locale.T("Auto-deploy subscription updates"), locale.T(autoDeployHintText), nil)
 	autoDeployCheck.SetChecked(d.AutoDeploySubscriptions)
-	autoDeployHint := widget.NewLabel(locale.T(autoDeployHintText))
-	autoDeployHint.Wrapping = fyne.TextWrapWord
-	autoDeployHint.Importance = widget.LowImportance
-	form.Append("", autoDeployCheck)
-	form.Append("", autoDeployHint)
+	form := fynewidget.NewSettingsBlock("",
+		machineFieldRow(locale.T("Name"), nameEntry),
+		machineFieldRow(locale.T("Address"), addrEntry),
+		machineFieldRow(locale.T("SSH"), sshEntry),
+		fynewidget.NewSettingsRow(locale.T("Platform"), reported, fynewidget.FitSelect(goosSelect)),
+		fynewidget.NewSettingsRow(locale.T("Architecture"), reported, fynewidget.FitSelect(goarchSelect)),
+		autoDeployRow,
+	)
 
 	saveBtn := widget.NewButton(locale.T("Save"), func() {
 		// Цель ssh проверяется до записи: иначе имя и адрес сохранились бы,
@@ -143,8 +141,10 @@ func machineEditPassport(win fyne.Window, registry *services.RemoteRegistry,
 			dialog.ShowError(err, win)
 			return
 		}
-		if !fromPassport {
-			if err := registry.SetPlatform(d.ID, goosSelect.Selected, goarchSelect.Selected); err != nil {
+		// Платформу профиля могли сменить на вкладке Target: нетронутый выбор её
+		// не переписывает.
+		if !fromPassport && (goosSelect.Selected != tgt.GOOS || goarchSelect.Selected != tgt.GOARCH) {
+			if err := ac.SetMachinePlatform(d.ID, goosSelect.Selected, goarchSelect.Selected); err != nil {
 				dialog.ShowError(err, win)
 				return
 			}
@@ -206,7 +206,6 @@ func machineEditRePair(win fyne.Window, registry *services.RemoteRegistry,
 	status.Wrapping = fyne.TextWrapWord
 
 	repairBtn := widget.NewButton(locale.T("Re-pair"), nil)
-	repairBtn.Importance = widget.HighImportance
 	repairBtn.OnTapped = func() {
 		invite := strings.TrimSpace(inviteEntry.Text)
 		if invite == "" {
@@ -241,25 +240,14 @@ func machineEditRePair(win fyne.Window, registry *services.RemoteRegistry,
 			}, win)
 	}
 
-	advanced := widget.NewForm(
-		widget.NewFormItem(locale.T("Address"), addrEntry),
-		widget.NewFormItem(locale.T("Secret"), secretEntry),
-	)
-
 	inviteField, _ := wheel.WrapMultiline(inviteEntry, inviteEntry)
-	inner := container.NewVBox(
-		hint,
-		wheel.Wrap(cmdRow),
-		widget.NewForm(widget.NewFormItem(locale.T("Invite"), inviteField)),
-		widget.NewAccordion(
-			widget.NewAccordionItem(locale.T("Advanced (address, secret)"), wheel.Wrap(advanced)),
-		),
-		status,
-		container.NewBorder(nil, nil, nil, repairBtn),
-	)
-	return widget.NewAccordion(
-		widget.NewAccordionItem(locale.T("Re-pair — reconnect this machine with a fresh invite"), inner),
-	)
+	return fynewidget.NewFoldBlock(locale.T("Re-pair — reconnect this machine with a fresh invite"),
+		fynewidget.SettingsContent(container.NewVBox(hint, wheel.Wrap(cmdRow))),
+		fynewidget.NewWideRow(locale.T("Invite"), "", inviteField),
+		fynewidget.NewWideRow(locale.T("Address"), "", wheel.Wrap(addrEntry)),
+		fynewidget.NewWideRow(locale.T("Secret"), "", wheel.Wrap(secretEntry)),
+		fynewidget.SettingsContent(container.NewBorder(nil, nil, nil, container.NewVBox(repairBtn), status)),
+	).Block
 }
 
 // machineEditCopyProfile — перенос настроек с ДРУГОЙ машины на эту.
@@ -345,14 +333,13 @@ func machineEditCopyProfile(ac *core.AppController, win fyne.Window,
 		status.SetText(locale.T("No other configured machine to copy from yet."))
 	}
 
-	inner := container.NewVBox(
-		hint,
-		container.NewBorder(nil, nil, nil, copyBtn, srcSelect),
-		status,
-	)
-	return widget.NewAccordion(
-		widget.NewAccordionItem(locale.T("Copy settings from another machine"), inner),
-	)
+	return fynewidget.NewFoldBlock(locale.T("Copy settings from another machine"),
+		fynewidget.SettingsContent(container.NewVBox(
+			hint,
+			container.NewBorder(nil, nil, nil, copyBtn, srcSelect),
+			status,
+		)),
+	).Block
 }
 
 // machineHasProfile — есть ли у машины сохранённое состояние визарда.

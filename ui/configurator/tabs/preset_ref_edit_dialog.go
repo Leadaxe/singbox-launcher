@@ -19,13 +19,10 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"image/color"
 	"sort"
-	"strconv"
 	"strings"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/layout"
@@ -34,12 +31,14 @@ import (
 
 	"singbox-launcher/core/build"
 	corestate "singbox-launcher/core/state"
+	"singbox-launcher/core/stateedit"
 	wizardtemplate "singbox-launcher/core/template"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/jsonfmt"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 	"singbox-launcher/ui/components"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	"singbox-launcher/ui/configurator/dialogs"
@@ -56,10 +55,7 @@ const numberEntryNotANumberText = "Must be a number."
 // подставит 0 или умолчание), иначе целое. Общая для number у переменной
 // пресета и int у переменной шаблона на вкладке Settings (SPEC 143 Т12).
 func numberEntryValidator(s string) error {
-	if strings.TrimSpace(s) == "" {
-		return nil
-	}
-	if _, err := strconv.Atoi(strings.TrimSpace(s)); err != nil {
+	if !wizardtemplate.IntVarValueOK(s) {
 		return errors.New(locale.T(numberEntryNotANumberText))
 	}
 	return nil
@@ -119,34 +115,13 @@ func showEditPresetRefDialog(
 	// выдаётся после.
 	var targetPickers []*treepick.Picker
 
-	// ===== Form tab: vars rendering — vertical layout (Label сверху, control под ним),
-	// как в обычном add_rule_dialog. Каждая var → 2 widget'а в VBox: label + control.
-	// itemRefs хранит ссылку на ВЕСЬ блок (label+control в обёртке) для show/hide через if.
-	itemRefs := make(map[string]*fyne.Container, len(tplPreset.Vars))
-	formItems := make([]fyne.CanvasObject, 0, len(tplPreset.Vars)*3)
+	// ===== Form tab: каждая переменная — строка блока настроек: слева имя с
+	// пояснением, справа управление. varRows — строки для show/hide по if и
+	// для #enable.
+	varRows := make(map[string]*fynewidget.SettingsRow, len(tplPreset.Vars))
+	var formBlocks []*presetFormBlock
 	// Колесо над полями двигает форму, а не уходит в поле.
 	wheel := components.NewWheelThrough()
-
-	isVarVisible := func(v *wizardtemplate.PresetVar) bool {
-		for _, ref := range v.If {
-			if !strings.EqualFold(getVarOrDefault(working, strings.TrimPrefix(ref, "@"), tplPreset), "true") {
-				return false
-			}
-		}
-		if len(v.IfOr) > 0 {
-			any := false
-			for _, ref := range v.IfOr {
-				if strings.EqualFold(getVarOrDefault(working, strings.TrimPrefix(ref, "@"), tplPreset), "true") {
-					any = true
-					break
-				}
-			}
-			if !any {
-				return false
-			}
-		}
-		return true
-	}
 
 	// JSON preview — просмотрщик JSON: обычный читаемый цвет, не disabled-grey,
 	// текст можно выделять и копировать. Изменять content юзер не может —
@@ -166,19 +141,14 @@ func showEditPresetRefDialog(
 	// ложное условие гасит контрол и приглушает подпись; пересчёт — при
 	// каждом изменении формы, до сохранения.
 	gateControls := map[string]fyne.Disableable{}
-	gateLabels := map[string]*widget.Label{}
 	refreshVisibility := func() {
 		for i := range tplPreset.Vars {
 			v := &tplPreset.Vars[i]
-			block, ok := itemRefs[v.Name]
+			row, ok := varRows[v.Name]
 			if !ok {
 				continue
 			}
-			if isVarVisible(v) {
-				block.Show()
-			} else {
-				block.Hide()
-			}
+			row.Hidden = !tplPreset.VarShown(v, working)
 			enabled := wizardbusiness.PresetVarEnabled(model, tplPreset, v, working)
 			if c := gateControls[v.Name]; c != nil {
 				if enabled {
@@ -187,21 +157,17 @@ func showEditPresetRefDialog(
 					c.Disable()
 				}
 			}
-			if l := gateLabels[v.Name]; l != nil {
-				if enabled {
-					l.Importance = widget.MediumImportance
-				} else {
-					l.Importance = widget.LowImportance
-				}
-				l.Refresh()
-			}
+			row.SetEnabled(enabled)
+		}
+		for _, b := range formBlocks {
+			b.sync()
 		}
 		refreshJSON()
 	}
 
 	// Вложенность полей по цепочке условий (#enable, if, if_or) на
-	// переменные этого пресета: подчинённое поле — без разделителя над ним,
-	// с отступом на уровень глубже родителя.
+	// переменные этого пресета: поле, у которого есть подчинённые, стоит с ними
+	// в своём блоке, остальные — подряд в общем.
 	varLevels, _ := wizardbusiness.PresetVarLevels(tplPreset)
 	for i := range tplPreset.Vars {
 		v := &tplPreset.Vars[i]
@@ -209,20 +175,17 @@ func showEditPresetRefDialog(
 		if v.IsInternal() || (v.Name == build.FastFailVar && !build.FastFailAvailable(model.Target)) {
 			continue
 		}
-		title := v.Title
+		title := wizardtemplate.DisplayText(v.Title)
 		if title == "" {
 			title = v.Name
 		}
 		curVal := getVarOrDefault(working, v.Name, tplPreset)
 
 		var wid fyne.CanvasObject
-		// isBool — флаг для специального layout (checkbox слева от label, в одну линию).
-		isBool := false
+		width := presetChoiceWidth
 		switch v.Type {
 		case "bool":
-			// Checkbox имеет встроенный label справа от себя (стандартный паттерн UI).
-			// Не оборачиваем в "Label сверху + control под ним" как для других типов.
-			ch := widget.NewCheck(title, func(on bool) {
+			ch := fynewidget.NewSwitch(func(on bool) {
 				if on {
 					working[v.Name] = "true"
 				} else {
@@ -232,17 +195,17 @@ func showEditPresetRefDialog(
 			})
 			ch.SetChecked(strings.EqualFold(curVal, "true"))
 			wid = ch
-			isBool = true
 		case "enum":
 			enum, _, _ := v.DecodeOptions()
 			titles := make([]string, 0, len(enum))
 			titleToValue := make(map[string]string, len(enum))
 			selectedTitle := ""
 			for _, e := range enum {
-				titles = append(titles, e.Title)
-				titleToValue[e.Title] = e.Value
+				title := wizardtemplate.DisplayText(e.Title)
+				titles = append(titles, title)
+				titleToValue[title] = e.Value
 				if e.Value == curVal {
-					selectedTitle = e.Title
+					selectedTitle = title
 				}
 			}
 			sel := widget.NewSelect(titles, func(picked string) {
@@ -308,7 +271,7 @@ func showEditPresetRefDialog(
 				refreshJSON()
 			}
 			entry.Validator = numberEntryValidator
-			wid = entry
+			wid, width = entry, presetNumberWidth
 		case "text_list":
 			// Значение — строки через перевод строки (TEMPLATE_LANG §2.2).
 			entry := widget.NewMultiLineEntry()
@@ -329,68 +292,59 @@ func showEditPresetRefDialog(
 			wid = entry
 		}
 
-		// Layout:
-		//   - bool: [☑] Label  (checkbox со встроенным label справа от себя, одна строка)
-		//   - остальные: "Label:" сверху, control под ним (стиль add_rule_dialog).
-		// Tooltip — отдельный label под control'ом (мелкий) для обоих вариантов.
-		var blockChildren []fyne.CanvasObject
-		if isBool {
-			blockChildren = []fyne.CanvasObject{wid}
-		} else {
-			labelWidget := widget.NewLabel(title + ":")
-			field := wid
-			if e, ok := wid.(*widget.Entry); ok && e.MultiLine {
-				field, _ = wheel.WrapMultiline(e, e)
-			} else if ok {
-				field = wheel.Wrap(e)
+		row := fynewidget.NewSettingsRow(title, wizardtemplate.DisplayText(v.Tooltip), nil)
+		switch e := wid.(type) {
+		case *fynewidget.Switch:
+			row.SetControl(e)
+		case *widget.Entry:
+			if e.MultiLine {
+				field, _ := wheel.WrapMultiline(e, e)
+				row.SetWide(field)
+			} else {
+				row.SetControl(fynewidget.FixedWidth(width, wheel.Wrap(e)))
 			}
-			blockChildren = []fyne.CanvasObject{labelWidget, field}
-			gateLabels[v.Name] = labelWidget
+		default:
+			row.SetControl(fynewidget.FixedWidth(width, wid))
 		}
 		if c, ok := wid.(fyne.Disableable); ok {
 			gateControls[v.Name] = c
 		}
-		if v.Tooltip != "" {
-			// Tooltip — italic для visual differentiation; цвет обычный
-			// (LowImportance даёт серый на сером на тёмной теме → нечитаемо).
-			hint := widget.NewLabelWithStyle(v.Tooltip, fyne.TextAlignLeading, fyne.TextStyle{Italic: true})
-			hint.Wrapping = fyne.TextWrapWord
-			blockChildren = append(blockChildren, hint)
-		}
-		block := container.NewVBox(blockChildren...)
-		if lvl := varLevels[v.Name]; lvl > 0 && len(formItems) > 0 {
-			formItems = formItems[:len(formItems)-1]
-			block = container.NewBorder(nil, nil, presetSubFieldIndent(lvl), nil, block)
-		}
-		// Spacer-separator между группами для визуального дыхания
-		formItems = append(formItems, block, widget.NewSeparator())
-		itemRefs[v.Name] = block
+		varRows[v.Name] = row
+		formBlocks = addPresetFormRow(formBlocks, row, varLevels[v.Name] > 0)
 	}
+	formContent := container.New(layout.NewCustomPaddedVBoxLayout(theme.InnerPadding()))
 
 	// Узлы, на которые сработает пресет с обходом узлов: первым блоком формы.
 	// Отбор зависит от переменных — список пересчитывается вместе с превью.
-	var servedLabel *widget.Label
+	var servedRow *fynewidget.SettingsRow
 	presetSource := ""
 	if tplPreset.IsNodeLoop() {
 		presetSource = presetSourceJSON(model.TemplateData, tplPreset)
-		servedTitle := widget.NewLabel(locale.T("Applies to nodes") + ":")
-		servedLabel = widget.NewLabel("")
-		servedLabel.Wrapping = fyne.TextWrapWord
-		formItems = append([]fyne.CanvasObject{container.NewVBox(servedTitle, servedLabel), widget.NewSeparator()}, formItems...)
+		servedRow = fynewidget.NewSettingsRow(locale.T("Applies to nodes"), "", nil)
+		formContent.Add(fynewidget.NewSettingsBlock("", servedRow))
+	}
+	for _, b := range formBlocks {
+		formContent.Add(b.build())
 	}
 	refreshServed := func() {
-		if servedLabel == nil {
+		if servedRow == nil {
 			return
 		}
 		vars := make(map[string]string, len(tplPreset.Vars))
 		for i := range tplPreset.Vars {
 			vars[tplPreset.Vars[i].Name] = getVarOrDefault(working, tplPreset.Vars[i].Name, tplPreset)
 		}
-		servedLabel.SetText(presetServedNodesText(wizardbusiness.PresetServedNodes(model, tplPreset, vars), presetSource))
+		servedRow.SetNote(presetServedNodesText(wizardbusiness.PresetServedNodes(model, tplPreset, vars), presetSource))
 	}
 
-	formInner := container.NewVBox(formItems...)
-	formContent := container.NewVBox(formInner)
+	dnsOn := pr.IsDNSRuleEnabled()
+	if tplPreset.PresetHasDNSRule() {
+		row, sw := fynewidget.NewSwitchRow(locale.T("DNS part of the rule"),
+			locale.T("DNS requests that match this rule go the way the rule says. Off: only the traffic follows the rule."),
+			func(on bool) { dnsOn = on })
+		sw.SetChecked(dnsOn)
+		formContent.Add(fynewidget.NewSettingsBlock("", row))
+	}
 	// SPEC 185: настройки наборов — только у пресета с remote rule_set.
 	var srsOptionsForm *dialogs.RuleSetOptionsForm
 	if len(presetRefSRSEntries(pr, tplPreset)) > 0 {
@@ -405,7 +359,7 @@ func showEditPresetRefDialog(
 
 	// Lock icon справа сверху от content area — visual indicator что preview
 	// read-only (не серый-disabled, текст обычного цвета).
-	jsonLockIcon := widget.NewIcon(icons.Lock)
+	jsonLockIcon := fynewidget.NewIcon(icons.Lock)
 	jsonScroll := container.NewScroll(jsonView.Object())
 	jsonContent := container.NewBorder(
 		container.NewHBox(layout.NewSpacer(), jsonLockIcon),
@@ -415,16 +369,15 @@ func showEditPresetRefDialog(
 
 	// ===== Preset tab: исходная запись presets[] из шаблона, статично =====
 	presetView := fynewidget.NewJSONView(presetSourceJSON(model.TemplateData, tplPreset))
-	presetHint := widget.NewLabel(locale.T("Preset definition from the wizard template, read-only."))
-	presetHint.Wrapping = fyne.TextWrapWord
+	presetHint := fynewidget.NewNote(locale.T("Preset definition from the wizard template, read-only."))
 	presetContent := container.NewBorder(
-		container.NewBorder(nil, nil, nil, widget.NewIcon(icons.Lock), presetHint),
+		container.NewBorder(nil, nil, nil, fynewidget.NewIcon(icons.Lock), presetHint),
 		nil, nil, nil,
 		container.NewScroll(presetView.Object()),
 	)
 
 	// ===== AppTabs (Form / JSON / Preset) =====
-	// Только вертикальный скролл + gutter внутри: окно фиксированной ширины (500,
+	// Только вертикальный скролл + gutter внутри: окно фиксированной ширины (560,
 	// editWindow.Resize ниже) уже держит горизонт, поэтому GridWrap-кап не нужен —
 	// но двухосевой NewScroll (в WrapInScrollWithGutter) давал бы горизонтальную
 	// полосу на длинных полях (IPv4/IPv6 range). NewVScroll её убирает; gutter в
@@ -446,24 +399,19 @@ func showEditPresetRefDialog(
 	// Initial visibility apply.
 	refreshVisibility()
 
-	// ===== Top: имя preset'а как заголовок + описание серым tooltip-стилем =====
+	// ===== Top: имя preset'а как заголовок и пояснение =====
 	// Имя preset'а — фиксированное (template-side), редактирование невозможно,
 	// поэтому показываем просто bold-текст заголовка (без "Rule Name:" + Entry).
 	titleLabel := widget.NewLabelWithStyle(
 		tplPreset.Label,
-		fyne.TextAlignLeading, fyne.TextStyle{Bold: true},
+		fyne.TextAlignLeading, uitheme.Heading,
 	)
 
 	topChildren := []fyne.CanvasObject{titleLabel}
-	if desc := strings.TrimSpace(tplPreset.Description); desc != "" {
-		// Description под заголовком — обычный читаемый цвет (без LowImportance —
-		// на тёмной теме оно становится серым на сером, нечитаемо).
-		// Italic — visual differentiation от title, не цветом.
-		descLabel := widget.NewLabelWithStyle(desc, fyne.TextAlignLeading, fyne.TextStyle{Italic: true})
-		descLabel.Wrapping = fyne.TextWrapWord
-		topChildren = append(topChildren, descLabel)
+	if desc := wizardtemplate.DisplayText(tplPreset.Description); desc != "" {
+		topChildren = append(topChildren, fynewidget.NewNote(desc))
 	}
-	topBlock := container.NewVBox(topChildren...)
+	topBlock := container.New(layout.NewCustomPaddedVBoxLayout(-theme.InnerPadding()), topChildren...)
 
 	// ===== Buttons =====
 	cancelButton := widget.NewButton(locale.T("Cancel"), nil)
@@ -473,7 +421,7 @@ func showEditPresetRefDialog(
 
 	convertButton := widget.NewButton(locale.T("Convert to user rule(s)"), nil)
 	convertButton.Importance = widget.LowImportance
-	if !presetConvertible(tplPreset) {
+	if !stateedit.PresetConvertible(tplPreset) {
 		convertButton.Hide()
 	}
 
@@ -486,10 +434,10 @@ func showEditPresetRefDialog(
 
 	// Border: top = (Rule Name + Description), bottom = buttons, center = tabs (full height).
 	// Полностью повторяет layout обычного add_rule_dialog для UI consistency.
-	dialogContent := container.NewBorder(topBlock, buttons, nil, nil, tabs)
+	dialogContent := container.NewPadded(container.NewBorder(topBlock, buttons, nil, nil, tabs))
 
 	// Открываем отдельным окном через Application.NewWindow — identично обычному
-	// add_rule_dialog (resize 500×640, центр экрана, ESC закрывает, Close intercept'ится).
+	// add_rule_dialog ( центр экрана, ESC закрывает, Close intercept'ится).
 	controller := presenter.Controller()
 	if controller == nil || controller.UIService == nil {
 		return
@@ -504,12 +452,15 @@ func showEditPresetRefDialog(
 	}
 	saveButton.OnTapped = func() {
 		// SPEC 166: у text_list с `unique` дубли снимаются при сохранении.
-		uniqueTextListVars(tplPreset, working)
+		tplPreset.UniqueTextLists(working)
 		// SPEC 129 Н2–Н4 — общим правилом записи, а не своей копией: пустые,
 		// равные умолчанию и необъявленные имена не пишутся.
 		newVars, _, _ := corestate.NormalizeRecordVarMap(working,
 			wizardtemplate.PresetRecordVarDecls(tplPreset), "")
 		pr.Vars = newVars
+		if dnsOn != pr.IsDNSRuleEnabled() {
+			pr.SetDNSRuleEnabled(dnsOn)
+		}
 		if srsOptionsForm != nil {
 			pr.SrsOptions = srsOptionsForm.Value()
 		}
@@ -543,7 +494,7 @@ func showEditPresetRefDialog(
 		)
 	}
 
-	editWindow.Resize(fyne.NewSize(500, 640))
+	editWindow.Resize(fyne.NewSize(560, 640))
 	fynewidget.CenterOnScreen(editWindow)
 	fynewidget.SetWindowContent(editWindow, dialogContent)
 	editWindow.SetCloseIntercept(func() {
@@ -711,28 +662,6 @@ func nodeRecordFieldLabel(name string) string {
 	return name
 }
 
-// uniqueTextListVars — дедуп значения text_list с `unique` в рабочей копии:
-// строки по одной, пустые отброшены, порядок первого появления (TEMPLATE_LANG
-// §2.1). Остальные переменные не трогаются.
-func uniqueTextListVars(tpl *wizardtemplate.Preset, working map[string]string) {
-	for _, v := range tpl.Vars {
-		if !v.Unique || v.Type != "text_list" {
-			continue
-		}
-		val, ok := working[v.Name]
-		if !ok {
-			continue
-		}
-		var lines []string
-		for _, line := range strings.Split(strings.ReplaceAll(val, "\r\n", "\n"), "\n") {
-			if t := strings.TrimSpace(line); t != "" {
-				lines = append(lines, t)
-			}
-		}
-		working[v.Name] = strings.Join(wizardtemplate.UniqueStrings(lines), "\n")
-	}
-}
-
 func warningsAsText(warns []build.ExpandWarning) string {
 	parts := make([]string, 0, len(warns))
 	for _, w := range warns {
@@ -743,62 +672,74 @@ func warningsAsText(warns []build.ExpandWarning) string {
 
 // getVarOrDefault — текущее значение или template default.
 func getVarOrDefault(working map[string]string, name string, tpl *wizardtemplate.Preset) string {
-	if v, ok := working[name]; ok && v != "" {
-		return v
-	}
-	for _, vv := range tpl.Vars {
-		if vv.Name == name {
-			return vv.Default
-		}
-	}
-	return ""
+	return tpl.FormValue(working, name)
 }
 
 // resolveDNSServerOptions — список доступных DNS-серверов для picker'а.
-// Учитывает explicit options whitelist, select="local"/"global" shortcut.
 func resolveDNSServerOptions(v *wizardtemplate.PresetVar, tpl *wizardtemplate.Preset, model *wizardmodels.WizardModel) []string {
-	if _, tags, ok := v.DecodeOptions(); ok && tags != nil {
-		return append([]string(nil), tags...)
-	}
-
-	var out []string
-
-	if v.Select == "local" {
-		for _, ds := range tpl.DNSServers {
-			out = append(out, ds.Tag)
-		}
-		sort.Strings(out)
-		return out
-	}
-
-	// "global" or omit → bundled ∪ template defaults.
-	for _, ds := range tpl.DNSServers {
-		out = append(out, ds.Tag)
-	}
+	var known []string
 	for _, raw := range model.DNSServers {
 		var srv map[string]interface{}
 		if err := json.Unmarshal(raw, &srv); err == nil {
 			if tag, ok := srv["tag"].(string); ok && tag != "" {
-				out = append(out, tag)
+				known = append(known, tag)
 			}
 		}
 	}
-	seen := make(map[string]bool, len(out))
-	dedup := make([]string, 0, len(out))
-	for _, t := range out {
-		if !seen[t] {
-			seen[t] = true
-			dedup = append(dedup, t)
-		}
-	}
-	sort.Strings(dedup)
-	return dedup
+	return tpl.DNSServerChoices(v, known)
 }
 
-// presetSubFieldIndent — отступ подчинённого поля формы пресета: шаг —
-// ширина галки, чтобы поле стояло под подписью своей галки; level шагов.
-func presetSubFieldIndent(level int) fyne.CanvasObject {
-	sp := canvas.NewRectangle(color.Transparent)
-	sp.SetMinSize(fyne.NewSize(float32(level)*(theme.IconInlineSize()+theme.Padding()*2), 0))
-	return sp
+// Ширина управления справа в строке формы пресета.
+const (
+	presetChoiceWidth float32 = 230
+	presetNumberWidth float32 = 110
+)
+
+// presetFormBlock — блок формы пресета: поле с подчинёнными либо поля подряд.
+type presetFormBlock struct {
+	rows   []fyne.CanvasObject
+	nested bool // у первого поля есть подчинённые
+	block  *fynewidget.SettingsBlock
+}
+
+// addPresetFormRow ставит строку в форму. Подчинённое поле уходит в блок поля
+// над ним; если то стояло в общем блоке, оно забирается в новый.
+func addPresetFormRow(blocks []*presetFormBlock, row fyne.CanvasObject, child bool) []*presetFormBlock {
+	if len(blocks) == 0 {
+		return append(blocks, &presetFormBlock{rows: []fyne.CanvasObject{row}})
+	}
+	last := blocks[len(blocks)-1]
+	switch {
+	case child && !last.nested && len(last.rows) > 1:
+		n := len(last.rows) - 1
+		parent := last.rows[n]
+		last.rows = last.rows[:n:n]
+		return append(blocks, &presetFormBlock{rows: []fyne.CanvasObject{parent, row}, nested: true})
+	case child:
+		last.nested = true
+		last.rows = append(last.rows, row)
+	case last.nested:
+		return append(blocks, &presetFormBlock{rows: []fyne.CanvasObject{row}})
+	default:
+		last.rows = append(last.rows, row)
+	}
+	return blocks
+}
+
+func (b *presetFormBlock) build() *fynewidget.SettingsBlock {
+	b.block = fynewidget.NewSettingsBlock("", b.rows...)
+	return b.block
+}
+
+// sync — строки могли скрыться или показаться; пустой блок не рисуется.
+func (b *presetFormBlock) sync() {
+	if b.block == nil {
+		return
+	}
+	shown := false
+	for _, row := range b.rows {
+		shown = shown || row.Visible()
+	}
+	b.block.Hidden = !shown
+	b.block.Refresh()
 }

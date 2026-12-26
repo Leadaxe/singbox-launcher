@@ -1,7 +1,7 @@
 # AI Policy
 
 **Application:** singbox-launcher (Windows, macOS, Linux)
-**Last updated:** 25 December 2026
+**Last updated:** 26 December 2026
 
 > Русская версия: [AI_POLICY.ru.md](AI_POLICY.ru.md)
 
@@ -9,6 +9,9 @@
 
 * AI works in the launcher only in the AI chat. Until you connect it, the chat
   sends no messages and none of your data.
+* Next to it is the L×Box chat, with news and with a person who answers. It works
+  without the AI chat too and sends something only after your consent, see
+  [Messages to L×Box](#messages-to-lbox).
 * There are two ways to connect it: a promo code or your own key, **BYOK**
   (Bring Your Own Key).
 * Either way the conversation goes through the L×Box chat server. Your own key
@@ -122,7 +125,7 @@ computer.
 
 Your messages, the version and language of the launcher, the operating system and
 a random number by which the chat server recognises the computer are sent with
-every request: the chat cannot work without them. The promo code itself is sent
+every request of a conversation: the chat cannot work without them. The promo code itself is sent
 once, when you activate it. While reading the settings is allowed, the list of
 connected machines goes with every request too: the names you gave them and their
 operating systems.
@@ -164,6 +167,13 @@ subscription links the launcher already has are replaced with labels in any case
 
 * **The L×Box chat server** — always. The launcher and the L×Box mobile app use
   the same server.
+  While the chat is on and the launcher runs, it asks this server by itself whether
+  the L×Box team has written to you. While there is a conversation that is not
+  finished: 10 minutes after the last message, 30 minutes later, then about every
+  2 hours. When all of them are finished or deleted: after the start of the launcher
+  and once a day, but never sooner than in 2 hours. The request has only the access
+  key, the random number of this computer, and the launcher version. Turning the AI chat off stops these requests altogether; if you have written in the L×Box chat, stop the correspondence there too. When you finish or delete a conversation,
+  its number and the number of its last step are sent too.
 * **An AI service** — with a promo code: it prepares the answer on the
   developer's behalf.
 * **Google or the owner of the address you entered** — with your own key: a request with your messages and the data the
@@ -173,7 +183,11 @@ subscription links the launcher already has are replaced with labels in any case
   answer in time or cannot take a request from this connection. The relay passes
   the request to the chat server and stores nothing.
 * **GitHub** — when you open the chat, the launcher asks for the current address
-  of the server.
+  of the server, and at every start, together with the check for a new version, it
+  downloads the news of the L×Box chat. There is nothing about you in these requests.
+* **The site, DNS servers, domain registries, time servers** — when the assistant makes
+  a check from Diagnostics: the name of the site, the domain or the IP in question, or
+  a request for the time. [What each check sends and to whom](../README.md#what-the-diagnostics-tools-send).
 
 What exactly is sent and at what moment is listed in the
 [guide to the AI chat](AI_CHAT.md#what-leaves-the-computer-and-when). The exchange
@@ -183,6 +197,18 @@ with the server is described in
 The chat may be turned off on the server, for everyone or only with an own key.
 Then the chat shows the message of the server, and the changes already made stay.
 What the server did not accept goes with your next message.
+
+## Messages to L×Box
+
+If you write to us in the “L×Box” chat, the text of your message, the app version, the
+system, the language and a random device number are kept on the L×Box server for 30
+days. Before it is sent, an AI model by Anthropic checks the message: it rewrites
+rudeness and swearing, and you see what was sent. The original text is then not kept. A
+person replies. No name, email or phone number is needed.
+
+Before your consent the chat sends nothing to the server, and the news come from
+GitHub. Keys and passwords in these messages are not replaced with labels: a person sees
+them. To stop the answers, press **Stop the correspondence** at the top of the chat.
 
 ## What the assistant does on the computer
 
@@ -229,6 +255,8 @@ spent. With your own key the same record is made for the computer and is erased 
 | L×Box chat server | Answers you reported, with their questions | 30 days after the report |
 | L×Box chat server | Short notes about past conversations of this computer | 30 days, as the conversations themselves |
 | Computer | The 50 latest conversations | Until you delete the conversation or turn off the chat, or a newer one pushes it out |
+| L×Box server | The messages in the L×Box chat and the answers to them | 30 days |
+| Computer | The messages in the L×Box chat | Until you delete the data of the launcher; turning off the AI chat does not touch them |
 | Computer | The settings saved for **Undo all** | Up to a day; if the launcher is closed then, until its next start |
 | AI service (promo code) | Requests and answers | Up to 30 days, longer if a request breaks its rules |
 | The service you chose (your own key) | Requests and answers | By the rules of the service you chose |
@@ -240,7 +268,7 @@ past conversations.
 
 The files of the chat are in the `bin/ai_chat` folder of the launcher's data folder:
 the promo code, your own key, the chat settings and the 50 latest conversations with
-their tables of labels, that is, with the keys the labels stand for. On macOS and
+their tables of labels, that is, with the keys the labels stand for. The keys the assistant made are there too. On macOS and
 Linux only your user can open them.
 
 The settings saved for **Undo all** are next to it, in `bin/snapshots`. They hold
@@ -251,14 +279,27 @@ of the settings.
 ## What you control
 
 * **The gear in the chat** — what the assistant takes and changes without asking.
+* **Compress a conversation** — the arrows to a line over it. The AI service or your
+  own model makes a summary of the conversation the chat server already has, and the
+  assistant reads it from then on. No new data leaves the computer, and the earlier
+  messages stay on the server for the same term.
+* **Finish a conversation** — the tick in a circle over it. When all are finished,
+  the launcher rarely asks the server about new messages: after the start and once a
+  day. A new message opens the conversation again.
 * **Delete a conversation** — the bin over it. It disappears from this computer; on
   the server it is kept for up to 30 days after the last message.
 * **Delete the key** — erases from the computer the key of the service on the screen.
   If that is the connected one and there is no promo code, the chat turns off too.
-* **Turn off AI chat** — turns off the chat and removes all conversations and all saved
-  keys from the computer. It needs a connection to the chat server; without it the
+* **Turn off AI chat** — turns off the chat, stops all its requests and removes all conversations and all saved
+  keys from the computer. The L×Box chat stays. The access key of this computer is erased
+  too, and the L×Box team's messages about earlier conversations will not reach you after
+  that, even if you turn the chat on again. If you have written in the L×Box chat, the key
+  stays: the answers come by it, and the AI chat turned on again uses the same one. It needs a connection to the chat server; without it the
   chat stays on. What was already sent stays on the server until its 30 days are
   over.
+* **Stop the correspondence** — in the L×Box chat. No more answers will come, the
+  messages stay on this computer. The access key is erased if the AI chat is off. To
+  write again, you need to agree once more.
 * **Have it deleted earlier** — write to the [contact](#contact) and give your ID
   in the chat, it is in the chat settings.
 

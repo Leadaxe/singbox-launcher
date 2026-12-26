@@ -6,18 +6,14 @@ package debugapi
 import (
 	"errors"
 	"os"
-	"time"
 
 	"singbox-launcher/api"
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/state"
 	"singbox-launcher/core/stateedit"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/locale"
 )
-
-// sameSave — настройки, записанные вместе с конфигом, не новее его: выключенный
-// ядром узел сборка сохраняет сразу после замены файла.
-const sameSave = 2 * time.Second
 
 // builtConfigOf читает собранный конфиг один раз на запрос.
 func (s *Server) builtConfigOf(acc stateAccess, st *state.State) (stateedit.BuiltConfig, map[string][]string) {
@@ -31,50 +27,27 @@ func (s *Server) builtConfigOf(acc stateAccess, st *state.State) (stateedit.Buil
 	}
 	out.Tags = tags.Tags
 	out.Dropped, out.Reported = config.DroppedNodesFor(acc.owner)
-	out.Stale = s.configStale(acc, st, out.Reported)
+	out.Stale = s.configStale(acc, st)
 	return out, tags.Groups
 }
 
-// configStale — новее ли настройки собранного конфига; nil — неизвестно.
-// built — конфиг собирали в этом запуске лаунчера.
-func (s *Server) configStale(acc stateAccess, st *state.State, built bool) *bool {
-	yes, no := true, false
-	if acc.local && s.facade.ConfigStale() {
-		return &yes
-	}
-	cfg, err := os.Stat(acc.configPath)
-	if err != nil {
-		return nil
-	}
-	saved, err := os.Stat(acc.path)
-	if err != nil {
-		return nil
-	}
-	if !saved.ModTime().After(cfg.ModTime().Add(sameSave)) || acc.local && built {
-		// Отметку «устарело» у этого компьютера ставит каждая правка; без неё
-		// файл новее только из-за записи об обновлении подписки.
-		return &no
-	}
-	if acc.local || lastFetch(st).After(cfg.ModTime()) {
-		// После перезапуска лаунчера отметки нет, а у машины её не бывает:
-		// последней могла быть запись о загрузке подписки, а не правка.
-		return nil
-	}
-	return &yes
-}
-
-// lastFetch — последняя попытка загрузить подписку.
-func lastFetch(st *state.State) time.Time {
-	var last time.Time
-	for _, src := range st.GetSubscriptionSources() {
-		if src.UpdateStatus == nil {
-			continue
+// configStale — новее ли настройки собранного конфига; nil — конфига нет.
+// Ответ не зависит от перезапуска лаунчера: сверяется запись о сборке.
+func (s *Server) configStale(acc stateAccess, st *state.State) *bool {
+	if !acc.local {
+		stale, known := s.remote.Registry.ConfigStale(acc.owner, st)
+		if !known {
+			return nil
 		}
-		if at, err := time.Parse(time.RFC3339, src.UpdateStatus.LastAttemptAt); err == nil && at.After(last) {
-			last = at
-		}
+		return &stale
 	}
-	return last
+	if _, err := os.Stat(acc.configPath); err != nil {
+		return nil
+	}
+	// Отметка раньше отпечатка: конфиг устаревает и без правки настроек.
+	stale := s.facade.ConfigStale() ||
+		state.BuiltFromOther(state.SettingsPrint(st), locale.LoadSettings(s.facade.GetLayout().Data.Bin()).ConfigStatePrint)
+	return &stale
 }
 
 // nodeStates — узлы состояния с их местом в конфиге.

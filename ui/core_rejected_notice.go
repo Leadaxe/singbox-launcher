@@ -9,14 +9,14 @@
 //
 //	progress(disabled)          → строка статуса вкладки Local, пока идёт цикл
 //	decide(disabled) bool       → диалог предела после 10 кругов
-//	ConfigBuilt.DisabledNodes   → ПЛАШКА над списком узлов + окно «Показать»
+//	ConfigBuilt.DisabledNodes   → запись в блоке сообщений + окно «Показать»
 //
 // # Почему плашка, а не всплывашка
 //
 // Решение владельца №5: «Сообщение — плашка на главном экране, а не
 // всплывашка». Выключение уже случилось, ответа от человека не требуется, и
-// модальный диалог тут просил бы подтвердить свершившийся факт. Плашка стоит,
-// пока её не закрыли крестиком, и держит при себе кнопку «Показать».
+// модальный диалог тут просил бы подтвердить свершившийся факт. Запись стоит,
+// пока её не скрыли, и держит при себе кнопку «Показать».
 //
 // # Кому достаётся диалог предела
 //
@@ -40,11 +40,11 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
-	"sync"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core"
@@ -87,81 +87,25 @@ const (
 // хвост «+%d more» (§6.1: «имён до трёх, дальше хвост»).
 const coreRejectedNamesShown = 3
 
-// coreRejectedNotice — состояние плашки главного окна.
-//
-// Живёт в App: плашка одна на окно, а событий сборки много, и вторая полоса
-// под первой означала бы, что человек читает историю сборок вместо текущего
-// положения дел.
-type coreRejectedNotice struct {
-	mu sync.Mutex
-	// bar — сам виджет; nil до первой сборки с выключениями.
-	bar *fynewidget.NoticeBar
-	// holder — контейнер, в котором плашка стоит: он и прячется целиком.
-	// Пустой Stack в Border'е места не занимает, поэтому пока плашки нет,
-	// раскладка вкладки не меняется вовсе.
-	holder *fyne.Container
-	// last — состав ПОСЛЕДНЕГО показа: его открывает «Показать».
-	last []events.DisabledNode
-}
-
-// Отдельного признака «закрыта крестиком» тут НЕТ, и это осознанно: его уже
-// несёт видимость holder'а, а второе поле про тот же факт разъехалось бы с
-// ней при первой же правке. Крестик прячет holder, событие С выключениями
-// показывает его снова — «не дублируется при повторных сборках без новых
-// выключений» обеспечено тем, что сборка без выключений плашку не трогает
-// вовсе (подписчик не зовёт showCoreRejected при пустом DisabledNodes).
-
-// coreRejectedBar строит контейнер плашки для вкладки Local.
-//
-// Возвращается ПУСТОЙ контейнер: плашки ещё нет, места она не занимает, и
-// раскладка вкладки при первом же выключении не скачет — Stack просто
-// получает содержимое.
-func (app *App) coreRejectedBar() fyne.CanvasObject {
-	if app.rejected == nil {
-		app.rejected = &coreRejectedNotice{}
-	}
-	app.rejected.holder = container.NewStack()
-	app.rejected.holder.Hide()
-	return app.rejected.holder
-}
-
-// showCoreRejected показывает плашку по итогу сборки.
+// showCoreRejected ставит запись по итогу сборки. «Скрыть» убирает её до
+// следующего отключения: сборка без отключений запись не трогает, а новое — это
+// новый факт.
 //
 // Вызывается ТОЛЬКО из UI-потока (fyne.Do у подписчика события).
 func (app *App) showCoreRejected(list []events.DisabledNode) {
-	n := app.rejected
-	if n == nil || n.holder == nil || len(list) == 0 {
+	if len(list) == 0 {
 		return
 	}
-	n.mu.Lock()
-	n.last = list
-	n.mu.Unlock()
-	// Показ поверх закрытой крестиком плашки — намеренно: это не та же
-	// плашка, а новый факт, узлы выключили ещё раз.
-
+	app.rejected = list
 	title, body := coreRejectedTexts(list)
-	if n.bar == nil {
-		n.bar = fynewidget.NewNoticeBar(title, body,
-			locale.T(coreRejectedShowText),
-			func() { app.openCoreRejectedList() },
-			func() { app.dismissCoreRejected() },
-		)
-		n.holder.Add(n.bar)
-	} else {
-		n.bar.SetText(title, body)
-	}
-	n.holder.Show()
-	n.holder.Refresh()
-}
-
-// dismissCoreRejected убирает плашку до следующего события с выключениями.
-func (app *App) dismissCoreRejected() {
-	n := app.rejected
-	if n == nil || n.holder == nil {
-		return
-	}
-	n.holder.Hide()
-	n.holder.Refresh()
+	app.notices.Set(noticeRejected, boardNotice{
+		Tone:   theme.ColorNameWarning,
+		Title:  title,
+		Body:   body,
+		Action: locale.T(coreRejectedShowText),
+		Run:    app.openCoreRejectedList,
+		Hide:   func() { app.notices.Set(noticeRejected) },
+	})
 }
 
 // coreRejectedTexts — заголовок и текст плашки по составу (§6.1).
@@ -223,14 +167,11 @@ func coreRejectedNodeName(n events.DisabledNode) string {
 // возвращается тем же чекбоксом, которым его выключили бы рукой: единый
 // сеттер стирает вердикт и сборка проверит узел заново.
 func (app *App) openCoreRejectedList() {
-	n := app.rejected
-	if n == nil || app.core == nil || app.core.UIService == nil ||
+	list := app.rejected
+	if app.core == nil || app.core.UIService == nil ||
 		app.core.UIService.Application == nil {
 		return
 	}
-	n.mu.Lock()
-	list := n.last
-	n.mu.Unlock()
 	if len(list) == 0 {
 		return
 	}
@@ -289,7 +230,7 @@ func coreRejectedListRow(item events.DisabledNode) fyne.CanvasObject {
 
 	rows := make([]fyne.CanvasObject, 0, 3)
 	if src := strings.TrimSpace(item.SourceLabel); src != "" {
-		label := widget.NewLabel(src)
+		label := fynewidget.NewLabel(src)
 		label.Importance = widget.LowImportance
 		label.Wrapping = fyne.TextWrapOff
 		label.Truncation = fyne.TextTruncateEllipsis

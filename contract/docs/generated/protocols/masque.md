@@ -350,6 +350,7 @@ The node body itself — the sing-box JSON kept in the launcher state. The path 
   - Conflicts with: `profile` when `profile` is `standard` — the build leaves the whole node out: `handshake_detour_conflict`
   - Conflicts with: `vhttp` when `vhttp` is `h2` — the build leaves the whole node out: `handshake_detour_conflict`
   - Conflicts with: `server` when `server` matches `:` — the build leaves the whole node out: `handshake_detour_conflict`
+  - Conflicts with: `server` when `server` matches `:` (unless `ipv6` is set) — the build leaves the whole node out: `handshake_detour_conflict`
   - In the body of an incoming node: the whole node is dropped (`handshake_detour_unavailable`)
   - Only written when: core ≥ `1.15.0-lx.1-rc.10`, lx fork only
   - On a core that lacks it the whole node is dropped at build: `handshake_detour_core_unsupported`
@@ -425,6 +426,7 @@ Every code that can be raised on a node of this scheme, including the ones comin
   - [`handshake_detour`](#body-handshake-detour) — conflicts with `profile` when `profile` is `standard` → node dropped
   - [`handshake_detour`](#body-handshake-detour) — conflicts with `vhttp` when `vhttp` is `h2` → node dropped
   - [`handshake_detour`](#body-handshake-detour) — conflicts with `server` when `server` matches `:` → node dropped
+  - [`handshake_detour`](#body-handshake-detour) — conflicts with `server` when `server` matches `:` (unless `ipv6` is set) → node dropped
 - [`masque_tls_field_ignored`](../warnings.md#masque_tls_field_ignored)
   - [`tls.alpn`](#body-tls-alpn) — not supported by `masque` → removed
   - [`tls.kernel_tx`](#body-tls-kernel-tx) — not supported by `masque` → removed

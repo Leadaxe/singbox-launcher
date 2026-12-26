@@ -38,6 +38,7 @@ import (
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/nodewarn"
 	"singbox-launcher/internal/textnorm"
+	"singbox-launcher/internal/uitheme"
 	"singbox-launcher/ui/components"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 )
@@ -220,12 +221,17 @@ func showCoreRuntimeWindow(ac *core.AppController, scope services.ProxyScope, tr
 		},
 	)
 
+	nodesEmpty := fynewidget.NewLabel(locale.T("The core reports no nodes: it is stopped or has no groups."))
+	nodesEmpty.Importance = widget.LowImportance
+	nodesEmpty.Wrapping = fyne.TextWrapWord
+	nodesEmpty.Hide()
+
 	// SPEC 189: весь конфиг, как его исполняет ядро (GetEffectiveConfig,
 	// SPEC 165 ядра) — после перехвата цепочками, rewrite и выравнивания MTU.
 	// Ядро не отдаёт (classic, ядро старше rc2) — вкладка говорит об этом.
 	effText := ""
 	effView := fynewidget.NewJSONView("")
-	effNote := widget.NewLabel(locale.T("Loading…"))
+	effNote := fynewidget.NewLabel(locale.T("Loading…"))
 	effNote.Importance = widget.LowImportance
 	effNote.Wrapping = fyne.TextWrapWord
 	effCopy := widget.NewButton(locale.T("Copy JSON"), func() { setClipboard(effText) })
@@ -233,11 +239,17 @@ func showCoreRuntimeWindow(ac *core.AppController, scope services.ProxyScope, tr
 
 	tabs := container.NewAppTabs(
 		container.NewTabItem(locale.T("Directions"), components.WrapInScrollWithGutter(dirBox)),
-		container.NewTabItem(locale.T("Nodes"), nodesList),
+		container.NewTabItem(locale.T("Nodes"), container.NewStack(nodesList, container.NewVBox(nodesEmpty))),
 		container.NewTabItem(locale.T("Endpoints"), components.WrapInScrollWithGutter(epBox)),
 		container.NewTabItem(locale.T("Effective config"), effTab),
 	)
 	target, bound := nodeWindowTarget(scope)
+
+	setNodes := func(nodes []api.ProxyInfo) {
+		runtimeNodes = nodes
+		setVisible(nodesEmpty, len(nodes) == 0)
+		nodesList.Refresh()
+	}
 
 	var reload func()
 	reloadBtn := fynewidget.NewIconButton(theme.ViewRefreshIcon(), locale.T("Refresh"), func() { reload() })
@@ -258,8 +270,7 @@ func showCoreRuntimeWindow(ac *core.AppController, scope services.ProxyScope, tr
 			fyne.Do(func() {
 				renderCoreRuntimeDirections(dirBox, ac, snap.Directions, cfgPath, scope)
 				renderCoreRuntimeEndpoints(epBox, ac, snap.Endpoints, cfgPath, scope)
-				runtimeNodes = snap.Nodes
-				nodesList.Refresh()
+				setNodes(snap.Nodes)
 				if effErr != nil {
 					effText = ""
 					effView.SetText("")
@@ -283,8 +294,7 @@ func showCoreRuntimeWindow(ac *core.AppController, scope services.ProxyScope, tr
 		fyne.Do(func() {
 			renderCoreRuntimeDirections(dirBox, ac, snap.Directions, cfgPath, scope)
 			renderCoreRuntimeEndpoints(epBox, ac, snap.Endpoints, cfgPath, scope)
-			runtimeNodes = snap.Nodes
-			nodesList.Refresh()
+			setNodes(snap.Nodes)
 		})
 	}
 	onClosed := func() {}
@@ -320,17 +330,17 @@ func renderCoreRuntimeDirections(box *fyne.Container, ac *core.AppController, di
 	}
 	for _, d := range dirs {
 		head := widget.NewLabel(d.Group)
-		head.TextStyle.Bold = true
+		head.TextStyle = uitheme.Heading
 		box.Add(head)
 
 		switch {
 		case d.Err != nil:
-			errLbl := widget.NewLabel(coreRuntimeTreeBranch + locale.Tf("error: %v", d.Err))
+			errLbl := fynewidget.NewLabel(coreRuntimeTreeBranch + locale.Tf("error: %v", d.Err))
 			errLbl.Importance = widget.LowImportance
 			errLbl.Wrapping = fyne.TextWrapWord
 			box.Add(errLbl)
 		case d.Active.Name == "":
-			none := widget.NewLabel(coreRuntimeTreeBranch + locale.T("(no active outbound)"))
+			none := fynewidget.NewLabel(coreRuntimeTreeBranch + locale.T("(no active outbound)"))
 			none.Importance = widget.LowImportance
 			box.Add(none)
 		default:

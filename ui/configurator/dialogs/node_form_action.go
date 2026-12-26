@@ -32,6 +32,8 @@ type NodeFormActionHost struct {
 	btn    *widget.Button
 	errl   *widget.Label
 	action NodeFormFieldAction
+	// section — раздел формы, где стоит строка ошибки.
+	section *nodeFormSection
 }
 
 // nodeFormFieldActions — схема → ключ поля → действие. Заполняется из init.
@@ -59,18 +61,6 @@ func (o *NodeForm) withFieldAction(f *wizardbusiness.NodeFormField, ctl fyne.Can
 	h.errl.Importance = widget.DangerImportance
 	h.errl.Hide()
 	return container.NewBorder(nil, nil, nil, h.btn, ctl), h
-}
-
-// addErrorRow — строка ошибки действия под полем; прячется сама по тексту.
-// nil-приёмник — у поля нет действия.
-func (h *NodeFormActionHost) addErrorRow(grid *fyne.Container) {
-	if h == nil {
-		return
-	}
-	spacer := widget.NewLabel("")
-	spacer.Hide() // как у строк advisory: левая ячейка пустая и скрытая
-	grid.Add(spacer)
-	grid.Add(h.errl)
 }
 
 // FieldText — текст поля формы по ключу (путь тела).
@@ -102,6 +92,9 @@ func (h *NodeFormActionHost) SetBusy(busy bool) {
 // SetError — строка под кнопкой; "" — спрятать.
 func (h *NodeFormActionHost) SetError(text string) {
 	setWarn(h.errl, text)
+	if h.section != nil {
+		h.section.sync()
+	}
 }
 
 // Window — окно формы (для диалога); nil — форма не на экране.

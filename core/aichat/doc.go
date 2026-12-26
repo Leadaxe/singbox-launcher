@@ -26,6 +26,10 @@
 // for the time of the request (not in the UI thread) and says OK, Offline or
 // the Code of the error with the Message of the server.
 //
+// The L×Box chat — LxBox: the news and the messages to a person, there while the
+// AI chat is off too. OpenLxBox and SeeLxBox — it is on the screen; MayWrite, then
+// AgreeToWrite, then WriteLetter; StopLetters. See lxbox.go.
+//
 // The conversation — v.Entries in order, by Entry.Kind:
 //
 //   - user, answer, later — messages: Text. An answer can be reported
@@ -35,6 +39,10 @@
 //   - run — a card if Changes, Dangerous makes it red; a batch of reads is a
 //     card only while it waits, then a service line per call. Approve runs it,
 //     Decline cancels. CallView.Body unfolds; Lost — "What will be lost";
+//   - message — the L×Box team wrote: From, At, Text, Button. The launcher asks for
+//     them by itself, see poll.go; FinishChat makes it rare, Send frequent again;
+//   - compressed — the assistant remembers a summary of what is above, see
+//     CompressChat;
 //   - rating — "How was the conversation?": Rate; Good is set after it;
 //   - notice — Notice says which text to show, RetryAt and Limit fill it in;
 //     notices other than message and revoked offer Retry while v.CanRetry.

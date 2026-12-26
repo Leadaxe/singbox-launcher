@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"singbox-launcher/core/config/registry"
+	"singbox-launcher/internal/locale"
 )
 
 // noteNormalized сообщает, что normalize ВЫБРОСИЛ часть значения.
@@ -103,6 +104,12 @@ func (s *sanitizer) onInvalid(path string, f *registry.Field, raw interface{}) (
 	params := map[string]string{"path": path, "field": path}
 	if !f.Secret {
 		params["value"] = displayValue(raw)
+	}
+	if oi.ReasonEn != "" {
+		params["reason"] = oi.ReasonEn
+		if locale.GetLang() == "ru" && oi.ReasonRu != "" {
+			params["reason"] = oi.ReasonRu
+		}
 	}
 	switch oi.Action {
 	case "coerce":

@@ -8,12 +8,15 @@ package core
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 
+	"singbox-launcher/api"
+	"singbox-launcher/core/services"
 	"singbox-launcher/internal/locale"
 )
 
@@ -50,4 +53,43 @@ func (ac *AppController) ClearDNSCache(t CoreTarget) error {
 		return errors.New(locale.T("DNS cache can be cleared only while the core is running."))
 	}
 	return err
+}
+
+// ClearDNSCacheNow — сбросить кэш DNS ядра: этого компьютера (machineID "") или
+// машины. Путь тот же, что у кнопки вкладки DNS: gRPC службы, а у обычного
+// режима — Clash API.
+func (ac *AppController) ClearDNSCacheNow(machineID string) error {
+	if machineID != "" {
+		return ac.ClearDNSCache(CoreTarget{Scope: services.ScopeRemote, MachineID: machineID})
+	}
+	running := ac.RunningState != nil && ac.RunningState.IsRunning()
+	local := CoreTarget{Scope: services.ScopeLocal}
+	if running && ac.DNSCacheRPCAvailable(local) {
+		return ac.ClearDNSCache(local)
+	}
+	var baseURL, token string
+	var apiEnabled bool
+	if ac.APIService != nil {
+		baseURL, token, apiEnabled = ac.APIService.GetClashAPIConfig()
+	}
+	if ok, text := ClearDNSCacheOutcome(running, apiEnabled, baseURL, token, api.FlushDNSCache); !ok {
+		return errors.New(text)
+	}
+	return nil
+}
+
+// ClearDNSCacheOutcome — логика кнопки очистки кэша DNS без интерфейса:
+// решает, можно ли звать ядро, зовёт flush и возвращает итог и текст для
+// пользователя.
+func ClearDNSCacheOutcome(running, apiEnabled bool, baseURL, token string, flush func(baseURL, token string) error) (bool, string) {
+	if !running {
+		return false, locale.T("DNS cache can be cleared only while the core is running.")
+	}
+	if !apiEnabled || strings.TrimSpace(baseURL) == "" || flush == nil {
+		return false, locale.T("Clearing the DNS cache needs the Clash API, which is off in this config.")
+	}
+	if err := flush(baseURL, token); err != nil {
+		return false, locale.Tf("Could not clear DNS cache: %s", err.Error())
+	}
+	return true, locale.T("DNS cache cleared.")
 }

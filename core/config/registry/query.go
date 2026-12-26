@@ -45,6 +45,10 @@ func (r *Registry) NodeSchemeForSingboxType(t string) (string, bool) {
 	return s, true
 }
 
+// InternalType — тип, который ядро создаёт себе само и в конфиге отвергает
+// (`internal_types`, контракт 1.1.272).
+func (r *Registry) InternalType(t string) bool { return r.internalTypes[t] }
+
 // AcceptsSource — приходит ли узел схемы входом source (`sources`).
 func (r *Registry) AcceptsSource(scheme, source string) bool {
 	for _, v := range r.sources[scheme] {
@@ -239,8 +243,10 @@ func (r *Registry) YieldsTo(scheme, with string, body map[string]interface{}) []
 // ManagedConflict — связь `conflicts` с `action: drop_node` (контракт
 // 1.1.261) у поля path, которое пишет сборка, действующая при этом теле: такая
 // пара снимает узел. body — тело с проставленными ссылками (сам path, detour).
-// nil — поле в теле не задано или пары нет. Трактовка связи — как у YieldsTo.
-func (r *Registry) ManagedConflict(scheme, path string, body map[string]interface{}) *Relation {
+// reached — не младше ли ядро, которое исполнит конфиг, названной версии:
+// связь с MaxCore на таком ядре не действует. nil — поле в теле не задано или
+// пары нет. Трактовка связи — как у YieldsTo.
+func (r *Registry) ManagedConflict(scheme, path string, body map[string]interface{}, reached func(version string) bool) *Relation {
 	f, ok := r.Field(scheme, path)
 	if !ok || !f.Managed {
 		return nil
@@ -251,6 +257,9 @@ func (r *Registry) ManagedConflict(scheme, path string, body map[string]interfac
 	for i := range f.Conflicts {
 		c := &f.Conflicts[i]
 		if c.Action != CoreUnsupportedDropNode || !c.When.HoldsOn(body) {
+			continue
+		}
+		if c.MaxCore != "" && reached(c.MaxCore) {
 			continue
 		}
 		if _, present := bodyValue(body, c.With); !present {
@@ -576,7 +585,8 @@ func (r *Registry) Warning(code string) (*WarningEntry, bool) {
 }
 
 // WarningText отдаёт заголовок и текст кода на языке lang ("ru" — русский,
-// всё прочее — английский), подставляя {path}, {value} и параметры.
+// всё прочее — английский), подставляя {path}, {value} и параметры. Подстановка, для
+// которой значения нет, из текста уходит: {имя} человеку не показывается.
 func (r *Registry) WarningText(code, lang string, params map[string]string) (title, text string, ok bool) {
 	w, found := r.warnings[code]
 	if !found {
@@ -611,14 +621,54 @@ func (r *Registry) WarningAdvice(code, lang string) (cause string, fixes []strin
 	return cause, out, true
 }
 
+// TextParams — подстановки текста кода: параметры записи, её путь и значение. Код
+// может ждать отвергнутое значение под своим именем ({method}): объявленный
+// параметр, которого в записи нет, берёт его, если такой один.
+func (r *Registry) TextParams(code, path, value string, params map[string]string) map[string]string {
+	out := make(map[string]string, len(params)+2)
+	for k, v := range params {
+		out[k] = v
+	}
+	// Явный параметр записи сильнее неявного.
+	if _, has := out["path"]; !has && path != "" {
+		out["path"] = path
+	}
+	if _, has := out["value"]; !has && value != "" {
+		out["value"] = value
+	}
+	w, ok := r.warnings[code]
+	if !ok || value == "" {
+		return out
+	}
+	missing := ""
+	for _, name := range w.Params {
+		if _, has := out[name]; has {
+			continue
+		}
+		if missing != "" {
+			return out
+		}
+		missing = name
+	}
+	if missing != "" {
+		out[missing] = value
+	}
+	return out
+}
+
+var textPlaceholder = regexp.MustCompile(` ?\{([a-z][a-z0-9_]*)\}`)
+
 func substitute(s string, params map[string]string) string {
-	if s == "" || len(params) == 0 {
+	if !strings.Contains(s, "{") {
 		return s
 	}
-	for k, v := range params {
-		s = strings.ReplaceAll(s, "{"+k+"}", v)
-	}
-	return s
+	return strings.TrimSpace(textPlaceholder.ReplaceAllStringFunc(s, func(m string) string {
+		space := strings.TrimSuffix(m, strings.TrimPrefix(m, " "))
+		if v, ok := params[strings.Trim(m, " {}")]; ok {
+			return space + v
+		}
+		return ""
+	}))
 }
 
 // CoreConfigFields — ключи config.json вне тел узлов с границей версии ядра
@@ -808,6 +858,9 @@ func (f *Field) ruleCoreRejects(code string) bool {
 	}
 	if f.CoerceWhen != nil {
 		see(f.CoerceWhen.Code, f.CoerceWhen.CoreRejects)
+	}
+	if f.LineTags != nil {
+		see(f.LineTags.InvalidCode, true)
 	}
 	for i := range f.Conflicts {
 		see(f.Conflicts[i].Code, f.Conflicts[i].CoreRejects)

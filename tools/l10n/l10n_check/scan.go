@@ -17,6 +17,7 @@ type Usage struct {
 	TFamily      bool  // locale.T / Tf / TN / TfN
 	PluralFamily bool  // locale.Plural / PluralN
 	Forms        []int // использованные индексы special-форм (>0)
+	Template     bool  // текст настройки шаблона: форма templateForm, если она есть
 	Sites        []string
 }
 

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"sort"
 	"strings"
 	"time"
 
@@ -51,58 +52,22 @@ func slicesContains(list []string, s string) bool {
 	return false
 }
 
-// reorderWithPinned moves special proxies to the top of the list while
-// preserving relative order of the rest:
-//   - "direct-out" (if present)
-//   - currently active proxy of scope (if set and different from direct-out)
+// reorderWithPinned ставит сервер, который используется, первым, direct-out —
+// под ним; порядок остальных прежний. Используемый сервер отмечен, и кнопки
+// «Использовать» у него нет: над ним не должно быть строки, у которой она есть.
 func reorderWithPinned(ac *core.AppController, scope services.ProxyScope, list []api.ProxyInfo) []api.ProxyInfo {
-	if len(list) == 0 {
-		return list
-	}
-	const directName = "direct-out"
 	activeName := ac.APIService.ActiveProxyNameIn(scope)
-
-	hasDirect := false
-	hasActive := false
-	for i := range list {
-		if list[i].Name == directName {
-			hasDirect = true
+	rank := func(p api.ProxyInfo) int {
+		switch {
+		case activeName != "" && p.Name == activeName:
+			return 0
+		case p.Name == "direct-out":
+			return 1
 		}
-		if activeName != "" && list[i].Name == activeName {
-			hasActive = true
-		}
+		return 2
 	}
-	if !hasDirect && (!hasActive || activeName == "") {
-		return list
-	}
-
-	result := make([]api.ProxyInfo, 0, len(list))
-	used := make(map[string]struct{}, 2)
-
-	if hasDirect {
-		for i := range list {
-			if list[i].Name == directName {
-				result = append(result, list[i])
-				used[directName] = struct{}{}
-				break
-			}
-		}
-	}
-	if hasActive && activeName != directName {
-		for i := range list {
-			if list[i].Name == activeName {
-				result = append(result, list[i])
-				used[activeName] = struct{}{}
-				break
-			}
-		}
-	}
-	for i := range list {
-		if _, ok := used[list[i].Name]; ok {
-			continue
-		}
-		result = append(result, list[i])
-	}
+	result := append([]api.ProxyInfo(nil), list...)
+	sort.SliceStable(result, func(i, j int) bool { return rank(result[i]) < rank(result[j]) })
 	return result
 }
 

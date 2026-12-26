@@ -27,6 +27,9 @@ type StateChangedPayload struct {
 	// MachineID — id удалённой машины при Target == ConfigTargetRemote,
 	// иначе "".
 	MachineID string
+	// Replaced — файл заменён целиком: его записи не продолжение тех, что
+	// открыты в окне.
+	Replaced bool
 }
 
 // StateSourceDebugAPI — значение StateChangedPayload.Source для записей

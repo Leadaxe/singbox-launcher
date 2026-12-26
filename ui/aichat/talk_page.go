@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/layout"
@@ -15,6 +14,7 @@ import (
 	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
 	chatcore "singbox-launcher/core/aichat"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/ui/components"
@@ -53,19 +53,22 @@ type talkPage struct {
 	buttons *fyne.Container
 	level   *ttwidget.Button
 	bypass  *ttwidget.Button
-	back    *listButton // see chatWindow.showBack
+	back    *listButton      // see chatWindow.showBack
+	squeeze *ttwidget.Button // "Compress"
+	finish  *ttwidget.Button
 	remove  *ttwidget.Button
 	jump    bool // another conversation: to its end
 
-	scroll   *container.Scroll
+	feedScroll
 	wheel    *components.WheelThrough
-	feed     *fyne.Container
 	rows     map[int64]feedRow
 	opened   map[callRef]bool // the calls unfolded by the person
 	answers  map[callRef]*stepAnswer
 	empty    *emptyPage
 	middle   *fyne.Container
 	thinking *thinking
+	finished fyne.CanvasObject // the line at the end
+	compress *compressing
 	// selection — the message with the selected text; there is one at a time.
 	selection *selectText
 
@@ -90,23 +93,26 @@ func newTalkPage(w *chatWindow) *talkPage {
 	}
 
 	p.back = w.backToList()
+	p.squeeze = barButton(icons.Compress, func() { w.askCompress(p.view.Chat) })
+	p.finish = barButton(icons.Finish, func() { w.finishChat(p.view.Chat) })
+	p.finish.SetToolTip(locale.T("Finish the conversation"))
 	p.remove = barButton(icons.Delete, func() { w.askDelete(p.view.Chat) })
 	p.remove.SetToolTip(locale.T("Delete this conversation"))
+	p.finished = line(grayIcon(icons.Finish), locale.T("The conversation is finished"))
+	p.compress = newCompressing()
 	p.level = barButton(levelIcons[chatcore.LevelHigh], p.nextLevel)
 	p.bypass = barButton(iconLock, p.toggleBypass)
 	p.bypass.SetToolTip(locale.T("Bypass permissions"))
 	gear := barButton(theme.SettingsIcon(), func() { w.open(pageSettings) })
 	gear.SetToolTip(locale.T("AI chat settings"))
 	title := unwrappedBold(locale.T("AI chat"))
-	p.buttons = container.NewHBox(p.level, p.bypass, p.remove, gear)
+	p.buttons = container.NewHBox(p.level, p.bypass, p.squeeze, p.finish, p.remove, gear)
 	p.bar = pageHead(container.NewHBox(p.back.Container, title, layout.NewSpacer(), p.buttons))
 
-	p.feed = newColumn(feedGap)
-	p.scroll = container.NewScroll(sided(p.feed))
-	p.scroll.SetMinSize(fyne.NewSize(minPageWidth, 0))
+	p.feedScroll = newFeedScroll()
 	p.wheel.SetScroll(p.scroll)
 	p.empty = newEmptyPage(p)
-	p.middle = container.New(stickLayout{p}, p.scroll)
+	p.middle = container.New(stickLayout{&p.feedScroll}, p.scroll)
 
 	p.where = widget.NewHyperlink(locale.T("Messages are sent to L×Box servers and AI services."), nil)
 	p.where.SizeName = theme.SizeNameCaptionText
@@ -179,7 +185,7 @@ func barButton(icon fyne.Resource, tapped func()) *ttwidget.Button {
 }
 
 func (p *talkPage) focus() {
-	if !p.input.Disabled() && p.inputBox.Visible() {
+	if p.w.body.Objects[0] == p.content && !p.input.Disabled() && p.inputBox.Visible() {
 		p.w.win.Canvas().Focus(p.input)
 	}
 }
@@ -199,10 +205,22 @@ func (p *talkPage) update(v chatcore.View) {
 	}
 	setVisible(p.level, v.Active)
 	setVisible(p.bypass, v.Active)
-	setVisible(p.buttons.Objects[3], v.Active) // the settings
+	setVisible(p.buttons.Objects[5], v.Active) // the settings
+	setEnabled(p.squeeze, v.CompressBlock == "")
+	p.squeeze.SetToolTip(compressCaption(v.CompressBlock))
+	setEnabled(p.finish, v.CanFinish)
 	setEnabled(p.remove, hasQuestion(v) || v.ReadOnly == chatcore.ReadOnlyBroken)
 	setVisible(p.inputBox, !v.Closed && v.ReadOnly == "")
 	setVisible(p.readOnly, !v.Closed && v.ReadOnly != "")
+	place := locale.T("Message")
+	if v.Compressing {
+		place = locale.T("Compressing, please wait")
+	} else if v.State == chatcore.ChatFinished {
+		place = locale.T("Write and open again")
+	}
+	if p.input.PlaceHolder != place {
+		p.input.SetPlaceHolder(place)
+	}
 	p.why.SetText(readOnlyText(v.ReadOnly))
 	setVisible(p.another, v.Closed)
 
@@ -230,6 +248,13 @@ func (p *talkPage) update(v chatcore.View) {
 	}
 	setEnabled(p.input, v.LockedUntil == nil)
 	setEnabled(p.send, v.CanWrite)
+	// While a card waits for the answer, its button is the blue one.
+	asks := false
+	for _, e := range v.Entries {
+		asks = asks || e.State == chatcore.CardWaiting
+	}
+	setMain(p.send, !asks)
+	setMain(p.stop, !asks)
 	p.updateSend()
 
 	middle := fyne.CanvasObject(p.scroll)
@@ -247,7 +272,7 @@ func (p *talkPage) update(v chatcore.View) {
 // updateSend — Stop stands in place of Send while the assistant is at work or
 // waits for a card and nothing is typed.
 func (p *talkPage) updateSend() {
-	stop := p.view.CanStop && strings.TrimSpace(p.message()) == ""
+	stop := p.view.CanStop && (strings.TrimSpace(p.message()) == "" || p.view.Compressing)
 	setVisible(p.send, !stop)
 	setVisible(p.stop, stop)
 }
@@ -307,7 +332,11 @@ func (p *talkPage) updateFeed(v chatcore.View) {
 		objects = append(objects, row.object)
 	}
 	p.rows = rows
-	if v.Busy {
+	p.compress.show(v.Compressing)
+	if v.Compressing {
+		p.thinking.stop()
+		objects = append(objects, p.compress.content)
+	} else if v.Busy {
 		status := v.Status
 		if text := phaseText(v.Phase); text != "" {
 			status = text
@@ -317,15 +346,10 @@ func (p *talkPage) updateFeed(v chatcore.View) {
 	} else {
 		p.thinking.stop()
 	}
-	if sameObjects(p.feed.Objects, objects) {
-		return
+	if v.State == chatcore.ChatFinished {
+		objects = append(objects, p.finished)
 	}
-	p.feed.Objects = objects
-	if stick {
-		p.toBottom()
-	} else {
-		p.relayout()
-	}
+	p.put(objects, stick)
 }
 
 // batches — the parts of every batch under the number of its first one, and
@@ -370,6 +394,9 @@ func (p *talkPage) rowKey(e chatcore.Entry, retry bool) string {
 	if p.view.Closed || p.view.ReadOnly != "" {
 		key += "|closed" // there is nowhere to quote to
 	}
+	if e.Kind == chatcore.EntryMessage {
+		key += messageDate(e) // "today" of yesterday
+	}
 	if retry {
 		key += "|retry"
 	}
@@ -382,52 +409,6 @@ func (p *talkPage) rowKey(e chatcore.Entry, retry bool) string {
 		}
 	}
 	return key
-}
-
-// relayout puts the rows at their places and tells the scroll their height.
-func (p *talkPage) relayout() {
-	p.settleRows()
-	// The bar is measured anew only when the place changes. Refresh would redraw
-	// every text of the conversation, and that is felt at every click.
-	at := p.scroll.Offset
-	p.scroll.Offset.Y++
-	p.scroll.ScrollToOffset(at)
-}
-
-// settleRows measures the texts at the width of the window; a row that did not
-// change is only moved.
-func (p *talkPage) settleRows() {
-	width := p.scroll.Size().Width
-	if width == 0 {
-		return // not on the screen yet
-	}
-	p.feed.Layout.Layout(p.feed.Objects, p.feed.Size())
-	settle(p.scroll.Content, width)
-	canvas.Refresh(p.feed)
-}
-
-func (p *talkPage) atBottom() bool {
-	return p.scroll.Offset.Y+p.scroll.Size().Height >= p.scroll.Content.MinSize().Height-bottomSlack
-}
-
-// stickLayout — a conversation scrolled down stays so when the window or the
-// input changes its size: at another width the texts take another height.
-type stickLayout struct{ p *talkPage }
-
-func (stickLayout) MinSize(objects []fyne.CanvasObject) fyne.Size { return objects[0].MinSize() }
-
-func (l stickLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
-	stick := l.p.atBottom()
-	objects[0].Move(fyne.Position{})
-	objects[0].Resize(size)
-	if stick && objects[0] == fyne.CanvasObject(l.p.scroll) {
-		l.p.toBottom()
-	}
-}
-
-func (p *talkPage) toBottom() {
-	p.settleRows()
-	p.scroll.ScrollToBottom()
 }
 
 // ─── what the person does ───
@@ -584,7 +565,7 @@ func newEmptyPage(p *talkPage) *emptyPage {
 	e.about.segment.Style.SizeName = theme.SizeNameText
 	title := bold(locale.T("What do you need help with?"))
 	title.Alignment = fyne.TextAlignCenter
-	icon := widget.NewIcon(theme.NewPrimaryThemedResource(iconChat))
+	icon := fynewidget.NewIcon(theme.NewPrimaryThemedResource(iconChat))
 	column := newColumn(theme.Padding(),
 		container.NewCenter(container.NewGridWrap(fyne.NewSquareSize(44), icon)), title, e.about)
 	for _, text := range []string{

@@ -21,6 +21,7 @@ import (
 	"singbox-launcher/core"
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/ui/components"
 )
@@ -211,7 +212,7 @@ func networkQualityContent(ac *core.AppController, target core.CoreTarget) (cont
 				if err != nil {
 					status.Hide()
 					debuglog.WarnLog("network quality: %s: %v", through, err)
-					errL.SetText(locale.Tf("The core could not run the network quality test through %s: %v", through, err))
+					errL.SetText(locale.Tf("The core could not run the network quality test through %s: %v", through, diagErrorText(err.Error())))
 					errL.Show()
 					saved.ErrText = errL.Text
 					return
@@ -226,16 +227,19 @@ func networkQualityContent(ac *core.AppController, target core.CoreTarget) (cont
 	run.Importance = widget.HighImportance
 
 	wheel := components.NewWheelThrough()
+	configRow := fynewidget.NewSettingsRow(locale.T("Config"), locale.T("Needs a Responsiveness server (Apple networkQuality format)."), nil)
+	configRow.SetWide(wheel.Wrap(urlEntry))
 	body := container.NewVBox(
-		wheel.Wrap(container.NewBorder(nil, nil, infoKeyCell(locale.T("Config")), nil, urlEntry)),
-		diagnosticsCaption(locale.T("Needs a Responsiveness server (Apple networkQuality format).")),
-		container.NewBorder(nil, nil, infoKeyCell(locale.T("Through")), nil, pathSel),
+		fynewidget.NewSettingsBlock("",
+			configRow,
+			fynewidget.NewSettingsRow(locale.T("Through"), "", fynewidget.FitSelect(pathSel)),
+		),
 		diagnosticsCaption(locale.Tf("The test downloads and uploads for up to %d s — noticeable on mobile data.", maxRuntime)),
-		container.NewBorder(nil, nil, nil, run),
+		diagLeft(run),
 		errL,
 		progress,
 		status,
-		result,
+		diagSections(result),
 		history.box,
 	)
 	stop = func() {
@@ -308,7 +312,7 @@ func fillNetworkQualityResult(box *fyne.Container, p services.NetworkQualityProg
 		box.Add(stunRow(locale.T("Upload RPM"), mark(fmt.Sprintf("%d", p.UploadRPM), p.UploadRPMAccuracy), false))
 	}
 	if p.IdleLatency > 0 {
-		box.Add(stunRow(locale.T("Idle latency"), fmt.Sprintf("%d ms", p.IdleLatency.Milliseconds()), false))
+		box.Add(stunRow(locale.T("Idle latency"), locale.Tf("%d ms", p.IdleLatency.Milliseconds()), false))
 	}
 	box.Refresh()
 }

@@ -1,0 +1,37 @@
+{
+  "_": "Всё, что ядро 1.14 принимает, уходит как написано: 0x необязателен, лишние слова тега и текст вне тегов ядро пропускает.",
+  "core": "1.14.11-lx.61",
+  "sources": [
+    {
+      "kind": "server",
+      "tag": "wg",
+      "enabled": true,
+      "body": {
+        "type": "wireguard",
+        "address": [
+          "10.0.0.2/32"
+        ],
+        "private_key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+        "mtu": 1280,
+        "jc": 4,
+        "jmin": 40,
+        "jmax": 70,
+        "i1": "<b ABcd><b 0x01 rest><r 0><rc 10><rd 10><t>",
+        "i2": "text",
+        "i3": "<d><ds><dz 2>",
+        "i4": "<r +5>",
+        "i5": "<t 5>",
+        "peers": [
+          {
+            "address": "198.51.100.1",
+            "port": 51820,
+            "public_key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+            "allowed_ips": [
+              "10.0.0.0/8"
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

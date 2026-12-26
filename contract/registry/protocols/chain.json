@@ -3,6 +3,9 @@
   "scheme": "chain",
   "kind": "outbound",
   "singbox_type": "chain",
+  "internal_types": [
+    "chain-hop"
+  ],
   "note": "Цепочка узлов форка (option/chain_lx.go, SPEC 075). Не имеет ни ServerOptions, ни TLS: адрес и шифрование берутся у хопов. Цепочка — МАРШРУТ, а не Направление (память chain-is-a-source). Файл заведён в W1 SPEC 131 только ради секции body; секции uri/policy у схемы нет — тело рождается в форме, а не из ссылки. Контракт 1.1.184 (SPEC 165 форка): ядро ставит узлам позиций >= 1 detour на внутренний хоп «<цепочка>#<i>» (тип chain-hop) вместо копий-звеньев; idle_timeout, strip_evasion, strip сняты из тела (ядро отвергает их загрузкой, фильтры — в lx.detour.strip конфига), __dialer снят: полей дозвона у ChainOutboundOptions ядра нет.",
   "body": {
     "core": "1.14.3-lx.17",
@@ -15,6 +18,14 @@
       "outbounds": {
         "type": "string_array",
         "required": true,
+        "min": 2,
+        "on_invalid": {
+          "action": "drop_node",
+          "code": "chain_invalid",
+          "reason_en": "it has fewer than two servers",
+          "reason_ru": "в ней меньше двух серверов",
+          "core_rejects": true
+        },
         "desc_en": "Ordered tags of the hops, client first.",
         "desc_ru": "Теги узлов цепочки по порядку, первый — от клиента.",
         "impl": "json-тег без omitempty; reference:outbound. Элемент [0] — первый хоп от клиента; его способность проксировать вложенный TCP и решает, работает ли цепочка (память chain-first-hop-server-capability). Коды chain_hop_missing, chain_invalid, chain_nested_position."

@@ -33,8 +33,9 @@ type TrafficProfiler struct {
 	mu sync.Mutex
 
 	// pipeline pieces (nil until Start)
-	poller *ConnPoller
-	tailer *LogTailer
+	poller      *ConnPoller
+	coreStopped bool // SetCoreRunning(false)
+	tailer      *LogTailer
 
 	// rolling buffer of recent events (all processes)
 	roll []TrafficEvent
@@ -132,6 +133,7 @@ func (p *TrafficProfiler) start(cfg ClashConfigProvider, newTailer *LogTailer, h
 	p.bgCtx, p.bgCancel = context.WithCancel(context.Background())
 	p.poller = NewConnPoller(cfg, asStdHTTP(httpc))
 	p.tailer = newTailer
+	p.updateWatchingLocked()
 	tailer := p.tailer
 	p.mu.Unlock()
 
@@ -140,6 +142,21 @@ func (p *TrafficProfiler) start(cfg ClashConfigProvider, newTailer *LogTailer, h
 		go tailer.Run(p.bgCtx)
 	}
 	go p.runJoin(p.bgCtx)
+}
+
+// SetCoreRunning tells whether the core works. Without it and without a recording
+// there is nothing to compare, and the poll of connections sleeps. Not told — works.
+func (p *TrafficProfiler) SetCoreRunning(on bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.coreStopped = !on
+	p.updateWatchingLocked()
+}
+
+func (p *TrafficProfiler) updateWatchingLocked() {
+	if p.poller != nil {
+		p.poller.SetWatching(!p.coreStopped || p.active != nil)
+	}
 }
 
 // SetConnSnapshotFunc swaps the connection source (Clash HTTP ↔ daemon gRPC)
@@ -482,6 +499,7 @@ func (p *TrafficProfiler) StartSession(target string, wasVerbose bool) (*Session
 		}
 	}
 	p.active = sess
+	p.updateWatchingLocked()
 	p.rejectedSeen = 0
 	cb := p.onSessionChange
 	p.mu.Unlock()
@@ -506,6 +524,7 @@ func (p *TrafficProfiler) StopSession() (*Session, error) {
 	sess := p.active
 	sess.Finalize()
 	p.active = nil
+	p.updateWatchingLocked()
 	p.completed = append(p.completed, sess)
 	if len(p.completed) > maxCompletedSessions {
 		p.completed = p.completed[len(p.completed)-maxCompletedSessions:]

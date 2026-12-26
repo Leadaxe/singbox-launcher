@@ -100,6 +100,15 @@ type Settings struct {
 	// другое отвергает вместе со всем конфигом. Пусто — не записана, сборка
 	// перед запуском тоже нужна.
 	ConfigCoreVersion string `json:"config_core_version,omitempty"`
+	// CoreChoice — линия ядра, которую человек выбрал сам: "1.14" или "1.15";
+	// пусто — не выбирал.
+	CoreChoice string `json:"core_choice,omitempty"`
+
+	// ConfigStatePrint — отпечаток настроек (state.SettingsPrint), из которых
+	// собран config.json. Не совпал с настройками на диске — конфиг устарел,
+	// и это видно после любого перезапуска: сама отметка «устарел» живёт в
+	// памяти. Пусто — неизвестно, перед запуском ядра конфиг собирается заново.
+	ConfigStatePrint string `json:"config_state_print,omitempty"`
 
 	// FirstRunNoticeShown — одноразовое уведомление «данных предыдущей
 	// версии не найдено» (SPEC 135 §3.4) уже показано. Ставится сразу после

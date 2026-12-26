@@ -24,6 +24,9 @@ func newerCopyVersion(l daemonServiceLayout, launcherVersion string, hashes *fil
 	if CompareCoreVersion(version, launcherVersion) != CoreVersionNewer {
 		return ""
 	}
+	if returnedToBase.Load() && CoreLineOf(version) != CoreLineOf(launcherVersion) {
+		return "" // 1.14 выбрали в лаунчере: копия с 1.15 ему уступает
+	}
 	if checkDaemonCopyChain(l) != nil || !copyMatchesSidecar(l.CorePath, hashes) {
 		return ""
 	}

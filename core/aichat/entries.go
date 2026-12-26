@@ -40,6 +40,10 @@ const (
 	// EntryResumed — the reads after it were cut short by the end of the launcher
 	// and went on by themselves, see resumeReads.
 	EntryResumed EntryKind = "resumed"
+	// EntryMessage — a message of the L×Box team, not an answer: From, At, Button.
+	EntryMessage EntryKind = "message"
+	// EntryCompressed — the assistant remembers a summary in place of what is above.
+	EntryCompressed EntryKind = "compressed"
 )
 
 // CardState — the state of a data or a run entry.
@@ -79,6 +83,15 @@ const (
 	NoticeUndoAskPlain NoticeKind = "undo_ask_plain"
 	// NoticeStillOffline — the changes were undone and there is still no link.
 	NoticeStillOffline NoticeKind = "still_offline"
+	// NoticeCompressOffline and NoticeCompressFailed — the conversation was not
+	// compressed: no connection; the server did not answer or refused.
+	NoticeCompressOffline NoticeKind = "compress_offline"
+	NoticeCompressFailed  NoticeKind = "compress_failed"
+	// Nothing to compress, not a failure: the conversation is short, compressed
+	// already, or the server waits for an answer of the launcher.
+	NoticeCompressShort NoticeKind = "compress_short"
+	NoticeCompressDone  NoticeKind = "compress_already"
+	NoticeCompressBusy  NoticeKind = "compress_busy"
 )
 
 // CallView — a line of a run entry.
@@ -158,7 +171,19 @@ type Entry struct {
 	// "Undo all" is there.
 	Elsewhere bool `json:"elsewhere,omitempty"`
 
-	At   *time.Time `json:"at,omitempty"`   // later, saved
+	// Message — the number of a message on the server, From — in whose name it is
+	// written, Button — nil when it has none.
+	Message string         `json:"message,omitempty"`
+	From    MessageFrom    `json:"from,omitempty"`
+	Button  *MessageButton `json:"button,omitempty"`
+	// Letter — the message was written into a conversation this computer has no
+	// more; Started — when that one began, nil — not known, About — the beginning
+	// of its first question.
+	Letter  bool       `json:"letter,omitempty"`
+	Started *time.Time `json:"started,omitempty"`
+	About   string     `json:"about,omitempty"`
+
+	At   *time.Time `json:"at,omitempty"`   // later, saved, message
 	Good *bool      `json:"good,omitempty"` // rating; nil — not rated yet
 
 	Notice  NoticeKind `json:"notice,omitempty"`
@@ -195,12 +220,44 @@ type NextPart struct {
 }
 
 // Present — a text of the entry for the screen: each label is replaced by the
-// name of its key, a link the person cut out is put back.
+// name of its key, a link the person cut out is put back, a key made in this
+// conversation is shown itself.
 func (e Entry) Present(text string, name func(KeyRef) string) string {
 	if e.labels == nil {
 		return text
 	}
-	return e.labels.present(text, true, name)
+	return e.labels.present(text, true, true, name)
+}
+
+// PresentToCopy — Present for the copy of the whole conversation: it may go to
+// somebody else, so a key made here goes by its name too.
+func (e Entry) PresentToCopy(text string, name func(KeyRef) string) string {
+	if e.labels == nil {
+		return text
+	}
+	return e.labels.present(text, true, false, name)
+}
+
+// CreatedKey — a key made in this conversation; Field — private_key or uuid.
+type CreatedKey struct {
+	Field string
+	Value string
+}
+
+// CreatedKeys — the keys made here that a text names, each once: to copy one by
+// itself.
+func (e Entry) CreatedKeys(text string) (out []CreatedKey) {
+	if e.labels == nil {
+		return nil
+	}
+	seen := map[string]bool{}
+	for _, m := range e.labels.labelRe.FindAllStringSubmatch(text, -1) {
+		if k, ok := e.labels.shownRef(m[1]); ok && k.value != "" && !seen[k.value] {
+			seen[k.value] = true
+			out = append(out, CreatedKey{k.ref.Created, k.value})
+		}
+	}
+	return out
 }
 
 // entry — a record inside the controller.
@@ -211,6 +268,9 @@ type entry struct {
 	seq      int
 	reported bool
 	labels   *secretLabels
+	// fileText — the text for the disk of a record from before the break: a key made
+	// in the chat has a label of the present table there, see moveCreated.
+	fileText string
 
 	state CardState
 	what  []DataKind
@@ -254,6 +314,11 @@ type entry struct {
 	byStop bool // vpn_back
 
 	elsewhere bool // saved, see Entry
+
+	messageID string // message, see Entry
+	from      MessageFrom
+	button    *MessageButton // not changed in place
+	letter    *letterAbout   // the same
 
 	raw   json.RawMessage // see entryFile; not shown
 	extra map[string]json.RawMessage
@@ -302,7 +367,11 @@ func (e *entry) view() Entry {
 		At: timePtr(e.at), All: e.all, ByStop: e.byStop, Elsewhere: e.elsewhere, Notice: e.notice, RetryAt: timePtr(e.retryAt), Limit: e.limit,
 		Model: e.model, Detail: e.detail, ModelLimit: e.modelLimit, Path: e.path, Provider: e.provider,
 		Exit: e.exit, Answered: e.answered, AskServer: e.askServer,
+		Message: e.messageID, From: e.from, Button: e.button,
 		labels: e.labels,
+	}
+	if a := e.letter; a != nil {
+		v.Letter, v.Started, v.About = true, timePtr(timeOf(a.Started)), a.About
 	}
 	if e.good != nil {
 		good := *e.good
@@ -407,6 +476,19 @@ type chatHead struct {
 	Pending bool `json:"pending,omitempty"`
 	// Deleted — deleted by the person while its changes were running.
 	Deleted bool `json:"deleted,omitempty"`
+	// State — empty: a file of an older build, the conversation goes on.
+	State ChatState `json:"state,omitempty"`
+	// Finish — finished by the person, and the server has not been told: the last
+	// step it knows of.
+	Finish int `json:"finish,omitempty"`
+	// Wrote — among what is unseen there is a message of the team.
+	Wrote MessageFrom `json:"wrote,omitempty"`
+	// Questions — how many messages the person has sent; 0 — of an older build.
+	Questions int `json:"questions,omitempty"`
+	// Seq — the last step the server may know.
+	Seq int `json:"seq,omitempty"`
+	// LetterOf — see talk.
+	LetterOf string `json:"letter_of,omitempty"`
 
 	broken bool // the file cannot be read
 	// extra — the fields of a later build.
@@ -514,6 +596,11 @@ type conversationFile struct {
 	Refused bool `json:"refused,omitempty"`
 	// Used — what the conversation has spent of the own model.
 	Used Used `json:"used"`
+	// Shown — of a build before, see moveShown; not written.
+	Shown []string `json:"shown,omitempty"`
+	// Compressed and CompressedOwn — see talk.
+	Compressed    int64 `json:"compressed_at,omitempty"` // ms
+	CompressedOwn bool  `json:"compressed_own,omitempty"`
 
 	// extra — the fields of a later build, see readChat.
 	extra map[string]json.RawMessage
@@ -567,6 +654,10 @@ type entryFile struct {
 	Provider   string     `json:"provider,omitempty"`
 	RetryAt    int64      `json:"retry_at,omitempty"`
 	Limit      int        `json:"limit,omitempty"`
+	// Of a message of the team; its number is in "id".
+	From   MessageFrom    `json:"from,omitempty"`
+	Button *MessageButton `json:"button,omitempty"`
+	Letter *letterAbout   `json:"letter,omitempty"`
 
 	// Of a later build: raw — a record of a kind not known here, extra — fields.
 	raw   json.RawMessage
@@ -576,6 +667,7 @@ type entryFile struct {
 var knownKinds = map[EntryKind]bool{
 	EntryUser: true, EntryAnswer: true, EntryData: true, EntryRun: true, EntryLater: true, EntryRating: true, EntryNotice: true,
 	EntrySaved: true, EntryUndone: true, EntryVPNBack: true, EntryAsksFirst: true, EntryStopped: true, EntryResumed: true,
+	EntryMessage: true, EntryCompressed: true,
 }
 
 // UnmarshalJSON — a record of a later build is kept as it is: its fields may mean
@@ -659,10 +751,15 @@ func (e *entry) file(current *secretLabels) (entryFile, bool) {
 			clock := e.clock
 			f.Clock = &clock
 		}
-	case EntryAnswer, EntryData, EntryUndone, EntryVPNBack:
+	case EntryAnswer, EntryData, EntryUndone, EntryVPNBack, EntryMessage:
+		if e.kind == EntryMessage {
+			f.RunID, f.From, f.Button, f.Letter = e.messageID, e.from, e.button, e.letter
+		}
 		// A record from before the break has a label table of its own, not kept.
 		if e.labels != nil && e.labels != current {
-			f.Text = e.labels.present(e.text, false, func(KeyRef) string { return "[key]" })
+			if f.Text = e.fileText; f.Text == "" {
+				f.Text = e.labels.present(e.text, false, false, func(KeyRef) string { return "[key]" })
+			}
 		}
 	}
 	for _, r := range e.results {

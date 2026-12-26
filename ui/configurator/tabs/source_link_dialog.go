@@ -17,6 +17,7 @@ import (
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
 )
@@ -58,7 +59,7 @@ func addRootSources(p *wizardpresentation.WizardPresenter, guiState *wizardprese
 	res, err := wizardbusiness.AppendNamedSources(p, strings.TrimSpace(text), defaultTag)
 	if err != nil {
 		debuglog.ErrorLog("source_tab: Add error: %v", err)
-		dialog.ShowError(err, guiState.Window)
+		dialog.ShowError(locale.LocalErr(err), guiState.Window)
 		return false
 	}
 	reportAddSourcesResult(guiState.Window, res)
@@ -80,7 +81,7 @@ func confirmSourceLink(w fyne.Window, link string, add func(content string)) {
 	}
 	preview, err := wizardbusiness.PreviewSources(l.Text)
 	if err != nil {
-		dialogs.ShowInfo(w, title, err.Error())
+		dialogs.ShowInfo(w, title, locale.ErrText(err))
 		return
 	}
 	d := dialog.NewCustomConfirm(title, locale.T("Add"), locale.T("Cancel"),
@@ -103,7 +104,7 @@ func sourceLinkContent(l lxboxlink.Link, preview wizardbusiness.SourcePreview) f
 		lbl.Selectable = true
 		box.Add(lbl)
 	}
-	bold := fyne.TextStyle{Bold: true}
+	bold := uitheme.Heading
 	if len(preview.Subscriptions) > 0 {
 		line(locale.T("Subscription"), bold)
 		if l.Name != "" {

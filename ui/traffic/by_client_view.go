@@ -15,6 +15,7 @@ import (
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	tprof "singbox-launcher/internal/traffic"
+	"singbox-launcher/internal/uitheme"
 )
 
 // Вкладка «By client» — разбивка трафика удалённой машины по устройствам сети.
@@ -304,7 +305,7 @@ func optionsSignature(o tprof.ClientOptions) string {
 // с запасом, а что он значит, видно по самим числам под ним.
 func (v *byClientView) headerRow() fyne.CanvasObject {
 	cell := func(text string, w float32, align fyne.TextAlign) fyne.CanvasObject {
-		l := widget.NewLabelWithStyle(text, align, fyne.TextStyle{Bold: true})
+		l := widget.NewLabelWithStyle(text, align, uitheme.Heading)
 		l.Truncation = fyne.TextTruncateOff
 		return fixedWidth(l, w)
 	}

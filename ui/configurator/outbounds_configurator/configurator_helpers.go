@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 
 	"singbox-launcher/core/config"
+	"singbox-launcher/core/stateedit"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
@@ -137,6 +138,22 @@ func templateGlobalOutbounds(model *wizardmodels.WizardModel) []config.Direction
 // Новый Reset button не replaceит body — он чистит USER patch из Updates[]
 // (build.UpsertUserPatch с nil). Body для referenced entries резолвится из
 // template/preset через MergeOutboundUpdatesInPlace на render/build.
+
+// canReset — есть ли у записи правка пользователя поверх шаблона или пресета.
+func canReset(r outboundRow) bool {
+	return (r.IsTemplate || r.IsPreset) && r.IsGlobal && r.HasUserPatch
+}
+
+// resetUserPatch снимает правку пользователя: Направление возвращается к живым
+// умолчаниям шаблона или пресета. Поправки пресетов, выключатель и всё, что на
+// Направление ссылается (правила, выбор в других местах), не меняются: тег у
+// таких записей свой не бывает.
+func resetUserPatch(model *wizardmodels.WizardModel, r outboundRow) bool {
+	if model == nil || !canReset(r) || r.IndexInSlice < 0 || r.IndexInSlice >= len(model.GlobalOutbounds) {
+		return false
+	}
+	return stateedit.ResetDirection(&model.GlobalOutbounds[r.IndexInSlice])
+}
 
 // templateRequiredTags — set tag'ов с `required: true` в template.parser_config.
 // outbounds[]. Live lookup на каждый render — template **единственный** источник

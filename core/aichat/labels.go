@@ -39,6 +39,11 @@ type KeyRef struct {
 	// LinkNo — a whole link the person sent and chose to cut out: the number of
 	// its label URLn. 0 — a key.
 	LinkNo int `json:"link_no,omitempty"`
+	// Created — a key this conversation made with POST /diagnostics/keys: the name
+	// of its field, private_key or uuid. The person has it nowhere else yet, so the
+	// window shows the key itself, see Entry.Present. It stays when the key gets
+	// an owner.
+	Created string `json:"created,omitempty"`
 }
 
 // keyID — what a label stands for. A label inside a link is put back byte for
@@ -289,10 +294,12 @@ type labelsFile struct {
 }
 
 type secretMore struct {
-	KeyNo  int      `json:"key_no,omitempty"`
-	Spell  string   `json:"spell,omitempty"`
-	Prefix string   `json:"prefix,omitempty"`
-	Home   []string `json:"home,omitempty"`
+	KeyNo int `json:"key_no,omitempty"`
+	// Created — see KeyRef; an older build passes it over.
+	Created string   `json:"created,omitempty"`
+	Spell   string   `json:"spell,omitempty"`
+	Prefix  string   `json:"prefix,omitempty"`
+	Home    []string `json:"home,omitempty"`
 }
 
 // In the place of a key of an own model: ownKeyHere — the present one of Google
@@ -350,8 +357,8 @@ func (l *secretLabels) toFile(ownKeys map[string]string) labelsFile {
 			continue
 		}
 		f.Secrets = append(f.Secrets, [3]string{s.value, string(s.Origin), s.Owner})
-		if s.KeyNo > 0 || s.spell != "" || s.prefix != "" || len(s.home) > 0 {
-			more := secretMore{KeyNo: s.KeyNo, Spell: s.spell, Prefix: s.prefix}
+		if s.KeyNo > 0 || s.Created != "" || s.spell != "" || s.prefix != "" || len(s.home) > 0 {
+			more := secretMore{KeyNo: s.KeyNo, Created: s.Created, Spell: s.spell, Prefix: s.prefix}
 			for a := range s.home {
 				more.Home = append(more.Home, a)
 			}
@@ -397,7 +404,7 @@ func labelsFromFile(f labelsFile, ownKeys map[string]string) (*secretLabels, err
 			l.all = append(l.all, &secret{number: i + 1, KeyRef: KeyRef{Origin: OriginOther}})
 			continue
 		}
-		ref := KeyRef{Origin: SecretOrigin(saved[1]), Owner: saved[2], KeyNo: more.KeyNo}
+		ref := KeyRef{Origin: SecretOrigin(saved[1]), Owner: saved[2], KeyNo: more.KeyNo, Created: more.Created}
 		if id.spell != "" && l.byID[keyID{value: id.value}] == nil {
 			return nil, constError("saved labels: a spelling without its key")
 		}
@@ -501,7 +508,9 @@ func (l *secretLabels) register(id keyID, o keyOwner, home map[string]bool) *sec
 	case s.Owner == "" && o.name != "":
 		// A key first seen without an owner gets one when it is found again.
 		o.origin = OriginNamed
+		created := s.Created
 		s.KeyRef = l.refOf(o)
+		s.Created = created
 		l.show(s)
 	}
 	s.sent = s.sent && (o.origin == OriginMessage || o.byLook)
@@ -532,16 +541,22 @@ func (l *secretLabels) refOf(o keyOwner) KeyRef {
 // shownKey — what the window shows for a label. same — the number of the key
 // this one is a spelling of: its name is there; empty — it has its own. link —
 // a link cut out of the words of the person.
+//
+// value — a key made here, see KeyRef.Created.
 type shownKey struct {
-	ref  KeyRef
-	same string
-	link string
+	ref   KeyRef
+	same  string
+	link  string
+	value string
 }
 
 func (l *secretLabels) show(s *secret) {
 	k := shownKey{ref: s.KeyRef}
 	if s.LinkNo > 0 {
 		k.link = s.value
+	}
+	if s.Created != "" {
+		k.value = s.value
 	}
 	if s.same != nil {
 		k.same = s.same.name()
@@ -1647,7 +1662,9 @@ func authorityHost(link string) string {
 // present — a text with labels → a text for the screen. links — a link cut out
 // of the words of the person is shown itself: these are the words on the screen
 // of the same person.
-func (l *secretLabels) present(text string, links bool, name func(KeyRef) string) string {
+//
+// made — a key made in this conversation is shown itself.
+func (l *secretLabels) present(text string, links, made bool, name func(KeyRef) string) string {
 	return l.labelRe.ReplaceAllStringFunc(text, func(m string) string {
 		k, ok := l.shownRef(l.labelRe.FindStringSubmatch(m)[1])
 		switch {
@@ -1655,9 +1672,62 @@ func (l *secretLabels) present(text string, links bool, name func(KeyRef) string
 			return m
 		case links && k.link != "":
 			return k.link
+		case made && k.value != "":
+			return k.value
 		}
 		return name(k.ref)
 	})
+}
+
+// moveCreated — a text for the disk when the table of its labels is not kept any
+// more: a key made in the chat goes into the new table, the person has it nowhere
+// else; the others become a word. "" — there is no such key in it.
+func (l *secretLabels) moveCreated(text string, to *secretLabels) string {
+	moved := false
+	out := l.labelRe.ReplaceAllStringFunc(text, func(m string) string {
+		k, ok := l.shownRef(l.labelRe.FindStringSubmatch(m)[1])
+		if !ok || k.value == "" {
+			return "[key]"
+		}
+		moved = true
+		to.mu.Lock()
+		defer to.mu.Unlock()
+		s := to.register(keyID{value: k.value}, keyOwner{origin: OriginOther}, nil)
+		s.Created = k.ref.Created
+		to.show(s)
+		return to.label(s)
+	})
+	if !moved {
+		return ""
+	}
+	return out
+}
+
+// keysPath — the command that makes keys; the names of the fields of its answer
+// with a secret in them.
+const keysPath = "/diagnostics/keys"
+
+var createdFields = []string{"private_key", "uuid"}
+
+// createdNote goes to the model with the labels of new keys: it sees labels only
+// and would tell the person that the key cannot be shown.
+const createdNote = "You see a label instead of the key; the person sees the key itself. To show the key, put its label into your answer word for word: the app replaces it with the real key on the person's screen and adds a Copy button. Never say that the key is hidden or cannot be shown. The same label can be used as the value of the key when you add a server."
+
+// markCreated remembers the new keys of an answer of keysPath; false — there are
+// none in it.
+func (l *secretLabels) markCreated(answer any) (created bool) {
+	fields, _ := answer.(map[string]any)
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, field := range createdFields {
+		if value, _ := fields[field].(string); isRealSecret(value) {
+			s := l.register(keyID{value: value}, keyOwner{origin: OriginOther}, nil)
+			s.Created = field
+			l.show(s)
+			created = true
+		}
+	}
+	return created
 }
 
 // ─── the walk ───
@@ -1772,7 +1842,7 @@ func (l *secretLabels) walkMap(v map[string]any, fields map[string]*registry.Fie
 	if n := subscriptionSite(v["url"]); subscription && n != "" && !named(v) {
 		o.name, o.origin = n, OriginNamed
 	}
-	// {name: …, value: …} — a variable of the template.
+	// {name: …, value: …, effective: …} — a variable of the template.
 	varIsSecret := false
 	for _, k := range []string{"name", "key"} {
 		if n, ok := v[k].(string); ok && l.isSecretName(n) {
@@ -1790,7 +1860,7 @@ func (l *secretLabels) walkMap(v map[string]any, fields map[string]*registry.Fie
 			from.sub = true
 		}
 		hidden := isSchemaSecret(f) || l.isSecretName(key) ||
-			(subscription && key == "url") || (varIsSecret && key == "value") ||
+			(subscription && key == "url") || (varIsSecret && (key == "value" || key == "effective")) ||
 			(key == "source" && isLinkWithPath(value))
 		outKey := key
 		// A password may be the very word "password": the name of a field is not it.

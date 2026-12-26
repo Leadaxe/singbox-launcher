@@ -9,95 +9,22 @@
 package core
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 
-	"singbox-launcher/core/config"
 	"singbox-launcher/core/events"
 	"singbox-launcher/core/state"
+	"singbox-launcher/core/stateedit"
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/paths"
 	"singbox-launcher/internal/platform"
 )
 
-// tailscaleExitNodeField — поле тела узла tailscale с выходом.
-const tailscaleExitNodeField = "exit_node"
-
 // errNoOwnTailscaleNode — узла с таким финальным тегом среди своих нет.
 var errNoOwnTailscaleNode = errors.New("the node is not a server of your own: the choice cannot be saved")
-
-// SetBodyTopLevelString ставит строковое поле верхнего уровня JSON-объекта,
-// сохраняя порядок остальных ключей; пустое value убирает поле. Новое поле
-// дописывается в конец. Результат компактный.
-func SetBodyTopLevelString(body []byte, key, value string) ([]byte, error) {
-	dec := json.NewDecoder(bytes.NewReader(body))
-	dec.UseNumber()
-	tok, err := dec.Token()
-	if err != nil {
-		return nil, err
-	}
-	if d, ok := tok.(json.Delim); !ok || d != '{' {
-		return nil, fmt.Errorf("node body is not a JSON object")
-	}
-	var buf bytes.Buffer
-	buf.WriteByte('{')
-	first := true
-	put := func(k string, v []byte) error {
-		kb, err := json.Marshal(k)
-		if err != nil {
-			return err
-		}
-		if !first {
-			buf.WriteByte(',')
-		}
-		first = false
-		buf.Write(kb)
-		buf.WriteByte(':')
-		buf.Write(v)
-		return nil
-	}
-	valueJSON, err := json.Marshal(value)
-	if err != nil {
-		return nil, err
-	}
-	replaced := false
-	for dec.More() {
-		kt, err := dec.Token()
-		if err != nil {
-			return nil, err
-		}
-		k, _ := kt.(string)
-		var raw json.RawMessage
-		if err := dec.Decode(&raw); err != nil {
-			return nil, err
-		}
-		if k == key {
-			replaced = true
-			if value == "" {
-				continue
-			}
-			raw = valueJSON
-		}
-		if err := put(k, raw); err != nil {
-			return nil, err
-		}
-	}
-	if !replaced && value != "" {
-		if err := put(key, valueJSON); err != nil {
-			return nil, err
-		}
-	}
-	buf.WriteByte('}')
-	var out bytes.Buffer
-	if err := json.Compact(&out, buf.Bytes()); err != nil {
-		return nil, err
-	}
-	return out.Bytes(), nil
-}
 
 // findOwnTailscaleNode — свой узел tailscale с финальным тегом finalTag. Узел
 // подписки, которому сборка отдала этот тег, своим не считается.
@@ -220,36 +147,5 @@ func setTailscaleExitNode(s *state.State, finalTag, value string) error {
 	if node == nil {
 		return errNoOwnTailscaleNode
 	}
-	jsonOrigin := node.Origin == nil || node.Origin.IsJSON()
-	src := []byte(node.Body)
-	if jsonOrigin && node.Origin != nil && strings.TrimSpace(node.Origin.Raw) != "" {
-		src = []byte(node.Origin.Raw)
-	}
-	edited, err := SetBodyTopLevelString(src, tailscaleExitNodeField, strings.TrimSpace(value))
-	if err != nil {
-		return fmt.Errorf("edit node body: %w", err)
-	}
-	var mat *config.ServerNodeMaterial
-	if jsonOrigin {
-		mat, err = config.MaterializeServerNode("", json.RawMessage(edited))
-	} else {
-		mat, err = config.MaterializeEditedBody(json.RawMessage(edited))
-	}
-	if err != nil {
-		return err
-	}
-	before := node.Body
-	node.Body = mat.Body
-	node.ReplaceDerivedWarnings(mat.Warnings)
-	node.RevalidateCoreVerdictAfterBodyChange(before)
-	if jsonOrigin {
-		o := state.Origin{}
-		if node.Origin != nil {
-			o = *node.Origin
-		}
-		o.Kind = mat.OriginKind
-		o.Raw = mat.OriginRaw
-		node.Origin = &o
-	}
-	return nil
+	return stateedit.SetExitNode(node, value)
 }

@@ -98,6 +98,16 @@ type deviceState struct {
 	Account string `json:"account,omitempty"`
 	// OnScreen — the conversation the person looked at last.
 	OnScreen string `json:"on_screen,omitempty"`
+	// Poll — when to ask the server for messages of the team, see poll.go; nil —
+	// it was never asked. Not changed in place.
+	Poll *pollState `json:"poll,omitempty"`
+	// Shown — the numbers of the messages of the team shown in any conversation,
+	// a deleted one too, the newest last. Not changed in place.
+	// nil — not moved from the files yet, see moveShown.
+	Shown []string `json:"shown"`
+	// Gone — the conversations erased here the server is to finish. Not changed
+	// in place.
+	Gone []finishRecord `json:"finish,omitempty"`
 	// OwnOnly — the chat was turned on with an own model: there is no promo
 	// code, the regular mode is closed.
 	OwnOnly bool `json:"own_only,omitempty"`
@@ -201,7 +211,7 @@ func (s *store) readHeads() map[string]chatHead {
 	}
 	for _, f := range list {
 		key := strings.TrimSuffix(f.Name(), ".json")
-		if key == f.Name() || !chatNameRe.MatchString(key) {
+		if key == f.Name() || key == authorKey || !chatNameRe.MatchString(key) {
 			continue
 		}
 		head, err := readHead(filepath.Join(s.dir, chatsDirName, f.Name()))
@@ -265,6 +275,15 @@ func (s *store) read(name string, out any) bool {
 	return true
 }
 
+// unknownIn — the fields of a file of a later build.
+func (s *store) unknownIn(name string, known any) map[string]json.RawMessage {
+	data, err := os.ReadFile(filepath.Join(s.dir, name))
+	if err != nil {
+		return nil
+	}
+	return unknownFields(data, known)
+}
+
 func (s *store) writeDevice(st deviceState) {
 	data := withFields(marshalText(st.file()), st.extra)
 	s.put(deviceFileName, func() []byte { return data })
@@ -284,6 +303,9 @@ func (s *store) eraseAll() (failed error) {
 	}
 	for _, f := range list {
 		name := filepath.Join(chatsDirName, f.Name())
+		if isOurFile(name) {
+			continue
+		}
 		if head, err := readHead(filepath.Join(s.dir, name)); err == nil && head.foreign() {
 			continue
 		}
@@ -304,7 +326,7 @@ func (s *store) eraseChats() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for name := range s.pending {
-		if name != deviceFileName {
+		if name != deviceFileName && !isOurFile(name) {
 			delete(s.pending, name)
 		}
 	}
@@ -344,10 +366,21 @@ func (s *store) drain() {
 				failed = err
 			}
 		}
-		for name, make := range batch {
+		// The list of the shown messages goes after the conversations they are in.
+		names := make([]string, 0, len(batch))
+		for name := range batch {
+			if name != deviceFileName {
+				names = append(names, name)
+			}
+		}
+		if _, ok := batch[deviceFileName]; ok {
+			names = append(names, deviceFileName)
+		}
+		for _, name := range names {
 			var data []byte
-			if make != nil {
-				data = make()
+			bytesOf := batch[name]
+			if bytesOf != nil {
+				data = bytesOf()
 			}
 			if err := s.write(name, data); err != nil {
 				debuglog.WarnLog("aichat: %s not saved: %v", name, err)

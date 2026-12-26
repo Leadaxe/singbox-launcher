@@ -85,6 +85,8 @@ type AppController struct {
 	// Ожидание в ней долгое, поэтому из UI-потока её не проходят и CmdMutex
 	// при этом не держат (ProcessService.Start).
 	rebuildGate rebuildGate
+	// verdicts — ответы ядра при проверке правки до записи (edit_check.go).
+	verdicts editVerdicts
 
 	// --- Process State ---
 	SingboxCmd                  *exec.Cmd
@@ -136,6 +138,9 @@ type AppController struct {
 	// чтобы ничего не писалось в каталог, который копируется. При успехе не
 	// снимается — процесс уходит в перезапуск.
 	storageSwitching atomic.Bool
+	// portableSwitchFailure — почему не удалась смена режима, о которой попросили
+	// через Debug API (string).
+	portableSwitchFailure atomic.Value
 
 	// --- Update popup state ---
 	updatePopupShown bool         // Флаг, что попап обновления уже был показан в этой сессии
@@ -144,6 +149,11 @@ type AppController struct {
 	// coreBinary — версия, теги сборки и поддержка chain установленного ядра,
 	// из одного запуска `sing-box version` (core_binary_info.go).
 	coreBinary coreBinary
+
+	// coreInstall — установка ядра этого компьютера (core_choice.go);
+	// OnCoreInstall — подписчик UI на её ход, зовётся из её горутины.
+	coreInstall   coreInstaller
+	OnCoreInstall func(CoreInstall)
 
 	// autoUpdate — повторы и отметки автообновления подписок и наборов правил,
 	// плашка «обновились» (auto_updater.go).
@@ -168,6 +178,8 @@ type AppController struct {
 	// StateCopies — копия сервера и папки для Debug API: код Конфигуратора,
 	// ставит UI при старте; пусто — headless, вызов отвечает 503.
 	StateCopies debugapi.StateCopies
+	// StateEdits — правки подписки и папки для Debug API, на тех же условиях.
+	StateEdits debugapi.StateEdits
 }
 
 // RunningState - structure for tracking the VPN's running state.
@@ -234,6 +246,7 @@ func NewAppController(layout paths.Layout, appIconData, greyIconData, greenIconD
 		return nil, fmt.Errorf("NewAppController: cannot create FileService: %w", err)
 	}
 	ac.FileService = fileService
+	ac.loadCoreChoice()
 
 	// Open log files with rotation support
 	if err := ac.FileService.OpenLogFiles(); err != nil {
@@ -888,6 +901,17 @@ func (ac *AppController) showPendingQuestion() {
 		fyne.Do(platform.RestoreDockIcon)
 		ac.UIService.ShowMainWindowOrFocusWizard()
 	}
+}
+
+// raiseMainWindow показывает главное окно: диалог на скрытом в трей окне никто
+// не увидит.
+func (ac *AppController) raiseMainWindow() {
+	if !ac.hasUI() {
+		return
+	}
+	fyne.Do(platform.RestoreDockIcon)
+	ac.UIService.ShowMainWindowOrFocusWizard()
+	fyne.Do(ac.UIService.MainWindow.RequestFocus)
 }
 
 // VPNButtonState represents the state of Start/Stop VPN buttons

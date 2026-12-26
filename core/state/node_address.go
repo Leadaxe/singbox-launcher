@@ -41,10 +41,5 @@ func SourceLabel(src *Source) string {
 	if src == nil {
 		return ""
 	}
-	for _, v := range []string{src.Label, src.Name, src.Tag} {
-		if v = strings.TrimSpace(v); v != "" {
-			return v
-		}
-	}
-	return ""
+	return src.DisplayName()
 }

@@ -22,7 +22,11 @@
 //   - DNSRuleOrder — в каком порядке отображается/эмитится
 package models
 
-import "singbox-launcher/core/state"
+import (
+	"sort"
+
+	"singbox-launcher/core/state"
+)
 
 // DNSRuleSlotKind — тип ссылки на правило в DNSUserRules / PresetRefs.
 type DNSRuleSlotKind int
@@ -128,13 +132,84 @@ func ReconcileDNSRuleOrder(m *WizardModel) {
 	for i := range m.PresetRefs {
 		if !presetSeen[i] && presetHasDNSRuleInModel(m, m.PresetRefs[i].Ref) {
 			at := state.PresetDNSSlotIndex(len(kept), presetRefNum(m.PresetRefs[i]), slotNum)
+			// Последним в блок, а не в конец списка: иначе блок съехал бы под
+			// правила, которые стоят ниже него.
+			for j := len(kept) - 1; at == len(kept) && j >= 0; j-- {
+				if kept[j].Kind == DNSSlotKindPresetRef {
+					at = j + 1
+				}
+			}
 			kept = append(kept, DNSRuleSlot{})
 			copy(kept[at+1:], kept[at:])
 			kept[at] = DNSRuleSlot{Kind: DNSSlotKindPresetRef, Index: i}
 		}
 	}
 
-	m.DNSRuleOrder = kept
+	m.DNSRuleOrder = joinPresetSlots(m, kept)
+}
+
+// joinPresetSlots — DNS-части правил вкладки Rules стоят одним блоком в порядке
+// самих правил (решение владельца 26.12.2026): своего порядка у них нет. Правила,
+// добавленные на вкладке DNS, лежат выше или ниже блока; стоявшее между его
+// строками встаёт выше — туда его ставили, чтобы оно сработало раньше.
+func joinPresetSlots(m *WizardModel, order []DNSRuleSlot) []DNSRuleSlot {
+	last := -1
+	var block []DNSRuleSlot
+	for i, s := range order {
+		if s.Kind == DNSSlotKindPresetRef {
+			last = i
+			block = append(block, s)
+		}
+	}
+	if len(block) == 0 {
+		return order
+	}
+	sort.SliceStable(block, func(i, j int) bool {
+		return presetRefNum(m.PresetRefs[block[i].Index]) < presetRefNum(m.PresetRefs[block[j].Index])
+	})
+	out := make([]DNSRuleSlot, 0, len(order))
+	for _, s := range order[:last] {
+		if s.Kind != DNSSlotKindPresetRef {
+			out = append(out, s)
+		}
+	}
+	return append(append(out, block...), order[last+1:]...)
+}
+
+// DNSRuleUnits — что переставляют на вкладке DNS: правило, добавленное там, или
+// весь блок правил вкладки Rules. Порядок DNSRuleOrder — от
+// ReconcileDNSRuleOrder.
+func DNSRuleUnits(m *WizardModel) [][]DNSRuleSlot {
+	var units [][]DNSRuleSlot
+	block := -1
+	for _, s := range m.DNSRuleOrder {
+		if s.Kind == DNSSlotKindPresetRef && block >= 0 {
+			units[block] = append(units[block], s)
+			continue
+		}
+		if s.Kind == DNSSlotKindPresetRef {
+			block = len(units)
+		}
+		units = append(units, []DNSRuleSlot{s})
+	}
+	return units
+}
+
+// MoveDNSRuleUnit переносит единицу from на место to.
+func MoveDNSRuleUnit(m *WizardModel, from, to int) bool {
+	units := DNSRuleUnits(m)
+	if from < 0 || from >= len(units) || to < 0 || to >= len(units) || from == to {
+		return false
+	}
+	moved := units[from]
+	units = append(units[:from:from], units[from+1:]...)
+	units = append(units[:to:to], append([][]DNSRuleSlot{moved}, units[to:]...)...)
+	out := make([]DNSRuleSlot, 0, len(m.DNSRuleOrder))
+	for _, u := range units {
+		out = append(out, u...)
+	}
+	m.DNSRuleOrder = out
+	return true
 }
 
 // presetRefNum — номер оси preset-ref'а; неразмеченный — state.DefaultRuleNum,
@@ -160,27 +235,6 @@ func presetHasDNSRuleInModel(m *WizardModel, ref string) bool {
 		}
 	}
 	return false
-}
-
-// MoveDNSRuleSlot — переносит slot с позиции from на позицию to (drag-and-drop
-// в DNS tab). Зеркало MoveRuleSlot из rule_slot.go: промежуточные slot'ы
-// сдвигаются на одну позицию, порядок остальных правил сохраняется.
-func MoveDNSRuleSlot(m *WizardModel, from, to int) bool {
-	if m == nil {
-		return false
-	}
-	n := len(m.DNSRuleOrder)
-	if from < 0 || from >= n || to < 0 || to >= n || from == to {
-		return false
-	}
-	moved := m.DNSRuleOrder[from]
-	rest := append(m.DNSRuleOrder[:from:from], m.DNSRuleOrder[from+1:]...)
-	out := make([]DNSRuleSlot, 0, n)
-	out = append(out, rest[:to]...)
-	out = append(out, moved)
-	out = append(out, rest[to:]...)
-	m.DNSRuleOrder = out
-	return true
 }
 
 // CompactDNSRuleOrderIndices — пересчитывает индексы slot'ов после удаления

@@ -217,6 +217,16 @@ func TestOwnModelKeepsItsKey(t *testing.T) {
 		t.Errorf("the kept answer: %v", results)
 	}
 
+	// A summary of the conversation: one request of the key, counted as any other.
+	server.script(modelAsk("m7"), compressedAnswer)
+	if why := c.CompressChat(c.View().Chat); why != "" {
+		t.Errorf("not compressed: %s", why)
+	}
+	v = waitFor(t, c, "the summary", func(v View) bool { return idle(v) && v.Entries[len(v.Entries)-1].Kind == EntryCompressed })
+	if got := g.take(); !reflect.DeepEqual(got, []string{"gemini-3-flash-preview"}) || v.Own.Today.Requests != 9 {
+		t.Errorf("the summary: asked %q, %+v", got, v.Own.Today)
+	}
+
 	// A bad key stops the queue; the refusal is kept, the question too.
 	g.refuse(map[string]int{"gemini-3-flash-preview": 403})
 	v, sent = ask("third", modelAsk("m5"), `{"v":1,"error":{"code":"own_model_key","message":"The key was not accepted.","model_status":403}}`)
@@ -241,8 +251,8 @@ func TestOwnModelKeepsItsKey(t *testing.T) {
 		t.Errorf("no connection: %+v", last)
 	}
 
-	// 3 of the check, 4 of the queue, 1 of the repeat, 1 of the bad key.
-	if v.Own.Today != (Used{9, 6 * 111}) || v.Own.Conversation != (Used{6, 3 * 111}) || v.Own.TodayByModel["gemini-3.1-flash-lite"] != (Used{3, 333}) {
+	// 3 of the check, 4 of the queue, 1 of the repeat, 1 of the summary, 1 of the bad key.
+	if v.Own.Today != (Used{10, 7 * 111}) || v.Own.Conversation != (Used{7, 4 * 111}) || v.Own.TodayByModel["gemini-3.1-flash-lite"] != (Used{3, 333}) {
 		t.Errorf("the usage: %+v", v.Own)
 	}
 	if u := *c.device.OwnUsage; len(u.on(time.Now().AddDate(0, 0, 1))) != 0 {

@@ -11,9 +11,9 @@ package dialogs
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
-	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -35,8 +35,9 @@ import (
 
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
 const (
-	warpJunkNoteText    = "jc/jmin/jmax add standalone junk packets (safe with WARP). Packet padding (s1–s4) and magic headers (h1–h4) are fixed to WARP-compatible values — a plain-WireGuard WARP server drops any other padding, breaking the handshake."
-	warpNewKeysNoteText = "By default the node reuses the registration you already have, so H2 and H3 share one key. Tick this if you need a new account — the old one is replaced."
+	warpJunkNoteText       = "jc/jmin/jmax add standalone junk packets (safe with WARP). Packet padding (s1–s4) and magic headers (h1–h4) are fixed to WARP-compatible values — a plain-WireGuard WARP server drops any other padding, breaking the handshake."
+	warpLicenseRefusedText = "Cloudflare did not accept the license key: the server was added with free WARP."
+	warpNewKeysNoteText    = "By default the node reuses the registration you already have, so H2 and H3 share one key. Turn this on if you need a new account — the old one is replaced."
 )
 
 // ShowAddWarpDialog открывает мастер «Get WARP» с вкладками Auto (SPEC 191,
@@ -146,20 +147,17 @@ func buildWarpManualTab(presenter *wizardpresentation.WizardPresenter, win fyne.
 	// снята по умолчанию; включённая заставляет пойти в Cloudflare за свежей
 	// регистрацией и перезаписать кеш. Показываем её только когда кеш реально
 	// есть — иначе она обещает выбор, которого нет.
-	newKeys := widget.NewCheck(locale.T("Create new keys (fresh Cloudflare registration)"), nil)
-	newKeysNote := widget.NewLabel(locale.T(warpNewKeysNoteText))
-	newKeysNote.Wrapping = fyne.TextWrapWord
-	newKeysNote.TextStyle = fyne.TextStyle{Italic: true}
-	newKeysRow := container.NewVBox(newKeys, newKeysNote)
+	newKeysRow, newKeys := fynewidget.NewSwitchRow(locale.T("Create new keys (fresh Cloudflare registration)"), locale.T(warpNewKeysNoteText), nil)
 	if presenter.Model() == nil || presenter.Model().WarpAccounts == nil {
 		newKeysRow.Hide()
 	}
 
-	content := container.NewVBox(
+	content := fynewidget.NewCards(
 		intro,
-		container.NewHBox(widget.NewLabel(locale.T("Transport")), transport),
-		newKeysRow,
-		widget.NewSeparator(),
+		fynewidget.NewSettingsBlock("",
+			fynewidget.NewSettingsRow(locale.T("Transport"), "", transport),
+			newKeysRow,
+		),
 		wg.container,
 		mq.container,
 	)
@@ -174,10 +172,17 @@ func buildWarpManualTab(presenter *wizardpresentation.WizardPresenter, win fyne.
 
 	cancelButton := widget.NewButton(locale.T("Cancel"), closeWindow)
 	createButton := widget.NewButton(locale.T("Create"), func() {
-		closeWindow()
 		if transport.Selected == locale.T("MASQUE") {
-			runMasqueRegistration(win, presenter, onURI, mq.collect(), newKeys.Checked)
+			p, err := mq.collect()
+			if err != nil {
+				// Окно остаётся: введённое не теряется.
+				dialog.ShowError(errors.New(locale.T("Idle timeout and Keep-alive must be whole numbers.")), manualWindow(content, win))
+				return
+			}
+			closeWindow()
+			runMasqueRegistration(win, presenter, onURI, p, newKeys.Checked)
 		} else {
+			closeWindow()
 			runWarpRegistration(win, presenter, onURI, wg.collect(), newKeys.Checked)
 		}
 	})
@@ -190,6 +195,17 @@ func buildWarpManualTab(presenter *wizardpresentation.WizardPresenter, win fyne.
 	return container.NewBorder(nil, buttons, nil, nil, scroll)
 }
 
+// manualWindow — окно, где стоит форма; пока её нет на экране — win.
+func manualWindow(form fyne.CanvasObject, win fyne.Window) fyne.Window {
+	c := fyne.CurrentApp().Driver().CanvasForObject(form)
+	for _, w := range fyne.CurrentApp().Driver().AllWindows() {
+		if w.Canvas() == c {
+			return w
+		}
+	}
+	return win
+}
+
 // ---- WireGuard / AmneziaWG section ----
 
 type warpWGSection struct {
@@ -198,8 +214,7 @@ type warpWGSection struct {
 }
 
 func newWarpWGSection() *warpWGSection {
-	obfuscate := widget.NewCheck(locale.T("AmneziaWG obfuscation (anti-DPI)"), nil)
-	obfuscate.SetChecked(true)
+	obfuscateRow, obfuscate := fynewidget.NewSwitchRow(locale.T("AmneziaWG obfuscation (anti-DPI)"), "", nil)
 
 	license := widget.NewEntry()
 	license.SetPlaceHolder(locale.T("optional — leave empty for free WARP"))
@@ -222,7 +237,7 @@ func newWarpWGSection() *warpWGSection {
 	ipSel := widget.NewSelect(registryEnum("wireguard", "ip"), nil)
 	ipSel.SetSelected("quic")
 	idEntry := widget.NewSelectEntry(warp.SNIPool)
-	idEntry.SetText("www.microsoft.com") // l10n-exempt: sample host; решение владельца 29.11 — не www.google.com
+	idEntry.SetText(warp.ManualQuicParams().SNI)
 	randIDBtn := randomButton(func() { idEntry.SetText(warp.RandomSNI(nil)) })
 	ibSel := widget.NewSelect(registryEnum("wireguard", "ib"), nil)
 	ibSel.SetSelected("chrome")
@@ -251,46 +266,43 @@ func newWarpWGSection() *warpWGSection {
 	}
 	preset.OnChanged = applyPreset
 
-	// ib только при ip=quic; masquerade-блок только при obfuscate.
-	ibRow := labeledRow(locale.T("Browser (ib)"), ibSel)
+	// ib действует только при ip=quic; masquerade-блок только при obfuscate.
+	ibRow := warpRow(locale.T("Browser (ib)"), ibSel)
 	ipSel.OnChanged = func(v string) {
 		if v == "quic" {
-			ibRow.Show()
+			ibSel.Enable()
 		} else {
-			ibRow.Hide()
+			ibSel.Disable()
 		}
 	}
 
-	junkNote := widget.NewLabelWithStyle(locale.T(warpJunkNoteText), fyne.TextAlignLeading, fyne.TextStyle{Italic: true})
-	junkNote.Wrapping = fyne.TextWrapWord // 224-симв подсказка — без wrap задаёт огромный min-width
-
-	advanced := container.NewVBox(
-		labeledRow(locale.T("WARP+ license"), license),
-		labeledRow(locale.T("Endpoint"), container.NewBorder(nil, nil, nil, randEndpointBtn, endpoint)),
-		widget.NewSeparator(),
-		widget.NewLabelWithStyle(locale.T("Masquerade"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
-		labeledRow(locale.T("Protocol (ip)"), ipSel),
-		labeledRow(locale.T("Domain (id)"), container.NewBorder(nil, nil, nil, randIDBtn, idEntry)),
+	randomize := func(field fyne.CanvasObject, random fyne.CanvasObject) fyne.CanvasObject {
+		return container.NewBorder(nil, nil, nil, random, field)
+	}
+	advanced := fynewidget.NewFoldBlock(locale.T("Advanced (all fields)"),
+		warpRow(locale.T("WARP+ license"), license),
+		warpRow(locale.T("Endpoint"), randomize(endpoint, randEndpointBtn)),
+		warpRow(locale.T("Protocol (ip)"), ipSel),
+		warpRow(locale.T("Domain (id)"), randomize(idEntry, randIDBtn)),
 		ibRow,
-		container.NewGridWithColumns(3,
-			labeledRow("jc", jc), labeledRow("jmin", jmin), labeledRow("jmax", jmax)),
-		junkNote,
+		fynewidget.NewSettingsRow("jc", "", fynewidget.FixedWidth(110, jc)),                             // l10n-exempt
+		fynewidget.NewSettingsRow("jmin", "", fynewidget.FixedWidth(110, jmin)),                         // l10n-exempt
+		fynewidget.NewSettingsRow("jmax", locale.T(warpJunkNoteText), fynewidget.FixedWidth(110, jmax)), // l10n-exempt
 	)
-	acc := widget.NewAccordion(widget.NewAccordionItem(locale.T("Advanced (all fields)"), advanced))
 
 	// obfuscate=false → прячем пресет+advanced masquerade (plain WARP).
-	presetRow := labeledRow(locale.T("Obfuscation preset"), preset)
+	presetRow := warpRow(locale.T("Obfuscation preset"), preset)
+	main := fynewidget.NewSettingsBlock("", obfuscateRow, presetRow)
+	obfuscate.SetChecked(true)
 	obfuscate.OnChanged = func(on bool) {
-		if on {
-			presetRow.Show()
-			acc.Show()
-		} else {
-			presetRow.Hide()
-			acc.Close(0)
+		presetRow.Hidden = !on
+		main.Refresh()
+		if !on {
+			advanced.SetOpen(false)
 		}
 	}
 
-	box := container.NewVBox(obfuscate, presetRow, acc)
+	box := fynewidget.NewCards(main, advanced.Block)
 
 	collect := func() warpRegParams {
 		// s1-s4 форсятся в 0, h1-h4 — в 1/2/3/4: WARP-сервер плейн-WG, ненулевой
@@ -317,14 +329,14 @@ func newWarpWGSection() *warpWGSection {
 
 type warpMasqueSection struct {
 	container *fyne.Container
-	collect   func() masqueRegParams
+	collect   func() (warp.MasqueOptions, error)
 }
 
 func newWarpMasqueSection() *warpMasqueSection {
 	// auto — h3 с откатом на h2, когда QUIC-рукопожатие виснет (ядро с
 	// lx.27, дефолт ядра с lx.28); фиксированные h3/h2 — для ручного выбора.
 	vhttp := widget.NewSelect(registryEnum("masque", "vhttp"), nil)
-	vhttp.SetSelected(registryDefault("masque", "vhttp", "auto"))
+	vhttp.SetSelected(warp.DefaultVHTTP())
 
 	// Пустой sni → ядро подставляет consumer-masque.cloudflareclient.com, туннель
 	// встаёт, но данные не идут (DPI глушит фирменный SNI). Дефолт обязателен —
@@ -337,7 +349,7 @@ func newWarpMasqueSection() *warpMasqueSection {
 	idle.SetPlaceHolder("5")
 	keep := numEntry("")
 	keep.SetPlaceHolder("30")
-	keepRow := labeledRow(locale.T("Keep-alive (sec)"), keep)
+	keepRow := fynewidget.NewSettingsRow(locale.T("Keep-alive (sec)"), "", fynewidget.FixedWidth(110, keep))
 	vhttp.OnChanged = func(v string) {
 		// keep-alive — параметр QUIC-ноги: есть у h3 и у auto (её первая нога).
 		if v == "h3" || v == "auto" {
@@ -350,15 +362,22 @@ func newWarpMasqueSection() *warpMasqueSection {
 	masqueNote := widget.NewLabel(locale.T("MASQUE tunnels over HTTPS/QUIC and masks itself — AmneziaWG obfuscation does not apply. Requires core lx.3+."))
 	masqueNote.Wrapping = fyne.TextWrapWord // 108-симв подсказка — без wrap раздувает окно
 
-	box := container.NewVBox(
-		masqueNote,
-		labeledRow(locale.T("Transport"), vhttp),
-		labeledRow(locale.T("SNI"), container.NewBorder(nil, nil, nil, randSNIBtn, sni)),
-		labeledRow(locale.T("Idle timeout (min)"), idle),
+	box := fynewidget.NewCards(fynewidget.NewSettingsBlock("",
+		fynewidget.SettingsContent(masqueNote),
+		warpRow(locale.T("Transport"), vhttp),
+		warpRow(locale.T("SNI"), container.NewBorder(nil, nil, nil, randSNIBtn, sni)),
+		fynewidget.NewSettingsRow(locale.T("Idle timeout (min)"), "", fynewidget.FixedWidth(110, idle)),
 		keepRow,
-	)
-	collect := func() masqueRegParams {
-		return masqueRegParams{vhttp: vhttp.Selected, sni: sni.Text}
+	))
+	collect := func() (warp.MasqueOptions, error) {
+		p := warp.MasqueOptions{VHTTP: vhttp.Selected, SNI: sni.Text}
+		seconds := keep.Text
+		if !keepRow.Visible() {
+			seconds = ""
+		}
+		var err error
+		p.IdleTimeout, p.KeepAlive, err = warp.MasqueTimeouts(idle.Text, seconds)
+		return p, err
 	}
 	return &warpMasqueSection{container: box, collect: collect}
 }
@@ -373,92 +392,32 @@ type warpRegParams struct {
 	quic           warp.QuicParams
 }
 
-type masqueRegParams struct {
-	vhttp string
-	sni   string
-}
-
 func runWarpRegistration(win fyne.Window, presenter *wizardpresentation.WizardPresenter, onURI func(string), p warpRegParams, forceNew bool) {
-	loading := showWarpProgress(win)
-	go func() {
-		var acc *warp.Account
-		var err error
-
-		client := warp.NewClient(nil)
-		opts := warp.RegisterOptions{
+	getWarp(win, onURI, func() (warp.Node, error) {
+		return warp.GetWireguard(context.Background(), draftWarpAccounts(presenter), warp.RegisterOptions{
 			LicenseKey:     p.license,
 			Endpoint:       p.endpoint,
 			Obfuscate:      p.obfuscate,
 			Quic:           p.quic,
 			RandomEndpoint: p.randomEndpoint,
-		}
-
-		if acc = cachedWG(presenter, forceNew); acc != nil {
-			// Регистрация из кеша: endpoint и поля обфускации — параметры узла,
-			// их UI задаёт заново на каждую сборку (пресет, кубик 🎲).
-			client.ApplyNodeOptions(acc, opts)
-		} else {
-			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-			defer cancel()
-			var rep warp.RegReport
-			rep, err = warp.RegisterViaHosts(ctx, nil, func(ctx context.Context, c *warp.Client) error {
-				a, rerr := c.Register(ctx, opts)
-				if rerr == nil {
-					acc = a
-				}
-				return rerr
-			})
-			logRegReport("wireguard", rep, err)
-			if err == nil {
-				storeWG(presenter, acc)
-			} else {
-				err = withRegLines(err, rep)
-			}
-		}
-
-		var uri string
-		if err == nil {
-			uri, err = acc.ToWireguardURI()
-		}
-		fyne.Do(func() { finishWarp(win, loading, onURI, uri, err) })
-	}()
+		}, forceNew)
+	})
 }
 
-func runMasqueRegistration(win fyne.Window, presenter *wizardpresentation.WizardPresenter, onURI func(string), p masqueRegParams, forceNew bool) {
+func runMasqueRegistration(win fyne.Window, presenter *wizardpresentation.WizardPresenter, onURI func(string), p warp.MasqueOptions, forceNew bool) {
+	getWarp(win, onURI, func() (warp.Node, error) {
+		return warp.GetMasque(context.Background(), draftWarpAccounts(presenter), p, forceNew)
+	})
+}
+
+func getWarp(win fyne.Window, onURI func(string), get func() (warp.Node, error)) {
 	loading := showWarpProgress(win)
 	go func() {
-		var acc *warp.MasqueAccount
-		var err error
-
-		if acc = cachedMasque(presenter, forceNew); acc == nil {
-			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-			defer cancel()
-			var rep warp.RegReport
-			rep, err = warp.RegisterViaHosts(ctx, nil, func(ctx context.Context, c *warp.Client) error {
-				a, rerr := c.RegisterMasque(ctx, time.Now().UTC(), p.vhttp, p.sni)
-				if rerr == nil {
-					acc = a
-				}
-				return rerr
-			})
-			logRegReport("masque", rep, err)
-			if err == nil {
-				storeMasque(presenter, acc)
-			} else {
-				err = withRegLines(err, rep)
-			}
+		node, err := get()
+		if node.RegFailed {
+			err = withRegLines(err, node.Report)
 		}
-		if err == nil {
-			// Транспорт/SNI/таймауты — параметры узла, не регистрации: именно
-			// поэтому H2 и H3 собираются из одной кешированной записи.
-			acc.ApplyNodeOptions(p.vhttp, p.sni)
-		}
-
-		var uri string
-		if err == nil {
-			uri, err = acc.ToMasqueURI()
-		}
-		fyne.Do(func() { finishWarp(win, loading, onURI, uri, err) })
+		fyne.Do(func() { finishWarp(win, loading, onURI, node, err) })
 	}()
 }
 
@@ -475,64 +434,45 @@ func withRegLines(err error, rep warp.RegReport) error {
 	return fmt.Errorf("%w\n%s", err, lines)
 }
 
-// cachedWG возвращает кешированную WG-регистрацию или nil (промах кеша либо
-// пользователь явно попросил новые ключи).
+// draftWarpAccounts — регистрации черновика окна: они переиспользуются, а свежая
+// уезжает на диск вместе с остальным состоянием при Save.
 //
-// Зовут из фоновой горутины: модель читается в UI-потоке.
-func cachedWG(presenter *wizardpresentation.WizardPresenter, forceNew bool) (acc *warp.Account) {
-	if forceNew {
+// Зовут из фоновой горутины: модель читается и пишется в UI-потоке.
+func draftWarpAccounts(presenter *wizardpresentation.WizardPresenter) warp.Accounts {
+	saved := func() (sec corestate.WarpAccountsSection) {
+		presenter.InUI(func() {
+			if m := presenter.Model(); m != nil && m.WarpAccounts != nil {
+				sec = *m.WarpAccounts
+			}
+		})
+		return sec
+	}
+	save := func(set func(*corestate.WarpAccountsSection)) error {
+		m := presenter.Model()
+		if m == nil {
+			return nil
+		}
+		fyne.Do(func() {
+			if m.WarpAccounts == nil {
+				m.WarpAccounts = &corestate.WarpAccountsSection{}
+			}
+			set(m.WarpAccounts)
+			presenter.MarkAsChanged()
+		})
 		return nil
 	}
-	presenter.InUI(func() {
-		if m := presenter.Model(); m != nil && m.WarpAccounts != nil {
-			acc = warp.WGFromCache(m.WarpAccounts.WG)
-		}
-	})
-	return acc
-}
-
-// cachedMasque — то же для MASQUE.
-func cachedMasque(presenter *wizardpresentation.WizardPresenter, forceNew bool) (acc *warp.MasqueAccount) {
-	if forceNew {
-		return nil
+	return warp.Accounts{
+		WG:     func() *warp.Account { return warp.WGFromCache(saved().WG) },
+		Masque: func() *warp.MasqueAccount { return warp.MasqueFromCache(saved().Masque) },
+		SaveWG: func(acc *warp.Account) error {
+			rec := warp.WGToCache(acc)
+			return save(func(sec *corestate.WarpAccountsSection) { sec.WG = rec })
+		},
+		SaveMasque: func(acc *warp.MasqueAccount) error {
+			rec := warp.MasqueToCache(acc)
+			return save(func(sec *corestate.WarpAccountsSection) { sec.Masque = rec })
+		},
 	}
-	presenter.InUI(func() {
-		if m := presenter.Model(); m != nil && m.WarpAccounts != nil {
-			acc = warp.MasqueFromCache(m.WarpAccounts.Masque)
-		}
-	})
-	return acc
-}
-
-// storeWG кладёт свежую регистрацию в кеш модели; на диск она уедет вместе с
-// остальным state при сохранении визарда.
-func storeWG(presenter *wizardpresentation.WizardPresenter, acc *warp.Account) {
-	m := presenter.Model()
-	if m == nil {
-		return
-	}
-	fyne.Do(func() {
-		if m.WarpAccounts == nil {
-			m.WarpAccounts = &corestate.WarpAccountsSection{}
-		}
-		m.WarpAccounts.WG = warp.WGToCache(acc)
-		presenter.MarkAsChanged()
-	})
-}
-
-// storeMasque — то же для MASQUE.
-func storeMasque(presenter *wizardpresentation.WizardPresenter, acc *warp.MasqueAccount) {
-	m := presenter.Model()
-	if m == nil {
-		return
-	}
-	fyne.Do(func() {
-		if m.WarpAccounts == nil {
-			m.WarpAccounts = &corestate.WarpAccountsSection{}
-		}
-		m.WarpAccounts.Masque = warp.MasqueToCache(acc)
-		presenter.MarkAsChanged()
-	})
 }
 
 // randomButton — кубик рядом с полем: подставить случайное значение.
@@ -552,14 +492,18 @@ func showWarpProgress(win fyne.Window) *dialog.CustomDialog {
 	return d
 }
 
-func finishWarp(win fyne.Window, loading *dialog.CustomDialog, onURI func(string), uri string, err error) {
+func finishWarp(win fyne.Window, loading *dialog.CustomDialog, onURI func(string), node warp.Node, err error) {
 	loading.Hide()
 	if err != nil {
 		dialog.ShowError(fmt.Errorf("%s: %w", locale.T("WARP registration failed"), err), win)
 		return
 	}
-	onURI(uri)
-	dialog.ShowInformation(locale.T("WARP added"), locale.T("The WARP node was added to Sources. Click Add-list / rebuild to use it."), win)
+	onURI(node.URI)
+	text := locale.T("The WARP node was added to Sources. Click Add-list / rebuild to use it.")
+	if node.LicenseRefused {
+		text += "\n\n" + locale.T(warpLicenseRefusedText)
+	}
+	dialog.ShowInformation(locale.T("WARP added"), text, win)
 }
 
 // ---- small helpers ----
@@ -572,8 +516,9 @@ func numEntry(def string) *widget.Entry {
 	return e
 }
 
-func labeledRow(label string, control fyne.CanvasObject) *fyne.Container {
-	return container.NewBorder(nil, nil, widget.NewLabel(label), nil, control)
+// warpRow — строка с полем справа.
+func warpRow(name string, field fyne.CanvasObject) *fynewidget.SettingsRow {
+	return fynewidget.NewSettingsRow(name, "", fynewidget.FixedWidth(nodeFormFieldWidth, field))
 }
 
 func atoiDef(s string, def int) int {
@@ -590,18 +535,4 @@ func registryEnum(scheme, path string) []string {
 		return nil
 	}
 	return reg.FieldStrings(scheme, path)
-}
-
-// registryDefault — строковый дефолт поля схемы из реестра.
-func registryDefault(scheme, path, fallback string) string {
-	reg, err := registry.Get()
-	if err != nil {
-		return fallback
-	}
-	if f, ok := reg.Field(scheme, path); ok {
-		if s, ok := f.Default.(string); ok && s != "" {
-			return s
-		}
-	}
-	return fallback
 }

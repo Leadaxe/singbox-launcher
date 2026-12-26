@@ -11,6 +11,7 @@ import (
 
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 )
 
 // Окно выбора — модальное, по центру холста, а не попап под кнопкой.
@@ -109,7 +110,7 @@ func ShowPanel(cnv fyne.Canvas, title string, content fyne.CanvasObject, w, h fl
 // кнопкой Cancel внизу).
 func Header(title string, onClose func()) fyne.CanvasObject {
 	head := widget.NewLabel(title)
-	head.TextStyle = fyne.TextStyle{Bold: true}
+	head.TextStyle = uitheme.Heading
 	head.Truncation = fyne.TextTruncateEllipsis
 	closeBtn := fynewidget.NewIconButton(theme.CancelIcon(), locale.T("Close"), onClose)
 	closeBtn.Importance = widget.LowImportance

@@ -21,6 +21,7 @@ import (
 	"singbox-launcher/core/build"
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/nodeflow"
+	"singbox-launcher/core/config/subscription"
 	"singbox-launcher/core/state"
 	"singbox-launcher/core/template"
 	"singbox-launcher/internal/debuglog"
@@ -128,7 +129,16 @@ func FeedBuildReportFromParser(gen config.BuildGeneration, res *config.OutboundG
 	// что в момент рождения предупреждения источник был известен точно.
 	// Теперь ULID едет в SourceID, и строка Sources встаёт с ⚠ у виновника —
 	// ровно как у деградаций подписки (fetch_degraded).
+	leftOut := map[*config.GroupLeftOut]bool{}
 	for _, w := range res.EmissionWarnings {
+		if w.LeftOut != nil {
+			// Одна строка на группу, а не на сервер.
+			if !leftOut[w.LeftOut] {
+				leftOut[w.LeftOut] = true
+				entries = append(entries, w.LeftOut.ReportEntry())
+			}
+			continue
+		}
 		subject := strings.TrimSpace(w.SourceLabel)
 		if subject == "" {
 			subject = strings.TrimSpace(w.DirectionTag)
@@ -195,13 +205,7 @@ func FeedBuildReportFromFetchStatus(gen config.BuildGeneration, sources []state.
 		if src.Kind != state.SourceKindSubscription || !src.Enabled {
 			continue
 		}
-		label := src.Name
-		if label == "" {
-			label = src.Label
-		}
-		if label == "" {
-			label = src.URL
-		}
+		label := src.DisplayName()
 		st := src.UpdateStatus
 
 		// «Никогда не фетчилось» — предупреждение, не отказ: конфиг идёт из
@@ -277,7 +281,7 @@ const subUpdateStatusErr = "err"
 // не было вовсе, вторая половина опускается — врать про несуществующую дату
 // хуже, чем не сказать.
 func lastFetchFailedReason(st *state.SubUpdateStatus) string {
-	msg := locale.T(strings.TrimSpace(st.LastErrorMsg))
+	msg := subscription.FetchReasonText(st.LastErrorMsg, st.URLAtFetch)
 	if msg == "" {
 		msg = locale.T(reportReasonNotStoredText)
 	}
@@ -316,6 +320,9 @@ func FeedBuildReportFromBuild(gen config.BuildGeneration, res build.Result) {
 	config.AddDroppedNodes(gen, res.DroppedNodes)
 	FeedBuildReportFromDetourStripped(gen, res.DetourStripped)
 	FeedBuildReportFromGraphWarnings(gen, res.GraphWarnings)
+	for _, g := range res.LeftOut {
+		config.AddBuildReportEntries(gen, []config.BuildReportEntry{g.ReportEntry()})
+	}
 	FeedBuildReportFromRouteLosses(gen, res)
 	FeedBuildReportFromTemplate(gen, res.TemplateWarnings)
 }

@@ -62,6 +62,7 @@ import (
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
+	"singbox-launcher/internal/uitheme"
 	"singbox-launcher/internal/urlsafe"
 )
 
@@ -164,7 +165,7 @@ func sectionHeader(errs, warns, infos int) fyne.CanvasObject {
 	// обрезалось до «Ув…». Truncation держит ловушку min-width закрытой на
 	// случай длинного перевода.
 	head := widget.NewLabel(locale.T(SectionTitleText))
-	head.TextStyle.Bold = true
+	head.TextStyle = uitheme.Heading
 	head.Wrapping = fyne.TextWrapOff
 	head.Truncation = fyne.TextTruncateEllipsis
 
@@ -212,7 +213,7 @@ func levelGroup(texts []Text, titleKey string, icon fyne.Resource, imp widget.Im
 		return nil
 	}
 	head := fynewidget.NewIconLabel(icon, locale.T(titleKey))
-	head.Label.TextStyle.Bold = true
+	head.Label.TextStyle = uitheme.Heading
 	head.Label.Wrapping = fyne.TextWrapWord
 	head.Label.Importance = imp
 
@@ -352,8 +353,8 @@ func PlainText(t Text) string {
 // Отдельный виджет, а не приписка к тексту: подпись должна отличаться от
 // самого текста, а рисовать её наравне с ним значило бы спорить с ним за
 // внимание.
-func caption(s string) *widget.Label {
-	l := widget.NewLabel(s)
+func caption(s string) *fynewidget.Label {
+	l := fynewidget.NewLabel(s)
 	l.Wrapping = fyne.TextWrapWord
 	l.Importance = widget.LowImportance
 	return l

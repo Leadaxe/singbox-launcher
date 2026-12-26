@@ -3,8 +3,10 @@
 package ui
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"os"
 	"strings"
 	"time"
@@ -15,6 +17,8 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core"
+	coreconfig "singbox-launcher/core/config"
+	"singbox-launcher/core/config/subscription"
 	"singbox-launcher/core/events"
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/constants"
@@ -52,7 +56,7 @@ func (p *machineListPanel) onAutoDeploy(payload events.MachineAutoDeployPayload)
 	case services.AutoDeployUnreachable:
 		body = locale.Tf("Machine unreachable: %s", payload.Note)
 	default:
-		body = locale.Tf("Failed: %s", services.AutoDeployNoteText(payload.Code, payload.Note))
+		body = locale.Tf("Failed: %s", services.AutoDeployNoteText(payload.Code, subscription.ShortAddresses(payload.Note)))
 	}
 	if !platform.SendNotification(title, body) {
 		if app := fyne.CurrentApp(); app != nil {
@@ -75,7 +79,69 @@ func (p *machineListPanel) onAutoDeploy(payload events.MachineAutoDeployPayload)
 // Путь считается от ID той же строки, из которой нажали, — поэтому промах
 // «собрал для одной, задеплоил на другую» тут невозможен по конструкции, а не
 // по проверке.
+//
+// Настройки новее собранного конфига — сначала сборка: без неё уехал бы прежний
+// конфиг. Не собрался или своё ядро его отвергло — причина на экране, машине
+// ничего не отправлено.
 func (p *machineListPanel) deployTo(d services.RemoteDaemon) {
+	if !p.unbuilt[d.ID] {
+		p.deployBuilt(d)
+		return
+	}
+	if p.building[d.ID] {
+		return
+	}
+	p.building[d.ID] = true
+	p.redrawRows()
+	go func() {
+		_, err := p.ac.RebuildMachineConfig(d.ID)
+		unbuilt := p.refreshUnbuilt(d.ID)
+		fyne.Do(func() {
+			delete(p.building, d.ID)
+			p.unbuilt[d.ID] = unbuilt
+			p.redrawRows()
+			if err != nil {
+				debuglog.WarnLog("machine list: build before deploy %q: %v", d.ID, err)
+				dialogs.ShowError(p.ac.UIService.MainWindow, err)
+				return
+			}
+			p.deployBuilt(d)
+		})
+	}()
+}
+
+// unbuiltAnswer — ответ refreshUnbuilt и файлы, по которым он посчитан.
+type unbuiltAnswer struct {
+	files string
+	stale bool
+}
+
+// refreshUnbuilt — новее ли настройки машины её собранного конфига. Файлы не
+// менялись — прежний ответ: опрос идёт каждые несколько секунд, а разбор
+// состояния большой машины стоит дорого. Не для UI-потока.
+func (p *machineListPanel) refreshUnbuilt(id string) bool {
+	data := p.ac.FileService.Layout.Data
+	files := ""
+	for _, path := range []string{platform.GetWizardStatePathFor(data, constants.ConfigTargetRemote, id), platform.GetRemoteConfigPathFor(data, id)} {
+		if fi, err := os.Stat(path); err == nil {
+			files += fmt.Sprintf("%d:%d;", fi.ModTime().UnixNano(), fi.Size())
+		}
+	}
+	if d, ok, err := p.registry.Get(id); err == nil && ok && d.Built != nil {
+		files += d.Built.ConfigSHA + d.Built.StatePrint
+	}
+	p.unbuiltMu.Lock()
+	defer p.unbuiltMu.Unlock()
+	if seen, ok := p.unbuiltSeen[id]; ok && seen.files == files {
+		return seen.stale
+	}
+	stale := p.registry.SavedConfigStale(id)
+	p.unbuiltSeen[id] = unbuiltAnswer{files: files, stale: stale}
+	return stale
+}
+
+// deployBuilt отправляет собранный конфиг: вопрос, затем доставка.
+func (p *machineListPanel) deployBuilt(d services.RemoteDaemon) {
 	path := platform.GetRemoteConfigPathFor(p.ac.FileService.Layout.Data, d.ID)
 	config, err := os.ReadFile(path)
 	if err != nil {
@@ -213,6 +279,32 @@ func (p *machineListPanel) configDrift(id string, h services.RemoteHealth) bool 
 	return sum != "" && sum != h.ActiveSHA
 }
 
+// builtForCore — ответ needsDeployForCore и то, по чему он посчитан.
+type builtForCore struct {
+	sum, version string
+	other        bool
+}
+
+// needsDeployForCore — ядро на машине сменили, и собранный конфиг написан в форме
+// другого: Deploy запишет его под ядро, которое отвечает. После него файл здесь —
+// тот, что отправлен, и ответ снова «нет». Считается раз на файл и версию.
+func (p *machineListPanel) needsDeployForCore(id string, h services.RemoteHealth) bool {
+	sum := p.builtConfigSHA(id)
+	if sum == "" || h.Err != "" || h.Version == "" {
+		return false
+	}
+	if c, ok := p.builtForCore[id]; ok && c.sum == sum && c.version == h.Version {
+		return c.other
+	}
+	raw, err := os.ReadFile(platform.GetRemoteConfigPathFor(p.ac.FileService.Layout.Data, id))
+	if err != nil {
+		return false
+	}
+	c := builtForCore{sum: sum, version: h.Version, other: !bytes.Equal(raw, coreconfig.GateConfigJSONForCore(raw, h.Version))}
+	p.builtForCore[id] = c
+	return c.other
+}
+
 // autoDeployRecordText — строка журнала авто-деплоя для окна ⓘ:
 // «applied · 2h ago · 1 subscription(s) changed: …».
 func autoDeployRecordText(rec services.AutoDeployRecord, now time.Time) string {
@@ -221,7 +313,7 @@ func autoDeployRecordText(rec services.AutoDeployRecord, now time.Time) string {
 		parts = append(parts, agoText(now.Sub(at)))
 	}
 	if rec.Note != "" {
-		parts = append(parts, services.AutoDeployNoteText(rec.Code, rec.Note))
+		parts = append(parts, services.AutoDeployNoteText(rec.Code, subscription.ShortAddresses(rec.Note)))
 	}
 	return strings.Join(parts, " · ")
 }

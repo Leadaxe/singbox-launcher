@@ -1,6 +1,7 @@
 package models
 
 import (
+	"reflect"
 	"testing"
 
 	"singbox-launcher/core/template"
@@ -104,11 +105,11 @@ func TestReconcileDNSRuleOrder_AppendsMissing(t *testing.T) {
 	if len(m.DNSRuleOrder) != 4 {
 		t.Fatalf("expected 4 slots after reconcile, got %d", len(m.DNSRuleOrder))
 	}
-	// new ones appended at the end
-	if m.DNSRuleOrder[2].Kind != DNSSlotKindUser || m.DNSRuleOrder[2].Index != 1 {
+	// a new preset joins the block, a new user rule goes to the end
+	if m.DNSRuleOrder[2].Kind != DNSSlotKindPresetRef || m.DNSRuleOrder[2].Index != 1 {
 		t.Errorf("slot[2] wrong: %+v", m.DNSRuleOrder[2])
 	}
-	if m.DNSRuleOrder[3].Kind != DNSSlotKindPresetRef || m.DNSRuleOrder[3].Index != 1 {
+	if m.DNSRuleOrder[3].Kind != DNSSlotKindUser || m.DNSRuleOrder[3].Index != 1 {
 		t.Errorf("slot[3] wrong: %+v", m.DNSRuleOrder[3])
 	}
 }
@@ -272,4 +273,38 @@ func TestDNSUserRulesFromText_StripsTopLevelKindFields(t *testing.T) {
 	if rules[0].Body["domain"] != "x" {
 		t.Errorf("domain should be preserved")
 	}
+}
+
+// Правила вкладки Rules стоят в списке DNS одним блоком в порядке самих правил,
+// и переезжает он целиком.
+func TestDNSRulesOfTheRulesTabAreOneBlock(t *testing.T) {
+	num := func(n int) *int { return &n }
+	tpl := templateWithDNSPresets("late", "early", "middle")
+	m := &WizardModel{TemplateData: tpl, DNSUserRules: make([]DNSUserRule, 3)}
+	for _, r := range []struct {
+		id  string
+		num int
+	}{{"late", 1120}, {"early", 940}, {"middle", 945}} {
+		m.PresetRefs = append(m.PresetRefs, &PresetRefState{Ref: r.id, Enabled: true, Num: num(r.num)})
+	}
+	user := func(i int) DNSRuleSlot { return DNSRuleSlot{Kind: DNSSlotKindUser, Index: i} }
+	preset := func(i int) DNSRuleSlot { return DNSRuleSlot{Kind: DNSSlotKindPresetRef, Index: i} }
+	check := func(step string, want ...DNSRuleSlot) {
+		t.Helper()
+		if !reflect.DeepEqual(m.DNSRuleOrder, want) {
+			t.Fatalf("%s: %v, ждали %v", step, m.DNSRuleOrder, want)
+		}
+	}
+	m.DNSRuleOrder = []DNSRuleSlot{user(0), preset(0), user(1), preset(1), preset(2), user(2)}
+	ReconcileDNSRuleOrder(m)
+	check("собрали", user(0), user(1), preset(1), preset(2), preset(0), user(2))
+	ReconcileDNSRuleOrder(m)
+	check("повторно", user(0), user(1), preset(1), preset(2), preset(0), user(2))
+	if !MoveDNSRuleUnit(m, 2, 0) {
+		t.Fatal("блок не переехал")
+	}
+	check("блок первым", preset(1), preset(2), preset(0), user(0), user(1), user(2))
+	MoveDNSRuleUnit(m, 0, 3)
+	ReconcileDNSRuleOrder(m)
+	check("блок последним", user(0), user(1), user(2), preset(1), preset(2), preset(0))
 }

@@ -122,6 +122,7 @@ func (p *machineListPanel) pollActive() {
 		cmds, cmdsErr = p.registry.CommandsWithin(id, heartbeatTimeout)
 		cmdsRead = true
 	}
+	unbuilt := p.refreshUnbuilt(id)
 	fyne.Do(func() {
 		// Пока ходили по сети, пользователь мог отключиться или переключиться
 		// на другую машину. Ответ прежней машины к текущей строке отношения
@@ -178,7 +179,9 @@ func (p *machineListPanel) pollActive() {
 		// не повод пересобирать строки. Иначе панель вздрагивает каждые 5 с.
 		// Собранный конфиг сверяется с работающим на каждом тике: Save в
 		// Конфигураторе health не меняет, а точка на Deploy должна появиться.
-		if !had || healthChanged(prev, h) || recovered || p.configDrift(id, h) != p.deployDrift[id] {
+		unbuiltChanged := p.unbuilt[id] != unbuilt
+		p.unbuilt[id] = unbuilt
+		if !had || healthChanged(prev, h) || recovered || unbuiltChanged || p.configDrift(id, h) != p.deployDrift[id] {
 			p.redrawRows()
 		}
 		// Ядро сменило состояние без нашего участия (упало, или его подняли

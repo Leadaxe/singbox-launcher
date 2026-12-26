@@ -20,7 +20,9 @@ import (
 	"singbox-launcher/core"
 	"singbox-launcher/core/certpin"
 	"singbox-launcher/core/services"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 )
 
@@ -174,7 +176,7 @@ func (f *ocCertFix) nodeAddress() (string, string) {
 func (f *ocCertFix) render(d certpin.Diagnosis, note string, editErr error, probed bool) {
 	f.content.RemoveAll()
 	title := widget.NewLabel(openConnectCertErrorTitle(d.Class))
-	title.TextStyle = fyne.TextStyle{Bold: true}
+	title.TextStyle = uitheme.Heading
 	title.Wrapping = fyne.TextWrapWord
 	f.content.Add(title)
 	f.content.Add(wrapText(openConnectCertErrorCause(d)))
@@ -198,7 +200,7 @@ func (f *ocCertFix) render(d certpin.Diagnosis, note string, editErr error, prob
 			f.addButtons(d)
 		}
 	}
-	raw := widget.NewLabel(f.errText)
+	raw := fynewidget.NewLabel(f.errText)
 	raw.Wrapping = fyne.TextWrapWord
 	raw.Selectable = true
 	raw.Importance = widget.LowImportance
@@ -207,8 +209,8 @@ func (f *ocCertFix) render(d certpin.Diagnosis, note string, editErr error, prob
 	f.content.Refresh()
 }
 
-func wrapText(text string) *widget.Label {
-	l := widget.NewLabel(text)
+func wrapText(text string) *fynewidget.Label {
+	l := fynewidget.NewLabel(text)
 	l.Wrapping = fyne.TextWrapWord
 	return l
 }
@@ -296,7 +298,7 @@ func (f *ocCertFix) addButtons(d certpin.Diagnosis) {
 }
 
 // apply пишет правку и применяет (сеть у удалённой машины — в горутине).
-func (f *ocCertFix) apply(fix core.OpenConnectTLSFix, buttons []*widget.Button, status *widget.Label) {
+func (f *ocCertFix) apply(fix core.OpenConnectTLSFix, buttons []*widget.Button, status *fynewidget.Label) {
 	f.busy = true
 	for _, b := range buttons {
 		b.Disable()

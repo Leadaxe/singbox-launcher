@@ -14,6 +14,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/linkscheme"
 	"singbox-launcher/internal/locale"
 )
@@ -37,9 +38,9 @@ func linkState(h linkscheme.Holder, exe string) core.LinkHandlerState {
 	return core.LinkHandlerState{Status: linkscheme.Status{Holder: h, Handler: linkscheme.Handler{Exe: exe}}}
 }
 
-func linkCheckAndHint(o fyne.CanvasObject) (*widget.Check, *widget.Label) {
-	box := o.(*fyne.Container)
-	return box.Objects[0].(*widget.Check), box.Objects[1].(*widget.Label)
+func linkCheckAndHint(o fyne.CanvasObject) (*fynewidget.Switch, *fynewidget.Label) {
+	row := o.(*fynewidget.SettingsRow)
+	return row.Switch, row.Note
 }
 
 // TestLinkHandlerCheckShowsTheSystem — галка и подсказка повторяют ответ
@@ -53,7 +54,7 @@ func TestLinkHandlerCheckShowsTheSystem(t *testing.T) {
 	locked, permanent := mine, mine
 	locked.Locked, permanent.Permanent = true, true
 
-	build := func(f *fakeLinkControl) (*widget.Check, *widget.Label, *[]error) {
+	build := func(f *fakeLinkControl) (*fynewidget.Switch, *fynewidget.Label, *[]error) {
 		var errs []error
 		o, _ := linkHandlerBlock(f, func(err error) { errs = append(errs, err) }, func(f func()) { f() })
 		c, h := linkCheckAndHint(o)

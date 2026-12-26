@@ -9,6 +9,7 @@ import (
 	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/textnorm"
+	"singbox-launcher/internal/usererr"
 )
 
 // IsXrayJSONArrayBody reports whether s is a valid JSON array (used for subscription branch).
@@ -54,7 +55,7 @@ func parseNodesFromXrayJSONArrayFull(
 	jsonBody = strings.TrimSpace(jsonBody)
 	var elems []json.RawMessage
 	if err := json.Unmarshal([]byte(jsonBody), &elems); err != nil {
-		return nil, nil, nil, nil, fmt.Errorf("subscription JSON array: %w", err)
+		return nil, nil, nil, nil, usererr.Userf("subscription JSON array: %s", err)
 	}
 
 	rejected := &ParseFailureReasons{}
@@ -590,7 +591,7 @@ func parseXrayJSONArrayElementNodes(
 ) ([]*configtypes.ParsedNode, error) {
 	var root map[string]interface{}
 	if err := json.Unmarshal(raw, &root); err != nil {
-		return nil, fmt.Errorf("invalid element JSON: %w", err)
+		return nil, usererr.Userf("invalid element JSON: %s", err)
 	}
 
 	if !xrayElementHasProtocolOutbounds(root) {
@@ -600,7 +601,7 @@ func parseXrayJSONArrayElementNodes(
 
 	outboundsRaw, ok := root["outbounds"].([]interface{})
 	if !ok || len(outboundsRaw) == 0 {
-		return nil, fmt.Errorf("missing outbounds")
+		return nil, usererr.Userf("missing outbounds")
 	}
 
 	// Индекс по тегу нужен для резолва dialerProxy-целей.
@@ -708,7 +709,7 @@ func parseXrayJSONArrayElementNodes(
 				// поддержан» намеренно отсутствует — он не объясняет
 				// «почему источник пуст» и уводил бы от протухшей подписки.
 				unsupported[protocol] = struct{}{}
-				records.addCoded(len(out), err.Error(), WarnProtocolUnsupported, marshalRawJSONElement(ob))
+				records.addErr(len(out), err, WarnProtocolUnsupported, marshalRawJSONElement(ob))
 				debuglog.DebugLog("Parser: Xray element %d outbound %d: %v", elemIndex, idx, err)
 				continue
 			}
@@ -718,9 +719,9 @@ func parseXrayJSONArrayElementNodes(
 			if protocol == "" {
 				protocol = "?"
 			}
-			reason := fmt.Sprintf("%s outbound rejected: %v", protocol, err)
-			rejected.Add(reason)
-			records.addCoded(len(out), reason, rejectCodeOf(err), marshalRawJSONElement(ob))
+			reason := usererr.Userf("%s outbound rejected: %s", protocol, err)
+			rejected.Add(reason.Error())
+			records.addErr(len(out), reason, rejectCodeOf(err), marshalRawJSONElement(ob))
 			debuglog.WarnLog("Parser: Xray element %d: %s", elemIndex, reason)
 			continue
 		}
@@ -746,8 +747,7 @@ func parseXrayJSONArrayElementNodes(
 			// запись обязана остаться в составе неразобранной (W11).
 			// Код причины нормативен (D-088): текст ошибки у сторон свой,
 			// а сверять результаты разбора в корпусе нужно по коду.
-			reason := fmt.Sprintf("outbound rejected: %v", err)
-			records.addCoded(len(out), reason, WarnDialerProxyUnusable, marshalRawJSONElement(ob))
+			records.addErr(len(out), usererr.Userf("outbound rejected: %s", err), WarnDialerProxyUnusable, marshalRawJSONElement(ob))
 			debuglog.WarnLog("Parser: Xray element %d: %v — skipping node %q", elemIndex, err, node.Tag)
 			continue
 		}
@@ -835,7 +835,7 @@ func attachXrayDialerChain(
 		}
 		hopOb, ok := byTag[ref]
 		if !ok {
-			return fmt.Errorf("dialerProxy %q not found", ref)
+			return usererr.Userf("dialerProxy %q not found", ref)
 		}
 		visited[ref] = struct{}{}
 
@@ -871,7 +871,7 @@ func attachXrayDialerChain(
 
 		hop, err := xrayChainHopFromOutbound(hopOb, doc, hopTag, hopLabel)
 		if err != nil {
-			return fmt.Errorf("dialerProxy %q: %w", ref, err)
+			return usererr.Userf("dialerProxy %q: %s", ref, err)
 		}
 
 		if len(node.Chain) > 0 {
@@ -903,7 +903,7 @@ func xrayChainHopFromOutbound(ob map[string]interface{}, doc []interface{}, hopT
 		return nil, err
 	}
 	if hop == nil {
-		return nil, fmt.Errorf("service protocol %q cannot be a chain hop", protocol)
+		return nil, usererr.Userf("service protocol %q cannot be a chain hop", protocol)
 	}
 	hop.Tag = hopTag
 	if hop.Outbound != nil {

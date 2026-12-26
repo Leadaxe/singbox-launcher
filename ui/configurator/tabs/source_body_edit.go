@@ -20,15 +20,13 @@
 package tabs
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"reflect"
 	"strings"
 
 	"singbox-launcher/core/config"
-	"singbox-launcher/core/config/subscription"
+	"singbox-launcher/core/stateedit"
 	"singbox-launcher/internal/jsonfmt"
 	"singbox-launcher/internal/locale"
 	wizardmodels "singbox-launcher/ui/configurator/models"
@@ -98,110 +96,17 @@ func authoredJSONWithComments(node *wizardmodels.Node) (string, bool) {
 }
 
 // sameJSONValue — одно ли значение у двух JSON-текстов (порядок ключей и
-// пробелы не в счёт). Нужен записи формой: эмиттер может переставить ключи
-// при тех же значениях, и такая запись — не правка узла.
-func sameJSONValue(a, b []byte) bool {
-	if bytes.Equal(a, b) {
-		return true
-	}
-	var va, vb interface{}
-	if json.Unmarshal(a, &va) != nil || json.Unmarshal(b, &vb) != nil {
-		return false
-	}
-	return reflect.DeepEqual(va, vb)
-}
+// пробелы не в счёт).
+func sameJSONValue(a, b []byte) bool { return stateedit.SameJSON(a, b) }
 
-// applyServerBodyJSON — Apply вкладки JSON: текст → тело узла.
+// applyServerBodyJSON — Apply вкладки JSON: текст → тело узла
+// (stateedit.ApplyBodyText — та же, что у Debug API). Ошибка — откат. Предупреждение
+// о потере ссылки (ownEditDropsOrigin) вызывающий показывает ДО вызова.
 //
-// json.Compact (а не Unmarshal→Marshal) сохраняет порядок ключей, который
-// написал пользователь: пересортировка по алфавиту меняла бы тело на каждом
-// сохранении и ломала байт-сравнение с эмиссией.
-//
-// Возвращает ошибку и НЕ трогает узел, если текст не JSON, не объект или без
-// непустого `type` — ядро такой outbound не принимает, а принять его молча
-// значило бы сломать весь конфиг ради одного узла.
-//
-// Аргумент — УЗЕЛ, а не Source: путь правки тела один на верхний узел
-// (`&scratch.Node` в окне источника) и на узел контейнера (строка папки или
-// подписки, W13 заход 2). Ни `Body`, ни `Origin` к Source-обвязке отношения
-// не имеют — они поля `Node`, и сужение сигнатуры до них не даёт завести
-// вторую реализацию «текст → тело» для узла папки (ловушка «эмиттер и парсер
-// ходят парой»).
-//
-// ownContainer — узел свой: свободный сервер в корне или член папки, не узел
-// подписки. Условие контейнера знает только вызывающий (адрес окна).
+// Аргумент — УЗЕЛ, а не Source: путь один на верхний узел и на узел контейнера.
+// ownContainer — узел свой: сервер в корне или член папки, не узел подписки.
 func applyServerBodyJSON(node *wizardmodels.Node, text string, ownContainer bool) error {
-	if node == nil {
-		return fmt.Errorf("no node")
-	}
-	// Ввод — JSON любого диалекта (контракт 1.1.165, PARSING_PRINCIPLES §11):
-	// вид решает реестр, источник хранится в своём диалекте — голое тело как
-	// набрано, документ обрезан до узловых массивов, у массива — первый
-	// элемент. Об остатке сообщает вызывающий (jsonInputDropsRest).
-	in, err := config.PrepareJSONSourceInput(text)
-	if err != nil {
-		return err
-	}
-	// Свой узел после ручной правки — источник заменяется введённым текстом
-	// (§11 п.4: вставлен другой диалект — вид записи меняется), тело
-	// sing-box-источника АВТОРСКОЕ (§10): реестр на нём сообщает, а не
-	// правит; у Xray-источника тело — перевод, правила применяются как у
-	// обычного тела. Предупреждение о потере ссылки показывает вызывающий
-	// ДО вызова (ownEditDropsOrigin).
-	//
-	// Узел подписки — не свой: вид и исходник происхождения переживают правку
-	// тела, и правила реестра применяются как у обычного тела.
-	materialize := config.MaterializeServerNode
-	if !ownContainer && node.Origin != nil && !node.Origin.IsJSON() {
-		materialize = func(_ string, js json.RawMessage) (*config.ServerNodeMaterial, error) {
-			return config.MaterializeEditedBody(js)
-		}
-	}
-	mat, err := materialize("", json.RawMessage(in.Source))
-	if err != nil {
-		return err
-	}
-	bodyBefore := node.Body
-	node.Body = mat.Body
-	// Коды пересчитаны по НОВОМУ телу и замещают прежние целиком (Л5):
-	// после правки тела старый набор описывает узел, которого больше нет.
-	// Вердикт ядра — не код разбора, пересчётом он не снимается.
-	node.ReplaceDerivedWarnings(mat.Warnings)
-	// А вот СМЕНА ТЕЛА его снимает (SPEC 132, PARSING_PRINCIPLES §9.4): ядро судило о
-	// прежнем теле, и к новому его приговор неприменим — узел включается
-	// обратно и проверится следующей сборкой.
-	node.RevalidateCoreVerdictAfterBodyChange(bodyBefore)
-
-	// СВЯЗЬ С ПОДПИСКОЙ ручная правка рвёт (Д5, разыменование): тело
-	// теперь наше, и следующий fetch не имеет права его переписать. Поэтому
-	// origin.SubURL снимается — это ровно то, что делает
-	// business.DereferenceNodeOrigin. Origin ПЕРЕСАЖИВАЕТСЯ на новый
-	// экземпляр: Node несёт *Origin, и копии узла делят его с оригиналом.
-	if node.Origin == nil || ownContainer {
-		// Узел без происхождения собран прямо здесь из вставленного JSON, а
-		// свой узел после правки происходит из неё: источник — введённый
-		// текст своего диалекта.
-		node.Origin = &wizardmodels.Origin{Kind: mat.OriginKind, Raw: mat.OriginRaw}
-		return nil
-	}
-	// Узел подписки: ВИД и ИСХОДНИК происхождения переживают правку тела.
-	// Узел, заведённый из wg-quick INI, иначе терял бы исходник (блок
-	// [Interface]/[Peer] с комментариями), и «Regen from raw» пересобирал бы
-	// его уже из нашего собственного вывода.
-	if node.Origin.IsJSON() && (node.Origin.Raw != mat.OriginRaw || node.Origin.Kind != mat.OriginKind) {
-		// Источник JSON-узла после правки — введённый текст в его диалекте:
-		// Regen обязан пересобирать то тело, что видит пользователь.
-		o := *node.Origin
-		o.Kind = mat.OriginKind
-		o.Raw = mat.OriginRaw
-		node.Origin = &o
-	}
-	if node.Origin.SubURL != "" {
-		o := *node.Origin
-		o.SubURL = ""
-		node.Origin = &o
-	}
-	return nil
+	return stateedit.ApplyBodyText(node, text, ownContainer)
 }
 
 // ownEditDropsOrigin — заменит ли правка JSON своего узла его исходник
@@ -214,77 +119,22 @@ func ownEditDropsOrigin(node *wizardmodels.Node, ownContainer bool) bool {
 }
 
 // jsonInputDropsRest — осталось ли во вводе вкладки JSON что-то кроме
-// сохранённого источника: ключи документа вне узловых массивов
-// (`dns`/`route`/`routing`/…) или элементы массива после первого
-// (PARSING_PRINCIPLES §11 п.2).
-func jsonInputDropsRest(text string) bool {
-	in, err := config.PrepareJSONSourceInput(text)
-	return err == nil && in.RestDropped
-}
+// сохранённого источника.
+func jsonInputDropsRest(text string) bool { return stateedit.BodyTextDropsRest(text) }
 
-// regenServerBodyFromRaw — «Regen from raw»: тело пересобирается из
-// происхождения узла.
-//
-// Ветка выбирается по виду происхождения: JSON-узел разбирается как объект,
-// всё остальное — как share-URI. Ошибка = ОТКАТ: узел остаётся прежним, и
-// вызывающий показывает причину. Именно ради этого материализация идёт во
-// временные переменные, а не прямо в поля источника.
+// regenServerBodyFromRaw — «Regen from raw»: тело пересобирается из происхождения
+// узла. Ошибка — откат.
 func regenServerBodyFromRaw(node *wizardmodels.Node) error {
 	if node == nil || node.Origin == nil {
-		return fmt.Errorf("no origin to regenerate from")
+		return stateedit.RebuildBody(node, "")
 	}
-	return regenServerBodyFromRawText(node, node.Origin.Raw)
+	return stateedit.RebuildBody(node, node.Origin.Raw)
 }
 
-// regenServerBodyFromRawText — тот же Regen, но из ЯВНО переданного текста
-// происхождения (SPEC 119, фаза 2).
-//
-// Нужен правке raw в окне узла: модель разрешает править исходник, но
-// действует правка только через Regen (features/sources.md, §Происхождение).
-// Пересборка идёт из текста, который пользователь видит в поле, а не из
-// сохранённого в узле, — иначе кнопка Regen применяла бы прежний исходник и
-// правка молча пропадала бы.
-//
-// Успех перезаписывает origin.raw новым текстом: он и есть новое
-// происхождение узла. Ошибка — ОТКАТ, узел остаётся прежним.
+// regenServerBodyFromRawText — тот же Regen из текста, который человек видит в поле
+// Origin (SPEC 119, фаза 2): из сохранённого правка молча пропадала бы.
 func regenServerBodyFromRawText(node *wizardmodels.Node, raw string) error {
-	if node == nil || node.Origin == nil {
-		return fmt.Errorf("no origin to regenerate from")
-	}
-	if raw == "" {
-		return fmt.Errorf("origin is empty")
-	}
-	// Правленый текст — новый вход (контракт 1.1.165, §11 п.1): вид
-	// определяется по нему реестром, а не берётся из хранимого — иначе JSON,
-	// вставленный в поле Origin ссылочного узла, разбирался бы как ссылка.
-	// Документ и массив принимаются так же, как на вкладке JSON: документ
-	// обрезается до узловых массивов, у массива берётся первый элемент.
-	var (
-		mat *config.ServerNodeMaterial
-		err error
-	)
-	if subscription.IsJSONOriginText(raw) {
-		var in *config.JSONSourceInput
-		if in, err = config.PrepareJSONSourceInput(raw); err != nil {
-			return err
-		}
-		mat, err = config.MaterializeServerNode("", json.RawMessage(in.Source))
-	} else {
-		mat, err = config.MaterializeServerNode(raw, nil)
-	}
-	if err != nil {
-		return err
-	}
-	bodyBefore := node.Body
-	node.Body = mat.Body
-	// Regen пересобирает узел из исходника — значит и коды считаются заново
-	// и замещают прежние (Л5, §3.5 «warnings замещаются, не дописываются»).
-	// Вердикт ядра — не код разбора, пересчётом он не снимается; его снимает
-	// СМЕНА ТЕЛА (SPEC 132, PARSING_PRINCIPLES §9.4).
-	node.ReplaceDerivedWarnings(mat.Warnings)
-	node.RevalidateCoreVerdictAfterBodyChange(bodyBefore)
-	node.Origin = &wizardmodels.Origin{Kind: mat.OriginKind, Raw: mat.OriginRaw}
-	return nil
+	return stateedit.RebuildBody(node, raw)
 }
 
 // pendingEditChoice — ответ на вопрос о неприменённой правке редактора окна

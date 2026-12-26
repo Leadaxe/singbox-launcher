@@ -289,6 +289,10 @@ func walkField(out map[string][]usage, scheme, path string, f *registry.Field) {
 		}
 		add(rq.Code, "set without `"+rq.Path+"`"+unlessPhrase(rq), actionRemoved)
 	}
+	if lt := f.LineTags; lt != nil {
+		add(lt.InvalidCode, "no core can read a tag of the line", "kept in the node, not written to the config")
+		add(lt.RemovedCode, "the core that runs the config cannot read a tag of the line", "not written to the config")
+	}
 	if cw := f.CoerceWhen; cw != nil {
 		add(cw.Code, "the value is "+scalarList(cw.Values)+conditionPhrase(cw.When), "replaced with "+scalar(cw.Value))
 	}

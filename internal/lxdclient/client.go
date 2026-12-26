@@ -126,10 +126,7 @@ const applyTimeout = 45 * time.Second
 // New создаёт клиента. Все REST-вызовы идут с общим таймаутом restTimeout;
 // стримы gRPC живут на собственном соединении без таймаута.
 func New(cfg Config) *Client {
-	transport := &http.Transport{}
-	if cfg.TLSEnabled() {
-		transport.TLSClientConfig = cfg.tlsConfig()
-	}
+	transport := restTransport(cfg)
 	return &Client{
 		cfg:       cfg,
 		httpc:     &http.Client{Timeout: restTimeout, Transport: transport},
@@ -257,6 +254,11 @@ func (c *Client) doWith(ctx context.Context, hc *http.Client, method, path strin
 		req.Header.Set("Authorization", "Bearer "+c.cfg.Secret)
 	}
 	resp, err := hc.Do(req)
+	if err != nil {
+		// Сеть могла смениться: следующий запрос пойдёт по новому соединению, а
+		// не по такому же мёртвому.
+		hc.CloseIdleConnections()
+	}
 	status := 0
 	if resp != nil {
 		status = resp.StatusCode

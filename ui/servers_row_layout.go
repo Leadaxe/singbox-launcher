@@ -19,6 +19,8 @@ func (l tightVBoxLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
 		if o == nil || !o.Visible() {
 			continue
 		}
+		// Высота надписи с переносом известна только при её ширине.
+		o.Resize(fyne.NewSize(size.Width, o.Size().Height))
 		h := o.MinSize().Height
 		o.Resize(fyne.NewSize(size.Width, h))
 		o.Move(fyne.NewPos(0, y))

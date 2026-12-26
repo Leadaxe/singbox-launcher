@@ -21,6 +21,7 @@ import (
 	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/core/state"
 	"singbox-launcher/internal/constants"
+	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/paths"
 	"singbox-launcher/internal/platform"
 )
@@ -132,6 +133,32 @@ func TestUnknownIsNotZero(t *testing.T) {
 	if err := os.WriteFile(ff.configPath, raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	// Сборка записала, из чего она сделана.
+	built := func() {
+		t.Helper()
+		st, err := state.Load(ff.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := locale.UpdateSettings(paths.DataDir(dir).Bin(), func(s *locale.Settings) { s.ConfigStatePrint = state.SettingsPrint(st) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check("no record of the build", get("/state/servers"), map[string]any{"config_stale": true})
+	built()
+	// Отметки в памяти нет, как после перезапуска лаунчера: решает запись.
+	later := func(what string, stale bool, mutate func(st *state.State)) {
+		t.Helper()
+		if err := state.Update(ff.path, func(st *state.State) error { mutate(st); return nil }); err != nil {
+			t.Fatal(err)
+		}
+		check(what, get("/assistant/overview"), map[string]any{"config_stale": stale})
+	}
+	later("a refresh with the same servers", false, func(st *state.State) {
+		st.Sources[3].UpdateStatus = &state.SubUpdateStatus{LastAttemptAt: "2026-12-25T18:00:00Z", LastStatus: "ok"}
+	})
+	later("an edit", true, func(st *state.State) { st.Directions[1].Tag = "Changed" })
+	later("the edit is taken back", false, func(st *state.State) { st.Directions[1].Tag = "New" })
 	overview := get("/assistant/overview")
 	check("config", overview, map[string]any{"config_stale": false})
 	check("config", find(overview["directions"], "Ai"), map[string]any{"exit_count": 4, "exits_from": "config", "current_exit": ""})

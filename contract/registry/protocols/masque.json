@@ -529,16 +529,33 @@
                 "matches": ":"
               }
             },
+            "max_core": "1.15.0-lx.1-rc.13",
             "action": "drop_node",
             "code": "handshake_detour_conflict",
             "reason_en": "the setting does not work with an IPv6 address yet",
             "reason_ru": "с адресом IPv6 настройка пока не работает",
             "core_rejects": true
+          },
+          {
+            "with": "server",
+            "when": {
+              "server": {
+                "matches": ":"
+              }
+            },
+            "unless_set": [
+              "ipv6"
+            ],
+            "action": "drop_node",
+            "code": "handshake_detour_conflict",
+            "reason_en": "with an IPv6 server address the node needs its own IPv6 address",
+            "reason_ru": "с адресом сервера IPv6 узлу нужен и собственный адрес IPv6",
+            "core_rejects": true
           }
         ],
         "desc_en": "Tag of the server the WARP tunnel is opened through. The traffic then goes directly, and websites see the country of that server.",
         "desc_ru": "Тег узла, через который открывается туннель WARP. Дальше трафик идёт напрямую, а сайты видят страну этого узла.",
-        "impl": "reference:outbound. Контракт 1.1.261, SPEC 204 ядра (только endpoint masque-client, линия 1.15). ПИШЕТ СБОРКА: в записи узла это ссылка handshake_detour {folder_id?, tag} рядом с detour (docs/NODE_LINK.md §5.3), в теле её быть не должно. Цель недоступна — узел в конфиг не идёт: без ключа он вышел бы в интернет со своей страной. На ядре без ключа узел снимается целиком, а не остаётся без ключа. conflicts — ошибки загрузки ядра (ALGORITHM C2 задачи 204); vhttp auto и h3 годятся: с ключом ядро на HTTP/2 не уходит. Домен в server годится: ядро берёт только IPv4. В ссылку masque:// ключ не пишется, как и detour."
+        "impl": "reference:outbound. Контракт 1.1.261, SPEC 204 ядра (только endpoint masque-client, линия 1.15). ПИШЕТ СБОРКА: в записи узла это ссылка handshake_detour {folder_id?, tag} рядом с detour (docs/NODE_LINK.md §5.3), в теле её быть не должно. Цель недоступна — узел в конфиг не идёт: без ключа он вышел бы в интернет со своей страной. На ядре без ключа узел снимается целиком, а не остаётся без ключа. conflicts — ошибки загрузки ядра (ALGORITHM C2 задачи 204); vhttp auto и h3 годятся: с ключом ядро на HTTP/2 не уходит. Адрес IPv6 в server ядро принимает с 1.15.0-lx.1-rc.13 (max_core связи), и тогда у узла обязан быть свой ipv6, иначе ядро отвергает весь конфиг. Домен годится всегда: ядро берёт IPv4, а с rc.13 при его отсутствии и IPv6. В ссылку masque:// ключ не пишется, как и detour."
       },
       "__dialer": {
         "type": "ref",

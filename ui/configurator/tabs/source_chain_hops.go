@@ -326,33 +326,3 @@ func describeChainHop(link corestate.NodeLink, lookup map[string]chainHopCandida
 	}
 	return fallback
 }
-
-// chainReferencedBy — кто из цепочек ссылается на цепочку с этим именем.
-//
-// Ключ — имя цепочки-цели, значение — имена тех, кто её использует
-// позицией. Нужно, чтобы предупредить о разрыве ссылок при переименовании:
-// цепочки указывают друг на друга по имени, и правка молча оставила бы
-// позицию, указывающую в никуда.
-func chainReferencedBy(m *wizardmodels.WizardModel) map[string][]string {
-	if m == nil {
-		return nil
-	}
-	var out map[string][]string
-	for _, src := range m.Sources {
-		if src.Kind != corestate.SourceKindChain || len(src.Hops) == 0 {
-			continue
-		}
-		for _, hop := range src.Hops {
-			// Ссылка на узел ПАПКИ (FolderID ≠ "") цепочку по имени не
-			// адресует: её переименование такой хоп не задевает.
-			if hop.FolderID != "" || hop.Tag == "" || hop.Tag == src.NodeTagOrLabel() {
-				continue
-			}
-			if out == nil {
-				out = make(map[string][]string, 2)
-			}
-			out[hop.Tag] = append(out[hop.Tag], src.NodeTagOrLabel())
-		}
-	}
-	return out
-}

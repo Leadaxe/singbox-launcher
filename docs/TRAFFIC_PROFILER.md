@@ -15,7 +15,7 @@ It is a **separate window** opened from the Local tab — not a configurator tab
 
 ## Opening the window
 
-Local tab → **Traffic profiler** button under Start/Stop. The button shows a ⚡ badge whenever a recording session is active, even if the window itself is closed (recording continues in the background and you can re-open the window any time to see it).
+Local tab → **Traffic profiler** button at the bottom of the right column. The button shows a red recording icon whenever a recording session is active, even if the window itself is closed (recording continues in the background and you can re-open the window any time to see it).
 
 Re-clicking the button focuses the existing window rather than spawning a duplicate.
 

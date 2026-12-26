@@ -26,7 +26,6 @@
 package business
 
 import (
-	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -136,7 +135,7 @@ func buildNodeSourceIndex(path string) *NodeSourceIndex {
 		if !seen {
 			entry = NodeSource{
 				ID:   sourceIndexID(src),
-				Name: sourceDisplayName(src),
+				Name: SourceDisplayName(*src),
 				Container: src.Kind == state.SourceKindSubscription ||
 					src.Kind == state.SourceKindFolder,
 			}
@@ -157,28 +156,6 @@ func buildNodeSourceIndex(path string) *NodeSourceIndex {
 func sourceIndexID(src *state.Source) string {
 	if id := strings.TrimSpace(src.ID); id != "" {
 		return id
-	}
-	return strings.TrimSpace(src.NodeTagOrLabel())
-}
-
-// sourceDisplayName — как источник зовут в чипе.
-//
-// Порядок повторяет остальной UI: каноническое имя → заголовок профиля от
-// провайдера (у подписки, добавленной одной ссылкой, имя часто пусто) → хост
-// ссылки → тег узлового источника.
-func sourceDisplayName(src *state.Source) string {
-	if name := strings.TrimSpace(src.Name); name != "" {
-		return name
-	}
-	if src.Meta != nil {
-		if title := strings.TrimSpace(src.Meta.ProfileTitle); title != "" {
-			return title
-		}
-	}
-	if raw := strings.TrimSpace(src.URL); raw != "" {
-		if u, err := url.Parse(raw); err == nil && u.Host != "" {
-			return u.Host
-		}
 	}
 	return strings.TrimSpace(src.NodeTagOrLabel())
 }

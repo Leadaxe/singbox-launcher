@@ -13,6 +13,7 @@ import (
 	"singbox-launcher/core"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/paths"
 )
@@ -76,7 +77,7 @@ func showPurgeDialog(ac *core.AppController, plan paths.PurgePlan, daemonHint st
 	intro := widget.NewLabel(locale.T("The following will be deleted. The program folder itself is not touched — delete it yourself afterwards."))
 	intro.Wrapping = fyne.TextWrapWord
 
-	list := container.NewVBox()
+	list, listRoot := fynewidget.NewSections()
 	checks := make([]*widget.Check, len(plan.Items))
 	oldCopyStays := false // источник миграции в защищённой папке пропущен
 	for i, it := range plan.Items {
@@ -89,19 +90,18 @@ func showPurgeDialog(ac *core.AppController, plan paths.PurgePlan, daemonHint st
 		}
 		checks[i] = check
 
-		text := widget.NewLabel(purgeKindText(it.Kind) + ": " + it.Path + " (" +
-			locale.Tf("%d files, %s", it.FileCount, paths.FormatBytes(it.Bytes)) + ")")
+		text := widget.NewLabel(purgeKindText(it.Kind) + ": " + it.Path)
 		text.Wrapping = fyne.TextWrapBreak
-		lines := container.NewVBox(text)
+		lines := container.NewVBox(text, fynewidget.NewNote(locale.Tf("%d files, %s", it.FileCount, paths.FormatBytes(it.Bytes))))
 		if len(it.Files) > 0 {
 			// Env: удаляется только перечисленное, сам каталог остаётся.
-			only := widget.NewLabel(locale.Tf("Only: %s", strings.Join(it.FileNames(), ", ")))
+			only := fynewidget.NewLabel(locale.Tf("Only: %s", strings.Join(it.FileNames(), ", ")))
 			only.Wrapping = fyne.TextWrapWord
 			only.Importance = widget.LowImportance
 			lines.Add(only)
 		}
 		if it.Note != "" {
-			note := widget.NewLabel(purgeNoteText(it.Note))
+			note := fynewidget.NewLabel(purgeNoteText(it.Note))
 			note.Wrapping = fyne.TextWrapWord
 			note.Importance = widget.LowImportance
 			lines.Add(note)
@@ -152,7 +152,7 @@ func showPurgeDialog(ac *core.AppController, plan paths.PurgePlan, daemonHint st
 		list.Add(container.NewBorder(nil, nil, container.NewVBox(networkCheck), nil, lines))
 	}
 
-	scroll := container.NewVScroll(list)
+	scroll := container.NewVScroll(listRoot)
 	scroll.SetMinSize(fyne.NewSize(520, 240))
 
 	var bottom fyne.CanvasObject
@@ -162,7 +162,7 @@ func showPurgeDialog(ac *core.AppController, plan paths.PurgePlan, daemonHint st
 		// (connection_local_daemon.go).
 		row := daemonPurgeRow(ac, win, daemonSurvives, command)
 		bottom = container.NewVBox(widget.NewSeparator(),
-			container.NewBorder(nil, nil, container.NewVBox(widget.NewIcon(theme.WarningIcon())), nil, row))
+			container.NewBorder(nil, nil, container.NewVBox(fynewidget.NewIcon(theme.WarningIcon())), nil, row))
 	}
 	content := container.NewBorder(intro, bottom, nil, nil, scroll)
 

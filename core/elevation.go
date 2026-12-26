@@ -384,6 +384,9 @@ func setLocalStateVars(ac *AppController, vars []state.SettingVar) error {
 	if err != nil {
 		return err
 	}
+	if ac.StateService != nil {
+		ac.StateService.MarkConfigStale()
+	}
 	ac.publishStateWritten(events.StateSourceAppSetting, []string{"vars"}, constants.ConfigTargetLocal, "")
 	return nil
 }

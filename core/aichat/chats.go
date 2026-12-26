@@ -34,9 +34,18 @@ type Chat struct {
 	OnScreen bool `json:"on_screen"`
 	Unseen   bool `json:"unseen"`
 	// Busy — the assistant is at work in it. Waits — a card waits for the person.
-	Busy     bool     `json:"busy"`
-	Waits    bool     `json:"waits"`
-	ReadOnly ReadOnly `json:"read_only,omitempty"`
+	Busy     bool      `json:"busy"`
+	Waits    bool      `json:"waits"`
+	ReadOnly ReadOnly  `json:"read_only,omitempty"`
+	State    ChatState `json:"state"`
+	// CanFinish — FinishChat will work.
+	CanFinish bool `json:"can_finish"`
+	// CompressBlock — why CompressChat will not work, empty — it will. Compressing
+	// — it is at work.
+	CompressBlock CompressBlock `json:"compress_block,omitempty"`
+	Compressing   bool          `json:"compressing"`
+	// Wrote — there is an unseen message of the team, in this name.
+	Wrote MessageFrom `json:"wrote,omitempty"`
 }
 
 // titleOf — the beginning of a question in one line.
@@ -57,10 +66,16 @@ func (c *Controller) Chats() []Chat {
 	out := []Chat{}
 	for _, t := range c.talks {
 		if t.listed() {
-			out = append(out, Chat{
+			x := Chat{
 				ID: t.key, Title: t.title, Last: t.last, OnScreen: t == c.now, Unseen: t.unseen,
 				Busy: t.busy || t.working(), Waits: t.cardWaits(), ReadOnly: t.readOnly(),
-			})
+				State: t.currentState(), CanFinish: t.canFinish(),
+				CompressBlock: t.compressBlock(), Compressing: t.compressing(),
+			}
+			if t.unseen {
+				x.Wrote = t.wrote
+			}
+			out = append(out, x)
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Last.After(out[j].Last) })
@@ -178,14 +193,14 @@ func (c *Controller) fresh() *talk {
 	return c.newTalk()
 }
 
-// asked — there is a message of the person. Without one the conversation is
+// asked — there is a message of the person or of the team. Without one the conversation is
 // neither in the list nor on the disk: a greeting alone is nothing to keep.
 func (c *talk) asked() bool {
 	if c.asleep {
 		return c.title != ""
 	}
 	for _, e := range c.entries {
-		if e.kind == EntryUser {
+		if e.kind == EntryUser || e.kind == EntryMessage {
 			return true
 		}
 	}
@@ -263,6 +278,7 @@ func (c *Controller) asleepTalk(key string, h chatHead) *talk {
 	t.id = h.Conversation
 	t.key, t.asleep, t.broken = key, !h.broken, h.broken
 	t.title, t.last, t.unseen, t.gone, t.deleted, t.head = h.Title, timeOf(h.Last), h.Unseen, h.Gone, h.Deleted, h
+	t.state, t.closing, t.wrote, t.letterOf = h.State, h.Finish, h.Wrote, h.LetterOf
 	if h.Account != "" {
 		t.account = h.Account
 	}
@@ -384,6 +400,7 @@ func (c *talk) pending() bool {
 // not prove to work yet passes to the one on the screen: they may still cut the
 // link.
 func (c *talk) bury() {
+	c.finishGone()
 	c.dead = true
 	kept := c.talks[:0:0]
 	for _, t := range c.talks {
@@ -592,7 +609,7 @@ func (c *Controller) MarkSeen() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.now.unseen {
-		c.now.unseen = false
+		c.now.unseen, c.now.wrote = false, ""
 		c.now.keep()
 		c.changed()
 	}

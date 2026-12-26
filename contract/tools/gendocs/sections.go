@@ -555,6 +555,9 @@ func collectDegradation(out map[string][]string, scheme, path string, f *registr
 	if f.Required && f.OnInvalid == nil {
 		put(actionNodeDropped, "`"+path+"` — required and missing")
 	}
+	if f.LineTags != nil {
+		put("gated", "`"+path+"` — a line with a tag the core cannot read is not written")
+	}
 	if len(f.Advisory) > 0 {
 		put(actionKept, "`"+path+"` — accepted, but worth knowing about")
 	}

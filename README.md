@@ -35,9 +35,9 @@ Subscriptions, servers, rules and DNS settings move between the phone and the co
 
 ---
 
-![Sing-Box Launcher: Configurator and main window, an earlier version](docs/screenshots/06-traffic-profiler.png)
+![Sing-Box Launcher: Configurator and main window](docs/screenshots/01-hero-core-and-wizard.png)
 
-*Left: the subscription list in the Configurator. Right: the main window. The screenshot is from a May 2026 version; the tabs differ in the current one.*
+*Left: the sources in the Configurator. Right: the main window.*
 
 ## What it is
 
@@ -59,7 +59,7 @@ Subscriptions, servers, rules and DNS settings move between the phone and the co
 - **Tailscale** — the launcher joins your tailnet as a node: **Add server → Tailscale** builds a `tailscale` endpoint (auth key, control URL, hostname, ephemeral, accept routes, exit node). The node runs inside the core; the Tailscale app is not needed. The auth key is one-off: it is consumed at first login, after which the node identity lives in the node's state directory: in classic mode under `bin/tailscale/`, named after the tag; in daemon mode the `lxd` daemon keeps each node in its own folder. Requires a core built with `with_tailscale` — `1.14.0-lx.31` or newer; on an older core such a node is dropped with a warning in the build report instead of failing the whole config.
   - **Preset "Tailscale networks"** serves every Tailscale node in the config, subscription nodes included: tailnet addresses go through the node, tailnet names are resolved by the node's own MagicDNS. A node is excluded by its **Skip Tailscale presets** switch.
   - **Exit node**: a node with `exit_node` set is an ordinary exit and can be picked in a Direction. A node without it gives access to the tailnet only.
-  - **NETWORKS** — the last item of the group list on the Servers tab — lists the nodes without an exit and shows their state: starting, running, sign-in needed, stopped.
+  - **NETWORKS** — the last item of the group list above the servers — lists the nodes without an exit and shows their state: starting, running, sign-in needed, stopped.
   - **Network tab** of the node window: state, sign in and log out, this device, devices of the tailnet, exit node choice (**Save choice** writes it into your own node), ping of a device with the path (direct or relay).
   - **Taildrop and clipboard** — with **Allow Taildrop (send and receive files)** on in the node settings, the node's Network tab has a **Files** section: received files with their size and sender, **Save** to Downloads, **Delete**. A device's **…** menu has **Send file…** and **Send text…** (into that device's clipboard, or a link to open there). On the node's Settings tab, **Accept clipboard and links from my devices** and **Save received files to Downloads** control what comes in, and **Send double copy to** picks one device: copying the same text twice within a second sends it there (macOS and Windows; text from a password manager is not sent). Taildrop is off by default on every node.
   - NETWORKS and the Network tab commands work with the local daemon engine (the macOS daemon or the 64-bit Windows service) and with a connected Remote machine. On Remote, **Save choice** writes into that machine's own node and rebuilds its config; send it with **Deploy config**. The local classic engine has neither.
@@ -125,12 +125,12 @@ Subscriptions, servers, rules and DNS settings move between the phone and the co
 - **Issue classification** — `⚠ DnsTimeout` / `⚠ TcpRstEarly` surfacing concrete diagnostic signals.
 - **Pre-session backfill** — last 60 seconds of matching events copied into a fresh recording session.
 - **Three-stream Log Viewer** — Internal launcher logs / Core sing-box log file / Clash API client log, with level filter and log-rotation safety.
-- **Diagnostics window** — one per core (Local tab and each remote machine): **URL check** by the routing rules with the core's stage tree (daemon mode or a remote machine), and **STUN [UDP]** from this computer, through a chosen node or by the routing rules.
+- **Diagnostics window** — one per core (Local tab and each remote machine), a list of tools: **Address check** (where a site goes, by which rule and server, and the core's stage tree when it is opened; daemon mode or a remote machine), **Which server opens it**, **Which rule set holds it**, **DNS and WHOIS**, **Network Quality**, **NAT and UDP** (STUN), **Exact time**, **WireGuard keys** and **UUID**.
 - **Node and group diagnostics** — the **Diagnostics** tab of a node or group window runs the URL check and STUN [UDP] through that node or group; for a group the URL check shows which member the request went through.
-- **Network Quality** — a Diagnostics tab that loads the link down and up for up to 20 s by the routing rules or through a node or group, and shows download/upload speed, RPM under load and idle latency. Needs daemon mode or a remote machine.
-- **Diagnostics history** — the last 20 runs of URL check, STUN [UDP] and Network Quality per core in the **History** block; a row opens the saved result without a new request. Kept until the launcher quits.
+- **Network Quality** — a Diagnostics tool that loads the link down and up for up to 20 s by the routing rules or through a node or group, and shows download/upload speed, RPM under load and idle latency. Needs daemon mode or a remote machine.
+- **Diagnostics history** — the last 20 runs of the address check, STUN [UDP] and Network Quality per core in the **History** block; a row opens the saved result without a new request. Kept until the launcher quits.
 - **Rule match counts** — the Traffic profiler's **By rule** tab lists every route and DNS rule of the running core with its matches and traffic, plus the final of each list; **Show never matched** adds the rules that never fired. Clicking a route rule opens Live filtered by it. Needs daemon mode or a remote machine.
-- **Core runtime window** — the **⇄** button above the server list: the core's Directions, **Nodes** with every node's delay as the core measures it, Endpoints, and **Effective config** — the config as the core runs it. In the server list a delay measured by the core is shown muted with `~` until the launcher pings the node itself.
+- **Core runtime window** — **⋮ → Core runtime…** above the server list: the core's Directions, **Nodes** with every node's delay as the core measures it, Endpoints, and **Effective config** — the config as the core runs it. In the server list a delay measured by the core is shown muted with `~` until the launcher pings the node itself.
 - **IP-check tools** — STUN (UDP) and HTTPS providers (2ip.ru, ip.wtf and others) for external IP verification; ip.wtf shows the exit address with its country, city and provider.
 
 ### Reliability
@@ -151,6 +151,7 @@ Subscriptions, servers, rules and DNS settings move between the phone and the co
 
 ### Power tools
 
+- **L×Box chat** — news of the launcher and messages to a person, not an AI: a question, an idea, a complaint. No promo code or key is needed.
 - **AI chat** — an optional assistant in the launcher: it finds why a site does not open, explains your rules and changes the settings, on this computer and on connected machines. It works with a promo code or with your own key: Google or any service with an API of the OpenAI format. [How it works](docs/AI_CHAT.md) · [AI Policy](docs/AI_POLICY.md)
 - **Mixins** — your own edits of the finished config, applied last on every build: a path, an action and a JSON value. [Description](docs/MIXINS.md)
 - **Debug API** — local HTTP API (about 70 local methods plus the `/remote/*` and `/daemon/*` groups; bearer-auth, off by default) for state read/write, action triggers, traffic capture control. See [Headless control plane](#headless-control-plane--debug-api).
@@ -168,9 +169,9 @@ Subscriptions, servers, rules and DNS settings move between the phone and the co
 ## Quick start
 
 1. Download from [GitHub Releases](https://github.com/Leadaxe/singbox-launcher/releases) and install (see [Installation](#installation)).
-2. Open the app → **Local** tab → click **Download** to fetch the matching `sing-box` binary (and `wintun.dll` on Windows). The core is the `sing-box-lx` fork from its GitHub Releases — on every platform, including the Windows 7 32-bit `legacy-windows-7` build (with a GitHub-proxy mirror fallback if GitHub is blocked).
+2. Open the app → **Local** tab → click **Download** to fetch the matching `sing-box` binary (and `wintun.dll` on Windows). The core is the `sing-box-lx` fork from its GitHub Releases — on every platform, including the Windows 7 32-bit `legacy-windows-7` build (with a GitHub-proxy mirror fallback if GitHub is blocked). The list in the **Core** row also has core 1.15, a preview at your own risk; it adds [Handshake detour](https://github.com/Leadaxe/LxBox/blob/main/docs/explained/handshake-detour.md) for WARP servers.
 3. Click **Configurator** → paste your subscription URL on the **Sources** tab → look through Directions / Rules / DNS / Settings / Final → **Save**. Which rule presets to tick: [what each preset does](#declarative-routing-with-preset-bundles).
-4. Back on **Local** → **Start**. Servers are in the same tab's left column; monitor traffic via the **Traffic profiler** button under Start/Stop.
+4. Back on **Local** → **Start**. Servers are in the same tab's left column; monitor traffic via **Traffic profiler** at the bottom of the right column.
 
 ### Command-line flags
 
@@ -189,7 +190,7 @@ Useful for OS-level autostart (`LaunchAgents` / `Task Scheduler` / `systemd --us
 
 ### Multi-subscription management
 
-![Server switching across subscriptions](docs/screenshots/02-server-switching.png)
+![Directions in the Configurator and the server list of the main window](docs/screenshots/02-server-switching.png)
 
 Add multiple subscription sources, each with its own update schedule; the nodes of each source are stored in the state. The **Local** tab's server column exposes selector groups (`proxy-out`, `vpn ①`, `ru VPN`, etc.) defined by your Directions and shows per-server latency with one-click switching. Active outbound is mirrored in the system tray for quick swaps without opening the main window. Each group keeps its last delays (the launcher's own ping and the core's) for every node until the launcher quits, so switching to another group and back does not reset them to **Ping**. A node in two Directions with different check URLs keeps a separate figure in each.
 
@@ -201,7 +202,7 @@ Per-source `SubscriptionMeta` surfaces upstream state — profile title, support
 
 ### Declarative routing with preset bundles
 
-![Rules tab and Subscription identification](docs/screenshots/03-rules-and-hwid.png)
+![Rules tab and the settings of the launcher with Subscription identification](docs/screenshots/03-rules-and-hwid.png)
 
 Two-level rule model:
 
@@ -237,13 +238,13 @@ The **Subscription identification** section (right side) implements the canonica
 
 ### DNS configuration
 
-![DNS configuration and About info](docs/screenshots/04-dns-configuration.png)
+![DNS tab and the build report on the Final tab](docs/screenshots/04-dns-configuration.png)
 
 Per-DNS-server enable/disable, multiple transports (UDP / DoH / local), strategy (`prefer_ipv4` / `prefer_ipv6` / `ipv4_only` / `ipv6_only`), per-domain DNS rules pointing to specific servers (e.g. `domain=mysite.ru → test server`), default DNS resolver selection. SRS-based domain rules supported via the same library as routing rules.
 
 ### TUN, diagnostics, and power tools
 
-![TUN settings and diagnostics tools](docs/screenshots/05-tun-settings-and-diagnostics.png)
+![TUN settings and the Diagnostics tab](docs/screenshots/05-tun-settings-and-diagnostics.png)
 
 TUN inbound (system VPN driver), MTU, stack selection (system / gvisor; with core 1.15 — system / go), TLS root certificate store, URLTest target and interval, custom proxy-in inbound — all in the wizard, no JSON editing required.
 
@@ -255,7 +256,7 @@ The Configurator's Settings tab is split into sections: TUN, Local proxy, Networ
 - **MASQUE idle timeout** (QUIC) — closes an idle MASQUE tunnel and reopens it on demand; off by default.
 - **WireGuard** — **Datagrams per read**, **Connected socket** and **Send buffers by MTU (diagnostics)** for WireGuard and AmneziaWG tunnels without a detour; they take effect on Linux, routers included.
 
-Power tools on the right:
+Tools of the main window (**Diagnostics** and **Local** tabs):
 
 - **Log window** — three parallel streams (Internal launcher logs / Core sing-box log file / Clash API client log), level filter, log rotation safe.
 - **Logs / Config folder** — one-click open in Finder/Explorer.
@@ -264,9 +265,39 @@ Power tools on the right:
 - **IP check services** — STUN (UDP), HTTPS IP-check providers (2ip.ru, etc.).
 - **Debug API** — toggle the local HTTP API; bearer token generated on first enable and preserved across off/on cycles.
 
+### What the Diagnostics tools send
+
+A request goes out when you press the button of a tool; **Exact time** also checks when its page opens.
+
+| Tool | Who gets the request | What is in it |
+|---|---|---|
+| **Address check** | The DNS server the core has chosen and the site itself. With the **Route** depth the site is not opened | The name of the site; to the site, a request for the page with your headers, if there are any |
+| **Which server opens it** | The site itself: up to 20 requests, from the address of every server tried, and one more directly, from the address of this computer or of the machine | A request for the page |
+| **Which rule set holds it** | The DNS server of the system, or that of the core when the VPN is on and the request to the first would go past it. Nobody, if no set without the name has networks | The name of the site |
+| **DNS and WHOIS** | The DNS server of the system, the DNS server of the core when the VPN is on, and the chosen server, Cloudflare by default (`https://1.1.1.1/dns-query`); for a machine, its core and the chosen server | The name of the site or an IP |
+| The same press | The registry of the zone or of the network by RDAP, by WHOIS where there is none. IANA gives the list of registries | The domain or the IP |
+| The same press, if the DNS answers differ | The addresses from the answers: whose certificate they show | The name of the site |
+| **Network Quality** | The server of the chosen config, Apple by default | Data for measuring the speed |
+| **NAT and UDP** | The chosen STUN server | A request for the external address |
+| **Exact time** | `time.cloudflare.com`, `time.google.com`, `pool.ntp.org`; if they are silent, the sites of Cloudflare, Google and Yandex | A request for the time |
+| **WireGuard keys**, **UUID** | Nobody: this computer makes them | — |
+
+With the VPN on, the direct request of **Which server opens it** goes past it. The page says so before you press.
+
+When TUN is off, all the requests of **DNS and WHOIS** but the one to the DNS of the core go past the VPN too: to the DNS server of the system, to the chosen server, to the registry, and the check of the certificate. On macOS with TUN on, the request to the DNS server of the system goes past it if that server is in the local network. The name of the site in these requests:
+
+- the provider sees it with a DNS server without encryption (like `8.8.8.8`), with a registry asked by WHOIS and in the check of the certificate;
+- the provider does not see it with an encrypted DNS server (`https://…`, `tls://…`) and with a registry asked by RDAP.
+
+Without TUN the requests of **Exact time** go past the VPN too, they hold no name of a site.
+
+The AI assistant makes the same checks. With the VPN on it does not open the site directly and does not ask the DNS server of the system past the VPN until you ask to compare with the network without the VPN. When TUN is off, its requests to the chosen DNS server and to the registry go past the VPN too, and in the classic mode, when it checks where a site goes, it takes the address from the DNS of the system.
+
+The keys of the **WireGuard keys** screen are saved nowhere. A key made by the AI assistant is kept in the conversation on this computer: [what is kept on the computer](docs/AI_CHAT.md#what-is-kept-on-the-computer).
+
 ### Traffic Profiler
 
-![Traffic Profiler event detail](docs/screenshots/06-traffic-profiler.png)
+![Traffic Profiler, the Live tab](docs/screenshots/06-traffic-profiler.png)
 
 Always-on background capture with a 60-second × 3000-event rolling buffer. Two data sources joined by connection ID. With the classic core they are Clash API `/connections` (per-process metadata from sing-box) and the sing-box log tail (DNS resolves, router matches, outbound dials); in daemon mode and on a remote machine both come over gRPC.
 
@@ -295,7 +326,7 @@ Keyboard shortcuts (work regardless of which tab is focused, unless a text field
 | --- | --- |
 | `⌘R` / `Ctrl+R` | Reconnect (kill sing-box for restart — supervisor auto-recovers) |
 | `⌘U` / `Ctrl+U` | Update subscriptions |
-| `⌘P` / `Ctrl+P` | Ping all proxies (same as the ping-all button above the server list) |
+| `⌘P` / `Ctrl+P` | Ping all proxies (same as the **Test** button above the server list) |
 
 ### Headless control plane — Debug API
 
@@ -374,7 +405,7 @@ Pre-built binaries are not distributed. Build from source — see [Building from
 
 1. Download `singbox-launcher-<version>-win64-setup.exe` from [Releases](https://github.com/Leadaxe/singbox-launcher/releases) and run it — one administrator prompt. The program goes to `C:\Program Files\singbox-launcher`, your data to `%LOCALAPPDATA%\singbox-launcher`; the core, `wintun.dll`, the template and Mesa3D are inside, nothing is downloaded on first launch.
 2. Optional tasks: desktop shortcut, Start with Windows, software OpenGL (Mesa3D) for RDP / VMs without a GPU.
-3. Open **Wizard** → paste subscription URL → walk through tabs → **Save** → **Start**.
+3. Open **Configurator** → paste your subscription URL → look through the tabs → **Save** → **Start**.
 
 Installing a newer version over it keeps your data; Setup closes a running launcher by itself (the VPN is stopped cleanly). **Settings → Apps** uninstalls it and asks whether to remove your data as well. The installer is not code-signed yet: SmartScreen may show "Windows protected your PC" — **More info → Run anyway**.
 
@@ -384,7 +415,7 @@ Installing a newer version over it keeps your data; Setup closes a running launc
 2. Extract to a folder your account can write to (e.g. `D:\Tools\singbox-launcher` or a folder in your profile): the zip ships `portable.txt`, so settings stay next to the program. `C:\Program Files\…` works too, but only administrators can write there, so the marker is ignored and data lives in `%LOCALAPPDATA%\singbox-launcher` (see [Where data lives](#where-data-lives)).
 3. Run `singbox-launcher.exe`. It starts **without administrator rights**, with no UAC prompt.
 4. **Local** tab → **Download** to fetch `sing-box.exe`, then **Download wintun.dll** if needed.
-5. Open **Wizard** → paste subscription URL → walk through tabs → **Save** → **Start**.
+5. Open **Configurator** → paste your subscription URL → look through the tabs → **Save** → **Start**.
 
 **TUN and administrator rights.** Proxy mode (`proxy-in` with the system proxy) needs no rights. TUN (the default) creates a network adapter and changes routes, which Windows allows only to administrators: **Start** without rights shows a dialog — **Restart as administrator** (one UAC prompt; the launcher restarts elevated, with the same data, and starts the VPN) or **Switch to proxy mode** (turns TUN off and the system proxy on). An elevated window has `(Administrator)` in its title. With TUN on, the launcher asks for these rights right at start (one UAC prompt, it keeps `-tray`/`-start`); turn this off in Settings → Connection → **Ask for administrator rights at start when TUN is enabled**.
 

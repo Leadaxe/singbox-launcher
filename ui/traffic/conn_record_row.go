@@ -12,6 +12,7 @@ import (
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	tprof "singbox-launcher/internal/traffic"
+	"singbox-launcher/internal/uitheme"
 )
 
 // Строка подвкладки Connections в записи сессии — колонками, как «By client»
@@ -151,7 +152,7 @@ func showConnRecordDetail(win fyne.Window, d tprof.ConnRecord) {
 // client»: «:» — порт, «~» — сколько соединение прожило.
 func connRecordRowHeader() fyne.CanvasObject {
 	cell := func(text string, w float32, align fyne.TextAlign) fyne.CanvasObject {
-		l := widget.NewLabelWithStyle(text, align, fyne.TextStyle{Bold: true})
+		l := widget.NewLabelWithStyle(text, align, uitheme.Heading)
 		l.Truncation = fyne.TextTruncateOff
 		return fixedWidth(l, w)
 	}

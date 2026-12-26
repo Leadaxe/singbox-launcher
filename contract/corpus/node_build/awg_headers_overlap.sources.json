@@ -1,0 +1,62 @@
+{
+  "_": "Заголовки пересекаются в теле, записанном раньше правила: узел не идёт в конфиг, остальные работают.",
+  "core": "1.14.11-lx.61",
+  "sources": [
+    {
+      "kind": "server",
+      "tag": "wg",
+      "enabled": true,
+      "body": {
+        "type": "wireguard",
+        "address": [
+          "10.0.0.2/32"
+        ],
+        "private_key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+        "mtu": 1280,
+        "jc": 4,
+        "jmin": 40,
+        "jmax": 70,
+        "peers": [
+          {
+            "address": "198.51.100.1",
+            "port": 51820,
+            "public_key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+            "allowed_ips": [
+              "10.0.0.0/8"
+            ]
+          }
+        ],
+        "h1": 5,
+        "h2": "5-10"
+      }
+    },
+    {
+      "kind": "server",
+      "tag": "good",
+      "enabled": true,
+      "body": {
+        "type": "wireguard",
+        "address": [
+          "10.0.0.2/32"
+        ],
+        "private_key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+        "mtu": 1280,
+        "jc": 4,
+        "jmin": 40,
+        "jmax": 70,
+        "peers": [
+          {
+            "address": "198.51.100.1",
+            "port": 51820,
+            "public_key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+            "allowed_ips": [
+              "10.0.0.0/8"
+            ]
+          }
+        ],
+        "h1": 5,
+        "h2": 6
+      }
+    }
+  ]
+}

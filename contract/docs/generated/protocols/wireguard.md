@@ -708,10 +708,15 @@ Every code that can be raised on a node of this scheme, including the ones comin
 - `h4` — needs core ≥ `1.13.13-lx.1`, lx fork only, build tag `with_awg`
 - `header_protection_key` — needs core ≥ `1.14.0-lx.32`, lx fork only, build tag `with_awg`
 - `header_protection_key` — on a core that lacks it the whole node is dropped (`awg3_core_unsupported`)
+- `i1` — a line with a tag the core cannot read is not written
 - `i1` — needs core ≥ `1.13.13-lx.1`, lx fork only, build tag `with_awg`
+- `i2` — a line with a tag the core cannot read is not written
 - `i2` — needs core ≥ `1.13.13-lx.1`, lx fork only, build tag `with_awg`
+- `i3` — a line with a tag the core cannot read is not written
 - `i3` — needs core ≥ `1.13.13-lx.1`, lx fork only, build tag `with_awg`
+- `i4` — a line with a tag the core cannot read is not written
 - `i4` — needs core ≥ `1.13.13-lx.1`, lx fork only, build tag `with_awg`
+- `i5` — a line with a tag the core cannot read is not written
 - `i5` — needs core ≥ `1.13.13-lx.1`, lx fork only, build tag `with_awg`
 - `ib` — needs core ≥ `1.13.13-lx.1`, lx fork only, build tag `with_awg`
 - `id` — needs core ≥ `1.13.13-lx.1`, lx fork only, build tag `with_awg`

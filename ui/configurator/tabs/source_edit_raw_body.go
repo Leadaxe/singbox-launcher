@@ -84,10 +84,7 @@ func appendRawBodySection(body *fyne.Container, subURL string, id subscription.S
 		return
 	}
 
-	body.Add(widget.NewSeparator())
-	body.Add(sectionHeader(locale.T("Raw response")))
-
-	status := widget.NewLabel(locale.T("Not fetched — press Reload to download the body as it is now."))
+	status := fynewidget.NewLabel(locale.T("Not fetched — press Reload to download the body as it is now."))
 	status.Wrapping = fyne.TextWrapWord
 	status.Importance = widget.LowImportance
 
@@ -166,7 +163,7 @@ func appendRawBodySection(body *fyne.Container, subURL string, id subscription.S
 					// разовый запрос диагностики, а счётчики ошибок подписки
 					// ведёт fetch-конвейер, и подмешивать в них ручной
 					// просмотр значило бы портить её историю.
-					status.SetText(locale.Tf("Fetch failed: %s", err.Error()))
+					status.SetText(locale.Tf("Fetch failed: %s", subscription.FetchReasonText(err.Error(), subURL)))
 					return
 				}
 				// RawBody — байты ДО декодирования: «как есть» это именно они.
@@ -181,10 +178,8 @@ func appendRawBodySection(body *fyne.Container, subURL string, id subscription.S
 		}()
 	})
 
-	body.Add(container.NewHBox(reloadBtn, unbase64, urldecode, pretty, copyBtn))
-	body.Add(status)
-	body.Add(headersRow)
-	body.Add(entryScroll)
+	body.Add(fynewidget.NewSettingsBlock(locale.T("Raw response"), fynewidget.SettingsContent(container.NewVBox(
+		container.NewHBox(reloadBtn, unbase64, urldecode, pretty, copyBtn), status, headersRow, entryScroll))))
 }
 
 // renderRawBodyView — как показать скачанные байты.

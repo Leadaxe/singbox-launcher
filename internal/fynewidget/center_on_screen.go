@@ -8,7 +8,7 @@ import (
 	"singbox-launcher/internal/debuglog"
 )
 
-// CenterOnScreen центрирует окно, только если есть экран, на который его можно
+// CenterOnScreen уменьшает окно до размера экрана (fitScreen) и центрирует его, только если есть экран, на который его можно
 // поставить. Во всём лаунчере окна центрируются через него, а не через
 // w.CenterOnScreen() напрямую.
 //
@@ -29,11 +29,27 @@ func CenterOnScreen(w fyne.Window) {
 	if w == nil {
 		return
 	}
+	fitScreen(w)
 	if reason := centerBlocker(); reason != "" {
 		logCenterSkip(reason)
 		return
 	}
 	w.CenterOnScreen()
+}
+
+// fitScreen уменьшает окно, которое не помещается на экран: при масштабе 150 %
+// Full HD — это 1280×720, и низ окна высотой 700 вместе с кнопками ушёл бы за
+// край. Меньше наименьшего размера содержимого окно не станет.
+func fitScreen(w fyne.Window) {
+	room, ok := screenRoom()
+	if !ok {
+		return
+	}
+	size := w.Canvas().Size()
+	if size.Width <= room.Width && size.Height <= room.Height {
+		return
+	}
+	w.Resize(fyne.NewSize(fyne.Min(size.Width, room.Width), fyne.Min(size.Height, room.Height)))
 }
 
 var (

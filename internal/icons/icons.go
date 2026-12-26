@@ -19,6 +19,10 @@ import (
 	"fyne.io/fyne/v2/theme"
 )
 
+// ColorDotWarning — цвет жёлтой точки. Точка — не текст, ей хватает контраста
+// 3:1: в светлой теме она оранжевая, а не коричневая, как предупреждения словами.
+const ColorDotWarning fyne.ThemeColorName = "launcherDotWarning"
+
 //go:embed svg/*.svg
 var files embed.FS
 
@@ -58,9 +62,11 @@ var (
 	Traffic       = themed("traffic")
 	Configurator  = themed("configurator")
 	Download      = themed("download")
+	Upload        = themed("upload")
 	Refresh       = themed("refresh")
 	Saved         = themed("saved")
 	Switch        = themed("switch")
+	Order         = themed("order")
 	SortName      = themed("sort-name")
 	SortNameDesc  = themed("sort-name-desc")
 	SortDelay     = themed("sort-ping")
@@ -74,6 +80,9 @@ var (
 	Delete        = themed("delete")
 	Close         = themed("close")
 	Check         = themed("check")
+	Finish        = themed("ok")
+	Rewritten     = themed("rewritten")
+	Compress      = themed("compress")
 	External      = themed("external")
 	Terminal      = themed("terminal")
 	Window        = themed("window")
@@ -97,7 +106,9 @@ var (
 	Clip     = themed("clip")
 	Lock     = themed("lock")
 	LockOpen = themed("lock-open")
+	Key      = themed("key")
 	Chat     = themed("chat")
+	Pin      = themed("mode-hold")
 	Cloud    = themed("cloud")
 	Globe    = themed("globe")
 	Storage  = themed("storage")
@@ -118,7 +129,7 @@ var (
 	Included   = theme.NewSuccessThemedResource(source("check"))
 	Excluded   = theme.NewErrorThemedResource(source("close"))
 	DotOK      = theme.NewSuccessThemedResource(source("dot"))
-	DotWarning = theme.NewWarningThemedResource(source("dot"))
+	DotWarning = Colored(source("dot"), ColorDotWarning)
 	DotError   = theme.NewErrorThemedResource(source("dot"))
 	Recording  = theme.NewErrorThemedResource(source("record"))
 	DotOff     = themedDim("circle-small")

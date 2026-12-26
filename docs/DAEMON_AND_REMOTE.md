@@ -280,6 +280,20 @@ all devices would mean that revoking access on one router revokes it everywhere.
 A remote machine is a router, a VPS or another Mac running its core under
 `sing-box lxd`, with the launcher acting as its mTLS client.
 
+**How to connect a machine:**
+
+1. **Install the core with the `lxd` service on the machine.** A router with OpenWrt:
+   the [installer](https://github.com/Leadaxe/sing-box-lx/blob/lx/scripts-lx/openwrt/README.md) does it with one command and adds a
+   separate Wi-Fi network that goes through the VPN; the main network stays as it was. A
+   server with Linux: [the setup by steps](https://github.com/Leadaxe/sing-box-lx/blob/lx/docs-lx/lxd-daemon.md#8-linux--setup-approaches).
+2. **Get an invite**, a line `address#fingerprint#code`. The OpenWrt installer prints it at
+   the end; on another machine run `sudo sing-box lxd client add`.
+3. **Add the machine.** On the **Remote** tab press **Add**, paste the invite, choose
+   the platform and the architecture, press **Add**.
+4. **Send the settings.** Open the Configurator of the machine, add servers and rules. For
+   a router enter the [values the installer printed](https://github.com/Leadaxe/sing-box-lx/blob/lx/scripts-lx/openwrt/README.md#2-upload-the-production-config).
+   Save, then press **Deploy** and **Start** in its row.
+
 ### 4.1 The Remote tab
 
 `Local` and `Remote` are built the same way — servers on the left, management on
@@ -345,6 +359,7 @@ carries:
 | `auto_deploy_subscriptions` | the **Auto-deploy subscription updates** checkbox (§4.4a) |
 | `last_auto_deploy` | when the last auto-deploy check ran and how it ended |
 | `left_out` | the rules the last build of the machine's config left out because of their target, and the sha256 of that config |
+| `built` | what the machine's config was built from: the sha256 of the config and the fingerprint of the settings. When the saved settings differ, **Deploy** has an orange dot, also after a restart of the launcher, and builds the config before sending it |
 
 The row shows `goos`/`goarch`, and the machine's config is built for the same pair.
 
@@ -495,6 +510,11 @@ Re-check button.
 | Reference | paths (binary, service, state dir, `daemon.json`, last-good, log) — reported by the daemon, or marked `default`; the `daemon.json` keys; the live log window (while the daemon answers), `tail -f`, who holds the port |
 | Suggested commands | the commands the daemon itself offers |
 
+**Core 1.15 on a machine.** The launcher installs and offers 1.14 only; 1.15 you put on a
+machine yourself, and the launcher leaves it there. A config with a WARP (MASQUE) server
+written for 1.14 does not load on 1.15, and the other way round: after you change the core
+the machine's row shows **press Deploy**, which writes the config for the core that answers.
+
 **Commands.** Each step is a command field with ⧉ and ▶. The commands use the machine's
 own paths from its last passport, and only the service name (`sing-box-lxd`) with
 `restart/stop/start` — they never rebuild the service's command line, which may carry
@@ -555,7 +575,7 @@ examples lives in [API.md](API.md); this section is about the principles.
   core of your own, `sing-box lxd --help` shows whether it does.
 - **The protected copy needs a core not older than `1.14.1-lx.12` on macOS and
   `1.14.2-lx.2` on Windows.** With an older core, or one of an unknown version, the
-  launcher offers no install or copy command and shows "Update the core first: Local
-  tab → Download/Reinstall" instead.
+  launcher offers no install or copy command and shows "Update the core to v… first:
+  Local tab → Core" instead.
 - **A remote config has no Clash API** by design — hence the gRPC sources for both
   the node list and the profiler.

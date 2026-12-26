@@ -387,7 +387,7 @@ template DNS server — in the server record (`dns.servers[].vars`).
 | `final` | string (omitempty) | The same, duplicating `vars["dns_final"]`. |
 | `default_domain_resolver` | string (omitempty) | The same, duplicating `vars["dns_default_domain_resolver"]`. |
 | `servers` | `[]DNSServer` | Entries with a `kind` discriminator (see below). The list belongs to the user: template servers are seeded into it once ([SPEC 173](../SPECS/173-F-C-DNS_TEMPLATE_CATALOG/SPEC.md), below). |
-| `rules` | `[]DNSRule` | Entries with a `kind` discriminator. |
+| `rules` | `[]DNSRule` | Entries with a `kind` discriminator. The DNS tab writes the DNS parts of presets in a row, in the order of `num` of their rules; `user` ones stand above or below. `enabled` of a `preset` is “DNS part of the rule” in the window of the preset. |
 | `template_catalog` | `[]string` (omitempty) | **[SPEC 173](../SPECS/173-F-C-DNS_TEMPLATE_CATALOG/SPEC.md), contract 1.1.135.** The tags of `template.dns_options.servers[]` the list has already been seeded with, in template order. Absent — the list was never seeded (a state written before the catalog appeared; the first load seeds it). The backup file carries the same field as the source's catalog. |
 
 **`servers[i]` — `DNSServer` ([SPEC 056-R-N](../SPECS/056-R-C-DNS_SCHEMA_REDESIGN/SPEC.md)):**

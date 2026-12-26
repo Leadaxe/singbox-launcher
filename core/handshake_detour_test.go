@@ -74,11 +74,11 @@ func TestHandshakeDetourFromBackupToConfig(t *testing.T) {
 	}
 
 	// Помощник — Направление, в которое узел попал бы фильтром: узел выходит из
-	// его состава и остаётся в конфиге. У proxy-out рядом с серверами стоит прямой
-	// выход, селектор может взять его — узел в конфиг не идёт.
+	// его состава и остаётся в конфиге, в том числе когда рядом с серверами стоит
+	// прямой выход, как у proxy-out.
 	viaDirection, directions := s.Sources, s.Directions
 	s.Directions = append(append([]config.Direction(nil), directions...), config.Direction{Tag: "servers", Type: "selector"})
-	for target, stays := range map[string]bool{"servers": true, "proxy-out": false} {
+	for _, target := range []string{"servers", "proxy-out"} {
 		s.Sources = append([]state.Source(nil), viaDirection...)
 		for i := range s.Sources {
 			if s.Sources[i].Tag == "warp" {
@@ -86,7 +86,7 @@ func TestHandshakeDetourFromBackupToConfig(t *testing.T) {
 			}
 		}
 		_, nodes, codes := buildStateForCore(t, td, fresh, s)
-		if (nodes["warp"] != nil) != stays {
+		if nodes["warp"] == nil {
 			t.Errorf("via %s: %v %+v", target, nodes["warp"], codes)
 		}
 		if members, _ := json.Marshal(nodes[target]["outbounds"]); strings.Contains(string(members), `"warp"`) || !strings.Contains(string(members), `"nl"`) {

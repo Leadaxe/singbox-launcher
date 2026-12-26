@@ -61,6 +61,9 @@ type WizardPresenter struct {
 	// draftOwner — окно, для чьей машины этот презентер собирает конфиг по
 	// снимку (machineBuilder); nil — сам себе хозяин.
 	draftOwner *WizardPresenter
+	// builtFrom — настройки машины, из которых идёт сборка, отдельной от модели
+	// копией (recordMachineBuild); nil — неизвестны.
+	builtFrom *corestate.State
 	// machineBuildMu — сборки конфига машины по очереди: файл у них один, и
 	// последним в нём остаётся последний Save.
 	machineBuildMu sync.Mutex
@@ -132,6 +135,25 @@ func (p *WizardPresenter) TaildropDoubleCopyChoices(finalTag string) ([]corestat
 		return nil, true
 	}
 	return ac.TaildropDoubleCopyChoices(finalTag), true
+}
+
+// GroupNowDirect — выбран ли сейчас Direct в группе ядра этой цели
+// (core.AppController.GroupNowDirect); не из потока окна.
+func (p *WizardPresenter) GroupNowDirect(group string) bool {
+	m := p.Model()
+	if m == nil {
+		return false
+	}
+	id := ""
+	if m.Target.IsRemote() {
+		if id = m.Target.MachineIDOrEmpty(); id == "" {
+			id = m.MachineID
+		}
+		if id == "" {
+			return false
+		}
+	}
+	return p.Controller().GroupNowDirect(id, group)
 }
 
 // Controller возвращает AppController.

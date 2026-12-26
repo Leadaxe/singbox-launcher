@@ -106,13 +106,13 @@ func TestMoveRuleSlotPreservesSet(t *testing.T) {
 	}
 }
 
-func TestMoveDNSRuleSlot(t *testing.T) {
+func TestMoveDNSRuleUnit(t *testing.T) {
 	m := &WizardModel{}
 	for i := 0; i < 4; i++ {
 		m.DNSRuleOrder = append(m.DNSRuleOrder, DNSRuleSlot{Kind: DNSSlotKindUser, Index: i})
 	}
-	if !MoveDNSRuleSlot(m, 3, 0) {
-		t.Fatal("MoveDNSRuleSlot(3,0) вернул false")
+	if !MoveDNSRuleUnit(m, 3, 0) {
+		t.Fatal("MoveDNSRuleUnit(3,0) вернул false")
 	}
 	got := make([]int, 0, 4)
 	for _, s := range m.DNSRuleOrder {
@@ -121,7 +121,7 @@ func TestMoveDNSRuleSlot(t *testing.T) {
 	if !equalInts(got, []int{3, 0, 1, 2}) {
 		t.Fatalf("порядок DNS после move(3,0) = %v, ожидалось [3 0 1 2]", got)
 	}
-	if MoveDNSRuleSlot(m, 0, 0) {
-		t.Error("MoveDNSRuleSlot(0,0) вернул true, ожидался false")
+	if MoveDNSRuleUnit(m, 0, 0) {
+		t.Error("MoveDNSRuleUnit(0,0) вернул true, ожидался false")
 	}
 }

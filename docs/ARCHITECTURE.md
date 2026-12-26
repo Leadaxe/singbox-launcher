@@ -24,7 +24,10 @@
 `singbox-launcher` is a desktop GUI for Windows, macOS and Linux that manages a
 sing-box VPN core. It is written in Go with [Fyne](https://fyne.io). The launcher
 downloads and pins the core — the [`sing-box-lx`](https://github.com/Leadaxe/sing-box-lx)
-fork, version `constants.RequiredCoreVersion`. The fork builds every platform,
+fork, version `constants.RequiredCoreVersion`. On this computer a person may take
+`PreviewCoreVersion` instead, the core of the next line (`core/core_choice.go`): the
+choice is the line of the installed core, so a core put by hand is a choice too; the
+service of this computer follows it, machines do not. The fork builds every platform,
 Windows 7 (`windows/386`) included.
 
 The launcher fetches and parses proxy subscriptions, share links, Xray JSON,
@@ -61,11 +64,11 @@ The codebase has **eight layers** and one rule:
 | **L0** | platform | `internal/constants`, `internal/debuglog`, `internal/paths`, `internal/process`, `internal/srstag`, `internal/platform`, `internal/linkscheme` | Constants and logging; the AppDir / DataDir / LogDir layout ([SPEC 135](../SPECS/135-F-C-DATA_DIR_LAYOUT/SPEC.md)); the OS behind one interface: sleep and wake, device info, processes, elevation, autostart, the Windows service, native file dialogs, atomic file replacement. |
 | **L1** | shared-internal | `internal/locale`, `internal/ctxutil`, `internal/daemonpb`, `internal/emojitag`, `internal/jsonfmt`, `internal/lxdclient`, `internal/outboundutil`, `internal/textnorm`, `internal/traffic`, `internal/urlredact`, `internal/urlsafe`, `internal/wizardsync`, `internal/dialogs`, `api` | Leaf helpers used by several layers: translations and `settings.json`, the mTLS client of the `lxd` daemon and its gRPC stubs, the Traffic Profiler engine, the Clash API client, URL and tag helpers, shared dialogs (the only package here with Fyne). |
 | **L2** | core-domain | `core/state`, `core/stateedit`, `core/template`, `core/build`, `core/snapshot`, `core/backup`, `core/config` with `configtypes`, `registry`, `linkmap`, `nodeflow`, `subscription`, `importrules`, `parser`; `core/warp`, `core/certpin`, `core/corereject`, `core/netiface`, `core/maintenance`, `core/lxboxlink` | The domain: state schema, load, save and migration; template and presets; node parsing and emission by registry tables; the config build; LX Backup; WARP registration. **No Fyne and no `AppController`.** |
-| **L3** | services + lifecycle | `core`, `core/services`, `core/aichat`, `core/uiservice`, `core/events` | The `AppController`, process supervision, the engines behind `CoreBackend`, auto-update, downloads; stateful services (files, proxy list, remote machines, rule sets); the EventBus; the UI callback container. Owns the EventBus and the DI wiring. |
+| **L3** | services + lifecycle | `core`, `core/services`, `core/nettools`, `core/aichat`, `core/uiservice`, `core/events` | The `AppController`, process supervision, the engines behind `CoreBackend`, auto-update, downloads; stateful services (files, proxy list, remote machines, rule sets); the EventBus; the UI callback container. Owns the EventBus and the DI wiring. |
 | **L4** | remote control | `core/debugapi` | The inbound Debug HTTP API. Reaches the controller only through `ControllerFacade`. |
 | **L5** | ui-presentation | `ui/configurator/models`, `ui/configurator/utils`, `ui/configurator/business`, `ui/configurator/treepick`, `ui/configurator/presentation` | The Configurator's model, its logic behind `UIUpdater`, and the presenter that connects them to the window. `business` never imports `presentation`. |
 | **L6** | ui-views | `ui`, `ui/configurator`, `ui/configurator/tabs`, `ui/configurator/dialogs`, `ui/configurator/outbounds_configurator`, `ui/configurator/autogroupform`, `ui/configurator/tailscaledoc`, `ui/traffic`, `ui/aichat` | Fyne windows, tabs and dialogs. Main tabs: Local, Remote, Settings, Diagnostics, Help. Configurator tabs: Sources, Directions, Rules, DNS, Settings, Mixins, Final, plus Target for a machine. |
-| **L7** | ui-widgets / assets | `internal/fynewidget`, `internal/nodewarn`, `ui/components`, `internal/icons` | Reusable widgets, node-warning texts and icons, SVG icons. A side library: L5 and L6 import it, it imports L0–L1 (`nodewarn` is the exception, V7). |
+| **L7** | ui-widgets / assets | `internal/fynewidget`, `internal/nodewarn`, `ui/components`, `internal/icons`, `internal/uitheme` | Reusable widgets, node-warning texts and icons, SVG icons. A side library: L5 and L6 import it, it imports L0–L1 (`nodewarn` is the exception, V7). |
 
 Outside the layers: the root `main` package (flags, layout, controller, event
 loop), `contract` (the embedded registry shared with LxBox, read by L2 and L3), and
@@ -176,8 +179,8 @@ A new kind is added only together with a real publisher and a subscriber.
 | Event | Published by | Subscribers |
 |-------|--------------|-------------|
 | **VpnStateChanged** `{Running}` | `RunningState` on a change of the running flag | auto-update (retry of failed subscriptions and rule sets, dismissal of the "updated" banner), icon of the Local tab |
-| **ConfigBuilt** `{OK, Error, Warnings, DisabledNodes}` | `RebuildConfigIfDirty` for an accepted and for a rejected config; the core check of the Configurator draft, when it disabled nodes | config status on the dashboard; notice about nodes the core rejected; the group list of the Local tab |
-| **StateChanged** `{Changed, Source, Target, MachineID}` | `StateService` (the "config is stale" mark), Save of the Configurator, writes of the state past the window (table below) | 🔄 on the dashboard; every open Configurator |
+| **ConfigBuilt** `{OK, Error, Warnings, DisabledNodes}` | `RebuildConfigIfDirty` for an accepted and for a rejected config; the core check of the Configurator draft, when it disabled nodes | config status and the message about nodes the core rejected on the Local tab; the group list of the Local tab |
+| **StateChanged** `{Changed, Source, Target, MachineID}` | `StateService` (the "config is stale" mark), Save of the Configurator, writes of the state past the window (table below) | "Restart to apply the changes" in the block of messages of the Local tab; every open Configurator |
 | **MachineAutoDeploy** `{ID, Name, Result, SHA, Note, Code}` | the machine auto-deploy sweep (§11.9) | the machine list |
 
 `StateChanged.Source` says who wrote the state. An open Configurator of the same
@@ -304,7 +307,7 @@ file. Fresh nodes, statuses and core verdicts come from the file, the user's edi
 from the window. After "Keep mine" on a switched state or a copied profile there is
 no base, and the window is written as is.
 
-Named states are copied, switched and saved by `core/saved_states.go`.
+Named states are copied, switched and saved by `core/saved_states.go`; the Debug API does it for a machine too (`core/debugapi/saved_states_endpoints.go`), the list and the reserved names are in `core/state/saved.go`.
 
 ### 5.4 `settings.json`
 
@@ -589,15 +592,28 @@ runs `check` on it, and only an accepted candidate is renamed to `config.json`.
 **The core rejected a node** ([SPEC 132](../SPECS/132-F-N-CORE_REJECTED_NODE_AUTO_DISABLE/SPEC.md)). The core refuses
 the whole config over one bad node, so there is a loop (`coreRejectLoop`):
 
-1. `core/corereject` finds the node in the core's text: by tag, or by position for a decode error;
+1. `core/corereject` finds the node in the core's text: by tag, or by position for a decode error (four forms, PARSING_PRINCIPLES §9.1).
+   A server on a later hop of a chain is rewritten by the chain before the core creates it, so the core is asked once more about the
+   config without that chain: accepted — the chain is to blame, not the server (`rebuild_chain_blame.go`);
 2. the node is switched off with the reason, the config is rebuilt and checked again;
 3. after 10 nodes the user is asked whether to continue; an entry without a person
    goes on silently up to 200;
 4. a repeated tag, an error not about a node, or "stop" ends the loop.
 
+A node may pass `check` and still stop the core at start: the AmneziaWG lines I1–I5
+are read only there. The build leaves out a line the target core cannot read
+(`line_tags` of the registry, `nodeflow/line_tags.go`) and keeps the node. If the core
+names a node when the start fails, the message names it too (`corereject.ParseStart`);
+such a node is not switched off, since the cause may be the machine.
+
 Switched-off nodes are written to the state by address, into the current file; a
 node whose body has changed meanwhile is not touched. They go to the main window as
 a notice and stay off after a stop too.
+
+**Any `POST` or `PATCH` of the Debug API that writes the settings of this computer** goes through the same loop before it is saved (`edit_check.go`): the config is
+built in memory from the state with the edit, and an edit that the core rejects while it accepted the previous state gets `422`.
+The check stands in the access to the state (`debugapi/state_core_check.go`), so a new command gets it by itself; the exceptions are a list with reasons there. It runs without the lock of the state file; what was checked is written only if the file is still the same. The build after
+the save takes the answers of the core from the check. Of the servers added or switched on together only the wrong ones are left out.
 
 **Rejected config.** The previous `config.json` stays, the "stale" mark stays, the
 caller gets `*ConfigRejectedError`. Start goes on with the previous config;
@@ -606,6 +622,16 @@ error comes when the build itself stops over Default direction (§7).
 
 The stale mark is removed only if the state was not changed since the build began
 (`ClearConfigStaleSince`).
+
+**After a launcher restart.** The mark lives in memory. On disk `settings.json` keeps
+`config_state_print`, the fingerprint of the settings `config.json` was built from
+(`state.SettingsPrint`; the results of subscription loads are not part of it). Every
+build compares it with the current state before it decides that there is nothing to do,
+and `restoreConfigStale` compares it at launch, so **Restart** lights up at once. A
+missing record means one more build. A reason that is not in the settings (a new
+template, a rule set that has appeared) clears the record (`markConfigOutdated`).
+"Refresh the subscriptions" (`CacheStale`) is not restored: they have a schedule of
+their own. A machine keeps the same record in `built` of its registry entry.
 
 ### 6.4 One build, two sources of inputs
 
@@ -1684,8 +1710,8 @@ machines (`LxdRemoteTransport`); classic's Clash API has neither:
 tree, `core/services/connection_test_rpc.go`), `GetRules` with match counters
 (`core/services/rule_stats.go`, core ≥ 1.14.4-lx.39) — the By rule tab of the
 Traffic Profiler (`ui/traffic/by_rule_view.go`; `WindowDeps.RuleStats`, nil in
-classic, so the tab is absent there). The local profiler opens from the Core
-Status block of the Local tab, like a machine's on Remote. Stubs are vendored by
+classic, so the tab is absent there). The local profiler opens from the
+bottom of the right column of the Local tab, a machine's from its row on Remote. Stubs are vendored by
 `scripts/sync_daemonpb.sh`; `internal/daemonpb/SYNC_REV` is the fork revision.
 
 ### 11.14 AI chat ([SPEC 223](../SPECS/223-F-O-AI_CHAT/SPEC.md))
@@ -1733,6 +1759,27 @@ is done under it: besides the calls, the network and the disk, the bytes of the 
 conversation and of the answers are made by the writer of the store, and the length of the
 results in JSON is counted once, outside (`weigh`). The names of the keys on the screen have
 a lock of their own: the one of the label table is held for the whole of a long document.
+
+While the chat is on, the launcher asks the server about messages of the L×Box team (`poll.go`; only
+`poll_exchange.go` knows the fields of the exchange): one request for the whole computer, without the numbers of
+conversations. The term is kept in `state.json` (`poll`) and compared with the clock once a minute: a timer set for the
+whole term would stand still while the computer sleeps. The term is moved before the request, so a failure does not lead
+to frequent repeats. While a conversation is open, the terms are `next_s`; otherwise once after the start and in `rest_s`,
+not sooner than two hours after the last request (`asked`). A lost request is repeated once, two minutes after
+`events.VpnStateChanged`, the same event as of the auto-update of subscriptions; the machines do not send it.
+
+The server repeats the messages in every answer; the numbers of those shown are `shown` in `state.json`, common for all
+the conversations: they outlive a deleted one. A message into a conversation that is not here goes to the L×Box
+chat (`addLetters`), with the day and the beginning of that conversation. An older build began a conversation for it, with
+`letter_of` in the head; those go on, and their first step names the message in `reply_to`. A conversation erased here is finished on the server: the numbers wait in `finish` of `state.json`. The word of
+the server about the state (`head.state`) is not taken when the person has written into the conversation, finished or rated
+it since the request went (`stateRev`); a finish the server does not know of yet is kept in `head.finish`. `code_required`
+in the answer to a poll means "nothing yet".
+
+Compressing a conversation (`compress.go`) is an ordinary step with the only event `compress`, so an own model, a repeat
+after a cut and **Stop** work as for a message. No message is taken until the answer comes: it would have the number of the
+same step. A step that was stopped or cut by the end of the launcher goes again under the same number, and the server gives
+the ready outcome. The poll tells of a conversation compressed by the team (`compressed_at`).
 
 A change may cut the chat off from its own server, so a batch with changes goes this way
 (`undo.go`): ping of the chat server → snapshot → the calls → wait for the VPN → ping. No
@@ -1791,5 +1838,30 @@ on them, so a long address or an error does not widen the window. An answer of t
 loads nothing by itself: a picture in its Markdown becomes text, and only `http`, `https`
 and `tg` links are clickable, with the address in sight. What leaves the computer is
 described for users in [AI_CHAT.md](AI_CHAT.md).
+
+### 11.14.1 The L×Box chat
+
+The first line of **Chats** is not a conversation with the assistant: news and messages to a person. It works while the AI
+chat was never turned on. `lxbox.go` keeps the messages, `lxbox_exchange.go` knows the fields of `/v1/author`, `news.go` the
+news; the window is `ui/aichat/lxbox_page.go`, its state `Controller.LxBox`.
+
+- **Common with the AI chat** are the key of this computer (`token` in `state.json`), the poll, the numbers of the
+  messages shown and the way to the server with the relay. `wrote` in the file of the messages says that the server knows
+  the computer by them: then turning the AI chat off, a revoked code and `code_required` leave the key, and the poll goes
+  on (`Controller.asks`). The key is made with the first message or at the activation, whichever is first (`ensureToken`),
+  and erased by `dropKey` when neither chat needs it: `TurnOff`, `StopLetters`.
+- **Before the consent** nothing goes to the server but the question whether messages are accepted, without the key.
+- **A message** is written to the disk before it is sent, and a repeat goes with the same number, after a restart too. When
+  the server has rewritten it, the text on the disk and on the screen is replaced; what was typed is nowhere.
+- **Files**: `ai_chat/chats/author.json` (`head.kind` is `author`: a build that does not know it neither shows nor erases
+  it) and `ai_chat/news.json`. `eraseChats` leaves both. Neither is part of a backup.
+- **News** are the feed of L×Box on GitHub, downloaded at every start by the way of the check for a new version
+  (`fetchChatNews`), with a copy in the build. A record is for the launcher when it has the object `launcher` with its own
+  versions, terms and texts. L×Box passes an unknown field over, so a record for the launcher alone has `"skip": true`
+  beside it: that word is for L×Box. A feed without a record for the launcher does not replace the copy of the build. The
+  hours of the VPN are counted once a minute by the loop of the poll (`newsTick`); after an update of the launcher and after
+  reading the count begins again, so the messages do not come all at once.
+
+### 11.15 Tailscale AWG transport
 
 Tailscale AWG profiles are retained as atomic values during node generation. The control link remains a normal outbound link. The dedicated `wireguard_dialer` and `derp_dialer` options belong to the endpoint and pass through validation as complete values. The protected Tailscale preset binds CIDRs and DNS suffixes to the selected endpoint before it has live routes. Capability refusal happens before node pruning, preserving the previous running configuration.

@@ -24,6 +24,8 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`awg_header_invalid`](#awg_header_invalid) · `warning` — AmneziaWG: magic header {path} not applied
 - [`awg_headers_overlap`](#awg_headers_overlap) · `error` — AmneziaWG: headers {a} and {b} overlap
 - [`awg_mtu_high`](#awg_mtu_high) · `warning` — AmneziaWG: MTU above 1360
+- [`awg_packet_line_invalid`](#awg_packet_line_invalid) · `warning` — AmneziaWG: packet {path} is not sent
+- [`awg_packet_line_removed`](#awg_packet_line_removed) · `warning` — AmneziaWG: packet {path} is not sent
 - [`chain_cycle_through_direction`](#chain_cycle_through_direction) · `warning` — Chain {chain} excluded from {direction}
 - [`chain_detour_conflict`](#chain_detour_conflict) · `error` — Chain {chain}: {node} is already used by chain {other}
 - [`chain_detour_ring`](#chain_detour_ring) · `error` — Chain {chain}: {node} is on the entry and inside {group}
@@ -452,6 +454,50 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`wireguard`](protocols/wireguard.md)
   - [`mtu`](protocols/wireguard.md#body-mtu) — the value is above `1360` when any of `jc`, `jmin`, `jmax` is set (and 25 more) → kept with a notice
 
+<a id="awg_packet_line_invalid"></a>
+### awg_packet_line_invalid
+
+**severity:** `warning` · **params:** `path`, `value`
+
+**AmneziaWG: packet {path} is not sent**
+
+- **What happened:** The line {path} has a part the core cannot read: {value}. With it the core would not start at all, so {path} does not go into the config. The server stays and connects without this packet.
+- **Why it happens:** I1–I5 are packets sent before the connection so that it looks like something else. The line is made of parts such as <b 0x01ff> or <r 16>. This one is misspelled, cut short, or written for another program.
+- **What you can do:**
+  - Nothing to do if the server works.
+  - If it does not connect, take its settings from the provider again.
+
+**Where it comes from:**
+
+- [`wireguard`](protocols/wireguard.md)
+  - [`i1`](protocols/wireguard.md#body-i1) — no core can read a tag of the line → kept in the node, not written to the config
+  - [`i2`](protocols/wireguard.md#body-i2) — no core can read a tag of the line → kept in the node, not written to the config
+  - [`i3`](protocols/wireguard.md#body-i3) — no core can read a tag of the line → kept in the node, not written to the config
+  - [`i4`](protocols/wireguard.md#body-i4) — no core can read a tag of the line → kept in the node, not written to the config
+  - [`i5`](protocols/wireguard.md#body-i5) — no core can read a tag of the line → kept in the node, not written to the config
+
+<a id="awg_packet_line_removed"></a>
+### awg_packet_line_removed
+
+**severity:** `warning` · **params:** `path`, `value`, `count`, `tags`
+
+**AmneziaWG: packet {path} is not sent**
+
+- **What happened:** The line {path} has a part this core cannot read: {value}. With it the core would not start at all, so {path} was left out for {count} server(s): {tags}. They stay in the config and connect without this packet.
+- **Why it happens:** I1–I5 are packets sent before the connection so that it looks like something else. The line has a part that a newer core knows and this one does not, or a part written with an error.
+- **What you can do:**
+  - Nothing to do if the server works.
+  - If it does not connect, take its settings from the provider again.
+
+**Where it comes from:**
+
+- [`wireguard`](protocols/wireguard.md)
+  - [`i1`](protocols/wireguard.md#body-i1) — the core that runs the config cannot read a tag of the line → not written to the config
+  - [`i2`](protocols/wireguard.md#body-i2) — the core that runs the config cannot read a tag of the line → not written to the config
+  - [`i3`](protocols/wireguard.md#body-i3) — the core that runs the config cannot read a tag of the line → not written to the config
+  - [`i4`](protocols/wireguard.md#body-i4) — the core that runs the config cannot read a tag of the line → not written to the config
+  - [`i5`](protocols/wireguard.md#body-i5) — the core that runs the config cannot read a tag of the line → not written to the config
+
 <a id="chain_cycle_through_direction"></a>
 ### chain_cycle_through_direction
 
@@ -601,7 +647,8 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 
 **Where it comes from:**
 
-- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+- [`chain`](protocols/chain.md)
+  - [`outbounds`](protocols/chain.md#body-outbounds) — the value does not fit the field → node dropped
 
 <a id="chain_nested_position"></a>
 ### chain_nested_position
@@ -965,8 +1012,6 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 
 - [`anytls`](protocols/anytls.md)
   - [`tls`](protocols/anytls.md#body-tls) — required and missing → node dropped
-- [`chain`](protocols/chain.md)
-  - [`outbounds`](protocols/chain.md#body-outbounds) — required and missing → node dropped
 - [`dialer`](protocols/_dialer.md)
   - [`server`](protocols/_dialer.md#body-server) — the value does not fit the field → node dropped
 - [`hysteria`](protocols/hysteria.md)
@@ -1235,6 +1280,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
   - [`handshake_detour`](protocols/masque.md#body-handshake-detour) — conflicts with `detour` → node dropped
   - [`handshake_detour`](protocols/masque.md#body-handshake-detour) — conflicts with `profile` when `profile` is `standard` → node dropped
   - [`handshake_detour`](protocols/masque.md#body-handshake-detour) — conflicts with `server` when `server` matches `:` → node dropped
+  - [`handshake_detour`](protocols/masque.md#body-handshake-detour) — conflicts with `server` when `server` matches `:` (unless `ipv6` is set) → node dropped
   - [`handshake_detour`](protocols/masque.md#body-handshake-detour) — conflicts with `vhttp` when `vhttp` is `h2` → node dropped
 
 <a id="handshake_detour_core_unsupported"></a>
@@ -1264,10 +1310,10 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 **Node {tag} left out: it cannot be opened through {target}**
 
 - **What happened:** WARP node {tag} is opened through {target} to exit in its country, but {target} is missing or does not guarantee that. The node was left out of the config on purpose: it could silently exit in your own country.
-- **Why it happens:** The server or direction chosen for opening WARP was deleted, switched off or left out of the config itself, or its own path leads back through this WARP node. The same happens when it can connect directly or block: it is a direct outbound, or a direction or group that has a direct connection or a block among its options, even next to servers. A chain cannot open WARP. In a node pasted or imported as JSON the name belongs to someone else's list and points at nothing here.
+- **Why it happens:** The server or direction chosen for opening WARP was deleted, switched off or left out of the config itself, or its own path leads back through this WARP node. The same happens when it is a direct connection or a block itself, or a direction or group where there is a block, where a direct connection is the only option, or where it can be picked automatically. A direct connection next to servers is fine when you choose by hand. A chain cannot open WARP. In a node pasted or imported as JSON the name belongs to someone else's list and points at nothing here.
 - **What you can do:**
   - Bring {target} back: restore it or switch it on.
-  - If {target} is a direction or a group, leave only servers in it, or choose one server for opening WARP.
+  - If {target} is a direction or a group, take the block out of it and leave at least one server; in an automatic one leave only servers. Or choose one server for opening WARP.
   - If the node should open without another server, remove that server where it was chosen: the node will then exit in your own country.
 
 **Where it comes from:**

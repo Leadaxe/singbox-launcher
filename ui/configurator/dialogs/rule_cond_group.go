@@ -15,6 +15,7 @@ import (
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
@@ -58,7 +59,7 @@ func newGroupEditor(ctx *ruleFormCtx, g wizardmodels.RuleGroup, onRemove func())
 	}
 
 	title := widget.NewLabel(locale.T("Rule group"))
-	title.TextStyle = fyne.TextStyle{Bold: true}
+	title.TextStyle = uitheme.Heading
 	remove := fynewidget.NewIconButton(theme.CancelIcon(), locale.T("Delete"), onRemove)
 	remove.Importance = widget.LowImportance
 	addRule := widget.NewButtonWithIcon(locale.T("Rule"), icons.Add, func() {
@@ -66,13 +67,13 @@ func newGroupEditor(ctx *ruleFormCtx, g wizardmodels.RuleGroup, onRemove func())
 		ge.relayout()
 		ctx.changed()
 	})
-	// Шапка — одна строка в разрыве верхней линии рамки: название, режим,
+	// Шапка — одна строка: название, режим,
 	// «Not», справа крестик.
 	body := container.NewVBox(
 		ge.rulesBox,
 		container.NewHBox(addRule),
 	)
-	ge.obj = fynewidget.NewLegendPanel(container.NewHBox(title, ge.mode, ge.not), nil, remove, body)
+	ge.obj = fynewidget.NewTitledPanel(container.NewHBox(title, ge.mode, ge.not), nil, remove, body)
 	ge.relayout()
 	return ge
 }
@@ -96,9 +97,9 @@ func (ge *groupEditor) relayout() {
 			ge.ctx.confirmRemove(st, err, locale.T("Remove this rule?"), func() { ge.removeRule(rule) })
 		})
 		remove.Importance = widget.LowImportance
-		title := widget.NewLabel(locale.T("Rule"))
+		title := fynewidget.NewLabel(locale.T("Rule"))
 		title.Importance = widget.LowImportance
-		ge.rulesBox.Add(fynewidget.NewLegendPanel(title, nil, remove, rule.object()))
+		ge.rulesBox.Add(fynewidget.NewTitledPanel(title, nil, remove, rule.object()))
 	}
 	ge.rulesBox.Refresh()
 }

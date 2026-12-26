@@ -1,6 +1,7 @@
 package debugapi
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -48,6 +49,10 @@ type fakeFacade struct {
 	// а не деталь.
 	rebuilds    int
 	rebuildErrV error
+
+	// tunOffRefusal — ответ TunOffRefusal; tunCleanups — вызовы RemoveTunLeftovers.
+	tunOffRefusal string
+	tunCleanups   []string
 
 	configPath string // "" — собранного конфига нет
 	stale      bool
@@ -134,6 +139,12 @@ func (f *fakeFacade) LoadTemplate() (*template.TemplateData, error) {
 		return &template.TemplateData{}, nil
 	}
 	return f.templateValue, nil
+}
+
+func (f *fakeFacade) TunOffRefusal() string { return f.tunOffRefusal }
+func (f *fakeFacade) RemoveTunLeftovers(experimental json.RawMessage) error {
+	f.tunCleanups = append(f.tunCleanups, string(experimental))
+	return nil
 }
 
 func (f *fakeFacade) ApplyLogLevelAndReload(level string) error {

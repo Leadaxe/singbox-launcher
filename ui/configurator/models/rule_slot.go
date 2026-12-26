@@ -17,6 +17,8 @@
 //   - RuleOrder — в каком порядке отображается/эмитится
 package models
 
+import corestate "singbox-launcher/core/state"
+
 // RuleSlotKind — тип ссылки на правило в CustomRules / PresetRefs.
 type RuleSlotKind int
 
@@ -114,34 +116,22 @@ func MoveRuleSlot(m *WizardModel, from, to int) bool {
 	if m == nil {
 		return false
 	}
-	n := len(m.RuleOrder)
-	if from < 0 || from >= n || to < 0 || to >= n || from == to {
+	// SPEC 106: слот — только отображение, приоритет держит ось. Закреплённые
+	// правила и место над ними проверяет сам перенос: чужое правило можно было
+	// бы бросить ВЫШЕ системного, и sniff перестал бы быть первым.
+	rules := m.axisProxyRules()
+	order, ok := corestate.MoveRule(rules, from, to, m.isSortableAxisRule)
+	if !ok {
 		return false
 	}
-	moved := m.RuleOrder[from]
-
-	// SPEC 106: системные правила держат закреплённую позицию, и защита обязана
-	// жить здесь, а не только в виде строки. У самого системного правила нет
-	// захвата, но чужое правило можно было бы бросить ВЫШЕ него — тогда sniff
-	// перестал бы быть первым и домен не извлекался бы до матчинга роутинга.
-	if m.isSystemSlot(moved) {
-		return false // системное не двигается
+	slots := make([]RuleSlot, len(order))
+	for i, k := range order {
+		slots[i] = m.RuleOrder[k]
 	}
-	if to < m.firstSortableSlotIndex() {
-		return false // и над системным ничего не встаёт
+	for i, s := range m.RuleOrder {
+		m.setSlotNum(s, copyNum(rules[i].Num))
 	}
-
-	rest := append(m.RuleOrder[:from:from], m.RuleOrder[from+1:]...)
-	out := make([]RuleSlot, 0, n)
-	out = append(out, rest[:to]...)
-	out = append(out, moved)
-	out = append(out, rest[to:]...)
-	m.RuleOrder = out
-
-	// SPEC 106: слот — только отображение, приоритет держит ось. Без этого
-	// вызова перетаскивание жило до первого Save→Load: state.Rules эмитился с
-	// прежними номерами, и загрузка возвращала правило на старое место.
-	m.applyAxisAfterMove(to)
+	m.RuleOrder = slots
 	return true
 }
 
@@ -171,34 +161,4 @@ func CompactRuleOrderIndices(m *WizardModel, kind RuleSlotKind, removedIndex int
 		out = append(out, s)
 	}
 	m.RuleOrder = out
-}
-
-// isSystemSlot — slot ссылается на пресет, объявленный в шаблоне
-// несортируемым (`sortable: false`, SPEC 106), и двигать его пользователь не
-// разрешил («Allow moving this rule»).
-func (m *WizardModel) isSystemSlot(s RuleSlot) bool {
-	if s.Kind != SlotKindPresetRef || m.TemplateData == nil {
-		return false
-	}
-	if s.Index < 0 || s.Index >= len(m.PresetRefs) {
-		return false
-	}
-	ref := m.PresetRefs[s.Index].Ref
-	for i := range m.TemplateData.Presets {
-		if m.TemplateData.Presets[i].ID == ref {
-			return !m.TemplateData.Presets[i].IsSortableWith(m.PresetRefs[s.Index].Vars)
-		}
-	}
-	return false
-}
-
-// firstSortableSlotIndex — позиция первого слота, который пользователь вправе
-// занять: всё, что выше, удерживают системные правила.
-func (m *WizardModel) firstSortableSlotIndex() int {
-	for i, s := range m.RuleOrder {
-		if !m.isSystemSlot(s) {
-			return i
-		}
-	}
-	return len(m.RuleOrder)
 }

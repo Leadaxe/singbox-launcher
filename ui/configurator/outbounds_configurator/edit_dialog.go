@@ -23,6 +23,7 @@ import (
 	"singbox-launcher/core/build"
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/configtypes"
+	"singbox-launcher/core/stateedit"
 	"singbox-launcher/core/template"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
@@ -32,6 +33,7 @@ import (
 	"singbox-launcher/ui/components"
 	"singbox-launcher/ui/configurator/autogroupform"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
+	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
@@ -86,6 +88,8 @@ func ShowEditDialog(
 		}
 	}
 
+	openedBody := displayBody // displayBody сменится правкой на вкладке JSON
+
 	tagEntry := widget.NewEntry()
 	if displayBody != nil {
 		tagEntry.SetText(displayBody.Tag)
@@ -122,7 +126,7 @@ func ShowEditDialog(
 	// включает парную группу `<tag>-auto`, настройки которой живут на
 	// отдельной вкладке. Смешивать это с типом записи было бы неверно —
 	// у Направления тип всегда selector.
-	autoTwinCheck := widget.NewCheck(locale.T("Add auto-select (paired <tag>-auto group)"), nil)
+	autoTwinCheck := fynewidget.NewSwitch(nil)
 	autoTwinCheck.SetChecked(displayBody != nil && displayBody.Auto != nil)
 
 	// SPEC 104: Направление с автогруппой — та же настройка urltest, только
@@ -359,9 +363,6 @@ func ShowEditDialog(
 	// `<tag>-auto`. Виджеты и разметка живут в autogroupform: та же форма
 	// нужна вкладке «Группа» свёрнутой подписки, и вторая её реализация
 	// разъехалась бы с этой на первой же правке.
-	autoModeLabel := ttwidget.NewLabel(locale.T("Auto-select mode"))
-	autoModeLabel.SetToolTip(locale.T("How the paired auto group picks a node. The line under the mode says how the selected mode works."))
-
 	autoForm := autogroupform.New(autogroupform.Choices{
 		Interval:  autogroupform.VarChoices{Labels: intervalLabels, LabelToValue: intervalLabelToValue},
 		Tolerance: autogroupform.VarChoices{Labels: toleranceLabels, LabelToValue: toleranceLabelToValue},
@@ -371,13 +372,7 @@ func ShowEditDialog(
 		autoForm.Load(displayBody.Auto)
 	}
 
-	// Подсказка ОБЯЗАНА переноситься: у Label без Wrapping минимальная
-	// ширина равна длине строки, и она растягивает всё содержимое — поля
-	// уезжают за правый край окна.
-	autoHint := widget.NewLabel(locale.T(outboundAutoTabHintText))
-	autoHint.Wrapping = fyne.TextWrapWord
-
-	autoTabContent := autoForm.Content(autoHint, autoModeLabel)
+	autoTabContent := autoForm.Content(locale.T(outboundAutoTabHintText), locale.T("Auto-select mode"))
 
 	templateAndTarget := func() (*template.TemplateData, template.TargetSpec) {
 		if editPresenter != nil {
@@ -430,37 +425,6 @@ func ShowEditDialog(
 			}
 			tag = "_preview_" // l10n-exempt: placeholder tag
 		}
-		// Тип, комментарий, выключение и options форма не показывает: они
-		// остаются, какими были у записи.
-		body := build.DirectionFormBase(displayBody)
-		body.Tag = tag
-		cfg := &body
-
-		// SPEC 104: Направление с автогруппой. Настройки берутся из тех же
-		// виджетов, что и у самостоятельного urltest, но уезжают в Auto —
-		// двойник разворачивается на сборке, в состоянии его нет.
-		if hasAutoTwin() {
-			cfg.Auto = autoForm.Collect()
-		}
-
-		// SPEC 104: форма отдаёт тело регулярки, на диск уезжает
-		// канонический паттерн `/тело/i` (или `!/тело/i`). Чужие ключи
-		// фильтра (host, scheme) сохраняются нетронутыми — их правят на
-		// вкладке JSON.
-		var baseFilters map[string]interface{}
-		if displayBody != nil {
-			baseFilters = displayBody.Filters
-		}
-		cfg.Filters = configtypes.SetDirectionFilterTag(
-			baseFilters, filterValEntry.Text, filterInvertCheck.Checked)
-
-		var baseDefault map[string]interface{}
-		if displayBody != nil {
-			baseDefault = displayBody.PreferredDefault
-		}
-		cfg.PreferredDefault = configtypes.SetDirectionFilterTag(
-			baseDefault, defValEntry.Text, false)
-
 		var addOb []string
 		if directCheck.Checked {
 			addOb = append(addOb, "direct-out")
@@ -473,9 +437,17 @@ func ShowEditDialog(
 				addOb = append(addOb, c.Text)
 			}
 		}
-		cfg.AddOutbounds = addOb
-
-		return cfg, nil
+		form := stateedit.DirectionForm{
+			Tag: tag, Filter: filterValEntry.Text, Invert: filterInvertCheck.Checked,
+			Default: defValEntry.Text, Options: addOb,
+		}
+		// SPEC 104: настройки автогруппы уезжают в Auto — двойник
+		// разворачивается на сборке, в состоянии его нет.
+		if hasAutoTwin() {
+			form.Auto = autoForm.Collect()
+		}
+		body := form.Body(displayBody)
+		return &body, nil
 	}
 
 	// originalTag — тег, с которым форма открылась; пусто при создании.
@@ -493,8 +465,24 @@ func ShowEditDialog(
 		if editPresenter == nil {
 			return nil
 		}
+		if text := wizardbusiness.AutoNameText(editPresenter.Model(), tag, originalTag); text != "" && strings.TrimSpace(tag) != originalTag {
+			return errors.New(text)
+		}
 		if wizardbusiness.DirectionTagTaken(editPresenter.Model(), tag, originalTag) {
 			return fmt.Errorf(locale.T("tag %q is already taken — directions, nodes and service outbounds share one namespace"), strings.TrimSpace(tag))
+		}
+		return nil
+	}
+
+	// checkAutoFree — отказ включить автовыбор, чьё имя занято: группа не появилась
+	// бы. Уже включённый и прежнее имя сохранению не мешают.
+	checkAutoFree := func(cfg *config.Direction) error {
+		had := displayBody != nil && displayBody.Auto != nil && strings.TrimSpace(cfg.Tag) == originalTag
+		if editPresenter == nil || cfg.Auto == nil || had {
+			return nil
+		}
+		if text := wizardbusiness.AutoTakenText(editPresenter.Model(), strings.TrimSpace(cfg.Tag), originalTag); text != "" {
+			return errors.New(text)
 		}
 		return nil
 	}
@@ -530,6 +518,40 @@ func ShowEditDialog(
 		return true
 	}
 
+	// patternRefused — в этом окне набрали выражение отбора, которое не читается:
+	// причина показана, сохранять нельзя. Прежнее такое выражение другой правке не
+	// мешает: о нём говорит строка Направления.
+	patternRefused := func(cfg *config.Direction) bool {
+		text := stateedit.BadPatternText(cfg, openedBody)
+		if text == "" {
+			return false
+		}
+		dialog.ShowError(errors.New(text), dialogWin)
+		return true
+	}
+
+	// savedNotice — сохранено, но действует не так, как можно ждать: отбор называет
+	// сервер папки, показанной одной группой, или сама группа выпадает из конфига.
+	savedNotice := func(tag string, foldNotice func(*wizardmodels.WizardModel) string) {
+		if editPresenter == nil {
+			return
+		}
+		model := editPresenter.Model()
+		text := wizardbusiness.SavedDirectionNotice(model, strings.TrimSpace(tag))
+		if folds := foldNotice(model); folds != "" {
+			text = strings.TrimSpace(text + "\n\n" + folds)
+		}
+		if text != "" {
+			dialog.ShowInformation(locale.T("Warning"), text, parent)
+		}
+	}
+	watchFolds := func() func(*wizardmodels.WizardModel) string {
+		if editPresenter == nil {
+			return wizardbusiness.WatchFolds(nil)
+		}
+		return wizardbusiness.WatchFolds(editPresenter.Model())
+	}
+
 	save := func() {
 		// Route by editSource (where user actually typed) instead of currentTab.
 		// Save from Preview tab must use whatever was last edited, not always
@@ -548,6 +570,10 @@ func ShowEditDialog(
 				dialog.ShowError(err, dialogWin)
 				return
 			}
+			if err := checkAutoFree(&cfg); err != nil {
+				dialog.ShowError(err, dialogWin)
+				return
+			}
 			// Опции Направления — только объявленные корневые имена
 			// (NODE_LINK.md §8): узел в Направление кладёт фильтр, а
 			// неизвестное имя в конфиге не существует. Форма другого не
@@ -559,9 +585,10 @@ func ShowEditDialog(
 					return
 				}
 			}
-			if linkRefused(cfg) {
+			if patternRefused(&cfg) || linkRefused(cfg) {
 				return
 			}
+			foldNotice := watchFolds()
 			renameRefs(cfg.Tag)
 			scopeKind, idx := getScopeFromForm()
 			// SPEC 057-R-N: Raw tab показывает ref/updates юзеру (они в JSON),
@@ -572,6 +599,7 @@ func ShowEditDialog(
 			if dialogWin != nil {
 				dialogWin.Close()
 			}
+			savedNotice(cfg.Tag, foldNotice)
 			return
 		}
 
@@ -585,9 +613,14 @@ func ShowEditDialog(
 			dialog.ShowError(err, dialogWin)
 			return
 		}
-		if linkRefused(*cfg) {
+		if err := checkAutoFree(cfg); err != nil {
+			dialog.ShowError(err, dialogWin)
 			return
 		}
+		if patternRefused(cfg) || linkRefused(*cfg) {
+			return
+		}
+		foldNotice := watchFolds()
 		renameRefs(cfg.Tag)
 		scopeKind, idx := getScopeFromForm()
 
@@ -598,21 +631,28 @@ func ShowEditDialog(
 		if dialogWin != nil {
 			dialogWin.Close()
 		}
+		savedNotice(cfg.Tag, foldNotice)
 	}
 
 	// Колесо над полями двигает форму; список других тегов листается сам.
 	wheel := components.NewWheelThrough()
-	form := container.NewVBox(
-		widget.NewLabel(locale.T("Tag")),
-		wheel.Wrap(tagEntry),
-		autoTwinCheck,
-		widget.NewLabel(locale.T("Node filter (regular expression body; empty = every node)")),
-		wheel.Wrap(filterValBox),
-		widget.NewLabel(locale.T("Default node (regular expression; first match wins)")),
-		wheel.Wrap(container.NewBorder(nil, nil, defKeyLabel, nil, defValEntry)),
-		widget.NewLabel(locale.T("Extra options offered in the picker")),
-		container.NewHBox(directCheck, blockCheck),
-		scrollOther,
+	wideRow := func(name string, field fyne.CanvasObject) fyne.CanvasObject {
+		row := fynewidget.NewSettingsRow(name, "", nil)
+		row.SetWide(field)
+		return row
+	}
+	form := fynewidget.NewCards(
+		fynewidget.NewSettingsBlock("",
+			fynewidget.NewSettingsRow(locale.T("Tag"), "", fynewidget.FixedWidth(autogroupform.FieldWidth, wheel.Wrap(tagEntry))),
+			fynewidget.NewSettingsRow(locale.T("Add auto-select (paired <tag>-auto group)"), "", autoTwinCheck),
+		),
+		fynewidget.NewSettingsBlock("",
+			wideRow(locale.T("Node filter (regular expression body; empty = every node)"), wheel.Wrap(filterValBox)),
+			wideRow(locale.T("Default node (regular expression; first match wins)"), wheel.Wrap(container.NewBorder(nil, nil, defKeyLabel, nil, defValEntry))),
+		),
+		fynewidget.NewSettingsBlock("",
+			wideRow(locale.T("Extra options offered in the picker"), container.NewVBox(container.NewHBox(directCheck, blockCheck), scrollOther)),
+		),
 	)
 	// Right margin inside scroll so the scrollbar does not overlap form elements
 	const scrollbarGap = 20
@@ -745,7 +785,7 @@ func ShowEditDialog(
 
 			text := nodeText(node)
 			if isDefault {
-				text = "[default] " + text
+				text = "[default] " + text // l10n-exempt: list mark
 			}
 
 			var rowColor color.Color

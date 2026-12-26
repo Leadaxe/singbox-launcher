@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"singbox-launcher/core/state"
+	"singbox-launcher/core/stateedit"
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/paths"
 	"singbox-launcher/internal/platform"
@@ -17,7 +18,7 @@ import (
 func TestSetBodyTopLevelString(t *testing.T) {
 	body := []byte(`{"type":"tailscale","tag":"ts","auth_key":"k","hostname":"mac"}`)
 
-	added, err := SetBodyTopLevelString(body, "exit_node", "100.64.0.1")
+	added, err := stateedit.SetBodyTopLevelString(body, "exit_node", "100.64.0.1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -25,7 +26,7 @@ func TestSetBodyTopLevelString(t *testing.T) {
 		t.Errorf("появление:\n got %s\nwant %s", got, want)
 	}
 
-	changed, err := SetBodyTopLevelString([]byte(`{"type":"tailscale","exit_node":"a","tag":"ts"}`), "exit_node", "b")
+	changed, err := stateedit.SetBodyTopLevelString([]byte(`{"type":"tailscale","exit_node":"a","tag":"ts"}`), "exit_node", "b")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +34,7 @@ func TestSetBodyTopLevelString(t *testing.T) {
 		t.Errorf("смена на месте:\n got %s\nwant %s", got, want)
 	}
 
-	removed, err := SetBodyTopLevelString(added, "exit_node", "")
+	removed, err := stateedit.SetBodyTopLevelString(added, "exit_node", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,12 +43,12 @@ func TestSetBodyTopLevelString(t *testing.T) {
 	}
 
 	// Числа и вложенные объекты переживают правку дословно.
-	nested, err := SetBodyTopLevelString([]byte(`{"a":1.50,"b":{"x":[1,2]}}`), "exit_node", "r")
+	nested, err := stateedit.SetBodyTopLevelString([]byte(`{"a":1.50,"b":{"x":[1,2]}}`), "exit_node", "r")
 	if err != nil || string(nested) != `{"a":1.50,"b":{"x":[1,2]},"exit_node":"r"}` {
 		t.Errorf("вложенное: %s, %v", nested, err)
 	}
 
-	if _, err := SetBodyTopLevelString([]byte(`[1]`), "exit_node", "r"); err == nil {
+	if _, err := stateedit.SetBodyTopLevelString([]byte(`[1]`), "exit_node", "r"); err == nil {
 		t.Error("не объект обязан давать ошибку")
 	}
 }

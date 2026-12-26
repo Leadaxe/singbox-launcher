@@ -304,6 +304,25 @@ func SeedDNSTemplateCatalog(dns *DNSOptions, decls *RecordVarDecls, skip func(ta
 	return changed
 }
 
+// RestoreDNSTemplateServer возвращает в список сервер каталога, которого в нём
+// нет, с умолчаниями шаблона и на его место среди шаблонных. false — в каталоге
+// его нет или тег в списке занят.
+func RestoreDNSTemplateServer(dns *DNSOptions, decls *RecordVarDecls, tag string) bool {
+	if dns == nil || decls == nil || dns.hasServerTag(tag) {
+		return false
+	}
+	pos := make(map[string]int, len(decls.DNSServerOrder))
+	for i, t := range decls.DNSServerOrder {
+		pos[t] = i
+	}
+	if _, known := pos[tag]; !known {
+		return false
+	}
+	enabled, known := decls.DNSServerEnabled[tag]
+	dns.Servers = insertTemplateServer(dns.Servers, DNSServer{Kind: DNSServerKindTemplate, Tag: tag, Enabled: enabled || !known}, pos)
+	return true
+}
+
 // insertTemplateServer — место новой шаблонной записи по номеру каталога pos.
 func insertTemplateServer(servers []DNSServer, srv DNSServer, pos map[string]int) []DNSServer {
 	at, last := -1, -1

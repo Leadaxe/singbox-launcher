@@ -214,7 +214,7 @@ func (p *ownPage) drawRefused() {
 		p.anyway = false
 	}
 	p.connect.SetText(locale.TN(1, "Connect"))
-	place := p.question
+	place, asks := p.question, false
 	if p.anyway {
 		p.connect.SetText(locale.T("Connect anyway"))
 		texts := newColumn(-theme.InnerPadding(), wrapped(locale.T("Did not pass the check:")))
@@ -232,6 +232,7 @@ func (p *ownPage) drawRefused() {
 		place = p.refused
 	}
 	if name := p.offersServer(); name != "" && (p.anyway || len(p.link.content.Objects) > 0) && !p.link.running && !p.busy && !p.declined {
+		asks = true // it has a blue button of its own
 		place.Add(container.NewBorder(nil, nil, gap(iconBeside(theme.WarningIcon(), 7, 4).MinSize().Width), nil,
 			askServer(name, func() {
 				connect := p.anyway
@@ -253,6 +254,7 @@ func (p *ownPage) drawRefused() {
 	}
 	p.refused.Refresh()
 	p.question.Refresh()
+	setMain(p.connect, !asks)
 }
 
 // offersServer — no model fits and the service refused by country.

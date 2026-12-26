@@ -109,7 +109,7 @@ func buildTaildropSection(cmd tailscaleCommands, win fyne.Window, box *fyne.Cont
 		return
 	}
 	note := func(text string) {
-		l := widget.NewLabel(text)
+		l := fynewidget.NewLabel(text)
 		l.Wrapping = fyne.TextWrapWord
 		l.Importance = widget.LowImportance
 		box.Add(l)
@@ -165,7 +165,6 @@ func buildTaildropSection(cmd tailscaleCommands, win fyne.Window, box *fyne.Cont
 				})
 			}()
 		})
-		save.Importance = widget.HighImportance
 		del = widget.NewButton(locale.T("Delete"), func() {
 			dialog.ShowConfirm(locale.T("Delete file"),
 				locale.Tf("Delete %s from the inbox?", f.Name), func(yes bool) {
@@ -201,7 +200,7 @@ func taildropFileDetails(size, sender string) string {
 func taildropFileRow(name, details string, actions fyne.CanvasObject) fyne.CanvasObject {
 	title := widget.NewLabel(name)
 	title.Truncation = fyne.TextTruncateEllipsis
-	sub := widget.NewLabel(details)
+	sub := fynewidget.NewLabel(details)
 	sub.Importance = widget.LowImportance
 	sub.Truncation = fyne.TextTruncateEllipsis
 	return container.NewBorder(nil, nil, nil, container.NewCenter(actions), container.NewVBox(title, sub))
@@ -227,7 +226,7 @@ func showTaildropSaved(win fyne.Window, path string) {
 // canSendTaildrop — устройство принимает файл от этого узла (как у LxBox:
 // в сети, canReceiveFiles, не расшаренное).
 func canSendTaildrop(st services.TailscaleStatus, p services.TailscalePeer) bool {
-	return st.CanShareFiles && p.Online && p.CanReceiveFiles && !p.ShareeNode
+	return st.CanSendFiles(p)
 }
 
 // sendTaildropFile — выбор файлов системным диалогом (Finder / Проводник,
@@ -381,7 +380,7 @@ func showTaildropSendText(cmd tailscaleCommands, win fyne.Window, tag string, p 
 	if app := fyne.CurrentApp(); app != nil && app.Clipboard() != nil {
 		entry.SetText(app.Clipboard().Content())
 	}
-	status := widget.NewLabel("")
+	status := fynewidget.NewLabel("")
 	status.Wrapping = fyne.TextWrapWord
 	status.Importance = widget.LowImportance
 

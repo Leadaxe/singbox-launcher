@@ -42,6 +42,9 @@ type jsonRejectedRecord struct {
 	// Reason — почему запись не стала узлом (текст парсера, английский: он же
 	// едет в диагностику).
 	Reason string
+	// Err — та же причина ошибкой: окно показывает её на своём языке. nil у
+	// причин, которые пришли строкой.
+	Err error
 	// Code — машинный код причины из contract/registry/warnings.json (D-088);
 	// пустой у путей, которым код ещё не назначен.
 	Code string
@@ -76,17 +79,12 @@ type jsonRejectSink struct {
 	records []jsonRejectedRecord
 }
 
-// add запоминает отбраковку на позиции afterNodes.
+// addCoded запоминает отбраковку на позиции afterNodes с машинным кодом причины
+// (D-088); код пуст — причине он не назначен.
 //
 // Запись без исходника не запоминается по тому же правилу, что и в
 // `bodyParseState.reject`: «unsupported без origin» — форма, которую модель не
 // держит, и показать пользователю было бы нечего.
-func (s *jsonRejectSink) add(afterNodes int, reason, originRaw string) {
-	s.addCoded(afterNodes, reason, "", originRaw)
-}
-
-// addCoded — та же отбраковка с машинным кодом причины (D-088). Код везут
-// только те пути, которым он назначен; остальные зовут add.
 func (s *jsonRejectSink) addCoded(afterNodes int, reason, code, originRaw string) {
 	if s == nil {
 		return
@@ -100,6 +98,18 @@ func (s *jsonRejectSink) addCoded(afterNodes int, reason, code, originRaw string
 		Code:       code,
 		OriginRaw:  originRaw,
 	})
+}
+
+// addErr — отбраковка с причиной-ошибкой.
+func (s *jsonRejectSink) addErr(afterNodes int, err error, code, originRaw string) {
+	if s == nil || err == nil {
+		return
+	}
+	had := len(s.records)
+	s.addCoded(afterNodes, err.Error(), code, originRaw)
+	if len(s.records) > had {
+		s.records[had].Err = err
+	}
 }
 
 // list — накопленные отбраковки (копия: читатель не портит накопитель).

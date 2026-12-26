@@ -41,7 +41,6 @@ package tabs
 import (
 	"encoding/json"
 	"fmt"
-	"strings"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -49,11 +48,12 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core/config"
-	"singbox-launcher/core/config/nodeflow"
 	"singbox-launcher/core/config/registry"
 	corestate "singbox-launcher/core/state"
+	"singbox-launcher/core/stateedit"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
-	"singbox-launcher/internal/nodewarn"
+	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 	"singbox-launcher/ui/configurator/tailscaledoc"
 	"singbox-launcher/ui/configurator/tailscalewidgets"
@@ -69,35 +69,8 @@ const tailscaleBlockNoteText = "Using an exit node sends this node's traffic thr
 // (NodeSchemeForSingboxType), своего имени схемы форма не держит.
 const tailscaleSingboxType = "tailscale"
 
-// Ключи тела, которые пишет форма. Снятие любого из них санитайзером =
-// ввод негоден, и тело не пишется.
-const (
-	tailscaleKeyAdvertiseExit   = "advertise_exit_node"
-	tailscaleKeyExitNode        = "exit_node"
-	tailscaleKeyDisableTaildrop = "disable_taildrop"
-	// tailscaleKeyAcceptRoutes — принимать подсети, анонсированные другими
-	// машинами tailnet (как галка окна добавления); выкл — поле снимается.
-	tailscaleKeyAcceptRoutes = "accept_routes"
-)
-
-// tailscaleKeyExitLAN — спутник exit_node из JSON; форма его не пишет, только
-// снимает вместе с выходом (см. applyTailscaleRole).
-const tailscaleKeyExitLAN = "exit_node_allow_lan_access"
-
-// tailscaleRoleKeys — те же ключи списком: порядок = порядок проверки
-// отказа санитайзера.
-var tailscaleRoleKeys = []string{tailscaleKeyAdvertiseExit, tailscaleKeyExitNode, tailscaleKeyDisableTaildrop, tailscaleKeyAcceptRoutes}
-
 // tailscaleRole — роль узла в tailnet в виде, пригодном для формы.
-type tailscaleRole struct {
-	AdvertiseExit bool
-	ExitNode      string
-	// AllowTaildrop — «Allow Taildrop» (контракт 1.1.150): в теле явное
-	// `disable_taildrop: false`. Поля нет — выключено: сборка эмитит true.
-	AllowTaildrop bool
-	// AcceptRoutes — `accept_routes: true` в теле; поля нет — выключено.
-	AcceptRoutes bool
-}
+type tailscaleRole = stateedit.TailscaleRole
 
 // tailscaleSchemeOfBody — схема реестра по типу тела, если это Tailscale.
 // Пусто — блок узлу не показывается.
@@ -157,152 +130,46 @@ func tailscaleBuildAdditionsJSON(body []byte, tag, stateDirID, remoteRoot string
 
 // readTailscaleRole достаёт роль из тела узла.
 func readTailscaleRole(node *wizardmodels.Node) tailscaleRole {
-	var out tailscaleRole
-	if node == nil || len(node.Body) == 0 {
-		return out
-	}
 	var ob map[string]interface{}
-	if err := json.Unmarshal(node.Body, &ob); err != nil {
-		return out
+	if node != nil {
+		_ = json.Unmarshal(node.Body, &ob) // не разобралось — роль пуста
 	}
-	out.AdvertiseExit, _ = ob[tailscaleKeyAdvertiseExit].(bool)
-	out.ExitNode, _ = ob[tailscaleKeyExitNode].(string)
-	out.ExitNode = strings.TrimSpace(out.ExitNode)
-	if v, ok := ob[tailscaleKeyDisableTaildrop].(bool); ok && !v {
-		out.AllowTaildrop = true
-	}
-	out.AcceptRoutes, _ = ob[tailscaleKeyAcceptRoutes].(bool)
-	return out
+	return stateedit.TailscaleRoleOf(ob)
 }
 
-// applyTailscaleRole записывает роль в тело узла.
-//
-// Тело правится КЛЮЧАМИ, а не пересборкой: у узла есть поля, которых форма
-// не знает (auth_key, advertise_routes, listen_port…), и пересборка молча
-// их бы потеряла. Снятое с формы поле УДАЛЯЕТСЯ из тела, а не пишется
-// false/"": дефолт ядра тот же, а лишний ключ в теле — лишняя строка в
-// конфиге и в JSON-вкладке.
-//
-// `exit_node_allow_lan_access` из JSON остаётся, пока у узла есть выход, и
-// снимается вместе с ним: без exit_node его снял бы реестр (`requires`).
-//
-// Ошибка = ОТКАТ: узел остаётся прежним, вызывающий показывает причину.
+// applyTailscaleRole записывает роль в тело узла (stateedit.WriteTailscaleRole —
+// та же, что у Debug API): прочие поля целы, выключенное поле удаляется, роли
+// исключают друг друга. Ошибка — откат: вызывающий показывает причину.
 func applyTailscaleRole(node *wizardmodels.Node, r tailscaleRole) error {
-	if node == nil || len(node.Body) == 0 {
+	if !tailscaleEditableNode(node) {
 		return fmt.Errorf("%s", locale.T("Node has no body to edit"))
 	}
-	var ob map[string]interface{}
-	if err := json.Unmarshal(node.Body, &ob); err != nil {
-		return err
-	}
-	delete(ob, tailscaleKeyAdvertiseExit)
-	delete(ob, tailscaleKeyExitNode)
-	if r.AdvertiseExit {
-		// Роли взаимоисключающие: на анонсе чужой выход в тело не пишется,
-		// даже если строка осталась заполненной с прошлого состояния галки.
-		ob[tailscaleKeyAdvertiseExit] = true
-	} else if exit := strings.TrimSpace(r.ExitNode); exit != "" {
-		ob[tailscaleKeyExitNode] = exit
-	}
-	if _, hasExit := ob[tailscaleKeyExitNode]; !hasExit {
-		delete(ob, tailscaleKeyExitLAN)
-	}
-	// «Allow Taildrop»: вкл — явное false, выкл — поле снимается (тело без
-	// поля и значит «выключено», контракт 1.1.150).
-	delete(ob, tailscaleKeyDisableTaildrop)
-	if r.AllowTaildrop {
-		ob[tailscaleKeyDisableTaildrop] = false
-	}
-	delete(ob, tailscaleKeyAcceptRoutes)
-	if r.AcceptRoutes {
-		ob[tailscaleKeyAcceptRoutes] = true
-	}
-	return writeTailscaleBody(node, ob)
-}
-
-// writeTailscaleBody — единственная запись тела формой.
-//
-// Тело проходит `nodeflow.Sanitize` → `nodeflow.Emit`, как на всех
-// остальных входах, и коды узла пересчитываются по тому же реестру.
-// Вердикт уровня узла (`Drop`) — ОТКАТ; снятый санитайзером ключ формы —
-// отказ с текстом кода (awgRejectedInput — общий с блоком обфускации).
-//
-// У узла с источником-телом (вид `json`) источник правится вместе с телом:
-// иначе «Regen from raw» вернул бы прежнюю роль, а подпись «origin above
-// is ignored» врала бы о том, что в источнике лежит. Так же поступает
-// Save choice вкладки Network (core.WriteTailscaleExitNodeChoice). Узел из
-// ссылки или INI у Tailscale не бывает (URI-формы у схемы нет), но если
-// происхождение всё же иного вида — оно не трогается, как у правки тела.
-func writeTailscaleBody(node *wizardmodels.Node, ob map[string]interface{}) error {
-	bodyBefore := node.Body
-	scheme := tailscaleSchemeOfBody(ob)
-	if scheme == "" {
-		return fmt.Errorf("%s", locale.T("Node has no body to edit"))
-	}
-	res := nodeflow.Sanitize(scheme, ob)
-	if res.Drop != nil {
-		if msg := nodewarn.Summary(nodewarn.FromParsed([]nodeflow.Warning{*res.Drop})); msg != "" {
-			return fmt.Errorf("%s", msg)
-		}
-		return fmt.Errorf("%s", res.Drop.Code)
-	}
-	if err := awgRejectedInput(res, ob, tailscaleRoleKeys); err != nil {
-		return err
-	}
-	emitted, err := nodeflow.Emit(scheme, res.Clean)
-	if err != nil {
-		return err
-	}
-	// Emit снимает managed-ключ "type" — вернуть его обязан пишущий тело.
-	stamped, err := config.StampBodyType(scheme, emitted, ob)
-	if err != nil {
-		return err
-	}
-	node.Body = stamped
-	node.ReplaceDerivedWarnings(nodewarn.FromParsed(res.Warnings))
-	// Вердикт ядра привязан к ТЕЛУ: смена роли сменила тело — приговор о
-	// прежнем недействителен (SPEC 132, PARSING_PRINCIPLES §9.4).
-	node.RevalidateCoreVerdictAfterBodyChange(bodyBefore)
-	// Источник JSON-узла — тело, которое форма собрала: оно в форме
-	// sing-box, вид `singbox` (у узла `xray` прежний текст Xray заменяется —
-	// правка другим диалектом меняет вид, контракт 1.1.165 §11 п.4).
-	// Запись без смены тела исходник не трогает: набранный текст с
-	// комментариями иначе стал бы голым телом от повторного коммита формы.
-	if (node.Origin == nil || node.Origin.IsJSON()) && !sameJSONValue(bodyBefore, stamped) {
-		o := wizardmodels.Origin{}
-		if node.Origin != nil {
-			o = *node.Origin
-		}
-		o.Kind = wizardmodels.OriginKindSingbox
-		o.Raw = string(stamped)
-		node.Origin = &o
-	}
-	return nil
+	return wizardbusiness.BodyRefusalText(stateedit.WriteTailscaleRole(node, r), nil)
 }
 
 // tailscaleBlock — блок роли в tailnet в форме узла: виджеты плюс
 // перечитывание из узла. Отдельный тип по той же причине, что и awgBlock:
 // состояние блока живёт своей жизнью и перечитывается после Regen.
 type tailscaleBlock struct {
-	advExit  *widget.Check
+	advExit  *fynewidget.Switch
 	exitNode *widget.Entry
 	// acceptRts — «Accept routes» под строкой Exit node; от роли выхода не зависит.
-	acceptRts *widget.Check
-	taildrop  *widget.Check
+	acceptRts *fynewidget.Switch
+	taildrop  *fynewidget.Switch
 	// Настройки Taildrop записи узла (SPEC 179): действуют при разрешённом Taildrop.
-	commands   *widget.Check
-	autosave   *widget.Check
+	commands   *fynewidget.Switch
+	autosave   *fynewidget.Switch
 	doubleCopy *widget.Select
 	// doubleCopyRow скрыт, когда жеста нет: удалённая машина, платформа без него.
-	doubleCopyRow fyne.CanvasObject
+	doubleCopyRow *fynewidget.SettingsRow
 	// doubleCopyChoices — устройства работающего узла; ok=false — жеста нет.
 	doubleCopyChoices func() ([]corestate.TaildropPeer, bool)
 	// doubleCopyPeers — подпись варианта выбора → устройство.
 	doubleCopyPeers map[string]corestate.TaildropPeer
 	// exitRow — строка, которую гасит галка «быть выходом».
-	exitRow fyne.CanvasObject
+	exitRow *fynewidget.SettingsRow
 	// content — всё, что блок добавляет в форму, одним объектом.
-	content *fyne.Container
+	content *fynewidget.SettingsBlock
 	// syncing — идёт программная запись значений; обработчики не считают её
 	// правкой пользователя.
 	syncing bool
@@ -347,14 +214,14 @@ func newTailscaleBlock(
 		}
 	}
 	b.exitNode.OnChanged = func(string) { commit() }
-	b.advExit = widget.NewCheck(locale.T("Advertise this node as an exit node"), func(bool) {
+	b.advExit = fynewidget.NewSwitch(func(bool) {
 		b.syncExitRole()
 		commit()
 	})
 
-	b.acceptRts = widget.NewCheck(locale.T("Accept routes advertised by other nodes"), func(bool) { commit() })
+	b.acceptRts = fynewidget.NewSwitch(func(bool) { commit() })
 
-	b.taildrop = widget.NewCheck(locale.T("Allow Taildrop (send and receive files)"), func(bool) {
+	b.taildrop = fynewidget.NewSwitch(func(bool) {
 		b.syncTaildrop()
 		commit()
 	})
@@ -372,10 +239,10 @@ func newTailscaleBlock(
 			onApplied()
 		}
 	}
-	b.commands = widget.NewCheck(locale.T("Accept clipboard and links from my devices"), func(on bool) {
+	b.commands = fynewidget.NewSwitch(func(on bool) {
 		recordEdit(func(n *wizardmodels.Node) { n.DisableTaildropCommands = !on })
 	})
-	b.autosave = widget.NewCheck(locale.T("Save received files to Downloads"), func(on bool) {
+	b.autosave = fynewidget.NewSwitch(func(on bool) {
 		recordEdit(func(n *wizardmodels.Node) { n.DisableTaildropAutosave = !on })
 	})
 	b.doubleCopy = widget.NewSelect(nil, func(choice string) {
@@ -386,20 +253,13 @@ func newTailscaleBlock(
 			}
 		})
 	})
-	b.doubleCopyRow = container.NewBorder(nil, nil, widget.NewLabel(locale.T("Send double copy to")), nil, b.doubleCopy)
-	// Буфер, ссылки и Downloads — этого компьютера, узлу удалённой машины они ни к чему.
-	if remoteTarget {
-		b.commands.Hide()
-		b.autosave.Hide()
+	field := func(o fyne.CanvasObject) fyne.CanvasObject { return fynewidget.FixedWidth(sourceFieldWidth, o) }
+	b.doubleCopyRow = fynewidget.NewSettingsRow(locale.T("Send double copy to"), "", field(b.doubleCopy))
+	documented := func(name string, sw *fynewidget.Switch, url string) *fynewidget.SettingsRow {
+		row := fynewidget.NewSettingsRow(name, "", container.NewHBox(container.NewCenter(tailscaledoc.Button(url)), sw))
+		row.Switch = sw
+		return row
 	}
-
-	note := widget.NewLabel(locale.T(tailscaleBlockNoteText))
-	note.Wrapping = fyne.TextWrapWord
-	note.Importance = widget.LowImportance
-
-	b.exitRow = container.NewBorder(nil, nil, widget.NewLabel(locale.T("Exit node")), tailscaledoc.Button(tailscaledoc.UseExitNodeURL), b.exitNode)
-	// Галка-переключатель роли стоит НАД тем, что от неё зависит: скрытая ею
-	// строка лежит ниже, и переключение не двигает саму галку под курсором.
 	editAWG := widget.NewButton(locale.T("Edit AWG profile"), func() {
 		node := nodeRef()
 		if node == nil {
@@ -432,7 +292,9 @@ func newTailscaleBlock(
 				dialog.ShowError(err, win)
 				return
 			}
-			if err := writeTailscaleBody(node, ob); err != nil {
+			scheme := tailscaleSchemeOfBody(ob)
+			fields := []string{"awg", "underlay_mode", "wireguard_dialer", "derp_dialer", "derp_region", "derp_servers", "disable_control_derp_servers"}
+			if err := wizardbusiness.BodyRefusalText(stateedit.WriteBody(node, scheme, ob, fields), nil); err != nil {
 				dialog.ShowError(err, win)
 				return
 			}
@@ -441,18 +303,24 @@ func newTailscaleBlock(
 			}
 		}, win)
 	})
-	b.content = container.NewVBox(
-		sectionHeader(locale.T("Tailscale")),
+	commands := fynewidget.NewSettingsRow(locale.T("Accept clipboard and links from my devices"), "", b.commands)
+	autosave := fynewidget.NewSettingsRow(locale.T("Save received files to Downloads"), "", b.autosave)
+	// Буфер, ссылки и Downloads — этого компьютера, узлу удалённой машины они ни к чему.
+	commands.Hidden, autosave.Hidden = remoteTarget, remoteTarget
+	b.exitRow = fynewidget.NewSettingsRow(locale.T("Exit node"), "", container.NewHBox(
+		container.NewCenter(tailscaledoc.Button(tailscaledoc.UseExitNodeURL)), field(b.exitNode)))
+	// Переключатель роли стоит НАД тем, что от него зависит: скрытая им
+	// строка лежит ниже, и переключение не двигает его из-под курсора.
+	b.content = fynewidget.NewSettingsBlock(locale.T("Tailscale"),
 		editAWG,
-		tailscaledoc.With(b.advExit, tailscaledoc.AdvertiseExitURL),
+		documented(locale.T("Advertise this node as an exit node"), b.advExit, tailscaledoc.AdvertiseExitURL),
 		b.exitRow,
-		tailscaledoc.With(b.acceptRts, tailscaledoc.SubnetRoutesURL),
-		tailscaledoc.With(b.taildrop, tailscaledoc.TaildropURL),
-		b.commands,
-		b.autosave,
+		documented(locale.T("Accept routes advertised by other nodes"), b.acceptRts, tailscaledoc.SubnetRoutesURL),
+		documented(locale.T("Allow Taildrop (send and receive files)"), b.taildrop, tailscaledoc.TaildropURL),
+		commands,
+		autosave,
 		b.doubleCopyRow,
-		note,
-	)
+	).WithNote(locale.T(tailscaleBlockNoteText))
 	return b
 }
 
@@ -494,10 +362,12 @@ func (b *tailscaleBlock) loadDoubleCopy(current *corestate.TaildropPeer) {
 		peers, supported = b.doubleCopyChoices()
 	}
 	if !supported {
-		b.doubleCopyRow.Hide()
+		b.doubleCopyRow.Hidden = true
+		b.content.Refresh()
 		return
 	}
-	b.doubleCopyRow.Show()
+	b.doubleCopyRow.Hidden = false
+	b.content.Refresh()
 	none := locale.T("Not selected")
 	options := []string{none}
 	b.doubleCopyPeers = map[string]corestate.TaildropPeer{}
@@ -545,9 +415,6 @@ func (b *tailscaleBlock) syncTaildrop() {
 // syncExitRole гасит строку чужого выхода, пока узел сам анонсируется
 // выходом: ядро обе роли разом не принимает (см. шапку файла).
 func (b *tailscaleBlock) syncExitRole() {
-	if b.advExit.Checked {
-		b.exitRow.Hide()
-		return
-	}
-	b.exitRow.Show()
+	b.exitRow.Hidden = b.advExit.Checked
+	b.content.Refresh()
 }

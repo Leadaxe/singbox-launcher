@@ -11,7 +11,6 @@ import (
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
-	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
 	"singbox-launcher/internal/icons"
 )
@@ -31,8 +30,8 @@ type IconLabel struct {
 // NewIconLabel — надпись со значком; icon nil — значка нет, и места под него
 // тоже.
 func NewIconLabel(icon fyne.Resource, text string) *IconLabel {
-	l := widget.NewLabel(text)
-	return newIconLabel(icon, l, l, nil)
+	l := NewLabel(text)
+	return newIconLabel(icon, &l.Label, l, nil)
 }
 
 // NewIconTipLabel — то же с подсказкой при наведении (SetToolTip).
@@ -40,8 +39,8 @@ func NewIconLabel(icon fyne.Resource, text string) *IconLabel {
 // Отдельно: надпись с подсказкой ловит мышь сама, и строка под ней не узнала
 // бы о наведении.
 func NewIconTipLabel(icon fyne.Resource, text string) *IconLabel {
-	l := ttwidget.NewLabel(text)
-	return newIconLabel(icon, &l.Label, l, l.SetToolTip)
+	l := NewTipLabel(text)
+	return newIconLabel(icon, &l.Label.Label, l, l.SetToolTip)
 }
 
 func newIconLabel(icon fyne.Resource, label *widget.Label, obj fyne.CanvasObject, tip func(string)) *IconLabel {

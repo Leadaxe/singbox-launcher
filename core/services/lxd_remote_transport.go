@@ -146,6 +146,7 @@ func (t *LxdRemoteTransport) Close() error {
 	// молотить ошибки до отмены контекста.
 	t.stopTailscaleStream()
 	t.stopOpenConnectStream()
+	t.client.CloseIdleConnections()
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.conn == nil {

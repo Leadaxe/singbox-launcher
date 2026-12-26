@@ -11,6 +11,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
@@ -96,7 +97,7 @@ func deleteDialogLine(text string) *widget.Label {
 
 func deleteDialogHeader(text string) *widget.Label {
 	l := deleteDialogLine(text)
-	l.TextStyle = fyne.TextStyle{Bold: true}
+	l.TextStyle = uitheme.Heading
 	return l
 }
 

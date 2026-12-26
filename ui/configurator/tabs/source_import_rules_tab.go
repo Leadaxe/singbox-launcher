@@ -55,7 +55,7 @@ func newImportRulesTab(
 ) *importRulesTab {
 	t := &importRulesTab{win: win, edited: edited, live: live, fetch: fetch}
 
-	enabled := widget.NewCheck(locale.T("Enable import rules"), nil)
+	enabledRow, enabled := fynewidget.NewSwitchRow(locale.T("Enable import rules"), locale.T(importRulesHintText), nil)
 	if s := edited(); s != nil {
 		enabled.SetChecked(s.ImportRulesOn())
 	}
@@ -65,10 +65,6 @@ func newImportRulesTab(
 			t.syncBanner()
 		}
 	}
-	hint := widget.NewLabel(locale.T(importRulesHintText))
-	hint.Wrapping = fyne.TextWrapWord
-	hint.Importance = widget.LowImportance
-
 	changed := widget.NewLabel(locale.T(importRulesChangedText))
 	changed.Wrapping = fyne.TextWrapWord
 	changed.Importance = widget.WarningImportance
@@ -83,10 +79,10 @@ func newImportRulesTab(
 	addBtn := widget.NewButtonWithIcon(locale.T("Add rule"), theme.ContentAddIcon(), func() {
 		t.openEditor(-1)
 	})
-	top := container.NewVBox(enabled, hint, t.banner, t.errLabel, widget.NewSeparator())
+	top := fynewidget.NewCards(fynewidget.NewSettingsBlock("", enabledRow), container.NewVBox(t.banner, t.errLabel))
 	t.content = container.NewBorder(top,
 		container.NewHBox(addBtn, layout.NewSpacer()), nil, nil,
-		container.NewVScroll(t.rows))
+		fynewidget.NewFramedPanel(container.NewVScroll(t.rows)))
 	t.rebuild()
 	return t
 }
@@ -125,7 +121,7 @@ func (t *importRulesTab) rebuild() {
 	rules := t.rules()
 	t.rows.Objects = nil
 	if len(rules) == 0 {
-		empty := widget.NewLabel(locale.T(importRulesEmptyText))
+		empty := fynewidget.NewLabel(locale.T(importRulesEmptyText))
 		empty.Wrapping = fyne.TextWrapWord
 		empty.Importance = widget.LowImportance
 		t.rows.Add(empty)
@@ -138,7 +134,7 @@ func (t *importRulesTab) rebuild() {
 }
 
 func (t *importRulesTab) row(i int, r importrules.Rule, total int) fyne.CanvasObject {
-	check := widget.NewCheck("", nil)
+	check := fynewidget.NewSwitch(nil)
 	check.SetChecked(r.Enabled)
 	check.OnChanged = func(on bool) {
 		if t.busy() {
@@ -150,7 +146,7 @@ func (t *importRulesTab) row(i int, r importrules.Rule, total int) fyne.CanvasOb
 		t.setRules(rules)
 	}
 
-	summary := ttwidget.NewLabel(r.Summary())
+	summary := fynewidget.NewTipLabel(r.Summary())
 	summary.Truncation = fyne.TextTruncateEllipsis
 	summary.SetToolTip(r.Summary())
 	if !r.Enabled {
@@ -198,7 +194,8 @@ func (t *importRulesTab) row(i int, r importrules.Rule, total int) fyne.CanvasOb
 			}
 		}, t.win)
 	}))
-	return container.NewBorder(nil, nil, check, right, summary)
+	right.Add(check)
+	return container.NewBorder(nil, nil, nil, right, summary)
 }
 
 // syncBanner — плашка видна, пока узлы получены не с теми правилами, что на
@@ -345,7 +342,7 @@ func importRulesTrail(n *wizardmodels.Node) fyne.CanvasObject {
 	for _, c := range n.RuleChanges {
 		text += "\n" + c
 	}
-	l := widget.NewLabel(text)
+	l := fynewidget.NewLabel(text)
 	l.Wrapping = fyne.TextWrapBreak
 	l.Importance = widget.LowImportance
 	return l

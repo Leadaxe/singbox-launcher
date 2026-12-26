@@ -11,8 +11,10 @@ import (
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
 
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
@@ -90,9 +92,9 @@ func (e *condStackEditor) relayout() {
 
 // ruleJoinLabel — подпись связки между рамками («AND», «OR»).
 func ruleJoinLabel(text string) fyne.CanvasObject {
-	l := widget.NewLabel(text)
+	l := fynewidget.NewLabel(text)
 	l.Importance = widget.LowImportance
-	l.TextStyle = fyne.TextStyle{Bold: true}
+	l.TextStyle = uitheme.Heading
 	return container.NewCenter(l)
 }
 

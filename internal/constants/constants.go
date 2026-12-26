@@ -174,6 +174,9 @@ const (
 	// вместе с ним, как RemoteDaemonDocsURL).
 	LauncherDocsBaseURL = "https://github.com/Leadaxe/singbox-launcher/blob/main/docs/"
 	CoreDocsBaseURL     = "https://github.com/Leadaxe/sing-box-lx/blob/lx/docs-lx/"
+	// ExplainedDocsBaseURL — разъяснения настроек, общие с L×Box: база + `<имя>.md`
+	// или `<имя>.ru.md`.
+	ExplainedDocsBaseURL = "https://github.com/Leadaxe/LxBox/blob/main/docs/explained/"
 )
 
 // sing-box core download source (SPEC 072, Variant A). The launcher ships the
@@ -201,6 +204,10 @@ const SingboxCoreRepo = "Leadaxe/sing-box-lx" // core for all platforms (XHTTP +
 // docs/RELEASE_PROCESS.md §5.1.
 const RequiredCoreVersion = "1.14.11-lx.61"
 
+// PreviewCoreVersion — the core of the next line a person may choose for this
+// computer at their own risk. Builds do not carry it, machines are not offered it.
+const PreviewCoreVersion = "1.15.0-lx.1-rc.13"
+
 // AppVersion — git describe output. Set by build scripts via -ldflags.
 //
 // RequiredTemplateRef — pinned commit ref of wizard_template.json. CI build
@@ -213,7 +220,7 @@ const RequiredCoreVersion = "1.14.11-lx.61"
 // HEAD. See docs/RELEASE_PROCESS.md §5.2.
 var (
 	AppVersion          = "v-local-test"
-	RequiredTemplateRef = "2104ed6ad5d7e4d2b40a990b9a64fc4048c16135"
+	RequiredTemplateRef = "68edd5e4d37174b03ac2875008d9b9d76d1d3195"
 )
 
 // GetMyBranch возвращает ветку репозитория для загрузки ассетов, у которых нет

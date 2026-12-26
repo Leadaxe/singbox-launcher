@@ -21,6 +21,7 @@ import (
 	"singbox-launcher/core/config/subscription"
 	"singbox-launcher/core/state"
 	"singbox-launcher/internal/jsonfmt"
+	"singbox-launcher/internal/usererr"
 )
 
 // init подставляет реализацию в state: пакет config импортируется каждым
@@ -207,7 +208,7 @@ func canonicalNodeFromEntry(subID string, e *subscription.ParsedBodyEntry) (stat
 
 	bodyJSON, warns, drop := materializeParsedNodeBody(e.Node)
 	if drop != nil {
-		return state.Node{}, fmt.Errorf("%s", dropReason(drop))
+		return state.Node{}, dropErr(drop)
 	}
 	return state.Node{
 		Kind:    state.SourceKindServer,
@@ -250,7 +251,7 @@ func materializeServerForMigration(req state.MigrationServerRequest) (*state.Mig
 		}
 		body, warns, drop := materializeParsedNodeBody(node)
 		if drop != nil {
-			return nil, fmt.Errorf("manual config_json: %s", dropReason(drop))
+			return nil, usererr.Userf("manual config_json: %s", dropErr(drop))
 		}
 		return &state.MigrationServerResult{
 			Body:       body,
@@ -278,7 +279,7 @@ func materializeServerForMigration(req state.MigrationServerRequest) (*state.Mig
 
 	line := subscription.NormalizeSubscriptionTextLine(req.URI)
 	if line == "" {
-		return nil, fmt.Errorf("no URI and no config_json")
+		return nil, usererr.Userf("no URI and no config_json")
 	}
 	// Контейнер Amnezia `vpn://` — источник, а не происхождение узла
 	// (контракт 1.1.72/1.1.80): узел собирается из текста `.conf` контейнера,
@@ -308,11 +309,11 @@ func materializeServerForMigration(req state.MigrationServerRequest) (*state.Mig
 		return nil, err
 	}
 	if node == nil {
-		return nil, fmt.Errorf("URI parsed to no node")
+		return nil, usererr.Userf("URI parsed to no node")
 	}
 	body, warns, drop := materializeParsedNodeBody(node)
 	if drop != nil {
-		return nil, fmt.Errorf("%s", dropReason(drop))
+		return nil, dropErr(drop)
 	}
 	return &state.MigrationServerResult{
 		Body:       body,
@@ -330,24 +331,24 @@ func materializeServerForMigration(req state.MigrationServerRequest) (*state.Mig
 // собирать. Пользователю это сообщается ошибкой, а не выбором наугад.
 func materializeWGConfBlock(blocks []string) (*state.MigrationServerResult, error) {
 	if len(blocks) > 1 {
-		return nil, fmt.Errorf("wg-quick text carries %d [Interface] blocks — one node needs exactly one", len(blocks))
+		return nil, usererr.Userf("wg-quick text carries %d [Interface] blocks — one node needs exactly one", len(blocks))
 	}
 	raw := blocks[0]
 	// Текст `.conf` ведёт СЕКЦИЯ реестра напрямую: промежуточная ссылка
 	// `wireguard://` больше не строится (SPEC 133).
 	node, err, known := subscription.ParseWGConfByEngine(raw, nil)
 	if !known {
-		return nil, fmt.Errorf("wg-quick block: not recognized as a WireGuard config")
+		return nil, usererr.Userf("wg-quick block: not recognized as a WireGuard config")
 	}
 	if err != nil {
-		return nil, fmt.Errorf("wg-quick block: %w", err)
+		return nil, usererr.Userf("wg-quick block: %s", err)
 	}
 	if node == nil {
-		return nil, fmt.Errorf("wg-quick block parsed to no node")
+		return nil, usererr.Userf("wg-quick block parsed to no node")
 	}
 	body, warns, drop := materializeParsedNodeBody(node)
 	if drop != nil {
-		return nil, fmt.Errorf("wg-quick block: %s", dropReason(drop))
+		return nil, usererr.Userf("wg-quick block: %s", dropErr(drop))
 	}
 	return &state.MigrationServerResult{
 		Body:       body,
@@ -366,11 +367,11 @@ func materializeProfile(text string) (*state.MigrationServerResult, *configtypes
 		return nil, nil, err
 	}
 	if node == nil {
-		return nil, nil, fmt.Errorf("OpenVPN profile parsed to no node")
+		return nil, nil, usererr.Userf("OpenVPN profile parsed to no node")
 	}
 	body, warns, drop := materializeParsedNodeBody(node)
 	if drop != nil {
-		return nil, nil, fmt.Errorf("OpenVPN profile: %s", dropReason(drop))
+		return nil, nil, usererr.Userf("OpenVPN profile: %s", dropErr(drop))
 	}
 	return &state.MigrationServerResult{
 		Body:       body,
@@ -491,7 +492,7 @@ func materializeServerNode(uri string, configJSON json.RawMessage, authored bool
 		node.Source = configtypes.NodeSourceOther
 		body, warns, drop := materializeParsedNodeBody(node)
 		if drop != nil {
-			return nil, fmt.Errorf("manual config_json: %s", dropReason(drop))
+			return nil, usererr.Userf("manual config_json: %s", dropErr(drop))
 		}
 		return &ServerNodeMaterial{Body: body, OriginKind: kind, OriginRaw: string(configJSON), Warnings: stateWarnings(warns)}, nil
 	}
@@ -519,7 +520,7 @@ func parsedNodeFromJSONSource(raw json.RawMessage) (*configtypes.ParsedNode, str
 	if kind == state.OriginKindXray {
 		node, err := subscription.NodeFromXrayJSON([]byte(text), sourceKind)
 		if err != nil {
-			return nil, "", fmt.Errorf("xray source: %w", err)
+			return nil, "", usererr.Userf("xray source: %s", err)
 		}
 		return node, kind, nil
 	}
@@ -529,7 +530,7 @@ func parsedNodeFromJSONSource(raw json.RawMessage) (*configtypes.ParsedNode, str
 	}
 	node, err := subscription.NodeFromManualConfigJSON(body)
 	if err != nil {
-		return nil, "", fmt.Errorf("manual config_json: %w", err)
+		return nil, "", usererr.Userf("manual config_json: %s", err)
 	}
 	return node, state.OriginKindSingbox, nil
 }
@@ -597,20 +598,20 @@ func materializeVPNLink(link string) ([]vpnLinkMaterial, error) {
 		return nil, err
 	}
 	out := make([]vpnLinkMaterial, 0, len(nodes))
-	var lastDrop string
+	var lastDrop error
 	for i, node := range nodes {
 		body, warns, drop := materializeParsedNodeBody(node)
 		if drop != nil {
-			lastDrop = dropReason(drop)
+			lastDrop = dropErr(drop)
 			continue
 		}
 		out = append(out, vpnLinkMaterial{node: node, body: body, originRaw: origins[i], warnings: stateWarnings(warns)})
 	}
 	if len(out) == 0 {
-		if lastDrop != "" {
-			return nil, fmt.Errorf("vpn:// profile: %s", lastDrop)
+		if lastDrop != nil {
+			return nil, usererr.Userf("vpn:// profile: %s", lastDrop)
 		}
-		return nil, fmt.Errorf("vpn:// profile yielded no nodes")
+		return nil, usererr.Userf("vpn:// profile yielded no nodes")
 	}
 	return out, nil
 }

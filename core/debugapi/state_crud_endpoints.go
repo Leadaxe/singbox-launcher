@@ -6,7 +6,7 @@
 //	DELETE /state/servers?tag=&folder=  — узел + NodeLink на него + include Направлений
 //	GET    /state/folders               — папки (kind=folder), включая пустые
 //	POST   /state/folders               — {name, enabled?} → пустая папка
-//	DELETE /state/folders?folder=&with_nodes= — папка (непустая — только с with_nodes=1)
+//	DELETE /state/folders?folder=&with_nodes=&keep_servers= — папка (непустая — с узлами или вынося их)
 //	POST   /state/rules                 — одна запись правила v8
 //	DELETE /state/rules?num=|name=|ref= — ровно одно правило
 //	POST   /state/dns/servers           — DNS-сервер kind=user
@@ -113,7 +113,7 @@ type addServersReq struct {
 }
 
 func (s *Server) handleStateServers(w http.ResponseWriter, r *http.Request) {
-	s.stateServersWith(w, r, s.localStateAccess())
+	s.stateServersWith(w, r, s.localStateAccess(r))
 }
 
 func (s *Server) stateServersWith(w http.ResponseWriter, r *http.Request, acc stateAccess) {
@@ -125,6 +125,10 @@ func (s *Server) stateServersWith(w http.ResponseWriter, r *http.Request, acc st
 			return
 		}
 		rows, stale := s.nodeStates(acc, st)
+		if tag := r.URL.Query().Get("tag"); tag != "" {
+			s.serverGet(w, r, st, rows, stale)
+			return
+		}
 		all := r.URL.Query().Get("all") == "1"
 		servers := make([]stateedit.NodeState, 0, len(rows))
 		for _, row := range rows {
@@ -144,34 +148,46 @@ func (s *Server) stateServersWith(w http.ResponseWriter, r *http.Request, acc st
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid body: " + err.Error()})
 			return
 		}
-		added := 0
-		var out map[string]any
-		if !s.editStateField(w, acc, stateedit.DetourField, func(st *state.State) error {
+		var res *stateedit.AddServersResult
+		checked := s.coreCheckedNodes(acc, "input", ownNodes{
+			has: func(l state.NodeLink) bool {
+				for _, a := range res.Added {
+					if a.Tag == l.Tag && a.FolderID == l.FolderID {
+						return true
+					}
+				}
+				return false
+			},
+			rejected: func(st *state.State, list []RejectedNode) error {
+				for _, n := range list {
+					res.Refuse(st, n.Link, "the core does not accept it: "+n.Reason)
+				}
+				return unlessChanged(len(res.Added) > 0, nil)
+			},
+		})
+		if !s.editStateField(w, checked, stateedit.DetourField, func(st *state.State) error {
 			addReq := stateedit.AddServersRequest{Input: req.Input, Folder: req.Folder, Tag: req.Tag}
 			if req.Detour != nil {
 				addReq.Detour = &stateedit.DetourRef{Tag: req.Detour.Tag, Folder: req.Detour.Folder}
 			}
-			res, err := stateedit.AddServers(st, s.editTemplate(), addReq)
-			if err != nil {
+			var err error
+			if res, err = stateedit.AddServers(st, s.editTemplate(), addReq); err != nil {
 				return err
 			}
-			where := "root"
-			if len(res.Added) > 0 && res.Added[0].FolderID != "" {
-				where = "folder " + res.Added[0].FolderID
-			}
-			out = map[string]any{
-				"diff_summary": []string{fmt.Sprintf("servers: +%d (%s), %d skipped", len(res.Added), where, len(res.Skipped))},
-				"added":        res.Added,
-				"skipped":      res.Skipped,
-			}
-			if added = len(res.Added); added == 0 {
-				return state.ErrUnchanged
-			}
-			return nil
+			return unlessChanged(len(res.Added) > 0, nil)
 		}) {
 			return
 		}
-		if added == 0 {
+		where := "root"
+		if len(res.Added) > 0 && res.Added[0].FolderID != "" {
+			where = "folder " + res.Added[0].FolderID
+		}
+		out := map[string]any{
+			"diff_summary": []string{fmt.Sprintf("servers: +%d (%s), %d skipped", len(res.Added), where, len(res.Skipped))},
+			"added":        res.Added,
+			"skipped":      res.Skipped,
+		}
+		if len(res.Added) == 0 {
 			// Состояние не тронуто, конфиг пересобирать незачем.
 			out["ok"] = true
 			out["config_rebuilt"] = false
@@ -182,6 +198,18 @@ func (s *Server) stateServersWith(w http.ResponseWriter, r *http.Request, acc st
 		writeJSON(w, http.StatusOK, out)
 
 	case http.MethodPatch:
+		if bodyNames(r, stateedit.BodyField) || bodyNames(r, stateedit.RawField) {
+			s.serverBodyPatch(w, r, acc)
+			return
+		}
+		if bodyNames(r, "tag") {
+			s.serverRename(w, r, acc)
+			return
+		}
+		if !onlyDetour(r) {
+			s.serverSettingsPatch(w, r, acc)
+			return
+		}
 		// Смена detour существующего узла: {"detour":{"tag","folder"}} ставит,
 		// {"detour":null} снимает; так же handshake_detour — jump-сервер узла
 		// WARP. Нужна тестам с impair (SPEC 164 ядра):
@@ -304,7 +332,7 @@ type addFolderReq struct {
 }
 
 func (s *Server) handleStateFolders(w http.ResponseWriter, r *http.Request) {
-	s.stateFoldersWith(w, r, s.localStateAccess())
+	s.stateFoldersWith(w, r, s.localStateAccess(r))
 }
 
 func (s *Server) stateFoldersWith(w http.ResponseWriter, r *http.Request, acc stateAccess) {
@@ -313,6 +341,15 @@ func (s *Server) stateFoldersWith(w http.ResponseWriter, r *http.Request, acc st
 		st, err := acc.load()
 		if err != nil {
 			writeJSON(w, stateErrStatus(err), map[string]any{"error": err.Error()})
+			return
+		}
+		if ref := r.URL.Query().Get("folder"); ref != "" {
+			folder, record, err := stateedit.GetFolder(st, ref)
+			if err != nil {
+				writeStateEditError(w, err)
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"folder": folder, "record": record})
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"folders": stateedit.ListFolders(st)})
@@ -356,6 +393,18 @@ func (s *Server) stateFoldersWith(w http.ResponseWriter, r *http.Request, acc st
 		withNodes, err := boolParam(r, "with_nodes")
 		if err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return
+		}
+		keep, err := boolParam(r, "keep_servers")
+		if err == nil && keep && withNodes {
+			err = errors.New("send one of with_nodes and keep_servers: the first deletes the servers of the folder, the second moves them out of it")
+		}
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return
+		}
+		if keep {
+			s.folderDeleteKeeping(w, acc, ref)
 			return
 		}
 		var res *stateedit.DeleteFolderResult
@@ -427,8 +476,8 @@ func (s *Server) stateRuleAddWith(w http.ResponseWriter, r *http.Request, acc st
 	rule := req.Rule
 	rule.Enabled = req.Enabled == nil || *req.Enabled
 	var out map[string]any
-	if !s.editState(w, acc, func(st *state.State) error {
-		num, err := stateedit.AddRule(st, s.editTemplate(), rule)
+	if !s.editState(w, s.coreChecked(acc, "body"), func(st *state.State) error {
+		num, err := stateedit.AddRule(st, s.editTemplate(), s.recordVarDeclsFor(st), rule)
 		if err != nil {
 			return err
 		}
@@ -509,7 +558,7 @@ type addDNSServerReq struct {
 }
 
 func (s *Server) handleStateDNSServers(w http.ResponseWriter, r *http.Request) {
-	s.stateDNSServersWith(w, r, s.localStateAccess())
+	s.stateDNSServersWith(w, r, s.localStateAccess(r))
 }
 
 func (s *Server) stateDNSServersWith(w http.ResponseWriter, r *http.Request, acc stateAccess) {
@@ -526,7 +575,7 @@ func (s *Server) stateDNSServersWith(w http.ResponseWriter, r *http.Request, acc
 		srv := req.DNSServer
 		srv.Enabled = req.Enabled == nil || *req.Enabled
 		var out map[string]any
-		if !s.editState(w, acc, func(st *state.State) error {
+		if !s.editState(w, s.coreChecked(acc, "body"), func(st *state.State) error {
 			if err := stateedit.AddDNSServer(st, s.editTemplate(), srv); err != nil {
 				return err
 			}
@@ -590,7 +639,7 @@ func (s *Server) stateDNSRuleAddWith(w http.ResponseWriter, r *http.Request, acc
 		return
 	}
 	var out map[string]any
-	if !s.editState(w, acc, func(st *state.State) error {
+	if !s.editState(w, s.coreChecked(acc, "rule"), func(st *state.State) error {
 		idx, err := stateedit.AddDNSRule(st, req.Rule)
 		if err != nil {
 			return err

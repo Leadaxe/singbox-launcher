@@ -148,6 +148,31 @@ func (td *TemplateData) DirectionDirectTag() string {
 	return DefaultDirectionDirectTag
 }
 
+// SystemTerminals — прямые и блокирующие выходы шаблона: тег → "direct" или "block".
+// nil-safe; без шаблона — теги по умолчанию.
+func (td *TemplateData) SystemTerminals() map[string]string {
+	out := map[string]string{DefaultDirectionDirectTag: "direct", DefaultDirectionBlockTag: "block"}
+	if td == nil {
+		return out
+	}
+	if tag := td.DirectionMagicTag("direct", ""); tag != "" {
+		out[tag] = "direct"
+	}
+	out[td.DirectionBlockTag()] = "block"
+	var items []struct {
+		Tag  string `json:"tag"`
+		Type string `json:"type"`
+	}
+	if json.Unmarshal(td.Config["outbounds"], &items) == nil {
+		for _, it := range items {
+			if it.Type == "direct" || it.Type == "block" {
+				out[strings.TrimSpace(it.Tag)] = it.Type
+			}
+		}
+	}
+	return out
+}
+
 // SystemOutboundTags — теги, которые объявляет САМ шаблон, а не пользователь:
 // outbound'ы и endpoint'ы секций `config.outbounds` / `config.endpoints`
 // (у лаунчера — `direct-out` и `block-out`) плюс служебные опции

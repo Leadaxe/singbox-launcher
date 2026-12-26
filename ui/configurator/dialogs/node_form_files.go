@@ -181,7 +181,7 @@ func (l *profileLoader) apply(win fyne.Window, text, path string) {
 		if e, ok := reg.Warning(w.Code); !ok || e.Severity == "info" {
 			continue // сведения без последствий человеку здесь не нужны
 		}
-		if title, _, ok := reg.WarningText(w.Code, locale.GetLang(), w.Params); ok && title != "" {
+		if title, _, ok := reg.WarningText(w.Code, locale.GetLang(), reg.TextParams(w.Code, w.Path, w.Value, w.Params)); ok && title != "" {
 			lines = append(lines, title)
 		}
 	}

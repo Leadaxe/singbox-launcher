@@ -16,9 +16,11 @@ import (
 	"github.com/txthinking/socks5"
 
 	"singbox-launcher/core"
+	"singbox-launcher/core/services"
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/paths"
@@ -190,7 +192,8 @@ func CreateDiagnosticsTab(ac *core.AppController) fyne.CanvasObject {
 			dialogs.ShowError(ac.UIService.MainWindow, err)
 		}
 	})
-	ipServicesRow := container.NewBorder(nil, nil, nil, ipServiceOpenBtn, ipServiceSelect)
+	ipServicesRow := fynewidget.NewSettingsRow(locale.T("IP Check Services:"), "",
+		container.NewHBox(fynewidget.FitSelect(ipServiceSelect), ipServiceOpenBtn))
 
 	openLogWindowButton := widget.NewButtonWithIcon(locale.T("Log window"), icons.Window, func() {
 		OpenLogViewerWindow(ac)
@@ -258,21 +261,25 @@ func CreateDiagnosticsTab(ac *core.AppController) fyne.CanvasObject {
 	foldersRow := container.NewGridWithColumns(2, openLogsFolderButton, openConfigFolderButton)
 	killRow := killSingBoxButton
 
-	rows := []fyne.CanvasObject{
-		widget.NewLabel(" "),
+	actions := container.NewVBox(
 		logWindowRow,
 		foldersRow,
 		cleanRuleSetsButton,
 		killRow,
-	}
-	if mesaBtn != nil {
-		rows = append(rows, mesaBtn)
-	}
-	rows = append(rows,
-		widget.NewLabel(locale.T("IP Check Services:")),
-		ipServicesRow,
 	)
-	return container.NewVBox(rows...)
+	if mesaBtn != nil {
+		actions.Add(mesaBtn)
+	}
+	tools := fynewidget.NewSettingsRow(locale.T("Checks and tools"),
+		locale.T("Where a site goes, which server opens it, DNS, network quality, exact time, keys."),
+		widget.NewButtonWithIcon(locale.T("Open"), icons.Diagnostics, func() {
+			openCoreDiagnosticsWindow(ac, core.CoreTarget{Scope: services.ScopeLocal}, locale.T("This computer"))
+		}))
+	return container.NewPadded(fynewidget.NewSettingsBlock("",
+		tools,
+		fynewidget.SettingsContent(actions),
+		ipServicesRow,
+	))
 }
 
 // buildMesaToggleButton — единственная кнопка управления Mesa3D в UI

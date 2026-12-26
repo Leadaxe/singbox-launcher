@@ -83,6 +83,10 @@ type OutboundGenerationResult struct {
 	// — это «подписка не загрузилась», и чинить надо её.
 	EmptyDirections []string
 
+	// DirectionIssues — настройки Направлений, которые сборка не выполняет
+	// (direction_issues.go). Их же слова — в EmissionWarnings.
+	DirectionIssues []DirectionIssue
+
 	// BrokenChains — источники-цепочки (SPEC 110), не ставшие узлами: ядро
 	// без `with_lx_chain`, недошедшая позиция, нарушенный инвариант.
 	// Пользователь обязан узнать, почему настроенный маршрут не работает, —
@@ -228,9 +232,9 @@ const unknownParseFailureReason = "the source produced no nodes (nothing left af
 // отчёта, а там место под одну фразу. Компактность гарантирована выше
 // (ParseFailureReasons), поэтому склейка не может разрастись.
 func sourceParseFailure(ps ProxySource, reasons []string) SourceExclusion {
-	label := strings.TrimSpace(ps.Label)
-	if label == "" {
-		label = strings.TrimSpace(ps.Source)
+	label := sourceDisplayName(ps, 0)
+	if strings.TrimSpace(ps.Label) == "" && strings.TrimSpace(ps.Source) == "" {
+		label = ""
 	}
 	reason := strings.Join(prependProviderAnnounce(ps.ProviderAnnounce, reasons), "; ")
 	if strings.TrimSpace(reason) == "" {
@@ -729,6 +733,8 @@ func GenerateOutboundsFromParserConfig(
 	// прогон.
 	buildCore := coreCapabilitiesFor(parserConfig.BuildTarget)
 	var coreSkips coreSkipTally
+	var removedLines removedLineTally
+	var buildWarnings []EmissionWarning
 	dropped := map[string]string{}
 
 	// SPEC 118 W4: эмиссионные деградации канонического пути (битое тело,
@@ -774,7 +780,10 @@ func GenerateOutboundsFromParserConfig(
 				if refusal := nodeflow.NodeCoreRefusal(n.Scheme, n.Outbound, buildCore); refusal != nil {
 					skippedCoreHere++
 					dropped[n.Tag] = refusal.Reason
-					if !coreSkips.addNamed(n, proxySource, i, refusal) {
+					if refusal.Params != nil {
+						buildWarnings = append(buildWarnings, EmissionWarning{Code: refusal.Code, Params: refusal.Params,
+							Text: refusal.Reason, SourceID: strings.TrimSpace(proxySource.ID), SourceLabel: n.Tag})
+					} else if !coreSkips.addNamed(n, proxySource, i, refusal) {
 						coreSkips.add(n.Scheme, refusal)
 					}
 					// Код деградации — из реестра (warnings.json): узел
@@ -784,9 +793,11 @@ func GenerateOutboundsFromParserConfig(
 						refusal.Code, n.Scheme, n.Tag, refusal.Reason)
 					continue
 				}
+				removedLines.add(n, buildCore)
 				kept = append(kept, n)
 			}
 			nodesFromSource = kept
+			buildWarnings = append(buildWarnings, removedLines.take(proxySource, i)...)
 		}
 
 		// A source whose every node was dropped by the core gate still
@@ -894,6 +905,9 @@ func GenerateOutboundsFromParserConfig(
 		if len(coreSkips.list) > 0 {
 			return diag, fmt.Errorf("no usable nodes: %s", coreSkips.list[0].Summary())
 		}
+		if len(buildWarnings) > 0 {
+			return diag, fmt.Errorf("no usable nodes: %s — %s", buildWarnings[0].SourceLabel, buildWarnings[0].Text)
+		}
 		return diag, fmt.Errorf("no nodes parsed from any source")
 	}
 
@@ -923,9 +937,11 @@ func GenerateOutboundsFromParserConfig(
 	// как у деградаций подписок.
 	linkTargets.SetDirectionNames(directionLinkNames(parserConfig))
 	linkTargets.SetTerminals(directions.DirectTag, directions.BlockTag)
+	linkTargets.coreVersion = buildCore.Version
 	emissionWarnings := ResolveCanonicalChainHops(parserConfig, linkTargets)
 	emissionWarnings = append(emissionWarnings, replaceWarnings...)
 	emissionWarnings = append(emissionWarnings, settingWarnings...)
+	emissionWarnings = append(emissionWarnings, buildWarnings...)
 
 	allNodes, brokenChains, chainNotes := ResolveChainSources(parserConfig, allNodes, nodesBySource, directionTagsForChains)
 	emissionWarnings = append(emissionWarnings, chainNotes...)
@@ -1133,7 +1149,7 @@ func GenerateOutboundsFromParserConfig(
 		computeOutboundValidity(outboundsInfo, parserConfig, exposeCandidates, progressCallback)
 		selectorJSONs, localSelectorsCount, globalSelectorsCount, emptyDirections, emptyReplaceWarnings = generateSelectorJSONs(
 			parserConfig, nodesBySource, globalPool, outboundsInfo, exposeCandidates, progressCallback, directions)
-		// Помощник может увести напрямую или в блок: узел выпадает, а состав
+		// Помощник не годится (HandshakeTargetFits): узел выпадает, а состав
 		// групп считается заново без него.
 		kept, gone, lost := dropHandshakeToTerminals(allNodes, parserConfig.ParserConfig.Proxies,
 			append(append([]string(nil), selectorsJSON...), selectorJSONs...), linkTargets.terminals)
@@ -1172,8 +1188,11 @@ func GenerateOutboundsFromParserConfig(
 	}
 	emissionWarnings = append(emissionWarnings, detourCycleWarnings(detourCycles, parserConfig.ParserConfig.Proxies,
 		emptiedStates, emptiedRiders)...)
+	issues, issueWarnings := directionIssues(parserConfig.ParserConfig.Outbounds, allNodes, parserConfig.ParserConfig.Proxies)
+	emissionWarnings = append(emissionWarnings, issueWarnings...)
 
 	return &OutboundGenerationResult{
+		DirectionIssues:      issues,
 		OutboundsJSON:        selectorsJSON,
 		EndpointsJSON:        endpointsJSON,
 		NodesCount:           nodesCount,

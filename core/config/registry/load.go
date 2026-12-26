@@ -47,14 +47,15 @@ func Load() (*Registry, error) {
 	}
 
 	reg := &Registry{
-		bodies:       make(map[string]*BodySchema, len(protocolFiles)),
-		warnings:     map[string]*WarningEntry{},
-		limits:       map[string]Limit{},
-		lists:        map[string][]string{},
-		singboxTypes: map[string]string{},
-		schemeByType: map[string]string{},
-		kinds:        map[string]string{},
-		sources:      map[string][]string{},
+		bodies:        make(map[string]*BodySchema, len(protocolFiles)),
+		warnings:      map[string]*WarningEntry{},
+		limits:        map[string]Limit{},
+		lists:         map[string][]string{},
+		singboxTypes:  map[string]string{},
+		internalTypes: map[string]bool{},
+		schemeByType:  map[string]string{},
+		kinds:         map[string]string{},
+		sources:       map[string][]string{},
 	}
 
 	for _, name := range protocolFiles {
@@ -81,6 +82,9 @@ func Load() (*Registry, error) {
 		reg.schemes = append(reg.schemes, scheme)
 		reg.kinds[scheme] = strings.TrimSpace(rawString(f.Raw, "kind"))
 		reg.sources[scheme] = rawStringSlice(f.Raw, "sources")
+		for _, t := range rawStringSlice(f.Raw, "internal_types") {
+			reg.internalTypes[t] = true
+		}
 		sbType := strings.TrimSpace(rawString(f.Raw, "singbox_type"))
 		if sbType != "" && !strings.Contains(sbType, "|") {
 			reg.singboxTypes[scheme] = sbType

@@ -124,13 +124,22 @@ func (c *chatClient) deactivate(at address, token string, relayFirst bool) *repl
 // the country it came from. Other errors of the server are final: the other way
 // would give the same.
 func (c *chatClient) send(at address, path string, body []byte, token string, relayFirst bool) *reply {
+	return c.sendWithin(at, path, body, token, relayFirst, shortTimeout, shortTimeout)
+}
+
+// sendWithin — direct and relay: how long each way is waited for.
+func (c *chatClient) sendWithin(at address, path string, body []byte, token string, relayFirst bool, direct, relay time.Duration) *reply {
 	var last *reply
-	for _, relay := range []bool{relayFirst, !relayFirst} {
-		if relay && at.Relay == "" {
-			continue
+	for _, viaRelay := range []bool{relayFirst, !relayFirst} {
+		limit := direct
+		if viaRelay {
+			if at.Relay == "" {
+				continue
+			}
+			limit = relay
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), shortTimeout)
-		r := c.once(ctx, at, relay, path, body, token)
+		ctx, cancel := context.WithTimeout(context.Background(), limit)
+		r := c.once(ctx, at, viaRelay, path, body, token)
 		cancel()
 		if r != nil && r.errorCode != errRegion {
 			return r

@@ -28,23 +28,8 @@ func presetRefSRSEntries(pr *wizardmodels.PresetRefState, tpl *wizardtemplate.Pr
 	if pr == nil || tpl == nil {
 		return nil
 	}
-	// Build effective varsMap (working = state vars + template defaults).
-	vars := make(map[string]string, len(tpl.Vars))
-	for _, v := range tpl.Vars {
-		if val, ok := pr.Vars[v.Name]; ok && val != "" {
-			vars[v.Name] = val
-		} else {
-			vars[v.Name] = v.Default
-		}
-	}
 	var out []services.SRSEntry
-	for _, rs := range tpl.RuleSet {
-		if rs.Type != "remote" || rs.URL == "" {
-			continue
-		}
-		if !wizardtemplate.EvalIf(rs.If, rs.IfOr, vars) {
-			continue
-		}
+	for _, rs := range tpl.RemoteRuleSets(pr.Vars) {
 		tag := dialogs.SRSTagFromURL(rs.URL)
 		if tag == "" {
 			continue

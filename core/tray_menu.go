@@ -189,33 +189,41 @@ func (ac *AppController) addHideDockMenuItem(menuItems []*fyne.MenuItem) []*fyne
 
 	hideDockEnabled := ac.UIService.HideAppFromDock
 	hideDock := fyne.NewMenuItem(locale.T("Hide app from Dock"), func() {
-		ac.UIService.HideAppFromDock = !ac.UIService.HideAppFromDock
-		ac.persistHideAppFromDock(ac.UIService.HideAppFromDock)
-
-		if runtime.GOOS == "darwin" {
-			if ac.UIService.HideAppFromDock {
-				platform.HideDockIcon()
-				if ac.UIService.MainWindow != nil {
-					ac.UIService.HideMainWindow()
-				}
-				debuglog.InfoLog("Tray: Hide app from Dock enabled — Dock hidden and window hidden")
-			} else {
-				platform.RestoreDockIcon()
-				if ac.hasUI() {
-					ac.UIService.ShowMainWindowOrFocusWizard()
-				}
-				debuglog.InfoLog("Tray: Hide app from Dock disabled — Dock restored and window shown")
-			}
-		}
-
-		if ac.UIService.UpdateTrayMenuFunc != nil {
-			ac.UIService.UpdateTrayMenuFunc()
-		}
+		hidden := !ac.UIService.HideAppFromDock
+		ac.persistHideAppFromDock(hidden)
+		ac.applyHideAppFromDock(hidden)
 	})
 	hideDock.Checked = hideDockEnabled
 	menuItems = append(menuItems, hideDock, fyne.NewMenuItemSeparator())
 
 	return menuItems
+}
+
+// applyHideAppFromDock — пункт трея «Скрыть из Dock» начинает действовать: значок
+// и окно прячутся или возвращаются. Зовётся в потоке UI.
+func (ac *AppController) applyHideAppFromDock(hidden bool) {
+	if ac.UIService == nil {
+		return
+	}
+	ac.UIService.HideAppFromDock = hidden
+	if runtime.GOOS == "darwin" {
+		if hidden {
+			platform.HideDockIcon()
+			if ac.UIService.MainWindow != nil {
+				ac.UIService.HideMainWindow()
+			}
+			debuglog.InfoLog("Tray: Hide app from Dock enabled — Dock hidden and window hidden")
+		} else {
+			platform.RestoreDockIcon()
+			if ac.hasUI() {
+				ac.UIService.ShowMainWindowOrFocusWizard()
+			}
+			debuglog.InfoLog("Tray: Hide app from Dock disabled — Dock restored and window shown")
+		}
+	}
+	if ac.UIService.UpdateTrayMenuFunc != nil {
+		ac.UIService.UpdateTrayMenuFunc()
+	}
 }
 
 // persistHideAppFromDock сохраняет состояние пункта «Скрыть из Dock» в

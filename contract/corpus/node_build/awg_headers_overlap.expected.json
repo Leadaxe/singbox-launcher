@@ -1,0 +1,21 @@
+{
+  "nodes": {
+    "good": {
+      "type": "wireguard",
+      "h1": 5,
+      "h2": 6
+    }
+  },
+  "left_out": [
+    "wg"
+  ],
+  "report": [
+    {
+      "code": "awg_headers_overlap",
+      "params": {
+        "a": "h1",
+        "b": "h2"
+      }
+    }
+  ]
+}

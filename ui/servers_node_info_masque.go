@@ -16,6 +16,7 @@ import (
 	"singbox-launcher/core"
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 )
@@ -103,6 +104,7 @@ func addMasqueSection(ac *core.AppController, target core.CoreTarget, body *fyne
 		return st, ok
 	}
 	box := container.NewVBox()
+	body.Add(widget.NewSeparator())
 	body.Add(box)
 	go func() {
 		st, ok := read()
@@ -114,7 +116,7 @@ func addMasqueSection(ac *core.AppController, target core.CoreTarget, body *fyne
 }
 
 func buildMasqueSection(read func() (services.MasqueStatus, bool), box *fyne.Container, win fyne.Window, initial services.MasqueStatus) {
-	mark, state := widget.NewIcon(nil), widget.NewLabel("")
+	mark, state := fynewidget.NewIcon(nil), widget.NewLabel("")
 	state.Truncation = fyne.TextTruncateEllipsis
 	rows := container.NewVBox()
 	shown := ""
@@ -143,7 +145,6 @@ func buildMasqueSection(read func() (services.MasqueStatus, bool), box *fyne.Con
 		}
 		rows.Refresh()
 	}
-	box.Add(widget.NewSeparator())
 	box.Add(container.NewBorder(nil, nil, container.NewHBox(sectionHeader(locale.T("Tunnel")), mark), nil, state))
 	box.Add(rows)
 	apply(initial)

@@ -89,10 +89,12 @@ func (b *DaemonBackend) superviseDNS(
 ) {
 	backoff := time.Second
 	for {
+		seen, ok := b.coreUp.wait(b.ctx, stop)
+		if !ok {
+			return
+		}
 		select {
 		case <-stop:
-			return
-		case <-b.ctx.Done():
 			return
 		default:
 		}
@@ -128,16 +130,7 @@ func (b *DaemonBackend) superviseDNS(
 			}
 			debuglog.DebugLog("daemon.dns: stream unavailable: %v", err)
 		}
-		select {
-		case <-stop:
-			return
-		case <-b.ctx.Done():
-			return
-		case <-time.After(backoff):
-		}
-		if backoff < 10*time.Second {
-			backoff *= 2
-		}
+		backoff = b.coreUp.pause(b.ctx, stop, seen, backoff)
 	}
 }
 

@@ -19,6 +19,7 @@ import (
 	"singbox-launcher/core"
 	"singbox-launcher/core/certpin"
 	"singbox-launcher/core/services"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 )
 
@@ -42,7 +43,7 @@ func openConnectCoreRunning(ac *core.AppController, t core.CoreTarget) bool {
 }
 
 func openConnectNetworkTab(ac *core.AppController, win fyne.Window, tag string, scope services.ProxyScope) fyne.CanvasObject {
-	box := container.NewVBox()
+	box, root := fynewidget.NewSections()
 	target, bound := nodeWindowTarget(scope)
 	var last string
 	// fix — блок ошибки сертификата (SPEC 196); трогается только в UI-потоке.
@@ -79,7 +80,7 @@ func openConnectNetworkTab(ac *core.AppController, win fyne.Window, tag string, 
 			case fix == nil || fix.errText != certErr:
 				fix = newOCCertFix(ac, win, target, scope, tag, certErr)
 			}
-			box.RemoveAll()
+			fynewidget.ClearBox(box)
 			buildOpenConnectNetwork(ac, scope, box, tag, view, st, rows)
 			if fix != nil {
 				box.Add(fix.content)
@@ -98,7 +99,7 @@ func openConnectNetworkTab(ac *core.AppController, win fyne.Window, tag string, 
 			refresh()
 		}
 	}()
-	return withScrollGutter(box)
+	return withScrollGutter(root)
 }
 
 // ocRow — строка вкладки: подпись и значение.
@@ -192,7 +193,7 @@ func openConnectSince(t, now time.Time) string {
 func buildOpenConnectNetwork(ac *core.AppController, scope services.ProxyScope, box *fyne.Container, tag string,
 	view openConnectNetworkView, st services.OpenConnectStatus, rows []ocRow) {
 	note := func(text string) {
-		l := widget.NewLabel(text)
+		l := fynewidget.NewLabel(text)
 		l.Wrapping = fyne.TextWrapWord
 		l.Importance = widget.LowImportance
 		box.Add(l)

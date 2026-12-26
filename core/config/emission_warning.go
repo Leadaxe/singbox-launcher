@@ -21,6 +21,7 @@ package config
 
 import (
 	"fmt"
+	"net/url"
 	"strings"
 
 	"singbox-launcher/core/config/registry"
@@ -94,6 +95,9 @@ type EmissionWarning struct {
 	// остаётся запасным текстом (лог, строка Sources).
 	Code   string
 	Params map[string]string
+	// LeftOut — все серверы, которых не взяла эта авто-группа, потому что они
+	// подключаются через неё; один на записи всех этих серверов.
+	LeftOut *GroupLeftOut
 }
 
 // registryWarningText — текст кода реестра на текущем языке UI с
@@ -103,7 +107,7 @@ func registryWarningText(code string, params map[string]string, fallback string)
 	if err != nil {
 		return fallback
 	}
-	_, text, ok := reg.WarningText(code, locale.GetLang(), params)
+	_, text, ok := reg.WarningText(code, locale.GetLang(), LocalReason(params))
 	if !ok || strings.TrimSpace(text) == "" {
 		return fallback
 	}
@@ -172,19 +176,17 @@ func directionOwningTag(directions []Direction, tag string) string {
 }
 
 // sourceDisplayName — как источник зовут в сообщениях (SPEC 112-A, «Понятные
-// ошибки»): сначала подпись, за ней тег узла (server/chain), за ним URL
-// подписки. ULID в текст не выносится — по нему источник не узнать; он идёт в
+// ошибки»): сначала подпись, за ней тег узла (server/chain), за ним хост
+// адреса. ULID в текст не выносится — по нему источник не узнать; он идёт в
 // сообщение, только когда другого имени нет вовсе.
 func sourceDisplayName(ps ProxySource, index int) string {
 	if s := strings.TrimSpace(ps.Label); s != "" {
 		return s
 	}
-	if s := strings.TrimSpace(ps.Source); s != "" {
-		return s
-	}
-	if len(ps.Connections) > 0 {
-		if s := strings.TrimSpace(ps.Connections[0]); s != "" {
-			return s
+	// Полный адрес и ссылка несут ключ, а отчёт пересылают: только хост.
+	for _, raw := range append([]string{ps.Source}, ps.Connections...) {
+		if u, err := url.Parse(strings.TrimSpace(raw)); err == nil && u.Host != "" {
+			return u.Host
 		}
 	}
 	if s := strings.TrimSpace(ps.ID); s != "" {

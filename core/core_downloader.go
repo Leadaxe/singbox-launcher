@@ -61,16 +61,14 @@ type DownloadProgress struct {
 }
 
 // DownloadCore downloads and installs sing-box.
-// Per SPEC 046, the launcher pins constants.RequiredCoreVersion (the sing-box-lx
-// fork tag) for every platform, including Windows 7 (windows/386).
-//
-// Callers always pass "" — the explicit-version path is kept only for tests
-// and forced reinstall flows that target a specific tag.
+// Per SPEC 046, the launcher pins the core (the sing-box-lx fork tag) for every
+// platform, including Windows 7 (windows/386). "" — the pinned version of the line
+// chosen for this computer (ChosenCoreVersion).
 func (ac *AppController) DownloadCore(ctx context.Context, version string, progressChan chan DownloadProgress) {
 	defer close(progressChan)
 
 	if version == "" {
-		version = constants.RequiredCoreVersion
+		version = ac.ChosenCoreVersion()
 	}
 	if CoreNeedsNewerMacOS() {
 		err := errors.New(locale.T("On Apple Silicon the sing-box core needs macOS 13 (Ventura) or newer."))

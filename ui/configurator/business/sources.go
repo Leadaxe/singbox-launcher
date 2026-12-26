@@ -56,6 +56,7 @@ func AppendNamedSources(ctx UIUpdater, input, defaultTag string) (AddSourcesResu
 	if err != nil {
 		return res, err
 	}
+	res.Skipped = parsed.Skipped
 	subs := parsed.Subscriptions
 	before := modelCopyForEdit(model)
 
@@ -235,6 +236,8 @@ type AddSourcesResult struct {
 	// Duplicates — сколько записей отброшено как уже присутствующие (по URL
 	// подписки или по исходному share-URI узла).
 	Duplicates int
+	// Skipped — что не добавлено, потому что не разобралось, с причинами.
+	Skipped []SkippedInput
 }
 
 // Added — сколько источников легло в модель.

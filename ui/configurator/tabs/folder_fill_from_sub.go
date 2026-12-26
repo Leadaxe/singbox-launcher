@@ -35,6 +35,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/internal/dialogs"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
@@ -90,7 +91,7 @@ func (f *folderAddNodes) showFillFromSubscriptionDialog() {
 		labels = append(labels, label)
 	}
 
-	hint := widget.NewLabel(locale.T(folderFillPickHintText))
+	hint := fynewidget.NewLabel(locale.T(folderFillPickHintText))
 	hint.Wrapping = fyne.TextWrapWord
 	hint.Importance = widget.LowImportance
 

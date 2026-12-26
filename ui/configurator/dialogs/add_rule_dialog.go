@@ -26,8 +26,10 @@ import (
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/layout"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
+	"singbox-launcher/core/services"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
@@ -262,7 +264,7 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 		if obj == nil {
 			return nil, errors.New(locale.T("rule must be a JSON object"))
 		}
-		if ruleHasNestedTarget(obj) {
+		if corestate.RuleHasNestedTarget(obj) {
 			return nil, errors.New(locale.T(addRuleNestedTargetText))
 		}
 		if a := corestate.RuleOwnAction(obj); a != "" {
@@ -342,7 +344,7 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 			srsOptionsRow.Hide()
 		} else if len(refs) > 0 {
 			srsOptionsRow.Show()
-			srsOptionsForm.SetModeLocked(ruleRefsHaveFile(refs))
+			srsOptionsForm.SetModeLocked(services.RuleRefsHaveFile(refs))
 		} else {
 			srsOptionsRow.Hide()
 		}
@@ -498,12 +500,18 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 		dialogWindow.Close()
 	})
 
-	ruleNameBlock := container.NewVBox(widget.NewLabel(locale.T("Rule Name:")), wheelEntry(ctx.wheel, labelEntry))
+	ruleNameBlock := fynewidget.NewSettingsBlock("",
+		fynewidget.NewSettingsRow(locale.T("Rule Name:"), "", fynewidget.FixedWidth(nodeFormFieldWidth, wheelEntry(ctx.wheel, labelEntry))))
 	// У правила со своим действием Direction нет: вместо выбора — строка о
 	// действии (решение 12.12: действие из JSON сохраняется как написано).
-	ownActionNote := widget.NewLabel("")
-	ownActionNote.Wrapping = fyne.TextWrapWord
-	ownActionNote.Importance = widget.LowImportance
+	directionPick := fynewidget.FixedWidth(nodeFormFieldWidth, outboundSelect.Widget())
+	directionRow := fynewidget.NewSettingsRow(locale.T("Direction:"), "", directionPick)
+	directionBlock := fynewidget.NewSettingsBlock("", directionRow)
+	showDirection := func(pick bool, note string) {
+		directionPick.Hidden = !pick
+		directionRow.SetNote(note)
+		directionBlock.Refresh()
+	}
 	// partsOutMode — выбор Direction показан для частей с `@outbound`: в нём
 	// нет reject/drop (на месте `@outbound` они дали бы висячую цель).
 	partsOutMode := false
@@ -537,36 +545,26 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 		if isParts && perr == nil {
 			// Части с `@outbound` ведут в Направление правила (1.1.216).
 			if corestate.PartsUseOut(parts) {
-				ownActionNote.SetText(locale.Tf(addRulePartsOutNoteText, len(parts)))
-				ownActionNote.Show()
-				outboundSelect.Widget().Show()
+				showDirection(true, locale.Tf(addRulePartsOutNoteText, len(parts)))
 				return
 			}
-			ownActionNote.SetText(locale.Tf(addRulePartsNoteText, len(parts)))
-			ownActionNote.Show()
-			outboundSelect.Widget().Hide()
+			showDirection(false, locale.Tf(addRulePartsNoteText, len(parts)))
 			return
 		}
 		if a := ownActionNow(); a != "" {
-			ownActionNote.SetText(locale.Tf("This rule has its own action %q: Direction does not apply.", a))
-			ownActionNote.Show()
-			outboundSelect.Widget().Hide()
+			showDirection(false, locale.Tf("This rule has its own action %q: Direction does not apply.", a))
 			return
 		}
-		ownActionNote.Hide()
-		outboundSelect.Widget().Show()
+		showDirection(true, "")
 	}
 	syncDirection()
 	rawTabEntry.SetOnChanged(func(string) {
 		syncDirection()
 		refreshState()
 	})
-	formContent := container.NewVBox(
+	formContent := container.New(layout.NewCustomPaddedVBoxLayout(theme.InnerPadding()),
 		formHolder,
-		widget.NewSeparator(),
-		widget.NewLabel(locale.T("Direction:")),
-		outboundSelect.Widget(),
-		ownActionNote,
+		directionBlock,
 		srsOptionsRow,
 	)
 	formScroll := components.WrapInScrollWithGutter(formContent)
@@ -580,7 +578,7 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 	// Preview — что правило даёт в конфиге, тем же кодом, что сборка.
 	previewView := fynewidget.NewJSONView("")
 	previewContent := container.NewBorder(
-		container.NewHBox(layout.NewSpacer(), widget.NewIcon(icons.Lock)),
+		container.NewHBox(layout.NewSpacer(), fynewidget.NewIcon(icons.Lock)),
 		nil, nil, nil,
 		container.NewScroll(previewView.Object()),
 	)
@@ -737,12 +735,12 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 	}
 	syncDirection()
 
-	mainContent := container.NewBorder(
+	mainContent := container.NewPadded(container.NewBorder(
 		ruleNameBlock,
 		container.NewBorder(nil, nil, nil, container.NewHBox(cancelButton, confirmButton), confirmHint),
 		nil, nil,
 		tabs,
-	)
+	))
 
 	dialogWindow = app.NewWindow(dialogTitle)
 	ctx.win = dialogWindow
@@ -818,25 +816,6 @@ func ruleTargetName(body map[string]interface{}) string {
 	}
 	a, _ := body["action"].(string)
 	return a
-}
-
-// ruleHasNestedTarget — цель (outbound / action / method) стоит в
-// под-правиле группы: цель — только у корня (SPEC 188 §2).
-func ruleHasNestedTarget(body map[string]interface{}) bool {
-	found := false
-	corestate.WalkRuleTree(body, func(path []int, node map[string]interface{}, _ bool) bool {
-		if len(path) == 0 {
-			return true
-		}
-		for k := range node {
-			if corestate.IsRuleTargetKey(k) {
-				found = true
-				return false
-			}
-		}
-		return true
-	})
-	return found
 }
 
 // cloneRuleMap — глубокая копия тела (значения JSON).
@@ -947,19 +926,15 @@ func previewParts(rawParts func() ([]map[string]interface{}, bool, error)) []map
 	return parts
 }
 
-// conflictingRuleName — имя другого пользовательского правила с тем же
-// идентификатором (state.StableRuleID), что дало бы имя label; пусто — конфликта
-// нет. self — редактируемое правило, оно не сравнивается с собой.
+// conflictingRuleName — имя другого пользовательского правила, с которым
+// label дал бы один идентификатор; пусто — конфликта нет. self — редактируемое
+// правило, оно не сравнивается с собой.
 func conflictingRuleName(rules []*wizardmodels.RuleState, self *wizardmodels.RuleState, label string) string {
-	id := corestate.StableRuleID(corestate.Rule{Kind: corestate.RuleKindInline, Name: label})
+	var others []string
 	for _, rs := range rules {
-		if rs == nil || rs == self {
-			continue
-		}
-		other := strings.TrimSpace(rs.Rule.Label)
-		if other != "" && corestate.StableRuleID(corestate.Rule{Kind: corestate.RuleKindInline, Name: other}) == id {
-			return other
+		if rs != nil && rs != self {
+			others = append(others, rs.Rule.Label)
 		}
 	}
-	return ""
+	return corestate.RuleNameConflict(others, label)
 }

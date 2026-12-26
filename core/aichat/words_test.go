@@ -210,7 +210,7 @@ func TestLinkChoice(t *testing.T) {
 		if _, err := l.restoreBody(url(77)); err == nil || !strings.Contains(err.Error(), "URL77") {
 			t.Errorf("an unknown label: %v", err)
 		}
-		if got := l.present("add "+url(2), false, func(k KeyRef) string { return "link " + string(k.Origin) }); got != "add link message" {
+		if got := l.present("add "+url(2), false, false, func(k KeyRef) string { return "link " + string(k.Origin) }); got != "add link message" {
 			t.Errorf("on the screen: %s", got)
 		}
 	}

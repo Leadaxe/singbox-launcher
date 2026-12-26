@@ -100,3 +100,26 @@ func KnownVersion(version string) string {
 	}
 	return version
 }
+
+// PairRefusal — пара «поле сборки и сосед», которую знает только ядро новее
+// (`conflicts` с `max_core`): конфиг собран под него, а исполнит его старшее. nil —
+// ядру core тело годится.
+func PairRefusal(scheme string, body map[string]interface{}, core CoreInfo) *CoreRefusal {
+	reg, err := registry.Get()
+	if err != nil {
+		return nil
+	}
+	schema, ok := reg.Body(scheme)
+	if !ok {
+		return nil
+	}
+	for path, f := range schema.Fields {
+		if f == nil || !f.Managed {
+			continue
+		}
+		if c := reg.ManagedConflict(scheme, path, body, CoreReached(core.Version)); c != nil && c.MaxCore != "" {
+			return &CoreRefusal{Code: c.Code, Path: path, Reason: c.ReasonEn}
+		}
+	}
+	return nil
+}

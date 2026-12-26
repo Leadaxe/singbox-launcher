@@ -19,11 +19,18 @@ type FolderView struct {
 	// Nodes — число узлов в папке.
 	Nodes int `json:"nodes"`
 	// Replace — тег свёртки папки; "" — папка не свёрнута.
-	Replace string `json:"replace,omitempty"`
+	Replace    string `json:"replace,omitempty"`
+	TagPrefix  string `json:"tag_prefix,omitempty"`
+	TagPostfix string `json:"tag_postfix,omitempty"`
+	// Detour — через что подключаются серверы папки; nil — напрямую.
+	Detour *state.NodeLink `json:"detour,omitempty"`
 }
 
 func folderView(src *state.Source) FolderView {
-	v := FolderView{ID: src.ID, Name: src.Name, Enabled: src.Enabled, Nodes: len(src.Nodes)}
+	v := FolderView{ID: src.ID, Name: src.Name, Enabled: src.Enabled, Nodes: len(src.Nodes), Detour: src.Detour}
+	if src.TagPolicy != nil {
+		v.TagPrefix, v.TagPostfix = src.TagPolicy.Prefix, src.TagPolicy.Postfix
+	}
 	if src.Replace != nil {
 		v.Replace = strings.TrimSpace(src.Replace.Tag)
 	}
@@ -52,11 +59,8 @@ func AddFolder(st *state.State, name string, enabled bool) (FolderView, error) {
 	if name == "" {
 		return FolderView{}, fieldErr("name", "name is required")
 	}
-	for i := range st.Sources {
-		k := st.Sources[i].Kind
-		if (k == state.SourceKindFolder || k == state.SourceKindSubscription) && strings.TrimSpace(st.Sources[i].Name) == name {
-			return FolderView{}, fieldErr("name", "%q already names a %s", name, k)
-		}
+	if err := containerNameFree(st, name, -1); err != nil {
+		return FolderView{}, err
 	}
 	folder := state.NewFolderSource(name)
 	folder.Enabled = enabled
@@ -201,7 +205,7 @@ func resolveDetour(st *state.State, known map[string]bool, blockTag string, ref 
 			return &state.NodeLink{FolderID: strings.TrimSpace(c.ID), Tag: tag}, nil
 		}
 	}
-	return nil, fieldErr("detour.tag", "no node %q in %s %q", tag, c.Kind, c.Name)
+	return nil, fieldErr("detour.tag", "no node %q in %s %q", tag, c.Kind, c.DisplayName())
 }
 
 // dropRootName — уход корневого имени tag: NodeLink корня на него снимаются,

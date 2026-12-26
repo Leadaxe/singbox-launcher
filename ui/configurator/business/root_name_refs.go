@@ -27,6 +27,7 @@ import (
 	"strings"
 
 	corestate "singbox-launcher/core/state"
+	"singbox-launcher/core/stateedit"
 	wizardtemplate "singbox-launcher/core/template"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
@@ -100,22 +101,8 @@ func editRootNameRefs(model *wizardmodels.WizardModel, decide rootRefDecide) ([]
 		note(holder)
 	}
 
-	// 1. NodeLink корневого пространства — реестром узловых ссылок. Член
-	// группы ВНУТРИ контейнера без folder_id адресует свой контейнер, а не
-	// корень (NODE_LINK.md §5.1 № 8), и корневое имя его не касается.
-	sources, linked := editNodeLinks(model, func(link corestate.NodeLink, space string) (corestate.NodeLink, corestate.LinkAction) {
-		if strings.TrimSpace(link.FolderID) != "" || space != "" {
-			return link, corestate.LinkKeep
-		}
-		next, act := decide(link.Tag)
-		switch act {
-		case rootRefRename:
-			return corestate.NodeLink{Tag: next}, corestate.LinkReplace
-		case rootRefClear:
-			return corestate.NodeLink{}, corestate.LinkDrop
-		}
-		return link, corestate.LinkKeep
-	})
+	// 1. NodeLink корневого пространства — реестром узловых ссылок.
+	sources, linked := editNodeLinks(model, corestate.RootLinkEdit(decide))
 	count += linked
 	for _, name := range sources {
 		note(name)
@@ -354,6 +341,9 @@ func RootNodeTagTaken(model *wizardmodels.WizardModel, tag, exceptTag string) bo
 	if model == nil || tag == "" || tag == exceptTag {
 		return false
 	}
+	if stateedit.AutoSelectOf(model.GlobalOutbounds, tag, "") != "" {
+		return true // и при выключенном автовыборе
+	}
 	owners := ModelTagOwners(model)
 	delete(owners, exceptTag)
 	_, taken := owners[tag]
@@ -388,23 +378,7 @@ func ClearRootNodeRefs(model *wizardmodels.WizardModel, tag string) []string {
 // задеть ссылки ЧУЖОЙ цели (NODE_LINK.md §6 правило 3), поэтому операция их не
 // трогает.
 func rootNameOwnedElsewhere(model *wizardmodels.WizardModel, name string) bool {
-	for _, tag := range ModelRootNodeTags(model) {
-		if tag == name {
-			return true
-		}
-	}
-	for _, tag := range ModelReplaceTags(model) {
-		if tag == name {
-			return true
-		}
-	}
-	for i := range model.GlobalOutbounds {
-		d := &model.GlobalOutbounds[i]
-		if d.Tag == name || (d.Auto != nil && d.Tag != "" && d.AutoTag() == name) {
-			return true
-		}
-	}
-	return false
+	return corestate.RootNameOwned(model.Sources, model.GlobalOutbounds, name)
 }
 
 // RenameFoldRefs переписывает ссылки на свёртку папки (`replace.tag`), чей
@@ -420,17 +394,9 @@ func rootNameOwnedElsewhere(model *wizardmodels.WizardModel, name string) bool {
 // Выбор в селекторах живого ядра по прежнему тегу протухает — об этом
 // предупреждает вызывающий (staleSelectionAfterEdit).
 func RenameFoldRefs(model *wizardmodels.WizardModel, before, after *corestate.FolderReplace) int {
-	if model == nil || before == nil || after == nil {
+	renames := corestate.FoldRenames(before, after)
+	if model == nil || len(renames) == 0 {
 		return 0
-	}
-	oldTag := strings.TrimSpace(before.Tag)
-	newTag := strings.TrimSpace(after.Tag)
-	if oldTag == "" || newTag == "" || oldTag == newTag {
-		return 0
-	}
-	renames := map[string]string{oldTag: newTag}
-	if before.Mode == corestate.FolderReplaceBoth && after.Mode == corestate.FolderReplaceBoth {
-		renames[oldTag+"-auto"] = newTag + "-auto"
 	}
 	_, count := editRootNameRefs(model, rootRenames(renames))
 	if count > 0 {

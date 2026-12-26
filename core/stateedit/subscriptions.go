@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"singbox-launcher/core/config/importrules"
 	"singbox-launcher/core/config/subscription"
 	"singbox-launcher/core/state"
 )
@@ -23,13 +24,22 @@ type SubscriptionView struct {
 	Nodes        int    `json:"nodes"`
 	NodesEnabled int    `json:"nodes_enabled"`
 	TagPrefix    string `json:"tag_prefix,omitempty"`
+	TagPostfix   string `json:"tag_postfix,omitempty"`
 	// Replace — тег свёртки; "" — подписка не свёрнута.
 	Replace string `json:"replace,omitempty"`
 	// UpdateIntervalHours — свой период обновления; 0 — общий.
-	UpdateIntervalHours int    `json:"update_interval_hours,omitempty"`
-	LastStatus          string `json:"last_status,omitempty"`
-	LastSuccessAt       string `json:"last_success_at,omitempty"`
-	LastError           string `json:"last_error,omitempty"`
+	UpdateIntervalHours int `json:"update_interval_hours,omitempty"`
+	// Detour — через что подключаются её серверы; nil — напрямую.
+	Detour *state.NodeLink `json:"detour,omitempty"`
+	// Identity — чем подписка представляется провайдеру; nil — как в системе.
+	Identity           *state.SubscriptionIdentity `json:"identity,omitempty"`
+	RelaysInDirections bool                        `json:"relays_in_directions"`
+	ImportRules        []importrules.Rule          `json:"import_rules,omitempty"`
+	ImportRulesEnabled bool                        `json:"import_rules_enabled"`
+
+	LastStatus    string `json:"last_status,omitempty"`
+	LastSuccessAt string `json:"last_success_at,omitempty"`
+	LastError     string `json:"last_error,omitempty"`
 }
 
 // SubscriptionName — своё имя подписки, а без него имя от провайдера.
@@ -48,8 +58,10 @@ func subscriptionView(src *state.Source) SubscriptionView {
 		}
 	}
 	if src.TagPolicy != nil {
-		v.TagPrefix = src.TagPolicy.Prefix
+		v.TagPrefix, v.TagPostfix = src.TagPolicy.Prefix, src.TagPolicy.Postfix
 	}
+	v.Detour, v.Identity, v.RelaysInDirections = src.Detour, src.Identity, src.RelaysInDirections
+	v.ImportRules, v.ImportRulesEnabled = src.ImportRules, src.ImportRulesOn()
 	if src.Replace != nil {
 		v.Replace = strings.TrimSpace(src.Replace.Tag)
 	}
@@ -126,21 +138,17 @@ type AddSubscriptionRequest struct {
 // AddSubscription заводит подписку в конце списка, как поле добавления
 // Конфигуратора. Узлов у неё нет до первого обновления.
 func AddSubscription(st *state.State, req AddSubscriptionRequest) (SubscriptionView, error) {
-	url := strings.TrimSpace(req.URL)
-	if !subscription.IsSubscriptionURL(url) || strings.ContainsAny(url, " \t\r\n") {
-		return SubscriptionView{}, fieldErr("url", "url must be one http:// or https:// address")
+	url, err := subscriptionURL(st, req.URL, -1)
+	if err != nil {
+		return SubscriptionView{}, err
 	}
 	if req.UpdateIntervalHours < 0 {
 		return SubscriptionView{}, fieldErr("update_interval_hours", "update_interval_hours must not be negative")
 	}
 	name := strings.TrimSpace(req.Name)
-	for i := range st.Sources {
-		src := &st.Sources[i]
-		if src.Kind == state.SourceKindSubscription && src.URL == url {
-			return SubscriptionView{}, fieldErr("url", "this address is already subscription %q (%s)", SubscriptionName(src), src.ID)
-		}
-		if k := src.Kind; name != "" && (k == state.SourceKindFolder || k == state.SourceKindSubscription) && strings.TrimSpace(src.Name) == name {
-			return SubscriptionView{}, fieldErr("name", "%q already names a %s", name, k)
+	if name != "" {
+		if err := containerNameFree(st, name, -1); err != nil {
+			return SubscriptionView{}, err
 		}
 	}
 	src := state.NewSubscriptionSource(name, url)

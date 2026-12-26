@@ -189,6 +189,12 @@ func RebuildMachineConfig(machineID string) (string, error) {
 	if !stateStore.StateExists("") {
 		return "", fmt.Errorf("machine %q has no saved state", machineID)
 	}
+	// Своя копия для записи о сборке: модель правит загруженное. Читается
+	// первой: правка между чтениями оставит конфиг «устаревшим», а не наоборот.
+	builtFrom, err := corestate.Load(platform.GetWizardStatePathFor(ac.FileService.Layout.Data, constants.ConfigTargetRemote, machineID))
+	if err != nil {
+		return "", err
+	}
 	stateFile, err := stateStore.LoadCurrentState()
 	if err != nil {
 		return "", err
@@ -207,7 +213,7 @@ func RebuildMachineConfig(machineID string) (string, error) {
 	// Корень состояния tailnet (путь НА МАШИНЕ, SPEC 122) ставить не нужно:
 	// разбор узлов берёт его из model.Target этой сборки (SPEC 178), и окна
 	// Конфигуратора других целей его не видят.
-	return presenter.WriteRemoteConfig()
+	return presenter.WriteRemoteConfig(builtFrom)
 }
 
 // showConfigWizardFor — общая точка обоих входов Мастера (Local и
@@ -661,7 +667,6 @@ func createNavigationButtons(presenter *wizardpresentation.WizardPresenter, guiS
 	guiState.CloseButton = widget.NewButton(locale.T("Close"), func() {
 		handleCloseButton(presenter, guiState, guiState.Window)
 	})
-	guiState.CloseButton.Importance = widget.HighImportance
 
 	guiState.PrevButton = widget.NewButton(locale.T("Prev"), func() {
 		if *currentTabIndex > 0 {
@@ -669,7 +674,6 @@ func createNavigationButtons(presenter *wizardpresentation.WizardPresenter, guiS
 			tabs.Select(tabs.Items[*currentTabIndex])
 		}
 	})
-	guiState.PrevButton.Importance = widget.HighImportance
 
 	guiState.NextButton = widget.NewButton(locale.T("Next"), func() {
 		if *currentTabIndex < len(tabs.Items)-1 {
@@ -954,6 +958,10 @@ func watchExternalStateChanges(
 						switch p.Source {
 						case events.StateSourceSavedState, events.StateSourceProfileCopy, events.StateSourceSnapshot:
 							presenter.KeepWindowSources()
+						default:
+							if p.Replaced {
+								presenter.KeepWindowSources()
+							}
 						}
 						return
 					}
@@ -1148,6 +1156,10 @@ func handleCloneFromButton(presenter *wizardpresentation.WizardPresenter, wizard
 			if !ok {
 				return
 			}
+			wizardbusiness.KeepOwnMachineVars(state, func(name string) (string, bool) {
+				v, ok := presenter.Model().SettingsVars[name]
+				return v, ok
+			})
 			applyClone(presenter, wizardWindow, res.Source, state)
 		})
 	})
@@ -1190,7 +1202,7 @@ func handleOpenStateButton(presenter *wizardpresentation.WizardPresenter, wizard
 // выполнить действие.
 func applyClone(presenter *wizardpresentation.WizardPresenter, wizardWindow fyne.Window,
 	src wizardbusiness.CloneSource, state *wizardmodels.WizardStateFile) {
-	snapshotID := cloneSnapshotID()
+	snapshotID := corestate.BeforeCloneName(time.Now())
 	if err := presenter.SaveStateAs(locale.Tf("before cloning from %s", src.Name), snapshotID); err != nil {
 		debuglog.WarnLog("clone: snapshot %q failed: %v", snapshotID, err)
 		dialogs.ShowError(wizardWindow, fmt.Errorf("%s: %w",
@@ -1208,12 +1220,6 @@ func applyClone(presenter *wizardpresentation.WizardPresenter, wizardWindow fyne
 		locale.Tf("Settings copied from %s. Press Save to apply them to this machine; the previous state is saved as %s.",
 			src.Name, snapshotID+".json"),
 		wizardWindow)
-}
-
-// cloneSnapshotID — имя снапшота-отката. Дата в имени, потому что в списке
-// Read его придётся узнать глазами через недели после клона.
-func cloneSnapshotID() string {
-	return "before-clone-" + time.Now().Format("20060102-150405")
 }
 
 // handleSaveAsButton обрабатывает нажатие кнопки "Save As".

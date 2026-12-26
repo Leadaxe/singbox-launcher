@@ -121,16 +121,8 @@ func endpointToggleLabel(st services.EndpointStatus) string {
 // startEndpointPoll привязывает к панели опрос состояний WG/AWG-узлов.
 // Гейты те же, что у автообновления Remote: вкладка активна, окно видно.
 func (p *ProxyListPanel) startEndpointPoll(ac *core.AppController) {
-	p.endpointPoll = &proxyAutoRefresh{steps: endpointRefreshSteps}
+	p.endpointPoll = &proxyAutoRefresh{interval: endpointRefreshSteps * time.Second}
 	p.endpointPoll.tick = func() { p.pollEndpointStates(ac) }
-}
-
-// EndpointPoll — тикер опроса состояний (для гейтов из app.go).
-func (p *ProxyListPanel) EndpointPoll() *proxyAutoRefresh {
-	if p == nil {
-		return nil
-	}
-	return p.endpointPoll
 }
 
 // pollEndpointStates перечитывает состояния и перерисовывает список при
@@ -140,6 +132,9 @@ func (p *ProxyListPanel) pollEndpointStates(ac *core.AppController) {
 		return
 	}
 	src, ok := endpointSourceIn(ac, p.scope)
+	if _, _, connected := GetLxdRemoteOverride(); p.scope == services.ScopeRemote && !connected {
+		ok = false // машины нет — спрашивать некого, своё ядро здесь ни при чём
+	}
 	var states map[string]services.EndpointStatus
 	if ok {
 		var err error
@@ -150,13 +145,8 @@ func (p *ProxyListPanel) pollEndpointStates(ac *core.AppController) {
 		}
 	}
 	fyne.Do(func() {
-		if endpointStatesEqual(p.endpointStates, states) {
-			return
-		}
 		p.endpointStates = states
-		if p.proxiesList != nil {
-			p.proxiesList.Refresh()
-		}
+		p.refreshChangedRows()
 	})
 }
 
@@ -166,20 +156,6 @@ func (p *ProxyListPanel) RefreshEndpointStates(ac *core.AppController) {
 		return
 	}
 	go p.pollEndpointStates(ac)
-}
-
-func endpointStatesEqual(a, b map[string]services.EndpointStatus) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	// Пиры списку не нужны: подзаголовок строки показывает только состояние.
-	for k, v := range a {
-		w, ok := b[k]
-		if !ok || w.State != v.State || w.IdleSince != v.IdleSince {
-			return false
-		}
-	}
-	return true
 }
 
 // endpointStateFor — состояние узла из кеша панели (UI-поток).
@@ -240,6 +216,7 @@ func addWireGuardSection(ac *core.AppController, target core.CoreTarget, body *f
 		return
 	}
 	box := container.NewVBox()
+	body.Add(widget.NewSeparator())
 	body.Add(box)
 
 	go func() {
@@ -274,7 +251,7 @@ func buildWireGuardSection(source func() (services.EndpointSource, bool), box *f
 	// или применения конфига, говорит тултип.
 	btn = ttwidget.NewButton("", nil)
 	btn.SetToolTip(locale.T("Until the core restarts or the config is applied."))
-	stateMark := widget.NewIcon(nil)
+	stateMark := fynewidget.NewIcon(nil)
 	stateText := widget.NewLabel("")
 	stateText.Truncation = fyne.TextTruncateEllipsis
 
@@ -332,7 +309,6 @@ func buildWireGuardSection(source func() (services.EndpointSource, bool), box *f
 		}()
 	}
 
-	box.Add(widget.NewSeparator())
 	// Одна строка: заголовок, состояние, выключатель.
 	box.Add(container.NewBorder(nil, nil,
 		container.NewHBox(sectionHeader(locale.T("WireGuard")), stateMark), btn, stateText))
@@ -391,8 +367,9 @@ type wireGuardPeerRows struct {
 }
 
 type wireGuardPeerRow struct {
-	mark              *widget.Icon
-	addr, age, rx, tx *widget.Label
+	mark         *fynewidget.Icon
+	addr, rx, tx *widget.Label
+	age          *fynewidget.Label
 	// copyAddr — адрес последнего опроса для «Copy address»; пусто — пункта нет.
 	copyAddr string
 }
@@ -470,14 +447,14 @@ func (row *wireGuardPeerRow) apply(p services.EndpointPeer, now time.Time, rxGre
 // копированием справа.
 func (r *wireGuardPeerRows) newRow(key string) (*wireGuardPeerRow, fyne.CanvasObject) {
 	row := &wireGuardPeerRow{
-		mark: widget.NewIcon(nil),
+		mark: fynewidget.NewIcon(nil),
 		addr: widget.NewLabel(""),
-		age:  widget.NewLabel(""),
+		age:  fynewidget.NewLabel(""),
 		rx:   widget.NewLabel(""),
 		tx:   widget.NewLabel(""),
 	}
 	row.age.Importance = widget.LowImportance
-	keyLabel := widget.NewLabel(shortPeerKey(key))
+	keyLabel := fynewidget.NewLabel(shortPeerKey(key))
 	keyLabel.Importance = widget.LowImportance
 
 	var more *ttwidget.Button

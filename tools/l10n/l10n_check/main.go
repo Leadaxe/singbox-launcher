@@ -33,10 +33,11 @@ import (
 )
 
 const (
-	ruPath      = "bin/locale/ru.json"
-	legacyPath  = "internal/locale/en.json" // переходный: снимется вместе с файлом
-	helpersPath = "tools/l10n/l10n_helpers.json"
-	displayName = "_display_name"
+	ruPath       = "bin/locale/ru.json"
+	legacyPath   = "internal/locale/en.json" // переходный: снимется вместе с файлом
+	helpersPath  = "tools/l10n/l10n_helpers.json"
+	templatePath = "bin/wizard_template.json"
+	displayName  = "_display_name"
 )
 
 var skipDirs = map[string]bool{"tools": true, "dist": true, "temp": true, ".git": true}
@@ -185,6 +186,15 @@ func main() {
 		fatal("scan: %v", err)
 	}
 
+	// --- названия и пояснения настроек шаблона ---
+	tplRaw, err := os.ReadFile(templatePath)
+	if err != nil {
+		fatal("read %s: %v", templatePath, err)
+	}
+	if err := ScanTemplate(tplRaw, res); err != nil {
+		fatal("parse %s: %v", templatePath, err)
+	}
+
 	// --- проверки ---
 	var warns []finding
 	resolver := locale.RuPluralResolver{}
@@ -217,6 +227,9 @@ func main() {
 		m := map[string]bool{}
 		for _, f := range u.Forms {
 			m[strconv.Itoa(f)] = true
+		}
+		if u.Template {
+			m[templateForm] = true
 		}
 		usedForms[key] = m
 	}

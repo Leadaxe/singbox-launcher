@@ -14,6 +14,7 @@
 - push тега `v*` → **build + release (stable)**. Тег нужно пушить **отдельно** от ветки (см. ниже).
 - ручной запуск `workflow_dispatch` → управляемо через `run_mode`:
   - `tests` — только тесты
+  - `idle` — только проверка перерисовок в покое
   - `build` — сборка артефактов (без релиза)
   - `prerelease` — сборка + создание prerelease (аннотированный тег + релиз)
 
@@ -43,6 +44,7 @@
 ## 🚀 Job‑ы и артефакты
 
 - Test job: запускается по push в main, PR, или вручную (run_mode=tests). На Ubuntu после тестов идут ещё четыре проверки: `tools/l10n/l10n_check` (у каждого ключа есть перевод), `tools/l10n/hardcoded_check` (строк интерфейса мимо перевода нет), `tools/paths_guard` (пути собирает `internal/paths`), `go mod tidy` (`go.mod` и `go.sum` не меняются).
+- Redraws at rest (`idle-redraws`): те же события, что у Test, кроме сборок, и отдельно `run_mode=idle`. Открывает каждый раздел главного окна, 20 секунд его не трогает и считает перерисовки: больше одной — падает и называет раздел. Второй раз — с подключённой удалённой машиной; она поддельная (`tools/idlemachine`), ядра и сети за ней нет. Скрипт — `build/check_idle_redraws.py`, в нём же команда, которая показывает, кто рисует. Разделы открывает `idlecheck.go` (тег сборки `idlecheck`): если главное окно больше не из вкладок, новому виду учат его `mainSections`.
 - Build job'ы (при теге `v*` или run_mode=build|prerelease):
   - **build-darwin** — macOS (универсальный .app + Catalina Intel-only); запускается, если `target` пусто или содержит `macOS`.
   - **build-windows** — Win64 (.exe); если `target` пусто или содержит `Win64`.
@@ -88,6 +90,8 @@
   gh workflow run ci.yml --ref develop -f run_mode=build -f skip_tests=true -f "target=macOS Win64"
 - Тесты вручную:
   gh workflow run ci.yml --ref develop -f run_mode=tests
+- только перерисовки в покое, на любой ветке, где есть эта проверка (около 6 минут):
+  gh workflow run ci.yml --ref <ветка> -f run_mode=idle
 
 ### 🔍 Запуск `golangci-lint`
 

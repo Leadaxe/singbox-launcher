@@ -37,6 +37,7 @@ pair (`NAME.ru.md`).
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Layer model, architecture decisions, the project map |
 | [ARCHITECTURE_PACKAGES.md](ARCHITECTURE_PACKAGES.md) | One line per Go package: what it is responsible for |
 | [DATA_FLOW.md](DATA_FLOW.md) | Diagrams of the Configurator flows: load, save, build, preset toggle |
+| [UI_STYLE.md](UI_STYLE.md) | The look of the windows: theme, explanations, the blue button, the settings block |
 | [WIZARD_STATE.md](WIZARD_STATE.md) | `state.json`: schema versions, fields, migrations |
 | [API.md](API.md) | The local Debug API with a curl cookbook |
 | [TEST_README.md](TEST_README.md) | How the test suite is laid out and run |

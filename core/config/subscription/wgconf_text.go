@@ -1,10 +1,10 @@
 package subscription
 
 import (
-	"fmt"
 	"strings"
 
 	"singbox-launcher/core/config/configtypes"
+	"singbox-launcher/internal/usererr"
 )
 
 // Pasted WireGuard/AmneziaWG .conf import (SPEC 076).
@@ -63,13 +63,13 @@ func ExtractWGConfBlocks(input string) (rest string, blocks []string) {
 func ConvertWGConfText(confText string) (string, error) {
 	node, err, known := ParseWGConfByEngine(confText, nil)
 	if !known {
-		return "", fmt.Errorf("not a WireGuard config")
+		return "", usererr.Userf("not a WireGuard config")
 	}
 	if err != nil {
 		return "", err
 	}
 	if node == nil {
-		return "", fmt.Errorf("wg-quick block parsed to no node")
+		return "", usererr.Userf("wg-quick block parsed to no node")
 	}
 	return ShareURIFromWireGuardEndpoint(node.Outbound)
 }
@@ -162,7 +162,7 @@ func WGConfBodyToConvertedBlocks(body string) (converted []ConvertedWGBlock, ski
 		// едет) и метку из комментария.
 		node, err, known := ParseWGConfByEngine(block, nil)
 		if err == nil && !known {
-			err = fmt.Errorf("not a WireGuard config")
+			err = usererr.Userf("not a WireGuard config")
 		}
 		if err != nil {
 			skipped++

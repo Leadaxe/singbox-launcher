@@ -8,6 +8,9 @@ import (
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/theme"
+	"fyne.io/fyne/v2/widget"
+
+	"singbox-launcher/internal/locale"
 )
 
 const (
@@ -72,5 +75,30 @@ func (t *thinking) stop() {
 	if t.done != nil {
 		close(t.done)
 		t.done = nil
+	}
+}
+
+// compressing — a wheel and a line while the server makes a summary.
+type compressing struct {
+	content fyne.CanvasObject
+	wheel   *widget.Activity
+	on      bool
+}
+
+func newCompressing() *compressing {
+	c := &compressing{wheel: widget.NewActivity()}
+	small := container.NewGridWrap(fyne.NewSquareSize(smallIcon), c.wheel)
+	c.content = container.NewBorder(nil, nil, beside(small, 2, 2), nil, tight(hint(locale.T("Compressing the conversation…"))))
+	return c
+}
+
+func (c *compressing) show(on bool) {
+	if on == c.on {
+		return
+	}
+	if c.on = on; on {
+		c.wheel.Start()
+	} else {
+		c.wheel.Stop()
 	}
 }

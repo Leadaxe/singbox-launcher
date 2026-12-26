@@ -42,7 +42,7 @@
   нечитаемом реестре узел считается выходом, как в сборке).
 - Показ: обе панели — Local и Remote; ядро области работает
   (`ac.TailscaleCoreRunning(core.TailscaleIn(scope))`), узлы есть. Пункт `NETWORKS` последним
-  в `groupSelect`. Опрос — `watchNetworksDirection(ac, scope, …)`
+  в `groupSelect`. Опрос — `networksPoll(ac, scope, …)`
   (`ui/networks_direction.go`): раз в секунду; конфиг области —
   `effectiveNodeConfigPath` (у Remote собранный конфиг выбранной машины,
   `wizard_states/remote/<id>/config.json`), перечитывается при смене пути,

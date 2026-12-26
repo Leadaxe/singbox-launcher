@@ -42,11 +42,11 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
-	"singbox-launcher/core/config"
-	"singbox-launcher/core/config/nodeflow"
 	"singbox-launcher/core/config/registry"
+	"singbox-launcher/core/stateedit"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
-	"singbox-launcher/internal/nodewarn"
+	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
@@ -258,96 +258,18 @@ func applyAWGSettings(node *wizardmodels.Node, s awgSettings) error {
 // (awgSchemeOfBody).
 const awgDefaultScheme = "wireguard"
 
-// writeAWGBody — единственная запись тела обеими кнопками формы (Л23).
-//
-// Тело проходит `nodeflow.Sanitize` → `nodeflow.Emit`, как на всех остальных
-// входах, и коды узла пересчитываются по тому же реестру. Записывается ТОЛЬКО
-// выход конвейера: прежняя ветка отката на сырое `json.Marshal` при «потере»
-// полей держалась на том, что h1–h4 в реестре были строками и санитайзер
-// снимал живые значения; теперь это `awg_range` с `range_order`, и обхода
-// больше нет (SPEC 142 A11).
-//
-// Вердикт уровня узла (`Drop`) — ОТКАТ, как у редактора JSON рядом
-// (MaterializeServerNode): тело, которое конвейер собрать не может, в узел не
-// пишется, узел остаётся прежним, причина уходит вызывающему ошибкой.
+// writeAWGBody — единственная запись тела обеими кнопками формы (Л23):
+// stateedit.WriteBody — та же, что у формы схемы узла и у Debug API.
 //
 // keep — ключи, которые форма набрала: если санитайзер снял какой-то из них
 // (значение не прошло правило реестра), это отказ с текстом кода, а не
 // запись узла без того, о чём человек просил.
 func writeAWGBody(node *wizardmodels.Node, ob map[string]interface{}, keep []string) error {
-	bodyBefore := node.Body
 	scheme := awgSchemeOfBody(ob)
 	if scheme == "" {
 		return fmt.Errorf("%s", locale.T("Node has no body to edit"))
 	}
-
-	res := nodeflow.Sanitize(scheme, ob)
-	if res.Drop != nil {
-		if msg := nodewarn.Summary(nodewarn.FromParsed([]nodeflow.Warning{*res.Drop})); msg != "" {
-			return fmt.Errorf("%s", msg)
-		}
-		return fmt.Errorf("%s", res.Drop.Code)
-	}
-	if err := awgRejectedInput(res, ob, keep); err != nil {
-		return err
-	}
-	emitted, err := nodeflow.Emit(scheme, res.Clean)
-	if err != nil {
-		return err
-	}
-	// Emit снимает managed-ключ "type" — вернуть его обязан пишущий тело.
-	stamped, err := config.StampBodyType(scheme, emitted, ob)
-	if err != nil {
-		return err
-	}
-	node.Body = stamped
-	// Источник JSON-узла — тело, которое форма собрала, как у формы схемы
-	// узла (writeNodeFormBody): иначе «Regen from raw» пересобрал бы тело из
-	// прежнего текста и молча откатил правку обфускации. Комментарии
-	// прежнего текста при этом не сохраняются: форма пишет тело, а не текст.
-	// Запись без смены тела исходник не трогает: набранный текст с
-	// комментариями иначе стал бы голым телом от повторного коммита формы.
-	if (node.Origin == nil || node.Origin.IsJSON()) && !sameJSONValue(bodyBefore, stamped) {
-		o := wizardmodels.Origin{}
-		if node.Origin != nil {
-			o = *node.Origin
-		}
-		o.Kind = wizardmodels.OriginKindSingbox
-		o.Raw = string(stamped)
-		node.Origin = &o
-	}
-	// Замещаются ПРОИЗВОДНЫЕ коды: вердикт ядра поставил не пересчёт, и
-	// стирать его пересчётом нельзя (SPEC 132).
-	node.ReplaceDerivedWarnings(nodewarn.FromParsed(res.Warnings))
-	// Вердикт ядра привязан к ТЕЛУ: правка обфускации сменила тело — приговор
-	// о прежнем недействителен, узел включается обратно и проверится
-	// следующей сборкой (SPEC 132, PARSING_PRINCIPLES §9.4).
-	node.RevalidateCoreVerdictAfterBodyChange(bodyBefore)
-	return nil
-}
-
-// awgRejectedInput — ошибка, если санитайзер снял набранный формой ключ.
-// Текст — заголовок кода реестра на этом пути (или сам код).
-func awgRejectedInput(res nodeflow.Result, ob map[string]interface{}, keep []string) error {
-	for _, k := range keep {
-		if _, sent := ob[k]; !sent {
-			continue
-		}
-		if _, kept := res.Clean[k]; kept {
-			continue
-		}
-		for _, w := range res.Warnings {
-			if w.Path != k {
-				continue
-			}
-			if msg := nodewarn.Summary(nodewarn.FromParsed([]nodeflow.Warning{w})); msg != "" {
-				return fmt.Errorf("%s", msg)
-			}
-			return fmt.Errorf("%s", w.Code)
-		}
-		return fmt.Errorf("%s", locale.Tf("%s is invalid", k))
-	}
-	return nil
+	return wizardbusiness.BodyRefusalText(stateedit.WriteBody(node, scheme, ob, keep), nil)
 }
 
 // clearAWGSettings снимает обфускацию с узла: снятая галочка обязана вернуть
@@ -388,16 +310,15 @@ func clearAWGSettings(node *wizardmodels.Node) error {
 // жизнью и переиспользуется двумя её местами — перестройкой раскладки и
 // обновлением после Regen.
 type awgBlock struct {
-	check   *widget.Check
+	check   *fynewidget.Switch
 	domain  *widget.Entry
 	browser *widget.Select
 	jc      *widget.Entry
 	jmin    *widget.Entry
 	jmax    *widget.Entry
-	note    *widget.Label
 	rows    []fyne.CanvasObject
 	// content — всё, что блок добавляет в форму, одним объектом.
-	content *fyne.Container
+	content *fynewidget.SettingsBlock
 	// syncing — идёт программная запись значений; обработчики не считают её
 	// правкой пользователя.
 	syncing bool
@@ -423,10 +344,6 @@ func newAWGBlock(
 	b.jc = awgNumEntry()
 	b.jmin = awgNumEntry()
 	b.jmax = awgNumEntry()
-
-	b.note = widget.NewLabel(locale.T(awgBlockNoteText))
-	b.note.Wrapping = fyne.TextWrapWord
-	b.note.Importance = widget.LowImportance
 
 	// Правка полей пишется в узел сразу, без отдельной кнопки: узел и так
 	// живёт в рабочей копии до Save окна, и вторая кнопка «применить» внутри
@@ -457,7 +374,7 @@ func newAWGBlock(
 	b.jmin.OnChanged = func(string) { commit() }
 	b.jmax.OnChanged = func(string) { commit() }
 
-	b.check = widget.NewCheck(locale.T("AmneziaWG obfuscation"), func(on bool) {
+	b.check = fynewidget.NewSwitch(func(on bool) {
 		if b.syncing {
 			return
 		}
@@ -485,30 +402,18 @@ func newAWGBlock(
 		commit()
 	})
 
-	// Одна строка на весь блок:
-	//
-	//	id [apteka.ru        ] ib [chrome ▾] jc [3] jmin [1] jmax [3]
-	//
-	// Тянется только домен — он один переменной длины. Остальное прижато к
-	// своему содержимому: числа узкие по своей разрядности (awgNumCell),
-	// выпадающий список — по подписи. В Border
-	// растягивается ровно центр, поэтому домен стоит там, а всё прочее ушло
-	// в правый край одной HBox-лентой.
 	// Имена полей AmneziaWG (id/ib/jc/jmin/jmax) — ключи протокола, а не
 	// подписи: ровно так они пишутся в .conf и в awg://. Перевод увёл бы
 	// подпись от того, что пользователь ищет в своём конфиге.
-	tail := container.NewHBox(
-		widget.NewLabel("ib"), b.browser, // l10n-exempt
-		widget.NewLabel("jc"), awgNumCell(b.jc, awgJCDigits), // l10n-exempt
-		widget.NewLabel("jmin"), awgNumCell(b.jmin, awgJSizeDigits), // l10n-exempt
-		widget.NewLabel("jmax"), awgNumCell(b.jmax, awgJSizeDigits), // l10n-exempt
-	)
 	b.rows = []fyne.CanvasObject{
-		// l10n-exempt
-		container.NewBorder(nil, nil, widget.NewLabel("id"), tail, b.domain),
-		b.note,
+		sourceFieldRow("id", b.domain),                                            // l10n-exempt
+		fynewidget.NewSettingsRow("ib", "", fynewidget.FitSelect(b.browser)),      // l10n-exempt
+		fynewidget.NewSettingsRow("jc", "", awgNumCell(b.jc, awgJCDigits)),        // l10n-exempt
+		fynewidget.NewSettingsRow("jmin", "", awgNumCell(b.jmin, awgJSizeDigits)), // l10n-exempt
+		fynewidget.NewSettingsRow("jmax", "", awgNumCell(b.jmax, awgJSizeDigits)), // l10n-exempt
 	}
-	b.content = container.NewVBox(append([]fyne.CanvasObject{b.check}, b.rows...)...)
+	b.content = fynewidget.NewSettingsBlock("", append([]fyne.CanvasObject{
+		fynewidget.NewSettingsRow(locale.T("AmneziaWG obfuscation"), locale.T(awgBlockNoteText), b.check)}, b.rows...)...)
 	return b
 }
 
@@ -578,6 +483,7 @@ func (b *awgBlock) setRowsVisible(on bool) {
 		}
 		row.Hide()
 	}
+	b.content.Refresh()
 }
 
 // awgDetourConflictNote — предупреждение для узла, у которого есть и detour,

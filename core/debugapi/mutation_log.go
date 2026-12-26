@@ -15,7 +15,8 @@ const mutationLogBodyLimit = 400
 // PATCH, PUT и DELETE оставляет в основном логе лаунчера одну строку —
 // метод, путь с query, код ответа и начало тела ответа.
 //
-// Тело ЗАПРОСА не пишется никогда: ссылки и файлы бэкапа несут секреты.
+// Тело ЗАПРОСА не пишется никогда: ссылки и файлы бэкапа несут секреты. Ответ
+// с новыми ключами (keysPath) — тоже.
 // GET не журналируется — чтение ничего не меняет, а опрос агента забил бы
 // лог. api.log не используется: он занят трафиком Clash API.
 func logMutations(next http.Handler) http.Handler {
@@ -28,6 +29,10 @@ func logMutations(next http.Handler) http.Handler {
 		}
 		rec := &mutationRecorder{ResponseWriter: w, status: http.StatusOK}
 		next.ServeHTTP(rec, r)
+		if strings.HasPrefix(r.URL.Path, keysPath) {
+			debuglog.InfoLog("debugapi: %s %s → %d", r.Method, keysPath, rec.status)
+			return
+		}
 		debuglog.InfoLog("debugapi: %s %s → %d %s", r.Method, r.URL.RequestURI(), rec.status, rec.preview())
 	})
 }

@@ -1,0 +1,21 @@
+{
+  "nodes": {
+    "wg": {
+      "type": "wireguard",
+      "i1": "<b 0x000100002112a442><r 12>",
+      "i3": null
+    }
+  },
+  "left_out": [],
+  "report": [
+    {
+      "code": "awg_packet_line_removed",
+      "params": {
+        "path": "i3",
+        "value": "<c>",
+        "count": "1",
+        "tags": "wg"
+      }
+    }
+  ]
+}

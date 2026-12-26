@@ -716,3 +716,28 @@ func TestMoveNodeToFolder_GroupDefaultOnOtherMemberSurvivesBuild(t *testing.T) {
 		t.Fatalf("сборка сняла умолчание: default=%v, outbounds=%v", pick["default"], pick["outbounds"])
 	}
 }
+
+// TestMoveNodeNames — перенос говорит имя узла в конфиге до и после: одинаковые,
+// когда у папок нет префикса.
+func TestMoveNodeNames(t *testing.T) {
+	node := func(tag string) corestate.Node {
+		return corestate.Node{Kind: corestate.SourceKindServer, Tag: tag, Enabled: true, Body: []byte(`{"type":"socks","server":"192.0.2.1","server_port":1}`)}
+	}
+	plain, prefixed := corestate.NewFolderSource("Plain"), corestate.NewFolderSource("Prefixed")
+	plain.Nodes = []corestate.Node{node("a"), node("b")}
+	prefixed.TagPolicy = &corestate.TagPolicy{Prefix: "P:"}
+	m := &wizardmodels.WizardModel{Sources: []corestate.Source{plain, prefixed}}
+	for _, step := range []struct {
+		from     int
+		tag, dst string
+		old, now string
+	}{
+		{0, "a", "", "a", "a"},
+		{0, "b", prefixed.ID, "b", "P:b"},
+	} {
+		old, now, _, err := MoveNode(m, step.from, step.tag, step.dst)
+		if err != nil || old != step.old || now != step.now {
+			t.Errorf("%s: %q → %q, %v; want %q → %q", step.tag, old, now, err, step.old, step.now)
+		}
+	}
+}

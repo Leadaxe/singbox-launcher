@@ -19,7 +19,6 @@ package config
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
 	"strings"
 
 	"singbox-launcher/core/config/configtypes"
@@ -27,6 +26,7 @@ import (
 	"singbox-launcher/core/config/registry"
 	"singbox-launcher/core/config/subscription"
 	"singbox-launcher/core/state"
+	"singbox-launcher/internal/usererr"
 )
 
 // materializeBody — карта outbound'а схемы scheme → каноническое тело узла.
@@ -46,6 +46,9 @@ import (
 // предупреждает (потолок MTU у AmneziaWG, решение владельца 18.09.2026).
 func materializeBody(scheme, source string, authored bool, outbound map[string]interface{}) (json.RawMessage, []configtypes.Warning, *configtypes.Warning) {
 	if _, known := registry.MustGet().Body(scheme); !known {
+		if typ, _ := outbound["type"].(string); registry.MustGet().InternalType(typ) {
+			return nil, nil, &configtypes.Warning{Code: "protocol_unsupported", Params: map[string]string{"scheme": typ}}
+		}
 		// Схема вне реестра — правил для неё нет, и выдумывать их конвейер
 		// не вправе. Тело едет как есть, минус managed-ключи сборки; так
 		// продолжает работать ручной JSON экзотического типа, ради которого
@@ -154,7 +157,7 @@ func stampBodyType(scheme string, body []byte, outbound map[string]interface{}) 
 		typ = strings.TrimSpace(typ)
 	}
 	if typ == "" {
-		return nil, fmt.Errorf("схема %q: тип узла неизвестен реестру", scheme)
+		return nil, usererr.Userf("server type %q is not known to the app", scheme)
 	}
 	obj, err := decodeOrderedJSONObject(json.RawMessage(body))
 	if err != nil {
@@ -173,6 +176,9 @@ func stampBodyType(scheme string, body []byte, outbound map[string]interface{}) 
 func StampBodyType(scheme string, body []byte, outbound map[string]interface{}) (json.RawMessage, error) {
 	return stampBodyType(scheme, body, outbound)
 }
+
+// StateWarnings — коды разбора и санитайзера записями состояния.
+func StateWarnings(in []configtypes.Warning) []state.NodeWarning { return stateWarnings(in) }
 
 // materializeParsedNodeBody — тело разобранного узла плюс ПОЛНЫЙ набор его
 // кодов: сначала парсерные (что маппер уже снял на входе), затем
@@ -335,11 +341,11 @@ func sanitizeStoredNodeBody(req state.SanitizeBodyRequest) (*state.SanitizeBodyR
 func sanitizeStoredNodeBodyUncached(req state.SanitizeBodyRequest) (*state.SanitizeBodyResult, error) {
 	var outbound map[string]interface{}
 	if err := json.Unmarshal(req.Body, &outbound); err != nil {
-		return nil, fmt.Errorf("тело узла не разбирается: %w", err)
+		return nil, usererr.Userf("the body of the server is not readable: %s", err)
 	}
 	obType := strings.TrimSpace(mapStringValue(outbound, "type"))
 	if obType == "" {
-		return nil, fmt.Errorf("в теле узла нет %q", "type")
+		return nil, usererr.Userf("the body of the server has no %q", "type")
 	}
 	scheme, ok := registry.MustGet().NodeSchemeForSingboxType(obType)
 	if !ok {
@@ -400,11 +406,23 @@ func dropReason(w *configtypes.Warning) string {
 	if w == nil {
 		return ""
 	}
-	_, text, ok := registry.MustGet().WarningText(w.Code, "en", w.Params)
+	reg := registry.MustGet()
+	_, text, ok := reg.WarningText(w.Code, "en", reg.TextParams(w.Code, w.Path, w.Value, w.Params))
 	if ok && strings.TrimSpace(text) != "" {
 		return text
 	}
 	return w.Code
+}
+
+// dropErr — тот же отказ ошибкой: в журнал и API текст идёт английским, окно
+// показывает его на своём языке.
+func dropErr(w *configtypes.Warning) error {
+	ru := ""
+	if w != nil {
+		reg := registry.MustGet()
+		_, ru, _ = reg.WarningText(w.Code, "ru", reg.TextParams(w.Code, w.Path, w.Value, w.Params))
+	}
+	return usererr.Pair(dropReason(w), strings.TrimSpace(ru))
 }
 
 // mapStringValue — строковое поле карты или "".

@@ -406,5 +406,5 @@ Direction (`options`, `filters`, `addOutbounds`, `preferredDefault`, `comment`, 
 | `unknown runtime global @runtime.x` | a namespace field other than `platform`/`arch`/`target`. |
 
 To try an edited template, replace the file whose path **Settings → Storage → Template** shows
-and choose **Rebuild config only** or **Rebuild & restart sing-box** on the **Local** tab. A Configurator window that is already open has to be reopened. After a
+and choose **Rebuild config only** or **Rebuild & restart sing-box** in the **⋮** menu of the **Configurator** row on the **Local** tab. A Configurator window that is already open has to be reopened. After a
 launcher update the file in the data directory is replaced with the template of the new version.

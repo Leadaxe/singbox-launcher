@@ -25,7 +25,7 @@ type startPage struct {
 
 func newStartPage(w *chatWindow) *startPage {
 	way := func(icon fyne.Resource, title, text string, page pageKind) fyne.CanvasObject {
-		row := container.NewBorder(nil, nil, iconBeside(icon, 7, 8), container.NewCenter(widget.NewIcon(theme.NavigateNextIcon())),
+		row := container.NewBorder(nil, nil, iconBeside(icon, 7, 8), container.NewCenter(fynewidget.NewIcon(theme.NavigateNextIcon())),
 			newColumn(-theme.InnerPadding(), bold(title), hint(text)))
 		return fynewidget.NewTapWrap(newPanel(cardStyle, cardPad, row), func() { w.open(page) })
 	}
@@ -140,9 +140,10 @@ func policyURL() string {
 	return constants.LauncherDocsBaseURL + name
 }
 
-// pageScroll — a page with paddings that scrolls down.
+// pageScroll — a page with paddings that scrolls down, also when the wheel is
+// turned over a field.
 func pageScroll(column fyne.CanvasObject) *container.Scroll {
-	scroll := components.WrapInScrollWithGutter(container.NewPadded(column))
+	scroll := components.WheelScroll(container.NewPadded(column), components.WrapInScrollWithGutter)
 	scroll.SetMinSize(fyne.NewSize(minPageWidth, 0))
 	return scroll
 }

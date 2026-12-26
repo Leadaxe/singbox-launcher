@@ -429,3 +429,49 @@ func TestPresetLabelsByID(t *testing.T) {
 		})
 	}
 }
+
+// Сброс необязательного Направления шаблона снимает только его правку: другие
+// Направления, поправка пресета, правила и выбор в других местах — прежние.
+func TestResetTouchesOnlyTheDirection(t *testing.T) {
+	user := func(def string) config.OutboundUpdate {
+		return config.OutboundUpdate{Ref: config.RefUser, Patch: map[string]interface{}{"options": map[string]interface{}{"default": def}}}
+	}
+	preset := config.OutboundUpdate{Ref: "russian", Patch: map[string]interface{}{"addOutbounds": []interface{}{"ru-out"}}}
+	m := &wizardmodels.WizardModel{
+		GlobalOutbounds: []config.Direction{
+			{Tag: "main", Ref: config.RefTemplate, Updates: []config.OutboundUpdate{user("a")}},
+			{Tag: "video", Ref: config.RefTemplate, Disabled: true, Updates: []config.OutboundUpdate{preset, user("b")}},
+			{Tag: "own", Type: "selector"},
+		},
+		CustomRules:           []*wizardmodels.RuleState{{SelectedOutbound: "video"}},
+		PresetRefs:            []*wizardmodels.PresetRefState{{Ref: "russian", Enabled: true, Vars: map[string]string{"out": "video"}}},
+		SelectedFinalOutbound: "video",
+		SettingsVars:          map[string]string{"route_final": "video"},
+	}
+	rows := collectRows(m.GlobalOutbounds, nil, map[string]bool{"main": true})
+	if !canReset(rows[1]) || rows[1].IsRequired {
+		t.Fatalf("у необязательного Направления шаблона с правкой нет сброса: %+v", rows[1])
+	}
+	if resetUserPatch(m, rows[2]) {
+		t.Error("сброшено Направление, у которого нет исходного вида")
+	}
+	if !resetUserPatch(m, rows[1]) {
+		t.Fatal("сброс не выполнен")
+	}
+
+	want := []config.Direction{
+		{Tag: "main", Ref: config.RefTemplate, Updates: []config.OutboundUpdate{user("a")}},
+		{Tag: "video", Ref: config.RefTemplate, Disabled: true, Updates: []config.OutboundUpdate{preset}},
+		{Tag: "own", Type: "selector"},
+	}
+	if !reflect.DeepEqual(m.GlobalOutbounds, want) {
+		t.Errorf("Направления после сброса: %+v", m.GlobalOutbounds)
+	}
+	if m.CustomRules[0].SelectedOutbound != "video" || m.PresetRefs[0].Vars["out"] != "video" ||
+		m.SelectedFinalOutbound != "video" || m.SettingsVars["route_final"] != "video" {
+		t.Error("сброс задел правило или выбор в другом месте")
+	}
+	if canReset(collectRows(m.GlobalOutbounds, nil, nil)[1]) {
+		t.Error("после сброса кнопка осталась")
+	}
+}

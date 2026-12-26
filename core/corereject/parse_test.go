@@ -306,3 +306,63 @@ func TestParseSentDecodeForm(t *testing.T) {
 		t.Fatalf("SentConfigFromJSON: %+v", got)
 	}
 }
+
+// TestParseStart — отказ запуска называет узел; ключи из текста ядра в причину не
+// попадают, тег с `]: ` внутри и чужой тег разбираются как у Parse.
+func TestParseStart(t *testing.T) {
+	const dump = "setup wireguard: \nprivate_key=00aa\ni3=<c>\npublic_key=01\nallowed_ip=0.0.0.0/0: IPC error -22: failed to parse I3: unknown tag <c>"
+	for _, c := range []struct{ line, tags, tag, text string }{
+		{"start service: post-start endpoint: post-start endpoint/wireguard[My ]: AWG]: " + dump, "My ]: AWG", "My ]: AWG", "failed to parse I3: unknown tag <c>"},
+		{"start service: start outbound/ssh[a]: address already in use", "a", "a", "address already in use"},
+		{"start service: post-start endpoint: post-start endpoint/wireguard[ghost]: " + dump, "a", "", ""},
+		{"start service: start inbound/tun[a]: permission denied", "a", "", ""},
+		{"initialize outbound[0] vless[start endpoint/wireguard]: bad", "a", "", ""},
+	} {
+		r, ok := ParseStart(c.line, TagsOf(map[string]bool{c.tags: true}))
+		if ok != (c.tag != "") || r.Tag != c.tag || r.Text != c.text {
+			t.Errorf("%q: %+v, %v", c.line, r, ok)
+		}
+	}
+}
+
+// TestParseTaggedForm — форма ядра 1.15 без `initialize`: узел назван в начале
+// отказа, а похожее внутри чужого тега или текста узла не называет.
+func TestParseTaggedForm(t *testing.T) {
+	const why = "profile cloudflare requires private_key"
+	for _, c := range []struct {
+		line      string
+		tags      []string
+		tag, text string
+	}{
+		// Дословно `sing-box check` 1.15.0-lx.1-rc.12.
+		{"FATAL[0000] endpoint[bad]: x]: " + why, []string{"bad]: x", "good"}, "bad]: x", why},
+		{"endpoint[A]: B]: c", []string{"A"}, "A", "B]: c"},
+		{"endpoint[A]: B]: c", []string{"A", "A]: B"}, "A]: B", "c"},
+		{"start or reload service: endpoint[🇩🇪 WARP]: " + why, []string{"🇩🇪 WARP"}, "🇩🇪 WARP", why},
+		{"+0300 2026-12-25 20:00:00 FATAL create service: outbound[a]: bad", []string{"a"}, "a", "bad"},
+		{"WARN[0000] endpoint[good]: deprecated\nFATAL[0000] endpoint[warp]: " + why, []string{"good", "warp"}, "warp", why},
+		{"endpoint[warp]: handshake_detour goes through the endpoint itself: de -> warp", []string{"warp", "de"}, "warp", "handshake_detour goes through the endpoint itself: de -> warp"},
+		// Тег, похожий на вид отказа.
+		{"FATAL[0000] endpoint[endpoint[a]: b]: " + why, []string{"endpoint[a]: b", "a"}, "endpoint[a]: b", why},
+		{"FATAL[0000] endpoint[outbounds[0]: b]: " + why, []string{"outbounds[0]: b", "first"}, "outbounds[0]: b", why},
+		{"FATAL[0000] endpoint[initialize outbound[0] vless[first]: b]: " + why, []string{"initialize outbound[0] vless[first]: b", "first"}, "initialize outbound[0] vless[first]: b", why},
+		{"FATAL[0000] initialize outbound[0] vless[endpoint[first]: b]: bad", []string{"endpoint[first]: b", "first"}, "endpoint[first]: b", "bad"},
+		{"FATAL[0000] initialize outbound[0] vless[ghost]: endpoint[first]: b", []string{"first"}, "", ""},
+		{"FATAL[0000] chain x: endpoint[first]: y: at least 2 outbounds required", []string{"first", "x: endpoint[first]: y"}, "", ""},
+		{"FATAL[0000] endpoint[ghost]: outbounds[0].x: bad", []string{"first"}, "", ""},
+		// Не этот вид.
+		{"FATAL[0000] initialize outbound[26]: unknown uTLS fingerprint", []string{"26"}, "", ""},
+		{"FATAL[0000] dependency[nope] not found for outbound[first]", []string{"first", "nope"}, "", ""},
+		{"FATAL[0000] http_client[first]: outbound not found", []string{"first"}, "", ""},
+		{"endpoint[first]", []string{"first"}, "", ""},
+	} {
+		set := map[string]bool{}
+		for _, tag := range c.tags {
+			set[tag] = true
+		}
+		r, ok := ParseSent(c.line, TagsOf(set), SentConfig{Outbounds: []string{"first"}, Endpoints: []string{"first"}})
+		if ok != (c.tag != "") || r.Tag != c.tag || r.Text != c.text {
+			t.Errorf("%q: %+v, %v", c.line, r, ok)
+		}
+	}
+}
