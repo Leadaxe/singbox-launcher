@@ -392,3 +392,23 @@ func TestInterfacePickKeepsCacheOnProviderFailure(t *testing.T) {
 		t.Fatalf("известное затёрто отказом: %v", names)
 	}
 }
+
+// Отказ машины будит строку поля, строка пересобирает подсказки: это не должно
+// превращаться в запросы без остановки.
+func TestInterfacePickDoesNotAskInALoop(t *testing.T) {
+	resetInterfaceCacheForTest(t)
+	var asked int32
+	SetRemoteInterfaceProvider(func(string) ([]RemoteRawIface, bool) {
+		atomic.AddInt32(&asked, 1)
+		return nil, false
+	})
+	defer SetRemoteInterfaceProvider(nil)
+	m := &wizardmodels.WizardModel{Target: wizardtemplate.RemoteTargetFor("linux", "amd64", "off")}
+	subscribeInterfaceHints(func() { interfacePickOptions(m, "wan") })
+	defer subscribeInterfaceHints(nil)
+	interfacePickOptions(m, "wan")
+	time.Sleep(200 * time.Millisecond)
+	if n := atomic.LoadInt32(&asked); n != 1 {
+		t.Errorf("запросов %d, ждали один", n)
+	}
+}
