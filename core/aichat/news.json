@@ -123,28 +123,59 @@
         "i18n": {
           "en": {
             "title": "Recommend the launcher to friends",
-            "message": "If the launcher has been useful to you, send the link to someone it can help too.\n\nThere are builds for Windows 7, 10 and 11 and for macOS 10.13 and newer. On Windows 10 and 11 the installer is the easiest way. The system may show a warning at the first start: what to press is in the description, under Installation.\n\nFor the phone there is L×Box. Subscriptions, servers and rules move between the two in one file: Configurator → Final → Backup.",
+            "message": "If the launcher has been useful to you, send the link to someone it can help too.\n\nThere are builds for Windows 7, 10 and 11 and for macOS 10.13 and newer. On Windows 10 and 11 the installer is the easiest way. The system may show a warning at the first start: what to press is in the description, under Installation.",
             "links": [
               {
                 "label": "Download the launcher",
                 "url": "@selfLink"
-              },
-              {
-                "label": "L×Box for Android",
-                "url": "@lxboxLink"
               }
             ]
           },
           "ru": {
             "title": "Посоветуй лаунчер друзьям",
-            "message": "Если лаунчер тебе пригодился, пришли ссылку тому, кому он тоже поможет.\n\nЕсть сборки для Windows 7, 10 и 11 и для macOS, начиная с 10.13. На Windows 10 и 11 проще всего взять установщик. При первом запуске система может показать предупреждение: что нажать, написано в описании, в разделе «Установка».\n\nДля телефона есть L×Box. Подписки, серверы и правила переносятся между ними одним файлом: Конфигуратор → «Итог» → «Резервная копия».",
+            "message": "Если лаунчер тебе пригодился, пришли ссылку тому, кому он тоже поможет.\n\nЕсть сборки для Windows 7, 10 и 11 и для macOS, начиная с 10.13. На Windows 10 и 11 проще всего взять установщик. При первом запуске система может показать предупреждение: что нажать, написано в описании, в разделе «Установка».",
             "links": [
               {
                 "label": "Скачать лаунчер",
                 "url": "@selfLink"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "launcher-phone",
+      "skip": true,
+      "launcher": {
+        "since_version": "2.5.0",
+        "min_active_hours": 30,
+        "min_session_minutes": 5,
+        "i18n": {
+          "en": {
+            "title": "For your phone: L×Box",
+            "message": "For Android we have L×Box: the same core, the same subscriptions and rules.\n\nNo need to set everything up again. In the launcher open Configurator → Final → Backup, save the file and load it into L×Box on the phone: servers, rules and DNS move together. The file holds the passwords of your servers, so do not send it to others.\n\nL×Box is on Google Play, F-Droid and GitHub, free and without ads.",
+            "links": [
+              {
+                "label": "Google Play",
+                "url": "https://play.google.com/store/apps/details?id=com.leadaxe.lxbox"
               },
               {
-                "label": "L×Box для Android",
+                "label": "GitHub",
+                "url": "@lxboxLink"
+              }
+            ]
+          },
+          "ru": {
+            "title": "На телефон — L×Box",
+            "message": "Для Android у нас есть L×Box: то же ядро, те же подписки и правила.\n\nНастраивать заново не нужно. В лаунчере открой Конфигуратор → «Итог» → «Резервная копия», сохрани файл и загрузи его в L×Box на телефоне: серверы, правила и DNS переедут вместе. В файле есть пароли серверов, поэтому другим его не отправляй.\n\nL×Box есть в Google Play, F-Droid и на GitHub, бесплатный и без рекламы.",
+            "links": [
+              {
+                "label": "Google Play",
+                "url": "https://play.google.com/store/apps/details?id=com.leadaxe.lxbox"
+              },
+              {
+                "label": "GitHub",
                 "url": "@lxboxLink"
               }
             ]
@@ -194,16 +225,16 @@
       "id": "006-under-the-hood",
       "launcher": {
         "since_version": "2.5.0",
-        "min_active_hours": 36,
+        "min_active_hours": 42,
         "min_session_minutes": 5,
         "i18n": {
           "en": {
-            "title": "VPN on your router, from this same window",
-            "message": "The launcher can manage more than this computer. On the Remote tab you can connect a router, your own server or another Mac: each has its own servers and rules, and you start it, stop it and watch its traffic from here.\n\nThis way the VPN on the router works for every device at home at once.\n\nAll of it runs on our core, sing-box-lx. It is an open project too, and a star helps it just as it helps the launcher.",
+            "title": "What is inside the launcher",
+            "message": "Connections in the launcher are the work of a separate program, the core. Regular sing-box was not enough for us, so we made our own: sing-box-lx.\n\nWhat we added:\n\n• AmneziaWG and the newest Xray servers with REALITY;\n\n• Cloudflare WARP over MASQUE: from the outside such a connection looks like ordinary HTTPS;\n\n• groups that share the load between servers, and if one fails, open the connection through another.\n\nConfigs of regular sing-box work without changes. The core is open, and other clients and routers use it too. The map behind the button shows step by step how traffic passes through it.\n\nIf you like it, give the core a star as well: it has a GitHub project of its own.",
             "links": [
               {
-                "label": "How to connect a router",
-                "url": "https://github.com/Leadaxe/singbox-launcher/blob/main/docs/DAEMON_AND_REMOTE.md#4-remote-machines"
+                "label": "Map of the core",
+                "url": "https://leadaxe.github.io/sing-box-lx/?lang=en"
               },
               {
                 "label": "Star the sing-box-lx core",
@@ -212,16 +243,47 @@
             ]
           },
           "ru": {
-            "title": "VPN на роутере — из этого же окна",
-            "message": "Лаунчер управляет не только этим компьютером. На вкладке «Удалённые» можно подключить роутер, свой сервер или другой Mac: у каждого свои серверы и правила, а запуск, остановка и трафик видны отсюда.\n\nТак VPN на роутере работает сразу для всех устройств дома.\n\nВсё это держится на нашем ядре sing-box-lx. Это тоже открытый проект, и звезда ему помогает так же, как лаунчеру.",
+            "title": "Что у лаунчера внутри",
+            "message": "Соединениями в лаунчере занимается отдельная программа, ядро. Обычного sing-box нам не хватило, и мы сделали своё: sing-box-lx.\n\nЧто добавили:\n\n• AmneziaWG и свежие серверы Xray с REALITY;\n\n• Cloudflare WARP через MASQUE: снаружи такое соединение похоже на обычный HTTPS;\n\n• группы, которые делят нагрузку между серверами, а если один отказал, открывают соединение через другой.\n\nКонфиги обычного sing-box подходят без правок. Ядро открытое, его берут и другие клиенты, и роутеры. На карте по кнопке видно по шагам, как через него идёт трафик.\n\nПонравилось — поставь звезду и ядру, у него свой проект на GitHub.",
             "links": [
               {
-                "label": "Как подключить роутер",
-                "url": "https://github.com/Leadaxe/singbox-launcher/blob/main/docs/DAEMON_AND_REMOTE.ru.md#4-удалённые-машины"
+                "label": "Карта ядра",
+                "url": "https://leadaxe.github.io/sing-box-lx/?lang=ru"
               },
               {
                 "label": "Звезда ядру sing-box-lx",
                 "url": "@coreLink"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "launcher-router",
+      "skip": true,
+      "launcher": {
+        "since_version": "2.5.0",
+        "min_active_hours": 48,
+        "min_session_minutes": 5,
+        "i18n": {
+          "en": {
+            "title": "VPN on your router, from this same window",
+            "message": "The launcher can manage more than this computer. On the Remote tab you can connect a router, your own server or another Mac: each has its own servers and rules, and you start it, stop it and watch its traffic from here.\n\nThis way the VPN on the router works for several devices at home at once, and nothing has to be installed on them.",
+            "links": [
+              {
+                "label": "How to connect a router",
+                "url": "https://github.com/Leadaxe/singbox-launcher/blob/main/docs/DAEMON_AND_REMOTE.md#4-remote-machines"
+              }
+            ]
+          },
+          "ru": {
+            "title": "VPN на роутере — из этого же окна",
+            "message": "Лаунчер управляет не только этим компьютером. На вкладке «Удалённые» можно подключить роутер, свой сервер или другой Mac: у каждого свои серверы и правила, а запуск, остановка и трафик видны отсюда.\n\nТак VPN на роутере работает сразу для нескольких устройств дома, и ставить на них ничего не нужно.",
+            "links": [
+              {
+                "label": "Как подключить роутер",
+                "url": "https://github.com/Leadaxe/singbox-launcher/blob/main/docs/DAEMON_AND_REMOTE.ru.md#4-удалённые-машины"
               }
             ]
           }
