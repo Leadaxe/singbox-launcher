@@ -576,6 +576,36 @@ var endpointDocs = map[string]endpointDoc{
 			must("enabled", "boolean", "true — debug, false or omitted — warn")),
 	},
 
+	"POST /warp": {
+		Description: "Gets one WARP server with your own parameters, as the Manual tab of Get WARP: registers with Cloudflare from this computer (the key is made here), or takes the saved registration, and adds the server. Nothing is tested and the VPN may be on. For a server that surely works here use POST /warp/quick. Takes up to 2 minutes. Answers 201 {ok, server: {tag, folder_id, type, warnings}, transport, endpoint, address, saved_account, registration, changed}; WireGuard also warp_plus and obfuscated, MASQUE — vhttp and sni; warning — the license key was not accepted and the server is on free WARP. 422 names the field, checked before Cloudflare is asked; 409 — WARP is already being set up, or the same server is in the list; 502 — not registered, registration.attempts say where it broke on each host." + rebuiltNote + schemaNote,
+		Body: body(`{"transport":"wireguard","preset":"Masquerade as DNS","folder":"Work"}`,
+			may("transport", "string", "wireguard (default) or masque"),
+			may("folder", "string", "id or name of an existing folder; omitted — the root"),
+			may("forceNew", "boolean", "true — a new registration instead of the saved one, which it replaces; default false"),
+			may("licenseKey", "string", "wireguard: WARP+ license; omitted — free WARP. A saved registration without this license is replaced with a new one"),
+			may("endpoint", "string", "wireguard: host:port; omitted — a random address of Cloudflare, without obfuscation engage.cloudflareclient.com:2408"),
+			may("obfuscate", "boolean", "wireguard: AmneziaWG obfuscation; default true"),
+			may("preset", "string", "wireguard: WARP default (QUIC masquerade), Masquerade as DNS, Masquerade as STUN, Masquerade as SIP or Aggressive junk (jc 8); quicParams are applied over it"),
+			may("quicParams", "object", "wireguard: ip (quic, dns, stun, sip; default quic), sni — masquerade domain (default www.microsoft.com, \"\" — random), ib — browser, only with ip quic (default chrome), jc, jmin, jmax — junk packets (4, 40, 70)"),
+			may("vhttp", "string", "masque: auto, h3 or h2; default auto"),
+			may("sni", "string", "masque: server name; omitted — random from the list")),
+	},
+	"POST /warp/quick": {
+		Description: "The Auto tab of Get WARP: registers WireGuard and MASQUE (saved registrations are used again), tests up to 10 addresses of each with a temporary core, keeps the first that answers and puts the servers into a new folder WARP (WARP 2… if taken) with automatic selection. Works on this computer, for a machine too: what answers here may not answer there. The VPN of this computer must be off, otherwise 409 with outcome vpn_running: turn it off with the consent of the user, it is not started or stopped here. Waits up to 180 s; a longer run goes on and the answer is 202 with running true: read the result from GET /warp/quick. Answers {ok, running, steps: [{id, label, state, from_cache, bypassed, error, attempt}], transports: [{name, registered, tested: [{index, endpoint, domain, result: answered or silent, delay_ms, message}], kept, kept_tag, kept_type}], outcome, outcome_text, folder, folder_id, changed}; outcome: ready, partly_ready, no_working_server, could_not_register, failed or stopped. Without a working server nothing is added, only new registrations are saved. 409 with running true — WARP is already being set up." + rebuiltNote + schemaNote,
+		Query:       []helpParam{query("wait", false, "seconds to wait for the result, 0..180, default 180; only in the address")},
+		Body: body(`{"retry":"masque"}`,
+			may("retry", "string", "awg or masque: repeat only this one, the server goes into the folder of the last run; omitted — both, a new folder")),
+	},
+	"GET /warp/quick": {
+		Description: "Progress or result of the last WARP quick start since the launcher was started, the fields as in POST /warp/quick; outcome null — it is running or there was none.",
+	},
+	"POST /warp/quick/stop": {
+		Description: "Stops the WARP quick start started by POST /warp/quick: no server is added, registrations already made stay saved. Answers its last state with already_stopped false; nothing is running — {ok, already_stopped: true}. A run started in the Get WARP window is stopped there.",
+	},
+	"GET /warp/last-attempt": {
+		Description: "{attempt: {kind: wireguard or masque, started_at, finished_at, ok, final_host, bypassed, attempts: [{host, address, mode, ok, stage: DNS, TCP, TLS, HTTP or Response, error, ms}]}} — the last registration with Cloudflare from this computer, in the window or here; null — there was none since the launcher was started.",
+	},
+
 	"GET /backup/formats": {
 		Description: "reads — values of lx_backup that import accepts, writes and default — the format of export.",
 	},

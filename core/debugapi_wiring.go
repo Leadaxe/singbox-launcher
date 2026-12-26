@@ -366,6 +366,7 @@ func (ac *AppController) enableDebugAPIGroups(s *debugapi.Server) {
 	s.EnableStateCopies(func() debugapi.StateCopies { return ac.StateCopies })
 	s.EnableMixinPreview(ac.configBeforeMixins)
 	s.EnableRuleSets(ac.FindInRuleSets)
+	s.EnableWarp(debugapi.WarpAPI{Probe: ac.ProbeWARPCandidate})
 	// Инспектор окон Fyne: стек overlay-ев и фокус, аварийная очистка
 	// overlay-ев — разбор «UI завис при живом процессе» без перезапуска.
 	s.EnableUI(fyneUIInspector{})

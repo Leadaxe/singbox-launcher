@@ -169,6 +169,8 @@ type Server struct {
 	copies func() StateCopies
 	// mixinBase — конфиг до миксинов (mixin_endpoints.go).
 	mixinBase func(*state.State) ([]byte, error)
+	// warp — получение WARP (warp_endpoints.go).
+	warp warpWork
 	// ruleSets — поиск адреса в наборах правил (diagnostics_endpoints.go).
 	ruleSets RuleSetFinder
 	// chatEndpoints — управление AI-чатом (/aichat/*, SPEC 223). Держится
@@ -392,6 +394,7 @@ func (s *Server) apiEndpoints() []apiEndpoint {
 	eps = append(eps, s.assistantEndpoints()...)
 	eps = append(eps, s.diagnosticsEndpoints()...)
 	eps = append(eps, s.snapshotEndpoints()...)
+	eps = append(eps, s.warpEndpoints()...)
 	// SPEC 100: optional groups — registered (and therefore documented in
 	// / and /help) only when the wiring enabled them.
 	if s.remote != nil {
@@ -400,6 +403,7 @@ func (s *Server) apiEndpoints() []apiEndpoint {
 		// SPEC 223: проверки и сводка помощницы для другой машины.
 		eps = append(eps, s.remoteAssistantEndpoints()...)
 		eps = append(eps, s.remoteDiagnosticsEndpoints()...)
+		eps = append(eps, s.remoteWarpEndpoints()...)
 	}
 	if s.daemon != nil {
 		eps = append(eps, s.daemonEndpoints()...)
