@@ -1,0 +1,91 @@
+package core
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"singbox-launcher/core/build"
+	"singbox-launcher/core/config"
+	"singbox-launcher/core/config/configtypes"
+	"singbox-launcher/core/state"
+	"singbox-launcher/core/template"
+	"singbox-launcher/internal/paths"
+)
+
+// builtOutbounds — outbound'ы config.json, собранного из сохранённого состояния.
+func builtOutbounds(t *testing.T, st *state.State, td *template.TemplateData) map[string]string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "state.json")
+	if err := st.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	st, err := state.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	layout := paths.Layout{Data: paths.DataDir(t.TempDir())}
+	snap, _, err := buildSnapshotFromState(st, layout, nil, td)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := build.Build(stateBuildInputs(st, snap, td, layout.Data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg struct {
+		Outbounds []map[string]any `json:"outbounds"`
+	}
+	if err := json.Unmarshal(res.ConfigJSON, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]string{}
+	for _, o := range cfg.Outbounds {
+		raw, _ := json.Marshal(o)
+		tag, _ := o["tag"].(string)
+		out[tag] = string(raw)
+	}
+	return out
+}
+
+// chainState — серверы n1…n4 в корне и w в папке, основное Направление.
+func chainState(t *testing.T) (*state.State, *template.TemplateData) {
+	t.Helper()
+	prevVer := config.CoreVersionProbe
+	config.CoreVersionProbe = func() string { return "1.14.10-lx.60" }
+	t.Cleanup(func() { config.CoreVersionProbe = prevVer })
+	raw, err := os.ReadFile(filepath.Join("..", "bin", "wizard_template.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	td, err := template.ParseTemplateData(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := state.New()
+	st.Directions = []configtypes.Direction{{Tag: "proxy-out", Ref: configtypes.RefTemplate}}
+	st.Rules = state.SeedRequiredRules(nil, template.RuleOrderSpecs(td.Presets))
+	body := json.RawMessage(`{"type":"vless","server":"a.example.com","server_port":443,"uuid":"11111111-2222-4333-8444-555555555555"}`)
+	for _, tag := range []string{"n1", "n2", "n3", "n4"} {
+		st.Sources = append(st.Sources, state.NewServerSource(tag, body))
+	}
+	work := state.NewFolderSource("Work")
+	work.ID, work.TagPolicy = "WORK", &state.TagPolicy{Prefix: "[W] "}
+	work.Nodes = []state.Node{{Kind: state.SourceKindServer, Tag: "w", Enabled: true, Body: body}}
+	st.Sources = append(st.Sources, work)
+	return st, td
+}
+
+// TestNestedChainReachesConfig — цепочка первой позицией другой цепочки, как её
+// предлагает окно, попадает в конфиг.
+func TestNestedChainReachesConfig(t *testing.T) {
+	st, td := chainState(t)
+	st.Sources = append(st.Sources,
+		state.NewChainSource("inner", []state.NodeLink{{Tag: "n1"}, {Tag: "n2"}}),
+		state.NewChainSource("outer", []state.NodeLink{{Tag: "inner"}, {Tag: "n3"}}))
+	built := builtOutbounds(t, st, td)
+	if want := `{"outbounds":["inner","n3"],"tag":"outer","type":"chain"}`; built["outer"] != want {
+		t.Errorf("outer chain in the config: %q, want %s", built["outer"], want)
+	}
+}
