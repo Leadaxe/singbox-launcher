@@ -1023,6 +1023,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 | `core/debugapi/state_crud_endpoints.go` | [SPEC 160](../SPECS/160-F-C-STATE_API_CRUD/SPEC.md): `GET/POST/DELETE /state/servers` и `/state/folders`, `POST/DELETE` на `/state/rules`, `/state/dns/servers`, `/state/dns/rules` (общий хвост: гейт схемы → мьютекс → load → правка → save → пересборка) |
 | `core/debugapi/state_item_endpoints.go` | Одна запись `/state/*`: `…/enabled`, подписки, цепочки, группы, Направления, один DNS-сервер или правило; каждая строка есть и под `/remote/machines/{id}` |
 | `core/debugapi/state_vars_endpoints.go` | `/state/vars`; правила, общие с Конфигуратором, — `core/stateedit/vars.go` и `core/template/settings_rows.go` |
+| `core/debugapi/state_body_endpoints.go` | `PATCH /state/servers` с `body` или `raw`; правка — `core/stateedit/node_body.go`, запись тела, общая с окном сервера, — `core/stateedit/body_write.go` |
 | `core/debugapi/state_copy_endpoints.go` | `POST /state/servers/copy`, `/state/folders/copy`; копирует код Конфигуратора (`ui/configurator/business/state_copy.go`), который UI ставит через `AppController.StateCopies` |
 | `core/debugapi/state_move_endpoints.go` | Имя и место сервера, удаление папки с сохранением серверов, `/state/folders/fill`; код — `ui/configurator/business/state_node_move.go` через `AppController.StateCopies` |
 | `core/debugapi/state_direction_endpoints.go` | `POST` и `PATCH /state/directions`. Правила — `core/stateedit/direction_edit.go` и `direction_names.go`, их же зовёт окно Направления |

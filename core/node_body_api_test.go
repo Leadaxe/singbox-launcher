@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"singbox-launcher/core"
-	"singbox-launcher/core/build"
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/core/debugapi"
@@ -35,7 +34,7 @@ func TestServerBodyThroughTheAPI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &moveFacade{path: filepath.Join(t.TempDir(), "state.json"), td: td}
+	f := &buildFacade{path: filepath.Join(t.TempDir(), "state.json"), td: td}
 	srv, err := debugapi.NewServer(f)
 	if err != nil {
 		t.Fatal(err)
@@ -109,7 +108,10 @@ func TestServerBodyThroughTheAPI(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return call(200, "PATCH", path, string(body))
+		out := call(200, "PATCH", path, string(body))
+		answer, _ := json.Marshal(out)
+		t.Log("PATCH", path, string(body), "→", string(answer))
+		return out
 	}
 	node := func(file, tag, folder string) state.Node {
 		t.Helper()
@@ -134,24 +136,12 @@ func TestServerBodyThroughTheAPI(t *testing.T) {
 	// built — запись сервера в собранном конфиге.
 	built := func(file, tag string) object {
 		t.Helper()
-		st, err := state.Load(file)
-		if err != nil {
-			t.Fatal(err)
-		}
-		layout := paths.Layout{Data: paths.DataDir(t.TempDir())}
-		snap, _, err := core.BuildSnapshotFromState(st, layout, nil, td)
-		if err != nil {
-			t.Fatal(err)
-		}
-		res, err := build.Build(core.StateBuildInputs(st, snap, td, layout.Data))
-		if err != nil {
-			t.Fatal(err)
-		}
+		raw := core.BuildSavedState(t, file, td)
 		var cfg struct{ Outbounds, Endpoints []object }
-		if err := json.Unmarshal(res.ConfigJSON, &cfg); err != nil {
+		if err := json.Unmarshal(raw, &cfg); err != nil {
 			t.Fatal(err)
 		}
-		if strings.Count(string(res.ConfigJSON), "kept.example") != 1 {
+		if strings.Count(string(raw), "kept.example") != 1 {
 			t.Error("the rule is not in the config")
 		}
 		for _, o := range append(cfg.Outbounds, cfg.Endpoints...) {
