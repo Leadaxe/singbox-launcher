@@ -4,7 +4,6 @@ package ui
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"sync"
 	"time"
@@ -33,12 +32,19 @@ func newDNSPage(w *diagWindow) diagPage {
 	var run *widget.Button
 	var stop context.CancelFunc
 	closed := false
+	fail := func(text string) {
+		dns.show()
+		whois.show()
+		setDiagError(errL, text)
+	}
 	look := func() {
 		if stop != nil {
 			return
 		}
 		target, ok := diagTarget(entry.Text, errL)
 		if !ok {
+			dns.show()
+			whois.show()
 			return
 		}
 		text := strings.TrimSpace(server.Text)
@@ -48,12 +54,12 @@ func newDNSPage(w *diagWindow) diagPage {
 		}
 		srv, err := nettools.ParseDNSServer(text)
 		if err != nil {
-			setDiagError(errL, locale.T("The DNS server is https://…, tls://name, an IP or IP:port"))
+			fail(locale.T("The DNS server is https://…, tls://name, an IP or IP:port"))
 			return
 		}
 		check, err := w.dnsCheck(target, srv)
 		if err != nil {
-			setDiagError(errL, locale.T("A machine asks only DNS servers of the form https://…"))
+			fail(locale.T("A machine asks only DNS servers of the form https://…"))
 			return
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
@@ -157,13 +163,18 @@ func (w *diagWindow) dnsCheck(target nettools.Target, srv *nettools.DNSServer) (
 func dnsResult(r nettools.DNSReport, changed func()) []fyne.CanvasObject {
 	var out []fyne.CanvasObject
 	note := ""
-	switch r.Verdict {
-	case nettools.VerdictSame:
+	missing, empty := dnsNothingFound(r)
+	switch {
+	case missing:
+		out = append(out, diagVerdict(locale.T("No server found this name"), widget.DangerImportance))
+	case empty:
+		out = append(out, diagVerdict(locale.T("No server has records of this name"), widget.MediumImportance))
+	case r.Verdict == nettools.VerdictSame:
 		out = append(out, diagVerdict(locale.T("The answers are the same"), widget.SuccessImportance))
-	case nettools.VerdictDifferent:
+	case r.Verdict == nettools.VerdictDifferent:
 		out = append(out, diagVerdict(locale.T("The answers differ"), widget.MediumImportance))
 		note = locale.T("Usual for big sites: their addresses change. This is not a sign of a replaced answer.")
-	case nettools.VerdictSuspicious:
+	case r.Verdict == nettools.VerdictSuspicious:
 		out = append(out, diagVerdict(locale.T("Looks like a replaced answer"), widget.DangerImportance))
 	default:
 		out = append(out, diagVerdict(locale.T("Nothing to compare"), widget.MediumImportance))
@@ -184,6 +195,22 @@ func dnsResult(r nettools.DNSReport, changed func()) []fyne.CanvasObject {
 		rows = append(rows, dnsAnswerRows(a, changed)...)
 	}
 	return append(out, fynewidget.NewSettingsBlock("", rows...))
+}
+
+// dnsNothingFound — ни у кого из ответивших нет ни одной записи: missing — имени
+// не существует, empty — имя есть, записей нет.
+func dnsNothingFound(r nettools.DNSReport) (missing, empty bool) {
+	for _, a := range r.Answers {
+		switch {
+		case len(a.Records) > 0:
+			return false, false
+		case diagErrorText(a.Error) == locale.T("name not found"):
+			missing = true
+		case a.Outcome == nettools.OutcomeOK:
+			empty = true
+		}
+	}
+	return missing, empty && !missing
 }
 
 func dnsSignText(s nettools.DNSSign) string {
@@ -224,21 +251,29 @@ func dnsAnswerRows(a nettools.DNSAnswer, changed func()) []fyne.CanvasObject {
 	if a.Server != nil {
 		short += " · " + *a.Server
 	}
+	// Тип и срок — строкой над значениями: рядом со значением срок рвался бы
+	// переносом посередине.
 	var lines []string
+	last := ""
 	for _, r := range a.Records {
-		line := fmt.Sprintf("%-5s  %s", r.Type, r.Value)
+		head := r.Type
 		if r.TTL != nil {
-			line += "  " + locale.Tf("keep for %d s", *r.TTL)
+			head += "  " + locale.Tf("keep for %d s", *r.TTL)
 		}
-		lines = append(lines, line)
+		if head != last {
+			lines, last = append(lines, head), head
+		}
+		lines = append(lines, "  "+r.Value)
 	}
 	if len(a.Empty) > 0 {
 		lines = append(lines, locale.Tf("No records: %s", strings.Join(a.Empty, ", ")))
 	}
 	for _, f := range a.Failed {
-		lines = append(lines, f.Type+"  "+f.Error)
+		lines = append(lines, f.Type+"  "+diagErrorText(f.Error))
 	}
-	records := fynewidget.SettingsContent(monoLabel(strings.Join(lines, "\n")))
+	list := monoLabel(strings.Join(lines, "\n"))
+	list.Wrapping = fyne.TextWrapWord
+	records := fynewidget.SettingsContent(list)
 	records.Hide()
 	var toggle *widget.Button
 	icon := func() fyne.Resource {
@@ -284,13 +319,13 @@ func dnsOutcomeText(a nettools.DNSAnswer) string {
 	if a.Error == "" {
 		return locale.T("No answer")
 	}
-	return a.Error
+	return diagErrorText(a.Error)
 }
 
 func whoisResult(w nettools.WhoisReport) []fyne.CanvasObject {
 	title := locale.T("Who owns it")
 	if w.Outcome != nettools.OutcomeOK {
-		return []fyne.CanvasObject{fynewidget.NewSettingsBlock(title, fynewidget.NewSettingsRow(locale.T("The registry did not answer"), w.Error, nil))}
+		return []fyne.CanvasObject{fynewidget.NewSettingsBlock(title, fynewidget.NewSettingsRow(locale.T("The registry did not answer"), diagErrorText(w.Error), nil))}
 	}
 	var rows []fyne.CanvasObject
 	add := func(name string, value *string) {

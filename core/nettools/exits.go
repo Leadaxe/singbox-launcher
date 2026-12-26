@@ -96,7 +96,12 @@ func (c ExitsCheck) Run(ctx context.Context) (ExitsReport, error) {
 	out := ExitsReport{Outcome: OutcomeOK, URL: c.URL, Direction: c.Direction, Results: []ExitResult{}, NotChecked: []string{}}
 	if c.Transport == nil {
 		direct := c.direct(ctx, c.URL)
-		out.Outcome, out.Direct, out.Complete = OutcomeVPNOff, &direct, true
+		out.Outcome = OutcomeVPNOff
+		if stopped(ctx, direct) {
+			out.Error = checkStopped
+			return out, nil
+		}
+		out.Direct, out.Complete = &direct, true
 		out.Error, out.Advice = "the VPN is off: only the direct way was checked", "Start the VPN and repeat the check."
 		return out, nil
 	}
@@ -175,7 +180,7 @@ func (c ExitsCheck) Run(ctx context.Context) (ExitsReport, error) {
 					return
 				}
 				r, ok := try(ctx, j.tag)
-				if ok {
+				if ok && !stopped(ctx, r) {
 					update(j.tag, j.direct, r)
 				}
 			}
@@ -192,9 +197,16 @@ func (c ExitsCheck) Run(ctx context.Context) (ExitsReport, error) {
 	}
 	final.Complete = len(done) == len(planned) && out.Direct != nil
 	if !final.Complete {
-		final.Error = "the check was stopped before the end"
+		final.Error = checkStopped
 	}
 	return final, nil
+}
+
+const checkStopped = "the check was stopped before the end"
+
+// stopped — the check was broken off: that says nothing about the site.
+func stopped(ctx context.Context, r ExitResult) bool {
+	return ctx.Err() != nil && r.Outcome != OutcomeOK
 }
 
 // unknownOutbound — the core about a tag it does not have.

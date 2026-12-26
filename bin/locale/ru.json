@@ -7026,7 +7026,7 @@
     "value": "Ядру не удалось провести тест качества сети через %s: %v"
   },
   "Network quality test needs the daemon mode.": {
-    "value": "Тесту качества сети нужен daemon-режим."
+    "value": "Тесту качества сети нужен режим демона."
   },
   "Network Quality": {
     "value": "Качество сети"
@@ -10213,5 +10213,44 @@
   },
   "Blocked by the rule “%s”": {
     "value": "Заблокировано правилом «%s»"
+  },
+  "name not found": {
+    "value": "имя не найдено"
+  },
+  "refused": {
+    "value": "отказано"
+  },
+  "connection reset": {
+    "value": "соединение сброшено"
+  },
+  "no answer in time": {
+    "value": "нет ответа вовремя"
+  },
+  "Cloudflare trace (hostname)": {
+    "value": "Cloudflare trace (по имени)"
+  },
+  "IP & location": {
+    "value": "IP и место"
+  },
+  "IP info": {
+    "value": "Сведения об IP"
+  },
+  "IP & provider (ip.wtf)": {
+    "value": "IP и провайдер (ip.wtf)"
+  },
+  "stunprotocol.org (NAT type)": {
+    "value": "stunprotocol.org (тип NAT)"
+  },
+  "VoIPgate (NAT type)": {
+    "value": "VoIPgate (тип NAT)"
+  },
+  "Stopped, checked %d of %d": {
+    "value": "Остановлено, проверено %d из %d"
+  },
+  "No server found this name": {
+    "value": "Имя не найдено ни одним сервером"
+  },
+  "No server has records of this name": {
+    "value": "Записей этого имени нет ни у одного сервера"
   }
 }

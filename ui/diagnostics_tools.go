@@ -7,7 +7,6 @@ package ui
 import (
 	"context"
 	"errors"
-	"fmt"
 	"runtime"
 	"strings"
 	"sync"
@@ -57,7 +56,7 @@ func stunServerOptions() []string {
 	defer stunRecentMu.Unlock()
 	opts := make([]string, 0, len(stunServers)+1+len(stunRecent))
 	for _, c := range stunServers {
-		opts = append(opts, c.Label)
+		opts = append(opts, diagTargetName(c))
 	}
 	if len(stunRecent) > 0 {
 		opts = append(opts, diagnosticsDivider)
@@ -93,7 +92,7 @@ func newSTUNServerField() *widget.SelectEntry {
 			return
 		}
 		for _, c := range stunServers {
-			if text == c.Label {
+			if text == diagTargetName(c) {
 				serverEntry.SetText(c.Value)
 				return
 			}
@@ -349,7 +348,7 @@ func stunContent(ac *core.AppController, target core.CoreTarget) fyne.CanvasObje
 					saved := stunSaved{Server: server, Path: path, Res: res, Stages: stages}
 					if err != nil {
 						debuglog.WarnLog("stun: %s: %v", through, err)
-						errL.SetText(locale.Tf("The core could not run the STUN test through %s: %v", through, err))
+						errL.SetText(locale.Tf("The core could not run the STUN test through %s: %v", through, diagErrorText(err.Error())))
 						errL.Show()
 						saved.ErrText = errL.Text
 						record(saved)
@@ -366,9 +365,9 @@ func stunContent(ac *core.AppController, target core.CoreTarget) fyne.CanvasObje
 			fyne.Do(func() {
 				done()
 				if err != nil {
-					errL.SetText(err.Error())
+					errL.SetText(diagErrorText(err.Error()))
 					errL.Show()
-					record(stunSaved{Server: server, Path: path, Direct: true, ErrText: err.Error()})
+					record(stunSaved{Server: server, Path: path, Direct: true, ErrText: errL.Text})
 					return
 				}
 				how := locale.T("direct connection")
@@ -457,7 +456,7 @@ func fillSTUNResult(box *fyne.Container, p services.STUNProgress) {
 		box.Add(stunRow(locale.T("External address"), p.ExternalAddr, true))
 	}
 	if p.Latency > 0 {
-		box.Add(stunRow(locale.T("Latency"), fmt.Sprintf("%d ms", p.Latency.Milliseconds()), false))
+		box.Add(stunRow(locale.T("Latency"), locale.Tf("%d ms", p.Latency.Milliseconds()), false))
 	}
 	if !p.Final {
 		phase := locale.T("Checking…")

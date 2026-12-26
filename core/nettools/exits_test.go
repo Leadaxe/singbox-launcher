@@ -173,6 +173,18 @@ func TestExitsStopped(t *testing.T) {
 	}
 }
 
+// TestExitsStoppedDirect — a broken off direct way is no «does not open».
+func TestExitsStoppedDirect(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	got, err := ExitsCheck{URL: "https://site.example", direct: func(context.Context, string) ExitResult {
+		cancel()
+		return ExitResult{Outcome: OutcomeFailed, FailedStage: StageTLS, Error: "context canceled"}
+	}}.Run(ctx)
+	if err != nil || got.Complete || got.Direct != nil || got.Error == "" {
+		t.Errorf("%+v, %v", got, err)
+	}
+}
+
 // TestExitsWithoutService — the VPN is off and the classic engine.
 func TestExitsWithoutService(t *testing.T) {
 	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) }))

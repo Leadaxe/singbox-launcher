@@ -136,6 +136,7 @@ func (p *exitsPage) start() {
 	}
 	link, err := nettools.ParseURL(p.url.Text)
 	if err != nil {
+		p.out.show()
 		setDiagError(p.errL, locale.T("Enter an http or https address."))
 		return
 	}
@@ -194,6 +195,10 @@ func (p *exitsPage) show(r nettools.ExitsReport, running bool) {
 		}
 		p.out.show()
 		return
+	case !running && !r.Complete && planned == 0:
+		out = append(out, diagVerdict(locale.T("Stopped"), widget.MediumImportance))
+	case !running && !r.Complete:
+		out = append(out, diagVerdict(locale.Tf("Stopped, checked %d of %d", s.Checked, planned), widget.MediumImportance))
 	case running && s.Checked == 0:
 		out = append(out, diagVerdict(locale.T("Checking…"), widget.MediumImportance))
 	case s.Opened > 0 && s.Refused > 0:
@@ -218,7 +223,7 @@ func (p *exitsPage) show(r nettools.ExitsReport, running bool) {
 	if len(rows) > 0 {
 		out = append(out, fynewidget.NewSettingsBlock("", rows...))
 	}
-	if !running && s.NotChecked > 0 {
+	if r.Complete && s.NotChecked > 0 {
 		out = append(out, diagnosticsCaption(locale.Tf("Servers not checked: %d.", s.NotChecked)))
 	}
 	p.out.show(out...)
@@ -272,12 +277,13 @@ func exitFailText(r nettools.ExitResult) string {
 		return locale.T("No answer in time")
 	}
 	if text == "" {
-		return r.Error
+		return diagErrorText(r.Error)
 	}
-	if r.Error != "" && r.Error != nettools.NoSiteAnswer {
-		text += ": " + r.Error
+	why := diagErrorText(r.Error)
+	if why == "" || why == nettools.NoSiteAnswer || r.FailedStage == nettools.StageDNS && why == locale.T("name not found") {
+		return text
 	}
-	return text
+	return text + ": " + why
 }
 
 // ─── набор правил ───
@@ -295,6 +301,7 @@ func newRuleSetsPage(w *diagWindow) diagPage {
 		}
 		target, ok := diagTarget(entry.Text, errL)
 		if !ok {
+			out.show()
 			return
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), nettools.RuleSetsTimeout)
