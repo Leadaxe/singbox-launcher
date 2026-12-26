@@ -42,6 +42,9 @@ type OutboundEditPresenter interface {
 	ClearOutboundEditWindow()
 	UpdateChildOverlay()
 	Model() *wizardmodels.WizardModel
+	// EditCount растёт с каждой правкой Конфигуратора, и той, что ревизию модели не
+	// меняет: правила, DNS, выход по умолчанию.
+	EditCount() uint64
 }
 
 // NewConfiguratorContent builds a reusable outbounds configurator content for embedding into tabs.
@@ -76,21 +79,22 @@ func NewConfiguratorContent(parent fyne.Window, editPresenter OutboundEditPresen
 		}()
 	}
 	// Направления без серверов видны только по собранному составу групп: он
-	// считается в фоне, по одному разу на ревизию модели.
+	// считается в фоне, по одному разу на правку.
 	var (
 		empty      map[string]config.DirectionIssue
 		emptyModel *wizardmodels.WizardModel
 		emptyRev   uint64
+		emptyEdits uint64
 		emptyBusy  bool
 	)
 	needEmpty := func(model *wizardmodels.WizardModel) {
 		if emptyModel != model {
 			empty = nil
 		}
-		if emptyBusy || (emptyModel == model && emptyRev == model.Revision) {
+		if emptyBusy || (emptyModel == model && emptyRev == model.Revision && emptyEdits == editPresenter.EditCount()) {
 			return
 		}
-		emptyBusy, emptyModel, emptyRev = true, model, model.Revision
+		emptyBusy, emptyModel, emptyRev, emptyEdits = true, model, model.Revision, editPresenter.EditCount()
 		snapshot := model.Snapshot()
 		go func() {
 			found := wizardbusiness.EmptyDirectionIssues(snapshot)
@@ -106,7 +110,7 @@ func NewConfiguratorContent(parent fyne.Window, editPresenter OutboundEditPresen
 					empty = found
 				}
 				// Модель сменилась, пока считали, — список попросит новый счёт.
-				if changed || !same || now.Revision != emptyRev {
+				if changed || !same || now.Revision != emptyRev || editPresenter.EditCount() != emptyEdits {
 					refreshList()
 				}
 			})

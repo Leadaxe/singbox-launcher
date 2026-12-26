@@ -43,6 +43,9 @@ func (p *WizardPresenter) HasUnsavedChanges() bool {
 	return p.hasChanges
 }
 
+// EditCount — сколько правок было в Конфигураторе; сравнивать только на равенство.
+func (p *WizardPresenter) EditCount() uint64 { return p.edits }
+
 // MarkAsChanged устанавливает флаг изменений.
 //
 // SPEC 115 §2: он же — сигнал инвалидации отчёта сборки. Отчёт описывает

@@ -21,7 +21,9 @@ func (s *stubEditPresenter) OpenOutboundEditWindow() fyne.Window { return nil }
 func (s *stubEditPresenter) SetOutboundEditWindow(fyne.Window)   {}
 func (s *stubEditPresenter) ClearOutboundEditWindow()            {}
 func (s *stubEditPresenter) UpdateChildOverlay()                 {}
-func (s *stubEditPresenter) Model() *wizardmodels.WizardModel    { return s.model }
+func (s *stubEditPresenter) EditCount() uint64                   { return 0 }
+
+func (s *stubEditPresenter) Model() *wizardmodels.WizardModel { return s.model }
 
 func TestTemplateVarChoices(t *testing.T) {
 	// Template var "interval" with two options, the second carrying a title.
