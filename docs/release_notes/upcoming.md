@@ -21,6 +21,7 @@
 - **Configurator: a name such as `proxy-out-auto`, used by the auto-select of a Direction of the template, is now refused as taken.** Before, a Direction with that name was saved and clashed in the config.
 - **On a Mac, TUN of a connected machine can be switched off while the VPN of this Mac works.** Before, the Configurator refused, and with the VPN stopped it deleted the cache and the core logs of this Mac.
 - **The Direction window no longer saves a node filter or a default node with a broken regular expression**: it says what is wrong. Before, it was saved silently, and the Direction took every server. A broken expression saved earlier stays in the field until you correct it.
+- **The Configurator warns when a server loses the detour of its folder.** After a move out of such a folder or **Move nodes to root**, a server without a detour of its own connects directly; now a message names these servers.
 
 ### Technical / Internal
 - Contract 1.1.272.
@@ -44,6 +45,7 @@
 - **Конфигуратор: имя вроде `proxy-out-auto`, которое носит автовыбор Направления из шаблона, теперь считается занятым.** Раньше Направление с таким именем сохранялось, и в конфиге имена сталкивались.
 - **На Mac TUN подключённой машины можно выключить, пока работает VPN этого Mac.** Раньше Конфигуратор отказывал, а при остановленном VPN удалял кэш и журналы ядра этого Mac.
 - **Окно Направления больше не сохраняет отбор узлов и узел по умолчанию с негодным регулярным выражением**: оно говорит, что не так. Раньше выражение сохранялось молча, и Направление брало все серверы. Негодное выражение, сохранённое раньше, остаётся в поле, пока вы его не исправите.
+- **Конфигуратор предупреждает, когда сервер теряет общий detour папки.** После переноса из такой папки или **Move nodes to root** сервер без своего detour подключается напрямую; теперь сообщение называет такие серверы.
 
 ### Техническое / Внутреннее
 - Контракт 1.1.272.
