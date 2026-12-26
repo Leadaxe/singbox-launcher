@@ -51,6 +51,7 @@ const (
 	defaultTrue  = "default true"
 	defaultFalse = "default false here: send true for a working record"
 	rebuiltNote  = " The local config.json is rebuilt after the save: config_rebuilt true, or false with config_rebuild_error — the edit itself is saved then, do not repeat it. The running core keeps the old config until it is restarted."
+	coreNote     = " The change is shown to the core of this computer before the save: 422 with its words when it would reject the whole config that it accepted before."
 	noRebuild    = " config.json is not rebuilt: follow with POST /action/rebuild-config."
 	circleNote   = " 422 — the path would come back to where it starts; the reason names every step of the circle, nothing is saved; also when a chain would drop out of the config because its server or group is already used by another chain."
 	detourNote   = " 422 also for a detour to a chain, to a target that is off or not in the config, and for one that leaves the main Direction without servers."
@@ -306,12 +307,12 @@ var endpointDocs = map[string]endpointDoc{
 		Query:       []helpParam{query("brief", false, "1 — short lines instead of whole records")},
 	},
 	"POST /state/rules": {
-		Description: "Adds one routing rule. Answers {ok, num, diff_summary}. Order matters: the first matching rule wins, lower num goes first. 422 with field — the same checks as PATCH /state/rule: a taken name, no conditions, an outbound, a DNS server or a rule set file that does not exist (an unknown outbound lists the known ones), a field a ready rule does not have. Unknown keys of the record are ignored." + rebuiltNote + schemaNote,
+		Description: "Adds one routing rule. Answers {ok, num, diff_summary}. Order matters: the first matching rule wins, lower num goes first. 422 with field — the same checks as PATCH /state/rule: a taken name, no conditions, an outbound, a DNS server or a rule set file that does not exist (an unknown outbound lists the known ones), a field a ready rule does not have. Unknown keys of the record are ignored." + coreNote + rebuiltNote + schemaNote,
 		Body: body(`{"kind":"inline","name":"YouTube","body":{"domain_suffix":["youtube.com","googlevideo.com"],"outbound":"proxy-out"}}`,
 			withEnabled(defaultTrue, ruleRecordFields)...),
 	},
 	"PATCH /state/rules": {
-		Description: "Replaces the whole rule list or appends to it. With mode replace every rule left out of the list is lost: read GET /state/rules first and send all of them back. To change one rule use PATCH /state/rule, to move it — POST /state/rules/move, to add or delete one — POST or DELETE, to switch one off — PATCH /state/rules/enabled. Answers {ok, diff_summary}. 422 — a rule with an outbound that does not exist or without a target, field rules[i].body.outbound; one that stood in the list before does not get in the way." + noRebuild + schemaNote,
+		Description: "Replaces the whole rule list or appends to it. With mode replace every rule left out of the list is lost: read GET /state/rules first and send all of them back. To change one rule use PATCH /state/rule, to move it — POST /state/rules/move, to add or delete one — POST or DELETE, to switch one off — PATCH /state/rules/enabled. Answers {ok, diff_summary}. 422 — a rule with an outbound that does not exist or without a target, field rules[i].body.outbound; one that stood in the list before does not get in the way." + coreNote + noRebuild + schemaNote,
 		Body: body(`{"mode":"append","rules":[{"kind":"inline","name":"Work","enabled":true,"body":{"domain_suffix":["corp.example"],"outbound":"direct-out"}}]}`,
 			must("mode", "string", "replace or append"),
 			must("rules", "array of rule records", "the same record as in POST /state/rules (kind, name, ref, num, body, vars, …), but enabled is false when omitted")),
@@ -329,7 +330,7 @@ var endpointDocs = map[string]endpointDoc{
 		Description: "The dns section: servers (kind template | preset | user, tag or ref, enabled, body), rules (kind preset | user, enabled, body), template_catalog; final, strategy, default_domain_resolver — the values the config is built with: the choice of the person or the default of the template.",
 	},
 	"PATCH /state/dns": {
-		Description: "Replaces the lists of the dns section: a server or a rule left out is lost. final, strategy and default_domain_resolver stay when left out. Send back what GET /state/dns returned with your edits, template_catalog included. For one server use POST, PATCH, DELETE of /state/dns/servers, for one rule — POST and DELETE of /state/dns/rules and PATCH /state/dns/rule, to switch one off — PATCH …/enabled. Both servers and rules must be present, else 422. Answers {ok, diff_summary}." + noRebuild + schemaNote,
+		Description: "Replaces the lists of the dns section: a server or a rule left out is lost. final, strategy and default_domain_resolver stay when left out. Send back what GET /state/dns returned with your edits, template_catalog included. For one server use POST, PATCH, DELETE of /state/dns/servers, for one rule — POST and DELETE of /state/dns/rules and PATCH /state/dns/rule, to switch one off — PATCH …/enabled. Both servers and rules must be present, else 422. A new final or default_domain_resolver must be a DNS server that is on, a new strategy and variables of template servers — of their values; what stood before stays. Answers {ok, changed, diff_summary}; changed false — nothing differs, nothing is written." + coreNote + noRebuild + schemaNote,
 		Body: body(`{"final":"cf-doh","servers":[{"kind":"user","tag":"cf-doh","enabled":true,"body":{"type":"https","server":"1.1.1.1"}}],"rules":[]}`,
 			must("servers", "array of DNS server records", "kind (template, preset or user), enabled (false when omitted), tag or ref, body for user, vars only for template"),
 			must("rules", "array of DNS rule records", "kind (preset or user), enabled (false when omitted), ref for preset, body — a sing-box DNS rule — for user"),
@@ -339,7 +340,7 @@ var endpointDocs = map[string]endpointDoc{
 			may("template_catalog", "array of strings", "send as received: without it every template server comes back")),
 	},
 	"POST /state/dns/servers": {
-		Description: "Adds a DNS server. Answers {ok, tag, diff_summary}. 422: the tag is taken, detour is unknown, kind is not user." + rebuiltNote + schemaNote,
+		Description: "Adds a DNS server. Answers {ok, tag, diff_summary}. 422: the tag is taken, detour is unknown, kind is not user." + coreNote + rebuiltNote + schemaNote,
 		Body: body(`{"tag":"cf-doh","body":{"type":"https","server":"1.1.1.1"}}`,
 			must("body", "object", "sing-box DNS server: type (udp, tcp, tls, https, quic, h3, local, …), server, server_port, detour (known outbound tag)"),
 			must("tag", "string", "name of the server; may be given as body.tag instead"),
@@ -357,12 +358,12 @@ var endpointDocs = map[string]endpointDoc{
 		Description: "{\"rules\":[{key, index, kind, name, enabled, record}], \"text\": \"…\"} — every DNS rule in the order it is applied. key is its address for /state/dns/rule, …/enabled, …/move and DELETE: it depends only on what the rule says, so it stays the same when other rules move, and changes when the rule itself or the name of its server does. text — only the user's rules, as in the Configurator.",
 	},
 	"PATCH /state/dns/rules": {
-		Description: "Replaces all DNS rules of the user; preset rules stay. Empty text deletes them all. For one rule use POST, DELETE or PATCH /state/dns/rule." + noRebuild + schemaNote,
+		Description: "Replaces all DNS rules of the user; preset rules stay. Empty text deletes them all. Answers {ok, changed, diff_summary}. For one rule use POST, DELETE or PATCH /state/dns/rule." + coreNote + noRebuild + schemaNote,
 		Body: body(`{"text":"{\"rules\":[{\"domain_suffix\":[\"corp.example\"],\"server\":\"cf-doh\"}]}"}`,
 			must("text", "string", "JSON as text: {\"rules\":[…]}, an array of sing-box DNS rules or one rule")),
 	},
 	"POST /state/dns/rules": {
-		Description: "Appends one DNS rule. Answers {ok, index, key, diff_summary}." + rebuiltNote + schemaNote,
+		Description: "Appends one DNS rule. Answers {ok, index, key, diff_summary}." + coreNote + rebuiltNote + schemaNote,
 		Body: body(`{"rule":{"domain_suffix":["corp.example"],"server":"cf-doh"}}`,
 			must("rule", "object", "one sing-box DNS rule with server (tag of a DNS server) or action")),
 	},
@@ -415,7 +416,7 @@ var endpointDocs = map[string]endpointDoc{
 		Query:       ruleQuery,
 	},
 	"PATCH /state/rule": {
-		Description: "Changes one routing rule; only the fields sent are changed, the rest of the rule and the other rules stay. null — back to the default. Answers {ok, changed, rule}. A rule read with GET may be sent back; its kind, ref, id and num must stay. 422 with field: an outbound, a DNS server or a rule set file that does not exist, no conditions, a taken name; for a ready rule — a field its window does not have or a value not in options. 404 — no such rule, 409 with nums — several match. New rule sets are not downloaded by this call." + rebuiltNote + schemaNote,
+		Description: "Changes one routing rule; only the fields sent are changed, the rest of the rule and the other rules stay. null — back to the default. Answers {ok, changed, rule}. A rule read with GET may be sent back; its kind, ref, id and num must stay. 422 with field: an outbound, a DNS server or a rule set file that does not exist, no conditions, a taken name; for a ready rule — a field its window does not have or a value not in options. 404 — no such rule, 409 with nums — several match. New rule sets are not downloaded by this call." + coreNote + rebuiltNote + schemaNote,
 		Query:       ruleQuery,
 		Body: body(`{"body":{"domain_suffix":["youtube.com","ytimg.com"],"outbound":"proxy-out"}}`,
 			may("name", "string", "new name; only your own rule (inline, srs)"),
@@ -464,7 +465,7 @@ var endpointDocs = map[string]endpointDoc{
 		Query:       []helpParam{query("tag", false, "one server; a preset server is <preset>:<tag>")},
 	},
 	"PATCH /state/dns/servers": {
-		Description: "Changes one DNS server; only the fields sent are changed, the other records stay. Answers {ok, server, moved?, also_enabled?}. 422: body or tag of a template or preset server, an unknown variable, detour or a taken tag. 409 with conflicts — enabled false for a server in use without target." + rebuiltNote + schemaNote,
+		Description: "Changes one DNS server; only the fields sent are changed, the other records stay. record of GET is accepted back; kind and ref must be the same. Answers {ok, changed, server, moved?, also_enabled?}. 422: body or a new tag of a template or preset server, an unknown variable or a value it does not take, an unknown detour or a taken tag. 409 with conflicts — enabled false for a server in use without target." + coreNote + rebuiltNote + schemaNote,
 		Query: []helpParam{
 			query("tag", true, "tag of the server"),
 			query("target", false, "with enabled false: the DNS server that takes its place"),
@@ -488,7 +489,7 @@ var endpointDocs = map[string]endpointDoc{
 		Query:       []helpParam{dnsRuleKeyQuery},
 	},
 	"PATCH /state/dns/rule": {
-		Description: "Changes one DNS rule; only the fields sent are changed, the other rules stay. Answers {ok, rule}: its key is new after name or body changed. 422: name or body of a preset rule, a server that does not exist or is off." + rebuiltNote + schemaNote,
+		Description: "Changes one DNS rule; only the fields sent are changed, the other rules stay. record of GET is accepted back; kind, id and ref must be the same. Answers {ok, changed, rule}: its key is new after name or body changed. 422: name or body of a preset rule, a server that does not exist or is off." + coreNote + rebuiltNote + schemaNote,
 		Query:       []helpParam{dnsRuleKeyQuery},
 		Body: body(`{"body":{"server":"cf-doh"}}`,
 			may("body", "object", "merged into the sing-box DNS rule key by key, null removes a key"),
@@ -567,12 +568,12 @@ var endpointDocs = map[string]endpointDoc{
 		Query:       nodeQuery("chain", false),
 	},
 	"POST /state/chains": {
-		Description: "Adds a chain: traffic goes through its hops one after another, the site sees the address of the last one. Answers {ok, changed, chain}. It is offered in Directions like a separate server; a rule reaches it through a Direction." + chainRefusals + rebuiltNote + schemaNote,
+		Description: "Adds a chain: traffic goes through its hops one after another, the site sees the address of the last one. Answers {ok, changed, chain}. It is offered in Directions like a separate server; a rule reaches it through a Direction." + chainRefusals + coreNote + rebuiltNote + schemaNote,
 		Body: body(`{"tag":"Two hops","hops":[{"tag":"NL"},{"folder_id":"01J…","tag":"de-1"}]}`,
 			append([]helpField{must("tag", "string", "name of the chain"), must("hops", "array", chainHopsDoc), may("enabled", "boolean", defaultTrue)}, chainOptionFields...)...),
 	},
 	"PATCH /state/chains": {
-		Description: "Changes one chain; only the fields sent are changed. Answers {ok, changed, chain}. A new tag: rules, other chains, Directions, groups and everything else that led to the chain follow it." + chainRefusals + rebuiltNote + schemaNote,
+		Description: "Changes one chain; only the fields sent are changed. Answers {ok, changed, chain}. A new tag: rules, other chains, Directions, groups and everything else that led to the chain follow it." + chainRefusals + coreNote + rebuiltNote + schemaNote,
 		Query:       nodeQuery("chain", true),
 		Body: body(`{"hops":[{"tag":"FI"},{"tag":"NL"}],"interrupt_exist_connections":true}`,
 			append([]helpField{may("tag", "string", "new name"), may("hops", "array", chainHopsDoc+" Replaces the whole list: read it first"), may("enabled", "boolean", "switch on or off")}, chainOptionFields...)...),
@@ -697,7 +698,7 @@ var endpointDocs = map[string]endpointDoc{
 		Body:        body(`{"subscription":"Provider"}`, must("subscription", "string", "id or name of the subscription")),
 	},
 	"PATCH /state/servers": {
-		Description: "Renames a server (tag, sent alone): the links follow; answers {ok, changed, server, previous, affected, dangling}." + relocateNote + " Or sets or clears the server that this one is connected through (detour) or the jump server a WARP server over MASQUE is opened through (handshake_detour); one of the two per request, without other fields, and a server has only one of them. Or changes what is inside the server without deleting it: its name, place, detour, switches and links stay. body — fields of record.body over the present ones: an object is merged, a list (peers) is replaced whole, null removes a field; this covers the address, port, keys, TLS, transport, AmneziaWG (jc, jmin, jmax, ip, id, ib; null on every one of them turns it off) and the role in Tailscale (advertise_exit_node, exit_node, accept_routes, disable_taildrop: advertise_exit_node true removes exit_node). body with replace_body true — the whole body, saved as sent. raw — a new share link, .conf, .ovpn or JSON: the body is made from it again; the same raw again drops the edits made since. The name in a link is not taken. After an edit of body the link is not kept, record.origin.raw becomes the body. Answers {ok, changed, server, warnings?, removed?, raw_extras_dropped?}: warnings — what the app thinks of the new body, removed — other fields the rules of the app took out with this change, raw_extras_dropped — parts of a document that do not belong to the server were not kept. 422 — a value does not suit, the reason names it; 409 — another type of server (vless → trojan), unless force is true. A node of a subscription: the change lasts until its next update. Other fields are settings of the server: send only those to change, answers {ok, changed, server}; null — off. 422 for a setting this kind of server does not have. handshake_detour: the tunnel is opened through the jump server, then the traffic goes directly, and websites see the country of the jump server; needs core 1.15.0-lx.1-rc.10 or newer where the config runs. Answers {ok, server: {tag, folder_id, detour or handshake_detour, previous, warning}}; warning — it is saved, but the tunnel will not open until this is fixed. 422 for handshake_detour also: not a WARP server, an older or unknown core, HTTP/2, an IPv6 address, a target that is off, a chain, or one whose traffic can go directly or be blocked." + circleNote + detourNote + rebuiltNote + schemaNote,
+		Description: "Renames a server (tag, sent alone): the links follow; answers {ok, changed, server, previous, affected, dangling}." + relocateNote + " Or sets or clears the server that this one is connected through (detour) or the jump server a WARP server over MASQUE is opened through (handshake_detour); one of the two per request, without other fields, and a server has only one of them. Or changes what is inside the server without deleting it: its name, place, detour, switches and links stay. body — fields of record.body over the present ones: an object is merged, a list (peers) is replaced whole, null removes a field; this covers the address, port, keys, TLS, transport, AmneziaWG (jc, jmin, jmax, ip, id, ib; null on every one of them turns it off) and the role in Tailscale (advertise_exit_node, exit_node, accept_routes, disable_taildrop: advertise_exit_node true removes exit_node). body with replace_body true — the whole body, saved as sent. raw — a new share link, .conf, .ovpn or JSON: the body is made from it again; the same raw again drops the edits made since. The name in a link is not taken. After an edit of body the link is not kept, record.origin.raw becomes the body. Answers {ok, changed, server, warnings?, removed?, raw_extras_dropped?}: warnings — what the app thinks of the new body, removed — other fields the rules of the app took out with this change, raw_extras_dropped — parts of a document that do not belong to the server were not kept. 422 — a value does not suit, the reason names it; 409 — another type of server (vless → trojan), unless force is true. A node of a subscription: the change lasts until its next update. Other fields are settings of the server: send only those to change, answers {ok, changed, server}; null — off. 422 for a setting this kind of server does not have. handshake_detour: the tunnel is opened through the jump server, then the traffic goes directly, and websites see the country of the jump server; needs core 1.15.0-lx.1-rc.10 or newer where the config runs. Answers {ok, server: {tag, folder_id, detour or handshake_detour, previous, warning}}; warning — it is saved, but the tunnel will not open until this is fixed. 422 for handshake_detour also: not a WARP server, an older or unknown core, HTTP/2, an IPv6 address, a target that is off, a chain, or one whose traffic can go directly or be blocked." + circleNote + detourNote + coreNote + rebuiltNote + schemaNote,
 		Query: []helpParam{
 			query("tag", true, "tag of the server"),
 			query("folder", false, "id or name of its folder; omitted — a root server. For detour, handshake_detour, body and raw also a subscription"),

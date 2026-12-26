@@ -374,6 +374,7 @@ func (ac *AppController) enableDebugAPIGroups(s *debugapi.Server) {
 	s.EnableStateEdits(func() debugapi.StateEdits { return ac.StateEdits })
 	s.EnableLauncherActions(ac.debugAPILauncherActions())
 	s.EnableMixinPreview(ac.configBeforeMixins)
+	s.EnableEditCheck(ac.CheckStateEdit)
 	s.EnableRuleSets(ac.FindInRuleSets)
 	s.EnableCoreChoice(debugapi.CoreChoiceAPI{State: ac.coreChoiceForAPI, Install: func(version string) (bool, error) {
 		err := ac.InstallCore(CoreLine(version))

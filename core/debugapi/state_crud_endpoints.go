@@ -464,7 +464,7 @@ func (s *Server) stateRuleAddWith(w http.ResponseWriter, r *http.Request, acc st
 	rule := req.Rule
 	rule.Enabled = req.Enabled == nil || *req.Enabled
 	var out map[string]any
-	if !s.editState(w, acc, func(st *state.State) error {
+	if !s.editState(w, s.coreChecked(acc, "body"), func(st *state.State) error {
 		num, err := stateedit.AddRule(st, s.editTemplate(), s.recordVarDeclsFor(st), rule)
 		if err != nil {
 			return err
@@ -563,7 +563,7 @@ func (s *Server) stateDNSServersWith(w http.ResponseWriter, r *http.Request, acc
 		srv := req.DNSServer
 		srv.Enabled = req.Enabled == nil || *req.Enabled
 		var out map[string]any
-		if !s.editState(w, acc, func(st *state.State) error {
+		if !s.editState(w, s.coreChecked(acc, "body"), func(st *state.State) error {
 			if err := stateedit.AddDNSServer(st, s.editTemplate(), srv); err != nil {
 				return err
 			}
@@ -627,7 +627,7 @@ func (s *Server) stateDNSRuleAddWith(w http.ResponseWriter, r *http.Request, acc
 		return
 	}
 	var out map[string]any
-	if !s.editState(w, acc, func(st *state.State) error {
+	if !s.editState(w, s.coreChecked(acc, "rule"), func(st *state.State) error {
 		idx, err := stateedit.AddDNSRule(st, req.Rule)
 		if err != nil {
 			return err

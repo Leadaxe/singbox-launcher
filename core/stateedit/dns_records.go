@@ -4,10 +4,12 @@ package stateedit
 // удалить. Остальные записи секции не меняются.
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"singbox-launcher/core/build"
@@ -212,7 +214,7 @@ func (e *DNSEditor) release(tag, target string, groups bool) (*Moved, error) {
 	state.MoveDNSServerRefs(e.State, e.Decls, state.DNSRefMove{From: tag, To: target, Groups: groups})
 	restore()
 	if left := e.refs(tag, groups); len(left) > 0 {
-		return nil, &ConflictError{Msg: fmt.Sprintf("dns server %q is still in use: these places cannot be moved to %q", tag, target), UsedBy: left}
+		return nil, &ConflictError{Msg: e.stuckText(tag, target, left), UsedBy: left}
 	}
 	if srv := e.State.DNS.Servers[e.mustFind(target)]; groups && srv.Kind == state.DNSServerKindUser &&
 		srv.Body["type"] == "group" && len(state.DNSGroupHosts(srv.Body["servers"])) == 0 {
@@ -223,6 +225,34 @@ func (e *DNSEditor) release(tag, target string, groups bool) (*Moved, error) {
 		moved.Refs = append(moved.Refs, strings.TrimSuffix(u.Kind+":"+u.Name, ":"))
 	}
 	return moved, nil
+}
+
+// stuckText — почему ссылки left остались на tag и что с этим делать.
+func (e *DNSEditor) stuckText(tag, target string, left []UsedBy) string {
+	var fixed, self []string
+	onlyGroups := true
+	for _, u := range left {
+		onlyGroups = onlyGroups && u.Kind == "group"
+		switch {
+		case (u.Kind == "group" || u.Kind == "server") && u.Name == target:
+			self = append(self, u.Kind+" "+strconv.Quote(u.Name))
+		default:
+			fixed = append(fixed, u.Kind+" "+strconv.Quote(u.Name))
+		}
+	}
+	text := fmt.Sprintf("dns server %q is still in use", tag)
+	if len(self) > 0 {
+		text += fmt.Sprintf(": %q itself asks %q for the address of its server, so it cannot take its place: choose another target", target, tag)
+	}
+	if len(fixed) > 0 {
+		text += fmt.Sprintf(": %s names it in the template itself, and that part cannot be changed, whatever the target is: ", strings.Join(fixed, ", "))
+		if onlyGroups {
+			text += fmt.Sprintf("switch %q off instead (PATCH /state/dns/servers/enabled), a group skips a server that is off", tag)
+		} else {
+			text += "switch off or delete what names it first"
+		}
+	}
+	return text + nothingChanged
 }
 
 // mustFind — индекс сервера, который уже находили.
@@ -292,7 +322,9 @@ func (e *DNSEditor) enableGroupMembers(group state.DNSServer) []string {
 
 // DNSServerPatch — меняемые поля DNS-сервера; nil — не меняется.
 type DNSServerPatch struct {
-	Enabled *bool
+	// Kind и Ref приходят с прочитанной записью и обязаны совпасть с ней.
+	Kind, Ref *string
+	Enabled   *bool
 	// Tag — новое имя (только user); ссылки идут за ним.
 	Tag *string
 	// Body — сливается в тело по ключам, null убирает ключ (только user).
@@ -310,6 +342,16 @@ func (e *DNSEditor) PatchServer(tag string, p DNSServerPatch) (*DNSServerChange,
 		return nil, err
 	}
 	srv := &e.State.DNS.Servers[i]
+	if err := sameRecord("dns server", string(srv.Kind), srv.Ref, p.Kind, p.Ref); err != nil {
+		return nil, err
+	}
+	if p.Tag != nil && strings.TrimSpace(*p.Tag) == srv.Tag {
+		p.Tag = nil
+	}
+	was, err := json.Marshal(srv)
+	if err != nil {
+		return nil, err
+	}
 	if srv.Kind != state.DNSServerKindUser && (p.Body != nil || p.Tag != nil) {
 		return nil, fieldErr("body", "dns server %q is kind=%s: its body and tag come from the template; add your own server instead", tag, srv.Kind)
 	}
@@ -320,7 +362,7 @@ func (e *DNSEditor) PatchServer(tag string, p DNSServerPatch) (*DNSServerChange,
 		if _, has := p.Body["tag"]; has {
 			return nil, fieldErr("body.tag", "rename with the tag field, not body.tag")
 		}
-		if detour, _ := p.Body["detour"].(string); detour != "" && !RuleTargets(e.State, e.Template)[detour] {
+		if detour, _ := p.Body["detour"].(string); detour != "" && detour != srv.Body["detour"] && !RuleTargets(e.State, e.Template)[detour] {
 			return nil, fieldErr("body.detour", "unknown detour %q", detour)
 		}
 		srv.Body = mergeBody(srv.Body, p.Body)
@@ -343,7 +385,11 @@ func (e *DNSEditor) PatchServer(tag string, p DNSServerPatch) (*DNSServerChange,
 	} else if p.Target != "" {
 		return nil, fieldErr("target", "target applies only with enabled false")
 	}
-	res.Changed = true
+	now, err := json.Marshal(e.State.DNS.Servers[i])
+	if err != nil {
+		return nil, err
+	}
+	res.Changed = !bytes.Equal(was, now) || res.Moved != nil || len(res.AlsoEnabled) > 0
 	res.Server = e.serverView(i)
 	return res, nil
 }
@@ -354,16 +400,65 @@ func (e *DNSEditor) mergeVars(srv state.DNSServer, patch map[string]*string) (ma
 		out[k] = v
 	}
 	for name, v := range patch {
-		if _, ok := e.Decls.DNSServerVarDecl(srv.Tag, name); !ok {
+		decl, ok := e.Decls.DNSServerVarDecl(srv.Tag, name)
+		if !ok {
 			return nil, fieldErr("vars."+name, "dns server %q has no variable %q", srv.Tag, name)
 		}
-		if v == nil {
+		value := ""
+		if v != nil {
+			value = strings.TrimSpace(*v)
+		}
+		if value == "" || value == decl.Default { // «следовать шаблону», как в окне
 			delete(out, name)
 			continue
 		}
-		out[name] = *v
+		if value != srv.Vars[name] {
+			clean, err := e.checkVar(srv.Tag, name, value)
+			if err != nil {
+				return nil, err
+			}
+			value = clean
+		}
+		out[name] = value
+	}
+	if len(out) == 0 {
+		return nil, nil
 	}
 	return out, nil
+}
+
+// checkVar — значение переменной шаблонного сервера: выход — как у body.detour,
+// остальное — как поля вкладок: строки окна сервера строит один с ними код.
+func (e *DNSEditor) checkVar(tag, name, value string) (string, error) {
+	if e.Template == nil {
+		return value, nil
+	}
+	for _, v := range e.Template.DNSServerVars[tag] {
+		if v.Name != name {
+			continue
+		}
+		if v.Type == "outbound" {
+			// Как body.detour: reject и drop — действия правила, сервер с ними из
+			// конфига выпал бы.
+			if known := RuleTargets(e.State, e.Template); !known[value] {
+				return "", refuseRule(VarsField+"."+name, "%s.%s: %s", VarsField, name, unknownOutbound("", value, known).Msg)
+			}
+			return value, nil
+		}
+		return NewVarsEditor(e.State, e.Template, e.Decls, build.TargetSpecFromState(e.State)).check(v, value)
+	}
+	return value, nil
+}
+
+// sameRecord — вид и ссылка, присланные вместе с прочитанной записью.
+func sameRecord(what, kind, ref string, sentKind, sentRef *string) error {
+	if sentKind != nil && *sentKind != kind {
+		return refuseRule("kind", "the kind of a %s is not changed: this one is %s", what, kind)
+	}
+	if sentRef != nil && *sentRef != ref {
+		return refuseRule("ref", "ref of a %s is not changed: this one has %q", what, ref)
+	}
+	return nil
 }
 
 func (e *DNSEditor) renameServer(i int, next string) error {
@@ -518,36 +613,48 @@ func SetDNSRuleEnabled(st *state.State, ref string, enabled bool) (DNSRuleView, 
 // DNSRulePatch — меняемые поля DNS-правила; nil — не меняется. Body сливается в
 // тело по ключам, null убирает ключ.
 type DNSRulePatch struct {
-	Enabled *bool
-	Name    *string
-	Body    map[string]interface{}
+	// Kind, ID и Ref приходят с прочитанной записью и обязаны совпасть с ней.
+	Kind, ID, Ref *string
+	Enabled       *bool
+	Name          *string
+	Body          map[string]interface{}
 }
 
 // PatchRule меняет одно DNS-правило. Ключ считается от содержимого, поэтому у
 // изменённого правила он новый — он в ответе.
-func (e *DNSEditor) PatchRule(ref string, p DNSRulePatch) (DNSRuleView, error) {
+func (e *DNSEditor) PatchRule(ref string, p DNSRulePatch) (DNSRuleView, bool, error) {
 	st := e.State
 	i, err := findDNSRule(st, ref)
 	if err != nil {
-		return DNSRuleView{}, err
+		return DNSRuleView{}, false, err
 	}
 	r := &st.DNS.Rules[i]
+	if err := sameRecord("dns rule", string(r.Kind), r.Ref, p.Kind, p.Ref); err != nil {
+		return DNSRuleView{}, false, err
+	}
+	if p.ID != nil && *p.ID != r.ID {
+		return DNSRuleView{}, false, refuseRule("id", "id of a dns rule is not changed")
+	}
+	was, err := json.Marshal(r)
+	if err != nil {
+		return DNSRuleView{}, false, err
+	}
 	if r.Kind == state.DNSRuleKindPreset && (p.Name != nil || p.Body != nil) {
-		return DNSRuleView{}, fieldErr("body", "dns rule %q belongs to a preset: it can only be switched on and off", ref)
+		return DNSRuleView{}, false, fieldErr("body", "dns rule %q belongs to a preset: it can only be switched on and off", ref)
 	}
 	if len(p.Body) > 0 {
-		if server, _ := p.Body["server"].(string); server != "" {
+		if server, _ := p.Body["server"].(string); server != "" && server != r.Body["server"] {
 			k, err := e.findServer(server)
 			if err != nil {
-				return DNSRuleView{}, fieldErr("body.server", "unknown dns server %q", server)
+				return DNSRuleView{}, false, fieldErr("body.server", "unknown dns server %q", server)
 			}
 			if !st.DNS.Servers[k].Enabled {
-				return DNSRuleView{}, fieldErr("body.server", "dns server %q is switched off", server)
+				return DNSRuleView{}, false, fieldErr("body.server", "dns server %q is switched off", server)
 			}
 		}
 		body := mergeBody(r.Body, p.Body)
 		if err := checkDNSRuleBody("body", body); err != nil {
-			return DNSRuleView{}, err
+			return DNSRuleView{}, false, err
 		}
 		r.Body = body
 	}
@@ -557,7 +664,11 @@ func (e *DNSEditor) PatchRule(ref string, p DNSRulePatch) (DNSRuleView, error) {
 	if p.Enabled != nil {
 		r.Enabled = *p.Enabled
 	}
-	return dnsRuleView(st, i), nil
+	now, err := json.Marshal(r)
+	if err != nil {
+		return DNSRuleView{}, false, err
+	}
+	return dnsRuleView(st, i), !bytes.Equal(was, now), nil
 }
 
 // MoveDNSRule ставит правило сразу после другого; after == nil — первым.

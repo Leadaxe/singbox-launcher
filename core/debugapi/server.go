@@ -179,6 +179,8 @@ type Server struct {
 	launcher LauncherActions
 	// mixinBase — конфиг до миксинов (mixin_endpoints.go).
 	mixinBase func(*state.State) ([]byte, error)
+	// editCheck — проверка правки ядром до записи (state_core_check.go).
+	editCheck EditCheck
 	// warp — получение WARP (warp_endpoints.go).
 	warp warpWork
 	// ruleSets — поиск адреса в наборах правил (diagnostics_endpoints.go).

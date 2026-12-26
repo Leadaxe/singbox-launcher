@@ -186,7 +186,11 @@ func (s *Server) rulePatch(w http.ResponseWriter, r *http.Request, acc stateAcce
 	if !ok {
 		return
 	}
-	s.changeItem(w, acc, func(st *state.State) (change, error) {
+	field := "body"
+	if p.Body == nil && p.Parts == nil {
+		field = "rule"
+	}
+	s.changeItem(w, s.coreChecked(acc, field), func(st *state.State) (change, error) {
 		sel, err := ruleSelector(r.URL.Query())
 		if err != nil {
 			return change{}, err

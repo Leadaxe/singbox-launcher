@@ -149,7 +149,7 @@ func (s *Server) editStateChecked(w http.ResponseWriter, acc stateAccess, edit f
 	case editErr != nil:
 		writeStateEditError(w, editErr)
 	default:
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		writeStateEditError(w, err)
 	}
 	return false
 }
@@ -313,6 +313,7 @@ func (s *Server) stateRulesWith(w http.ResponseWriter, r *http.Request, acc stat
 				}
 			}
 		}
+		acc = s.coreChecked(acc, "rules")
 		before, after := 0, 0
 		if !s.editState(w, acc, func(st *state.State) error {
 			before = len(st.Rules)
@@ -333,12 +334,12 @@ func (s *Server) stateRulesWith(w http.ResponseWriter, r *http.Request, acc stat
 				// Правила без `num` получают следующий номер пользовательской
 				// зоны (SPEC 106) — иначе MarkRuleOrder при загрузке раздал бы им
 				// 1000, 1001…, дублируя номера уже существующих правил.
-				for i := range req.Rules {
-					if req.Rules[i].Num == nil {
+				for _, rule := range req.Rules {
+					if rule.Num == nil {
 						n := state.NextUserRuleNum(next)
-						req.Rules[i].Num = &n
+						rule.Num = &n
 					}
-					next = append(next, req.Rules[i])
+					next = append(next, rule)
 				}
 			}
 			// Закон оси: массив всегда отсортирован.
@@ -490,17 +491,20 @@ func (s *Server) stateDNSWith(w http.ResponseWriter, r *http.Request, acc stateA
 			}
 			return &value
 		}
+		acc, changed := s.coreChecked(acc, "dns"), false
 		if !s.editState(w, acc, func(st *state.State) error {
-			stateedit.ReplaceDNS(st, req, stateedit.DNSScalarsPatch{
+			var err error
+			changed, err = stateedit.ReplaceDNS(st, s.editTemplate(), s.recordVarDeclsFor(st), req, stateedit.DNSScalarsPatch{
 				Final: sent("final", req.Final), Strategy: sent("strategy", req.Strategy),
 				DefaultDomainResolver: sent("default_domain_resolver", req.DefaultDomainResolver),
 			})
-			return nil
+			return unlessChanged(changed, err)
 		}) {
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
-			"ok": true,
+			"ok":      true,
+			"changed": changed,
 			"diff_summary": []string{fmt.Sprintf("dns: replace, %d servers / %d rules",
 				len(req.Servers), len(req.Rules))},
 		})
@@ -587,8 +591,9 @@ func (s *Server) stateDNSRulesWith(w http.ResponseWriter, r *http.Request, acc s
 			added = append(added, state.DNSRule{Kind: state.DNSRuleKindUser, Enabled: true, Body: m})
 		}
 		// Сколько USER-правил было до — для diff_summary.
-		beforeUser := 0
-		if !s.editState(w, acc, func(st *state.State) error {
+		beforeUser, changed := 0, false
+		if !s.editState(w, s.coreChecked(acc, "text"), func(st *state.State) error {
+			beforeUser = 0
 			kept := make([]state.DNSRule, 0, len(st.DNS.Rules)+len(added))
 			for _, rl := range st.DNS.Rules {
 				if rl.Kind == state.DNSRuleKindUser {
@@ -597,13 +602,15 @@ func (s *Server) stateDNSRulesWith(w http.ResponseWriter, r *http.Request, acc s
 				}
 				kept = append(kept, rl)
 			}
-			st.DNS.Rules = append(kept, added...)
-			return nil
+			var err error
+			changed, err = stateedit.SetDNSRules(st, append(kept, added...))
+			return unlessChanged(changed, err)
 		}) {
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
-			"ok": true,
+			"ok":      true,
+			"changed": changed,
 			"diff_summary": []string{fmt.Sprintf("dns.rules[user]: replace, %d → %d entries",
 				beforeUser, len(parsed))},
 		})
@@ -659,6 +666,14 @@ func (s *Server) stateOutboundsResolvedWith(w http.ResponseWriter, r *http.Reque
 	pc.ParserConfig.Outbounds = append([]configtypes.Direction(nil), st.Directions...)
 	build.MergeOutboundUpdatesInPlace(&pc, td, build.TargetSpecFromState(st))
 	writeJSON(w, http.StatusOK, map[string]any{"outbounds": pc.ParserConfig.Outbounds})
+}
+
+// unlessChanged — ответ правки: ничего не сменилось — файл не переписывается.
+func unlessChanged(changed bool, err error) error {
+	if err == nil && !changed {
+		return state.ErrUnchanged
+	}
+	return err
 }
 
 // stateErrStatus maps state.ErrNotFound to 404 (same contract as /state/full);
