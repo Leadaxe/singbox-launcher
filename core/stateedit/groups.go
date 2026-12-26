@@ -114,13 +114,33 @@ func GroupDirectionNames(d *configtypes.Direction) []string {
 }
 
 // GroupFromForm — запись группы из окна: состав и автовыбор формы. was — группа,
-// с которой окно открыто.
+// с которой окно открыто: selector (он бывает только из импорта) остаётся
+// selector'ом со своими настройками, автовыбор формы к нему не относится.
 func GroupFromForm(was *state.AutoGroup, members []state.NodeLink, strategy *state.AutoStrategy) *state.AutoGroup {
+	if was != nil && was.GroupType == "selector" {
+		g := *was
+		g.Members = append([]state.NodeLink(nil), members...)
+		g.Default = heldDefault(g.Default, g.Members)
+		return &g
+	}
 	g := &state.AutoGroup{GroupType: "urltest", Members: append([]state.NodeLink(nil), members...)}
 	if strategy != nil {
 		g.Strategy = *strategy
 	}
 	return g
+}
+
+// heldDefault — умолчание группы, если оно ещё в составе.
+func heldDefault(def *state.NodeLink, members []state.NodeLink) *state.NodeLink {
+	if def == nil {
+		return nil
+	}
+	for _, m := range members {
+		if m.Addresses("", *def) {
+			return def
+		}
+	}
+	return nil
 }
 
 // ── Цели членов ──────────────────────────────────────────────────
@@ -617,15 +637,7 @@ func PatchGroup(st *state.State, td *template.TemplateData, tag, folder string, 
 		if group.Members, err = groupMembers(st, td, *req.Members, group.Members); err != nil {
 			return fail(err)
 		}
-		if group.Default != nil {
-			held := false
-			for _, m := range group.Members {
-				held = held || m.Addresses("", *group.Default)
-			}
-			if !held {
-				group.Default = nil
-			}
-		}
+		group.Default = heldDefault(group.Default, group.Members)
 	}
 	if req.Strategy != nil {
 		if group.GroupType == "selector" {

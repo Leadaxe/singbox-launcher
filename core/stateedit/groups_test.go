@@ -2,10 +2,35 @@ package stateedit
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
+	"singbox-launcher/core/build"
+	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/core/state"
+	"singbox-launcher/core/template"
+	"singbox-launcher/internal/paths"
 )
+
+// TestGroupDirectionsOfTemplate — членом предлагается и двойник автовыбора
+// Направления, которое в состоянии стоит ссылкой на шаблон; у выключенного — ничего.
+func TestGroupDirectionsOfTemplate(t *testing.T) {
+	td, err := template.LoadTemplateData(paths.Layout{App: paths.AppDir("../.."), Data: paths.DataDir(t.TempDir())})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, d := range build.ResolveDirections([]configtypes.Direction{
+		{Tag: "proxy-out", Ref: configtypes.RefTemplate},
+		{Tag: "vpn ①", Ref: configtypes.RefTemplate, Disabled: true},
+	}, td, template.TargetSpec{}.Normalized()) {
+		d := d
+		names = append(names, GroupDirectionNames(&d)...)
+	}
+	if got := strings.Join(names, ","); got != "proxy-out,proxy-out-auto" {
+		t.Errorf("members offered: %s", got)
+	}
+}
 
 // TestGroupFromFormKeepsSelector — сохранение окна не меняет вид импортированного
 // selector, его настройки и сервер по умолчанию; умолчание, которого в составе

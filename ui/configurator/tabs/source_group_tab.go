@@ -25,6 +25,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
+	"singbox-launcher/core/build"
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/configtypes"
 	corestate "singbox-launcher/core/state"
@@ -85,8 +86,11 @@ func collectGroupMemberCandidates(model *wizardmodels.WizardModel, selfTag strin
 	// иначе строгий резолв такого члена выбросит.
 	var directions, nodes []groupMemberCandidate
 	directionNames := map[string]bool{}
-	for i := range model.GlobalOutbounds {
-		for n, name := range stateedit.GroupDirectionNames(&model.GlobalOutbounds[i]) {
+	// После слияния с шаблоном: у записи-ссылки автовыбор объявлен там, и без
+	// слияния двойник `<tag>-auto` не виден.
+	resolved := build.ResolveDirections(model.GlobalOutbounds, model.TemplateData, model.Target)
+	for i := range resolved {
+		for n, name := range stateedit.GroupDirectionNames(&resolved[i]) {
 			if directionNames[name] || name == selfTag {
 				continue
 			}
@@ -260,6 +264,8 @@ type groupForm struct {
 	popup      *treepick.Modal
 	membersBox *fyne.Container
 	autoForm   *autogroupform.Form
+	// autoBlock — автовыбор на вкладке Settings; у selector спрятан.
+	autoBlock fyne.CanvasObject
 	// settingsView / membersView — две вкладки окна группы (Settings и
 	// Members · N, решение владельца 04.12.2026): одна форма, одно
 	// сохранение, правки при переключении вкладок живут в самой форме.
@@ -324,6 +330,9 @@ func (f *groupForm) Load(tag string, g *corestate.AutoGroup) {
 		strategy = &s
 	}
 	f.autoForm.Load(strategy)
+	if g != nil && g.GroupType == "selector" {
+		f.autoBlock.Hide()
+	}
 	f.rebuildMembers()
 }
 
@@ -367,6 +376,7 @@ func (f *groupForm) Build() {
 		f.changed()
 	}
 
+	f.autoBlock = autoContent
 	f.settingsView = fynewidget.NewCards(
 		fynewidget.NewSettingsBlock("", sourceFieldRow(locale.T("Group name"), f.tagEntry)),
 		autoContent,
