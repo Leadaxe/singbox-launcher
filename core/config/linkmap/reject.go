@@ -78,7 +78,7 @@ func rejectText(code string, params map[string]string) error {
 	for _, k := range keys {
 		parts = append(parts, fmt.Sprintf("%s=%q", k, params[k]))
 	}
-	return fmt.Errorf("linkmap: узел отброшен селектором: %s (%s)", code, strings.Join(parts, ", "))
+	return fmt.Errorf("the server is left out: %s (%s)", code, strings.Join(parts, ", "))
 }
 
 // RejectCode — код отказа из цепочки ошибок; "" — код не назначен.

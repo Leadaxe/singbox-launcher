@@ -51,7 +51,7 @@ func tlvPayloadOf(d *registry.TLVDialect, text string) (string, error) {
 	rest := strings.TrimSpace(text)
 	idx := strings.Index(rest, "://")
 	if idx < 0 {
-		return "", fmt.Errorf("linkmap: tlv: в тексте нет схемы")
+		return "", fmt.Errorf("the link has no scheme (the part before ://)")
 	}
 	rest = rest[idx+len("://"):]
 	if i := strings.Index(rest, "#"); i >= 0 {
@@ -60,13 +60,13 @@ func tlvPayloadOf(d *registry.TLVDialect, text string) (string, error) {
 	if d.In == tlvInQuery {
 		i := strings.Index(rest, "?")
 		if i < 0 {
-			return "", fmt.Errorf("linkmap: tlv: в ссылке нет query")
+			return "", fmt.Errorf("the link has no data after ?")
 		}
 		rest = rest[i+1:]
 	}
 	rest = strings.TrimSpace(rest)
 	if rest == "" {
-		return "", fmt.Errorf("linkmap: tlv: пейлоад пуст")
+		return "", fmt.Errorf("the link carries no data")
 	}
 	return rest, nil
 }
@@ -82,18 +82,18 @@ func tlvUnwrapBytes(s string) ([]byte, error) {
 	if b, err := base64.RawStdEncoding.DecodeString(s); err == nil {
 		return b, nil
 	}
-	return nil, fmt.Errorf("linkmap: tlv: обёртка не base64")
+	return nil, fmt.Errorf("the data of the link is not valid base64")
 }
 
 // readQUICVarint читает целое RFC 9000 §16 с позиции off.
 func readQUICVarint(data []byte, off int) (uint64, int, error) {
 	if off >= len(data) {
-		return 0, 0, fmt.Errorf("linkmap: tlv: обрыв на целом")
+		return 0, 0, fmt.Errorf("the data of the link is cut off")
 	}
 	first := data[off]
 	width := 1 << (first >> 6)
 	if off+width > len(data) {
-		return 0, 0, fmt.Errorf("linkmap: tlv: обрыв на целом")
+		return 0, 0, fmt.Errorf("the data of the link is cut off")
 	}
 	v := uint64(first & 0x3F)
 	for i := 1; i < width; i++ {
@@ -123,7 +123,7 @@ func appendQUICVarint(dst []byte, v uint64) []byte {
 // бинарной формы нет.
 func decodeTLV(d *registry.TLVDialect, text string) (string, error) {
 	if d == nil {
-		return "", fmt.Errorf("linkmap: tlv: у секции нет диалекта")
+		return "", fmt.Errorf("linkmap: tlv: the registry section has no dialect")
 	}
 	payload, err := tlvPayloadOf(d, text)
 	if err != nil {
@@ -159,7 +159,7 @@ func decodeTLVBytes(d *registry.TLVDialect, data []byte) (map[string]interface{}
 			return nil, err
 		}
 		if size > uint64(len(data)-next) {
-			return nil, fmt.Errorf("linkmap: tlv: значение тега %d оборвано", tag)
+			return nil, fmt.Errorf("the data of the link is cut off in field %d", tag)
 		}
 		val := data[next : next+int(size)]
 		off = next + int(size)
@@ -167,7 +167,7 @@ func decodeTLVBytes(d *registry.TLVDialect, data []byte) (map[string]interface{}
 		f := d.ByTag(tag)
 		if f == nil {
 			if d.UnknownTag == tlvUnknownReject {
-				return nil, fmt.Errorf("linkmap: tlv: неизвестный тег %d", tag)
+				return nil, fmt.Errorf("the link has an unknown field %d", tag)
 			}
 			continue
 		}
@@ -261,21 +261,21 @@ func decodeTLVValue(f *registry.TLVField, val []byte) (interface{}, bool, error)
 			return nil, false, err
 		}
 		if f.Max != nil && n > uint64(*f.Max) {
-			return nil, false, fmt.Errorf("linkmap: tlv: %s = %d больше %d", f.Name, n, *f.Max)
+			return nil, false, fmt.Errorf("%s = %d is greater than %d", f.Name, n, *f.Max)
 		}
 		return float64(n), true, nil
 	case tlvTypeBool:
 		if len(val) != 1 || val[0] > 1 {
-			return nil, false, fmt.Errorf("linkmap: tlv: %s не булево", f.Name)
+			return nil, false, fmt.Errorf("%s must be true or false", f.Name)
 		}
 		return val[0] == 1, true, nil
 	case tlvTypeEnum:
 		if len(val) != 1 {
-			return nil, false, fmt.Errorf("linkmap: tlv: %s не один байт", f.Name)
+			return nil, false, fmt.Errorf("%s must be one byte", f.Name)
 		}
 		name, ok := f.Values[strconv.Itoa(int(val[0]))]
 		if !ok {
-			return nil, false, fmt.Errorf("linkmap: tlv: %s: значение %d не объявлено", f.Name, val[0])
+			return nil, false, fmt.Errorf("%s has an unknown value %d", f.Name, val[0])
 		}
 		return name, true, nil
 	case tlvTypeStringList:
@@ -287,7 +287,7 @@ func decodeTLVValue(f *registry.TLVField, val []byte) (interface{}, bool, error)
 				return nil, false, err
 			}
 			if size > uint64(len(val)-next) {
-				return nil, false, fmt.Errorf("linkmap: tlv: элемент %s оборван", f.Name)
+				return nil, false, fmt.Errorf("an item of %s is cut off", f.Name)
 			}
 			list = append(list, tlvText(val[next:next+int(size)]))
 			off = next + int(size)
@@ -296,7 +296,7 @@ func decodeTLVValue(f *registry.TLVField, val []byte) (interface{}, bool, error)
 	case tlvTypeDERPEM:
 		pem, err := derChainToPEM(val)
 		if err != nil {
-			return nil, false, fmt.Errorf("linkmap: tlv: %s: %w", f.Name, err)
+			return nil, false, fmt.Errorf("%s: %w", f.Name, err)
 		}
 		return pem, pem != "", nil
 	case tlvTypeString, "":
@@ -305,11 +305,11 @@ func decodeTLVValue(f *registry.TLVField, val []byte) (interface{}, bool, error)
 			return nil, false, nil
 		}
 		if f.Prefix != "" && !strings.HasPrefix(s, f.Prefix) {
-			return nil, false, fmt.Errorf("linkmap: tlv: %s не начинается с %q", f.Name, f.Prefix)
+			return nil, false, fmt.Errorf("%s must begin with %q", f.Name, f.Prefix)
 		}
 		return s, true, nil
 	}
-	return nil, false, fmt.Errorf("linkmap: tlv: у поля %s неизвестный тип %q", f.Name, f.Type)
+	return nil, false, fmt.Errorf("linkmap: tlv: field %s has an unknown type %q", f.Name, f.Type)
 }
 
 // tlvIsDefault — значение равно объявленному умолчанию формата.
@@ -355,7 +355,7 @@ func derChainToPEM(der []byte) (string, error) {
 // derElementLen — полная длина первого DER-элемента (заголовок + тело).
 func derElementLen(b []byte) (int, error) {
 	if len(b) < 2 || b[0] != 0x30 {
-		return 0, fmt.Errorf("не DER-последовательность")
+		return 0, fmt.Errorf("the certificate is not in DER format")
 	}
 	first := int(b[1])
 	header := 2
@@ -363,7 +363,7 @@ func derElementLen(b []byte) (int, error) {
 	if first&0x80 != 0 {
 		n := first & 0x7F
 		if n == 0 || n > 4 || len(b) < 2+n {
-			return 0, fmt.Errorf("длина DER не читается")
+			return 0, fmt.Errorf("the length of the certificate is unreadable")
 		}
 		size = 0
 		for i := 0; i < n; i++ {
@@ -372,7 +372,7 @@ func derElementLen(b []byte) (int, error) {
 		header = 2 + n
 	}
 	if size <= 0 || header+size > len(b) {
-		return 0, fmt.Errorf("DER оборван")
+		return 0, fmt.Errorf("the certificate is cut off")
 	}
 	return header + size, nil
 }
@@ -410,7 +410,7 @@ func pemToDERChain(v interface{}) ([]byte, error) {
 	case []string:
 		text = strings.Join(t, "\n")
 	default:
-		return nil, fmt.Errorf("значение не текст")
+		return nil, fmt.Errorf("the value is not text")
 	}
 	var out []byte
 	rest := text
@@ -422,12 +422,12 @@ func pemToDERChain(v interface{}) ([]byte, error) {
 		rest = rest[i+len(pemCertBegin):]
 		j := strings.Index(rest, pemCertEnd)
 		if j < 0 {
-			return nil, fmt.Errorf("блок PEM не закрыт")
+			return nil, fmt.Errorf("the PEM block of the certificate is not closed")
 		}
 		body := strings.Join(strings.Fields(rest[:j]), "")
 		der, err := base64.StdEncoding.DecodeString(body)
 		if err != nil {
-			return nil, fmt.Errorf("тело PEM не base64")
+			return nil, fmt.Errorf("the PEM block of the certificate is not valid base64")
 		}
 		out = append(out, der...)
 		rest = rest[j+len(pemCertEnd):]
@@ -442,7 +442,7 @@ func pemToDERChain(v interface{}) ([]byte, error) {
 // есть де-факто формат чужих клиентов (MAPPER_ENGINE §9.1).
 func encodeTLV(d *registry.TLVDialect, obj map[string]interface{}, order []string) (string, error) {
 	if d == nil {
-		return "", fmt.Errorf("linkmap: tlv: у секции нет диалекта")
+		return "", fmt.Errorf("linkmap: tlv: the registry section has no dialect")
 	}
 	done := map[string]bool{}
 	var names []string
@@ -489,7 +489,7 @@ func encodeTLVField(f *registry.TLVField, obj map[string]interface{}) ([][]byte,
 	case tlvTypeVarint:
 		n, err := strconv.ParseUint(strings.TrimSpace(toString(normalizeNumber(v))), 10, 62)
 		if err != nil {
-			return nil, fmt.Errorf("linkmap: tlv: %s не целое", f.Name)
+			return nil, fmt.Errorf("%s must be a whole number", f.Name)
 		}
 		if tlvIsDefault(f, float64(n)) {
 			return nil, nil
@@ -535,7 +535,7 @@ func encodeTLVField(f *registry.TLVField, obj map[string]interface{}) ([][]byte,
 	case tlvTypeDERPEM:
 		der, err := pemToDERChain(v)
 		if err != nil {
-			return nil, fmt.Errorf("linkmap: tlv: %s: %w", f.Name, err)
+			return nil, fmt.Errorf("%s: %w", f.Name, err)
 		}
 		if len(der) == 0 {
 			return nil, nil

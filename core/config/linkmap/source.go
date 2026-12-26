@@ -416,7 +416,7 @@ func containerLink(set *registry.MapperSet, kind registry.SourceKind, text strin
 // из объявления `container` вида.
 func containerSection(set *registry.MapperSet, kind registry.SourceKind) (*registry.Mapper, string, error) {
 	if kind.Container == nil || kind.Container.Scheme == "" {
-		return nil, "", fmt.Errorf("linkmap: у вида %q нет объявления container", kind.SourceKind)
+		return nil, "", fmt.Errorf("linkmap: source kind %q declares no container", kind.SourceKind)
 	}
 	scheme := strings.ToLower(kind.Container.Scheme)
 	for _, name := range set.Schemes() {
@@ -430,7 +430,7 @@ func containerSection(set *registry.MapperSet, kind registry.SourceKind) (*regis
 			}
 		}
 	}
-	return nil, "", fmt.Errorf("linkmap: написание схемы %q не ведёт ни одна секция с контейнером", scheme)
+	return nil, "", fmt.Errorf("linkmap: no container section for scheme %q", scheme)
 }
 
 // containerLinkOf печатает объект ссылкой секции m: omit, set, порядок

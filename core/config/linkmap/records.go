@@ -111,7 +111,7 @@ func labelRecordLinks(set *registry.MapperSet, kind registry.SourceKind, text st
 		out = append(out, buildRecord(m, scheme, kind, spec, rec))
 	}
 	if len(out) == 0 {
-		return nil, fmt.Errorf("linkmap: label_records: ни одной записи")
+		return nil, fmt.Errorf("the text has no server names")
 	}
 	return out, nil
 }

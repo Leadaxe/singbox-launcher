@@ -360,7 +360,7 @@ func parseBlockTable(raw json.RawMessage, names []string) (*blockTable, error) {
 		}
 		var p registry.Param
 		if err := json.Unmarshal(v, &p); err != nil {
-			return nil, fmt.Errorf("запись %q: %w", n, err)
+			return nil, fmt.Errorf("entry %q: %w", n, err)
 		}
 		params[n] = &p
 		kept = append(kept, n)
@@ -387,7 +387,7 @@ func buildPlan(scheme, kind string, m *registry.Mapper, blocks blockSet) (*Plan,
 		name, dialect := splitInclude(inc, kind)
 		table := lookupBlock(blocks, name, dialect)
 		if table == nil {
-			return nil, fmt.Errorf("linkmap: %s#%s: include %q не найден", scheme, kind, inc)
+			return nil, fmt.Errorf("linkmap: %s#%s: include %q not found", scheme, kind, inc)
 		}
 		for _, n := range table.names {
 			all = append(all, Entry{Name: n, Param: table.params[n], Decl: decl, From: inc})
@@ -781,7 +781,7 @@ func objectKeyOrder(raw json.RawMessage) ([]string, error) {
 		return nil, err
 	}
 	if delim, ok := tok.(json.Delim); !ok || delim != '{' {
-		return nil, fmt.Errorf("linkmap: ожидался объект")
+		return nil, fmt.Errorf("linkmap: an object is expected")
 	}
 	var out []string
 	for dec.More() {
@@ -791,7 +791,7 @@ func objectKeyOrder(raw json.RawMessage) ([]string, error) {
 		}
 		key, ok := tok.(string)
 		if !ok {
-			return nil, fmt.Errorf("linkmap: ожидался ключ объекта")
+			return nil, fmt.Errorf("linkmap: an object key is expected")
 		}
 		out = append(out, key)
 		// Пропускаем значение целиком.

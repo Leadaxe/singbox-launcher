@@ -24,7 +24,7 @@ func Emit(scheme string, clean map[string]interface{}) ([]byte, error) {
 	}
 	body, ok := reg.Body(scheme)
 	if !ok {
-		return nil, fmt.Errorf("nodeflow: схема %q неизвестна реестру", scheme)
+		return nil, fmt.Errorf("server type %q is not known to the app", scheme)
 	}
 	var buf bytes.Buffer
 	if err := emitObject(&buf, body.Order, body.Fields, clean); err != nil {
