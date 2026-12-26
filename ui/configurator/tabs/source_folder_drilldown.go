@@ -364,14 +364,6 @@ func buildFolderDrillRows(m *wizardmodels.WizardModel, folderID string) (folderD
 		Kind:        src.Kind,
 		Name:        wizardbusiness.SourceDisplayName(src),
 	}
-	// Для подписки без своего имени SourceDisplayName падает в URL — шапка
-	// выглядела бы адресной строкой. Имя от провайдера (profile-title) —
-	// то же, каким подписку зовёт заголовок окна источника.
-	if src.Kind == corestate.SourceKindSubscription && src.Meta != nil {
-		if t := strings.TrimSpace(src.Meta.ProfileTitle); t != "" {
-			out.Name = t
-		}
-	}
 	if len(src.Nodes) > 0 {
 		emitted := wizardbusiness.SourceNodesAsBuilt(m, idx)
 		out.Rows = buildPreviewRows(src.Nodes, emitted.Nodes)
