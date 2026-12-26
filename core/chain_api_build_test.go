@@ -10,6 +10,7 @@ import (
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/core/state"
+	"singbox-launcher/core/stateedit"
 	"singbox-launcher/core/template"
 	"singbox-launcher/internal/paths"
 )
@@ -87,5 +88,31 @@ func TestNestedChainReachesConfig(t *testing.T) {
 	built := builtOutbounds(t, st, td)
 	if want := `{"outbounds":["inner","n3"],"tag":"outer","type":"chain"}`; built["outer"] != want {
 		t.Errorf("outer chain in the config: %q, want %s", built["outer"], want)
+	}
+}
+
+// TestChainFromAPIReachesConfig — цепочка, созданная и изменённая Debug API,
+// собирается в config.json такой, как её задали.
+func TestChainFromAPIReachesConfig(t *testing.T) {
+	st, td := chainState(t)
+	tag, on := "C", true
+	hops := []state.NodeLink{{FolderID: "WORK", Tag: "w"}, {Tag: "n1"}, {Tag: "n2"}}
+	rewrite := map[string]interface{}{"vless": map[string]interface{}{"packet_encoding": nil}}
+	if _, err := stateedit.AddChain(st, td, stateedit.ChainRequest{Tag: &tag, Hops: &hops, Interrupt: &on, Rewrite: &rewrite}); err != nil {
+		t.Fatal(err)
+	}
+	const want = `{"interrupt_exist_connections":true,"outbounds":["[W] w","n1","n2"],"rewrite":{"vless":{"packet_encoding":null}},"tag":"C","type":"chain"}`
+	if got := builtOutbounds(t, st, td)["C"]; got != want {
+		t.Errorf("new chain in the config:\n%s\nwant:\n%s", got, want)
+	}
+
+	tag, on = "D", false
+	hops, rewrite = []state.NodeLink{{Tag: "n2"}, {FolderID: "WORK", Tag: "w"}}, nil
+	if _, _, err := stateedit.PatchChain(st, td, "C", "", stateedit.ChainRequest{Tag: &tag, Hops: &hops, Interrupt: &on, Rewrite: &rewrite}); err != nil {
+		t.Fatal(err)
+	}
+	built := builtOutbounds(t, st, td)
+	if want := `{"outbounds":["n2","[W] w"],"tag":"D","type":"chain"}`; built["D"] != want || built["C"] != "" {
+		t.Errorf("changed chain in the config:\n%s\nwant:\n%s\nthe old name: %q", built["D"], want, built["C"])
 	}
 }

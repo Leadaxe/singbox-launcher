@@ -231,7 +231,9 @@ Switch on or off, read, change, move or delete one record; the others stay as th
 | POST | `/state/subscriptions` | `{"url":"…", "name"?, "tag_prefix"?, "update_interval_hours"?, "enabled"?}` | Adds a subscription at the end of the list. Its nodes come with `POST /action/update-subs`. Not an http(s) address, an address or a name already in the list → `422` |
 | DELETE | `/state/subscriptions?subscription=` | — | Deletes a subscription with its nodes; links to them are removed as in `DELETE /state/folders` |
 | PATCH | `/state/subscriptions/enabled?subscription=` | `{"enabled":bool}` | A whole subscription |
-| GET | `/state/chains`, `/state/groups` | — | Saved chains `{"chains":[{tag, enabled, folder_id?, folder?, hops, used_by}]}` and auto groups `{"groups":[{…, group_type, members, strategy, broken_members?, used_by}]}`; `?tag=&folder=` — one, with its `record`. `broken_members` — members that will not get into the config, with `reason` |
+| GET | `/state/chains`, `/state/groups` | — | Saved chains `{"chains":[{tag, enabled, folder_id?, folder?, hops, interrupt_exist_connections, rewrite?, warnings?, used_by}]}` and auto groups `{"groups":[{…, group_type, members, strategy, broken_members?, used_by}]}`; `?tag=&folder=` — one, with its `record`. `broken_members` — members that will not get into the config, with `reason` |
+| POST | `/state/chains` | `{"tag":"…", "hops":[…], "enabled"?, "interrupt_exist_connections"?, "rewrite"?}` | Adds a chain to the end of the list, see [below](#chains-body). Reply: `chain` |
+| PATCH | `/state/chains?tag=&folder=` | any of the same fields | Changes one chain; `hops` and `rewrite` are replaced as a whole. A new `tag` takes the references along: rules, other chains, Directions, groups, DNS servers. Reply: `chain` |
 | POST | `/state/groups` | `{"tag":"…", "members":[…], "enabled"?, "strategy"?}` | Adds an auto group of your own to the end of the list, see [below](#auto-groups). Reply: `group` |
 | PATCH | `/state/groups?tag=` | any of the same fields | Changes one group; `members` is replaced as a whole, `strategy` merges field by field. A new `tag` takes the references along: rules, chains, Directions, other groups, DNS servers. A group inside a folder or a subscription → `422`. Reply: `group` |
 | DELETE | `/state/chains?tag=&folder=&target=`, `/state/groups?…` | — | Deletes one; rules, `route_final` and DNS servers that led to it move to `target` |
@@ -263,6 +265,19 @@ A target that is gone or off, a repeated member, an empty list, a taken `tag`, a
 ```bash
 curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   "$API/state/groups" -d '{"tag":"Backup path","members":[{"type":"node","tag":"NL"},{"type":"node","tag":"DE"}]}' | jq .group
+```
+
+<a id="chains-body"></a>**The body of a chain** — the same fields in `GET`, `POST` and `PATCH`:
+
+- `hops` — the whole list, the hop nearest to this computer first, at least two. `{"tag"}` — a separate server, a Direction, a group or `direct-out`; `{"folder_id","tag"}` — a server of a folder or a subscription. Another chain can only be the first hop.
+- `interrupt_exist_connections` — break the live connections when a hop is switched.
+- `rewrite` — options of servers changed inside the chain, from the second hop on: `{"vless":{"packet_encoding":null}}`; `null` as a value removes the option. `detour` cannot be changed.
+
+Fewer than two hops, a hop twice, the chain itself, a target that is gone or off, a chain not as the first hop, a taken `tag`, a circle, a server or a group already used by another chain → `422` with `field` and the reason: such a chain would not work, and the core could refuse the whole config. An unknown field → `400`. What does not prevent saving comes in `warnings` of the reply: for example, the first hop has a detour of its own and the path is longer than shown.
+
+```bash
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  "$API/state/chains" -d '{"tag":"Two hops","hops":[{"tag":"NL"},{"tag":"DE"}]}' | jq .chain
 ```
 
 <a id="server-state"></a>**The state of a server** — the same fields in `/state/servers`, the nodes of a subscription, chains and auto groups, and for a machine:

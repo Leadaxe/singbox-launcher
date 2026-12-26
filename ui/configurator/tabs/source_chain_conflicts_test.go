@@ -1,6 +1,7 @@
 package tabs
 
 import (
+	"encoding/json"
 	"reflect"
 	"testing"
 
@@ -8,6 +9,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	corestate "singbox-launcher/core/state"
+	"singbox-launcher/core/stateedit"
 )
 
 // TestChainFormConflicts — что окно цепочки говорит о составе: сначала то, с чем
@@ -59,5 +61,42 @@ func TestChainFormConflicts(t *testing.T) {
 	f.nodesKnown = false
 	if got := f.conflicts(); len(got) != 0 {
 		t.Errorf("a good chain while the servers are being read: %q", got)
+	}
+}
+
+// TestChainFromAPIIsChainFromWindow — Debug API пишет ту же запись, что Save окна.
+func TestChainFromAPIIsChainFromWindow(t *testing.T) {
+	test.NewTempApp(t)
+	hops := []corestate.NodeLink{{FolderID: "F", Tag: "d"}, {Tag: "a"}}
+	for _, set := range []bool{false, true} {
+		f := newChainForm(nil, nil, nil, nil, "", nil)
+		f.built = f.Content()
+		f.SetTag("C")
+		f.Load(nil, hops)
+		tag := "C"
+		req := stateedit.ChainRequest{Tag: &tag, Hops: &hops}
+		if set {
+			f.interrupt.SetChecked(true)
+			f.rewrite.rows = []rewriteRow{{Type: "vless", Key: "packet_encoding", Value: "null"}, {Type: "vless", Key: "tls", Value: `{"utls":{"fingerprint":"safari"}}`}}
+			rewrite := map[string]interface{}{"vless": map[string]interface{}{"packet_encoding": nil, "tls": map[string]interface{}{"utls": map[string]interface{}{"fingerprint": "safari"}}}}
+			req.Interrupt, req.Rewrite = &set, &rewrite
+		}
+		byWindow := corestate.Source{Node: corestate.Node{Kind: corestate.SourceKindChain, Enabled: true, Tag: f.Tag()}}
+		applyChainFormToSource(&byWindow, f.Collect(), f.CollectLinks())
+
+		body := json.RawMessage(`{"type":"socks","server":"1.2.3.4","server_port":1080}`)
+		folder := corestate.NewFolderSource("Work")
+		folder.ID, folder.Nodes = "F", []corestate.Node{{Kind: corestate.SourceKindServer, Tag: "d", Enabled: true, Body: body}}
+		st := corestate.New()
+		st.Sources = []corestate.Source{corestate.NewServerSource("a", body), folder}
+		if _, err := stateedit.AddChain(st, nil, req); err != nil {
+			t.Fatal(err)
+		}
+		byWindow.ID = st.Sources[2].ID
+		got, _ := json.Marshal(st.Sources[2])
+		want, _ := json.Marshal(byWindow)
+		if string(got) != string(want) {
+			t.Errorf("record of the API:\n%s\nof the window:\n%s", got, want)
+		}
 	}
 }

@@ -49,7 +49,9 @@ func (s *Server) stateItemRows() []struct {
 		{"DELETE", "/subscriptions", ClassDangerous, "Delete a subscription with its nodes (?subscription=)", s.subscriptionDelete},
 		{"PATCH", "/subscriptions/enabled", ClassChange, "Switch a subscription on or off (?subscription=)", s.enabledWith(enableSubscription)},
 
-		{"GET", "/chains", ClassRead, "List chains; ?tag=&folder= — one", s.nodesGet(state.SourceKindChain, "chain")},
+		{"GET", "/chains", ClassRead, "List chains; ?tag=&folder= — one", s.chainsGet},
+		{"POST", "/chains", ClassChange, "Add a chain", s.chainAdd},
+		{"PATCH", "/chains", ClassChange, "Change one chain (?tag=&folder=)", s.chainPatch},
 		{"DELETE", "/chains", ClassDangerous, "Delete a chain (?tag=&folder=&target=)", s.nodeDelete(state.SourceKindChain, "chain")},
 		{"PATCH", "/chains/enabled", ClassChange, "Switch a chain on or off (?tag=&folder=)", s.enabledWith(enableNode(state.SourceKindChain, "chain"))},
 

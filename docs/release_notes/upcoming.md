@@ -11,6 +11,8 @@
 - **The AI chat can now create an auto group and change it**: its name, servers and their order, mode and settings — on this computer and on a connected machine. Before, it could only switch such a group on or off and delete it. The same is available to scripts through the [Debug API](../API.md#auto-groups).
 - **An imported group in which the server is chosen by hand stays such a group** after Save in its window and keeps its default server. Before, Save turned it into an auto group. Its window no longer shows the auto-select settings.
 - **An auto group can take the auto-select group of a Direction from the template**, for example `proxy-out-auto`: it is now in the list of members to add.
+- **The AI chat can now create a chain and change it**: its name, hops and their order, and the settings under Advanced — on this computer and on a connected machine. A chain that would not work is refused with the reason. The same is available to scripts through the [Debug API](../API.md#chains-body).
+- **A chain whose first hop is another chain now works.** The Configurator offered such a hop, but the chain did not get into the config.
 
 ### Technical / Internal
 - Contract 1.1.272.
@@ -24,6 +26,8 @@
 - **AI-чат теперь создаёт авто-группы и меняет их**: имя, серверы и их порядок, режим и настройки — на этом компьютере и на подключённой машине. Раньше он мог такую группу только включить, выключить или удалить. То же доступно скриптам через [Debug API](../API.ru.md#auto-groups).
 - **Импортированная группа, где сервер выбирают вручную, остаётся такой** после Save в её окне и сохраняет сервер по умолчанию. Раньше Save превращал её в авто-группу. Настроек автовыбора в её окне больше нет.
 - **В авто-группу можно добавить группу автовыбора Направления из шаблона**, например `proxy-out-auto`: теперь она есть в списке при добавлении.
+- **AI-чат теперь создаёт цепочки и меняет их**: имя, серверы и их порядок, настройки из блока Advanced — на этом компьютере и на подключённой машине. Если цепочка работать не будет, он получает отказ с причиной. То же доступно скриптам через [Debug API](../API.ru.md#chains-body).
+- **Цепочка, у которой первой стоит другая цепочка, теперь работает.** Конфигуратор такую позицию предлагал, но в конфиг цепочка не попадала.
 
 ### Техническое / Внутреннее
 - Контракт 1.1.272.

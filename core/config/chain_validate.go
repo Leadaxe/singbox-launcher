@@ -469,11 +469,21 @@ func (p ChainDetourProblem) Text() string {
 	return registryWarningText(p.Code, p.Params, p.Reason)
 }
 
-// ChainEditProblems — проблемы перезаписи цепочки для редактора: entries — граф
-// исходящих, в котором запись редактируемой цепочки (по прежнему тегу
-// originalTag) заменяется объектом chain из формы. Возвращает тексты реестра на
-// языке UI для проблем, где цепочка — снимаемая или вторая сторона конфликта.
+// ChainEditProblems — ChainEditIssues текстами реестра на языке UI: с ними окно
+// цепочки не сохраняется.
 func ChainEditProblems(entries []map[string]interface{}, originalTag string, chain map[string]interface{}) []string {
+	var out []string
+	for _, p := range ChainEditIssues(entries, originalTag, chain) {
+		out = append(out, p.Text())
+	}
+	return out
+}
+
+// ChainEditIssues — проблемы перезаписи цепочки до её сохранения: entries — граф
+// исходящих, в котором запись правимой цепочки (по прежнему тегу originalTag)
+// заменяется объектом chain. Только те, где цепочка — снимаемая или вторая сторона
+// конфликта.
+func ChainEditIssues(entries []map[string]interface{}, originalTag string, chain map[string]interface{}) []ChainDetourProblem {
 	tag, _ := chain["tag"].(string)
 	graph := make([]map[string]interface{}, 0, len(entries)+1)
 	replaced := false
@@ -490,12 +500,12 @@ func ChainEditProblems(entries []map[string]interface{}, originalTag string, cha
 	if !replaced {
 		graph = append(graph, chain)
 	}
-	var out []string
+	var out []ChainDetourProblem
 	for _, p := range ChainDetourProblems(graph) {
 		if p.Chain != tag && p.Params["other"] != tag {
 			continue
 		}
-		out = append(out, p.Text())
+		out = append(out, p)
 	}
 	return out
 }
