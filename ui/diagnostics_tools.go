@@ -1,12 +1,5 @@
-// File diagnostics_tools.go — окно «Diagnostics» одного ядра (своё или
-// удалённой машины): вкладки URL check, STUN и Network quality (SPEC 198,
-// ui/diagnostics_network_quality.go). Открывается кнопкой рядом с
-// профайлером — под Start/Stop на Local и у машины на Remote (решения
-// владельца 30.11.2026: инструменты проверяют конкретное ядро, настройки — внутри).
-//
-// URL check — проверка соединения работающего ядра к адресу по его правилам
-// маршрутизации: дерево этапов (правило, группа, узел, соединение, TLS, HTTP)
-// и ответ сервера. STUN — внешний адрес, задержка и тип NAT: в daemon-режиме
+// File diagnostics_tools.go — STUN окна «Diagnostics» (diagnostics_window.go) и
+// вкладки узла. STUN — внешний адрес, задержка и тип NAT: в daemon-режиме
 // меряет ядро (StartSTUNTest) через исходящий по умолчанию или выбранный узел,
 // в classic — прежний запрос лаунчера (напрямую или через системный SOCKS5).
 package ui
@@ -75,26 +68,6 @@ func stunServerOptions() []string {
 
 const alwaysOnlineSTUNURL = "https://github.com/pradt2/always-online-stun?tab=readme-ov-file#always-online-stun-servers"
 
-// openCoreDiagnosticsWindow — окно Diagnostics ядра target; subject — имя в
-// заголовке («This computer» или имя машины).
-func openCoreDiagnosticsWindow(ac *core.AppController, target core.CoreTarget, subject string) {
-	win := ac.UIService.Application.NewWindow(locale.T("Diagnostics") + " — " + subject)
-	nq, stopNQ := networkQualityContent(ac, target)
-	tabs := container.NewAppTabs(
-		container.NewTabItem(locale.T("URL check"), urlCheckContent(ac, target)),
-		container.NewTabItem(locale.T("STUN [UDP]"), stunContent(ac, target)),
-		container.NewTabItem(locale.T("Network Quality"), nq),
-	)
-	win.SetOnClosed(func() {
-		stopNQ()
-		fynewidget.DestroyWindowToolTipLayer(win)
-	})
-	fynewidget.SetWindowContent(win, tabs)
-	win.Resize(fyne.NewSize(620, 640))
-	fynewidget.CenterOnScreen(win)
-	win.Show()
-}
-
 // coreToolsAvailable — ядро target отвечает по gRPC (daemon или машина).
 func coreToolsAvailable(ac *core.AppController, target core.CoreTarget) (services.ProxyTransport, bool) {
 	tr, ok := proxyTransportFor(ac, target)
@@ -105,28 +78,6 @@ func coreToolsAvailable(ac *core.AppController, target core.CoreTarget) (service
 		return nil, false
 	}
 	return tr, true
-}
-
-// urlCheckContent — вкладка URL check: проверка ядра по его правилам.
-func urlCheckContent(ac *core.AppController, target core.CoreTarget) fyne.CanvasObject {
-	body := container.NewVBox()
-	tr, ok := coreToolsAvailable(ac, target)
-	if _, canTest := tr.(services.ConnectionTestSource); !ok || !canTest {
-		l := widget.NewLabel(locale.T("URL check needs the daemon mode."))
-		l.Wrapping = fyne.TextWrapWord
-		body.Add(l)
-	} else {
-		var scroll *container.Scroll
-		wheel := components.NewWheelThrough()
-		buildDiagnosticsCheck(ac, target, body, wheel, "", false, diagHistoryFor(diagHistoryURL, target), func() {
-			if scroll != nil {
-				scroll.ScrollToTop()
-			}
-		})
-		scroll = wheelScrollGutter(body, wheel)
-		return scroll
-	}
-	return withScrollGutter(body)
 }
 
 // newSTUNServerField — поле Server: свой адрес вписывается, ▾ даёт готовые
@@ -275,23 +226,25 @@ func stunContent(ac *core.AppController, target core.CoreTarget) fyne.CanvasObje
 	pathSel := widget.NewSelect(opts, nil)
 	pathSel.SetSelected(opts[0])
 	wheel := components.NewWheelThrough()
-	rows := []fyne.CanvasObject{
-		wheel.Wrap(container.NewBorder(nil, nil, infoKeyCell(locale.T("Server")), helpBtn, serverEntry)),
-		container.NewBorder(nil, nil, infoKeyCell(locale.T("Through")), nil, pathSel),
-	}
+	serverRow := fynewidget.NewSettingsRow(locale.T("Server"), "", helpBtn)
+	serverRow.SetWide(wheel.Wrap(serverEntry))
+	rows := []fyne.CanvasObject{serverRow, fynewidget.NewSettingsRow(locale.T("Through"), "", fynewidget.FitSelect(pathSel))}
+	var block *fynewidget.SettingsBlock
 	if local && runtime.GOOS == "darwin" {
-		socksCheck := widget.NewCheck(locale.T("Use system SOCKS5 proxy"), func(on bool) { stunUseSOCKS5OnMac = on })
-		socksCheck.SetChecked(stunUseSOCKS5OnMac)
+		socks := fynewidget.NewSwitch(func(on bool) { stunUseSOCKS5OnMac = on })
+		socks.SetChecked(stunUseSOCKS5OnMac)
+		socksRow := fynewidget.NewSettingsRow(locale.T("Use system SOCKS5 proxy"), "", socks)
 		if pathSel.Selected != directPath {
-			socksCheck.Hide()
+			socksRow.Hide()
 		}
-		rows = append(rows, socksCheck)
+		rows = append(rows, socksRow)
 		pathSel.OnChanged = func(sel string) {
 			if sel == directPath {
-				socksCheck.Show()
+				socksRow.Show()
 			} else {
-				socksCheck.Hide()
+				socksRow.Hide()
 			}
+			block.Refresh()
 		}
 	}
 
@@ -429,12 +382,11 @@ func stunContent(ac *core.AppController, target core.CoreTarget) fyne.CanvasObje
 	})
 	run.Importance = widget.HighImportance
 
-	body := container.NewVBox(rows...)
-	body.Add(container.NewBorder(nil, nil, nil, run))
+	block = fynewidget.NewSettingsBlock("", rows...)
+	body := container.NewVBox(block, diagLeft(run))
 	body.Add(errL)
 	body.Add(savedL)
-	body.Add(stagesBox)
-	body.Add(result)
+	body.Add(diagSections(stagesBox, result))
 	body.Add(history.box)
 	scroll = wheelScrollGutter(body, wheel)
 	return scroll

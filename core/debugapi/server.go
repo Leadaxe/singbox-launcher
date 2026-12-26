@@ -169,14 +169,14 @@ type Server struct {
 	copies func() StateCopies
 	// mixinBase — конфиг до миксинов (mixin_endpoints.go).
 	mixinBase func(*state.State) ([]byte, error)
+	// ruleSets — поиск адреса в наборах правил (diagnostics_endpoints.go).
+	ruleSets RuleSetFinder
 	// chatEndpoints — управление AI-чатом (/aichat/*, SPEC 223). Держится
 	// отдельно от остальных: слушатель их отдаёт, а Handler и HelpRoutes —
 	// нет, потому что помощнице они не показываются и ей не исполняются.
 	// Задаётся до Start.
 	chatEndpoints []apiEndpoint
 
-	// clashCheckMu — проверка адреса в классическом режиме, см. checkURLByDelay.
-	clashCheckMu sync.Mutex
 	// health — опросы машин, которые идут сейчас, см. machineHealth.
 	health sharedHealth
 }
@@ -390,6 +390,7 @@ func (s *Server) apiEndpoints() []apiEndpoint {
 	eps = append(eps, s.backupEndpoints()...)
 	// SPEC 223: журналы, переключение выхода, проверки и сводка для помощницы.
 	eps = append(eps, s.assistantEndpoints()...)
+	eps = append(eps, s.diagnosticsEndpoints()...)
 	eps = append(eps, s.snapshotEndpoints()...)
 	// SPEC 100: optional groups — registered (and therefore documented in
 	// / and /help) only when the wiring enabled them.
@@ -398,6 +399,7 @@ func (s *Server) apiEndpoints() []apiEndpoint {
 		eps = append(eps, s.remoteStateItemEndpoints()...)
 		// SPEC 223: проверки и сводка помощницы для другой машины.
 		eps = append(eps, s.remoteAssistantEndpoints()...)
+		eps = append(eps, s.remoteDiagnosticsEndpoints()...)
 	}
 	if s.daemon != nil {
 		eps = append(eps, s.daemonEndpoints()...)

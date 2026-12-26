@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"runtime/debug"
+	"strings"
 	"time"
 
 	"singbox-launcher/internal/debuglog"
@@ -326,6 +327,9 @@ func (r *batchRunner) settle(c Call, a callAnswer) (res CallResult) {
 		return tooLarge(len(raw))
 	}
 	body := textOrBinary(raw)
+	if strings.TrimSuffix(c.path(), "/") == keysPath && status < 400 {
+		r.labels.markCreated(body)
+	}
 	if !isLogPath(c.path()) {
 		body = r.labels.mask(body)
 	}

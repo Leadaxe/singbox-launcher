@@ -64,6 +64,33 @@ var (
 	targetQuery     = query("target", false, "where rules, the default route and DNS servers that led to it go: a Direction that is on or direct-out; omitted — the main Direction")
 )
 
+// Инструменты /diagnostics/* — у этого компьютера и у машины одни.
+const (
+	ruleSetsDoc = "Which rule sets of the settings hold a domain or an IP, and whose they are. In a set does not mean that the rule fires: POST /diagnostics/route tells that. {outcome, target, kind: domain | ip, matches: [{rule_set, updated_at, matched_by: domain | ip, ip, conditional (the set also asks for a port, a protocol or an app), rules: [{name, enabled, action, direction}]}], checked, not_checked: [{rule_set, reason: not_downloaded | unreadable, rules}], dns_error (only the name was looked for), error}. Reads the downloaded files; a domain is also resolved by DNS."
+	routeDoc    = "Where an address would go and by which rule, without opening it. First choice for «why does it go past the VPN, through that server»; does it open at all — POST /assistant/check-url. {outcome, dns: {server, rule, addresses, error}, rule: {index (place in the core config, not in the list of rules), text, action, final (no rule fits)}, rule_set (the set the rule fired by), rule_sets (all that hold the address; null — the core does not tell, use rule-sets), route: {direction, exit, direct, blocked}, path: [{tag, type}] down to the server, findings (rule_not_evaluated: reason: rule), error, advice}."
+	exitsDoc    = "Through which servers a site opens: directly and by the servers of a group, 3 at once. The choice of the group stays. {outcome, url, direction, complete, direct, results: [{exit, outcome, failed_stage, error, http_status, elapsed_ms}] the opened first, summary: {total, checked, opened, failed, not_checked}, not_checked, error, advice}. http_status 403 — reached, but the site refuses."
+	machineDiag = "502 — the machine is unreachable."
+)
+
+var (
+	targetBody = body(`{"target":"youtube.com"}`, must("target", "string", "domain, IP or address of a site"))
+	dnsBody    = body(`{"name":"youtube.com"}`,
+		must("name", "string", "domain; an IP — its reverse name"),
+		may("types", "list of strings", "A, AAAA, CNAME, MX, TXT, NS, SOA, HTTPS, CAA; default all"),
+		may("server", "string", "https://…, tls://name, IP or IP:port; default https://1.1.1.1/dns-query"))
+	routeBody = body(`{"url":"youtube.com"}`,
+		must("url", "string", "example.com, example.com:8443 or https://…"),
+		may("app", "string", "path of the program, for rules by program"),
+		may("source_ip", "string", "address of a device behind the router"),
+		may("udp", "boolean", "UDP (calls, games) instead of TCP"))
+	exitsBody = body(`{"url":"chatgpt.com"}`,
+		must("url", "string", "site to open"),
+		may("direction", "string", "tag of the group; default the selected one"),
+		may("exits", "list of strings", "only these servers"),
+		may("limit", "integer", "servers, 1-100, default 20"),
+		may("wait", "integer", "seconds, 1-60, default 25; what is not ready by then is in not_checked"))
+)
+
 func nodeQuery(what string, required bool) []helpParam {
 	return []helpParam{
 		query("tag", required, "tag of the "+what),
@@ -571,7 +598,7 @@ var endpointDocs = map[string]endpointDoc{
 		Body:        body(`{"group":"proxy-out","name":"JP-01"}`, switchFields...),
 	},
 	"POST /assistant/check-url": {
-		Description: "Does an address open right now. method in the answer says how it was checked; it depends on engine in GET /assistant/overview. connection_test (the core run as a service): the core makes the request the way ordinary traffic goes, by the routing rules, or through outbound; up to 20 s; {method, outcome: ok | failed | timeout | busy | vpn_off, failed_stage: dns | route | tunnel | connect | tls | http, error, http_status, elapsed_ms, route: {direction, exit, direct, blocked}, findings, advice}. clash_delay (the classic engine): the core only measures how long the server takes to answer through outbound; the routing rules are not applied and the HTTP status is unknown, so the answer is shorter: {method, outcome: ok | failed | timeout, error, elapsed_ms, route: {direction, exit}, rules_applied: false, exit_works (does the exit answer at all), advice}; this measurement is written to the node as its delay, so an auto group may switch nodes for a moment — do not repeat it in a loop; only https addresses (http → 501); an unknown outbound → 404. ok there means that the server answered, not that the page is right.",
+		Description: "Does an address open right now; why it goes this way — POST /diagnostics/route. method in the answer says how it was checked; it depends on engine in GET /assistant/overview. connection_test (the core run as a service): the core makes the request the way ordinary traffic goes, by the routing rules, or through outbound; up to 20 s; {method, outcome: ok | failed | timeout | busy | vpn_off, failed_stage: dns | route | tunnel | connect | tls | http, error, http_status, elapsed_ms, route: {direction, exit, direct, blocked}, findings, advice}. clash_delay (the classic engine): the core only measures how long the server takes to answer through outbound; the routing rules are not applied and the HTTP status is unknown, so the answer is shorter: {method, outcome: ok | failed | timeout, error, elapsed_ms, route: {direction, exit}, rules_applied: false, exit_works (does the exit answer at all), advice}; this measurement is written to the node as its delay, so an auto group may switch nodes for a moment — do not repeat it in a loop; only https addresses (http → 501); an unknown outbound → 404. ok there means that the server answered, not that the page is right.",
 		Body: body(`{"url":"https://youtube.com"}`,
 			must("url", "string", "http or https address; without a scheme — https"),
 			may("outbound", "string", "tag of a Direction, a group or a node to go through; omitted — by the routing rules; in the classic engine — the default Direction of the config")),
@@ -581,6 +608,54 @@ var endpointDocs = map[string]endpointDoc{
 		Body: body(`{"outbound":"proxy-out"}`,
 			must("outbound", "string", "tag of a Direction, a group or a node; direct-out — without the VPN. direction is accepted as another name of this field")),
 	},
+	"GET /diagnostics/time": {
+		Description: "Is the clock of this computer right. The clock is not changed. {outcome, device_time, exact_time, offset_ms (device minus exact: below zero the clock is slow), precision_ms, source: ntp | https, server, zone, zone_offset_s, limit_ms, within_limit, advice, error}; over 30 s a part of the servers does not connect. Asks Cloudflare, Google and pool.ntp.org by NTP, then the sites of Cloudflare, Google and Yandex; up to 9 s.",
+		Query:       []helpParam{query("server", false, "own NTP server to ask instead")},
+	},
+	"POST /diagnostics/keys": {
+		Description: "Makes keys on this computer, nothing is saved. wireguard → {private_key, public_key}, base64; with private_key → {public_key} of it; uuid → {uuid}, version 4.",
+		Body: body(`{"kind":"wireguard"}`,
+			must("kind", "string", "wireguard | uuid"),
+			may("private_key", "string", "wireguard: count the public key of this one, make no new pair")),
+	},
+
+	"POST /diagnostics/rule-sets": {
+		Description: ruleSetsDoc,
+		Body:        targetBody,
+	},
+	"POST /diagnostics/dns": {
+		Description: "What a name resolves to, three answers side by side: system — the DNS of this computer, core — what a program gets through the VPN (A, AAAA, HTTPS only), server — the chosen one. {outcome, name, verdict: same | different | suspicious | incomplete, signs: [{code, source, address}], answers: [{source, server, outcome, elapsed_ms, intercepted (the core takes over port 53, it could answer instead), records: [{type, name, value, ttl}], empty, failed: [{type, error}], error}], error}. different is usual for big sites and proves nothing. The name goes to all three servers; the chosen one is Cloudflare by default.",
+		Body:        dnsBody,
+	},
+	"POST /diagnostics/whois": {
+		Description: "Who owns a domain or an IP. Domain: {outcome, kind, target (the registered name), source: rdap | whois, server, owner (null — hidden), registered, registrar, created, updated, expires, name_servers, status, error}. IP: owner, network, range, country. The domain or the IP goes to the registry named in server.",
+		Body:        targetBody,
+	},
+	"POST /diagnostics/route": {
+		Description: routeDoc + " vpn_off and unsupported (the classic engine) — only dns by the system.",
+		Body:        routeBody,
+	},
+	"POST /diagnostics/exits": {
+		Description: exitsDoc + " vpn_off — only direct. The classic engine: https only, no failed_stage and http_status.",
+		Body:        exitsBody,
+	},
+	"POST /remote/machines/{id}/diagnostics/rule-sets": {
+		Description: "POST /diagnostics/rule-sets by the settings of the machine. " + machineDiag,
+		Body:        targetBody,
+	},
+	"POST /remote/machines/{id}/diagnostics/dns": {
+		Description: "POST /diagnostics/dns from the machine: core — its core, server — asked by its core, only https://…; system is unsupported. " + machineDiag,
+		Body:        dnsBody,
+	},
+	"POST /remote/machines/{id}/diagnostics/route": {
+		Description: "POST /diagnostics/route by the rules of the machine; source_ip — a device behind it. " + machineDiag,
+		Body:        routeBody,
+	},
+	"POST /remote/machines/{id}/diagnostics/exits": {
+		Description: "POST /diagnostics/exits through the servers of the machine. " + machineDiag,
+		Body:        exitsBody,
+	},
+
 	"GET /assistant/overview": {
 		Description: "Start here. launcher and core versions, engine (classic — a process of the launcher, daemon — a service), vpn_status (started | stopped), selected_group, active_proxy, default_route (where traffic without a rule goes), directions [{tag, name, enabled, exit_count, exits_from, current_exit}], counts (subscriptions, folders, servers, servers_enabled, chains, nodes, nodes_enabled, rules, rules_enabled, dns_servers, dns_rules; …_enabled — with the folder or the subscription on), config_stale (the settings were changed after the last build, the next start of the VPN builds the config again; null — there is no built config), build_checked (was the config built since the launcher started), build_errors [{kind, subject, reason, code, node_count}] of the last build, subs_last_updated_unix. current_exit empty with exits_from config or nothing — what is selected is not known, the core does not say. counts, directions and default_route null — the settings could not be read, see state_error." + exitsNote,
 	},

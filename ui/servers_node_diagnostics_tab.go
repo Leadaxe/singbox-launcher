@@ -19,7 +19,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -150,7 +149,7 @@ func nodeDiagnosticsTab(ac *core.AppController, target core.CoreTarget, bound bo
 			// Группа (авто и ручная) проверяется через свой тег: соединение
 			// идёт через её текущий выбор (SPEC 200).
 			group := node.IsGroup()
-			buildDiagnosticsCheck(ac, target, body, wheel, proxy.Name, group, nil, nil)
+			buildDiagnosticsCheck(ac, target, body, wheel, proxy.Name, group)
 			buildNodeSTUNCheck(ac, target, body, wheel, proxy.Name, group)
 		}
 	}
@@ -163,19 +162,13 @@ func nodeDiagnosticsTab(ac *core.AppController, target core.CoreTarget, bound bo
 // имени и недавние адреса. Run запускает два запроса через узел параллельно:
 // проверку соединения ядра (дерево этапов) и GET с ответом сервера как есть.
 //
-// history (окно Diagnostics, tag "") — история прогонов (SPEC 199): блок
-// History внизу, нажатие показывает сохранённый результат; scrollTop
-// поднимает вкладку к результату. У вкладки узла history nil.
-//
 // group — tag это группа: над этапами строка, через какой участник прошёл
 // запрос (SPEC 200).
-func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body *fyne.Container, wheel *components.WheelThrough, tag string, group bool, history *diagHistory, scrollTop func()) {
+func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body *fyne.Container, wheel *components.WheelThrough, tag string, group bool) {
 	runErr := newChainErrLabel()
 	viaL := newGroupMemberLabel()
 	stagesBox := container.NewVBox()
 	response := container.NewVBox()
-	savedL := diagnosticsCaption("")
-	savedL.Hide()
 
 	clearResults := func() {
 		stagesBox.Objects = nil
@@ -183,7 +176,6 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 		response.Objects = nil
 		response.Refresh()
 		runErr.Hide()
-		savedL.Hide()
 		viaL.Hide()
 	}
 
@@ -236,32 +228,6 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 		}
 	}
 
-	var historyBlock *diagHistoryBlock
-	if history != nil {
-		historyBlock = newDiagHistoryBlock(history, func(e *diagHistoryEntry) {
-			saved, ok := e.Payload.(urlCheckSaved)
-			if !ok {
-				return
-			}
-			urlField.SetText(saved.URL)
-			headersField.SetText(saved.Headers)
-			clearResults()
-			if saved.ErrText != "" {
-				fillDiagnosticsStagesError(stagesBox, saved.ErrText)
-			} else {
-				fillDiagnosticsStages(stagesBox, saved.Stages, saved.Res)
-				if saved.Res != nil {
-					fillDiagnosticsResponse(response, connTestReply(*saved.Res), true, false)
-				}
-			}
-			savedL.SetText(diagSavedCaption(e))
-			savedL.Show()
-			if scrollTop != nil {
-				scrollTop()
-			}
-		})
-	}
-
 	var run *widget.Button
 	running := false
 	run = widget.NewButtonWithIcon(locale.T("Run"), theme.MediaPlayIcon(), nil)
@@ -300,60 +266,31 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 		urlField.Disable()
 		headersField.Disable()
 		run.SetText(locale.T("Running…"))
-		if historyBlock != nil {
-			historyBlock.setEnabled(false)
-		}
-		headersText := headersField.Text
 
 		var wg sync.WaitGroup
-		if tag == "" {
-			// Через маршрутизацию отдельного запроса нет: ответ сервера
-			// приходит в итоге проверки соединения.
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				res, stages, errText := runDiagnosticsStages(ac, target, stagesBox, tag, url, headers)
-				fyne.Do(func() {
-					if res != nil {
-						fillDiagnosticsResponse(response, connTestReply(*res), true, false)
-					}
-					if historyBlock != nil {
-						result, level := urlCheckResultText(res, stages, errText)
-						historyBlock.add(&diagHistoryEntry{
-							At: time.Now(), Title: url, Result: result, Level: level,
-							Payload: urlCheckSaved{URL: url, Headers: headersText, Stages: stages, Res: res, ErrText: errText},
-						})
-					}
-				})
-			}()
-		} else {
-			wg.Add(2)
-			go func() {
-				defer wg.Done()
-				var atStart string
-				if group {
-					atStart = groupSelectionAtStart(ac, target, tag)
-					if atStart != "" {
-						text := locale.Tf("Selected at start: %s", atStart)
-						fyne.Do(func() { showGroupMember(viaL, text) })
-					}
-				}
-				_, stages, _ := runDiagnosticsStages(ac, target, stagesBox, tag, url, headers)
-				if group {
-					if m, failed := groupStageMember(stages, tag); m != "" {
-						text := locale.Tf("Went through: %s", m)
-						if failed != "" {
-							text = locale.Tf("Went through: %s — after %s failed", m, failed)
-						}
-						fyne.Do(func() { showGroupMember(viaL, text) })
-					}
-				}
-			}()
-		}
+		wg.Add(2)
 		go func() {
-			if tag == "" {
-				return
+			defer wg.Done()
+			var atStart string
+			if group {
+				atStart = groupSelectionAtStart(ac, target, tag)
+				if atStart != "" {
+					text := locale.Tf("Selected at start: %s", atStart)
+					fyne.Do(func() { showGroupMember(viaL, text) })
+				}
 			}
+			stages := runDiagnosticsStages(ac, target, stagesBox, tag, url, headers)
+			if group {
+				if m, failed := groupStageMember(stages, tag); m != "" {
+					text := locale.Tf("Went through: %s", m)
+					if failed != "" {
+						text = locale.Tf("Went through: %s — after %s failed", m, failed)
+					}
+					fyne.Do(func() { showGroupMember(viaL, text) })
+				}
+			}
+		}()
+		go func() {
 			defer wg.Done()
 			res, err := src.GetURLViaOutbound(tag, url, headers)
 			if err != nil {
@@ -376,9 +313,6 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 				run.Enable()
 				urlField.Enable()
 				headersField.Enable()
-				if historyBlock != nil {
-					historyBlock.setEnabled(true)
-				}
 			})
 		}()
 	}
@@ -388,30 +322,14 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 	if group {
 		checkCaption = locale.T("Request is sent through the group's current selection")
 	}
-	if tag == "" {
-		checkCaption = locale.T("Request goes by the routing rules of the running core")
-	}
 	body.Add(diagnosticsHeader(locale.T("Check"), checkCaption))
 	body.Add(wheel.Wrap(container.NewBorder(nil, nil, infoKeyCell(locale.T("Address")), run, urlField)))
 	headersRow, _ := wheel.WrapMultiline(container.NewBorder(nil, nil, infoKeyCell(""), nil, container.NewVBox(headersToggle, headersField)), headersField)
 	body.Add(headersRow)
 	body.Add(runErr)
-	body.Add(savedL)
 	body.Add(viaL)
 	body.Add(stagesBox)
 	body.Add(response)
-	if historyBlock != nil {
-		body.Add(historyBlock.box)
-	}
-}
-
-// urlCheckSaved — сохранённый прогон URL check для показа из истории.
-type urlCheckSaved struct {
-	URL     string
-	Headers string
-	Stages  map[uint32]services.ConnectionTestStage
-	Res     *services.ConnectionTestResult
-	ErrText string
 }
 
 // urlCheckResultText — итог прогона строкой истории и его уровень.
@@ -430,10 +348,12 @@ func urlCheckResultText(res *services.ConnectionTestResult, stages map[uint32]se
 		return text, diagLevelError
 	case res.Error != "":
 		return res.Error, diagLevelError
+	case res.NoAnswer:
+		return locale.T("The site sent no answer"), diagLevelError
 	}
-	ms := fmt.Sprintf("%d ms", res.Elapsed.Milliseconds())
+	ms := locale.Tf("%d ms", res.Elapsed.Milliseconds())
 	if res.Status == 0 {
-		return ms, diagLevelSuccess
+		return locale.Tf("Done · %s", ms), diagLevelSuccess
 	}
 	text := fmt.Sprintf("HTTP %d · %s", res.Status, ms)
 	if res.Status >= 400 {
@@ -444,15 +364,15 @@ func urlCheckResultText(res *services.ConnectionTestResult, stages map[uint32]se
 
 // runDiagnosticsStages — проверка соединения ядра через узел: этапы
 // появляются по мере стрима, в конце — выводы. Вызывается из горутины.
-// Возвращает итог, снимок этапов и текст ошибки (для истории, SPEC 199).
-func runDiagnosticsStages(ac *core.AppController, target core.CoreTarget, box *fyne.Container, tag, url string, headers []services.HTTPHeader) (*services.ConnectionTestResult, map[uint32]services.ConnectionTestStage, string) {
+// Возвращает снимок этапов.
+func runDiagnosticsStages(ac *core.AppController, target core.CoreTarget, box *fyne.Container, tag, url string, headers []services.HTTPHeader) map[uint32]services.ConnectionTestStage {
 	tr, ok := proxyTransportFor(ac, target)
 	if !ok {
-		return nil, nil, errEndpointSourceGone.Error()
+		return nil
 	}
 	src, ok := tr.(services.ConnectionTestSource)
 	if !ok {
-		return nil, nil, locale.T("Update the core to see the check stages.")
+		return nil
 	}
 	var mu sync.Mutex
 	stages := map[uint32]services.ConnectionTestStage{}
@@ -482,7 +402,7 @@ func runDiagnosticsStages(ac *core.AppController, target core.CoreTarget, box *f
 			text = locale.T("Update the core to see the check stages.")
 		}
 		fyne.Do(func() { fillDiagnosticsStagesError(box, text) })
-		return nil, nil, text
+		return nil
 	}
 	mu.Lock()
 	result = &res
@@ -492,7 +412,7 @@ func runDiagnosticsStages(ac *core.AppController, target core.CoreTarget, box *f
 	}
 	mu.Unlock()
 	redraw()
-	return &res, snapshot, ""
+	return snapshot
 }
 
 // fillDiagnosticsStagesError — секция Stages с текстом ошибки вместо дерева.
@@ -561,6 +481,110 @@ func stageResultText(result string) string {
 	return ""
 }
 
+// stageTree — стадии ядра деревом, каждая со своим исходом и ошибкой. attrs —
+// и с тем, что ядро сообщает о стадии: правило, откуда имя, режим группы.
+func stageTree(stages map[uint32]services.ConnectionTestStage, res *services.ConnectionTestResult, attrs bool) *fyne.Container {
+	children := map[uint32][]uint32{}
+	for id, st := range stages {
+		parent := st.Parent
+		if _, ok := stages[parent]; !ok {
+			parent = 0
+		}
+		children[parent] = append(children[parent], id)
+	}
+	for _, ids := range children {
+		sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	}
+	var rootCause uint32
+	if res != nil {
+		rootCause = res.RootCause
+	}
+	// Путь прошёл целиком: неудачные попытки по дороге (второй запрос DNS,
+	// запасное соединение) — не отказ.
+	passed := checkPassed(res)
+	body := container.NewVBox()
+	var walk func(parent uint32, depth int)
+	walk = func(parent uint32, depth int) {
+		for _, id := range children[parent] {
+			st := stages[id]
+			parts := []string{st.Kind}
+			if st.Subject != "" {
+				parts = append(parts, st.Subject)
+			}
+			if st.Result != services.StageRunning && st.Result != services.StageSkipped {
+				parts = append(parts, fmt.Sprintf("%d ms", st.Duration.Milliseconds()))
+			}
+			if t := stageResultText(st.Result); t != "" {
+				parts = append(parts, t)
+			}
+			failed := st.Result == services.StageFailed && !passed
+			icon := stageIcon(st.Result)
+			if st.Result == services.StageFailed && passed {
+				icon = icons.Warning
+			}
+			row := fynewidget.NewIconLabel(icon, strings.Join(parts, " · "))
+			l := row.Label
+			l.Wrapping = fyne.TextWrapWord
+			l.TextStyle = fyne.TextStyle{Monospace: true}
+			switch {
+			case id == rootCause && rootCause != 0:
+				l.Importance = widget.DangerImportance
+				l.TextStyle.Bold = true
+			case failed:
+				l.Importance = widget.DangerImportance
+			case st.Result == services.StageSkipped || st.Result == services.StageNotEvaluated:
+				l.Importance = widget.LowImportance
+			}
+			indent := canvas.NewRectangle(color.Transparent)
+			indent.SetMinSize(fyne.NewSize(float32(depth)*2*theme.IconInlineSize(), 0))
+			body.Add(container.NewBorder(nil, nil, indent, nil, row))
+			if attrs && len(st.Attrs) > 0 {
+				list := make([]string, 0, len(st.Attrs))
+				for k, v := range st.Attrs {
+					list = append(list, k+": "+v)
+				}
+				sort.Strings(list)
+				note := fynewidget.NewNote(strings.Join(list, "\n"))
+				note.SizeName = theme.SizeNameCaptionText
+				note.Selectable = true
+				gap := canvas.NewRectangle(color.Transparent)
+				gap.SetMinSize(fyne.NewSize(float32(depth+1)*2*theme.IconInlineSize(), 0))
+				body.Add(container.NewBorder(nil, nil, gap, nil, note))
+			}
+			if st.Result == services.StageFailed && st.Error != "" {
+				e := fynewidget.NewNote(strings.Repeat("    ", depth+1) + st.Error)
+				if failed {
+					e.Importance = widget.DangerImportance
+				}
+				body.Add(e)
+			}
+			walk(id, depth+1)
+		}
+	}
+	walk(0, 0)
+	return body
+}
+
+// stageFinding — вывод ядра по итогам проверки.
+func stageFinding(f services.ConnectionTestFinding) fyne.CanvasObject {
+	icon := icons.Info
+	imp := widget.MediumImportance
+	switch f.Level {
+	case services.FindingWarning:
+		icon, imp = icons.Warning, widget.WarningImportance
+	case services.FindingProblem:
+		icon, imp = icons.Error, widget.DangerImportance
+	}
+	text := diagFinding(f.Code)
+	if text == "" {
+		text = f.Code
+	}
+	l := fynewidget.NewIconLabel(icon, text)
+	l.Label.Wrapping = fyne.TextWrapWord
+	l.Label.Importance = imp
+	return l
+}
+
 // fillDiagnosticsStages — дерево этапов (отступ по parent) и выводы ядра.
 // res == nil — проверка ещё идёт.
 // stagesExpanded — раскрыто ли дерево этапов в блоке box. Блок
@@ -582,80 +606,18 @@ func fillDiagnosticsStages(box *fyne.Container, stages map[uint32]services.Conne
 		box.Add(l)
 	}
 
-	children := map[uint32][]uint32{}
-	for id, st := range stages {
-		parent := st.Parent
-		if _, ok := stages[parent]; !ok {
-			parent = 0
-		}
-		children[parent] = append(children[parent], id)
-	}
-	for _, ids := range children {
-		sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
-	}
 	var rootCause uint32
 	if res != nil {
 		rootCause = res.RootCause
 	}
-	body := container.NewVBox()
-	var walk func(parent uint32, depth int)
-	walk = func(parent uint32, depth int) {
-		for _, id := range children[parent] {
-			st := stages[id]
-			parts := []string{st.Kind}
-			if st.Subject != "" {
-				parts = append(parts, st.Subject)
-			}
-			if st.Result != services.StageRunning && st.Result != services.StageSkipped {
-				parts = append(parts, fmt.Sprintf("%d ms", st.Duration.Milliseconds()))
-			}
-			if t := stageResultText(st.Result); t != "" {
-				parts = append(parts, t)
-			}
-			row := fynewidget.NewIconLabel(stageIcon(st.Result), strings.Join(parts, " · "))
-			l := row.Label
-			l.Wrapping = fyne.TextWrapWord
-			l.TextStyle = fyne.TextStyle{Monospace: true}
-			switch {
-			case id == rootCause && rootCause != 0:
-				l.Importance = widget.DangerImportance
-				l.TextStyle.Bold = true
-			case st.Result == services.StageFailed:
-				l.Importance = widget.DangerImportance
-			case st.Result == services.StageSkipped || st.Result == services.StageNotEvaluated:
-				l.Importance = widget.LowImportance
-			}
-			indent := canvas.NewRectangle(color.Transparent)
-			indent.SetMinSize(fyne.NewSize(float32(depth)*2*theme.IconInlineSize(), 0))
-			body.Add(container.NewBorder(nil, nil, indent, nil, row))
-			if st.Result == services.StageFailed && st.Error != "" {
-				e := widget.NewLabel(strings.Repeat("    ", depth+1) + st.Error)
-				e.Wrapping = fyne.TextWrapWord
-				e.Importance = widget.DangerImportance
-				body.Add(e)
-			}
-			walk(id, depth+1)
-		}
-	}
-	walk(0, 0)
+	body := stageTree(stages, res, false)
 
 	if res != nil {
 		if res.StagesTruncated {
 			body.Add(diagnosticsCaption(locale.T("Too many stages — the tree is incomplete.")))
 		}
 		for _, f := range res.Findings {
-			icon := icons.Info
-			imp := widget.MediumImportance
-			switch f.Level {
-			case services.FindingWarning:
-				icon, imp = icons.Warning, widget.WarningImportance
-			case services.FindingProblem:
-				icon, imp = icons.Error, widget.DangerImportance
-			}
-			l := fynewidget.NewIconLabel(icon, f.Code)
-			l.Label.Wrapping = fyne.TextWrapWord
-			l.Label.Importance = imp
-			body.Add(l)
+			body.Add(stageFinding(f))
 		}
 	}
 
@@ -673,6 +635,8 @@ func fillDiagnosticsStages(box *fyne.Container, stages map[uint32]services.Conne
 			summary += ": " + st.Error
 		}
 		imp = widget.DangerImportance
+	case res.NoAnswer:
+		summary, imp = locale.T("The site sent no answer"), widget.DangerImportance
 	case res.Error == "":
 		imp = widget.SuccessImportance
 	}

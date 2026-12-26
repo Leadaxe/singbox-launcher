@@ -68,7 +68,7 @@ API **самоописываемый** ([SPEC 078](../SPECS/078-F-C-API_SELF_DES
 
 | `class` | Смысл |
 |---|---|
-| `read` | Каждый `GET` и замеры, которые ничего не сохраняют: `/action/ping-all`, `/proxies/delay`, `/chains/{tag}/probe`, `/assistant/check-url`, `/assistant/check-exit` и те же вызовы машины под `/remote/machines/{id}/…` |
+| `read` | Каждый `GET` и замеры, которые ничего не сохраняют: `/action/ping-all`, `/proxies/delay`, `/chains/{tag}/probe`, `/assistant/check-url`, `/assistant/check-exit`, `/diagnostics/*` и те же вызовы машины под `/remote/machines/{id}/…` |
 | `change` | Пишет на этом компьютере: добавить сервер, правило, папку, подписку, запись DNS, включить или выключить одну вещь (`PATCH …/enabled`), изменить или передвинуть одну запись DNS, переключить выход, запустить и перезапустить ядро, пересобрать конфиг, снять снимок настроек; сюда же `/remote/machines/{id}/ui/connect` (переводит вкладку Servers на машину) и `/remote/machines/{id}/resources/{name}/download` (копирует с неё файл) |
 | `dangerous` | Каждый `DELETE` и `/traffic/clear`; замена списка целиком (`PATCH /state/rules`, `/state/dns`, `/state/dns/rules`) и `/backup/import`; `/snapshots/{name}/restore`; `/action/stop`; любое изменение удалённой машины и сопряжение с ней; произвольные вызовы; сопряжение с локальной службой, его разрыв и её настройки; `/impair/*` |
 
@@ -408,7 +408,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" "$API/action/start"
 
 | | Служба (`daemon`) | Обычный (`classic`) |
 |---|---|---|
-| `method` | `connection_test` — проверка вкладки **URL check** окна Diagnostics | `clash_delay` — замер задержки Clash API с этим адресом |
+| `method` | `connection_test` — проверка инструмента **Проверка адреса** окна «Диагностика» | `clash_delay` — замер задержки Clash API с этим адресом |
 | Без `outbound` | по правилам маршрутизации, как обычный трафик | через `route.final` из `config.json`; правила не применяются |
 | Ответ | `outcome` (`ok`, `failed`, `timeout`, `busy`), `failed_stage` (`dns`, `route`, `tunnel`, `connect`, `tls`, `http`), `error`, `http_status`, `elapsed_ms`, `route:{direction, exit, direct, blocked}`, `findings`, `advice` | `outcome` (`ok`, `failed`, `timeout`), `error`, `elapsed_ms`, `route:{direction, exit}`, `rules_applied:false`, `exit_works`, `advice` |
 | Что значит `ok` | сервер ответил с кодом `http_status` | сервер ответил по HTTPS; код неизвестен |
@@ -431,6 +431,55 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
   "$API/proxies/switch" -d '{"group":"proxy-out","name":"JP-01"}'
 curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   "$API/assistant/check-exit" -d '{"outbound":"proxy-out"}' | jq .country
+```
+
+---
+
+## Диагностика `/diagnostics/*`
+
+Инструменты сети и ключей с экрана «Диагностика». Все только читают: ни настройки, ни выбранный сервер не меняются. Проваленная проверка — тоже `200`: причина в `outcome` (`ok`, `failed`, `timeout`, `busy`, `vpn_off`, `unsupported`) и `error`. `null` — «неизвестно». `400` — неверный запрос, `404` — нет такого Направления или сервера. Имена полей те же, что в L×Box.
+
+| Метод | Путь | Что делает |
+|---|---|---|
+| GET | `/diagnostics/time?server=` | Верны ли часы этого компьютера: `device_time`, `exact_time`, `offset_ms` (меньше нуля — часы отстают), `precision_ms`, `source` (`ntp` или `https`), `server`, `zone`, `zone_offset_s`, `limit_ms`, `within_limit`, `advice`. При разнице больше 30 секунд часть серверов не подключится. Часы не переводятся |
+| POST | `/diagnostics/keys` | `{"kind":"wireguard"}` → `private_key`, `public_key`; с `private_key` в теле — только его `public_key`; `{"kind":"uuid"}` → `uuid`. Ничего не сохраняется, ответ в журнал не пишется |
+| POST | `/diagnostics/rule-sets` | `{"target"}` — домен или IP. `matches[]`: `rule_set`, `updated_at`, `matched_by` (`domain` или `ip`), `ip`, `conditional`, `rules[]` (`name`, `enabled`, `action`, `direction`). `not_checked[]` с `reason` (`not_downloaded`, `unreadable`), `checked`, `dns_error` |
+| POST | `/diagnostics/dns` | `{"name", "types"?, "server"?}` — записи от системы, от ядра и от выбранного сервера рядом: `answers[]` (`source`, `server`, `outcome`, `elapsed_ms`, `intercepted`, `records[]`, `empty[]`, `failed[]`), `verdict`, `signs[]` |
+| POST | `/diagnostics/whois` | `{"target"}` — владелец домена (`registered`, `owner`, `registrar`, `created`, `updated`, `expires`, `name_servers`, `status`) или IP (`owner`, `network`, `range`, `country`) |
+| POST | `/diagnostics/route` | `{"url", "app"?, "source_ip"?, "udp"?}` — куда пойдёт адрес, сам сайт не открывается: `dns`, `rule` (`index`, `text`, `action`, `final`), `rule_set`, `rule_sets`, `route` (`direction`, `exit`, `direct`, `blocked`), `path[]`, `findings[]` |
+| POST | `/diagnostics/exits` | `{"url", "direction"?, "exits"?, "limit"?, "wait"?}` — через какие серверы сайт открывается: `direct`, `results[]` (`exit`, `outcome`, `failed_stage`, `error`, `http_status`, `elapsed_ms`), `summary`, `not_checked[]`, `complete`. `limit` 1–100, без него 20; `wait` 1–60 секунд, без него 25 |
+
+- **Набор правил.** Ответ берётся из скачанных файлов: он говорит, что адрес есть в наборе, а не что правило сработает. `conditional: true` — набор требует ещё порт, протокол, сеть или программу. Домен ищется по имени и по своим адресам.
+- **DNS.** `different` для больших сайтов обычно и ничего не доказывает. Для `suspicious` нужен признак: частный или заглушечный адрес там, где другие дают публичный, либо чужой сертификат по этому адресу. `server` — `https://…`, `tls://имя`, `IP` или `IP:порт`; без него `https://1.1.1.1/dns-query`, потому что при TUN обычные запросы на порт 53 перехватывает ядро. У таких ответов `intercepted: true`.
+- **Куда пойдёт.** Правило, исход которого ядро не вычислило, стоит в `findings`: `rule_not_evaluated: <причина>: <правило>`. `rule.index` — место в конфиге ядра, не в списке правил. `rule_set` — набор, по которому сработало правило; `rule_sets` — все наборы, где есть адрес, `null` у ядра, которое их не называет. Открывается ли сайт вообще, говорит `/assistant/check-url`.
+- **Серверы.** Ядро открывает сайт через три сервера сразу: сначала выбранный, дальше по известной задержке. Вышел срок `wait` — `complete: false` и то, что успело.
+
+Что остаётся без ядра-службы:
+
+| | VPN выключен | Классический движок |
+|---|---|---|
+| `dns` | нет ответа ядра | нет ответа ядра |
+| `route` | только адреса от системы, `vpn_off` | то же, `unsupported` |
+| `exits` | только `direct`, `vpn_off` | только https; нет `failed_stage` и `http_status`; группа Auto может ненадолго сменить сервер сама |
+
+Кто получает адрес, о котором вы спрашиваете:
+
+| Вызов | Кого спрашивают |
+|---|---|
+| `time` | Cloudflare, Google и `pool.ntp.org` по NTP; не ответил никто — сайты Cloudflare, Google и Яндекса. Адреса в запросе нет |
+| `dns` | DNS-сервер системы, DNS-сервер ядра, выбранный сервер |
+| `whois` | реестр зоны или сети, он назван в `server`; список реестров даёт IANA |
+| `rule-sets`, `route` | DNS, как у любой программы |
+
+```bash
+# Верны ли часы
+curl -s -H "Authorization: Bearer $TOKEN" "$API/diagnostics/time" | jq '{offset_ms, within_limit, advice}'
+
+# Куда пойдёт сайт и через какие серверы открывается
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  "$API/diagnostics/route" -d '{"url":"youtube.com"}' | jq '{rule, path}'
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  "$API/diagnostics/exits" -d '{"url":"chatgpt.com","limit":10}' | jq '.summary, .results[0]'
 ```
 
 ---
@@ -576,6 +625,7 @@ Save визарда), доставляет `POST …/deploy`; оба сразу 
 |---|---|---|
 | POST | `/remote/machines/{id}/assistant/check-url` | `{"url", "outbound"?}` — открывается ли адрес с машины. Ответ всегда вида `connection_test`. Ядро не запущено → `200` с `outcome: vpn_off` |
 | POST | `/remote/machines/{id}/assistant/check-exit` | `{"outbound"}` — какой адрес и какую страну видят сайты за выходом машины. Ядро не запущено → `200` с `outcome: vpn_off` |
+| POST | `/remote/machines/{id}/diagnostics/…` | `rule-sets`, `dns`, `route`, `exits` — как у [этого компьютера](#диагностика-diagnostics). `rule-sets` читает настройки машины и копии наборов на этом компьютере. В `dns` сервер только `https://…`, его спрашивает ядро машины; ответа её системы нет. `time`, `keys` и `whois` от машины не зависят |
 | GET | `/remote/machines/{id}/assistant/overview` | Поля `/assistant/overview` и ещё `machine:{id, name}`, `reachable`, `error`, `last_error`. Машина недоступна → `200` с `reachable:false`, `vpn_status:"unknown"` и тем, что лаунчер хранит в профиле. `state_error` — профиля нет или он не читается: `counts`, `directions` и `default_route` тогда `null`. `build_checked` и `build_errors[]` — о последней сборке конфига этой машины |
 | GET | `/remote/machines/{id}/state/log-level` | Уровень журнала из профиля; `404` — профиля ещё нет |
 | PATCH | `/remote/machines/{id}/state/log-level` | `{"level"}` — сохранить его в профиле. Ответ `{ok, level, config_rebuilt:false}`; ядро получит уровень после `…/config/rebuild?deploy=1` |

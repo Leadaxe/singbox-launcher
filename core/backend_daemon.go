@@ -1098,6 +1098,33 @@ func (t *daemonProxyTransport) ConnectionTest(ctx context.Context, tag, url stri
 	return services.ConnectionTestRPC(cctx, client, tag, url, headers, onStage)
 }
 
+// ChainStatus — хопы цепочки работающего ядра (nettools.ProbeRoute).
+func (t *daemonProxyTransport) ChainStatus(tag string) (services.ChainInfo, error) {
+	return t.b.ChainStatus(tag)
+}
+
+// MatchRoute implements services.RouteMatchSource.
+func (t *daemonProxyTransport) MatchRoute(ctx context.Context, q services.RouteMatchQuery) (services.RouteMatch, error) {
+	client, err := t.b.grpcClient()
+	if err != nil {
+		return services.RouteMatch{}, err
+	}
+	cctx, cancel := context.WithTimeout(ctx, services.ConnectionTestTimeout)
+	defer cancel()
+	return services.MatchRouteRPC(cctx, client, q)
+}
+
+// ConnectionProbe implements services.ConnectionProbeSource.
+func (t *daemonProxyTransport) ConnectionProbe(ctx context.Context, probe services.ConnectionProbe, onStage func(services.ConnectionTestStage)) (services.ConnectionTestResult, error) {
+	client, err := t.b.grpcClient()
+	if err != nil {
+		return services.ConnectionTestResult{}, err
+	}
+	cctx, cancel := context.WithTimeout(ctx, services.ConnectionTestTimeout+5*time.Second)
+	defer cancel()
+	return services.ConnectionProbeRPC(cctx, client, probe, onStage)
+}
+
 // GroupProxies implements services.ProxyTransport через GetGroups.
 func (t *daemonProxyTransport) GroupProxies(group string) ([]api.ProxyInfo, string, error) {
 	client, ctx, cancel, err := t.rpc()

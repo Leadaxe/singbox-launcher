@@ -168,6 +168,30 @@ func ConfigHasTun(configPath string) (bool, error) {
 	return false, nil
 }
 
+// OutboundTypes — the type of every outbound and endpoint of the config by its tag.
+func OutboundTypes(configPath string) (map[string]string, error) {
+	data, err := getConfigJSON(configPath)
+	if err != nil {
+		return nil, err
+	}
+	type entry struct {
+		Tag  string `json:"tag"`
+		Type string `json:"type"`
+	}
+	var cfg struct {
+		Outbounds []entry `json:"outbounds"`
+		Endpoints []entry `json:"endpoints"`
+	}
+	if err := json.Unmarshal(data, &cfg); err != nil {
+		return nil, fmt.Errorf("failed to parse config: %w", err)
+	}
+	out := make(map[string]string, len(cfg.Outbounds)+len(cfg.Endpoints))
+	for _, e := range append(cfg.Outbounds, cfg.Endpoints...) {
+		out[e.Tag] = e.Type
+	}
+	return out, nil
+}
+
 // LocalHTTPProxy — the address of the local proxy of the core (a mixed or http
 // inbound) with its user, for the programs of this computer; nil — there is none.
 // The one set as the system proxy comes first. An inbound with TLS is skipped.

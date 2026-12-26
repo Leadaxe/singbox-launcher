@@ -21,6 +21,7 @@ import (
 	"singbox-launcher/api"
 	"singbox-launcher/core/build"
 	"singbox-launcher/core/config"
+	"singbox-launcher/core/nettools"
 	"singbox-launcher/core/services"
 	"singbox-launcher/core/state"
 	"singbox-launcher/internal/debuglog"
@@ -167,23 +168,16 @@ func (s *Server) localCore() (checkedCore, bool) {
 
 // ── /assistant/check-url ─────────────────────────────────────────
 
-type urlRouteView struct {
-	Direction string `json:"direction"`
-	Exit      string `json:"exit"`
-	Direct    bool   `json:"direct"`
-	Blocked   bool   `json:"blocked"`
-}
-
 type urlReportView struct {
-	Method      string       `json:"method,omitempty"`
-	Outcome     string       `json:"outcome"`
-	FailedStage string       `json:"failed_stage"`
-	Error       string       `json:"error"`
-	HTTPStatus  int          `json:"http_status"`
-	ElapsedMs   int64        `json:"elapsed_ms"`
-	Route       urlRouteView `json:"route"`
-	Findings    []string     `json:"findings"`
-	Advice      string       `json:"advice"`
+	Method      string             `json:"method,omitempty"`
+	Outcome     string             `json:"outcome"`
+	FailedStage string             `json:"failed_stage"`
+	Error       string             `json:"error"`
+	HTTPStatus  int                `json:"http_status"`
+	ElapsedMs   int64              `json:"elapsed_ms"`
+	Route       nettools.RouteView `json:"route"`
+	Findings    []string           `json:"findings"`
+	Advice      string             `json:"advice"`
 }
 
 // checkableURL — адрес для проверки: без схемы — https; "" — не http(s).
@@ -269,7 +263,7 @@ func (s *Server) checkURLOn(w http.ResponseWriter, r *http.Request, resolve core
 	for _, id := range order {
 		list = append(list, stages[id])
 	}
-	rep := urlReportView{Outcome: outcomeOK, Route: urlRouteOf(list, outbound)}
+	rep := urlReportView{Outcome: outcomeOK, Route: nettools.RouteOf(list, outbound)}
 	dnsServer := ""
 	switch {
 	case err != nil:
@@ -289,115 +283,13 @@ func (s *Server) checkURLOn(w http.ResponseWriter, r *http.Request, resolve core
 			rep.Outcome, rep.Error = outcomeFailed, res.Error
 		} else if res.RootCause != 0 {
 			rep.Outcome, rep.Error = outcomeFailed, stages[res.RootCause].Error
-			rep.FailedStage, dnsServer = failedStageOf(stages, res.RootCause)
+			rep.FailedStage, dnsServer = nettools.FailedStage(stages, res.RootCause)
+		} else if res.NoAnswer {
+			rep.Outcome, rep.Error, rep.FailedStage = outcomeFailed, nettools.NoSiteAnswer, nettools.StageHTTP
 		}
 	}
 	debuglog.DebugLog("debugapi: check-url %s via %q on %s: %s %s", link, outbound, core.name, rep.Outcome, rep.Error)
 	writeJSON(w, http.StatusOK, finishURLReport(rep, dnsServer))
-}
-
-// Классы упавшего этапа — как у L×Box.
-const (
-	stageDNS     = "dns"
-	stageRoute   = "route"
-	stageTunnel  = "tunnel"
-	stageConnect = "connect"
-	stageTLS     = "tls"
-	stageHTTP    = "http"
-)
-
-// stageClassOf — вид этапа ядра (SPEC 139 sing-box-lx) → класс. tls, quic и
-// reality ядро пишет для соединения с сервером узла, TLS сайта — target_tls.
-func stageClassOf(kind string) string {
-	switch kind {
-	case "app_dns", "lookup", "dns", "dns_member", "dns_rules":
-		return stageDNS
-	case "route", "group":
-		return stageRoute
-	case "detour", "chain", "node", "wake", "wg_handshake", "auth", "quic", "masque",
-		"transport", "transport_response", "xhttp", "reality", "tls", "proxy_header":
-		return stageTunnel
-	case "target_tls":
-		return stageTLS
-	case "first_byte", "http":
-		return stageHTTP
-	}
-	return stageConnect
-}
-
-// failedStageOf — класс этапа-первопричины. Сбой внутри DNS-этапа (соединение
-// с DNS-сервером) — это DNS, а не выход: тогда второй ответ — тег сервера.
-func failedStageOf(stages map[uint32]services.ConnectionTestStage, root uint32) (class, dnsServer string) {
-	st, ok := stages[root]
-	if !ok {
-		return stageConnect, ""
-	}
-	seen := map[uint32]bool{}
-	for cur, ok := st, true; ok && !seen[cur.ID]; cur, ok = stages[cur.Parent] {
-		seen[cur.ID] = true
-		if stageClassOf(cur.Kind) == stageDNS {
-			if cur.Kind == "dns" {
-				dnsServer = cur.Subject
-			}
-			return stageDNS, dnsServer
-		}
-	}
-	return stageClassOf(st.Kind), ""
-}
-
-// urlRouteOf — куда пошло соединение: решение правил (корневой этап route) или
-// заданный outbound, дальше — выбор вложенных групп.
-func urlRouteOf(stages []services.ConnectionTestStage, outbound string) urlRouteView {
-	direction := outbound
-	if direction == "" {
-		var route *services.ConnectionTestStage
-		for i := range stages {
-			if stages[i].Kind != "route" {
-				continue
-			}
-			// Вложенные route — соединения detour и DNS по пути, не итог.
-			if stages[i].Parent == 0 || stages[i].Parent == stages[i].ID {
-				route = &stages[i]
-				break
-			}
-			if route == nil {
-				route = &stages[i]
-			}
-		}
-		if route == nil {
-			return urlRouteView{}
-		}
-		direction = route.Attrs["outbound"]
-		blocked := strings.HasPrefix(route.Attrs["action"], "reject") || route.Attrs["outbound_type"] == "block"
-		direct := !blocked && (route.Attrs["outbound_type"] == "direct" || direction == "direct-out")
-		if blocked || direct || direction == "" {
-			return urlRouteView{Direct: direct, Blocked: blocked}
-		}
-	}
-	exit := direction
-	seen := map[string]bool{}
-	for !seen[exit] {
-		seen[exit] = true
-		for _, st := range stages {
-			if st.Kind == "group" && st.Subject == exit && st.Attrs["selected"] != "" {
-				exit = st.Attrs["selected"]
-				break
-			}
-		}
-	}
-	if exit == direction {
-		// Групп по пути нет: выход называет первый этап dial.
-		for _, st := range stages {
-			if st.Kind == "dial" && st.Subject != "" {
-				exit = st.Subject
-				break
-			}
-		}
-	}
-	if exit == direction {
-		exit = ""
-	}
-	return urlRouteView{Direction: direction, Exit: exit}
 }
 
 // finishURLReport дописывает способ, совет и пустой список находок вместо null.
@@ -438,7 +330,7 @@ func urlAdvice(rep urlReportView, dnsServer string) string {
 	is := func(code string) func(string) bool { return func(f string) bool { return f == code } }
 	direct := rep.Route.Direct
 	switch rep.FailedStage {
-	case stageDNS:
+	case nettools.StageDNS:
 		switch {
 		case found(func(f string) bool { return strings.HasPrefix(f, "fakeip_") }):
 			return "Cached DNS answers do not match. Restart the VPN and repeat the check."
@@ -446,9 +338,9 @@ func urlAdvice(rep urlReportView, dnsServer string) string {
 			return "The DNS server " + strconv.Quote(dnsServer) + " does not respond. Check the DNS servers in the Configurator."
 		}
 		return "The name does not resolve. Check the DNS servers in the Configurator or try another exit."
-	case stageRoute:
+	case nettools.StageRoute:
 		return "Routing failed for this address. Check the routing rules in the Configurator."
-	case stageTunnel, stageConnect:
+	case nettools.StageTunnel, nettools.StageConnect:
 		switch {
 		case found(is("reality_not_recognized")):
 			return "The exit server does not accept the connection settings. Update the subscription or switch to another exit."
@@ -458,12 +350,12 @@ func urlAdvice(rep urlReportView, dnsServer string) string {
 			return "The site does not accept connections on the direct route. Check the address or route it through a VPN exit."
 		}
 		return "The exit server does not respond. Switch to another exit."
-	case stageTLS:
+	case nettools.StageTLS:
 		if direct {
 			return "The site refuses the secure connection. Check the address or route it through a VPN exit."
 		}
 		return "The site refuses the secure connection through this exit. Try another exit or a direct route."
-	case stageHTTP:
+	case nettools.StageHTTP:
 		if direct {
 			return "The site accepted the connection but did not answer. Try again later or route it through a VPN exit."
 		}

@@ -114,6 +114,7 @@
 | `core/uiservice` | Fyne application, main window, tray icon, registry of Configurator windows, callbacks that the UI fills. |
 | `core/aichat` | The AI chat without its window ([SPEC 223](../SPECS/223-F-O-AI_CHAT/SPEC.md)): exchange with the chat server, labels in place of keys, calls of the local API by their class, the conversations on the disk and the line in which they change the settings. |
 | `core/services` | Services with state (list below). |
+| `core/nettools` | Network and key tools of Diagnostics and `/diagnostics/*`: exact time, WireGuard keys and UUIDs, search in rule sets, DNS, WHOIS, where an address goes, through which servers it opens. |
 | `core` | `AppController` and everything that runs around the core (list below). |
 
 `core/services`:
