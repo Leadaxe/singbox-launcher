@@ -613,7 +613,7 @@ var endpointDocs = map[string]endpointDoc{
 		Query:       []helpParam{query("server", false, "own NTP server to ask instead")},
 	},
 	"POST /diagnostics/keys": {
-		Description: "Makes keys on this computer, nothing is saved. wireguard → {private_key, public_key}, base64; with private_key → {public_key} of it; uuid → {uuid}, version 4.",
+		Description: "Makes keys on this computer, nothing is saved. wireguard → {private_key, public_key}, base64; with private_key (its label too) → {public_key} of it; uuid → {uuid}, version 4. In the AI chat private_key and uuid come to the assistant as labels: a label put into the answer word for word is shown to the person as the real key with a Copy button, so do show it; the same label is the value of the key when a server is added.",
 		Body: body(`{"kind":"wireguard"}`,
 			must("kind", "string", "wireguard | uuid"),
 			may("private_key", "string", "wireguard: count the public key of this one, make no new pair")),

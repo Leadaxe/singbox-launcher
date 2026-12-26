@@ -2,6 +2,7 @@ package aichat
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"regexp"
 	"strings"
@@ -13,7 +14,10 @@ import (
 )
 
 // keyLauncher — a launcher that makes keys.
-type keyLauncher struct{ slowLauncher }
+type keyLauncher struct {
+	slowLauncher
+	counted []string // bodies with a private key: count its public one
+}
 
 const (
 	madeKey    = "yAnz5TF+lXXJte14tji3zlMNq+hd2rYUIgJBgB3fBmk="
@@ -27,6 +31,10 @@ func (l *keyLauncher) Help() []Route {
 
 func (l *keyLauncher) Call(ctx context.Context, method, path string, body []byte) (int, string, []byte) {
 	if path == keysPath {
+		if strings.Contains(string(body), "private_key") {
+			l.counted = append(l.counted, string(body))
+			return 200, "application/json", []byte(`{"kind":"wireguard","public_key":"` + madePublic + `"}`)
+		}
 		if strings.Contains(string(body), "uuid") {
 			return 200, "application/json", []byte(`{"kind":"uuid","uuid":"` + madeUUID + `"}`)
 		}
@@ -66,6 +74,9 @@ func TestCreatedKey(t *testing.T) {
 		t.Fatalf("no labels in the answer: %s", sent)
 	}
 	key, id := labels[0][1], labels[1][1]
+	if n := strings.Count(sent, "put its label into your answer word for word"); n < 2 {
+		t.Errorf("the assistant is not told that the person sees the key: %d", n)
+	}
 
 	// The assistant names them and puts the key into a server.
 	s.server.script("add it", answerOf(false, map[string]any{"type": "text", "text": "Private: " + key + "\nID: " + id + "\nPublic: " + madePublic},
@@ -138,5 +149,93 @@ func TestCreatedKey(t *testing.T) {
 				t.Errorf("a key is in what %s got", where)
 			}
 		}
+	}
+}
+
+// keyStand — a chat in which a pair of keys has been made; label — of the private.
+func keyStand(t *testing.T) (s *chatStand, launcher *keyLauncher, label string) {
+	s = newStand(t)
+	launcher = &keyLauncher{slowLauncher: slowLauncher{guardedLauncher: guardedLauncher{settings: "own;", snapshots: map[string]string{}, vpn: VPNMark{On: true, Starts: 1}}}}
+	s.opts.API, s.opts.Guard = launcher, launcher
+	s.start()
+	s.activate()
+	s.ask("make keys", answerOf(false, runItem("k", callItem("POST", keysPath, map[string]any{"kind": "wireguard"}))), said("Made."))
+	s.wait("the keys", func() bool { return idle(s.c.View()) && lastText(s.c.View()) == "Made." })
+	m := regexp.MustCompile(`"private_key\\?":\\?"([^"\\]*KEY\d+[^"\\]*)`).FindStringSubmatch(s.server.everything())
+	if m == nil {
+		t.Fatal("no label")
+	}
+	return s, launcher, m[1]
+}
+
+// TestCreatedKeyAfterBreak — the server broke the conversation off and the labels
+// are new: the key is on the screen after a restart too, and in the file it is in
+// the table of the labels only.
+func TestCreatedKeyAfterBreak(t *testing.T) {
+	s, _, label := keyStand(t)
+	s.server.script("show", said("Private: "+label))
+	s.c.Send("show")
+	s.wait("the key", func() bool { return idle(s.c.View()) && strings.HasPrefix(lastText(s.c.View()), "Private") })
+	s.server.script("break", `{"v":1,"error":{"code":"bad_request","message":"Refused."}}`)
+	s.c.Send("break")
+	s.wait("the break", func() bool { return idle(s.c.View()) && lastText(s.c.View()) == "Refused." })
+	id := s.c.View().Chat
+	name := func(k KeyRef) string { return "[" + k.Created + "]" }
+	check := func(when string) {
+		t.Helper()
+		screen, copied := "", ""
+		for _, e := range s.c.View().Entries {
+			screen += e.Present(e.Text, name) + "\n"
+			copied += e.PresentToCopy(e.Text, name) + "\n"
+		}
+		if !strings.Contains(screen, "Private: "+madeKey) || !strings.Contains(copied, "Private: [private_key]") || strings.Contains(copied, madeKey) {
+			t.Errorf("%s: on the screen %q, in the copy %q", when, screen, copied)
+		}
+	}
+	check("at once")
+	for i := 0; i < 2; i++ {
+		s.start()
+		s.open(id)
+		check("after a restart")
+		data, err := os.ReadFile(chatPath(s.c))
+		if err != nil {
+			t.Fatal(err)
+		}
+		file := string(data)
+		var parts struct {
+			Labels  json.RawMessage `json:"labels"`
+			Entries json.RawMessage `json:"entries"`
+		}
+		if err := json.Unmarshal([]byte(file), &parts); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(parts.Labels), madeKey) || strings.Contains(strings.Replace(file, string(parts.Labels), "", 1), madeKey) {
+			t.Error("the key stands in the file outside of the table of labels")
+		}
+	}
+}
+
+// TestPublicKeyByLabel — the label of a private key may go into the count of its
+// public key and into no other read.
+func TestPublicKeyByLabel(t *testing.T) {
+	s, launcher, label := keyStand(t)
+	one := func(method, path string, body any) string {
+		return answerOf(false, runItem("p", callItem(method, path, body)))
+	}
+	s.server.script("count",
+		one("POST", keysPath, map[string]any{"kind": "wireguard", "private_key": label}),
+		one("POST", keysPath, `{"kind":"wireguard","private_key":"`+label+`"}`),
+		one("POST", keysPath, map[string]any{"kind": label, "private_key": label}),
+		one("POST", keysPath, map[string]any{"kind": "wireguard", "private_key": "x" + label}), said("Counted."))
+	s.c.Send("count")
+	s.wait("the count", func() bool { return idle(s.c.View()) && lastText(s.c.View()) == "Counted." })
+	if len(launcher.counted) != 2 || !strings.Contains(launcher.counted[0], madeKey) || !strings.Contains(launcher.counted[1], madeKey) {
+		t.Errorf("counted %q", launcher.counted)
+	}
+	if n := strings.Count(s.server.everything(), "secret label in a read"); n < 2 {
+		t.Errorf("a label in another read is refused %d times", n)
+	}
+	if strings.Contains(s.server.everything(), madeKey) {
+		t.Error("the key reached the chat server")
 	}
 }

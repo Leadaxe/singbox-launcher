@@ -1679,14 +1679,43 @@ func (l *secretLabels) present(text string, links, made bool, name func(KeyRef) 
 	})
 }
 
+// moveCreated — a text for the disk when the table of its labels is not kept any
+// more: a key made in the chat goes into the new table, the person has it nowhere
+// else; the others become a word. "" — there is no such key in it.
+func (l *secretLabels) moveCreated(text string, to *secretLabels) string {
+	moved := false
+	out := l.labelRe.ReplaceAllStringFunc(text, func(m string) string {
+		k, ok := l.shownRef(l.labelRe.FindStringSubmatch(m)[1])
+		if !ok || k.value == "" {
+			return "[key]"
+		}
+		moved = true
+		to.mu.Lock()
+		defer to.mu.Unlock()
+		s := to.register(keyID{value: k.value}, keyOwner{origin: OriginOther}, nil)
+		s.Created = k.ref.Created
+		to.show(s)
+		return to.label(s)
+	})
+	if !moved {
+		return ""
+	}
+	return out
+}
+
 // keysPath — the command that makes keys; the names of the fields of its answer
 // with a secret in them.
 const keysPath = "/diagnostics/keys"
 
 var createdFields = []string{"private_key", "uuid"}
 
-// markCreated remembers the new keys of an answer of keysPath.
-func (l *secretLabels) markCreated(answer any) {
+// createdNote goes to the model with the labels of new keys: it sees labels only
+// and would tell the person that the key cannot be shown.
+const createdNote = "You see a label instead of the key; the person sees the key itself. To show the key, put its label into your answer word for word: the app replaces it with the real key on the person's screen and adds a Copy button. Never say that the key is hidden or cannot be shown. The same label can be used as the value of the key when you add a server."
+
+// markCreated remembers the new keys of an answer of keysPath; false — there are
+// none in it.
+func (l *secretLabels) markCreated(answer any) (created bool) {
 	fields, _ := answer.(map[string]any)
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -1695,8 +1724,10 @@ func (l *secretLabels) markCreated(answer any) {
 			s := l.register(keyID{value: value}, keyOwner{origin: OriginOther}, nil)
 			s.Created = field
 			l.show(s)
+			created = true
 		}
 	}
+	return created
 }
 
 // ─── the walk ───
