@@ -1,6 +1,8 @@
 // File state_core_check.go — правка, из-за которой ядро отвергло бы весь конфиг,
-// не записывается. Общая проверка вызовов, где приходит свободное тело:
-// DNS-серверы и DNS-правила, правила маршрута, цепочки, содержимое сервера.
+// не записывается. Общая проверка вызовов, где приходит свободное тело — DNS-серверы
+// и DNS-правила, правила маршрута, цепочки, миксины, содержимое сервера, новые
+// серверы, правила ссылкой, — и включения записи: негодное тело могли сохранить
+// выключенным.
 package debugapi
 
 import (
@@ -21,10 +23,31 @@ type EditRefusal struct {
 	Reason string
 }
 
+// RejectedNode — узел, который ядро не приняло.
+type RejectedNode struct {
+	Link   state.NodeLink
+	Reason string
+}
+
+// EditVerdict — ответ ядра о правке; нулевое значение — сохранять.
+type EditVerdict struct {
+	Refusal *EditRefusal
+	// Own — отвергнутые узлы из тех, что правка приносит сама.
+	Own []RejectedNode
+}
+
 // EditCheck — отвергло бы ядро этого компьютера конфиг из after, приняв конфиг из
-// before; nil — сохранять. Работает без блокировки файла: собирает конфиг и ждёт
-// ядро.
-type EditCheck func(before func() (*state.State, error), after *state.State) *EditRefusal
+// before. own — свои узлы правки, nil — таких нет. Работает без блокировки файла:
+// собирает конфиг и ждёт ядро.
+type EditCheck func(before func() (*state.State, error), after *state.State, own func(state.NodeLink) bool) EditVerdict
+
+// ownNodes — узлы, которые правка добавляет или включает сразу многими: негодный
+// из них не отменяет остальных.
+type ownNodes struct {
+	has func(l state.NodeLink) bool
+	// rejected получает негодные до записи и вправе менять состояние.
+	rejected func(st *state.State, list []RejectedNode) error
+}
 
 // EnableEditCheck подключает проверку: сборку и ядро этот пакет не знает.
 func (s *Server) EnableEditCheck(check EditCheck) { s.editCheck = check }
@@ -38,6 +61,11 @@ const editRetries = 3
 // файл с тех пор не менялся. field — поле запроса для отказа. У машины ядра рядом
 // нет, её правка идёт как обычно.
 func (s *Server) coreChecked(acc stateAccess, field string) stateAccess {
+	return s.coreCheckedNodes(acc, field, ownNodes{})
+}
+
+// coreCheckedNodes — coreChecked для правки, у которой есть свои узлы.
+func (s *Server) coreCheckedNodes(acc stateAccess, field string, own ownNodes) stateAccess {
 	if s.editCheck == nil || !acc.local {
 		return acc
 	}
@@ -55,8 +83,17 @@ func (s *Server) coreChecked(acc stateAccess, field string) stateAccess {
 				}
 				return err
 			}
-			if refusal := s.editCheck(load, st); refusal != nil {
-				return refusal.asFieldError(field)
+			verdict := s.editCheck(load, st, own.has)
+			if verdict.Refusal != nil {
+				return verdict.Refusal.asFieldError(field)
+			}
+			if len(verdict.Own) > 0 && own.rejected != nil {
+				if err := own.rejected(st, verdict.Own); err != nil {
+					if errors.Is(err, state.ErrUnchanged) {
+						return nil
+					}
+					return err
+				}
 			}
 			moved := false
 			err = update(create, func(cur *state.State) error {

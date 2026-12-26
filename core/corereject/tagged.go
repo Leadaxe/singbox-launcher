@@ -13,7 +13,9 @@ import (
 // Опознавательного слова, как `initialize`, у неё нет, а `outbound[…]: ` бывает и
 // внутри чужого тега или текста. Поэтому форма признаётся только в самом начале
 // отказа: перед ней — метка уровня в журнале и известные обёртки ядра.
-var taggedLead = regexp.MustCompile(`^(?:.*?\bFATAL(?:\[\d+\])? )?(?:(?:start or reload|create|start|reload) service: )*(outbound|endpoint)\[`)
+const leadPrefix = `^(?:.*?\bFATAL(?:\[\d+\])? )?(?:(?:start or reload|create|start|reload) service: )*`
+
+var taggedLead = regexp.MustCompile(leadPrefix + `(outbound|endpoint)\[`)
 
 // parseTaggedLine — строка третьей формы; found — это она. Тег — от самого
 // длинного к самому короткому, как у Parse; пустой — ни один не наш.

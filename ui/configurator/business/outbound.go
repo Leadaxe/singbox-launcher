@@ -263,6 +263,17 @@ func EnsureDefaultAvailableOutbounds(outbounds []string) []string {
 	return outbounds
 }
 
+// WithoutRuleActions — список выходов без `reject` и `drop`.
+func WithoutRuleActions(outbounds []string) []string {
+	out := make([]string, 0, len(outbounds))
+	for _, tag := range outbounds {
+		if tag != wizardmodels.RejectActionName && tag != wizardmodels.RejectActionMethod {
+			out = append(out, tag)
+		}
+	}
+	return out
+}
+
 // EnsureFinalSelected заполняет пустой route.final умолчанием шаблона (нет его —
 // direct-out). Выбранное значение не меняется никогда: негодную цель переводит
 // сборка, одинаково с окном и без окна (контракт 1.1.255), а человек видит

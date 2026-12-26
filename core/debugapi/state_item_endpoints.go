@@ -238,7 +238,8 @@ type enableOp func(st *state.State, q url.Values, on bool) (change, error)
 
 // enabledWith — PATCH <вещь>/enabled с телом {"enabled": bool}. С ?dry_run=1
 // ничего не пишется: ответ говорит, изменится ли вещь, а отказ — тот же, что у
-// настоящего вызова. Так карточка AI-чата узнаёт, предлагать ли «Выключить».
+// настоящего вызова, кроме слов ядра: его спрашивает только настоящий. Так
+// карточка AI-чата узнаёт, предлагать ли «Выключить».
 func (s *Server) enabledWith(op enableOp) stateHandler {
 	return func(w http.ResponseWriter, r *http.Request, acc stateAccess) {
 		if !methodAllowed(w, r, http.MethodPatch) {
@@ -256,7 +257,33 @@ func (s *Server) enabledWith(op enableOp) stateHandler {
 			s.tryItem(w, acc, func(st *state.State) (change, error) { return op(st, q, *req.Enabled) })
 			return
 		}
-		s.changeItem(w, acc, func(st *state.State) (change, error) { return op(st, q, *req.Enabled) })
+		// Негодный сервер включаемой папки или подписки выключит сборка, остальные
+		// работают; ответ его называет.
+		container, out := "", map[string]any(nil)
+		if *req.Enabled {
+			acc = s.coreCheckedNodes(acc, enabledField, ownNodes{
+				has: func(l state.NodeLink) bool { return container != "" && l.FolderID == container },
+				rejected: func(_ *state.State, list []RejectedNode) error {
+					rows := make([]map[string]string, len(list))
+					for i, n := range list {
+						rows[i] = map[string]string{"tag": n.Link.Tag, "reason": n.Reason}
+					}
+					out["core_rejected"] = rows
+					return nil
+				},
+			})
+		}
+		s.changeItem(w, acc, func(st *state.State) (change, error) {
+			c, err := op(st, q, *req.Enabled)
+			out = c.out
+			if v, ok := c.out["folder"].(stateedit.FolderView); ok {
+				container = v.ID
+			}
+			if v, ok := c.out["subscription"].(stateedit.SubscriptionView); ok {
+				container = v.ID
+			}
+			return c, err
+		})
 	}
 }
 

@@ -40,8 +40,9 @@
 - **The AI chat can now create a chain and change it**: its name, hops and their order, and the settings under Advanced — on this computer and on a connected machine. A chain that would not work is refused with the reason. The same is available to scripts through the [Debug API](../API.md#chains-body).
 - **A chain whose first hop is another chain now works.** The Configurator offered such a hop, but the chain did not get into the config.
 - **A chain with a damaged table of option overrides no longer keeps the whole config from starting.** Such a chain, for example from an import, is left out with the reason, and the rest work; the JSON tab of the chain window refuses such a record.
-- **A wrong option override of a chain no longer switches off a healthy server.** When the core refused the overridden settings, the server was turned off and stayed off even after the chain was deleted. Now the chain is turned off, with the reason. A server turned off this way before has to be switched on once by hand.
-- **AI chat and Debug API: a change that would stop the whole config is refused with the words of the core** — a misspelled field of a DNS server, of a DNS rule or of a routing rule, a wrong override of a chain, a server the core does not take. Before, the answer was “done”, and after that no other change reached the config. See the [Debug API](../API.md#core-check).
+- **A wrong option override of a chain no longer switches off a healthy server or stops the whole config.** When the core refused the overridden settings, the server was turned off and stayed off even after the chain was deleted, or no change reached the config at all. Now the chain is turned off, with the reason — on this computer and for a connected machine. A server turned off this way before has to be switched on once by hand.
+- **The window of a DNS server no longer offers `reject` and `drop` as the outbound.** They are actions of a rule: a server with them was left out of the config. A value saved before stays and is shown.
+- **AI chat and Debug API: a change that would stop the whole config is refused with the words of the core** — a misspelled field of a DNS server, of a DNS rule or of a routing rule, a wrong override of a chain, a mixin, a rule from a link, a server the core does not take. The same goes for switching a saved record on. When several servers are added, only the wrong ones are left out, with the reason. Before, the answer was “done”, and after that no other change reached the config. See the [Debug API](../API.md#core-check).
 - **AI chat and Debug API: DNS values are checked before the save.** The outbound and the address of a DNS server of the template, the default DNS server, the resolver and the strategy: a value that does not exist is refused. A DNS server or a DNS rule can be sent back exactly as it was read, and a change without differences does not touch the file.
 - **The chain window no longer says that a rename breaks the positions of other chains**: they follow the new name.
 - **A Direction whose settings do not work now says so.** Two cases: a broken regular expression saved earlier (every server is taken without it), and a server of a folder or a subscription shown as one group — such servers are not offered one by one, so the Direction is left without servers. There is a warning in the row of the Direction, in the report of the build and in the Debug API; the window warns after Save. How traffic goes is unchanged.
@@ -56,7 +57,7 @@
 - **The Settings tab shows the values changed through the AI chat or the Debug API** as soon as you open it. Before, it showed the old ones until the launcher was restarted.
 
 ### Technical / Internal
-- Contract 1.1.273.
+- Contract 1.1.274.
 
 ## RU
 ### Основное
@@ -96,8 +97,9 @@
 - **AI-чат теперь создаёт цепочки и меняет их**: имя, серверы и их порядок, настройки из блока Advanced — на этом компьютере и на подключённой машине. Если цепочка работать не будет, он получает отказ с причиной. То же доступно скриптам через [Debug API](../API.ru.md#chains-body).
 - **Цепочка, у которой первой стоит другая цепочка, теперь работает.** Конфигуратор такую позицию предлагал, но в конфиг цепочка не попадала.
 - **Цепочка с испорченной таблицей переопределений больше не мешает запустить весь конфиг.** Такая цепочка, например из импорта, не попадает в конфиг с названной причиной, а остальное работает; вкладка JSON окна цепочки такую запись не принимает.
-- **Негодное переопределение настроек в цепочке больше не выключает исправный сервер.** Если ядро не принимало переопределённые настройки, выключался сервер и оставался выключенным даже после удаления цепочки. Теперь выключается цепочка, с причиной. Сервер, выключенный так раньше, нужно один раз включить вручную.
-- **AI-чат и Debug API: правка, из-за которой не соберётся весь конфиг, получает отказ со словами ядра** — опечатка в поле DNS-сервера, DNS-правила или правила маршрутизации, негодное переопределение в цепочке, сервер, который ядро не принимает. Раньше ответ был «готово», а после этого ни одно другое изменение до конфига не доходило. Подробнее — [Debug API](../API.ru.md#core-check).
+- **Негодное переопределение настроек в цепочке больше не выключает исправный сервер и не останавливает весь конфиг.** Если ядро не принимало переопределённые настройки, выключался сервер и оставался выключенным даже после удаления цепочки, либо до конфига не доходило ни одно изменение. Теперь выключается цепочка, с причиной, — на этом компьютере и для подключённой машины. Сервер, выключенный так раньше, нужно один раз включить вручную.
+- **Окно DNS-сервера больше не предлагает `reject` и `drop` выходом.** Это действия правила: сервер с ними в конфиг не попадал. Сохранённое раньше значение остаётся и видно.
+- **AI-чат и Debug API: правка, из-за которой не соберётся весь конфиг, получает отказ со словами ядра** — опечатка в поле DNS-сервера, DNS-правила или правила маршрутизации, негодное переопределение в цепочке, миксин, правило по ссылке, сервер, который ядро не принимает. То же при включении сохранённой записи. Если добавляется несколько серверов, не добавятся только негодные, с причиной. Раньше ответ был «готово», а после этого ни одно другое изменение до конфига не доходило. Подробнее — [Debug API](../API.ru.md#core-check).
 - **AI-чат и Debug API: значения DNS проверяются до сохранения.** Выход и адрес DNS-сервера шаблона, сервер DNS по умолчанию, резолвер и стратегия: значение, которого нет, получает отказ. Прочитанный DNS-сервер или DNS-правило можно отправить обратно без правок, а изменение без отличий файл не трогает.
 - **Окно цепочки больше не пишет, что переименование ломает позиции других цепочек**: они идут за новым именем.
 - **Направление, настройки которого не действуют, теперь говорит об этом.** Случая два: негодное регулярное выражение, сохранённое раньше (без него берутся все серверы), и сервер папки или подписки, показанной одной группой: такие серверы по одному не предлагаются, и Направление остаётся без серверов. Предупреждение стоит в строке Направления, в отчёте сборки и в Debug API; окно предупреждает после сохранения. Как идёт трафик, не изменилось.
@@ -112,4 +114,4 @@
 - **Вкладка Settings показывает значения, изменённые через AI-чат или Debug API**, как только вы её откроете. Раньше до перезапуска лаунчера на ней стояли старые.
 
 ### Техническое / Внутреннее
-- Контракт 1.1.273.
+- Контракт 1.1.274.

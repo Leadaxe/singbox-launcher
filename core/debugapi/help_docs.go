@@ -52,6 +52,7 @@ const (
 	defaultFalse = "default false here: send true for a working record"
 	rebuiltNote  = " The local config.json is rebuilt after the save: config_rebuilt true, or false with config_rebuild_error — the edit itself is saved then, do not repeat it. The running core keeps the old config until it is restarted."
 	coreNote     = " The change is shown to the core of this computer before the save: 422 with its words when it would reject the whole config that it accepted before."
+	coreOnNote   = " Switching on is shown to the core of this computer before the save: 422 with its words when it would reject the config."
 	noRebuild    = " config.json is not rebuilt: follow with POST /action/rebuild-config."
 	circleNote   = " 422 — the path would come back to where it starts; the reason names every step of the circle, nothing is saved; also when a chain would drop out of the config because its server or group is already used by another chain."
 	detourNote   = " 422 also for a detour to a chain, to a target that is off or not in the config, and for one that leaves the main Direction without servers."
@@ -380,11 +381,11 @@ var endpointDocs = map[string]endpointDoc{
 		Query:       []helpParam{query("id", false, "one mixin")},
 	},
 	"POST /state/mixins": {
-		Description: "Adds a mixin to the end of the list. Answers {ok, mixin}. The path syntax, op and value are checked here (422); whether the path matches is known only at the build: a mixin that cannot be applied stops it, config.json stays as it was and the reason comes in config_rebuild_error. Check it with GET /state/mixins/preview." + rebuiltNote + schemaNote,
+		Description: "Adds a mixin to the end of the list. Answers {ok, mixin}. The path syntax, op and value are checked here (422); whether the path matches is known only at the build: a mixin that cannot be applied stops it, config.json stays as it was and the reason comes in config_rebuild_error. Check it with GET /state/mixins/preview." + coreNote + rebuiltNote + schemaNote,
 		Body:        body(`{"name":"DNS listener","target":"inbounds","op":"append","value":{"type":"direct","tag":"dns-in","listen":"127.0.0.1","listen_port":5354}}`, mixinFields(must)...),
 	},
 	"PATCH /state/mixins": {
-		Description: "Changes one mixin; only the fields sent are changed, value is replaced as a whole. Answers {ok, mixin}." + rebuiltNote + schemaNote,
+		Description: "Changes one mixin; only the fields sent are changed, value is replaced as a whole. Answers {ok, mixin}." + coreNote + rebuiltNote + schemaNote,
 		Query:       []helpParam{query("id", true, "id of the mixin")},
 		Body:        body(`{"enabled":false}`, mixinFields(may)...),
 	},
@@ -403,7 +404,7 @@ var endpointDocs = map[string]endpointDoc{
 	},
 
 	"PATCH /state/rules/enabled": {
-		Description: "Switches one rule on or off; exactly one of the parameters. The rest of the rule stays. Answers {ok, changed, rule}; a preset also adds or removes its DNS records and Directions. 409 with nums — several match, repeat with num; 422 — the fixed preset at the head of the list is always on." + rebuiltNote + schemaNote,
+		Description: "Switches one rule on or off; exactly one of the parameters. The rest of the rule stays. Answers {ok, changed, rule}; a preset also adds or removes its DNS records and Directions. 409 with nums — several match, repeat with num; 422 — the fixed preset at the head of the list is always on." + coreOnNote + rebuiltNote + schemaNote,
 		Query: []helpParam{
 			query("num", false, "num of the rule from GET /state/rules"),
 			query("name", false, "name of an inline or srs rule"),
@@ -444,7 +445,7 @@ var endpointDocs = map[string]endpointDoc{
 		Body:        body(`{"link":"https://example.com/rules.json"}`, must("link", "string", "lxbox://rules/… from L×Box or the launcher, or the https address of a rules file")),
 	},
 	"POST /state/rules/import": {
-		Description: "Adds the rules of a link after your other rules, as the preview showed. Answers {ok, added: {rules, dns_servers, dns_rules}}. 409 — the file or the settings changed since the preview: ask for it again. New rule sets are not downloaded by this call." + rebuiltNote + schemaNote,
+		Description: "Adds the rules of a link after your other rules, as the preview showed. Answers {ok, added: {rules, dns_servers, dns_rules}}. 409 — the file or the settings changed since the preview: ask for it again. New rule sets are not downloaded by this call." + coreNote + rebuiltNote + schemaNote,
 		Body: body(`{"link":"https://example.com/rules.json","plan":"0a1b2c3d4e5f6071","pick":{"rules":[0,2]}}`,
 			must("link", "string", "the same link as in the preview"),
 			must("plan", "string", "plan from POST /state/rules/import/preview"),
@@ -477,7 +478,7 @@ var endpointDocs = map[string]endpointDoc{
 			may("enabled", "boolean", "switch on or off")),
 	},
 	"PATCH /state/dns/servers/enabled": {
-		Description: "Switches one DNS server on or off, of any kind. Answers {ok, changed, server, moved?: {target, refs}, also_enabled?}. A group switches its members on with it (also_enabled). 409 with conflicts [{kind, name}] — the server is in use: repeat with target to move everything that uses it; 409 without conflicts — required by the template, always on." + rebuiltNote + schemaNote,
+		Description: "Switches one DNS server on or off, of any kind. Answers {ok, changed, server, moved?: {target, refs}, also_enabled?}. A group switches its members on with it (also_enabled). 409 with conflicts [{kind, name}] — the server is in use: repeat with target to move everything that uses it; 409 without conflicts — required by the template, always on." + coreOnNote + rebuiltNote + schemaNote,
 		Query: []helpParam{
 			query("tag", true, "tag of the server; a preset server is <preset>:<tag>"),
 			query("target", false, "only when switching off: tag of the DNS server that takes its place; it must be on"),
@@ -497,7 +498,7 @@ var endpointDocs = map[string]endpointDoc{
 			may("enabled", "boolean", "switch on or off")),
 	},
 	"PATCH /state/dns/rules/enabled": {
-		Description: "Switches one DNS rule on or off, a preset one too; exactly one of the parameters. Answers {ok, changed, rule}." + rebuiltNote + schemaNote,
+		Description: "Switches one DNS rule on or off, a preset one too; exactly one of the parameters. Answers {ok, changed, rule}." + coreOnNote + rebuiltNote + schemaNote,
 		Query: []helpParam{
 			query("key", false, "key of the rule from GET /state/dns/rules, or its name"),
 			query("index", false, "position in rules of GET /state/dns, from 0"),
@@ -558,7 +559,7 @@ var endpointDocs = map[string]endpointDoc{
 		Query:       []helpParam{query("subscription", true, "id or name of the subscription")},
 	},
 	"PATCH /state/subscriptions/enabled": {
-		Description: "Switches a subscription on or off; off — none of its nodes is in the config. Answers {ok, changed, subscription}." + circleNote + rebuiltNote + schemaNote,
+		Description: "Switches a subscription on or off; off — none of its nodes is in the config. Answers {ok, changed, subscription}." + circleNote + " Servers in it that the core does not accept stay off, the others work: core_rejected [{tag, reason}]." + coreOnNote + rebuiltNote + schemaNote,
 		Query:       []helpParam{query("subscription", true, "id or name of the subscription")},
 		Body:        enabledBody,
 	},
@@ -583,7 +584,7 @@ var endpointDocs = map[string]endpointDoc{
 		Query:       append(nodeQuery("chain", true), targetQuery),
 	},
 	"PATCH /state/chains/enabled": {
-		Description: "Switches a chain on or off. " + usedByNote + rebuiltNote + schemaNote,
+		Description: "Switches a chain on or off. " + usedByNote + coreOnNote + rebuiltNote + schemaNote,
 		Query:       nodeQuery("chain", true),
 		Body:        enabledBody,
 	},
@@ -607,7 +608,7 @@ var endpointDocs = map[string]endpointDoc{
 		Query:       append(nodeQuery("group", true), targetQuery),
 	},
 	"PATCH /state/groups/enabled": {
-		Description: "Switches an auto group on or off. " + usedByNote + rebuiltNote + schemaNote,
+		Description: "Switches an auto group on or off. " + usedByNote + coreOnNote + rebuiltNote + schemaNote,
 		Query:       nodeQuery("group", true),
 		Body:        enabledBody,
 	},
@@ -633,13 +634,13 @@ var endpointDocs = map[string]endpointDoc{
 		Query:       []helpParam{query("tag", true, "tag of the Direction"), targetQuery},
 	},
 	"PATCH /state/directions/enabled": {
-		Description: "Switches a Direction on or off. " + usedByNote + " 409 — the main one or the only one that is on cannot be switched off." + rebuiltNote + schemaNote,
+		Description: "Switches a Direction on or off. " + usedByNote + " 409 — the main one or the only one that is on cannot be switched off." + coreOnNote + rebuiltNote + schemaNote,
 		Query:       []helpParam{query("tag", true, "tag of the Direction")},
 		Body:        enabledBody,
 	},
 
 	"PATCH /state/servers/enabled": {
-		Description: "Switches one server on or off: a root one, a member of a folder or a node of a subscription. " + usedByNote + " 422 — the record could not be parsed and cannot be switched on." + rebuiltNote + schemaNote,
+		Description: "Switches one server on or off: a root one, a member of a folder or a node of a subscription. " + usedByNote + " 422 — the record could not be parsed and cannot be switched on." + coreOnNote + rebuiltNote + schemaNote,
 		Query: []helpParam{
 			query("tag", true, "tag of the server"),
 			query("folder", false, "id or name of its folder or subscription; omitted — a root server"),
@@ -664,7 +665,7 @@ var endpointDocs = map[string]endpointDoc{
 			may("tag_prefix", "string", "added before the tags of its servers; omitted — the prefix of the original with \"#2\"")),
 	},
 	"PATCH /state/folders/enabled": {
-		Description: "Switches a folder on or off; off — none of its servers is in the config. Answers {ok, changed, folder}." + circleNote + rebuiltNote + schemaNote,
+		Description: "Switches a folder on or off; off — none of its servers is in the config. Answers {ok, changed, folder}." + circleNote + " Servers in it that the core does not accept stay off, the others work: core_rejected [{tag, reason}]." + coreOnNote + rebuiltNote + schemaNote,
 		Query:       []helpParam{query("folder", true, "id or name of the folder")},
 		Body:        enabledBody,
 	},
@@ -677,7 +678,7 @@ var endpointDocs = map[string]endpointDoc{
 		},
 	},
 	"POST /state/servers": {
-		Description: "Adds servers from text. Answers {ok, added: [{tag, folder_id, type, warnings, detour}], skipped: [{line, tag, reason}]}; nothing added is 200 with an empty added. A subscription URL is not added here (reason subscription_url): POST /state/subscriptions. A plain http(s)://host:port or with a login is a proxy when it goes to a folder or when every one of several lines is such; for a single one in the root write proxy-http:// or proxy-https://." + circleNote + detourNote + rebuiltNote + schemaNote,
+		Description: "Adds servers from text. Answers {ok, added: [{tag, folder_id, type, warnings, detour}], skipped: [{line, tag, reason}]}; nothing added is 200 with an empty added. A subscription URL is not added here (reason subscription_url): POST /state/subscriptions. A plain http(s)://host:port or with a login is a proxy when it goes to a folder or when every one of several lines is such; for a single one in the root write proxy-http:// or proxy-https://." + circleNote + detourNote + " A server that the core of this computer does not accept is not added: it is in skipped with its words, the others are added." + coreNote + rebuiltNote + schemaNote,
 		Body: body(`{"input":"vless://UUID@host.example:443?security=reality&sni=example.com&pbk=KEY&sid=ab#My%20node"}`,
 			must("input", "string", "share links one per line; or the text of a WireGuard/AmneziaWG .conf, one OpenVPN .ovpn, vpn://, or sing-box JSON (an outbound, an array, a document with outbounds)"),
 			may("folder", "string", "id or name of an existing folder; omitted — the root"),

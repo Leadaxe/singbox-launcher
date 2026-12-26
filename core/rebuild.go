@@ -326,15 +326,15 @@ func (ac *AppController) rebuildConfig(isForced bool, abandoned func() bool) (fa
 	// автообновление подписок, API /action/rebuild-config.
 	disabler := &savedStateDisabler{s: s, path: statePath}
 	decide, questionCancelled := ac.rebuildDecider()
-	accepted := ac.accepted.once(coreRejectCheck)
-	check := accepted
+	asked := ac.verdicts.once(coreRejectCheck)
+	check := asked
 	if abandoned != nil {
 		// Текст отмены узла не называет, поэтому цикл на нём останавливается.
 		check = func(singboxPath, configPath string) error {
 			if abandoned() {
 				return errStartCancelled
 			}
-			return accepted(singboxPath, configPath)
+			return asked(singboxPath, configPath)
 		}
 	}
 	loop := &coreRejectLoop{

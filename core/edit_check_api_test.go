@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"singbox-launcher/core/backup"
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/debugapi"
 	"singbox-launcher/core/state"
@@ -159,7 +160,7 @@ func (l *editLab) call(method, path, body string) (int, map[string]any) {
 func (l *editLab) ok(method, path, body string) map[string]any {
 	l.Helper()
 	code, out := l.call(method, path, body)
-	if code != 200 || out["config_rebuild_error"] != nil {
+	if code != 200 && code != 201 || out["config_rebuild_error"] != nil {
 		l.Fatalf("%s %s %s: %d %v", method, path, body, code, out)
 	}
 	return out
@@ -291,6 +292,7 @@ func TestChainRewriteCostsTheChain(t *testing.T) {
 		name, method, rewrite, off string
 	}{
 		{"bad rewrite", "aes-256-gcm", `{"shadowsocks":{"method":"zzz"}}`, "c9"},
+		{"bad type", "aes-256-gcm", `{"shadowsocks":{"server_port":"abc"}}`, "c9"},
 		{"bad server", "zzz", `{"shadowsocks":{"multiplex":{"enabled":true}}}`, "q-ss"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -316,7 +318,7 @@ func TestChainRewriteCostsTheChain(t *testing.T) {
 				if n.Enabled == (n.Tag == c.off) {
 					t.Errorf("%s: enabled %v, reason %q", n.Tag, n.Enabled, n.CoreRejectedReason())
 				}
-				if n.Tag == c.off && !strings.Contains(n.CoreRejectedReason(), "unknown method: zzz") {
+				if n.Tag == c.off && !strings.Contains(n.CoreRejectedReason(), "q-ss") && !strings.Contains(n.CoreRejectedReason(), "zzz") {
 					t.Errorf("%s: reason %q", n.Tag, n.CoreRejectedReason())
 				}
 			}
@@ -394,5 +396,98 @@ func TestDNSValuesAndRecordsReadBack(t *testing.T) {
 	code, out := l.call("DELETE", "/state/dns/servers?tag=quad9_doh&target=own", "")
 	if text, _ := out["error"].(string); code != 409 || !strings.Contains(text, `"dns_shield"`) || !strings.Contains(text, "/state/dns/servers/enabled") {
 		t.Errorf("a server of a template group: %d %v", code, out)
+	}
+}
+
+// TestCoreCheckOfSwitchingOnAndAdding — включение записи, миксин и правила ссылкой
+// проверяются ядром до записи; из новых и включаемых разом серверов негодный не
+// мешает остальным. Удачный вызов спрашивает ядро не чаще, чем одна сборка.
+func TestCoreCheckOfSwitchingOnAndAdding(t *testing.T) {
+	l := newEditLab(t)
+	l.ok("PATCH", "/state/vars", `{"vars":{"tun_mtu":"1400"}}`)
+
+	l.ok("POST", "/state/dns/servers", `{"tag":"asleep","enabled":false,"body":{"type":"udp","servr":"1.1.1.1"}}`)
+	l.refused("PATCH", "/state/dns/servers/enabled?tag=asleep", `{"enabled":true}`, "enabled", `unknown field "servr"`)
+	l.ok("POST", "/state/rules", `{"kind":"inline","name":"Off","enabled":false,"body":{"domain":["a"],"domian":["a"],"outbound":"proxy-out"}}`)
+	l.refused("PATCH", "/state/rules/enabled?name=Off", `{"enabled":true}`, "enabled", `unknown field "domian"`)
+	l.refused("POST", "/state/mixins", `{"name":"m","target":"dns","op":"merge","value":{"strategy":"zzz"}}`, "value", "zzz")
+	id := l.ok("POST", "/state/mixins", `{"name":"m","target":"dns","op":"merge","value":{"strategy":"prefer_ipv4"}}`)["mixin"].(map[string]any)["id"].(string)
+	l.refused("PATCH", "/state/mixins?id="+id, `{"value":{"strategy":"zzz"}}`, "value", "zzz")
+
+	file, err := backup.RulesFileFor([]state.Rule{{Kind: state.RuleKindInline, Name: "By link", Enabled: true,
+		Body: json.RawMessage(`{"domain":["a"],"domian":["a"],"outbound":"proxy-out"}`)}}, nil, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	link, err := backup.EncodeRuleLink(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, plan := l.call("POST", "/state/rules/import/preview", fmt.Sprintf(`{"link":%q}`, link))
+	if plan["plan"] == nil {
+		t.Fatalf("preview: %v", plan)
+	}
+	l.refused("POST", "/state/rules/import", fmt.Sprintf(`{"link":%q,"plan":%q}`, link, plan["plan"]), "link", `unknown field "domian"`)
+
+	const good = `{"type":"shadowsocks","tag":"g1","server":"192.0.2.8","server_port":1,"method":"aes-128-gcm","password":"p"}`
+	const bad = `{"type":"shadowsocks","tag":"b1","server":"192.0.2.9","server_port":1,"method":"aes-128-gcm","password":"p","foo_unknown":1}`
+	add := func(list, folder string) map[string]any {
+		body, _ := json.Marshal(map[string]string{"input": list, "folder": folder})
+		return l.ok("POST", "/state/servers", string(body))
+	}
+	l.core.checks = 0
+	out := add("["+good+","+bad+"]", "")
+	added, skipped := fmt.Sprint(out["added"]), fmt.Sprint(out["skipped"])
+	if !strings.Contains(added, "g1") || strings.Contains(added, "b1") || !strings.Contains(skipped, "b1") || !strings.Contains(skipped, "foo_unknown") {
+		t.Errorf("added %s, skipped %s", added, skipped)
+	}
+	if out["config_rebuilt"] != true || l.core.checks != 2 { // отказ и чистый круг, как у одной сборки
+		t.Errorf("%d checks, %v", l.core.checks, out["config_rebuilt"])
+	}
+	was := l.file()
+	if out := add(bad, ""); out["config_rebuilt"] != false || !strings.Contains(fmt.Sprint(out["skipped"]), "foo_unknown") || !bytes.Equal(was, l.file()) {
+		t.Errorf("only a bad one: %v", out)
+	}
+
+	if err := state.Update(l.statePath, func(st *state.State) error {
+		f := state.NewFolderSource("Work")
+		f.ID, f.Enabled = "WORK", false
+		for tag, method := range map[string]string{"f-good": "aes-128-gcm", "f-bad": "zzz"} {
+			f.Nodes = append(f.Nodes, state.Node{Kind: state.SourceKindServer, Tag: tag, Enabled: true,
+				Body: json.RawMessage(`{"type":"shadowsocks","server":"192.0.2.10","server_port":1,"method":"` + method + `","password":"p"}`)})
+		}
+		st.Sources = append(st.Sources, f)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	l.core.checks = 0
+	out = l.ok("PATCH", "/state/folders/enabled?folder=WORK", `{"enabled":true}`)
+	if named := fmt.Sprint(out["core_rejected"]); !strings.Contains(named, "f-bad") || strings.Contains(named, "f-good") || out["config_rebuilt"] != true || l.core.checks != 2 {
+		t.Errorf("folder on: %d checks, %v", l.core.checks, out)
+	}
+	cfg, _ := os.ReadFile(l.configPath)
+	if !strings.Contains(string(cfg), `"f-good"`) || strings.Contains(string(cfg), `"f-bad"`) || !strings.Contains(string(cfg), `"g1"`) {
+		t.Error("the config does not have the good servers alone")
+	}
+	l.refused("PATCH", "/state/servers/enabled?tag=f-bad&folder=WORK", `{"enabled":true}`, "enabled", "unknown method: zzz")
+
+	// reject и drop — не выходы: сервер DNS шаблона с ними сборка убирает.
+	if err := state.Update(l.statePath, func(st *state.State) error {
+		for i := range st.DNS.Servers {
+			if srv := &st.DNS.Servers[i]; srv.Tag == "google_udp" || srv.Tag == "cloudflare_udp" {
+				srv.Enabled, srv.Vars = true, map[string]string{"outbound": map[string]string{"google_udp": "reject", "cloudflare_udp": "drop"}[srv.Tag]}
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.ac.RebuildConfigIfDirty(true); err != nil {
+		t.Fatal(err)
+	}
+	cfg, _ = os.ReadFile(l.configPath)
+	if s := string(cfg); strings.Contains(s, `"google_udp"`) || strings.Contains(s, `"cloudflare_udp"`) {
+		t.Error("a DNS server through reject or drop is in the config: the window may offer them")
 	}
 }

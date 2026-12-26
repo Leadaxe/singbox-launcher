@@ -592,7 +592,7 @@ runs `check` on it, and only an accepted candidate is renamed to `config.json`.
 **The core rejected a node** ([SPEC 132](../SPECS/132-F-N-CORE_REJECTED_NODE_AUTO_DISABLE/SPEC.md)). The core refuses
 the whole config over one bad node, so there is a loop (`coreRejectLoop`):
 
-1. `core/corereject` finds the node in the core's text: by tag, or by position for a decode error (three forms, PARSING_PRINCIPLES §9.1).
+1. `core/corereject` finds the node in the core's text: by tag, or by position for a decode error (four forms, PARSING_PRINCIPLES §9.1).
    A server on a later hop of a chain is rewritten by the chain before the core creates it, so the core is asked once more about the
    config without that chain: accepted — the chain is to blame, not the server (`rebuild_chain_blame.go`);
 2. the node is switched off with the reason, the config is rebuilt and checked again;
@@ -610,10 +610,10 @@ Switched-off nodes are written to the state by address, into the current file; a
 node whose body has changed meanwhile is not touched. They go to the main window as
 a notice and stay off after a stop too.
 
-**An edit of the Debug API with a free-form body** goes through the same loop before it is saved (`edit_check.go`): the config is
+**An edit of the Debug API with a free-form body, or one that switches a record on,** goes through the same loop before it is saved (`edit_check.go`): the config is
 built in memory from the state with the edit, and an edit that the core rejects while it accepted the previous state gets `422`.
 The check runs without the lock of the state file; what was checked is written only if the file is still the same. The build after
-the save does not show the same config to the core again.
+the save takes the answers of the core from the check. Of the servers added or switched on together only the wrong ones are left out.
 
 **Rejected config.** The previous `config.json` stays, the "stale" mark stays, the
 caller gets `*ConfigRejectedError`. Start goes on with the previous config;
