@@ -4,8 +4,6 @@ import (
 	"encoding/json"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core/build"
 	"singbox-launcher/core/config/configtypes"
@@ -71,18 +69,10 @@ func skipPresetsBlock(m *wizardmodels.WizardModel, link wizardmodels.NodeLink, n
 	if !served {
 		return nil
 	}
-	check := widget.NewCheck(locale.T(skipPresetsText), func(on bool) {
-		node.SkipTailscalePresets = on
-	})
-	check.SetChecked(node.SkipTailscalePresets)
-	// Пояснение серым в той же строке, справа от галки (владелец 12.12: «тут
-	// в одну строку бы сделать»), как у остальных галок блока Tailscale.
-	// Перенос строк в центре Border высоту не растит, поэтому узкое окно
-	// обрезает хвост многоточием.
-	hint := fynewidget.NewLabel(locale.T(skipPresetsHint))
-	hint.Truncation = fyne.TextTruncateEllipsis
-	hint.Importance = widget.LowImportance
-	return container.NewBorder(nil, nil, check, nil, hint)
+	row, sw := fynewidget.NewSwitchRow(locale.T(skipPresetsText), locale.T(skipPresetsHint), nil)
+	sw.Checked = node.SkipTailscalePresets
+	sw.OnChanged = func(on bool) { node.SkipTailscalePresets = on }
+	return row
 }
 
 // presetRefVars — значения переменных пресета из его правила в модели; правила

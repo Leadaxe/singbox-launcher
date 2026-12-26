@@ -640,6 +640,15 @@
   "Yes": {
     "value": "Да"
   },
+  "No": {
+    "value": "Нет"
+  },
+  "DNS part of the rule": {
+    "value": "DNS-часть правила"
+  },
+  "DNS requests that match this rule go the way the rule says. Off: only the traffic follows the rule.": {
+    "value": "DNS-запросы, подходящие под правило, идут так, как оно говорит. Выключено — по правилу идёт только трафик."
+  },
   "Later": {
     "value": "Позже"
   },
@@ -5836,8 +5845,8 @@
   "IPv4 only": {
     "value": "только IPv4"
   },
-  "From the rule's DNS options. Edit, move or turn off the rule on the Rules tab.": {
-    "value": "Из DNS-настроек правила. Изменить, переставить или выключить правило можно на вкладке «Правила»."
+  "This is the DNS part of a rule. Change it or turn it off in the window of the rule, on the Rules tab.": {
+    "value": "Это DNS-часть правила. Изменить или выключить её можно в окне самого правила, на вкладке «Правила»."
   },
   "Used by rule %s: kept in the config while the rule needs it.": {
     "value": "Нужен правилу %s: остаётся в конфиге, пока правило на него ссылается."
@@ -9551,8 +9560,8 @@
   "no enabled servers": {
     "value": "нет включённых серверов"
   },
-  "from the Rules tab": {
-    "value": "с вкладки «Правила»"
+  "from the rule": {
+    "value": "из правила"
   },
   "(empty rule)": {
     "value": "(пустое правило)"

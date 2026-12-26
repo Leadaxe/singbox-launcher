@@ -24,12 +24,14 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/core/config/nodeflow"
 	"singbox-launcher/core/config/registry"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/nodewarn"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
@@ -153,7 +155,7 @@ func sourceAfterFormWrite(node *wizardmodels.Node, settled json.RawMessage, own 
 type nodeFormBlock struct {
 	scheme string
 	form   *wizarddialogs.NodeForm
-	title  *widget.Label
+	title  *fynewidget.Label
 	// status — причина, по которой набранное не записано (пусто — записано).
 	status  *widget.Label
 	content *fyne.Container
@@ -218,7 +220,7 @@ func newNodeFormBlock(
 	b.form = form
 	_, ob := nodeFormBodyOf(nodeRef())
 	b.title = sectionHeader(nodeFormTitle(scheme, ob))
-	b.content = container.NewVBox(
+	b.content = newSourceCards(layout.NewVBoxLayout(),
 		b.title,
 		form.Object(),
 		b.status,

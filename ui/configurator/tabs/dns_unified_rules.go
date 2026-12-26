@@ -19,6 +19,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/theme"
+	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core/build"
 	corestate "singbox-launcher/core/state"
@@ -197,31 +198,36 @@ func ruleDNSServerUsers(model *wizardmodels.WizardModel, tag string) []string {
 	return out
 }
 
+// ruleDNSRowTipText — откуда строка DNS-части правила.
+const ruleDNSRowTipText = "This is the DNS part of a rule. Change it or turn it off in the window of the rule, on the Rules tab."
+
 // buildRuleDNSMirrorRow — строка DNS-зеркала правила: только для чтения,
 // правится в окне правила на вкладке Rules.
 func buildRuleDNSMirrorRow(model *wizardmodels.WizardModel, rows *rowList, cr *wizardmodels.RuleState) {
 	text, warn := ruleDNSMirrorRowText(model, cr)
 	row := fynewidget.NewListRow()
 	row.SetName(icons.Clip, cr.Rule.Label, "")
-	tip := locale.T("From the rule's DNS options. Edit, move or turn off the rule on the Rules tab.")
+	tip := locale.T(ruleDNSRowTipText)
 	row.ToolTip = cr.Rule.Label + "\n" + text + "\n" + tip
 	part := fynewidget.RowPart{Text: text, ToolTip: text + "\n" + tip}
 	if warn {
 		part.Color = theme.ColorNameWarning
 	}
 	var details fynewidget.RowDetails
-	details.Words(locale.T("from the Rules tab"))
 	details.Part(part)
 	row.SetDetails(details...)
 
-	// Переключатель заперт, места в списке у неё нет: включение и порядок — у
-	// самого правила.
-	row.Nested = true
-	enable := fynewidget.NewSwitch(nil)
-	enable.Checked = true
-	enable.Disable()
-	row.AddAlways(enable)
+	row.AddAlways(ruleDNSOrigin())
 	rows.add(row, cr, -1, false)
+}
+
+// ruleDNSOrigin — слова на месте переключателя: у DNS-части правила его нет,
+// её включают в окне самого правила.
+func ruleDNSOrigin() fyne.CanvasObject {
+	l := fynewidget.NewLabel(locale.T("from the rule"))
+	l.Importance = widget.LowImportance
+	l.SizeName = theme.SizeNameCaptionText
+	return l
 }
 
 // dnsUserRuleNote — что ядро 1.15 не возьмёт из DNS-правила человека; пусто — всё.
@@ -335,10 +341,9 @@ func buildSingleDNSPresetRuleRow(
 	}
 	row := fynewidget.NewListRow()
 	row.SetName(icons.Link, presetLabel, "")
-	row.ToolTip = presetLabel
+	row.ToolTip = presetLabel + "\n" + locale.T(ruleDNSRowTipText)
 	row.Off = !pr.Enabled || !pr.IsDNSRuleEnabled()
 	var details fynewidget.RowDetails
-	details.Words(locale.T("from the library"))
 	// LxBox §578, SPEC 166: у пресета с обходом узлов (for_each_node /
 	// for_each_node_do) строка называет узлы, прошедшие его #filter.
 	if served := wizardbusiness.PresetServedTags(model, tplPreset, pr.Vars); served != nil {
@@ -365,21 +370,6 @@ func buildSingleDNSPresetRuleRow(
 		row.ToolTip += "\n" + dnsRuleJSON(ruleBody)
 	}
 
-	// Enable toggle. Pulls from PresetRefState.DNSRuleEnabled (default true).
-	// Если pr.Enabled == false на уровне route — preset выключен глобально,
-	// dns_rule тоже не активен. В таком случае дизейблим чекбокс с тултипом.
-	enable := fynewidget.NewSwitch(nil)
-	enable.Checked = pr.IsDNSRuleEnabled() && pr.Enabled
-	enable.OnChanged = func(on bool) {
-		pr.SetDNSRuleEnabled(on)
-		row.Off = !on
-		row.Refresh()
-		presenter.MarkAsChanged()
-	}
-	if !pr.Enabled {
-		enable.Disable()
-	}
-
 	row.AddAction("", theme.SearchIcon(), locale.T("View"), func() {
 		body := ruleBody
 		if body == nil {
@@ -387,7 +377,7 @@ func buildSingleDNSPresetRuleRow(
 		}
 		showBundledDNSRuleDetailsDialog(parentWindow, tplPreset, body)
 	})
-	row.AddAlways(enable)
+	row.AddAlways(ruleDNSOrigin())
 	rows.add(row, "dns preset:"+pr.Ref, slotIdx, true)
 }
 

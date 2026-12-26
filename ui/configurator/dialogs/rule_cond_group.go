@@ -67,13 +67,13 @@ func newGroupEditor(ctx *ruleFormCtx, g wizardmodels.RuleGroup, onRemove func())
 		ge.relayout()
 		ctx.changed()
 	})
-	// Шапка — одна строка в разрыве верхней линии рамки: название, режим,
+	// Шапка — одна строка: название, режим,
 	// «Not», справа крестик.
 	body := container.NewVBox(
 		ge.rulesBox,
 		container.NewHBox(addRule),
 	)
-	ge.obj = fynewidget.NewLegendPanel(container.NewHBox(title, ge.mode, ge.not), nil, remove, body)
+	ge.obj = fynewidget.NewTitledPanel(container.NewHBox(title, ge.mode, ge.not), nil, remove, body)
 	ge.relayout()
 	return ge
 }
@@ -99,7 +99,7 @@ func (ge *groupEditor) relayout() {
 		remove.Importance = widget.LowImportance
 		title := fynewidget.NewLabel(locale.T("Rule"))
 		title.Importance = widget.LowImportance
-		ge.rulesBox.Add(fynewidget.NewLegendPanel(title, nil, remove, rule.object()))
+		ge.rulesBox.Add(fynewidget.NewTitledPanel(title, nil, remove, rule.object()))
 	}
 	ge.rulesBox.Refresh()
 }

@@ -57,6 +57,12 @@ func NewSettingsBlock(title string, rows ...fyne.CanvasObject) *SettingsBlock {
 	return b
 }
 
+// NewSwitchRow — строка с переключателем.
+func NewSwitchRow(name, note string, changed func(bool)) (*SettingsRow, *Switch) {
+	sw := NewSwitch(changed)
+	return NewSettingsRow(name, note, sw), sw
+}
+
 // WithNote — пояснение ко всему блоку, под заголовком.
 func (b *SettingsBlock) WithNote(text string) *SettingsBlock {
 	b.note.Text = text
@@ -99,6 +105,16 @@ func (r *settingsBlockRenderer) titleHeight() float32 {
 	return h
 }
 
+// rowVisible — видна ли строка; SettingsContent прячется вместе с содержимым.
+func rowVisible(row fyne.CanvasObject) bool {
+	if c, ok := row.(*fyne.Container); ok {
+		if _, content := c.Layout.(settingsContentLayout); content && !c.Objects[0].Visible() {
+			return false
+		}
+	}
+	return row.Visible()
+}
+
 // settingsTextOverlap прижимает пояснение к имени: поля двух надписей между
 // ними накладываются.
 func settingsTextOverlap() float32 { return 2*theme.InnerPadding() - 2 }
@@ -106,7 +122,7 @@ func settingsTextOverlap() float32 { return 2*theme.InnerPadding() - 2 }
 func (r *settingsBlockRenderer) MinSize() fyne.Size {
 	var out fyne.Size
 	for _, row := range r.b.rows {
-		if !row.Visible() {
+		if !rowVisible(row) {
 			continue
 		}
 		m := row.MinSize()
@@ -137,8 +153,8 @@ func (r *settingsBlockRenderer) Layout(size fyne.Size) {
 	top, first := y, true
 	for i, row := range r.b.rows {
 		line := r.lines[i]
-		line.Hidden = first || !row.Visible()
-		if !row.Visible() {
+		line.Hidden = first || !rowVisible(row)
+		if !rowVisible(row) {
 			continue
 		}
 		if !first {

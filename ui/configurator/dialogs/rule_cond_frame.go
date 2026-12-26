@@ -268,7 +268,7 @@ func newCondFrame(ctx *ruleFormCtx, cond registry.RuleCondition, values map[stri
 		ctx.changed()
 	}
 
-	// Шапка — одна строка в разрыве верхней линии рамки: название, «any of»,
+	// Шапка — одна строка: название, «any of»,
 	// пометка платформы (усекается, а не переносится), справа крестик.
 	title := widget.NewLabel(locale.T(cond.Label))
 	title.TextStyle = uitheme.Heading
@@ -326,7 +326,7 @@ func newCondFrame(ctx *ruleFormCtx, cond registry.RuleCondition, values map[stri
 
 	f.syncOneOf()
 	f.syncConflicts()
-	f.obj = fynewidget.NewLegendPanel(left, note, remove, body)
+	f.obj = fynewidget.NewTitledPanel(left, note, remove, body)
 	return f
 }
 
