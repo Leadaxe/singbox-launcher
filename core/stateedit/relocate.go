@@ -5,7 +5,6 @@ package stateedit
 
 import (
 	"errors"
-	"fmt"
 	"strings"
 
 	"singbox-launcher/core/state"
@@ -81,36 +80,6 @@ func LeftNames(st *state.State, tag string) []string {
 		break
 	}
 	return nameRefs(&view, tag)
-}
-
-// FolderDetour — общий detour папки или подписки, через который ходит её сервер без
-// своего; nil — такого нет.
-func FolderDetour(src *state.Source, tag string) *state.NodeLink {
-	if src.Kind != state.SourceKindFolder && src.Kind != state.SourceKindSubscription {
-		return nil
-	}
-	for i := range src.Nodes {
-		if n := &src.Nodes[i]; n.Tag == tag && n.Kind == state.SourceKindServer && n.Detour == nil && n.HandshakeDetour == nil {
-			return src.Detour
-		}
-	}
-	return nil
-}
-
-// DetourLostText — сервер без своего detour ушёл из-под общего: имя и прежний
-// detour. Окно говорит то же переводом (ключ локали — английский текст).
-const DetourLostText = "%q connected through %q, the detour of its old folder; in the new place it connects directly." // l10n-key
-
-// PathChange — предупреждение, что с переносом сменился общий detour; "" — путь
-// прежний.
-func PathChange(tag string, before, after *state.NodeLink) string {
-	switch {
-	case after != nil && (before == nil || before.FolderID != after.FolderID || before.Tag != after.Tag):
-		return fmt.Sprintf("%q has no detour of its own and now connects through %q, the detour of its new folder", tag, after.Tag)
-	case before != nil && after == nil:
-		return fmt.Sprintf(DetourLostText, tag, before.Tag) + " Set detour with PATCH /state/servers if it is needed"
-	}
-	return ""
 }
 
 // RelinkGuard — проверка правки, после которой узлы носят другие имена или стоят в

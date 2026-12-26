@@ -125,7 +125,6 @@ func (s *Server) serverCopyTo(w http.ResponseWriter, acc stateAccess, tag, folde
 		if err != nil {
 			return change{}, err
 		}
-		through := stateedit.FolderDetour(&st.Sources[at], tag)
 		copied, err := s.stateCopies().ServerTo(st, s.editTemplate(), at, tag, name, toID)
 		if err != nil {
 			return change{}, err
@@ -141,9 +140,6 @@ func (s *Server) serverCopyTo(w http.ResponseWriter, acc stateAccess, tag, folde
 			}
 		}
 		out := map[string]any{"from": tag, "tag": copied, "enabled": enabled}
-		if text := stateedit.PathChange(copied, through, stateedit.FolderDetour(src, copied)); text != "" {
-			out["warnings"] = []string{text}
-		}
 		if toID != "" {
 			out["folder"] = toID
 		}

@@ -87,7 +87,7 @@ var containerFields = []helpField{
 	may("detour", "object or null", "what its servers connect through: {\"tag\": \"…\", \"folder\": \"…\"} (folder is optional); null — directly"),
 }
 
-const relocateNote = " affected — where links were changed, dangling — rules and settings that still name the old one and need fixing: only rules, DNS servers, detours, chains and groups can name a server of a folder. warnings — the path changed with the detour of the folder. 422 — a taken name, no such folder, a node of a subscription: copy it instead."
+const relocateNote = " affected — where links were changed, dangling — rules and settings that still name the old one and need fixing: only rules, DNS servers, detours, chains and groups can name a server of a folder. 422 — a taken name, no such folder, a node of a subscription: copy it instead."
 
 const containerNote = " Only the fields sent are changed, null brings back the default. A new name of the group is followed by rules, the default Direction, chains, detours and DNS servers; affected lists where links were changed. 422 names the field: a taken name or address, a tag of the group used by something else."
 
@@ -686,7 +686,7 @@ var endpointDocs = map[string]endpointDoc{
 			may("detour", "object", "connect to the added servers through another one: {\"tag\": \"…\", \"folder\": \"…\"}; folder — id or name of the folder or subscription the target is in, omitted — a root name")),
 	},
 	"POST /state/servers/move": {
-		Description: "Moves one server, chain or group of yours to a folder or, with null, out of folders. Its settings and state go with it, and the links follow. Answers {ok, changed, from, tag, folder?, affected, dangling, warnings?}: tag — its name in the new place (a taken one gets \"#2\")." + relocateNote + circleNote + rebuiltNote + schemaNote,
+		Description: "Moves one server, chain or group of yours to a folder or, with null, out of folders. Its settings and state go with it, and the links follow. Answers {ok, changed, from, tag, folder?, affected, dangling}: tag — its name in the new place (a taken one gets \"#2\")." + relocateNote + circleNote + rebuiltNote + schemaNote,
 		Query: []helpParam{
 			query("tag", true, "tag of the server"),
 			query("folder", false, "id or name of the folder it is in; omitted — out of folders"),
@@ -783,7 +783,7 @@ var endpointDocs = map[string]endpointDoc{
 			may("enabled", "boolean", defaultTrue)),
 	},
 	"DELETE /state/folders": {
-		Description: "Deletes a folder. One that still has servers is deleted with with_nodes=1, together with them, or with keep_servers=1: then they are moved out of it, with their links. Answers {ok, deleted: {id, name, nodes_removed, links_removed, directions_updated, dangling}}, with keep_servers also moved: [{from, tag}], affected and warnings. keep_servers for a folder that is off: its servers that are on themselves get into the config." + rebuiltNote,
+		Description: "Deletes a folder. One that still has servers is deleted with with_nodes=1, together with them, or with keep_servers=1: then they are moved out of it, with their links. Answers {ok, deleted: {id, name, nodes_removed, links_removed, directions_updated, dangling}}, with keep_servers also moved: [{from, tag}] and affected. keep_servers for a folder that is off: its servers that are on themselves get into the config." + rebuiltNote,
 		Query: []helpParam{
 			query("folder", true, "id or name of the folder"),
 			query("with_nodes", false, "1 — delete its servers too"),

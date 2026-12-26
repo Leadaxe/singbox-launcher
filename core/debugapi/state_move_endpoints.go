@@ -74,12 +74,8 @@ func (s *Server) relocate(w http.ResponseWriter, acc stateAccess, field string, 
 }
 
 // relocated — общая часть ответа: куда ссылки пошли и где остались.
-func relocated(affected, dangling, warnings []string) map[string]any {
-	out := map[string]any{"affected": append([]string{}, affected...), "dangling": append([]string{}, dangling...)}
-	if len(warnings) > 0 {
-		out["warnings"] = warnings
-	}
-	return out
+func relocated(affected, dangling []string) map[string]any {
+	return map[string]any{"affected": append([]string{}, affected...), "dangling": append([]string{}, dangling...)}
 }
 
 // serverRename — PATCH /state/servers с полем tag: новое имя сервера.
@@ -124,7 +120,7 @@ func (s *Server) serverRename(w http.ResponseWriter, r *http.Request, acc stateA
 		if name != tag {
 			left = stateedit.LeftNames(st, was)
 		}
-		out := relocated(affected, left, nil)
+		out := relocated(affected, left)
 		out["server"], out["previous"] = server, tag
 		return change{out: out, summary: fmt.Sprintf("servers: %q renamed to %q, links changed in %d place(s)", tag, name, len(affected)), changed: name != tag}, nil
 	})
@@ -171,7 +167,7 @@ func (s *Server) serverMove(w http.ResponseWriter, r *http.Request, acc stateAcc
 		if src.Kind == state.SourceKindFolder || src.Kind == state.SourceKindSubscription {
 			fromID = strings.TrimSpace(src.ID)
 		}
-		was, through := stateedit.ConfigTag(src, tag), stateedit.FolderDetour(src, tag)
+		was := stateedit.ConfigTag(src, tag)
 		name, affected, err := copies.Move(st, s.editTemplate(), at, tag, toID)
 		if err != nil {
 			return change{}, err
@@ -179,20 +175,15 @@ func (s *Server) serverMove(w http.ResponseWriter, r *http.Request, acc stateAcc
 		if fromID == toID {
 			return change{out: movedTo(map[string]any{}, tag, tag, toID)}, nil
 		}
-		var now *state.NodeLink
 		where := "the root"
 		if toID != "" {
 			for i := range st.Sources {
 				if strings.TrimSpace(st.Sources[i].ID) == toID {
-					now, where = stateedit.FolderDetour(&st.Sources[i], name), fmt.Sprintf("folder %q", st.Sources[i].Name)
+					where = fmt.Sprintf("folder %q", st.Sources[i].Name)
 				}
 			}
 		}
-		var warnings []string
-		if text := stateedit.PathChange(name, through, now); text != "" {
-			warnings = append(warnings, text)
-		}
-		out := relocated(affected, stateedit.LeftNames(st, was), warnings)
+		out := relocated(affected, stateedit.LeftNames(st, was))
 		return change{out: movedTo(out, tag, name, toID), summary: fmt.Sprintf("servers: %q moved to %s as %q, links changed in %d place(s)", tag, where, name, len(affected)), changed: true}, nil
 	})
 }
@@ -225,13 +216,6 @@ func (s *Server) folderDeleteKeeping(w http.ResponseWriter, acc stateAccess, ref
 			return change{}, err
 		}
 		folder := st.Sources[at]
-		var warnings []string
-		for i := range folder.Nodes {
-			tag := folder.Nodes[i].Tag
-			if text := stateedit.PathChange(tag, stateedit.FolderDetour(&folder, tag), nil); text != "" {
-				warnings = append(warnings, text)
-			}
-		}
 		pairs, affected := copies.Extract(st, s.editTemplate(), at)
 		moved := make([]movedServer, 0, len(pairs))
 		for _, p := range pairs {
@@ -245,9 +229,6 @@ func (s *Server) folderDeleteKeeping(w http.ResponseWriter, acc stateAccess, ref
 			res.Dangling = append(res.Dangling, stateedit.LeftNames(st, stateedit.ConfigTag(&folder, p[0]))...)
 		}
 		out := map[string]any{"deleted": res, "moved": moved, "affected": append([]string{}, affected...)}
-		if len(warnings) > 0 {
-			out["warnings"] = warnings
-		}
 		return change{out: out, summary: fmt.Sprintf("folders: -1 %q (%s), %d node(s) moved to the root", res.Name, res.ID, len(moved)), changed: true}, nil
 	})
 }
