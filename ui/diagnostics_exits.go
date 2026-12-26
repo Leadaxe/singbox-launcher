@@ -27,13 +27,14 @@ type exitsPage struct {
 	run    *widget.Button
 	errL   *widget.Label
 	stateL *fynewidget.Label
+	pastL  *fynewidget.Label // что увидит провайдер
 	out    diagSlot
 	stop   context.CancelFunc
 	closed bool
 }
 
 func newExitsPage(w *diagWindow) diagPage {
-	p := &exitsPage{w: w, errL: diagErrorLabel(), stateL: diagnosticsCaption(""), out: newDiagSlot()}
+	p := &exitsPage{w: w, errL: diagErrorLabel(), stateL: diagnosticsCaption(""), pastL: diagnosticsCaption(""), out: newDiagSlot()}
 	wheel := components.NewWheelThrough()
 	var sync func()
 	p.url, sync = w.newSiteEntry(p.start)
@@ -44,7 +45,7 @@ func newExitsPage(w *diagWindow) diagPage {
 			diagField(wheel, locale.T("Site"), p.url),
 			fynewidget.NewSettingsRow(locale.T("Servers"), locale.Tf("Up to %d: the selected one, then the fastest", nettools.DefaultExitsLimit), fynewidget.FitSelect(p.group)),
 		),
-		p.stateL, diagLeft(p.run), p.errL, p.out.Container,
+		p.stateL, p.pastL, diagLeft(p.run), p.errL, p.out.Container,
 		diagnosticsCaption(locale.T("The selected server does not change. A check takes a few kilobytes per server.")),
 	)
 	p.showState()
@@ -76,8 +77,15 @@ func (p *exitsPage) showState() {
 	case diagCoreGone:
 		text, able = locale.T("The machine's core does not answer."), false
 	}
-	p.stateL.SetText(text)
-	p.stateL.Hidden = text == ""
+	setDiagNote(p.stateL, text)
+	past := ""
+	if state == diagCoreReady || state == diagCoreClassic {
+		past = locale.T("The request also goes past the VPN: your provider will see the site name")
+		if p.w.remote() {
+			past = locale.T("The request also goes past the VPN: the provider of the machine will see the site name")
+		}
+	}
+	setDiagNote(p.pastL, past)
 	name := locale.T("Check now")
 	if p.stop != nil {
 		name, able = locale.TN(1, "Stop"), true
@@ -310,7 +318,7 @@ func newRuleSetsPage(w *diagWindow) diagPage {
 		run.Disable()
 		go func() {
 			defer cancel()
-			r, err := w.ac.FindInRuleSets(ctx, w.target.MachineID, target)
+			r, err := w.ac.FindInRuleSets(ctx, w.target.MachineID, target, nettools.Addresses)
 			fyne.Do(func() {
 				stop = nil
 				if closed {
@@ -331,11 +339,21 @@ func newRuleSetsPage(w *diagWindow) diagPage {
 	var sync func()
 	entry, sync = w.newSiteEntry(find)
 	about := locale.T("“In the set” does not mean that the rule fires: the order of the rules and their other conditions decide too. The way of a site is on the “Address check” page.")
+	pastL := diagnosticsCaption("")
+	tellPast := func() {
+		text := ""
+		if w.pastVPN().SystemDNS {
+			text = locale.T("If the name is in no set, its addresses are asked past the VPN: your provider will see the site name")
+		}
+		setDiagNote(pastL, text)
+	}
+	tellPast()
 	return diagPage{
 		content: diagPageBody(wheel,
 			fynewidget.NewSettingsBlock("", diagField(wheel, locale.T("Site or IP"), entry)),
-			diagLeft(run), errL, out.Container, diagnosticsCaption(about)),
-		shown: sync,
+			pastL, diagLeft(run), errL, out.Container, diagnosticsCaption(about)),
+		shown:      func() { sync(); tellPast() },
+		vpnChanged: tellPast,
 		stop: func() {
 			closed = true
 			if stop != nil {

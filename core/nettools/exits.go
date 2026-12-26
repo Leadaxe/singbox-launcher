@@ -76,6 +76,9 @@ type ExitsCheck struct {
 	// Exits — only these servers; nil — those of the group.
 	Exits []string
 	Limit int // 0 — DefaultExitsLimit
+	// SkipDirect — not to open the site past the working VPN: the provider would
+	// see its name.
+	SkipDirect bool
 	// Transport — the core; nil — it is not running: only the direct way is left.
 	Transport services.ProxyTransport
 	// OnUpdate — the answer so far, after every server. Called one at a time.
@@ -165,7 +168,11 @@ func (c ExitsCheck) Run(ctx context.Context) (ExitsReport, error) {
 		direct bool
 	}
 	jobs := make(chan job, len(planned)+1)
-	jobs <- job{DirectOutbound, true}
+	if c.SkipDirect {
+		out.Direct = &ExitResult{Outcome: OutcomeNotAsked}
+	} else {
+		jobs <- job{DirectOutbound, true}
+	}
 	for _, tag := range planned {
 		jobs <- job{tag, false}
 	}

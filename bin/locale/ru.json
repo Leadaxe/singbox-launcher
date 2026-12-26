@@ -9803,9 +9803,6 @@
   "Look up": {
     "value": "Узнать"
   },
-  "The name goes to the DNS of your network, to the DNS of the VPN, to the chosen server and to the registry of its zone.": {
-    "value": "Имя получают DNS вашей сети, DNS в VPN, выбранный сервер и реестр зоны."
-  },
   "The name goes to the DNS of the machine's core, to the chosen server and, from this computer, to the registry of its zone.": {
     "value": "Имя получают DNS ядра машины, выбранный сервер и, с этого компьютера, реестр зоны."
   },
@@ -10261,5 +10258,29 @@
   },
   "Failed at “%s”": {
     "value": "Сбой на этапе «%s»"
+  },
+  "The request also goes past the VPN: your provider will see the site name": {
+    "value": "Запрос уйдёт и мимо VPN: имя сайта увидит ваш провайдер"
+  },
+  "The request also goes past the VPN: the provider of the machine will see the site name": {
+    "value": "Запрос уйдёт и мимо VPN: имя сайта увидит провайдер машины"
+  },
+  "If the name is in no set, its addresses are asked past the VPN: your provider will see the site name": {
+    "value": "Если имени нет ни в одном наборе, его адреса запрашиваются мимо VPN: имя сайта увидит ваш провайдер"
+  },
+  "The name goes to the DNS of the machine's core, to the chosen server and, from this computer past the VPN, to the registry of its zone: your provider may see it.": {
+    "value": "Имя получают DNS ядра машины, выбранный сервер и, с этого компьютера мимо VPN, реестр зоны: имя может увидеть ваш провайдер."
+  },
+  "The name also goes past the VPN, to the DNS of your network: your provider will see it. The DNS of the VPN, the chosen server and the registry of its zone get it too.": {
+    "value": "Имя уйдёт и мимо VPN, в DNS вашей сети: его увидит ваш провайдер. Ещё его получат DNS в VPN, выбранный сервер и реестр зоны."
+  },
+  "The name goes past the VPN to the DNS of your network: your provider will see it. The chosen server and the registry of its zone get it too.": {
+    "value": "Имя уйдёт мимо VPN в DNS вашей сети: его увидит ваш провайдер. Ещё его получат выбранный сервер и реестр зоны."
+  },
+  "The name goes to the DNS of your network, to the chosen server and to the registry of its zone.": {
+    "value": "Имя получают DNS вашей сети, выбранный сервер и реестр зоны."
+  },
+  "The name goes to the DNS of the VPN, to the chosen server and to the registry of its zone.": {
+    "value": "Имя получают DNS в VPN, выбранный сервер и реестр зоны."
   }
 }

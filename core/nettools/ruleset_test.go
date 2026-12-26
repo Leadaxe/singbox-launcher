@@ -70,8 +70,9 @@ func TestFindRuleSets(t *testing.T) {
 		set("names", `{"domain_suffix":"example.com"}`), set("nets", `{"ip_cidr":"192.0.2.0/24"}`),
 		set("others", `{"domain":"example.org"}`), {Name: "absent", Missing: true}, set("broken", `{"domain":[1]}`),
 	}
-	dnsErr := error(nil)
+	dnsErr, resolved := error(nil), 0
 	resolve := func(context.Context, string) ([]netip.Addr, error) {
+		resolved++
 		return []netip.Addr{netip.MustParseAddr("192.0.2.7")}, dnsErr
 	}
 	names := func(a RuleSetAnswer) string {
@@ -89,12 +90,18 @@ func TestFindRuleSets(t *testing.T) {
 		t.Fatalf("target %+v, %v", target, err)
 	}
 	got := FindRuleSets(context.Background(), target, sets, resolve)
-	if want := "names:domain nets:ip absent:not_downloaded broken:unreadable"; names(got) != want || got.Checked != 3 {
-		t.Errorf("got %q, checked %d, want %q", names(got), got.Checked, want)
+	if want := "names:domain absent:not_downloaded broken:unreadable"; names(got) != want || got.Checked != 3 || resolved != 0 {
+		t.Errorf("got %q, checked %d, %d DNS queries, want %q", names(got), got.Checked, resolved, want)
+	}
+	// The addresses are asked only when the name gives nothing.
+	target.Name = "www.example.net"
+	got = FindRuleSets(context.Background(), target, sets, resolve)
+	if want := "nets:ip absent:not_downloaded broken:unreadable"; names(got) != want || got.Checked != 3 || resolved != 1 {
+		t.Errorf("by the address: %q, checked %d, %d DNS queries, want %q", names(got), got.Checked, resolved, want)
 	}
 	dnsErr = errors.New("no answer")
 	got = FindRuleSets(context.Background(), target, sets, resolve)
-	if want := "names:domain absent:not_downloaded broken:unreadable"; names(got) != want || got.DNSError == "" {
+	if want := "absent:not_downloaded broken:unreadable"; names(got) != want || got.DNSError == "" || got.Checked != 3 {
 		t.Errorf("without DNS: %q, %q", names(got), got.DNSError)
 	}
 	for _, bad := range []string{"", "a b", "..", "http://"} {

@@ -87,6 +87,15 @@ func diagSections(objects ...fyne.CanvasObject) fyne.CanvasObject {
 	return root
 }
 
+// setDiagNote — строка, которой может не быть; пустая места не занимает.
+func setDiagNote(l *fynewidget.Label, text string) {
+	if l.Text == text && l.Hidden == (text == "") {
+		return
+	}
+	l.Hidden = text == ""
+	l.SetText(text)
+}
+
 func diagErrorLabel() *widget.Label { return newChainErrLabel() }
 
 func setDiagError(l *widget.Label, text string) {

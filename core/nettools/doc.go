@@ -24,6 +24,9 @@ const (
 	OutcomeVPNOff = "vpn_off"
 	// OutcomeUnsupported — this core or engine cannot do it.
 	OutcomeUnsupported = "unsupported"
+	// OutcomeNotAsked — a part of the check that goes past the VPN and was not
+	// asked for: not a failure.
+	OutcomeNotAsked = "not_asked"
 )
 
 // outcomeOf — the outcome of an error: out of time or just failed.

@@ -26,10 +26,10 @@ func (s *Server) diagnosticsEndpoints() []apiEndpoint {
 		{"GET", "/diagnostics/time", ClassRead, true, "Is the clock of this computer right (?server=)", s.handleDiagTime},
 		{"POST", keysPath, ClassRead, true, "Make a WireGuard key pair or a UUID: {\"kind\", \"private_key\"?}", s.handleDiagKeys},
 		{"POST", "/diagnostics/rule-sets", ClassRead, true, "Which rule sets a domain or an IP is in: {\"target\"}", s.handleDiagRuleSets},
-		{"POST", "/diagnostics/dns", ClassRead, true, "DNS records by the system, the core and a server, side by side: {\"name\", \"types\"?, \"server\"?}", s.handleDiagDNS},
+		{"POST", "/diagnostics/dns", ClassRead, true, "DNS records by the system, the core and a server, side by side: {\"name\", \"types\"?, \"server\"?, \"system\"?}", s.handleDiagDNS},
 		{"POST", "/diagnostics/whois", ClassRead, true, "Who owns a domain or an IP: {\"target\"}", s.handleDiagWhois},
 		{"POST", "/diagnostics/route", ClassRead, true, "Where an address goes, without opening it: {\"url\", \"app\"?, \"source_ip\"?, \"udp\"?}", s.handleDiagRoute},
-		{"POST", "/diagnostics/exits", ClassRead, true, "Through which servers a site opens: {\"url\", \"direction\"?, \"exits\"?, \"limit\"?, \"wait\"?}", s.handleDiagExits},
+		{"POST", "/diagnostics/exits", ClassRead, true, "Through which servers a site opens: {\"url\", \"direction\"?, \"exits\"?, \"limit\"?, \"wait\"?, \"direct\"?}", s.handleDiagExits},
 	}
 }
 
@@ -40,13 +40,13 @@ func (s *Server) remoteDiagnosticsEndpoints() []apiEndpoint {
 		{"POST", "/remote/machines/{id}/diagnostics/rule-sets", ClassRead, true, "Which rule sets of the machine a domain or an IP is in: {\"target\"}", s.handleRemoteDiagRuleSets},
 		{"POST", "/remote/machines/{id}/diagnostics/dns", ClassRead, true, "DNS records by the core of the machine and by a server asked from it: {\"name\", \"types\"?, \"server\"?}", s.handleRemoteDiagDNS},
 		{"POST", "/remote/machines/{id}/diagnostics/route", ClassRead, true, "Where an address goes on the machine: {\"url\", \"app\"?, \"source_ip\"?, \"udp\"?}", s.handleRemoteDiagRoute},
-		{"POST", "/remote/machines/{id}/diagnostics/exits", ClassRead, true, "Through which servers of the machine a site opens: {\"url\", \"direction\"?, \"exits\"?, \"limit\"?, \"wait\"?}", s.handleRemoteDiagExits},
+		{"POST", "/remote/machines/{id}/diagnostics/exits", ClassRead, true, "Through which servers of the machine a site opens: {\"url\", \"direction\"?, \"exits\"?, \"limit\"?, \"wait\"?, \"direct\"?}", s.handleRemoteDiagExits},
 	}
 }
 
 // RuleSetFinder — поиск адреса в наборах настроек; machineID пуст — этого
 // компьютера.
-type RuleSetFinder func(ctx context.Context, machineID string, target nettools.Target) (nettools.RuleSetAnswer, error)
+type RuleSetFinder func(ctx context.Context, machineID string, target nettools.Target, resolve nettools.Resolver) (nettools.RuleSetAnswer, error)
 
 // EnableRuleSets подключает поиск по наборам: файлы наборов и ядро, которое их
 // читает, знает core.
@@ -127,7 +127,9 @@ func (s *Server) diagRuleSetsOn(w http.ResponseWriter, r *http.Request, machineI
 		writeJSON(w, http.StatusNotImplemented, map[string]any{"error": "rule sets are not available here"})
 		return
 	}
-	out, err := s.ruleSets(r.Context(), machineID, target)
+	// Имя и для машины спрашивает этот компьютер.
+	core, _ := s.localCore()
+	out, err := s.ruleSets(r.Context(), machineID, target, nettools.AddressesInside(s.pastVPN(core), core.transport))
 	if err != nil {
 		code := http.StatusInternalServerError
 		if errors.Is(err, state.ErrNotFound) {
@@ -164,10 +166,10 @@ func (s *Server) handleDiagDNS(w http.ResponseWriter, r *http.Request) {
 	defer server.Close()
 	check.Server = server
 	core, _ := s.localCore()
-	if core.running {
-		tun, err := config.ConfigHasTun(s.facade.GetConfigPath())
-		check.VPNTakesDNS = tun && err == nil
-	}
+	past := s.pastVPN(core)
+	check.VPNTakesDNS, check.SystemPast = core.running && !past.All, past.SystemDNS
+	check.SkipCert = check.SkipSystem && past.All
+	check.SkipSystem = check.SkipSystem && past.SystemDNS
 	coreDNS(&check, core)
 	writeJSON(w, http.StatusOK, check.Run(r.Context()))
 }
@@ -210,6 +212,7 @@ func diagDNSRequest(w http.ResponseWriter, r *http.Request) (nettools.DNSCheck, 
 		Name   string   `json:"name"`
 		Types  []string `json:"types"`
 		Server string   `json:"server"`
+		System bool     `json:"system"`
 	}
 	if !diagBody(w, r, &req) {
 		return nettools.DNSCheck{}, nil, false
@@ -230,7 +233,16 @@ func diagDNSRequest(w http.ResponseWriter, r *http.Request) (nettools.DNSCheck, 
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 		return nettools.DNSCheck{}, nil, false
 	}
-	return nettools.DNSCheck{Target: target, Types: types, ServerText: server.Text, ServerPlain: server.Plain}, server, true
+	return nettools.DNSCheck{Target: target, Types: types, ServerText: server.Text, ServerPlain: server.Plain, SkipSystem: !req.System}, server, true
+}
+
+// pastVPN — что из запросов самого лаунчера уходит мимо включённого VPN.
+func (s *Server) pastVPN(core checkedCore) nettools.PastVPN {
+	if !core.running {
+		return nettools.PastVPN{}
+	}
+	tun, err := config.TunTakesTraffic(s.facade.GetConfigPath())
+	return nettools.RequestsPastVPN(true, tun && err == nil)
 }
 
 // coreDNS — ответ ядра или причина, почему его нет.
@@ -343,6 +355,7 @@ func (s *Server) diagExitsOn(w http.ResponseWriter, r *http.Request, resolve cor
 		Exits     []string `json:"exits"`
 		Limit     int      `json:"limit"`
 		Wait      int      `json:"wait"`
+		Direct    bool     `json:"direct"`
 	}
 	if !diagBody(w, r, &req) {
 		return
@@ -366,7 +379,7 @@ func (s *Server) diagExitsOn(w http.ResponseWriter, r *http.Request, resolve cor
 	if !ok {
 		return
 	}
-	check := nettools.ExitsCheck{URL: link, Direction: strings.TrimSpace(req.Direction), Exits: req.Exits, Limit: req.Limit}
+	check := nettools.ExitsCheck{URL: link, Direction: strings.TrimSpace(req.Direction), Exits: req.Exits, Limit: req.Limit, SkipDirect: !req.Direct}
 	if core.running {
 		check.Transport = core.transport
 		if check.Direction == "" && len(check.Exits) == 0 {

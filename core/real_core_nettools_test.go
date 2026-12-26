@@ -113,7 +113,7 @@ func TestRealCoreNetTools(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			got, err := l.ac.FindInRuleSets(context.Background(), "", target)
+			got, err := l.ac.FindInRuleSets(context.Background(), "", target, nettools.Addresses)
 			if err != nil {
 				t.Fatal(err)
 			}

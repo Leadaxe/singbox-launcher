@@ -135,6 +135,12 @@ func TestExits(t *testing.T) {
 		t.Errorf("%d at once, %d switches", f.most, f.switched)
 	}
 
+	f.asked = nil
+	got, err = ExitsCheck{URL: "https://site.example", Exits: []string{"s03"}, Transport: f, SkipDirect: true}.Run(context.Background())
+	if err != nil || !got.Complete || got.Direct == nil || got.Direct.Outcome != OutcomeNotAsked || strings.Join(f.asked, " ") != "s03" {
+		t.Errorf("past the VPN: %+v, asked %v, %v", got, f.asked, err)
+	}
+
 	if got, err = (ExitsCheck{URL: "https://site.example", Exits: []string{"s03", "s03", " s04 "}, Transport: f}).Run(context.Background()); err != nil || got.Summary.Total != 2 {
 		t.Errorf("chosen servers: %+v, %v", got.Summary, err)
 	}

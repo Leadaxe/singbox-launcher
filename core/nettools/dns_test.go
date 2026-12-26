@@ -284,6 +284,26 @@ func TestDNSReport(t *testing.T) {
 	if got = check.Run(context.Background()); !got.Answers[0].Intercepted || !got.Answers[2].Intercepted {
 		t.Errorf("the core takes plain requests over: %+v", got.Answers)
 	}
+	check.SystemPast = true
+	if got = check.Run(context.Background()); got.Answers[0].Intercepted || !got.Answers[2].Intercepted {
+		t.Errorf("the system is asked past the VPN: %+v", got.Answers)
+	}
+	// Nothing of the name leaves past the VPN unless it is asked for.
+	quiet := check
+	quiet.SkipSystem, quiet.SkipCert = true, true
+	quiet.system = func(context.Context, string, []string) DNSAnswer { t.Error("the system was asked"); return DNSAnswer{} }
+	quiet.cert = func(context.Context, string, netip.Addr) certState {
+		t.Error("the site was opened")
+		return certUnknown
+	}
+	quiet.Core = func(context.Context, string, []string) DNSAnswer {
+		a := absentAnswer(OutcomeOK, "")
+		a.Records = []DNSRecord{{Type: "A", Value: "203.0.113.7"}}
+		return a
+	}
+	if got = quiet.Run(context.Background()); got.Outcome != OutcomeOK || got.Answers[0].Outcome != OutcomeNotAsked || got.Answers[0].Error != "" || got.Verdict != VerdictDifferent {
+		t.Errorf("quiet: %+v", got)
+	}
 	check.Target, _ = ParseTarget("192.0.2.1")
 	if got = check.Run(context.Background()); valuesOf(got.Answers[2]) != "PTR host.example" || got.Name != "192.0.2.1" {
 		t.Errorf("reverse: %+v", got)

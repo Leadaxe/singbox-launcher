@@ -11,7 +11,6 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/widget"
 
-	"singbox-launcher/core/config"
 	"singbox-launcher/core/nettools"
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/fynewidget"
@@ -105,17 +104,17 @@ func newDNSPage(w *diagWindow) diagPage {
 	var sync func()
 	entry, sync = w.newSiteEntry(look)
 	server.OnSubmitted = func(string) { look() }
-	note := locale.T("The name goes to the DNS of your network, to the DNS of the VPN, to the chosen server and to the registry of its zone.")
-	if w.remote() {
-		note = locale.T("The name goes to the DNS of the machine's core, to the chosen server and, from this computer, to the registry of its zone.")
-	}
+	note := diagnosticsCaption("")
+	tell := func() { setDiagNote(note, w.dnsNote()) }
+	tell()
 	return diagPage{
 		content: diagPageBody(wheel,
 			fynewidget.NewSettingsBlock("",
 				diagField(wheel, locale.T("Site or IP"), entry),
 				diagField(wheel, locale.T("DNS server to compare with"), server)),
-			diagLeft(run), errL, dns.Container, whois.Container, diagnosticsCaption(note)),
-		shown: sync,
+			diagLeft(run), errL, dns.Container, whois.Container, note),
+		shown:      func() { sync(); tell() },
+		vpnChanged: tell,
 		stop: func() {
 			closed = true
 			if stop != nil {
@@ -123,6 +122,25 @@ func newDNSPage(w *diagWindow) diagPage {
 			}
 		},
 	}
+}
+
+// dnsNote — кто получит имя.
+func (w *diagWindow) dnsNote() string {
+	past := w.pastVPN()
+	_, state := w.core()
+	switch {
+	case w.remote() && past.All:
+		return locale.T("The name goes to the DNS of the machine's core, to the chosen server and, from this computer past the VPN, to the registry of its zone: your provider may see it.")
+	case w.remote():
+		return locale.T("The name goes to the DNS of the machine's core, to the chosen server and, from this computer, to the registry of its zone.")
+	case past.SystemDNS && state == diagCoreReady:
+		return locale.T("The name also goes past the VPN, to the DNS of your network: your provider will see it. The DNS of the VPN, the chosen server and the registry of its zone get it too.")
+	case past.SystemDNS:
+		return locale.T("The name goes past the VPN to the DNS of your network: your provider will see it. The chosen server and the registry of its zone get it too.")
+	case state == diagCoreOff:
+		return locale.T("The name goes to the DNS of your network, to the chosen server and to the registry of its zone.")
+	}
+	return locale.T("The name goes to the DNS of the VPN, to the chosen server and to the registry of its zone.")
 }
 
 // dnsCheck — кого спросить у этого ядра.
@@ -153,10 +171,8 @@ func (w *diagWindow) dnsCheck(target nettools.Target, srv *nettools.DNSServer) (
 		check.Server = via
 		return check, nil
 	}
-	if state != diagCoreOff {
-		tun, err := config.ConfigHasTun(w.ac.FileService.ConfigPath)
-		check.VPNTakesDNS = tun && err == nil
-	}
+	past := w.pastVPN()
+	check.VPNTakesDNS, check.SystemPast = state != diagCoreOff && !past.All, past.SystemDNS
 	return check, nil
 }
 
