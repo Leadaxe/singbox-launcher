@@ -2,6 +2,7 @@ package business
 
 import (
 	"encoding/json"
+	"errors"
 	"net"
 	"strconv"
 	"strings"
@@ -34,6 +35,9 @@ func PreviewSources(input string) (SourcePreview, error) {
 		for _, n := range c.Nodes {
 			p.Nodes = append(p.Nodes, nodePreviewLine(n.Tag, n.Body))
 		}
+	}
+	if len(p.Subscriptions)+len(p.Nodes) == 0 && len(parsed.Skipped) > 0 {
+		return SourcePreview{}, errors.New(SkippedText(parsed.Skipped))
 	}
 	return p, nil
 }

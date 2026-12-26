@@ -11519,5 +11519,56 @@
   },
   "zlib decompression failed: %s": {
     "value": "сжатые данные не распаковались: %s"
+  },
+  "%q: %s": {
+    "value": "%q: %s"
+  },
+  "Line %d: %s": {
+    "value": "Строка %d: %s"
+  },
+  "Line %d (%s): %s": {
+    "value": "Строка %d (%s): %s"
+  },
+  "…and %d more": {
+    "value": "…и ещё %d"
+  },
+  "Not added:": {
+    "value": "Не добавлено:"
+  },
+  "this is not a link to a server or a subscription": {
+    "value": "это не ссылка на сервер и не адрес подписки"
+  },
+  "detour chain too deep": {
+    "value": "слишком длинная цепочка detour"
+  },
+  "detour %q not added: %s": {
+    "value": "сервер %q, через который он подключается, не добавлен: %s"
+  },
+  "chain is empty: no positions set": {
+    "value": "цепочка пуста: в ней нет ни одной позиции"
+  },
+  "chain has a single position: the core needs at least two": {
+    "value": "в цепочке одна позиция, а ядру нужно не меньше двух"
+  },
+  "position %d is empty": {
+    "value": "позиция %d пуста"
+  },
+  "position %d references the chain itself": {
+    "value": "позиция %d ведёт на саму цепочку"
+  },
+  "position %d repeats %q": {
+    "value": "позиция %d повторяет %q"
+  },
+  "rewrite: empty outbound type name": {
+    "value": "rewrite: не указан тип сервера"
+  },
+  "rewrite: a server type is empty: use the type from sing-box, for example \"vless\"": {
+    "value": "rewrite: не указан тип сервера; нужен тип из sing-box, например \"vless\""
+  },
+  "rewrite.%s must be an object with the options of this server type": {
+    "value": "rewrite.%s должен быть объектом с настройками серверов этого типа"
+  },
+  "rewrite.%s: the name of an option is empty": {
+    "value": "rewrite.%s: у настройки пустое имя"
   }
 }

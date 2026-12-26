@@ -1882,12 +1882,12 @@ func showSourceEditWindowAt(
 			// Отвергаем правку, на которой ядро не стартует: показать
 			// ошибку здесь дешевле, чем дать сохранить и обнаружить, что
 			// VPN не поднимается.
-			reason := config.ChainEmitError(scratch.NodeTagOrLabel(), c)
-			if reason == "" {
-				_, reason = config.ChainRewriteError(parsed.Rewrite)
+			refusal := config.ChainEmitRefusal(scratch.NodeTagOrLabel(), c)
+			if refusal == nil {
+				_, refusal = config.ChainRewriteRefusal(parsed.Rewrite)
 			}
-			if reason != "" {
-				dialog.ShowError(errors.New(reason), win)
+			if refusal != nil {
+				dialog.ShowError(locale.LocalErr(refusal), win)
 				return
 			}
 			// Позиции из JSON приезжают финальными ТЕГАМИ — форма ядра другой
@@ -2035,8 +2035,8 @@ func showSourceEditWindowAt(
 		// Причина, по которой объект не поедет в конфиг, важнее самого
 		// объекта: без неё пользователь смотрит на валидный JSON и не
 		// понимает, почему маршрут не работает.
-		if reason := config.ChainEmitError(tag, c); reason != "" {
-			jsonStatus.SetMarked("⚠ " + reason)
+		if refusal := config.ChainEmitRefusal(tag, c); refusal != nil {
+			jsonStatus.SetMarked("⚠ " + locale.ErrText(refusal))
 		} else {
 			jsonStatus.SetMarked(locale.T("Chain is ready to build"))
 		}

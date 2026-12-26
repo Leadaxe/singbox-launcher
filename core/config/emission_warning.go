@@ -104,7 +104,7 @@ func registryWarningText(code string, params map[string]string, fallback string)
 	if err != nil {
 		return fallback
 	}
-	_, text, ok := reg.WarningText(code, locale.GetLang(), params)
+	_, text, ok := reg.WarningText(code, locale.GetLang(), LocalReason(params))
 	if !ok || strings.TrimSpace(text) == "" {
 		return fallback
 	}

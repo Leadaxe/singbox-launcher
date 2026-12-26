@@ -180,7 +180,7 @@ func registryCodeText(code string, params map[string]string) string {
 	if err != nil {
 		return ""
 	}
-	_, text, ok := reg.WarningText(code, locale.GetLang(), params)
+	_, text, ok := reg.WarningText(code, locale.GetLang(), config.LocalReason(params))
 	if !ok {
 		return ""
 	}

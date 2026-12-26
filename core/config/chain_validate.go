@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"singbox-launcher/core/config/configtypes"
+	"singbox-launcher/internal/usererr"
 )
 
 // ChainNestedConflict — теги вложенных цепочек, стоящих не на позиции 0.
@@ -478,6 +479,15 @@ func (p ChainDetourProblem) Text() string {
 // ждёт под каждым типом объект опций и с другим значением не грузит весь конфиг.
 // Пусто — годна. Одна у Debug API, вкладки JSON окна и сборки.
 func ChainRewriteError(rewrite map[string]interface{}) (typ, why string) {
+	typ, err := ChainRewriteRefusal(rewrite)
+	if err != nil {
+		why = err.Error()
+	}
+	return typ, why
+}
+
+// ChainRewriteRefusal — то же ошибкой: окно показывает её на своём языке.
+func ChainRewriteRefusal(rewrite map[string]interface{}) (string, error) {
 	types := make([]string, 0, len(rewrite))
 	for typ := range rewrite {
 		types = append(types, typ)
@@ -485,19 +495,19 @@ func ChainRewriteError(rewrite map[string]interface{}) (typ, why string) {
 	sort.Strings(types)
 	for _, typ := range types {
 		if strings.TrimSpace(typ) == "" {
-			return typ, "rewrite: a server type is empty: use the type from sing-box, for example \"vless\""
+			return typ, usererr.Userf("rewrite: a server type is empty: use the type from sing-box, for example \"vless\"")
 		}
 		options, ok := rewrite[typ].(map[string]interface{})
 		if !ok {
-			return typ, "rewrite." + typ + " must be an object with the options of this server type"
+			return typ, usererr.Userf("rewrite.%s must be an object with the options of this server type", typ)
 		}
 		for key := range options {
 			if strings.TrimSpace(key) == "" {
-				return typ, "rewrite." + typ + ": the name of an option is empty"
+				return typ, usererr.Userf("rewrite.%s: the name of an option is empty", typ)
 			}
 		}
 	}
-	return "", ""
+	return "", nil
 }
 
 // ChainEditProblems — ChainEditIssues текстами реестра на языке UI: с ними окно
