@@ -203,7 +203,7 @@ func buildRuleDNSMirrorRow(model *wizardmodels.WizardModel, rows *rowList, cr *w
 	text, warn := ruleDNSMirrorRowText(model, cr)
 	row := fynewidget.NewListRow()
 	row.SetName(icons.Clip, cr.Rule.Label, "")
-	tip := locale.T("From the rule's DNS options. Edit the rule on the Rules tab.")
+	tip := locale.T("From the rule's DNS options. Edit, move or turn off the rule on the Rules tab.")
 	row.ToolTip = cr.Rule.Label + "\n" + text + "\n" + tip
 	part := fynewidget.RowPart{Text: text, ToolTip: text + "\n" + tip}
 	if warn {
@@ -214,10 +214,8 @@ func buildRuleDNSMirrorRow(model *wizardmodels.WizardModel, rows *rowList, cr *w
 	details.Words(locale.T("from a rule"))
 	row.SetDetails(details...)
 
-	enable := fynewidget.NewSwitch(nil)
-	enable.Checked = true
-	enable.Disable()
-	row.AddAlways(enable)
+	// Места и переключателя у неё нет: порядок и включение — у самого правила.
+	row.Nested = true
 	rows.add(row, cr, -1, false)
 }
 

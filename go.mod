@@ -57,3 +57,6 @@ require (
 )
 
 replace github.com/ideaconnect/go-fyne-pretty-view/v2 => github.com/Leadaxe/go-fyne-pretty-view/v2 v2.7.1-0.20261011220330-fa60c3028ff8
+
+// Своя копия: задержка подсказки в библиотеке — константа внутреннего пакета.
+replace github.com/dweymouth/fyne-tooltip => ./third_party/fyne-tooltip

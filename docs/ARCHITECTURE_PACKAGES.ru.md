@@ -205,3 +205,4 @@
 | `tools/tplfmt` | Форматирует JSON шаблона так же, как `internal/jsonfmt`. |
 | `tools/win7guard` | CI: в общем коде нет ничего новее Go 1.20. |
 | `build/win7stub/go-fyne-pretty-view` | Пустая замена библиотеки показа JSON для сборки Windows 7. |
+| `third_party/fyne-tooltip` | Копия библиотеки подсказок (BSD-3-Clause) с одной правкой: подсказка появляется через 1,5 секунды. |

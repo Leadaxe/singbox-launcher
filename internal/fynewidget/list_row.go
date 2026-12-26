@@ -70,6 +70,9 @@ type ListRow struct {
 	// HoverOnly — выделение кнопок действий не открывает: выделено несколько
 	// строк, и действие у каждой читалось бы как общее.
 	HoverOnly bool
+	// Nested — строка внутри списка, у которой своего места в нём нет: стоит с
+	// отступом.
+	Nested bool
 
 	flag     string
 	icon     fyne.Resource
@@ -540,6 +543,14 @@ func (d *listRowRenderer) leadWidth() float32 {
 	return listRowLead + listRowGap
 }
 
+// inset — левое поле строки.
+func (d *listRowRenderer) inset() float32 {
+	if d.r.Nested {
+		return listRowInset + listRowLead + listRowGap
+	}
+	return listRowInset
+}
+
 func (d *listRowRenderer) MinSize() fyne.Size {
 	h := listRowHeight
 	lines := fyne.MeasureText("M", theme.TextSize(), fyne.TextStyle{Bold: true}).Height +
@@ -557,7 +568,7 @@ func (d *listRowRenderer) MinSize() fyne.Size {
 		}
 	}
 	// Остальные действия в минимум не входят: они ложатся на место текста.
-	return fyne.NewSize(2*listRowInset+d.leadWidth()+listRowMinText+always+d.valueWidth(), h)
+	return fyne.NewSize(listRowInset+d.inset()+d.leadWidth()+listRowMinText+always+d.valueWidth(), h)
 }
 
 func (d *listRowRenderer) Layout(size fyne.Size) {
@@ -577,7 +588,7 @@ func (d *listRowRenderer) Layout(size fyne.Size) {
 		g.Move(fyne.NewPos(0, 0))
 		g.Resize(fyne.NewSize(listRowGrip, size.Height))
 	}
-	x := listRowInset
+	x := d.inset()
 	lead := listRowLead
 	d.icon.Move(fyne.NewPos(x+(lead-listRowIcon)/2, (size.Height-listRowIcon)/2))
 	d.icon.Resize(fyne.NewSquareSize(listRowIcon))
@@ -601,16 +612,19 @@ func (d *listRowRenderer) Layout(size fyne.Size) {
 		place(d.r.always[i])
 	}
 	d.alwaysX = right
+	text := right // правый край текста строки
 	if !d.value.Hidden {
-		w, h := d.valueWidth(), d.value.MinSize().Height
-		right -= w
-		d.value.Move(fyne.NewPos(right, (size.Height-h)/2))
-		d.value.Resize(fyne.NewSize(w, h))
-		right -= listRowGap
+		w, m := d.valueWidth(), d.value.MinSize()
+		d.value.Move(fyne.NewPos(right-w, (size.Height-m.Height)/2))
+		d.value.Resize(fyne.NewSize(w, m.Height))
+		text -= w + listRowGap
+		// Кнопки стоят у самого числа, а не у края его колонки.
+		right -= m.Width + listRowGap
 	}
 	for i := len(d.r.actions) - 1; i >= 0; i-- {
 		place(d.r.actions[i])
 	}
+	right = fyne.Min(right, text)
 
 	width := fyne.Max(right-x, 0)
 	nameH := fyne.MeasureText("M", d.name.TextSize, d.name.TextStyle).Height
@@ -643,7 +657,7 @@ func (d *listRowRenderer) Layout(size fyne.Size) {
 			m.Move(fyne.NewPos(at, top+nameH+(detailH-listRowMark)/2))
 			m.Resize(fyne.NewSquareSize(listRowMark))
 			at, left = at+listRowMark+4, left-listRowMark-4
-		case i > 0:
+		case i > 0 && d.r.details[i-1].Text != "":
 			text = " · " + text
 		}
 		setFitted(t, text, left)

@@ -75,3 +75,6 @@ replace google.golang.org/protobuf => google.golang.org/protobuf v1.34.2
 // golang.org/x/net до v0.59 (пакеты iter/cmp, нет в Go 1.20). Модуль
 // подменён пустой заглушкой без зависимостей.
 replace github.com/ideaconnect/go-fyne-pretty-view/v2 => ./build/win7stub/go-fyne-pretty-view
+
+// Своя копия: задержка подсказки в библиотеке — константа внутреннего пакета.
+replace github.com/dweymouth/fyne-tooltip => ./third_party/fyne-tooltip
