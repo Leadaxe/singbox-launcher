@@ -6606,9 +6606,6 @@
   "Open NAT: peer-to-peer calls and games work.": {
     "value": "Открытый NAT: прямые звонки и игры работают."
   },
-  "Request goes by the routing rules of the running core": {
-    "value": "Запрос идёт по правилам маршрутизации работающего ядра"
-  },
   "Restricted NAT: calls and games usually work.": {
     "value": "Ограниченный NAT: звонки и игры обычно работают."
   },
@@ -6617,12 +6614,6 @@
   },
   "Through": {
     "value": "Через"
-  },
-  "URL check needs the daemon mode.": {
-    "value": "Для URL check нужен режим демона."
-  },
-  "URL check": {
-    "value": "URL check"
   },
   "address and port dependent": {
     "value": "зависит от адреса и порта"
