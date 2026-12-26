@@ -11,6 +11,7 @@ import (
 	"singbox-launcher/api"
 	"singbox-launcher/core"
 	"singbox-launcher/core/services"
+	tprof "singbox-launcher/internal/traffic"
 	"singbox-launcher/ui/configurator"
 )
 
@@ -52,7 +53,25 @@ func zzReadme(t *testing.T, app fyne.App, a *App, ac *core.AppController, w fyne
 	}
 	configurator.ShowConfigWizard(w)
 	zzProfiler(ac)
-	test.Pump(4 * time.Second)
+	test.Pump(1 * time.Second)
+	for i, e := range []tprof.TrafficEvent{
+		{Kind: tprof.EventDNSResolve, Domain: "mail.example.com", IP: "203.0.113.10", ProcessName: "Mail"},
+		{Kind: tprof.EventTCPOpen, Domain: "mail.example.com", IP: "203.0.113.10", Port: 993, ProcessName: "Mail", OutboundChain: []string{"direct-out"}, Rule: "Work"},
+		{Kind: tprof.EventDNSResolve, Domain: "video.example.net", IP: "198.51.100.24", ProcessName: "Browser"},
+		{Kind: tprof.EventUDPOpen, Domain: "video.example.net", IP: "198.51.100.24", Port: 443, ProcessName: "Browser", OutboundChain: []string{"🇩🇪 Germany", "video-out"}, Rule: "Video", UpBytes: 48210, DownBytes: 7340032},
+		{Kind: tprof.EventDNSFail, Domain: "old.example.org", ProcessName: "Browser"},
+		{Kind: tprof.EventTCPClose, Domain: "chat.example.com", IP: "192.0.2.61", Port: 443, ProcessName: "Messenger", OutboundChain: []string{"🇳🇱 Netherlands", "proxy-out"}, Rule: "Messengers", UpBytes: 18432, DownBytes: 262144, Duration: 74 * time.Second},
+		{Kind: tprof.EventTCPOpen, Domain: "git.example.dev", IP: "192.0.2.77", Port: 443, ProcessName: "git", OutboundChain: []string{"🇳🇱 Netherlands", "proxy-out"}, Rule: "Work", UpBytes: 2048, DownBytes: 91750},
+		{Kind: tprof.EventUDPClose, Domain: "time.example.com", IP: "192.0.2.5", Port: 123, ProcessName: "timed", OutboundChain: []string{"direct-out"}, UpBytes: 48, DownBytes: 48, Duration: time.Second},
+	} {
+		e.TS, e.Confidence, e.ProcessPath = time.Now().Add(time.Duration(i-9)*time.Second), tprof.ConfVerified, "/usr/bin/"+e.ProcessName
+		e.Network = "tcp"
+		if e.Kind == tprof.EventUDPOpen || e.Kind == tprof.EventUDPClose {
+			e.Network = "udp"
+		}
+		tprof.GetInstance().PushEvent(e)
+	}
+	test.Pump(3 * time.Second)
 	for _, x := range app.Driver().AllWindows() {
 		if before[x] || zzTabs(x.Content()) == nil {
 			continue
