@@ -40,14 +40,21 @@ func (s *Server) stateItemRows() []struct {
 	}{
 		{"PATCH", "/rules/enabled", ClassChange, "Switch one rule on or off (?num=|name=|ref=)", s.enabledWith(s.enableRule)},
 		{"PATCH", "/servers/enabled", ClassChange, "Switch one server on or off (?tag=&folder=)", s.enabledWith(enableNode(state.SourceKindServer, "server"))},
+		{"PATCH", "/servers/certificate", ClassChange, "Fix the certificate of an OpenConnect server (?tag=&folder=)", s.certificatePatch},
 		{"POST", "/servers/copy", ClassChange, "Copy one server, its key stays here (?tag=&folder=)", s.serverCopy},
 		{"POST", "/folders/copy", ClassChange, "Copy a folder with its servers (?folder=)", s.folderCopy},
+		{"POST", "/folders/reorder", ClassChange, "Set the order of the members of a folder (?folder=)", s.reorderWith(reorderFolderNodes)},
+		{"PATCH", "/folders", ClassChange, "Change a folder: name, tag prefix and postfix, group, detour (?folder=)", s.folderPatch},
 		{"PATCH", "/folders/enabled", ClassChange, "Switch a folder on or off (?folder=)", s.enabledWith(enableFolder)},
 
 		{"GET", "/subscriptions", ClassRead, "List subscriptions; ?subscription= — one with its nodes", s.subscriptionsGet},
 		{"POST", "/subscriptions", ClassChange, "Add a subscription", s.subscriptionAdd},
+		{"PATCH", "/subscriptions", ClassChange, "Change a subscription: address, interval, name, prefix, group, detour, identity, import rules (?subscription=)", s.subscriptionPatch},
 		{"DELETE", "/subscriptions", ClassDangerous, "Delete a subscription with its nodes (?subscription=)", s.subscriptionDelete},
 		{"PATCH", "/subscriptions/enabled", ClassChange, "Switch a subscription on or off (?subscription=)", s.enabledWith(enableSubscription)},
+
+		{"GET", "/sources", ClassRead, "Everything of the Sources tab in its order: servers, folders, subscriptions, chains, groups", sourcesGet},
+		{"POST", "/sources/reorder", ClassChange, "Set the order of the Sources tab", s.reorderWith(reorderSources)},
 
 		{"GET", "/chains", ClassRead, "List chains; ?tag=&folder= — one", s.nodesGet(state.SourceKindChain, "chain")},
 		{"DELETE", "/chains", ClassDangerous, "Delete a chain (?tag=&folder=&target=)", s.nodeDelete(state.SourceKindChain, "chain")},
@@ -62,6 +69,15 @@ func (s *Server) stateItemRows() []struct {
 		{"GET", "/directions", ClassRead, "List Directions; ?tag= — one", s.directionsGet},
 		{"DELETE", "/directions", ClassDangerous, "Delete a Direction (?tag=&target=)", s.directionDelete},
 		{"PATCH", "/directions/enabled", ClassChange, "Switch a Direction on or off (?tag=)", s.enabledWith(s.enableDirection)},
+
+		{"POST", "/directions/reorder", ClassChange, "Set the order of Directions", s.reorderWith(reorderDirections)},
+		{"POST", "/directions/restore", ClassChange, "Bring back deleted Directions of the template (?tag=)", s.directionsRestore},
+
+		{"GET", "/route", ClassRead, "The default Direction: where traffic without a rule goes", s.routeGet},
+		{"PATCH", "/route", ClassChange, "Set the default Direction", s.routePatch},
+
+		{"POST", "/rules/update-sets", ClassChange, "Download the rule sets of the rules again now", s.ruleSetsUpdate},
+		{"POST", "/dns/cache/clear", ClassChange, "Drop the cached DNS answers of the running core", s.dnsCacheClear},
 
 		{"GET", "/mixins", ClassRead, "List mixins in the order they are applied; ?id= — one", mixinsGet},
 		{"POST", "/mixins", ClassChange, "Add a mixin to the end of the list", s.mixinAdd},
@@ -144,8 +160,14 @@ type change struct {
 // блокировкой файла, пересборка. Ничего не изменилось — файл не
 // переписывается и конфиг не пересобирается. false — отказ уже написан.
 func (s *Server) changeItem(w http.ResponseWriter, acc stateAccess, edit func(st *state.State) (change, error)) bool {
+	return s.changeItemField(w, acc, enabledField, edit)
+}
+
+// changeItemField — changeItem; field — поле запроса, к которому относится отказ
+// из-за круга (stateedit.WatchLinks).
+func (s *Server) changeItemField(w http.ResponseWriter, acc stateAccess, field string, edit func(st *state.State) (change, error)) bool {
 	return s.changeItemBy(w, acc, edit, func(run func(st *state.State) error) bool {
-		return s.editStateField(w, acc, enabledField, run)
+		return s.editStateField(w, acc, field, run)
 	})
 }
 

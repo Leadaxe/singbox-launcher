@@ -125,6 +125,10 @@ func (s *Server) stateServersWith(w http.ResponseWriter, r *http.Request, acc st
 			return
 		}
 		rows, stale := s.nodeStates(acc, st)
+		if tag := r.URL.Query().Get("tag"); tag != "" {
+			s.serverGet(w, r, st, rows, stale)
+			return
+		}
 		all := r.URL.Query().Get("all") == "1"
 		servers := make([]stateedit.NodeState, 0, len(rows))
 		for _, row := range rows {
@@ -182,6 +186,10 @@ func (s *Server) stateServersWith(w http.ResponseWriter, r *http.Request, acc st
 		writeJSON(w, http.StatusOK, out)
 
 	case http.MethodPatch:
+		if !onlyDetour(r) {
+			s.serverSettingsPatch(w, r, acc)
+			return
+		}
 		// Смена detour существующего узла: {"detour":{"tag","folder"}} ставит,
 		// {"detour":null} снимает; так же handshake_detour — jump-сервер узла
 		// WARP. Нужна тестам с impair (SPEC 164 ядра):
@@ -313,6 +321,15 @@ func (s *Server) stateFoldersWith(w http.ResponseWriter, r *http.Request, acc st
 		st, err := acc.load()
 		if err != nil {
 			writeJSON(w, stateErrStatus(err), map[string]any{"error": err.Error()})
+			return
+		}
+		if ref := r.URL.Query().Get("folder"); ref != "" {
+			folder, record, err := stateedit.GetFolder(st, ref)
+			if err != nil {
+				writeStateEditError(w, err)
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"folder": folder, "record": record})
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"folders": stateedit.ListFolders(st)})

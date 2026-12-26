@@ -11,6 +11,9 @@
 - **The AI chat can now create an auto group and change it**: its name, servers and their order, mode and settings — on this computer and on a connected machine. Before, it could only switch such a group on or off and delete it. The same is available to scripts through the [Debug API](../API.md#auto-groups).
 - **An imported group in which the server is chosen by hand stays such a group** after Save in its window and keeps its default server. Before, Save turned it into an auto group. Its window no longer shows the auto-select settings.
 - **An auto group can take the auto-select group of a Direction from the template**, for example `proxy-out-auto`: it is now in the list of members to add.
+- **AI chat and Debug API can change what only the windows could.** For this computer and for a remote machine: the address, update interval, prefix, group, detour, identity and import rules of a subscription; the name, prefix, group and detour of a folder; the order of sources, servers in a folder and Directions; the Default direction; deleted Directions of the template; the settings of WireGuard, OpenVPN, OpenConnect and Tailscale servers, a saved Tailscale exit node, the certificate of an OpenConnect server; a download of rule sets now; clearing the DNS cache. The assistant can also read the built config of this computer, with labels instead of the keys. Rules and chains follow a renamed group, as in the window.
+- **Common settings through the Debug API:** auto-update and defaults of subscriptions, device ID, ping test, language and translations, Dock icon, start with Windows, stop of the VPN on quit, a download of the template. For machines — their order, secret and import from another copy of the launcher.
+- **A system or architecture of a machine changed through the Debug API now reaches its config.** Before, the build kept the one saved in the settings of the machine.
 
 ### Technical / Internal
 - Contract 1.1.272.
@@ -24,6 +27,9 @@
 - **AI-чат теперь создаёт авто-группы и меняет их**: имя, серверы и их порядок, режим и настройки — на этом компьютере и на подключённой машине. Раньше он мог такую группу только включить, выключить или удалить. То же доступно скриптам через [Debug API](../API.ru.md#auto-groups).
 - **Импортированная группа, где сервер выбирают вручную, остаётся такой** после Save в её окне и сохраняет сервер по умолчанию. Раньше Save превращал её в авто-группу. Настроек автовыбора в её окне больше нет.
 - **В авто-группу можно добавить группу автовыбора Направления из шаблона**, например `proxy-out-auto`: теперь она есть в списке при добавлении.
+- **AI-чат и Debug API умеют менять то, что раньше меняли только окна.** На этом компьютере и на удалённой машине: адрес, период обновления, префикс, группу, detour, идентификацию и правила импорта подписки; имя, префикс, группу и detour папки; порядок источников, серверов в папке и Направлений; Default direction; удалённые Направления шаблона; настройки серверов WireGuard, OpenVPN, OpenConnect и Tailscale, сохранённый выход Tailscale, сертификат сервера OpenConnect; загрузку наборов правил сейчас; сброс кэша DNS. Помощница может и прочитать собранный конфиг этого компьютера, с метками вместо ключей. Правила и цепочки идут за переименованной группой, как в окне.
+- **Общие настройки через Debug API:** автообновление и умолчания подписок, ID устройства, проверка серверов, язык и переводы, значок в Dock, запуск вместе с Windows, остановка VPN при выходе, загрузка шаблона. У машин — их порядок, секрет и перенос из другой копии лаунчера.
+- **Система или архитектура машины, изменённая через Debug API, теперь доходит до её конфига.** Раньше сборка брала прежнюю из настроек машины.
 
 ### Техническое / Внутреннее
 - Контракт 1.1.272.

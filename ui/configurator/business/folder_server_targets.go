@@ -158,11 +158,23 @@ func captureOwnServers(m *wizardmodels.WizardModel) []corestate.OwnServer {
 // узнать об этом пользователь обязан сейчас. Переименование корневого сервера ведёт
 // RenameRootNodeRefs: у корневого имени ссылок больше.
 func retargetOwnServers(m *wizardmodels.WizardModel, before []corestate.OwnServer, relinked map[ownServerKey]ownServerKey) []string {
+	return retargetOwnServersIn(m, modelTargets(m), before, relinked)
+}
+
+// targetNames — обход целей правил и DNS-серверов: у окна они в модели, у
+// Debug API — в состоянии. Возвращает имена задетых.
+type targetNames func(decide rootRefDecide) (rules, dns []string)
+
+func modelTargets(m *wizardmodels.WizardModel) targetNames {
+	return func(decide rootRefDecide) (rules, dns []string) { return editRuleAndDNSTargets(m, decide) }
+}
+
+func retargetOwnServersIn(m *wizardmodels.WizardModel, targets targetNames, before []corestate.OwnServer, relinked map[ownServerKey]ownServerKey) []string {
 	if m == nil || len(before) == 0 {
 		return nil
 	}
 	used := map[string]bool{}
-	editRuleAndDNSTargets(m, func(name string) (string, rootRefAction) {
+	targets(func(name string) (string, rootRefAction) {
 		used[name] = true
 		return name, rootRefMiss
 	})
@@ -208,10 +220,13 @@ func retargetOwnServers(m *wizardmodels.WizardModel, before []corestate.OwnServe
 	}
 	var names []string
 	if len(renames) > 0 {
-		rules, dns := editRuleAndDNSTargets(m, rootRenames(renames))
+		rules, dns := targets(rootRenames(renames))
 		names = append(rules, dns...)
 	}
-	rules, dns := TargetsNamed(m, lost)
+	if len(lost) == 0 {
+		return names
+	}
+	rules, dns := targets(namedOnly(lost))
 	for _, name := range append(rules, dns...) {
 		names = append(names, locale.Tf("%s (choose a new target)", name))
 	}
@@ -273,6 +288,10 @@ func RetargetAfterFolderTagPolicy(m *wizardmodels.WizardModel, edit func()) []st
 		edit()
 		return nil
 	}
+	return retargetAfterFolderTagPolicy(m, modelTargets(m), edit)
+}
+
+func retargetAfterFolderTagPolicy(m *wizardmodels.WizardModel, targets targetNames, edit func()) []string {
 	before := captureOwnServers(m)
 	policies := make(map[string]corestate.TagPolicy, len(m.Sources))
 	for i := range m.Sources {
@@ -288,7 +307,7 @@ func RetargetAfterFolderTagPolicy(m *wizardmodels.WizardModel, edit func()) []st
 			affected = appendUniqueAll(affected, freeFolderServerNames(m, i, relinked))
 		}
 	}
-	return appendUniqueAll(affected, retargetOwnServers(m, before, relinked))
+	return appendUniqueAll(affected, retargetOwnServersIn(m, targets, before, relinked))
 }
 
 // freeFolderServerNames даёт свободные имена серверам папки sources[at], чьи
@@ -372,12 +391,17 @@ func TargetsNamed(m *wizardmodels.WizardModel, tags map[string]bool) (rules, dns
 	if m == nil || len(tags) == 0 {
 		return nil, nil
 	}
-	return editRuleAndDNSTargets(m, func(name string) (string, rootRefAction) {
+	return editRuleAndDNSTargets(m, namedOnly(tags))
+}
+
+// namedOnly — решение «только назвать» для имён tags.
+func namedOnly(tags map[string]bool) rootRefDecide {
+	return func(name string) (string, rootRefAction) {
 		if tags[name] {
 			return name, rootRefName
 		}
 		return name, rootRefMiss
-	})
+	}
 }
 
 // SwitchTargets переводит правила и DNS-серверы с целей tags на target.

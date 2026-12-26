@@ -88,8 +88,10 @@ func (s *Server) remoteEndpoints() []apiEndpoint {
 		// Реестр машин.
 		{"GET", "/remote/machines", ClassRead, true, "List machines", s.handleRemoteMachines},
 		{"POST", "/remote/machines", ClassDangerous, true, "Pair a new machine (invite)", s.handleRemoteMachines},
+		{"POST", "/remote/machines/reorder", ClassDangerous, true, "Set the order of the machines", s.handleRemoteReorder},
+		{"POST", "/remote/machines/import", ClassDangerous, true, "Take machines with their keys and settings from the data folder of another copy of the launcher", s.handleRemoteImport},
 		{"GET", "/remote/machines/{id}", ClassRead, true, "Get a machine", s.handleRemoteMachineByID},
-		{"PATCH", "/remote/machines/{id}", ClassDangerous, true, "Update a machine: name, address, platform, ssh, auto-deploy", s.handleRemoteMachineByID},
+		{"PATCH", "/remote/machines/{id}", ClassDangerous, true, "Update a machine: name, address, secret, platform, ssh, auto-deploy", s.handleRemoteMachineByID},
 		{"DELETE", "/remote/machines/{id}", ClassDangerous, true, "Remove a machine from the launcher", s.handleRemoteMachineByID},
 		{"POST", "/remote/machines/{id}/repair", ClassDangerous, true, "Re-pair with a fresh invite (new client key)", s.handleRemoteRepair},
 		{"POST", "/remote/machines/{id}/profile/copy-from", ClassDangerous, true, "Copy wizard profile from another machine", s.handleRemoteProfileCopyFrom},
@@ -371,13 +373,15 @@ func (s *Server) handleRemoteMachineByID(w http.ResponseWriter, r *http.Request)
 			InitSystem *string `json:"init_system"`
 			// SPEC 164: авто-деплой обновлений подписок.
 			AutoDeploySubscriptions *bool `json:"auto_deploy_subscriptions"`
+			// Secret — секрет службы машины; "" — без секрета.
+			Secret *string `json:"secret"`
 		}
 		if err := decodeJSONBody(r, &req); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid body: " + err.Error()})
 			return
 		}
-		if req.Name == nil && req.Addr == nil && req.GOOS == nil && req.GOARCH == nil && req.SSH == nil && req.InitSystem == nil && req.AutoDeploySubscriptions == nil {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "nothing to update: pass name, addr, goos, goarch, ssh, init_system and/or auto_deploy_subscriptions"})
+		if req.Name == nil && req.Addr == nil && req.GOOS == nil && req.GOARCH == nil && req.SSH == nil && req.InitSystem == nil && req.AutoDeploySubscriptions == nil && req.Secret == nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "nothing to update: pass name, addr, goos, goarch, ssh, init_system, secret and/or auto_deploy_subscriptions"})
 			return
 		}
 		cur, _, err := s.remote.Registry.Get(id)
@@ -402,7 +406,18 @@ func (s *Server) handleRemoteMachineByID(w http.ResponseWriter, r *http.Request)
 				s.remote.Pool.Invalidate(id)
 			}
 		}
+		if req.Secret != nil {
+			if err := s.remote.Registry.SetSecret(id, *req.Secret); err != nil {
+				writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+				return
+			}
+			// Старый транспорт ходит с прежним секретом.
+			s.remote.Pool.Invalidate(id)
+		}
 		if req.GOOS != nil || req.GOARCH != nil {
+			if !guardStateSchema(w, s.machineStateAccess(id)) {
+				return
+			}
 			goos, goarch := cur.GOOS, cur.GOARCH
 			if req.GOOS != nil {
 				goos = *req.GOOS
@@ -412,6 +427,10 @@ func (s *Server) handleRemoteMachineByID(w http.ResponseWriter, r *http.Request)
 			}
 			if err := s.remote.Registry.SetPlatform(id, goos, goarch); err != nil {
 				writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+				return
+			}
+			if err := s.setProfilePlatform(id, req.GOOS, req.GOARCH); err != nil {
+				writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "the platform is saved in the list of machines, but not in the settings of the machine: " + err.Error()})
 				return
 			}
 		}
@@ -681,20 +700,29 @@ func (s *Server) handleRemoteConfigActive(w http.ResponseWriter, r *http.Request
 
 // handleRemoteConfigBuilt — GET: локально собранный config.json машины.
 func (s *Server) handleRemoteConfigBuilt(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "GET required"})
+	if !methodAllowed(w, r, http.MethodGet) {
 		return
 	}
-	id, ok := s.remoteMachineID(w, r)
-	if !ok {
-		return
+	if id, ok := s.remoteMachineID(w, r); ok {
+		writeBuiltConfig(w, platform.GetRemoteConfigPathFor(s.remote.DataDir, id),
+			"built config does not exist yet — configure the machine first (wizard Save)")
 	}
-	raw, err := os.ReadFile(platform.GetRemoteConfigPathFor(s.remote.DataDir, id))
+}
+
+// handleConfigBuilt — GET /config/built: собранный config.json этого компьютера.
+func (s *Server) handleConfigBuilt(w http.ResponseWriter, r *http.Request) {
+	if methodAllowed(w, r, http.MethodGet) {
+		writeBuiltConfig(w, s.facade.GetConfigPath(), "built config does not exist yet — build it with POST /action/rebuild-config")
+	}
+}
+
+// writeBuiltConfig отдаёт собранный конфиг как есть; missing — ответ, когда его
+// нет.
+func writeBuiltConfig(w http.ResponseWriter, path, missing string) {
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			writeJSON(w, http.StatusNotFound, map[string]any{
-				"error": "built config does not exist yet — configure the machine first (wizard Save)",
-			})
+			writeJSON(w, http.StatusNotFound, map[string]any{"error": missing})
 			return
 		}
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
