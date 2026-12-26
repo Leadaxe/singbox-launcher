@@ -9551,8 +9551,8 @@
   "no enabled servers": {
     "value": "нет включённых серверов"
   },
-  "from a rule": {
-    "value": "из правила"
+  "from the Rules tab": {
+    "value": "с вкладки «Правила»"
   },
   "(empty rule)": {
     "value": "(пустое правило)"

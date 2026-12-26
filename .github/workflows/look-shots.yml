@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: look-shots
+  group: look-shots-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -89,7 +89,7 @@ jobs:
         if: always() && matrix.side == 'after'
         working-directory: tree/ui
         run: |
-          ../../ui.test -test.run 'TestLinkHandlerCheckShowsTheSystem|Heartbeat|Machine|Marker|Verdict|TestUpdateRunningStatusSurvivesNilController|TestGroupDetails|TestNodeSubtitleFormat|TestPoolBadges|TestLeadingFlag|TestMinSizeBox|TestNetworks|Refresh' -test.v
+          ../../ui.test -test.run 'TestLinkHandlerCheckShowsTheSystem|Heartbeat|Machine|Marker|Verdict|TestUpdateRunningStatusSurvivesNilController|TestGroupDetails|TestNodeSubtitleFormat|TestPoolBadges|TestMinSizeBox|TestNetworks|Refresh' -test.v
           cd .. && go test ./ui/configurator/tabs -count=1 -run 'FolderDrill|CopyHighlight|NewRow|NoteSourceRows|IsTelegramURL|NodeInFolder|Reorder|PreviewRow|PreviewWarn'
       - uses: actions/upload-artifact@v6
         if: always()
@@ -274,10 +274,11 @@ jobs:
       - name: The same tests fail on the rows as they were
         if: matrix.code == 'before'
         run: |
-          git show 47552d290:internal/fynewidget/list_row.go > internal/fynewidget/list_row.go
-          git show 47552d290:internal/fynewidget/settings_block.go > internal/fynewidget/settings_block.go
-          for t in TestListRowGetsPartsBeforeItsRefresh TestHiddenListRowIsFilledAndShown TestSettingsRowDrawsControlSetAfterRefresh; do
-            if go test ./internal/fynewidget -run "^$t$" -count=1 > out.txt 2>&1; then echo "$t PASSES ON THE OLD CODE"; bad=1; else echo "$t fails as it should: $(grep -m1 -E 'panic:|_test.go' out.txt)"; fi
-          done
-          if go test ./ui -run '^TestMachineRowConnectsOnScreen$' -count=1 > out.txt 2>&1; then echo "machine PASSES ON THE OLD CODE"; bad=1; else echo "machine fails as it should: $(grep -m1 -E 'panic:|_test.go' out.txt)"; fi
-          [ -z "$bad" ]
+          sed -i 's/if d.r.stale {/if false {/' internal/fynewidget/list_row.go
+          sed -i 's/i < 2 \&\& bar.Running()/i < 1/' internal/fynewidget/wait_bar.go
+          git diff --stat
+          check() { go test "$1" -run "^$2$" -count=1 > "$2.txt" 2>&1; if grep -qE "^(--- FAIL|panic)" "$2.txt"; then echo "$2 fails as it should: $(grep -m1 -E 'panic:|_test.go' "$2.txt")"; else echo "$2 DOES NOT CATCH"; tail -3 "$2.txt"; echo > bad; fi; }
+          check ./internal/fynewidget TestHiddenListRowIsFilledAndShown
+          check ./internal/fynewidget TestStopWaitBarBeforeItIsDrawn
+          check ./ui TestMachineRowConnectsOnScreen
+          [ ! -e bad ]

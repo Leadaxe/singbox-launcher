@@ -26,7 +26,7 @@ func zzProfiler(ac *core.AppController) { trafficWindowManager(ac, func() {}).Sh
 
 // zzRows — строка списка во всех состояниях.
 func zzRows(app fyne.App) {
-	use := func(r *fynewidget.ListRow) { r.AddAction("Use", icons.Start, "Use this server", nil) }
+	use := func(r *fynewidget.ListRow) { r.AddLeadAction(icons.Start, "Use this server", nil) }
 	server := func(name, sub, delay string, color fyne.ThemeColorName, f func(*fynewidget.ListRow)) fyne.CanvasObject {
 		r := fynewidget.NewListRow()
 		r.SetServer(name, "")

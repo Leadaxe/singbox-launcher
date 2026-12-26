@@ -210,12 +210,17 @@ func buildRuleDNSMirrorRow(model *wizardmodels.WizardModel, rows *rowList, cr *w
 		part.Color = theme.ColorNameWarning
 	}
 	var details fynewidget.RowDetails
+	details.Words(locale.T("from the Rules tab"))
 	details.Part(part)
-	details.Words(locale.T("from a rule"))
 	row.SetDetails(details...)
 
-	// Места и переключателя у неё нет: порядок и включение — у самого правила.
+	// Переключатель заперт, места в списке у неё нет: включение и порядок — у
+	// самого правила.
 	row.Nested = true
+	enable := fynewidget.NewSwitch(nil)
+	enable.Checked = true
+	enable.Disable()
+	row.AddAlways(enable)
 	rows.add(row, cr, -1, false)
 }
 

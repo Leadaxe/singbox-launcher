@@ -83,8 +83,10 @@ type ListRow struct {
 
 	actions []*RowButton
 	always  []fyne.CanvasObject
-	stale   bool // данные новее рисунка, см. listRowRenderer.update
-	grip    *DragHandle
+	// leadAction — одна из actions, стоит на месте значка.
+	leadAction *RowButton
+	stale      bool // данные новее рисунка, см. listRowRenderer.update
+	grip       *DragHandle
 
 	hovered, focused bool
 	region           int // над чем мышь: см. regionAt
@@ -156,6 +158,14 @@ func (r *ListRow) AddAction(text string, icon fyne.Resource, tip string, tapped 
 	b.SetToolTip(tip)
 	r.actions = append(r.actions, b)
 	r.partsChanged()
+	return b
+}
+
+// AddLeadAction — главное действие строки на месте её значка: значок уступает
+// ему, когда видны кнопки. text — подсказка и имя в меню.
+func (r *ListRow) AddLeadAction(icon fyne.Resource, text string, tapped func()) *RowButton {
+	b := r.AddAction("", icon, text, tapped)
+	r.leadAction = b
 	return b
 }
 
@@ -511,6 +521,9 @@ func (d *listRowRenderer) update() {
 	for _, b := range r.actions {
 		b.Hidden = b.Unavailable || !visible && !b.Pinned
 	}
+	if r.leadAction != nil && !r.leadAction.Hidden {
+		d.icon.Hidden = true
+	}
 	if r.grip != nil {
 		r.grip.Hidden = !visible
 	}
@@ -579,6 +592,11 @@ func (d *listRowRenderer) Layout(size fyne.Size) {
 	x := d.inset()
 	d.icon.Move(fyne.NewPos(x+(listRowLead-listRowIcon)/2, (size.Height-listRowIcon)/2))
 	d.icon.Resize(fyne.NewSquareSize(listRowIcon))
+	if b := d.r.leadAction; b != nil {
+		m := b.MinSize()
+		b.Move(fyne.NewPos(x+(listRowLead-m.Width)/2, (size.Height-m.Height)/2))
+		b.Resize(m)
+	}
 	x += d.leadWidth()
 
 	right := size.Width - listRowInset
@@ -596,19 +614,18 @@ func (d *listRowRenderer) Layout(size fyne.Size) {
 		place(d.r.always[i])
 	}
 	d.alwaysX = right
-	text := right // правый край текста строки
 	if !d.value.Hidden {
-		w, m := d.valueWidth(), d.value.MinSize()
-		d.value.Move(fyne.NewPos(right-w, (size.Height-m.Height)/2))
-		d.value.Resize(fyne.NewSize(w, m.Height))
-		text -= w + listRowGap
-		// Кнопки стоят у самого числа, а не у края его колонки.
-		right -= m.Width + listRowGap
+		w, h := d.valueWidth(), d.value.MinSize().Height
+		right -= w
+		d.value.Move(fyne.NewPos(right, (size.Height-h)/2))
+		d.value.Resize(fyne.NewSize(w, h))
+		right -= listRowGap
 	}
 	for i := len(d.r.actions) - 1; i >= 0; i-- {
-		place(d.r.actions[i])
+		if d.r.actions[i] != d.r.leadAction {
+			place(d.r.actions[i])
+		}
 	}
-	right = fyne.Min(right, text)
 
 	width := fyne.Max(right-x, 0)
 	nameH := fyne.MeasureText("M", d.name.TextSize, d.name.TextStyle).Height
