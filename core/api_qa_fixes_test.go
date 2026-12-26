@@ -105,7 +105,7 @@ func qaServer(tag string) state.Node {
 // TestFolderThroughItsOwnGroup — папка и подписка, показанные одной группой, не
 // идут прямо через эту же группу или её автовыбор, в каком бы порядке это ни
 // включали. Через Направление или группу, куда она входит, — идут, как в 2.5.1, и
-// ответ говорит, что станет с группой. Один сервер из нескольких идёт: его сборка
+// ответ говорит, что станет с группой; кроме Направления, где других серверов нет. Один сервер из нескольких идёт: его сборка
 // вынимает из группы.
 func TestFolderThroughItsOwnGroup(t *testing.T) {
 	both := &state.FolderReplace{Mode: state.FolderReplaceBoth, Tag: "Fold"}
@@ -119,6 +119,7 @@ func TestFolderThroughItsOwnGroup(t *testing.T) {
 			ok      bool
 			warn    string // конец предупреждения; через — имя, которое осталось у серверов
 			through string
+			alone   bool // отказ: кроме папки, в Направлении серверов нет
 		}{
 			{name: "its group", replace: both, body: `{"detour":{"tag":"Fold"}}`},
 			{name: "its auto-select", replace: both, body: `{"detour":{"tag":"Fold-auto"}}`},
@@ -130,6 +131,8 @@ func TestFolderThroughItsOwnGroup(t *testing.T) {
 			{name: "the group after detour", detour: "Fold", body: `{"replace":{"mode":"both","tag":"Fold"}}`},
 			{name: "the group after detour to a Direction", detour: "mine", body: `{"replace":{"mode":"both","tag":"Fold"}}`, ok: true, warn: `The servers stay in the config and connect through "mine". If this is what you want, nothing needs to be done.`, through: "mine"},
 			{name: "both at once", body: `{"replace":{"mode":"both","tag":"Fold"},"detour":{"tag":"mine"}}`, ok: true, warn: `The servers stay in the config and connect through "mine". If this is what you want, nothing needs to be done.`, through: "mine"},
+			{name: "a Direction with nobody else", replace: both, body: `{"detour":{"tag":"alone"}}`, alone: true},
+			{name: "the group after detour to a Direction with nobody else", detour: "alone", body: `{"replace":{"mode":"both","tag":"Fold"}}`, alone: true},
 			{name: "another server", replace: both, body: `{"detour":{"tag":"hop"}}`, ok: true},
 			{name: "an old circle beside", replace: both, detour: "Fold", body: `{"tag_prefix":"x:"}`, ok: true},
 			{name: "the old circle is broken", replace: both, detour: "Fold", body: `{"detour":null}`, ok: true},
@@ -149,6 +152,7 @@ func TestFolderThroughItsOwnGroup(t *testing.T) {
 						Group: &state.AutoGroup{GroupType: "urltest", Members: []state.NodeLink{{Type: "node", Tag: "Fold"}}}}}
 					st.Sources = []state.Source{src, grp, {ID: "HOP", Node: qaServer("hop")}}
 					st.Directions = append(st.Directions, configtypes.Direction{Tag: "mine", Type: "selector", AddOutbounds: []string{"Fold", "direct-out"},
+						Filters: map[string]interface{}{"tag": "/^hop$/i"}}, configtypes.Direction{Tag: "alone", Type: "selector", AddOutbounds: []string{"Fold", "direct-out"},
 						Filters: map[string]interface{}{"tag": "/^none$/i"}})
 				})
 				at := "/state/" + kind + "s?" + kind + "=Work"
@@ -176,6 +180,12 @@ func TestFolderThroughItsOwnGroup(t *testing.T) {
 				}
 				out := b.call(422, "PATCH", at, tc.body)
 				text, _ := out["error"].(string)
+				if tc.alone {
+					if !strings.Contains(text, `cannot go through "alone": apart from it, "alone" has no servers, so its servers would connect directly, past the VPN.`) {
+						t.Errorf("refusal: %q", text)
+					}
+					return
+				}
 				if !strings.Contains(text, `"a" goes through`) || !strings.HasSuffix(text, "this is a circle, the traffic would never get out. Nothing was changed.") {
 					t.Errorf("refusal: %q", text)
 				}
