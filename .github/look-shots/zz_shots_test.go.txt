@@ -244,6 +244,10 @@ func TestZZ(t *testing.T) {
 			zzMachines(t, app, ac, pre)
 			d := services.RemoteDaemon{ID: "router", Name: "Router", Addr: "127.0.0.1:1", GOOS: "linux", GOARCH: "arm64"}
 			grab("source", func() { configurator.ShowConfigWizardOpenSource(w, "🇯🇵 Tokyo") })
+			grab("chain", func() { configurator.ShowConfigWizardOpenSource(w, "chain-1") })
+			grab("folder", func() { configurator.ShowConfigWizardOpenSource(w, "Личные") })
+			grab("sub", func() { configurator.ShowConfigWizardOpenSource(w, "Proton NL") })
+			grab("auto", func() { configurator.ShowConfigWizardOpenSource(w, "g-failover") })
 			grab("rows", func() { zzRows(app) })
 			grab("profiler", func() { zzProfiler(ac) })
 			grab("service", func() { OpenConnectionWindow(ac, func() {}) })
@@ -259,6 +263,38 @@ func TestZZ(t *testing.T) {
 			grab("log", func() { OpenLogViewerWindow(ac) })
 			grab("errors", func() { openErrorJournalWindow(ac, "") })
 			grab("coretools", func() { openCoreDiagnosticsWindow(ac, core.CoreTarget{}, "Local") })
+			grab("machineservice", func() {
+				panel := &machineListPanel{ac: ac, registry: services.NewRemoteRegistry(l.Data), rows: map[string]*machineRow{},
+					health: map[string]services.RemoteHealth{}, commands: map[string]serviceCommandsCache{}}
+				OpenServiceWindow(ac, newRemoteServiceSource(panel, d), serviceTabAuto)
+			})
+			// Every window once more: as narrow as it goes, then with a large font.
+			if strings.Contains(pre, "dark") {
+				wins := app.Driver().AllWindows()
+				again := func(kind string) {
+					for i, x := range wins {
+						if x == w || x.Title() == "SystrayMonitor" {
+							continue
+						}
+						x.Resize(x.Content().MinSize())
+						n := fmt.Sprintf("%s%s-%02d-%s", pre, kind, i, zzName.ReplaceAllString(x.Title(), "_"))
+						tabs := zzTabs(x.Content())
+						if tabs == nil {
+							zzShot(t, x, n)
+							continue
+						}
+						for j := range tabs.Items {
+							tabs.SelectIndex(j)
+							test.Pump(60 * time.Millisecond)
+							zzShot(t, x, fmt.Sprintf("%s-t%d", n, j))
+						}
+					}
+				}
+				again("least")
+				fyne.DoAndWait(func() { app.Settings().SetTheme(zzLarge{app.Settings().Theme()}) })
+				test.Pump(300 * time.Millisecond)
+				again("large")
+			}
 			
 		}
 	}
