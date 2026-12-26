@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/connectivity"
 	emptypb "google.golang.org/protobuf/types/known/emptypb"
 
 	"singbox-launcher/api"
@@ -89,6 +90,9 @@ type DaemonBackend struct {
 	// добавлять трафик ради кружка.
 	linkMu sync.Mutex
 	link   DaemonLinkState
+
+	// coreUp — работает ли ядро, по тому же стриму: им живут остальные подписки.
+	coreUp coreGate
 
 	// appliedProxy — строка системного прокси последнего успешного apply
 	// (string; "" — прокси не просили). Windows: лаунчер ставит его сам
@@ -708,6 +712,7 @@ func (b *DaemonBackend) superviseStatus() {
 		if err != nil {
 			debuglog.DebugLog("daemon.supervisor: status stream unavailable: %v", err)
 		}
+		b.coreUp.set(false) // демон молчит: о ядре ничего не известно
 		// Промах канала: стрим не поднялся или оборвался. Закрытие по Close
 		// (ctx отменён) промахом не считается — там уже нечего показывать.
 		if b.ctx.Err() == nil && b.isActive() && b.noteLinkFail(err) {
@@ -718,10 +723,28 @@ func (b *DaemonBackend) superviseStatus() {
 			return
 		case <-time.After(backoff):
 		}
-		if backoff < 10*time.Second {
+		// Без этого стрима не видно и того, что служба вернулась: паузы короткие,
+		// и своя пауза набора у grpc (до двух минут) не ждётся.
+		if backoff < 4*time.Second {
 			backoff *= 2
 		}
+		b.redial()
 	}
+}
+
+// redial набирает оборванный канал к демону сразу и недолго ждёт итога.
+func (b *DaemonBackend) redial() {
+	if b.ctx.Err() != nil {
+		return
+	}
+	conn, err := b.grpcConn()
+	if err != nil || conn.GetState() != connectivity.TransientFailure {
+		return
+	}
+	conn.ResetConnectBackoff()
+	ctx, cancel := context.WithTimeout(b.ctx, time.Second)
+	defer cancel()
+	conn.WaitForStateChange(ctx, connectivity.TransientFailure)
 }
 
 // consumeStatusStream читает стрим до обрыва; первым значением возвращает,
@@ -737,6 +760,12 @@ func (b *DaemonBackend) consumeStatusStream(stream grpc.ServerStreamingClient[da
 			return received, err
 		}
 		received = true
+		switch status.GetStatus() {
+		case daemonpb.ServiceStatus_STARTED, daemonpb.ServiceStatus_STARTING:
+			b.coreUp.set(true)
+		default:
+			b.coreUp.set(false)
+		}
 		if !b.isActive() {
 			// Стрим вытесненного backend'а не должен дёргать общее состояние.
 			continue

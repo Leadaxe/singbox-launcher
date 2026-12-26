@@ -31,7 +31,8 @@ import (
 func (b *DaemonBackend) superviseConnections() {
 	backoff := time.Second
 	for {
-		if b.ctx.Err() != nil {
+		seen, ok := b.coreUp.wait(b.ctx, nil)
+		if !ok {
 			return
 		}
 		client, err := b.grpcClient()
@@ -51,14 +52,7 @@ func (b *DaemonBackend) superviseConnections() {
 		if err != nil {
 			debuglog.DebugLog("daemon.conns: stream unavailable: %v", err)
 		}
-		select {
-		case <-b.ctx.Done():
-			return
-		case <-time.After(backoff):
-		}
-		if backoff < 10*time.Second {
-			backoff *= 2
-		}
+		backoff = b.coreUp.pause(b.ctx, nil, seen, backoff)
 	}
 }
 
