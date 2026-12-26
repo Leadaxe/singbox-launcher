@@ -463,6 +463,35 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" "$API/action/start"
 
 ---
 
+## WARP `/warp`
+
+Окно **Get WARP** без окна. Работу делает этот компьютер, для `/remote/machines/{id}/warp…` тоже: регистрация, проверка и VPN, который должен быть выключен, — его, в профиль машины уходят только серверы.
+
+| Метод | Путь | Что делает |
+|---|---|---|
+| POST | `/warp/quick?wait=` | Вкладка **Auto**: регистрирует WireGuard и MASQUE (сохранённые регистрации берёт снова), проверяет до 10 адресов каждого временным ядром, оставляет первый ответивший и кладёт серверы в новую папку `WARP` с автовыбором. `{"retry":"awg"\|"masque"}` повторяет один из них в папку прошлого прогона. Ждёт до 180 с (`wait=0..180`), дальше `202` с `running:true`; прогон продолжается |
+| GET | `/warp/quick` | Ход или итог последнего прогона |
+| POST | `/warp/quick/stop` | Останавливает прогон: серверов не добавляет, уже сделанные регистрации остаются |
+| POST | `/warp` | Вкладка **Manual**: один сервер со своими параметрами, без проверки; `201` |
+| GET | `/warp/last-attempt` | Последняя регистрация в Cloudflare по хостам; только этот компьютер |
+
+- `outcome` быстрого старта: `ready`, `partly_ready`, `no_working_server`, `could_not_register`, `vpn_running`, `failed`, `stopped`. В `transports[].tested` — что пробовалось, `kept` и `kept_tag` — что добавлено. Сам прогон не ошибка, поэтому код `200`; только `vpn_running` — `409`: сначала выключите VPN, ничего не изменилось.
+- Без рабочего сервера ничего не добавляется. Новая регистрация сохраняется всё равно, чтобы следующая попытка не ходила за ней в Cloudflare; `changed` тогда `true`.
+- Поля `POST /warp`, все необязательные: `transport` (`wireguard` по умолчанию, `masque`), `folder`, `forceNew`; WireGuard — `licenseKey`, `endpoint`, `obfuscate` (`true`), `preset`, `quicParams:{ip, sni, ib, jc, jmin, jmax}`; MASQUE — `vhttp`, `sni`, `idle_timeout` (`5m`; `0s` — никогда), `keep_alive_period` (`30s`; `-1s` — выключить; не с `h2`). У ядра 1.15 срок сна один на все серверы MASQUE: наибольший из их сроков, а если один из них не засыпает — его нет; выключить keep-alive оно не умеет. Не присланное — то, с чем открывается окно. Поле другого транспорта → `422`.
+- `licenseKey` при сохранённой регистрации без этой лицензии делает новую регистрацию. Не принял Cloudflare ключ — сервер добавляется с бесплатным WARP, об этом говорит `warning`.
+- Пока WARP настраивается, вызовом или в окне, другой вызов → `409` с `running:true`. `502` — Cloudflare не зарегистрировал; где сорвалось, видно в `registration.attempts`.
+
+```bash
+# WARP одним вызовом и что получилось
+curl -s -X POST -H "Authorization: Bearer $TOKEN" "$API/warp/quick" | jq '{outcome, folder, transports: [.transports[] | {name, kept_tag, tested}]}'
+
+# Один сервер MASQUE по HTTP/2 в папку
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  "$API/warp" -d '{"transport":"masque","vhttp":"h2","folder":"Work"}' | jq .server
+```
+
+---
+
 ## Снимки настроек `/snapshots`
 
 Настройки этого компьютера под именем и возврат к ним без перезапуска лаунчера.
@@ -970,6 +999,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 | `core/debugapi/state_direction_endpoints.go` | `POST` и `PATCH /state/directions`. Правила — `core/stateedit/direction_edit.go` и `direction_names.go`, их же зовёт окно Направления |
 | `core/debugapi/state_container_endpoints.go`, `state_order_endpoints.go`, `state_server_endpoints.go` | `PATCH` подписки, папки и настроек сервера, порядок, `/state/route`, возврат Направлений. Что идёт за переименованием — код Конфигуратора (`ui/configurator/business/state_container.go`), он подключается через `AppController.StateEdits` |
 | `core/debugapi/launcher_endpoints.go`, `remote_registry_endpoints.go` | `/settings`, `/config/built`, загрузка шаблона, переводов и наборов правил, кэш DNS; порядок и перенос машин |
+| `core/debugapi/warp_endpoints.go` | `/warp`, `/warp/quick`, `/warp/last-attempt` и зеркала машины; сам ход — `core/warp/quickrun.go` и `getwarp.go`, общий с окном **Get WARP** |
 | `core/debugapi/mutation_log.go` | Журнал мутаций: строка в логе лаунчера на каждый `POST`/`PATCH`/`PUT`/`DELETE` |
 | `core/stateedit/` | Операции правки состояния за точками: `servers.go` (добавление из ввода, удаление со снятием ссылок), `rules.go`, `dns.go`, `dns_records.go` (одна запись DNS), `nodes.go`, `directions.go`, `subscriptions.go` |
 | `core/debugapi/backup_endpoints.go` | `/backup/export`, `/backup/import`, `/backup/formats` и их зеркала `/remote/machines/{id}/backup/*` |

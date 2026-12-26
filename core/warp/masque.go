@@ -176,6 +176,12 @@ func (c *Client) RegisterMasque(ctx context.Context, now time.Time, vhttp, sni s
 	return acc, nil
 }
 
+// Таймауты узла MASQUE, если их не задали.
+const (
+	defaultMasqueIdle      = "5m"
+	defaultMasqueKeepAlive = "30s"
+)
+
 // ApplyNodeOptions проставляет параметры УЗЛА: транспорт, SNI и таймауты. Это
 // не часть регистрации в Cloudflare — одна регистрация обслуживает и H2, и H3,
 // поэтому кешированный аккаунт (state.warp_accounts) прогоняется через тот же
@@ -193,8 +199,8 @@ func (a *MasqueAccount) ApplyNodeOptions(vhttp, sni string) {
 	if a.SNI == "" {
 		a.SNI = RandomMasqueSNI(nil)
 	}
-	a.IdleTimeout = "5m"
-	a.KeepAlive = "30s"
+	a.IdleTimeout = defaultMasqueIdle
+	a.KeepAlive = defaultMasqueKeepAlive
 }
 
 // registryVHTTP приводит vhttp по полю реестра masque.body.vhttp: enum,
