@@ -58,7 +58,7 @@ func TestGroupFromAPIIsGroupFromWindow(t *testing.T) {
 		form.Content("", "Mode")
 		form.Load(&configtypes.DirectionAuto{Mode: stateedit.NewGroupMode})
 		if mode != "" {
-			req.Strategy = &stateedit.GroupStrategyRequest{Mode: json.RawMessage(`"` + mode + `"`)}
+			req.Strategy = &stateedit.AutoSelectRequest{Mode: json.RawMessage(`"` + mode + `"`)}
 			form.ModeSelect.SetSelectedIndex(1) // «load balance pool»
 		}
 		if _, err := stateedit.AddGroup(byAPI, td, req); err != nil {

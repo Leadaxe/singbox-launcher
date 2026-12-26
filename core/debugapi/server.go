@@ -114,6 +114,12 @@ type ControllerFacade interface {
 	LoadState() (*state.State, error)
 	UpdateState(create bool, mutate func(*state.State) error) error
 	LoadTemplate() (*template.TemplateData, error)
+	// TunOffRefusal — почему TUN на этом компьютере сейчас не выключить, теми же
+	// словами, что в Конфигураторе; пусто — можно. RemoveTunLeftovers убирает
+	// после выключения то, что ядро оставило под root; experimental — секция
+	// конфига, с которой оно работало. Оба — только macOS.
+	TunOffRefusal() string
+	RemoveTunLeftovers(experimental json.RawMessage) error
 	ApplyLogLevelAndReload(level string) error
 	ReadCurrentLogLevel() (string, bool, error)
 	// NotifyStateChanged — announce a successful state write made through
@@ -173,6 +179,8 @@ type Server struct {
 	launcher LauncherActions
 	// mixinBase — конфиг до миксинов (mixin_endpoints.go).
 	mixinBase func(*state.State) ([]byte, error)
+	// warp — получение WARP (warp_endpoints.go).
+	warp warpWork
 	// ruleSets — поиск адреса в наборах правил (diagnostics_endpoints.go).
 	ruleSets RuleSetFinder
 	// chatEndpoints — управление AI-чатом (/aichat/*, SPEC 223). Держится
@@ -397,6 +405,7 @@ func (s *Server) apiEndpoints() []apiEndpoint {
 	eps = append(eps, s.diagnosticsEndpoints()...)
 	eps = append(eps, s.snapshotEndpoints()...)
 	eps = append(eps, s.launcherEndpoints()...)
+	eps = append(eps, s.warpEndpoints()...)
 	// SPEC 100: optional groups — registered (and therefore documented in
 	// / and /help) only when the wiring enabled them.
 	if s.remote != nil {
@@ -405,6 +414,7 @@ func (s *Server) apiEndpoints() []apiEndpoint {
 		// SPEC 223: проверки и сводка помощницы для другой машины.
 		eps = append(eps, s.remoteAssistantEndpoints()...)
 		eps = append(eps, s.remoteDiagnosticsEndpoints()...)
+		eps = append(eps, s.remoteWarpEndpoints()...)
 	}
 	if s.daemon != nil {
 		eps = append(eps, s.daemonEndpoints()...)

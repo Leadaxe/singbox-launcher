@@ -110,7 +110,7 @@ func docOf(e apiEndpoint) endpointDoc {
 		}
 		return doc
 	}
-	if local == e.Path || !(strings.HasPrefix(local, "/state/") || strings.HasPrefix(local, "/backup/")) {
+	if local == e.Path || !(strings.HasPrefix(local, "/state/") || strings.HasPrefix(local, "/backup/") || strings.HasPrefix(local, "/warp")) {
 		return endpointDoc{}
 	}
 	doc, ok := endpointDocs[e.Method+" "+local]

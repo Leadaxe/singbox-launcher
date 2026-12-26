@@ -97,6 +97,10 @@ func FolderDetour(src *state.Source, tag string) *state.NodeLink {
 	return nil
 }
 
+// DetourLostText — сервер без своего detour ушёл из-под общего: имя и прежний
+// detour. Окно говорит то же переводом (ключ локали — английский текст).
+const DetourLostText = "%q connected through %q, the detour of its old folder; in the new place it connects directly."
+
 // PathChange — предупреждение, что с переносом сменился общий detour; "" — путь
 // прежний.
 func PathChange(tag string, before, after *state.NodeLink) string {
@@ -104,7 +108,7 @@ func PathChange(tag string, before, after *state.NodeLink) string {
 	case after != nil && (before == nil || before.FolderID != after.FolderID || before.Tag != after.Tag):
 		return fmt.Sprintf("%q has no detour of its own and now connects through %q, the detour of its new folder", tag, after.Tag)
 	case before != nil && after == nil:
-		return fmt.Sprintf("%q connected through %q, the detour of its old folder; in the new place it connects directly. Set detour with PATCH /state/servers if it is needed", tag, before.Tag)
+		return fmt.Sprintf(DetourLostText, tag, before.Tag) + " Set detour with PATCH /state/servers if it is needed"
 	}
 	return ""
 }

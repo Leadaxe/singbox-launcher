@@ -12,6 +12,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	corestate "singbox-launcher/core/state"
+	"singbox-launcher/core/stateedit"
 	"singbox-launcher/internal/locale"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	"singbox-launcher/ui/configurator/outbounds_configurator"
@@ -214,6 +215,7 @@ func showFolderDeleteDialog(
 		// переписана реестром, либо названа. Реестр её переписал — и
 		// пользователь обязан узнать, где именно, а не обнаружить чужую
 		// правку в чужом источнике при следующем открытии.
+		lost := detourLostLines(&m.Sources[idx], nil)
 		affected := wizardbusiness.ExtractFolderNodesToRoot(m, idx)
 		containerID := m.Sources[idx].ID
 		m.Sources = append(m.Sources[:idx], m.Sources[idx+1:]...)
@@ -228,6 +230,7 @@ func showFolderDeleteDialog(
 		if hadTagPolicy {
 			showStaleSelectionDialog(guiState.Window, staleSelectionScope{NodesRenamed: true})
 		}
+		showDetourLostDialog(guiState.Window, lost)
 	})
 
 	cancelBtn := widget.NewButton(locale.T("Cancel"), func() {
@@ -248,4 +251,34 @@ func showFolderDeleteDialog(
 	}
 	d.Resize(fyne.NewSize(520, height))
 	d.Show()
+}
+
+// detourLostLines — какие серверы папки, уходя из неё, остались бы без её общего
+// detour и пошли бы напрямую. only — один узел (сырой тег), nil — все. Зовётся до
+// переноса.
+func detourLostLines(folder *corestate.Source, only *string) []string {
+	var lines []string
+	for i := range folder.Nodes {
+		tag := folder.Nodes[i].Tag
+		if only != nil && tag != *only {
+			continue
+		}
+		if through := stateedit.FolderDetour(folder, tag); through != nil {
+			lines = append(lines, locale.Tf(stateedit.DetourLostText, tag, through.Tag))
+		}
+	}
+	return lines
+}
+
+// showDetourLostDialog предупреждает, что перенесённые серверы теперь
+// подключаются напрямую (решение 26.12.2026). Перенос уже сделан.
+func showDetourLostDialog(parent fyne.Window, lines []string) {
+	if parent == nil || len(lines) == 0 {
+		return
+	}
+	body := widget.NewLabel(strings.Join(lines, "\n\n"))
+	body.Wrapping = fyne.TextWrapWord
+	content := container.NewVScroll(body)
+	content.SetMinSize(fyne.NewSize(460, 120))
+	dialog.ShowCustom(locale.T("Servers now connect directly"), locale.T("OK"), content, parent)
 }

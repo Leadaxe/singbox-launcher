@@ -39,6 +39,9 @@ func (s *Server) stateItemRows() []struct {
 		handle                       stateHandler
 	}{
 		{"PATCH", "/rules/enabled", ClassChange, "Switch one rule on or off (?num=|name=|ref=)", s.enabledWith(s.enableRule)},
+		{"GET", "/rule", ClassRead, "One routing rule with the fields of its window (?num=|name=|ref=)", s.ruleGet},
+		{"PATCH", "/rule", ClassChange, "Change one routing rule (?num=|name=|ref=)", s.rulePatch},
+		{"POST", "/rules/move", ClassChange, "Move a routing rule", s.ruleMove},
 		{"PATCH", "/servers/enabled", ClassChange, "Switch one server on or off (?tag=&folder=)", s.enabledWith(enableNode(state.SourceKindServer, "server"))},
 		{"PATCH", "/servers/certificate", ClassChange, "Fix the certificate of an OpenConnect server (?tag=&folder=)", s.certificatePatch},
 		{"POST", "/servers/copy", ClassChange, "Copy one server, its key stays here (?tag=&folder=)", s.serverCopy},
@@ -58,7 +61,9 @@ func (s *Server) stateItemRows() []struct {
 		{"GET", "/sources", ClassRead, "Everything of the Sources tab in its order: servers, folders, subscriptions, chains, groups", sourcesGet},
 		{"POST", "/sources/reorder", ClassChange, "Set the order of the Sources tab", s.reorderWith(reorderSources)},
 
-		{"GET", "/chains", ClassRead, "List chains; ?tag=&folder= — one", s.nodesGet(state.SourceKindChain, "chain")},
+		{"GET", "/chains", ClassRead, "List chains; ?tag=&folder= — one", s.chainsGet},
+		{"POST", "/chains", ClassChange, "Add a chain", s.chainAdd},
+		{"PATCH", "/chains", ClassChange, "Change one chain (?tag=&folder=)", s.chainPatch},
 		{"DELETE", "/chains", ClassDangerous, "Delete a chain (?tag=&folder=&target=)", s.nodeDelete(state.SourceKindChain, "chain")},
 		{"PATCH", "/chains/enabled", ClassChange, "Switch a chain on or off (?tag=&folder=)", s.enabledWith(enableNode(state.SourceKindChain, "chain"))},
 
@@ -69,6 +74,8 @@ func (s *Server) stateItemRows() []struct {
 		{"PATCH", "/groups/enabled", ClassChange, "Switch an auto group on or off (?tag=&folder=)", s.enabledWith(enableNode(state.SourceKindAuto, "group"))},
 
 		{"GET", "/directions", ClassRead, "List Directions; ?tag= — one", s.directionsGet},
+		{"POST", "/directions", ClassChange, "Add a Direction", s.directionAdd},
+		{"PATCH", "/directions", ClassChange, "Change one Direction (?tag=)", s.directionPatch},
 		{"DELETE", "/directions", ClassDangerous, "Delete a Direction (?tag=&target=)", s.directionDelete},
 		{"PATCH", "/directions/enabled", ClassChange, "Switch a Direction on or off (?tag=)", s.enabledWith(s.enableDirection)},
 
@@ -80,6 +87,8 @@ func (s *Server) stateItemRows() []struct {
 
 		{"POST", "/rules/update-sets", ClassChange, "Download the rule sets of the rules again now", s.ruleSetsUpdate},
 		{"POST", "/dns/cache/clear", ClassChange, "Drop the cached DNS answers of the running core", s.dnsCacheClear},
+		{"GET", "/vars", ClassRead, "Fields of the Settings, Target and DNS tabs with their values; ?name= — one", s.varsGet},
+		{"PATCH", "/vars", ClassChange, "Change fields of the Settings, Target and DNS tabs, several at once", s.varsPatch},
 
 		{"GET", "/mixins", ClassRead, "List mixins in the order they are applied; ?id= — one", mixinsGet},
 		{"POST", "/mixins", ClassChange, "Add a mixin to the end of the list", s.mixinAdd},
@@ -270,23 +279,15 @@ func switched(key string, view any, name string, on, changed bool) change {
 }
 
 func (s *Server) enableRule(st *state.State, q url.Values, on bool) (change, error) {
-	sel := stateedit.RuleSelector{Name: q.Get("name"), Ref: q.Get("ref")}
-	if raw := q.Get("num"); raw != "" {
-		n, err := strconv.Atoi(raw)
-		if err != nil {
-			return change{}, &stateedit.FieldError{Field: "num", Msg: "num must be an integer"}
-		}
-		sel.Num = &n
+	sel, err := ruleSelector(q)
+	if err != nil {
+		return change{}, err
 	}
 	rule, changed, err := stateedit.SetRuleEnabled(st, s.editTemplate(), sel, on)
 	if err != nil {
 		return change{}, err
 	}
-	name := rule.Name
-	if rule.Kind == state.RuleKindPreset {
-		name = rule.Ref
-	}
-	return switched("rule", rule, name, on, changed), nil
+	return switched("rule", rule, ruleTitle(rule), on, changed), nil
 }
 
 func enableNode(kind state.SourceKind, key string) enableOp {
@@ -527,7 +528,7 @@ func readGroupBody(w http.ResponseWriter, r *http.Request) (stateedit.GroupReque
 	case string(req.Strategy) == "null":
 		out.Strategy = stateedit.ResetGroupStrategy()
 	default:
-		out.Strategy = &stateedit.GroupStrategyRequest{}
+		out.Strategy = &stateedit.AutoSelectRequest{}
 		err = strict("strategy", req.Strategy, out.Strategy)
 	}
 	if err == nil && out == (stateedit.GroupRequest{}) {

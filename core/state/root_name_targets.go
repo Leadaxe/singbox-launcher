@@ -133,6 +133,42 @@ func FoldRenames(before, after *FolderReplace) map[string]string {
 	return renames
 }
 
+// RenameRootName — RenameRootNames для узла, который сменил имя: перечень
+// RenameRootNodeRefs Конфигуратора. Зовётся после того, как узел получил новое
+// имя: если прежнее ещё кто-то носит, ссылки остаются у него (NODE_LINK.md §6
+// правило 3). Возвращает задетые места.
+func RenameRootName(st *State, from, to string) []string {
+	if from == "" || to == "" || from == to || RootNameOwned(st.Sources, st.Directions, from) {
+		return nil
+	}
+	return RenameRootNames(st, map[string]string{from: to})
+}
+
+// RootNameOwned — носит ли имя кто-то в корне: верхний узел, Направление или его
+// `-auto`, свёртка или её `-auto`. Спрашивает и обход окна.
+func RootNameOwned(sources []Source, directions []configtypes.Direction, name string) bool {
+	for i := range sources {
+		s := &sources[i]
+		switch s.Kind {
+		case SourceKindServer, SourceKindChain, SourceKindAuto:
+			if strings.TrimSpace(s.NodeTagOrLabel()) == name {
+				return true
+			}
+		}
+		if r := s.Replace; r != nil && strings.TrimSpace(r.Tag) != "" &&
+			(r.Tag == name || (r.Mode == FolderReplaceBoth && r.Tag+"-auto" == name)) {
+			return true
+		}
+	}
+	for i := range directions {
+		d := &directions[i]
+		if d.Tag == name || (d.Auto != nil && d.Tag != "" && d.AutoTag() == name) {
+			return true
+		}
+	}
+	return false
+}
+
 // RenameRootNames ведёт все ссылки состояния за корневыми именами, которые
 // сменились: renames — старое имя → новое. Перечень мест тот же, что у окна
 // (ui/configurator/business, editRootNameRefs). Возвращает задетые места.
@@ -153,12 +189,7 @@ func RenameRootNames(st *State, renames map[string]string) []string {
 			hits, last = append(hits, place), place
 		}
 	}
-	for _, p := range EditNodeLinks(st.Sources, func(l NodeLink, space string) (NodeLink, LinkAction) {
-		if to, ok := renames[l.Tag]; ok && strings.TrimSpace(l.FolderID) == "" && space == "" {
-			return NodeLink{Tag: to}, LinkReplace
-		}
-		return l, LinkKeep
-	}) {
+	for _, p := range EditNodeLinks(st.Sources, RootLinkEdit(decide)) {
 		s := &st.Sources[p.Source]
 		name := s.NodeTagOrLabel()
 		if s.Kind == SourceKindFolder || s.Kind == SourceKindSubscription {
@@ -195,39 +226,4 @@ func RenameRootNames(st *State, renames map[string]string) []string {
 		}
 	}
 	return hits
-}
-
-// RenameRootName ведёт все ссылки состояния с корневого имени from на to
-// (RenameRootNames). Зовётся после того, как узел получил новое имя: если прежнее
-// ещё кто-то носит, ссылки остаются у него (NODE_LINK.md §6 правило 3).
-func RenameRootName(st *State, from, to string) []string {
-	if from == "" || to == "" || from == to || RootNameOwned(st.Sources, st.Directions, from) {
-		return nil
-	}
-	return RenameRootNames(st, map[string]string{from: to})
-}
-
-// RootNameOwned — носит ли имя кто-то в корне: верхний узел, Направление или его
-// `-auto`, свёртка или её `-auto`. Спрашивает и обход окна.
-func RootNameOwned(sources []Source, directions []configtypes.Direction, name string) bool {
-	for i := range sources {
-		s := &sources[i]
-		switch s.Kind {
-		case SourceKindServer, SourceKindChain, SourceKindAuto:
-			if strings.TrimSpace(s.NodeTagOrLabel()) == name {
-				return true
-			}
-		}
-		if r := s.Replace; r != nil && strings.TrimSpace(r.Tag) != "" &&
-			(r.Tag == name || (r.Mode == FolderReplaceBoth && r.Tag+"-auto" == name)) {
-			return true
-		}
-	}
-	for i := range directions {
-		d := &directions[i]
-		if d.Tag == name || (d.Auto != nil && d.Tag != "" && d.AutoTag() == name) {
-			return true
-		}
-	}
-	return false
 }

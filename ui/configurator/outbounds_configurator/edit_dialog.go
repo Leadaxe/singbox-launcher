@@ -23,6 +23,7 @@ import (
 	"singbox-launcher/core/build"
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/configtypes"
+	"singbox-launcher/core/stateedit"
 	"singbox-launcher/core/template"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
@@ -421,37 +422,6 @@ func ShowEditDialog(
 			}
 			tag = "_preview_" // l10n-exempt: placeholder tag
 		}
-		// Тип, комментарий, выключение и options форма не показывает: они
-		// остаются, какими были у записи.
-		body := build.DirectionFormBase(displayBody)
-		body.Tag = tag
-		cfg := &body
-
-		// SPEC 104: Направление с автогруппой. Настройки берутся из тех же
-		// виджетов, что и у самостоятельного urltest, но уезжают в Auto —
-		// двойник разворачивается на сборке, в состоянии его нет.
-		if hasAutoTwin() {
-			cfg.Auto = autoForm.Collect()
-		}
-
-		// SPEC 104: форма отдаёт тело регулярки, на диск уезжает
-		// канонический паттерн `/тело/i` (или `!/тело/i`). Чужие ключи
-		// фильтра (host, scheme) сохраняются нетронутыми — их правят на
-		// вкладке JSON.
-		var baseFilters map[string]interface{}
-		if displayBody != nil {
-			baseFilters = displayBody.Filters
-		}
-		cfg.Filters = configtypes.SetDirectionFilterTag(
-			baseFilters, filterValEntry.Text, filterInvertCheck.Checked)
-
-		var baseDefault map[string]interface{}
-		if displayBody != nil {
-			baseDefault = displayBody.PreferredDefault
-		}
-		cfg.PreferredDefault = configtypes.SetDirectionFilterTag(
-			baseDefault, defValEntry.Text, false)
-
 		var addOb []string
 		if directCheck.Checked {
 			addOb = append(addOb, "direct-out")
@@ -464,9 +434,17 @@ func ShowEditDialog(
 				addOb = append(addOb, c.Text)
 			}
 		}
-		cfg.AddOutbounds = addOb
-
-		return cfg, nil
+		form := stateedit.DirectionForm{
+			Tag: tag, Filter: filterValEntry.Text, Invert: filterInvertCheck.Checked,
+			Default: defValEntry.Text, Options: addOb,
+		}
+		// SPEC 104: настройки автогруппы уезжают в Auto — двойник
+		// разворачивается на сборке, в состоянии его нет.
+		if hasAutoTwin() {
+			form.Auto = autoForm.Collect()
+		}
+		body := form.Body(displayBody)
+		return &body, nil
 	}
 
 	// originalTag — тег, с которым форма открылась; пусто при создании.
@@ -521,6 +499,17 @@ func ShowEditDialog(
 		return true
 	}
 
+	// patternRefused — выражение отбора не читается: причина показана, сохранять
+	// нельзя. Уже сохранённое такое выражение форма показывает как есть.
+	patternRefused := func(cfg *config.Direction) bool {
+		text := stateedit.BadPatternText(cfg)
+		if text == "" {
+			return false
+		}
+		dialog.ShowError(errors.New(text), dialogWin)
+		return true
+	}
+
 	save := func() {
 		// Route by editSource (where user actually typed) instead of currentTab.
 		// Save from Preview tab must use whatever was last edited, not always
@@ -550,7 +539,7 @@ func ShowEditDialog(
 					return
 				}
 			}
-			if linkRefused(cfg) {
+			if patternRefused(&cfg) || linkRefused(cfg) {
 				return
 			}
 			renameRefs(cfg.Tag)
@@ -576,7 +565,7 @@ func ShowEditDialog(
 			dialog.ShowError(err, dialogWin)
 			return
 		}
-		if linkRefused(*cfg) {
+		if patternRefused(cfg) || linkRefused(*cfg) {
 			return
 		}
 		renameRefs(cfg.Tag)

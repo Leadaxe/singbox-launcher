@@ -523,7 +523,6 @@ func showSourceEditWindowAt(
 		}
 		chainTabBody.built = chainTabBody.Content()
 		chainTabBody.nodesKnown = chainNodesKnown(presenter.Model())
-		chainTabBody.SetReferencedBy(chainReferencedBy(presenter.Model()))
 		chainTabBody.SetTag(scratch.NodeTagOrLabel())
 		// Загружаем из РАБОЧЕЙ копии: форма и дальше живёт на буфере, а не
 		// на записи модели (Cancel — без следов, риск Р4).
@@ -1887,7 +1886,11 @@ func showSourceEditWindowAt(
 			// Отвергаем правку, на которой ядро не стартует: показать
 			// ошибку здесь дешевле, чем дать сохранить и обнаружить, что
 			// VPN не поднимается.
-			if reason := config.ChainEmitError(scratch.NodeTagOrLabel(), c); reason != "" {
+			reason := config.ChainEmitError(scratch.NodeTagOrLabel(), c)
+			if reason == "" {
+				_, reason = config.ChainRewriteError(parsed.Rewrite)
+			}
+			if reason != "" {
 				dialog.ShowError(errors.New(reason), win)
 				return
 			}

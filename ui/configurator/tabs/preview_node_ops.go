@@ -381,6 +381,14 @@ func (o *previewNodeOps) applyMoveOrCopy(rawTag, dstID string, move bool) {
 		dialog.ShowError(errors.New(refusal), o.win)
 		return
 	}
+	// Общий detour прежней папки за сервером не идёт; у новой папки он может быть
+	// свой.
+	var lost []string
+	if move && o.inFolder() {
+		if dst := wizardbusiness.SourceByID(m, dstID); dst == nil || dst.Detour == nil {
+			lost = detourLostLines(&m.Sources[at], &rawTag)
+		}
+	}
 	affected, err := run(m)
 	if err != nil {
 		dialog.ShowError(err, o.win)
@@ -406,6 +414,7 @@ func (o *previewNodeOps) applyMoveOrCopy(rawTag, dstID string, move bool) {
 	if len(affected) > 0 {
 		showNodeRefsRepointedDialog(o.win, affected)
 	}
+	showDetourLostDialog(o.win, lost)
 }
 
 // moveIsNoop — перенос в контейнер, где узел уже лежит.

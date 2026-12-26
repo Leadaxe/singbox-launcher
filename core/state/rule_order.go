@@ -401,7 +401,7 @@ func PlaceRuleAfter(rules []Rule, movedIdx int, targetIdx int, sortable func(Rul
 // останавливается на первой дырке, так что дальше по оси ничего не едет.
 //
 // Практически эта ветка почти недостижима: при наличии системной головы
-// MoveRuleSlot (гард `to < firstSortableSlotIndex()`) не пускает правило выше
+// MoveRule (гард FirstSortableRule) не пускает правило выше
 // неё, и драг идёт обычным PlaceRuleAfter с головой в качестве target'а —
 // то есть даёт num = 1 (см. пункт 2 нормы: дроп в самый верх = сосед сверху 0).
 //
@@ -466,6 +466,84 @@ func placeRuleAt(rules []Rule, movedIdx int, want int, sortable func(Rule) bool)
 
 	w := want
 	rules[movedIdx].Num = &w
+}
+
+// MarkRuleGaps — доразметка списка в его порядке: правило без номера получает
+// номер, следующий за верхним соседом (или начало пользовательской зоны, если
+// оно первое). Номера соседей не трогаются.
+func MarkRuleGaps(rules []Rule) {
+	prev := UserRuleNumStart - 1
+	for i := range rules {
+		if rules[i].Num != nil {
+			prev = *rules[i].Num
+			continue
+		}
+		n := prev + 1
+		if n < UserRuleNumStart {
+			n = UserRuleNumStart
+		}
+		rules[i].Num = &n
+		prev = n
+	}
+}
+
+// FirstSortableRule — первое место, которое вправе занять пользователь: всё
+// выше удерживают закреплённые правила.
+func FirstSortableRule(rules []Rule, sortable func(Rule) bool) int {
+	for i := range rules {
+		if sortable(rules[i]) {
+			return i
+		}
+	}
+	return len(rules)
+}
+
+// MoveRule переносит правило с места from на место to: соседи между ними
+// сдвигаются на одну позицию, номера меняет ленивый сдвиг (PlaceRuleAfter).
+// rules остаётся в прежнем порядке с новыми номерами, а order — новый порядок
+// индексами rules. false — перенос невозможен или ничего не меняет: границы,
+// закреплённое правило, место над закреплённой головой.
+//
+// Одна функция у перетаскивания в окне и у Debug API.
+func MoveRule(rules []Rule, from, to int, sortable func(Rule) bool) (order []int, ok bool) {
+	n := len(rules)
+	if from < 0 || from >= n || to < 0 || to >= n || from == to {
+		return nil, false
+	}
+	if !sortable(rules[from]) || to < FirstSortableRule(rules, sortable) {
+		return nil, false
+	}
+	order = make([]int, 0, n)
+	for i := range rules {
+		if i != from {
+			order = append(order, i)
+		}
+	}
+	order = append(order, 0)
+	copy(order[to+1:], order[to:])
+	order[to] = from
+
+	moved := make([]Rule, n)
+	for i, k := range order {
+		moved[i] = rules[k]
+	}
+	// Неразмеченный сосед сломал бы ленивый сдвиг: nil читается как
+	// DefaultRuleNum, но записать его обратно некуда.
+	MarkRuleGaps(moved)
+	if to == 0 {
+		// Соседа сверху нет: встаём ПЕРЕД соседом снизу, вытесняя его. Начало
+		// пользовательской зоны не годится — над правилом стоят якоря 950..990.
+		PlaceRuleBefore(moved, 0, 1, sortable)
+	} else {
+		PlaceRuleAfter(moved, to, to-1, sortable)
+	}
+	for i, k := range order {
+		rules[k].Num = moved[i].Num
+	}
+	// Закон оси: сдвиг мог увести соседей на +1, а исчерпанный диапазон —
+	// выдать не тот номер.
+	sort.SliceStable(order, func(a, b int) bool { return ruleNum(rules[order[a]]) < ruleNum(rules[order[b]]) })
+	return order, true
 }
 
 // LateDefaultPresetIDs — пресеты шаблона, включённые по умолчанию и
