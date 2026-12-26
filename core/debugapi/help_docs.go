@@ -153,6 +153,17 @@ var directionBodyFields = []helpField{
 	may("comment", "string", "note"),
 }
 
+const (
+	chainHopsDoc  = "the whole list in order, the hop nearest to this computer first, at least two: {\"tag\":\"…\"} — a separate server, a Direction, a group or direct-out; {\"folder_id\":\"…\",\"tag\":\"…\"} — a server of a folder or a subscription, its own tag without the prefix. Another chain — only as the first hop."
+	chainRefusals = " 422 with field, for example {\"error\": \"hops[1]: \\\"NL\\\" is switched off: switch it on first. Nothing was changed\", \"field\": \"hops[1]\"}: fewer than two hops, a hop twice, the chain itself, a target that is gone or off, a chain not as the first hop, a taken tag, a circle — the reason names every step, a server or a group that another chain already uses. Such a chain would not work, and the core could refuse the whole config. 400 — an unknown field."
+)
+
+var chainOptionFields = []helpField{
+	may("interrupt_exist_connections", "boolean", "when a hop is switched, break the live connections; false — they finish on the old route"),
+	may("rewrite", "object", "options of servers changed inside the chain, from the second hop on: {\"<sing-box type>\": {\"<option>\": value}}; null as a value removes the option. Replaces the whole object; null — no changes. detour cannot be changed."),
+}
+
+
 var switchFields = []helpField{
 	must("group", "string", "tag of a selector group (a Direction)"),
 	must("name", "string", "tag of the member to select, exactly as listed"),
@@ -484,8 +495,19 @@ var endpointDocs = map[string]endpointDoc{
 	},
 
 	"GET /state/chains": {
-		Description: "{\"chains\":[{tag, enabled, folder_id, folder, hops: [{tag, folder_id}], used_by: [{kind, name}], in_config}], config_stale} — saved chains, the hop nearest to this computer first. With tag — {chain, record}. How a chain works in the running core: GET /chains." + nodeStateNote,
+		Description: "{\"chains\":[{tag, enabled, folder_id, folder, hops: [{tag, folder_id}], interrupt_exist_connections, rewrite, warnings, used_by: [{kind, name}], in_config}], config_stale} — saved chains, the hop nearest to this computer first. hops, interrupt_exist_connections and rewrite have the form that POST and PATCH take. warnings — why the chain will not get into the config, or its path is not the one shown. With tag — {chain, record}. How a chain works in the running core: GET /chains." + nodeStateNote,
 		Query:       nodeQuery("chain", false),
+	},
+	"POST /state/chains": {
+		Description: "Adds a chain: traffic goes through its hops one after another, the site sees the address of the last one. Answers {ok, changed, chain}. It is offered in Directions like a separate server; a rule reaches it through a Direction." + chainRefusals + rebuiltNote + schemaNote,
+		Body: body(`{"tag":"Two hops","hops":[{"tag":"NL"},{"folder_id":"01J…","tag":"de-1"}]}`,
+			append([]helpField{must("tag", "string", "name of the chain"), must("hops", "array", chainHopsDoc), may("enabled", "boolean", defaultTrue)}, chainOptionFields...)...),
+	},
+	"PATCH /state/chains": {
+		Description: "Changes one chain; only the fields sent are changed. Answers {ok, changed, chain}. A new tag: rules, other chains, Directions, groups and everything else that led to the chain follow it." + chainRefusals + rebuiltNote + schemaNote,
+		Query:       nodeQuery("chain", true),
+		Body: body(`{"hops":[{"tag":"FI"},{"tag":"NL"}],"interrupt_exist_connections":true}`,
+			append([]helpField{may("tag", "string", "new name"), may("hops", "array", chainHopsDoc+" Replaces the whole list: read it first"), may("enabled", "boolean", "switch on or off")}, chainOptionFields...)...),
 	},
 	"DELETE /state/chains": {
 		Description: "Deletes a chain and the links to it. " + movedNote + rebuiltNote,

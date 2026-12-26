@@ -238,7 +238,9 @@ curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application
 | POST | `/state/subscriptions` | `{"url":"…", "name"?, "tag_prefix"?, "update_interval_hours"?, "enabled"?}` | Добавляет подписку в конец списка. Узлы приходят с `POST /action/update-subs`. Не http(s)-адрес, адрес или имя уже есть в списке → `422` |
 | DELETE | `/state/subscriptions?subscription=` | — | Удаляет подписку вместе с узлами; ссылки на них снимаются, как в `DELETE /state/folders` |
 | PATCH | `/state/subscriptions/enabled?subscription=` | `{"enabled":bool}` | Подписка целиком |
-| GET | `/state/chains`, `/state/groups` | — | Сохранённые цепочки `{"chains":[{tag, enabled, folder_id?, folder?, hops, used_by}]}` и авто-группы `{"groups":[{…, group_type, members, strategy, broken_members?, used_by}]}`; `?tag=&folder=` — одна, с её `record`. `broken_members` — члены, которых не будет в конфиге, с причиной `reason` |
+| GET | `/state/chains`, `/state/groups` | — | Сохранённые цепочки `{"chains":[{tag, enabled, folder_id?, folder?, hops, interrupt_exist_connections, rewrite?, warnings?, used_by}]}` и авто-группы `{"groups":[{…, group_type, members, strategy, broken_members?, used_by}]}`; `?tag=&folder=` — одна, с её `record`. `broken_members` — члены, которых не будет в конфиге, с причиной `reason` |
+| POST | `/state/chains` | `{"tag":"…", "hops":[…], "enabled"?, "interrupt_exist_connections"?, "rewrite"?}` | Добавляет цепочку в конец списка, см. [ниже](#chains-body). Ответ: `chain` |
+| PATCH | `/state/chains?tag=&folder=` | любые из тех же полей | Меняет одну цепочку; `hops` и `rewrite` заменяются целиком. За новым `tag` идут ссылки: правила, другие цепочки, Направления, группы, DNS-серверы. Ответ: `chain` |
 | POST | `/state/groups` | `{"tag":"…", "members":[…], "enabled"?, "strategy"?}` | Добавляет свою авто-группу в конец списка, см. [ниже](#auto-groups). Ответ: `group` |
 | PATCH | `/state/groups?tag=` | любые из тех же полей | Меняет одну группу; `members` заменяется целиком, `strategy` сливается по полям. За новым `tag` идут ссылки: правила, цепочки, Направления, другие группы, DNS-серверы. Группа внутри папки или подписки → `422`. Ответ: `group` |
 | DELETE | `/state/chains?tag=&folder=&target=`, `/state/groups?…` | — | Удаляет одну; правила, `route_final` и DNS-серверы, которые на неё вели, переходят на `target` |
@@ -335,6 +337,18 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/
 ```bash
 curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   "$API/state/directions?tag=proxy-out" -d '{"filters":{"tag":"!/RU/i"},"auto":{"mode":"hold"}}' | jq .body
+
+<a id="chains-body"></a>**Тело цепочки** — поля одни у `GET`, `POST` и `PATCH`:
+
+- `hops` — весь список, ближняя к этому компьютеру позиция первой, не меньше двух. `{"tag"}` — отдельный сервер, Направление, группа или `direct-out`; `{"folder_id","tag"}` — сервер папки или подписки. Другая цепочка бывает только первой позицией.
+- `interrupt_exist_connections` — рвать живые соединения, когда переключают позицию.
+- `rewrite` — опции серверов, изменённые внутри цепочки, со второй позиции: `{"vless":{"packet_encoding":null}}`; `null` вместо значения убирает опцию. `detour` изменить нельзя.
+
+Меньше двух позиций, повтор, сама цепочка, цели нет или она выключена, цепочка не на первой позиции, занятый `tag`, круг, сервер или группа, которые уже заняты другой цепочкой → `422` с `field` и причиной: такая цепочка работать не будет, а ядро может отвергнуть весь конфиг. Незнакомое поле → `400`. Что сохранить не мешает, приходит в `warnings` ответа: например, у первой позиции свой detour, и путь длиннее показанного.
+
+```bash
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  "$API/state/chains" -d '{"tag":"Two hops","hops":[{"tag":"NL"},{"tag":"DE"}]}' | jq .chain
 ```
 
 <a id="состояние-сервера"></a>**Состояние сервера** — одни поля у `/state/servers`, узлов подписки, цепочек и авто-групп, и те же у машины:

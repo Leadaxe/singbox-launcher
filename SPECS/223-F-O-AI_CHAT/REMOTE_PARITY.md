@@ -22,6 +22,7 @@
 | `PATCH /state/{rules,servers,folders,subscriptions,chains,groups,directions}/enabled` | `…/state/…/enabled` | добавлено 24.12, `dangerous` |
 | `POST /state/servers/copy`, `POST /state/folders/copy` | `…/state/servers/copy`, `…/state/folders/copy` | добавлено 24.12, `dangerous` |
 | `GET` `POST` `DELETE /state/subscriptions`; `GET` `DELETE /state/chains`, `/state/groups`, `/state/directions` | `…/state/…` | добавлено 24.12: чтение — `read`, остальное — `dangerous` |
+| `POST` `PATCH /state/chains` | `…/state/chains` | добавлено 26.12, `dangerous` |
 | `POST` `PATCH /state/groups` | `…/state/groups` | добавлено 26.12, `dangerous` |
 | `GET` `PATCH /state/vars` | `…/state/vars` | добавлено 26.12: чтение — `read`, изменение — `dangerous` |
 | `POST` `PATCH /state/directions` | `…/state/directions` | добавлено 26.12, `dangerous` |
