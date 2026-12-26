@@ -94,13 +94,32 @@ func TestAddressSteps(t *testing.T) {
 		st.ID = id
 		stages[id] = st
 	}
-	times := stepTimes(addressSteps(stages))
-	var sum time.Duration
-	for _, d := range times {
-		sum += d
+	sumOf := func(times map[int]time.Duration) (sum time.Duration) {
+		for _, d := range times {
+			sum += d
+		}
+		return sum
 	}
+	times := stepTimes(addressSteps(stages), nil)
+	sum := sumOf(times)
 	if times[stepConnection] != 99*time.Millisecond || times[stepTLS] != 61*time.Millisecond || times[stepReply] != 69*time.Millisecond || sum != 250*time.Millisecond {
 		t.Errorf("times %v, sum %v", times, sum)
+	}
+
+	for _, total := range []time.Duration{248 * time.Millisecond, 250 * time.Millisecond, 300 * time.Millisecond} {
+		if sum := sumOf(stepTimes(addressSteps(stages), &services.ConnectionTestResult{Status: 200, Elapsed: total})); sum > total {
+			t.Errorf("the steps take %v of %v", sum, total)
+		}
+	}
+	// The cause is in words, the text of the core stays in the step.
+	fell := func(err string) string {
+		text, _ := addressResultText(addressSaved{Res: &services.ConnectionTestResult{RootCause: 1},
+			Stages: map[uint32]services.ConnectionTestStage{1: {ID: 1, Kind: "dial", Result: services.StageFailed, Error: err}}})
+		return text
+	}
+	if known, other := fell("dial tcp 192.0.2.1:443: connect: connection refused"), fell("outbound/vless[x]: strange"); strings.Contains(known, "dial tcp") ||
+		!strings.HasSuffix(known, ": connection refused") || strings.Contains(other, "strange") {
+		t.Errorf("%q, %q", known, other)
 	}
 
 	set := "ads-1234"

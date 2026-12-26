@@ -10,11 +10,11 @@ const (
 	SiteFails
 )
 
-// SiteAnswerOf — 0, the status is not known, counts as opened: the classic engine
+// SiteAnswerOf — 401 opens: the site asks to sign in. 0, the status is not known, counts as opened: the classic engine
 // tells only that the site has answered.
 func SiteAnswerOf(status int) SiteAnswer {
 	switch {
-	case status == 403 || status == 429 || status == 451:
+	case status == 403 || status == 407 || status == 429 || status == 451:
 		return SiteRefuses
 	case status >= 500 && status <= 599:
 		return SiteFails

@@ -261,9 +261,15 @@ func dnsAnswerRows(a nettools.DNSAnswer, changed func()) []fyne.CanvasObject {
 			head += "  " + locale.Tf("keep for %d s", *r.TTL)
 		}
 		if head != last {
+			if last != "" {
+				lines = append(lines, "")
+			}
 			lines, last = append(lines, head), head
 		}
-		lines = append(lines, "  "+r.Value)
+		lines = append(lines, r.Value)
+	}
+	if len(lines) > 0 && len(a.Empty)+len(a.Failed) > 0 {
+		lines = append(lines, "")
 	}
 	if len(a.Empty) > 0 {
 		lines = append(lines, locale.Tf("No records: %s", strings.Join(a.Empty, ", ")))

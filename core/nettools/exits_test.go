@@ -347,7 +347,7 @@ func TestRoute(t *testing.T) {
 // TestSiteAnswer — which statuses mean that the site has opened.
 func TestSiteAnswer(t *testing.T) {
 	for status, want := range map[int]SiteAnswer{0: SiteOpens, 200: SiteOpens, 301: SiteOpens, 401: SiteOpens, 404: SiteOpens,
-		403: SiteRefuses, 429: SiteRefuses, 451: SiteRefuses, 500: SiteFails, 502: SiteFails, 503: SiteFails} {
+		403: SiteRefuses, 407: SiteRefuses, 429: SiteRefuses, 451: SiteRefuses, 500: SiteFails, 502: SiteFails, 503: SiteFails} {
 		if got := SiteAnswerOf(status); got != want {
 			t.Errorf("%d: %v, want %v", status, got, want)
 		}

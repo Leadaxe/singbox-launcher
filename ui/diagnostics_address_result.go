@@ -64,11 +64,7 @@ func addressResultText(s addressSaved) (string, int) {
 		// Этап — тем же словом, что строкой ниже, а не именем стадии ядра.
 		for step, part := range addressSteps(s.Stages) {
 			if hasCause(part, s.Res) {
-				text := locale.Tf("Failed at %s", stepName(step))
-				if e := part[s.Res.RootCause].Error; e != "" {
-					text += ": " + diagErrorText(e)
-				}
-				return text, diagLevelError
+				return diagFailedAt(stepName(step), part[s.Res.RootCause].Error), diagLevelError
 			}
 		}
 	}
@@ -134,7 +130,7 @@ func (p *addressPage) showResult(s addressSaved) {
 	}
 	if depth == services.DepthHTTP || depth == services.DepthConnect {
 		var rows []fyne.CanvasObject
-		times := stepTimes(steps)
+		times := stepTimes(steps, s.Res)
 		for _, step := range []int{stepDNS, stepConnection, stepTLS, stepReply} {
 			if step > stepDNS && s.blocked() {
 				break
@@ -439,8 +435,9 @@ func stepResult(part map[uint32]services.ConnectionTestStage, res *services.Conn
 
 // stepTimes — сколько занял каждый этап после предыдущих. Стадии ядра
 // накладываются: TLS с сайтом начинается вместе с соединением и ждёт его, и по
-// своим стадиям этап TLS включал бы время соединения.
-func stepTimes(steps map[int]map[uint32]services.ConnectionTestStage) map[int]time.Duration {
+// своим стадиям этап TLS включал бы время соединения. Вместе не больше времени
+// всей проверки res: ядро округляет стадии отдельно от него.
+func stepTimes(steps map[int]map[uint32]services.ConnectionTestStage, res *services.ConnectionTestResult) map[int]time.Duration {
 	out := map[int]time.Duration{}
 	var before time.Duration // конец предыдущих этапов
 	for _, step := range []int{stepDNS, stepRoute, stepConnection, stepTLS, stepReply} {
@@ -457,6 +454,9 @@ func stepTimes(steps map[int]map[uint32]services.ConnectionTestStage) map[int]ti
 		}
 		if first {
 			continue
+		}
+		if res != nil && res.Elapsed > 0 && to > res.Elapsed {
+			to = res.Elapsed
 		}
 		if from < before {
 			from = before

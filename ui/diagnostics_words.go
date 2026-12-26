@@ -11,6 +11,23 @@ import (
 
 // diagErrorText — известная ошибка сети словами; незнакомая — как пришла.
 func diagErrorText(text string) string {
+	if words := diagErrorWords(text); words != "" {
+		return words
+	}
+	return text
+}
+
+// diagFailedAt — на каком этапе сбой и почему; незнакомая ошибка ядра остаётся
+// в раскрытом этапе.
+func diagFailedAt(step, err string) string {
+	if words := diagErrorWords(err); words != "" {
+		return locale.Tf("Failed at “%s”: %s", step, words)
+	}
+	return locale.Tf("Failed at “%s”", step)
+}
+
+// diagErrorWords — "", если ошибка незнакома.
+func diagErrorWords(text string) string {
 	low := strings.ToLower(text)
 	has := func(tails ...string) bool {
 		for _, t := range tails {
@@ -23,14 +40,16 @@ func diagErrorText(text string) string {
 	switch {
 	case has("no such host", "nxdomain", "name error"):
 		return locale.T("name not found")
-	case text == "REFUSED", has("connection refused", "actively refused"):
+	case text == "REFUSED", has("query refused"):
 		return locale.T("refused")
+	case has("connection refused", "actively refused"):
+		return locale.T("connection refused")
 	case has("connection reset", "forcibly closed"):
 		return locale.T("connection reset")
 	case has("i/o timeout", "deadline exceeded", "timed out", "handshake timeout"):
 		return locale.T("no answer in time")
 	}
-	return text
+	return ""
 }
 
 // diagTargetName — имя готового адреса: слова переводятся, названия — нет.

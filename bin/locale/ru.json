@@ -10252,5 +10252,14 @@
   },
   "No server has records of this name": {
     "value": "Записей этого имени нет ни у одного сервера"
+  },
+  "connection refused": {
+    "value": "в соединении отказано"
+  },
+  "Failed at “%s”: %s": {
+    "value": "Сбой на этапе «%s»: %s"
+  },
+  "Failed at “%s”": {
+    "value": "Сбой на этапе «%s»"
   }
 }
