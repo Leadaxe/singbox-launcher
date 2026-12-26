@@ -348,6 +348,8 @@ func urlCheckResultText(res *services.ConnectionTestResult, stages map[uint32]se
 		return text, diagLevelError
 	case res.Error != "":
 		return res.Error, diagLevelError
+	case res.NoAnswer:
+		return locale.T("The site sent no answer"), diagLevelError
 	}
 	ms := locale.Tf("%d ms", res.Elapsed.Milliseconds())
 	if res.Status == 0 {
@@ -515,6 +517,9 @@ func fillDiagnosticsStages(box *fyne.Container, stages map[uint32]services.Conne
 	if res != nil {
 		rootCause = res.RootCause
 	}
+	// Путь прошёл целиком: неудачные попытки по дороге (второй запрос DNS,
+	// запасное соединение) — не отказ.
+	passed := res != nil && res.Error == "" && rootCause == 0 && !res.NoAnswer
 	body := container.NewVBox()
 	var walk func(parent uint32, depth int)
 	walk = func(parent uint32, depth int) {
@@ -530,7 +535,12 @@ func fillDiagnosticsStages(box *fyne.Container, stages map[uint32]services.Conne
 			if t := stageResultText(st.Result); t != "" {
 				parts = append(parts, t)
 			}
-			row := fynewidget.NewIconLabel(stageIcon(st.Result), strings.Join(parts, " · "))
+			failed := st.Result == services.StageFailed && !passed
+			icon := stageIcon(st.Result)
+			if st.Result == services.StageFailed && passed {
+				icon = icons.Warning
+			}
+			row := fynewidget.NewIconLabel(icon, strings.Join(parts, " · "))
 			l := row.Label
 			l.Wrapping = fyne.TextWrapWord
 			l.TextStyle = fyne.TextStyle{Monospace: true}
@@ -538,7 +548,7 @@ func fillDiagnosticsStages(box *fyne.Container, stages map[uint32]services.Conne
 			case id == rootCause && rootCause != 0:
 				l.Importance = widget.DangerImportance
 				l.TextStyle.Bold = true
-			case st.Result == services.StageFailed:
+			case failed:
 				l.Importance = widget.DangerImportance
 			case st.Result == services.StageSkipped || st.Result == services.StageNotEvaluated:
 				l.Importance = widget.LowImportance
@@ -547,9 +557,10 @@ func fillDiagnosticsStages(box *fyne.Container, stages map[uint32]services.Conne
 			indent.SetMinSize(fyne.NewSize(float32(depth)*2*theme.IconInlineSize(), 0))
 			body.Add(container.NewBorder(nil, nil, indent, nil, row))
 			if st.Result == services.StageFailed && st.Error != "" {
-				e := widget.NewLabel(strings.Repeat("    ", depth+1) + st.Error)
-				e.Wrapping = fyne.TextWrapWord
-				e.Importance = widget.DangerImportance
+				e := fynewidget.NewNote(strings.Repeat("    ", depth+1) + st.Error)
+				if failed {
+					e.Importance = widget.DangerImportance
+				}
 				body.Add(e)
 			}
 			walk(id, depth+1)
@@ -591,6 +602,8 @@ func fillDiagnosticsStages(box *fyne.Container, stages map[uint32]services.Conne
 			summary += ": " + st.Error
 		}
 		imp = widget.DangerImportance
+	case res.NoAnswer:
+		summary, imp = locale.T("The site sent no answer"), widget.DangerImportance
 	case res.Error == "":
 		imp = widget.SuccessImportance
 	}

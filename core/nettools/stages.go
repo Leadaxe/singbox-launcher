@@ -8,6 +8,9 @@ import (
 	"singbox-launcher/core/services"
 )
 
+// NoSiteAnswer — путь не оборвался, а ответа сайта нет.
+const NoSiteAnswer = "the site sent no answer"
+
 // stageClassOf — вид этапа ядра (SPEC 139 sing-box-lx) → класс. tls, quic и
 // reality ядро пишет для соединения с сервером узла, TLS сайта — target_tls.
 func stageClassOf(kind string) string {

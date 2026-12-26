@@ -51,6 +51,7 @@ jobs:
             sed -i 's/"inbounds": \[\]/"inbounds": [{"type": "tun"}]/' $d/bin/config.json
             (ZZ=$PWD/../../out ZZDATA=$d ZZLANG=${c%-*} ZZMODE=${c#*-} timeout 600 ../../ui.test -test.run 'TestZZTools$' -test.v > ../../out/$c.log 2>&1; echo "$c exit $?" >> ../../out/exit.txt) &
           done; wait
+          ../../ui.test -test.run TestFailedStageIsNotGreen -test.v
           (cd aichat && ZZ=$PWD/../../../out ../../../chat.test -test.run 'TestZZKey$' -test.v 2>&1 | tail -30)
           cat ../../out/exit.txt; grep -h "panic\|FAIL\|_test.go" ../../out/*.log | head -40
           [ "$(grep -c "exit 0" ../../out/exit.txt)" = 2 ]

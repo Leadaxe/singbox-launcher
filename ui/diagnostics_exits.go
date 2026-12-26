@@ -280,7 +280,7 @@ func exitFailText(r nettools.ExitResult) string {
 	if text == "" {
 		return r.Error
 	}
-	if r.Error != "" {
+	if r.Error != "" && r.Error != nettools.NoSiteAnswer {
 		text += ": " + r.Error
 	}
 	return text

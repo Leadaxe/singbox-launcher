@@ -353,6 +353,9 @@ func openByProbe(ctx context.Context, src services.ConnectionProbeSource, tag, l
 			out.Error = stages.byID[res.RootCause].Error
 			out.FailedStage, _ = FailedStage(stages.byID, res.RootCause)
 		}
+		if res.NoAnswer {
+			out.Error, out.FailedStage = NoSiteAnswer, StageHTTP
+		}
 		if out.Error == "timeout" {
 			out.Outcome = OutcomeTimeout
 		}

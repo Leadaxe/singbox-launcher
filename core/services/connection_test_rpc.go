@@ -8,6 +8,8 @@ import (
 	"context"
 	"errors"
 	"io"
+	"sort"
+	"strings"
 	"time"
 
 	"google.golang.org/grpc/codes"
@@ -66,8 +68,12 @@ type ConnectionTestFinding struct {
 
 // ConnectionTestResult — итог проверки (последнее сообщение стрима).
 type ConnectionTestResult struct {
-	Error           string
-	RootCause       uint32
+	Error string
+	// RootCause — ID этапа, на котором всё кончилось; 0 — такого нет. Уже без
+	// ошибки ядра, см. realCause.
+	RootCause uint32
+	// NoAnswer — проверка до ответа сайта дошла до конца, а ответа нет.
+	NoAnswer        bool
 	Findings        []ConnectionTestFinding
 	Status          int
 	Elapsed         time.Duration
@@ -201,6 +207,7 @@ func ConnectionProbeRPC(ctx context.Context, client daemonpb.StartedServiceClien
 	if err != nil {
 		return ConnectionTestResult{}, connectionTestErr(err)
 	}
+	stages := map[uint32]ConnectionTestStage{}
 	for {
 		ev, rerr := stream.Recv()
 		if rerr == io.EOF {
@@ -210,19 +217,22 @@ func ConnectionProbeRPC(ctx context.Context, client daemonpb.StartedServiceClien
 			return ConnectionTestResult{}, connectionTestErr(rerr)
 		}
 		if st := ev.GetStage(); st != nil {
+			stage := stageFromPB(st)
+			stages[stage.ID] = stage
 			if onStage != nil {
-				onStage(stageFromPB(st))
+				onStage(stage)
 			}
 			continue
 		}
 		if r := ev.GetResult(); r != nil {
 			out := ConnectionTestResult{
 				Error:           r.GetError(),
-				RootCause:       r.GetRootCause(),
+				RootCause:       realCause(stages, r.GetRootCause()),
 				Status:          int(r.GetHttpStatus()),
 				Elapsed:         time.Duration(r.GetElapsedMs()) * time.Millisecond,
 				StagesTruncated: r.GetStagesTruncated(),
 			}
+			out.NoAnswer = probe.Depth == DepthHTTP && out.Error == "" && out.RootCause == 0 && out.Status == 0
 			if tag == "" {
 				out.Body = r.GetBody()
 				out.Truncated = r.GetTruncated()
@@ -242,6 +252,74 @@ func ConnectionProbeRPC(ctx context.Context, client daemonpb.StartedServiceClien
 			return out, nil
 		}
 	}
+}
+
+const stageAppDNS = "app_dns"
+
+// realCause поправляет причину отказа: ядро иногда называет ею запрос DNS
+// (обычно HTTPS), хотя адрес программа получила по другому запросу, а упало
+// соединение. Тогда причина — первый неудачный этап вне DNS программы, самый
+// глубокий в своей ветке; такого нет — причины нет.
+func realCause(stages map[uint32]ConnectionTestStage, root uint32) uint32 {
+	query := appDNSOf(stages, root)
+	if query == 0 {
+		return root
+	}
+	resolved := false
+	ids := make([]uint32, 0, len(stages))
+	for id, st := range stages {
+		ids = append(ids, id)
+		if st.Kind == stageAppDNS && id != query && st.Result != StageFailed {
+			resolved = resolved || hasAddress(st.Answers)
+		}
+	}
+	if !resolved {
+		return root
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	next := func(parent uint32) uint32 { // 0 — откуда угодно
+		for _, id := range ids {
+			st := stages[id]
+			if st.Result == StageFailed && id != parent && (parent == 0 || st.Parent == parent) && appDNSOf(stages, id) == 0 {
+				return id
+			}
+		}
+		return 0
+	}
+	cause := next(0)
+	for i := 0; i < len(ids); i++ {
+		deeper := next(cause)
+		if cause == 0 || deeper == 0 {
+			break
+		}
+		cause = deeper
+	}
+	return cause
+}
+
+// appDNSOf — запрос DNS программы, внутри которого этап id; 0 — он не там.
+func appDNSOf(stages map[uint32]ConnectionTestStage, id uint32) uint32 {
+	for i := 0; i <= len(stages); i++ {
+		st, ok := stages[id]
+		if !ok {
+			return 0
+		}
+		if st.Kind == stageAppDNS {
+			return id
+		}
+		id = st.Parent
+	}
+	return 0
+}
+
+// hasAddress — есть ли среди записей «A 120 192.0.2.1» адрес.
+func hasAddress(answers []string) bool {
+	for _, a := range answers {
+		if f := strings.Fields(a); len(f) > 0 && (f[0] == "A" || f[0] == "AAAA") {
+			return true
+		}
+	}
+	return false
 }
 
 // stageFromPB — этап проверки в форме лаунчера.

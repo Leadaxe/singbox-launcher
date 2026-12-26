@@ -284,6 +284,8 @@ func (s *Server) checkURLOn(w http.ResponseWriter, r *http.Request, resolve core
 		} else if res.RootCause != 0 {
 			rep.Outcome, rep.Error = outcomeFailed, stages[res.RootCause].Error
 			rep.FailedStage, dnsServer = nettools.FailedStage(stages, res.RootCause)
+		} else if res.NoAnswer {
+			rep.Outcome, rep.Error, rep.FailedStage = outcomeFailed, nettools.NoSiteAnswer, nettools.StageHTTP
 		}
 	}
 	debuglog.DebugLog("debugapi: check-url %s via %q on %s: %s %s", link, outbound, core.name, rep.Outcome, rep.Error)

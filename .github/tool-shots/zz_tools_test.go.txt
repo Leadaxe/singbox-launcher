@@ -72,6 +72,14 @@ func (*zzCoreFake) ConnectionProbe(ctx context.Context, p services.ConnectionPro
 		return services.ConnectionTestResult{Status: 200, Elapsed: time.Duration(140+len(p.Tag)*9) * time.Millisecond}, nil
 	}
 	ok(1, 0, "app_dns", host, 24, map[string]string{"type": "A"}, "A 120 142.250.74.46")
+	if host == "down.example" {
+		stage(services.ConnectionTestStage{ID: 2, Kind: "app_dns", Subject: host + " HTTPS", Result: services.StageFailed, Error: "REFUSED", Duration: 30 * time.Millisecond})
+		ok(3, 0, "route", "final", 1, nil)
+		ok(4, 3, "group", "proxy-out", 0, nil)
+		stage(services.ConnectionTestStage{ID: 5, Parent: 4, Kind: "dial", Subject: "1.2.3.4:443", Result: services.StageFailed, Error: "i/o timeout", Duration: 5 * time.Second})
+		stage(services.ConnectionTestStage{ID: 6, Parent: 4, Kind: "target_tls", Subject: host, Result: services.StageSkipped})
+		return services.ConnectionTestResult{RootCause: 5, Elapsed: 5071 * time.Millisecond}, nil
+	}
 	ok(2, 0, "route", "rule_set=geosite-youtube", 1, nil)
 	ok(3, 2, "group", "proxy-out", 0, nil)
 	ok(4, 3, "outbound", "🇳🇱 Netherlands", 0, nil)
@@ -147,6 +155,16 @@ func TestZZTools(t *testing.T) {
 	zzPress(w, locale.T("Check now"))
 	test.Pump(500 * time.Millisecond)
 	zzSave(t, w, pre+"02-address-checked")
+	for _, o := range test.LaidOutObjects(w.Content()) {
+		if e, ok := o.(*widget.SelectEntry); ok {
+			e.SetText("https://down.example")
+		}
+	}
+	zzPress(w, locale.T("Check now"))
+	test.Pump(1500 * time.Millisecond)
+	zzPress(w, locale.Tf("Stages (%d)", 6)+" · "+locale.Tf("%d ms", 5071))
+	zzSave(t, w, pre+"03-address-failed")
+	n = f.asked
 	// Набор адреса по букве: путь считается один раз, после паузы.
 	for _, o := range test.LaidOutObjects(w.Content()) {
 		if e, ok := o.(*widget.SelectEntry); ok {
@@ -162,16 +180,16 @@ func TestZZTools(t *testing.T) {
 	}
 	zzPress(w, "0")
 	test.Pump(100 * time.Millisecond)
-	zzSave(t, w, pre+"03-address-headers")
+	zzSave(t, w, pre+"04-address-headers")
 	size := w.Canvas().Size()
 	w.Resize(fyne.NewSize(10, 10))
 	w.Resize(w.Content().MinSize())
 	t.Log("min", w.Content().MinSize())
-	zzSave(t, w, pre+"04-address-min")
+	zzSave(t, w, pre+"05-address-min")
 	w.Resize(size)
 	showProgramList(w, []platform.ProcessEntry{{Path: "/Applications/Telegram.app/Contents/MacOS/Telegram", DisplayName: "Telegram"}, {Path: "/Applications/Firefox.app/Contents/MacOS/firefox", DisplayName: "Firefox"}, {Path: "/usr/bin/curl"}}, func(string) {})
 	test.Pump(200 * time.Millisecond)
-	zzSave(t, w, pre+"05-program")
+	zzSave(t, w, pre+"05b-program")
 	w.Close()
 
 	w, _ = open(diagToolAddress, diagCoreReady, services.RouteMatch{Index: -1, Action: "route", Outbound: "direct-out", Chain: []string{"direct-out"}, Addresses: []string{"93.184.215.14"}, DNSServer: "dns-local",
