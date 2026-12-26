@@ -886,7 +886,7 @@ func showSourceEditWindowAt(
 			// пользователь потеряет текст из-за одной опечатки.
 			dialog.ShowError(errors.New(locale.Tf(
 				"Origin does not unpack: %s. You can write the outbound JSON by hand and press Apply.",
-				err.Error())), win)
+				locale.ErrText(err))), win)
 			return
 		}
 		if dereferenceEditedSourceNode(&scratch) || hadSubURL {
@@ -1920,9 +1920,9 @@ func showSourceEditWindowAt(
 				// Документ отвергается СВОЕЙ причиной («лишний ключ», «два узла»):
 				// обёртка «Invalid JSON» врала бы — JSON как раз валиден.
 				if isDoc {
-					dialog.ShowError(errors.New(locale.Tf("Node document rejected: %s", err.Error())), win)
+					dialog.ShowError(errors.New(locale.Tf("Node document rejected: %s", locale.ErrText(err))), win)
 				} else {
-					dialog.ShowError(errors.New(locale.Tf("Invalid JSON: %s", err.Error())), win)
+					dialog.ShowError(errors.New(locale.Tf("Invalid JSON: %s", locale.ErrText(err))), win)
 				}
 				return
 			}
@@ -1985,7 +1985,7 @@ func showSourceEditWindowAt(
 				if err := regenServerBodyFromRaw(&scratch.Node); err != nil {
 					// Откат: тело остаётся прежним, узел не испорчен, и
 					// разыменовывать нечего — правки не случилось.
-					dialog.ShowError(errors.New(locale.Tf("URI does not unpack: %s. You can write the outbound JSON by hand and press Apply.", err.Error())), win)
+					dialog.ShowError(errors.New(locale.Tf("URI does not unpack: %s. You can write the outbound JSON by hand and press Apply.", locale.ErrText(err))), win)
 					return
 				}
 				if dereferenceEditedSourceNode(&scratch) || hadSubURL {

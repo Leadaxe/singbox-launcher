@@ -1004,7 +1004,7 @@ func applyAddedSourcesToFolderNamed(
 		if errors.Is(err, wizardbusiness.ErrSubscriptionInFolder) {
 			err = fmt.Errorf("%s", locale.T(folderAddNodesSubscriptionText))
 		}
-		dialog.ShowError(err, guiState.Window)
+		dialog.ShowError(locale.LocalErr(err), guiState.Window)
 		return false
 	}
 	if res.Added == 0 {

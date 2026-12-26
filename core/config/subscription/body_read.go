@@ -14,6 +14,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"singbox-launcher/internal/usererr"
 )
 
 // mapGetString — значение поля тела строкой, каким бы числовым типом оно ни
@@ -78,17 +80,17 @@ func mapGetInt(m map[string]interface{}, k string) int {
 func wireGuardPeerMaps(ep map[string]interface{}) ([]map[string]interface{}, error) {
 	v, ok := ep["peers"]
 	if !ok {
-		return nil, fmt.Errorf("missing peers")
+		return nil, usererr.Userf("missing peers")
 	}
 	if typed, ok := v.([]map[string]interface{}); ok {
 		if len(typed) == 0 {
-			return nil, fmt.Errorf("peers must be a non-empty array")
+			return nil, usererr.Userf("peers must be a non-empty array")
 		}
 		return typed, nil
 	}
 	arr, ok := v.([]interface{})
 	if !ok || len(arr) == 0 {
-		return nil, fmt.Errorf("peers must be a non-empty array")
+		return nil, usererr.Userf("peers must be a non-empty array")
 	}
 	out := make([]map[string]interface{}, 0, len(arr))
 	for _, e := range arr {
@@ -99,7 +101,7 @@ func wireGuardPeerMaps(ep map[string]interface{}) ([]map[string]interface{}, err
 		out = append(out, m)
 	}
 	if len(out) == 0 {
-		return nil, fmt.Errorf("no valid peer objects")
+		return nil, usererr.Userf("no valid peer objects")
 	}
 	return out, nil
 }

@@ -8,6 +8,7 @@ package config
 
 import (
 	"errors"
+	"strings"
 
 	"singbox-launcher/core/config/linkmap"
 	"singbox-launcher/core/config/subscription"
@@ -21,6 +22,16 @@ import (
 // записи, отклонённой не парсером (объявление провайдера, служебная строка),
 // причина своя, и подменять её отказом разбора нельзя.
 func RecordRejection(originKind, originRaw, reason string) *linkmap.RejectError {
+	var rej *linkmap.RejectError
+	if !errors.As(RecordError(originKind, originRaw, reason), &rej) {
+		return nil
+	}
+	return rej
+}
+
+// RecordError — тот же отказ разбора ошибкой, которую окно переводит само
+// (locale.ErrText); nil — причина не от парсера.
+func RecordError(originKind, originRaw, reason string) error {
 	if reason == "" || originRaw == "" {
 		return nil
 	}
@@ -32,10 +43,34 @@ func RecordRejection(originKind, originRaw, reason string) *linkmap.RejectError 
 		_, err, _ = subscription.ParseWGConfByEngine(originRaw, nil)
 	case state.OriginKindURI:
 		_, err = subscription.ParseNode(originRaw, nil)
+	case state.OriginKindXray:
+		_, sourceKind := subscription.ClassifyOriginText(originRaw)
+		_, err = subscription.NodeFromXrayJSON([]byte(originRaw), sourceKind)
 	}
-	var rej *linkmap.RejectError
-	if err == nil || err.Error() != reason || !errors.As(err, &rej) {
-		return nil
+	if err != nil && strings.Contains(reason, oldEngineMark) {
+		return err
 	}
-	return rej
+	return reasonIn(err, reason)
+}
+
+// oldEngineMark — так до 2.5.2 начинались причины движка разбора, по-русски: такую
+// запись состояния до следующего обновления подписки объясняет новый отказ.
+const oldEngineMark = "linkmap: "
+
+// reasonIn — звено цепочки err с текстом reason; nil — такого нет.
+func reasonIn(err error, reason string) error {
+	if err == nil || err.Error() == reason {
+		return err
+	}
+	switch e := err.(type) {
+	case interface{ Unwrap() []error }:
+		for _, inner := range e.Unwrap() {
+			if found := reasonIn(inner, reason); found != nil {
+				return found
+			}
+		}
+	case interface{ Unwrap() error }:
+		return reasonIn(e.Unwrap(), reason)
+	}
+	return nil
 }

@@ -8,12 +8,13 @@ package subscription
 
 import (
 	"errors"
-	"fmt"
 	"strings"
 
 	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/core/config/linkmap"
 	"singbox-launcher/core/config/registry"
+	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/usererr"
 )
 
 // profileMapper — имя секции-маппера профиля в реестре.
@@ -42,7 +43,7 @@ func ParseProfile(text, hint string, skipFilters []map[string]string) (*configty
 	}
 	scheme, plan, ok := linkmap.SelectKind(plans, profileMapper, text)
 	if !ok {
-		return nil, errors.New("not an OpenVPN profile")
+		return nil, usererr.Userf("not an OpenVPN profile")
 	}
 	reg, err := registry.Get()
 	if err != nil {
@@ -51,7 +52,7 @@ func ParseProfile(text, hint string, skipFilters []map[string]string) (*configty
 	bodyType := reg.SingboxType(scheme)
 	res, err := linkmap.ParseURIHint(plan, text, bodyType, hint, nil)
 	if err != nil {
-		return nil, fmt.Errorf("invalid %s profile: %w", scheme, err)
+		return nil, usererr.Userf("invalid %s profile: %s", scheme, err)
 	}
 	node, err, _ := nodeFromEngine(plan, res, scheme, plan.Mapper.BodySource, bodyType, skipFilters)
 	return node, err
@@ -67,7 +68,8 @@ func ProfileNamed(node *configtypes.ParsedNode) bool {
 }
 
 // RejectText — причина отказа разбора словами реестра на языке lang:
-// заголовок и объяснение кода. Кода у ошибки нет — её собственный текст.
+// заголовок и объяснение кода. Кода у ошибки нет — её собственный текст, у языка
+// окна переведённый.
 func RejectText(err error, lang string) string {
 	if err == nil {
 		return ""
@@ -79,6 +81,9 @@ func RejectText(err error, lang string) string {
 				return title + "\n\n" + text
 			}
 		}
+	}
+	if lang == locale.GetLang() {
+		return locale.ErrText(err)
 	}
 	return err.Error()
 }

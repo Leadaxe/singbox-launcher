@@ -2,11 +2,11 @@ package linkmap
 
 import (
 	"encoding/base64"
-	"fmt"
 	"strings"
 	"unicode/utf8"
 
 	"singbox-launcher/core/config/registry"
+	"singbox-launcher/internal/usererr"
 )
 
 // Файл исполняет распаковщик `label_records` (контракт 1.1.211,
@@ -111,7 +111,7 @@ func labelRecordLinks(set *registry.MapperSet, kind registry.SourceKind, text st
 		out = append(out, buildRecord(m, scheme, kind, spec, rec))
 	}
 	if len(out) == 0 {
-		return nil, fmt.Errorf("the text has no server names")
+		return nil, usererr.Userf("the text has no server names")
 	}
 	return out, nil
 }

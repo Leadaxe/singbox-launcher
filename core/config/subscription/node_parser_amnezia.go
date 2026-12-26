@@ -6,7 +6,6 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/url"
 	"strconv"
@@ -16,6 +15,7 @@ import (
 	"singbox-launcher/core/config/linkmap"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/textnorm"
+	"singbox-launcher/internal/usererr"
 )
 
 // Amnezia vpn:// link import (SPEC 075).
@@ -54,12 +54,12 @@ func parseAmneziaVPNLink(uri string, skipFilters []map[string]string) (*configty
 	if len(uri) > maxAmneziaLinkLength {
 		return nil, linkmap.NewReject(WarnURITooLong,
 			map[string]string{"length": strconv.Itoa(len(uri)), "limit": strconv.Itoa(maxAmneziaLinkLength)},
-			fmt.Errorf("vpn:// link length (%d) exceeds maximum (%d)", len(uri), maxAmneziaLinkLength))
+			usererr.Userf("vpn:// link length (%d) exceeds maximum (%d)", len(uri), maxAmneziaLinkLength))
 	}
 	payload := amneziaPayload(uri)
 	profile, bareConf, err := decodeAmneziaPayload(payload)
 	if err != nil {
-		return nil, linkmap.NewReject(linkmap.CodeFormUnrecognized, nil, fmt.Errorf("failed to decode vpn:// profile: %w", err))
+		return nil, linkmap.NewReject(linkmap.CodeFormUnrecognized, nil, usererr.Userf("failed to decode vpn:// profile: %s", err))
 	}
 	// Голый `.conf` под оболочкой — форма `bare_conf` реестра: контейнеров
 	// тут нет вовсе, и судить его надо веткой `.conf`, а не искать в нём
@@ -68,10 +68,10 @@ func parseAmneziaVPNLink(uri string, skipFilters []map[string]string) (*configty
 	if profile == nil && bareConf != "" {
 		node, parseErr, known := ParseWGConfByEngineHint(bareConf, "", skipFilters)
 		if !known {
-			return nil, fmt.Errorf("vpn:// payload is not a WireGuard config")
+			return nil, usererr.Userf("vpn:// payload is not a WireGuard config")
 		}
 		if parseErr != nil {
-			return nil, fmt.Errorf("invalid WireGuard config in vpn:// payload: %w", parseErr)
+			return nil, usererr.Userf("invalid WireGuard config in vpn:// payload: %s", parseErr)
 		}
 		applyAmneziaLinkName(node, amneziaLinkName(uri))
 		return node, nil
@@ -79,7 +79,7 @@ func parseAmneziaVPNLink(uri string, skipFilters []map[string]string) (*configty
 
 	confText, confContext, containerName, containerCount := amneziaWGConfText(profile)
 	if confText == "" {
-		return nil, fmt.Errorf("vpn:// profile has no WireGuard/AmneziaWG config (containers: %s)",
+		return nil, usererr.Userf("vpn:// profile has no WireGuard/AmneziaWG config (containers: %s)",
 			strings.Join(amneziaContainerNames(profile), ", "))
 	}
 	debuglog.DebugLog("parseAmneziaVPNLink: using container %q (host %q)", containerName, amneziaString(profile, "hostName"))
@@ -100,10 +100,10 @@ func parseAmneziaVPNLink(uri string, skipFilters []map[string]string) (*configty
 	confText = MaterializeWGConfContext(confText, confContext)
 	node, err, known := ParseWGConfByEngineHint(confText, label, skipFilters)
 	if !known {
-		return nil, fmt.Errorf("vpn:// container %q is not a WireGuard config", containerName)
+		return nil, usererr.Userf("vpn:// container %q is not a WireGuard config", containerName)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("invalid WireGuard config in vpn:// container %q: %w", containerName, err)
+		return nil, usererr.Userf("invalid WireGuard config in vpn:// container %q: %s", containerName, err)
 	}
 	if node == nil {
 		return nil, nil
@@ -144,7 +144,7 @@ func decodeAmneziaPayload(payload string) (map[string]interface{}, string, error
 	}, payload)
 	payload = strings.TrimRight(payload, "=")
 	if payload == "" {
-		return nil, "", fmt.Errorf("empty payload")
+		return nil, "", usererr.Userf("empty payload")
 	}
 
 	raw, err := base64.RawURLEncoding.DecodeString(payload)
@@ -152,7 +152,7 @@ func decodeAmneziaPayload(payload string) (map[string]interface{}, string, error
 		var stdErr error
 		raw, stdErr = base64.RawStdEncoding.DecodeString(payload)
 		if stdErr != nil {
-			return nil, "", fmt.Errorf("invalid base64: %w", err)
+			return nil, "", usererr.Userf("invalid base64: %s", err)
 		}
 	}
 	plain := bytes.TrimSpace(raw)
@@ -162,7 +162,7 @@ func decodeAmneziaPayload(payload string) (map[string]interface{}, string, error
 	// 4 байта такого payload — начало JSON, а не длина (SPEC 103 §9.B12).
 	if len(plain) > 0 && plain[0] == '{' {
 		if len(plain) > maxAmneziaProfileJSON {
-			return nil, "", fmt.Errorf("uncompressed profile exceeds %d bytes", maxAmneziaProfileJSON)
+			return nil, "", usererr.Userf("uncompressed profile exceeds %d bytes", maxAmneziaProfileJSON)
 		}
 		var profile map[string]interface{}
 		if err := json.Unmarshal(plain, &profile); err == nil {
@@ -171,7 +171,7 @@ func decodeAmneziaPayload(payload string) (map[string]interface{}, string, error
 		// Начинается с '{', но не разбирается — это не «почти JSON», а битые
 		// данные: qCompress-ветка ниже на них всё равно упадёт, зато сообщение
 		// будет про zlib и уведёт диагностику не туда.
-		return nil, "", fmt.Errorf("payload looks like JSON but does not parse")
+		return nil, "", usererr.Userf("payload looks like JSON but does not parse")
 	}
 	// Голый `.conf`: под оболочкой не пакет-профиль, а сам wg-quick/AWG INI
 	// (форма `bare_conf` реестра). Признак — ТОТ ЖЕ, что у вида источника
@@ -181,30 +181,30 @@ func decodeAmneziaPayload(payload string) (map[string]interface{}, string, error
 	// текст, а не объявленная длина.
 	if len(plain) > 0 && plain[0] == '[' && looksLikeWGConf(string(plain)) {
 		if len(plain) > maxAmneziaProfileJSON {
-			return nil, "", fmt.Errorf("bare config exceeds %d bytes", maxAmneziaProfileJSON)
+			return nil, "", usererr.Userf("bare config exceeds %d bytes", maxAmneziaProfileJSON)
 		}
 		return nil, string(plain), nil
 	}
 
 	// qCompress framing: 4-byte big-endian uncompressed size + zlib stream.
 	if len(raw) < 5 {
-		return nil, "", fmt.Errorf("payload too short for qCompress framing (%d bytes)", len(raw))
+		return nil, "", usererr.Userf("payload too short for qCompress framing (%d bytes)", len(raw))
 	}
 	expected := binary.BigEndian.Uint32(raw[:4])
 	if expected == 0 || expected > maxAmneziaProfileJSON {
-		return nil, "", fmt.Errorf("declared uncompressed size %d out of range", expected)
+		return nil, "", usererr.Userf("declared uncompressed size %d out of range", expected)
 	}
 	zr, err := zlib.NewReader(bytes.NewReader(raw[4:]))
 	if err != nil {
-		return nil, "", fmt.Errorf("invalid zlib stream: %w", err)
+		return nil, "", usererr.Userf("invalid zlib stream: %s", err)
 	}
 	defer func() { _ = zr.Close() }()
 	data, err := io.ReadAll(io.LimitReader(zr, maxAmneziaProfileJSON+1))
 	if err != nil {
-		return nil, "", fmt.Errorf("zlib decompression failed: %w", err)
+		return nil, "", usererr.Userf("zlib decompression failed: %s", err)
 	}
 	if len(data) > maxAmneziaProfileJSON {
-		return nil, "", fmt.Errorf("decompressed profile exceeds %d bytes", maxAmneziaProfileJSON)
+		return nil, "", usererr.Userf("decompressed profile exceeds %d bytes", maxAmneziaProfileJSON)
 	}
 	if uint32(len(data)) != expected {
 		// Header mismatch is suspicious but not fatal: trust the actual stream.
@@ -213,7 +213,7 @@ func decodeAmneziaPayload(payload string) (map[string]interface{}, string, error
 
 	var profile map[string]interface{}
 	if err := json.Unmarshal(data, &profile); err != nil {
-		return nil, "", fmt.Errorf("profile is not valid JSON: %w", err)
+		return nil, "", usererr.Userf("profile is not valid JSON: %s", err)
 	}
 	return profile, "", nil
 }
@@ -341,12 +341,12 @@ func parseAmneziaVPNLinkWithOrigins(uri string, skipFilters []map[string]string)
 	if len(uri) > maxAmneziaLinkLength {
 		return nil, nil, 0, linkmap.NewReject(WarnURITooLong,
 			map[string]string{"length": strconv.Itoa(len(uri)), "limit": strconv.Itoa(maxAmneziaLinkLength)},
-			fmt.Errorf("vpn:// link length (%d) exceeds maximum (%d)", len(uri), maxAmneziaLinkLength))
+			usererr.Userf("vpn:// link length (%d) exceeds maximum (%d)", len(uri), maxAmneziaLinkLength))
 	}
 	payload := amneziaPayload(uri)
 	profile, bareConf, err := decodeAmneziaPayload(payload)
 	if err != nil {
-		return nil, nil, 0, linkmap.NewReject(linkmap.CodeFormUnrecognized, nil, fmt.Errorf("failed to decode vpn:// profile: %w", err))
+		return nil, nil, 0, linkmap.NewReject(linkmap.CodeFormUnrecognized, nil, usererr.Userf("failed to decode vpn:// profile: %s", err))
 	}
 	// Голый `.conf` (форма `bare_conf` реестра) даёт РОВНО один узел:
 	// контейнеров у него нет, и множественный путь отличается от одиночного
@@ -354,10 +354,10 @@ func parseAmneziaVPNLinkWithOrigins(uri string, skipFilters []map[string]string)
 	if profile == nil && bareConf != "" {
 		node, parseErr, known := ParseWGConfByEngineHint(bareConf, "", skipFilters)
 		if !known {
-			return nil, nil, 0, fmt.Errorf("vpn:// payload is not a WireGuard config")
+			return nil, nil, 0, usererr.Userf("vpn:// payload is not a WireGuard config")
 		}
 		if parseErr != nil {
-			return nil, nil, 0, fmt.Errorf("invalid WireGuard config in vpn:// payload: %w", parseErr)
+			return nil, nil, 0, usererr.Userf("invalid WireGuard config in vpn:// payload: %s", parseErr)
 		}
 		if node == nil {
 			return nil, nil, 0, nil
@@ -368,7 +368,7 @@ func parseAmneziaVPNLinkWithOrigins(uri string, skipFilters []map[string]string)
 
 	texts, contexts, names := amneziaAllWGConfTexts(profile)
 	if len(texts) == 0 {
-		return nil, nil, 0, fmt.Errorf("vpn:// profile has no WireGuard/AmneziaWG config (containers: %s)",
+		return nil, nil, 0, usererr.Userf("vpn:// profile has no WireGuard/AmneziaWG config (containers: %s)",
 			strings.Join(amneziaContainerNames(profile), ", "))
 	}
 

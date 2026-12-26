@@ -10,6 +10,7 @@ import (
 	"singbox-launcher/core"
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/configtypes"
+	"singbox-launcher/core/config/linkmap"
 	"singbox-launcher/core/config/subscription"
 	"singbox-launcher/core/services"
 	"singbox-launcher/core/state"
@@ -154,6 +155,16 @@ func serversProxyContextMenu(ac *core.AppController, status *widget.Label, win f
 	return fyne.NewMenu("", items...)
 }
 
+// copyLinkRefusal — почему из записи не вышло ссылки: своя причина реестра, если
+// она есть, иначе общий текст.
+func copyLinkRefusal(err error) string {
+	var refused *linkmap.EmitRefusedError
+	if errors.As(err, &refused) {
+		return locale.ErrText(refused)
+	}
+	return locale.T(copyLinkNotSupportedText)
+}
+
 func serversRunCopyShareURIToClipboard(ac *core.AppController, status *widget.Label, win fyne.Window, tag string, cfgPath string) {
 	go func() {
 		fyne.Do(func() {
@@ -163,7 +174,7 @@ func serversRunCopyShareURIToClipboard(ac *core.AppController, status *widget.La
 		fyne.Do(func() {
 			if err != nil {
 				if errors.Is(err, subscription.ErrShareURINotSupported) {
-					dialogs.ShowErrorText(win, locale.T("Servers"), locale.T(copyLinkNotSupportedText))
+					dialogs.ShowErrorText(win, locale.T("Servers"), copyLinkRefusal(err))
 				} else {
 					dialogs.ShowError(win, err)
 				}
@@ -188,7 +199,7 @@ func serversRunCopyJumpShareURIToClipboard(ac *core.AppController, status *widge
 		fyne.Do(func() {
 			if err != nil {
 				if errors.Is(err, subscription.ErrShareURINotSupported) {
-					dialogs.ShowErrorText(win, locale.T("Servers"), locale.T(copyLinkNotSupportedText))
+					dialogs.ShowErrorText(win, locale.T("Servers"), copyLinkRefusal(err))
 				} else {
 					dialogs.ShowError(win, err)
 				}

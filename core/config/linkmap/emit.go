@@ -34,12 +34,19 @@ import (
 	"strings"
 
 	"singbox-launcher/core/config/registry"
+	"singbox-launcher/internal/usererr"
 )
 
 // ErrEmitNoSection — у схемы нет секции обратного хода (`emit: null`).
 // Отдельная ошибка, потому что «обратного хода нет» — объявленное решение
 // реестра, а не сбой.
-var ErrEmitNoSection = fmt.Errorf("this type of server has no share link")
+var ErrEmitNoSection = usererr.Userf("this type of server has no share link")
+
+// EmitRefusedError — реестр объявил, что такой узел ссылкой не выражается
+// (`refuse_when`): причина словами.
+type EmitRefusedError struct{ error }
+
+func (e *EmitRefusedError) Unwrap() error { return e.error }
 
 // EmitInput — вход обратного хода.
 type EmitInput struct {
@@ -143,7 +150,7 @@ func (st *emitState) checkRefuse() error {
 			continue
 		}
 		if n, counted := lengthOf(v); counted && n > r.LenGt {
-			return fmt.Errorf("%s", r.Why)
+			return &EmitRefusedError{usererr.Pair(r.Why, r.WhyRU)}
 		}
 	}
 	return nil
@@ -358,7 +365,7 @@ func (st *emitState) hostPort() (string, int, error) {
 		}
 	}
 	if host == "" {
-		return "", 0, fmt.Errorf("the server has no address (%s)", hostPath)
+		return "", 0, usererr.Userf("the server has no address (%s)", hostPath)
 	}
 	if st.spec.OmitPort && port == st.declaredDefaultPort(portPath) {
 		port = 0

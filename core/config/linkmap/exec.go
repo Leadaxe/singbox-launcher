@@ -22,6 +22,7 @@ import (
 	"strings"
 
 	"singbox-launcher/core/config/registry"
+	"singbox-launcher/internal/usererr"
 )
 
 // Result — итог исполнения секции над одним элементом входа.
@@ -238,7 +239,7 @@ func (st *execState) checkRequired() error {
 	// и записи под ними у части схем нет вовсе (uuid у vless объявлен null).
 	// Проверять приходится сам userinfo, а не путь тела.
 	if ui := st.plan.Mapper.UserInfo; ui != nil && ui.Required && st.space.UserInfo == "" {
-		return rejectMissing(userInfoField(ui), fmt.Errorf("the link has no user part (the text before @)"))
+		return rejectMissing(userInfoField(ui), usererr.Userf("the link has no user part (the text before @)"))
 	}
 	for _, list := range [][]Entry{st.plan.Selectors, st.plan.Rest} {
 		for i := range list {
@@ -261,7 +262,7 @@ func (st *execState) checkRequired() error {
 					}
 				}
 				if !filled {
-					return rejectMissing(e.Name, fmt.Errorf("required field %q is missing or has no usable value", e.Name))
+					return rejectMissing(e.Name, usererr.Userf("required field %q is missing or has no usable value", e.Name))
 				}
 				continue
 			}
@@ -295,9 +296,9 @@ func (st *execState) checkRequired() error {
 				}
 				if !filled {
 					if reason := strings.TrimSpace(e.Param.DescEN); reason != "" {
-						return rejectMissing(e.Name, fmt.Errorf("%s", reason))
+						return rejectMissing(e.Name, usererr.Pair(reason, strings.TrimSpace(e.Param.DescRU)))
 					}
-					return rejectMissing(e.Name, fmt.Errorf("required field %q is missing or has no usable value", e.Name))
+					return rejectMissing(e.Name, usererr.Userf("required field %q is missing or has no usable value", e.Name))
 				}
 				continue
 			}
@@ -308,9 +309,9 @@ func (st *execState) checkRequired() error {
 			v, ok := getPath(st.res.Body, path)
 			if !ok || isEmptyValue(v) {
 				if reason := strings.TrimSpace(e.Param.DescEN); reason != "" {
-					return rejectMissing(path, fmt.Errorf("%s", reason))
+					return rejectMissing(path, usererr.Pair(reason, strings.TrimSpace(e.Param.DescRU)))
 				}
-				return rejectMissing(path, fmt.Errorf("required field %q is empty", path))
+				return rejectMissing(path, usererr.Userf("required field %q is empty", path))
 			}
 		}
 	}

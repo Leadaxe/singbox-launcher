@@ -22,11 +22,11 @@ package linkmap
 // go1.20-совместимо: без slices/maps/min/max.
 
 import (
-	"fmt"
 	"strconv"
 	"strings"
 
 	"singbox-launcher/core/config/registry"
+	"singbox-launcher/internal/usererr"
 )
 
 // directiveDoc — разобранный текст и имена, о незнакомости которых молчат.
@@ -40,12 +40,14 @@ type directiveDoc struct {
 // directiveSyntaxError — текст не читается: номер строки с 1.
 type directiveSyntaxError struct {
 	line int
-	what string
+	what error
 }
 
 func (e *directiveSyntaxError) Error() string {
-	return fmt.Sprintf("line %d: %s", e.line, e.what)
+	return e.shown().Error()
 }
+
+func (e *directiveSyntaxError) shown() error { return usererr.Userf("line %d: %s", e.line, e.what) }
 
 // parseDirectives разбирает текст по диалекту секции.
 func parseDirectives(text string, d *registry.DirectiveDialect) (*directiveDoc, error) {
@@ -57,13 +59,16 @@ func parseDirectives(text string, d *registry.DirectiveDialect) (*directiveDoc, 
 	text = strings.ReplaceAll(text, "\r", "\n")
 	doc, err := parseDirectiveLines(strings.Split(text, "\n"), 0, d)
 	if err != nil {
-		if se, ok := err.(*directiveSyntaxError); ok && d.SyntaxCode != "" {
-			return nil, NewReject(d.SyntaxCode, map[string]string{"line": strconv.Itoa(se.line)}, err)
+		if se, ok := err.(*directiveSyntaxError); ok {
+			if d.SyntaxCode != "" {
+				return nil, NewReject(d.SyntaxCode, map[string]string{"line": strconv.Itoa(se.line)}, se.shown())
+			}
+			return nil, se.shown()
 		}
 		return nil, err
 	}
 	if len(doc.tree) == 0 {
-		return nil, fmt.Errorf("the profile has no directives")
+		return nil, usererr.Userf("the profile has no directives")
 	}
 	return doc, nil
 }
@@ -85,7 +90,7 @@ func parseDirectiveLines(lines []string, base int, d *registry.DirectiveDialect)
 				}
 			}
 			if end < 0 {
-				return nil, &directiveSyntaxError{line: base + i + 1, what: "block <" + name + "> is not closed"}
+				return nil, &directiveSyntaxError{line: base + i + 1, what: usererr.Userf("block <%s> is not closed", name)}
 			}
 			inner := lines[i+1 : end]
 			node := directiveNode(doc.tree, name)
@@ -110,7 +115,7 @@ func parseDirectiveLines(lines []string, base int, d *registry.DirectiveDialect)
 		}
 		words, err := splitDirective(line, d.CommentPrefixes)
 		if err != nil {
-			return nil, &directiveSyntaxError{line: base + i + 1, what: err.Error()}
+			return nil, &directiveSyntaxError{line: base + i + 1, what: err}
 		}
 		if len(words) == 0 {
 			continue
@@ -223,7 +228,7 @@ func splitDirective(line string, comments []string) ([]string, error) {
 		}
 	}
 	if quote != 0 {
-		return nil, fmt.Errorf("a quotation mark is not closed")
+		return nil, usererr.Userf("a quotation mark is not closed")
 	}
 	if open {
 		words = append(words, cur.String())

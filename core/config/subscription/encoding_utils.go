@@ -2,7 +2,8 @@ package subscription
 
 import (
 	"encoding/base64"
-	"fmt"
+
+	"singbox-launcher/internal/usererr"
 )
 
 // encoding_utils.go consolidates the base64 padding-fallback decoders that
@@ -40,5 +41,5 @@ func DecodeBase64Multi(s string) ([]byte, string, error) {
 	if decoded, err := base64.StdEncoding.DecodeString(s); err == nil {
 		return decoded, "Standard base64 (with padding)", nil
 	}
-	return nil, "", fmt.Errorf("failed to decode base64")
+	return nil, "", usererr.Userf("failed to decode base64")
 }

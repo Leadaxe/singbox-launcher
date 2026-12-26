@@ -1152,6 +1152,8 @@ type EmitRefuse struct {
 	// Why — причина прозой: она едет ЧЕЛОВЕКУ, и «не поддержано» не
 	// отвечает на его вопрос.
 	Why string `json:"why"`
+	// WhyRU — она же по-русски (контракт 1.1.275); пусто — показывается Why.
+	WhyRU string `json:"why_ru"`
 }
 
 // EmitUserInfo — выходная форма userinfo.

@@ -70,7 +70,7 @@ func showAddAsProxyDialog(p *wizardpresentation.WizardPresenter, guiState *wizar
 		}
 		newID, err := wizardbusiness.ReplaceSubscriptionWithProxy(p.Model(), sourceID, skipCert())
 		if err != nil {
-			dialog.ShowError(err, guiState.Window)
+			dialog.ShowError(locale.LocalErr(err), guiState.Window)
 			return
 		}
 		if newID != "" {

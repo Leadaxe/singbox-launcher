@@ -3,10 +3,10 @@ package nodeflow
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
 	"strings"
 
 	"singbox-launcher/core/config/registry"
+	"singbox-launcher/internal/usererr"
 )
 
 // Emit сериализует чистую карту в тело узла в порядке body.order реестра —
@@ -24,7 +24,7 @@ func Emit(scheme string, clean map[string]interface{}) ([]byte, error) {
 	}
 	body, ok := reg.Body(scheme)
 	if !ok {
-		return nil, fmt.Errorf("server type %q is not known to the app", scheme)
+		return nil, usererr.Userf("server type %q is not known to the app", scheme)
 	}
 	var buf bytes.Buffer
 	if err := emitObject(&buf, body.Order, body.Fields, clean); err != nil {

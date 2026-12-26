@@ -305,13 +305,13 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 
 			if len(res.ConfigJSON) > 0 {
 				if err := wizardbusiness.AppendManualConfigJSON(presenter, res.ConfigJSON, res.Label); err != nil {
-					dialog.ShowError(err, guiState.Window)
+					dialog.ShowError(locale.LocalErr(err), guiState.Window)
 					return
 				}
 			} else {
 				addRes, err := wizardbusiness.AppendURLsToSources(presenter, strings.TrimSpace(res.Text))
 				if err != nil {
-					dialog.ShowError(err, guiState.Window)
+					dialog.ShowError(locale.LocalErr(err), guiState.Window)
 					return
 				}
 				reportAddSourcesResult(guiState.Window, addRes)

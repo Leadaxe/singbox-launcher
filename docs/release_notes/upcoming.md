@@ -30,7 +30,7 @@
 - **An auto group can take the auto-select group of a Direction from the template**, for example `proxy-out-auto`: it is now in the list of members to add.
 - **The AI chat and the Debug API can rename and move your servers**: to a folder, out of it, between folders, and copy one to another folder; rules, groups, chains and detours follow. They can also delete a folder and keep its servers, and fill a folder from a subscription — on this computer and on a remote machine.
 - **The AI chat and the Debug API can change what is inside a server** without deleting it: address, port, keys, TLS, transport, AmneziaWG, the role in Tailscale, the whole JSON or a [new link or .conf](../API.md#server-body). Its name, place, detour and the rules that lead to it stay — on this computer and on a remote machine.
-- **The reason why a link or a config of a server was not accepted is now in plain English** in the windows and in the answers of the Debug API, for example “the link has no user part (the text before @)”. Before, it was in Russian for everyone.
+- **The reason why a link or a config of a server was not accepted is now plain and in the language of the interface**, for example “the link has no user part (the text before @)”. Before, it was an internal note in Russian for everyone. The Debug API answers in English.
 - **The AI chat can now read and change the settings of the Configurator**: TUN and its fields, the local proxy, IPv6, MTU, TLS fragmentation, rule sets, Clash API, DNS cache and the rest of the Settings, Target and DNS tabs — on this computer and on a connected machine. Before, it could change only the log level. The same is available to scripts through the [Debug API](../API.md#settings-vars).
 - **The AI chat can now create a Direction and change it**: its name, node filter, default node, extra options and auto-select — on this computer and on a connected machine. A Direction of the template keeps following the template in everything you did not change, and Reset is available too. Before, a Direction could only be switched on or off, moved and deleted there. The same is available to scripts through the [Debug API](../API.md#direction-body).
 - **A name such as `proxy-out-auto` is always kept for the auto-select of the Direction, even while it is off** — in the Configurator, the AI chat and the Debug API. A Direction, group, chain, server, or a folder or subscription shown as one group cannot take it. Before, it could be taken, and then auto-select did not appear in the config. If something of yours already has such a name, it stays, and switching auto-select on says what to rename.
@@ -64,7 +64,7 @@
 - **AI chat: a name with “+” is read as it is.** Before, the first request about “Alpha + Beta” said there was no such record.
 
 ### Technical / Internal
-- Contract 1.1.274.
+- Contract 1.1.275.
 
 ## RU
 ### Основное
@@ -94,7 +94,7 @@
 - **В авто-группу можно добавить группу автовыбора Направления из шаблона**, например `proxy-out-auto`: теперь она есть в списке при добавлении.
 - **AI-чат и Debug API умеют переименовывать и переносить ваши серверы**: в папку, из неё, между папками, а ещё копировать в другую папку; правила, группы, цепочки и detour идут следом. Могут и удалить папку, оставив её серверы, и наполнить папку из подписки — на этом компьютере и на удалённой машине.
 - **AI-чат и Debug API меняют содержимое сервера**, не удаляя его: адрес, порт, ключи, TLS, транспорт, AmneziaWG, роль в Tailscale, JSON целиком или [новую ссылку либо .conf](../API.ru.md#server-body). Имя, место, detour и ведущие к нему правила остаются — на этом компьютере и на удалённой машине.
-- **Причина, по которой ссылка или конфиг сервера не приняты, теперь понятна без знания программы** и пишется по-английски, как весь интерфейс, — в окнах и в ответах Debug API. Раньше это была внутренняя пометка на русском для всех.
+- **Причина, по которой ссылка или конфиг сервера не приняты, теперь понятна и написана на языке интерфейса**, например «в ссылке нет учётных данных (текста до @)». Раньше это была внутренняя пометка на русском для всех. Debug API отвечает по-английски.
 - **AI-чат теперь читает и меняет настройки Конфигуратора**: TUN и его поля, локальный прокси, IPv6, MTU, фрагментацию TLS, наборы правил, Clash API, кэш DNS и остальное на вкладках Settings, Target и DNS — на этом компьютере и на подключённой машине. Раньше он мог сменить только уровень журнала. То же доступно скриптам через [Debug API](../API.ru.md#settings-vars).
 - **AI-чат теперь создаёт Направления и меняет их**: имя, отбор серверов, сервер по умолчанию, дополнительные варианты и автовыбор — на этом компьютере и на подключённой машине. Направление шаблона во всём, чего вы не меняли, по-прежнему следует шаблону; есть и Reset. Раньше там можно было только включить, выключить, переставить или удалить Направление. То же доступно скриптам через [Debug API](../API.ru.md#direction-body).
 - **Имя вроде `proxy-out-auto` всегда принадлежит автовыбору Направления, даже пока он выключен,** — в Конфигураторе, AI-чате и Debug API. Его не взять ни Направлению, ни группе, ни цепочке, ни серверу, ни папке или подписке, показанной одной группой. Раньше имя можно было занять, и автовыбор потом не появлялся в конфиге. Если у вас что-то уже так названо, оно остаётся, а при включении автовыбора окно скажет, что переименовать.
@@ -128,4 +128,4 @@
 - **AI-чат: имя с «+» читается как есть.** Раньше первый запрос про «Alpha + Beta» отвечал, что такой записи нет.
 
 ### Техническое / Внутреннее
-- Контракт 1.1.274.
+- Контракт 1.1.275.

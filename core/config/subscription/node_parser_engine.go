@@ -11,7 +11,6 @@
 package subscription
 
 import (
-	"fmt"
 	"strings"
 
 	"singbox-launcher/core/config/configtypes"
@@ -19,6 +18,7 @@ import (
 	"singbox-launcher/core/config/nodeflow"
 	"singbox-launcher/core/config/registry"
 	"singbox-launcher/internal/textnorm"
+	"singbox-launcher/internal/usererr"
 )
 
 // parseURIByEngine разбирает ссылку секцией реестра.
@@ -48,7 +48,7 @@ func parseURIByEngine(uri string, skipFilters []map[string]string) (*configtypes
 
 	res, execErr := linkmap.ParseURI(plan, uri, bodyType, nil)
 	if execErr != nil {
-		return nil, fmt.Errorf("invalid %s URI: %w", scheme, execErr), true
+		return nil, usererr.Userf("invalid %s URI: %s", scheme, execErr), true
 	}
 
 	return nodeFromEngine(plan, res, schemeOfNode(plan, uri, scheme), nodeflow.SourceURI, bodyType, skipFilters)
@@ -96,7 +96,7 @@ func ParseWGConfByEngineHint(confText, hint string, skipFilters []map[string]str
 
 	res, execErr := linkmap.ParseURIHint(plan, confText, bodyType, hint, nil)
 	if execErr != nil {
-		return nil, fmt.Errorf("invalid %s config: %w", scheme, execErr), true
+		return nil, usererr.Userf("invalid %s config: %s", scheme, execErr), true
 	}
 	return nodeFromEngine(plan, res, scheme, plan.Mapper.BodySource, bodyType, skipFilters)
 }
