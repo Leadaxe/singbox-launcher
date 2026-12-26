@@ -80,6 +80,8 @@ var containerFields = []helpField{
 	may("detour", "object or null", "what its servers connect through: {\"tag\": \"…\", \"folder\": \"…\"} (folder is optional); null — directly"),
 }
 
+const relocateNote = " affected — where links were changed, dangling — rules and settings that still name the old one and need fixing: only rules, DNS servers, detours, chains and groups can name a server of a folder. warnings — the path changed with the detour of the folder. 422 — a taken name, no such folder, a node of a subscription: copy it instead."
+
 const containerNote = " Only the fields sent are changed, null brings back the default. A new name of the group is followed by rules, the default Direction, chains, detours and DNS servers; affected lists where links were changed. 422 names the field: a taken name or address, a tag of the group used by something else."
 
 var (
@@ -493,7 +495,9 @@ var endpointDocs = map[string]endpointDoc{
 			query("tag", true, "tag of the server"),
 			query("folder", false, "id or name of its folder or subscription; omitted — a root server"),
 		},
-		Body: body(`{"name":"NL spare"}`, may("name", "string", "name of the copy; omitted — \"X #2\"")),
+		Body: body(`{"name":"NL spare"}`,
+			may("name", "string", "name of the copy; omitted — \"X #2\""),
+			may("to", "string or null", "put the copy in another place: id or name of a folder, null — out of folders. Such a copy is on when the original is, and keeps its name if it is free")),
 	},
 	"POST /state/folders/copy": {
 		Description: "Copies a folder with its servers; no links or keys in the answer. The copy is the next row, off; links between its servers lead to the copies, chains and showing the folder as one node are not copied. Answers 201 {ok, from, folder, name, tag_prefix, servers, enabled: false}: folder — id of the copy, servers — how many were copied. Switch it on with PATCH /state/folders/enabled. 409 — the name or the prefix is taken; 422 — it is a subscription." + rebuiltNote + schemaNote,
@@ -523,13 +527,27 @@ var endpointDocs = map[string]endpointDoc{
 			may("tag", "string", "name of the server, only when the input has exactly one"),
 			may("detour", "object", "connect to the added servers through another one: {\"tag\": \"…\", \"folder\": \"…\"}; folder — id or name of the folder or subscription the target is in, omitted — a root name")),
 	},
+	"POST /state/servers/move": {
+		Description: "Moves one server, chain or group of yours to a folder or, with null, out of folders. Its settings and state go with it, and the links follow. Answers {ok, changed, from, tag, folder?, affected, dangling, warnings?}: tag — its name in the new place (a taken one gets \"#2\")." + relocateNote + circleNote + rebuiltNote + schemaNote,
+		Query: []helpParam{
+			query("tag", true, "tag of the server"),
+			query("folder", false, "id or name of the folder it is in; omitted — out of folders"),
+		},
+		Body: body(`{"to":"Work"}`, must("to", "string or null", "id or name of the folder to put it in; null — out of folders")),
+	},
+	"POST /state/folders/fill": {
+		Description: "Puts the nodes of a subscription into a folder of yours, as it was last updated. Repeat it to refresh the folder: servers are matched by tag, their switch, detour and order stay, and one that is gone at the provider stays in the folder. Answers {ok, changed, folder, added, warnings?}. 422 — no such subscription or it has no nodes yet." + rebuiltNote + schemaNote,
+		Query:       []helpParam{query("folder", true, "id or name of the folder")},
+		Body:        body(`{"subscription":"Provider"}`, must("subscription", "string", "id or name of the subscription")),
+	},
 	"PATCH /state/servers": {
-		Description: "Sets or clears the server that this one is connected through (detour) or the jump server a WARP server over MASQUE is opened through (handshake_detour); one of the two per request, without other fields, and a server has only one of them. Other fields are settings of the server: send only those to change, answers {ok, changed, server}; null — off. 422 for a setting this kind of server does not have. handshake_detour: the tunnel is opened through the jump server, then the traffic goes directly, and websites see the country of the jump server; needs core 1.15.0-lx.1-rc.10 or newer where the config runs. Answers {ok, server: {tag, folder_id, detour or handshake_detour, previous, warning}}; warning — it is saved, but the tunnel will not open until this is fixed. 422 for handshake_detour also: not a WARP server, an older or unknown core, HTTP/2, an IPv6 address, a target that is off, a chain, or one whose traffic can go directly or be blocked." + circleNote + detourNote + rebuiltNote + schemaNote,
+		Description: "Renames a server (tag, sent alone): the links follow; answers {ok, changed, server, previous, affected, dangling}." + relocateNote + " Or sets or clears the server that this one is connected through (detour) or the jump server a WARP server over MASQUE is opened through (handshake_detour); one of the two per request, without other fields, and a server has only one of them. Other fields are settings of the server: send only those to change, answers {ok, changed, server}; null — off. 422 for a setting this kind of server does not have. handshake_detour: the tunnel is opened through the jump server, then the traffic goes directly, and websites see the country of the jump server; needs core 1.15.0-lx.1-rc.10 or newer where the config runs. Answers {ok, server: {tag, folder_id, detour or handshake_detour, previous, warning}}; warning — it is saved, but the tunnel will not open until this is fixed. 422 for handshake_detour also: not a WARP server, an older or unknown core, HTTP/2, an IPv6 address, a target that is off, a chain, or one whose traffic can go directly or be blocked." + circleNote + detourNote + rebuiltNote + schemaNote,
 		Query: []helpParam{
 			query("tag", true, "tag of the server"),
 			query("folder", false, "id or name of its folder; omitted — a root server. For detour and handshake_detour also a subscription"),
 		},
 		Body: body(`{"detour":{"tag":"hop"}}`, append([]helpField{
+			may("tag", "string", "new name of the server"),
 			may("detour", "object or null", "{\"tag\": \"…\", \"folder\": \"…\"} sets (folder is optional), null clears"),
 			may("handshake_detour", "object or null", "the jump server, the same form as detour"),
 		}, serverSettings...)...),
@@ -603,10 +621,11 @@ var endpointDocs = map[string]endpointDoc{
 			may("enabled", "boolean", defaultTrue)),
 	},
 	"DELETE /state/folders": {
-		Description: "Deletes a folder. One that still has servers is deleted only with with_nodes=1, together with them. Answers {ok, deleted: {id, name, nodes_removed, links_removed, directions_updated, dangling}}." + rebuiltNote,
+		Description: "Deletes a folder. One that still has servers is deleted with with_nodes=1, together with them, or with keep_servers=1: then they are moved out of it, with their links. Answers {ok, deleted: {id, name, nodes_removed, links_removed, directions_updated, dangling}}, with keep_servers also moved: [{from, tag}], affected and warnings. keep_servers for a folder that is off: its servers that are on themselves get into the config." + rebuiltNote,
 		Query: []helpParam{
 			query("folder", true, "id or name of the folder"),
 			query("with_nodes", false, "1 — delete its servers too"),
+			query("keep_servers", false, "1 — move its servers out of it first"),
 		},
 	},
 	"GET /state/outbounds/resolved": {

@@ -224,9 +224,13 @@ Switch on or off, read, change, move or delete one record; the others stay as th
 |---|---|---|---|
 | PATCH | `/state/rules/enabled?num=\|name=\|ref=` | `{"enabled":bool}` | One routing rule. A preset also adds or removes its DNS records and Directions. The fixed head preset → `422` |
 | PATCH | `/state/servers/enabled?tag=&folder=` | `{"enabled":bool}` | A root server, a folder member or a node of a subscription (`folder` — id or name of the folder or subscription) |
-| POST | `/state/servers/copy?tag=&folder=` | optional `{"name":"…"}` | Copies one server like **Duplicate** in the Configurator; no link or key in the request or the reply. The copy is the next row, off, named `X #2` or as given; a subscription node is copied as a single root server. `201`: `{ok, from, tag, folder?, enabled:false}` — `tag` is the name of the copy, `folder` the id of the folder it is in |
+| POST | `/state/servers/copy?tag=&folder=` | optional `{"name":"…", "to":"<folder>"\|null}` | Copies one server like **Duplicate** in the Configurator; no link or key in the request or the reply. The copy is the next row, off, named `X #2` or as given; a subscription node is copied as a single root server. `201`: `{ok, from, tag, folder?, enabled:false}` — `tag` is the name of the copy, `folder` the id of the folder it is in. With `to` the copy goes to another folder or, with `null`, out of folders: it is on when the original is and keeps its name if it is free |
+| PATCH | `/state/servers?tag=&folder=` | `{"tag":"…"}` | Renames a server, a root one or a member of a folder; sent alone. Reply: `server`, `previous`, `affected`, `dangling` |
+| POST | `/state/servers/move?tag=&folder=` | `{"to":"<folder>"\|null}` | Moves a server, a chain or a group of yours to a folder (`folder` in the query is where it is now) or, with `null`, out of folders. Reply: `from`, `tag` — the name in the new place, `folder?`, `affected`, `dangling`, `warnings?` |
 | PATCH | `/state/folders/enabled?folder=` | `{"enabled":bool}` | A whole folder |
 | POST | `/state/folders/copy?folder=` | optional `{"name":"…", "tag_prefix":"…"}` | Copies a folder with its servers like **Duplicate…**: the next row, off; name and prefix with `#2` or as given. Links between its servers lead to the copies; chains and the fold are not copied. `201`: `{ok, from, folder, name, tag_prefix, servers, enabled:false}` — `folder` is the id of the copy, `servers` how many were copied. A subscription → `422` |
+| DELETE | `/state/folders?folder=&keep_servers=1` | — | Deletes a folder and leaves its servers in the root, like **Move nodes to root**. Reply: `deleted`, `moved:[{from, tag}]`, `affected`, `warnings?` |
+| POST | `/state/folders/fill?folder=` | `{"subscription":"<id or name>"}` | Like **Fill from subscription…**: puts the nodes of the subscription into the folder; repeated, it refreshes them. Reply: `folder`, `added`, `warnings?` |
 | GET | `/state/subscriptions` | — | `{"subscriptions":[{id, name, url, enabled, nodes, nodes_enabled, tag_prefix?, tag_postfix?, replace?, update_interval_hours?, detour?, identity?, relays_in_directions, import_rules?, import_rules_enabled, last_status?, last_success_at?, last_error?}]}`; `?subscription=<id or name>` — `{subscription, nodes:[{tag, kind, type?, enabled, off_by?, off_reason?, in_config, config_tag?, not_in_config_because?}], record, config_stale}` |
 | POST | `/state/subscriptions` | `{"url":"…", "name"?, "tag_prefix"?, "update_interval_hours"?, "enabled"?}` | Adds a subscription at the end of the list. Its nodes come with `POST /action/update-subs`. Not an http(s) address, an address or a name already in the list → `422` |
 | DELETE | `/state/subscriptions?subscription=` | — | Deletes a subscription with its nodes; links to them are removed as in `DELETE /state/folders` |
@@ -264,6 +268,8 @@ A target that is gone or off, a repeated member, an empty list, a taken `tag`, a
 curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   "$API/state/groups" -d '{"tag":"Backup path","members":[{"type":"node","tag":"NL"},{"type":"node","tag":"DE"}]}' | jq .group
 ```
+
+After a rename and a move, `affected` lists where links were changed and `dangling` those by name that still hold the old one: `route_final`, Directions and `download_detour` cannot name a server of a folder. `warnings` says when the path changed with the detour of the folder. A taken name, a missing folder, a node of a subscription, a circle → `422` with `field`; nothing is changed.
 
 #### Change a source, the order, the default Direction
 
@@ -918,6 +924,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 | `core/debugapi/state_crud_endpoints.go` | [SPEC 160](../SPECS/160-F-C-STATE_API_CRUD/SPEC.md): `GET/POST/DELETE /state/servers` and `/state/folders`, `POST/DELETE` on `/state/rules`, `/state/dns/servers`, `/state/dns/rules` (shared tail: schema gate → mutex → load → edit → save → rebuild) |
 | `core/debugapi/state_item_endpoints.go` | One record of `/state/*`: `…/enabled`, subscriptions, chains, groups, Directions, one DNS server or rule; every row also under `/remote/machines/{id}` |
 | `core/debugapi/state_copy_endpoints.go` | `POST /state/servers/copy`, `/state/folders/copy`; the copying itself is the Configurator's code (`ui/configurator/business/state_copy.go`), set by the UI through `AppController.StateCopies` |
+| `core/debugapi/state_move_endpoints.go` | Rename and move of a server, deletion of a folder with its servers kept, `/state/folders/fill`; the code is `ui/configurator/business/state_node_move.go` through `AppController.StateCopies` |
 | `core/debugapi/state_container_endpoints.go`, `state_order_endpoints.go`, `state_server_endpoints.go` | `PATCH` of a subscription, a folder and server settings, order, `/state/route`, restored Directions. What follows a rename is the Configurator's code (`ui/configurator/business/state_container.go`), set through `AppController.StateEdits` |
 | `core/debugapi/launcher_endpoints.go`, `remote_registry_endpoints.go` | `/settings`, `/config/built`, downloads of the template, translations and rule sets, DNS cache; order and import of machines |
 | `core/debugapi/mutation_log.go` | The mutation log: one launcher-log line per `POST`/`PATCH`/`PUT`/`DELETE` |

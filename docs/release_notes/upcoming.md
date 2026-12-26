@@ -14,6 +14,7 @@
 - **AI chat and Debug API can change what only the windows could.** For this computer and for a remote machine: the address, update interval, prefix, group, detour, identity and import rules of a subscription; the name, prefix, group and detour of a folder; the order of sources, servers in a folder and Directions; the Default direction; deleted Directions of the template; the settings of WireGuard, OpenVPN, OpenConnect and Tailscale servers, a saved Tailscale exit node, the certificate of an OpenConnect server; a download of rule sets now; clearing the DNS cache. The assistant can also read the built config of this computer, with labels instead of the keys. Rules and chains follow a renamed group, as in the window.
 - **Common settings through the Debug API:** auto-update and defaults of subscriptions, device ID, ping test, language and translations, Dock icon, start with Windows, stop of the VPN on quit, a download of the template. For machines — their order, secret and import from another copy of the launcher.
 - **A system or architecture of a machine changed through the Debug API now reaches its config.** Before, the build kept the one saved in the settings of the machine.
+- **The AI chat and the Debug API can rename and move your servers**: to a folder, out of it, between folders, and copy one to another folder; rules, groups, chains and detours follow. They can also delete a folder and keep its servers, and fill a folder from a subscription — on this computer and on a remote machine.
 
 ### Technical / Internal
 - Contract 1.1.272.
@@ -30,6 +31,7 @@
 - **AI-чат и Debug API умеют менять то, что раньше меняли только окна.** На этом компьютере и на удалённой машине: адрес, период обновления, префикс, группу, detour, идентификацию и правила импорта подписки; имя, префикс, группу и detour папки; порядок источников, серверов в папке и Направлений; Default direction; удалённые Направления шаблона; настройки серверов WireGuard, OpenVPN, OpenConnect и Tailscale, сохранённый выход Tailscale, сертификат сервера OpenConnect; загрузку наборов правил сейчас; сброс кэша DNS. Помощница может и прочитать собранный конфиг этого компьютера, с метками вместо ключей. Правила и цепочки идут за переименованной группой, как в окне.
 - **Общие настройки через Debug API:** автообновление и умолчания подписок, ID устройства, проверка серверов, язык и переводы, значок в Dock, запуск вместе с Windows, остановка VPN при выходе, загрузка шаблона. У машин — их порядок, секрет и перенос из другой копии лаунчера.
 - **Система или архитектура машины, изменённая через Debug API, теперь доходит до её конфига.** Раньше сборка брала прежнюю из настроек машины.
+- **AI-чат и Debug API умеют переименовывать и переносить ваши серверы**: в папку, из неё, между папками, а ещё копировать в другую папку; правила, группы, цепочки и detour идут следом. Могут и удалить папку, оставив её серверы, и наполнить папку из подписки — на этом компьютере и на удалённой машине.
 
 ### Техническое / Внутреннее
 - Контракт 1.1.272.

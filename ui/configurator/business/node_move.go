@@ -73,29 +73,45 @@ func (r nodeContainerRef) link() corestate.NodeLink {
 // ссылка адреса не сменила. Список возвращается всё равно, чтобы вызывающий
 // UI обрабатывал copy и move одинаково.
 func CopyNodeToFolder(m *wizardmodels.WizardModel, srcIndex int, rawTag, dstFolderID string) ([]string, error) {
+	_, err := copyNodeToFolder(m, srcIndex, rawTag, dstFolderID, "")
+	return nil, err
+}
+
+// copyNodeToFolder — CopyNodeToFolder с заданным именем копии (пусто — прежнее
+// или «X #2»); занятое — stateedit.ConflictError. Возвращает имя копии.
+func copyNodeToFolder(m *wizardmodels.WizardModel, srcIndex int, rawTag, dstFolderID, name string) (string, error) {
 	_, node, err := lookupNodeForMove(m, srcIndex, rawTag)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	dstIndex, err := lookupFolderIndex(m, dstFolderID)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	copied := cloneNodeForMove(*node)
 	reseedTailscaleStateDir(&copied)
-	// Имя занято — «X #2», как у «Duplicate» (решение владельца 21.12.2026).
 	names := autoNames(m, dstIndex, func(int, int) bool { return false })
 	if copied.Kind == corestate.SourceKindChain {
 		names.policy = nil
 	}
-	if _, taken := names.forNode(&copied).Holder(copied.Tag); taken {
-		copied.Tag = copyNodeName(copied.Tag, names)
+	if copied.Tag, err = tagForCopy(copied.Tag, name, names.forNode(&copied)); err != nil {
+		return "", err
 	}
-	if _, err := placeNodeIntoFolder(m, dstIndex, copied, nil); err != nil {
-		return nil, err
+	tag, err := placeNodeIntoFolder(m, dstIndex, copied, nil)
+	if err != nil {
+		return "", err
 	}
 	InvalidateNodePool(m)
-	return nil, nil
+	return tag, nil
+}
+
+// tagForCopy — имя копии в другом месте: заданное, если свободно; не задано —
+// прежнее, а занятое — «X #2», как у «Duplicate» (решение владельца 21.12.2026).
+func tagForCopy(raw, asked string, names *ServerNames) (string, error) {
+	if _, taken := names.Holder(raw); !taken && strings.TrimSpace(asked) == "" {
+		return raw, nil
+	}
+	return nameForCopy(raw, asked, names)
 }
 
 // MoveNodeToFolder переносит узел (srcIndex, rawTag) в папку dstFolderID:
@@ -116,19 +132,38 @@ func CopyNodeToFolder(m *wizardmodels.WizardModel, srcIndex int, rawTag, dstFold
 // переписаны, и — при переносе ИЗ КОРНЯ — имена ссылок корневого
 // пространства, переписать которые нельзя (см. rootOnlyRefsToTag).
 func MoveNodeToFolder(m *wizardmodels.WizardModel, srcIndex int, rawTag, dstFolderID string) ([]string, error) {
+	_, affected, err := moveNodeToFolder(m, modelRefs(m), srcIndex, rawTag, dstFolderID)
+	return affected, err
+}
+
+// moveRefs — ссылки по имени, которые перенос переписывает или называет. NodeLink
+// лежат в sources[] и едут с моделью; имена же у окна в модели, а у Debug API —
+// в состоянии.
+type moveRefs struct {
+	targets targetNames
+	// left — ссылки корня, которые за узлом в папку не пойдут.
+	left func(from nodeContainerRef) []string
+}
+
+func modelRefs(m *wizardmodels.WizardModel) moveRefs {
+	return moveRefs{targets: modelTargets(m), left: func(from nodeContainerRef) []string { return rootOnlyRefsToTag(m, from) }}
+}
+
+// moveNodeToFolder — MoveNodeToFolder; возвращает ещё и имя узла на новом месте.
+func moveNodeToFolder(m *wizardmodels.WizardModel, refs moveRefs, srcIndex int, rawTag, dstFolderID string) (string, []string, error) {
 	srcSource, node, err := lookupNodeForMove(m, srcIndex, rawTag)
 	if err != nil {
-		return nil, err
+		return "", nil, err
 	}
 	if srcSource.Kind == corestate.SourceKindSubscription {
-		return nil, fmt.Errorf("move: node %q belongs to a subscription — its content is owned by the provider (copy only)", rawTag)
+		return "", nil, fmt.Errorf("move: node %q belongs to a subscription — its content is owned by the provider (copy only)", rawTag)
 	}
 	dstIndex, err := lookupFolderIndex(m, dstFolderID)
 	if err != nil {
-		return nil, err
+		return "", nil, err
 	}
 	if strings.TrimSpace(srcSource.ID) == strings.TrimSpace(dstFolderID) && srcSource.Kind == corestate.SourceKindFolder {
-		return nil, nil // переезд в самого себя — no-op, а не «переименование»
+		return node.Tag, nil, nil // переезд в самого себя — no-op, а не «переименование»
 	}
 
 	from := containerRefOf(srcSource, node)
@@ -141,17 +176,17 @@ func MoveNodeToFolder(m *wizardmodels.WizardModel, srcIndex int, rawTag, dstFold
 
 	// Ссылки, которые переписать НЕЛЬЗЯ, считаем ДО правки модели: узел ещё
 	// на месте, и его прежний корневой тег читается однозначно.
-	orphans := rootOnlyRefsToTag(m, from)
+	orphans := refs.left(from)
 	own := captureOwnServers(m)
 
 	// Кладём ДО удаления: если целевая папка откажет (её больше нет), узел не
 	// должен пропасть из исходной.
 	newTag, err := placeNodeIntoFolder(m, dstIndex, moved, node)
 	if err != nil {
-		return nil, err
+		return "", nil, err
 	}
 	if err := removeNodeFromSource(m, srcIndex, rawTag); err != nil {
-		return nil, err
+		return "", nil, err
 	}
 
 	// SPEC 122 норма 2: перенос между контейнерами — это смена финального
@@ -162,9 +197,9 @@ func MoveNodeToFolder(m *wizardmodels.WizardModel, srcIndex int, rawTag, dstFold
 
 	to := nodeContainerRef{folderID: strings.TrimSpace(dstFolderID), tag: newTag}
 	affected := append(repointNodeLinks(m, from, to), orphans...)
-	affected = appendUniqueAll(affected, retargetOwnServers(m, own, map[ownServerKey]ownServerKey{from.key(): to.key()}))
+	affected = appendUniqueAll(affected, retargetOwnServersIn(m, refs.targets, own, map[ownServerKey]ownServerKey{from.key(): to.key()}))
 	InvalidateNodePool(m)
-	return affected, nil
+	return newTag, affected, nil
 }
 
 // rootOnlyRefsToTag — ссылки КОРНЕВОГО пространства на тег уезжающего узла,
@@ -217,12 +252,19 @@ func firstNonEmptyRefName(vals ...string) string {
 // Имя, которое уже носит корневая запись или узел другой папки, получает
 // суффикс.
 func ExtractFolderNodesToRoot(m *wizardmodels.WizardModel, folderIndex int) []string {
+	_, affected := extractFolderNodesToRoot(m, modelTargets(m), folderIndex)
+	return affected
+}
+
+// extractFolderNodesToRoot — ExtractFolderNodesToRoot; moved — пары «имя в папке →
+// имя в корне» в порядке узлов.
+func extractFolderNodesToRoot(m *wizardmodels.WizardModel, targets targetNames, folderIndex int) (moved [][2]string, affected []string) {
 	if m == nil || folderIndex < 0 || folderIndex >= len(m.Sources) {
-		return nil
+		return nil, nil
 	}
 	folder := &m.Sources[folderIndex]
 	if folder.Kind != corestate.SourceKindFolder || len(folder.Nodes) == 0 {
-		return nil
+		return nil, nil
 	}
 	folderID := strings.TrimSpace(folder.ID)
 	own := captureOwnServers(m)
@@ -241,6 +283,7 @@ func ExtractFolderNodesToRoot(m *wizardmodels.WizardModel, folderIndex int) []st
 		promoted = append(promoted, src)
 		repoints = append(repoints, [2]nodeContainerRef{from, to})
 		relinked[from.key()] = to.key()
+		moved = append(moved, [2]string{from.tag, to.tag})
 	}
 
 	folder.Nodes = nil
@@ -259,7 +302,6 @@ func ExtractFolderNodesToRoot(m *wizardmodels.WizardModel, folderIndex int) []st
 	// Перепись — ПОСЛЕ вставки: repointNodeLinks обходит живую модель, и
 	// ссылки самих вынесенных узлов (хопы цепочки на соседа по папке) обязаны
 	// переписаться тоже.
-	var affected []string
 	seen := map[string]bool{}
 	for _, pair := range repoints {
 		for _, name := range repointNodeLinks(m, pair[0], pair[1]) {
@@ -269,9 +311,9 @@ func ExtractFolderNodesToRoot(m *wizardmodels.WizardModel, folderIndex int) []st
 			}
 		}
 	}
-	affected = appendUniqueAll(affected, retargetOwnServers(m, own, relinked))
+	affected = appendUniqueAll(affected, retargetOwnServersIn(m, targets, own, relinked))
 	InvalidateNodePool(m)
-	return affected
+	return moved, affected
 }
 
 // promoteNodeToRoot готовит ОДИН узел контейнера к жизни верхним Source:
@@ -329,15 +371,21 @@ func insertSourceAfter(m *wizardmodels.WizardModel, at int, src corestate.Source
 //
 // Возвращает имена задетых переписью источников.
 func MoveNodeToRoot(m *wizardmodels.WizardModel, srcIndex int, rawTag string) ([]string, error) {
+	_, affected, err := moveNodeToRoot(m, modelTargets(m), srcIndex, rawTag)
+	return affected, err
+}
+
+// moveNodeToRoot — MoveNodeToRoot; возвращает ещё и имя узла в корне.
+func moveNodeToRoot(m *wizardmodels.WizardModel, targets targetNames, srcIndex int, rawTag string) (string, []string, error) {
 	srcSource, node, err := lookupNodeForMove(m, srcIndex, rawTag)
 	if err != nil {
-		return nil, err
+		return "", nil, err
 	}
 	if srcSource.Kind == corestate.SourceKindSubscription {
-		return nil, fmt.Errorf("move: node %q belongs to a subscription — its content is owned by the provider (copy only)", rawTag)
+		return "", nil, fmt.Errorf("move: node %q belongs to a subscription — its content is owned by the provider (copy only)", rawTag)
 	}
 	if srcSource.Kind != corestate.SourceKindFolder {
-		return nil, nil // узел и так корневой — переносить некуда
+		return node.Tag, nil, nil // узел и так корневой — переносить некуда
 	}
 
 	folderID := strings.TrimSpace(srcSource.ID)
@@ -353,16 +401,16 @@ func MoveNodeToRoot(m *wizardmodels.WizardModel, srcIndex int, rawTag string) ([
 	// откажет посередине, узел не должен пропасть из папки.
 	insertSourceAfter(m, srcIndex, promotedSrc)
 	if err := removeNodeFromSource(m, srcIndex, rawTag); err != nil {
-		return nil, err
+		return "", nil, err
 	}
 
 	// Перепись — ПОСЛЕ вставки: repointNodeLinks обходит живую модель, и ссылки
 	// самого вынесенного узла (его хопы на соседей по папке) обязаны попасть под
 	// обход тоже.
 	affected := repointNodeLinks(m, from, to)
-	affected = appendUniqueAll(affected, retargetOwnServers(m, own, map[ownServerKey]ownServerKey{from.key(): to.key()}))
+	affected = appendUniqueAll(affected, retargetOwnServersIn(m, targets, own, map[ownServerKey]ownServerKey{from.key(): to.key()}))
 	InvalidateNodePool(m)
-	return affected, nil
+	return to.tag, affected, nil
 }
 
 // CopyNodeToRoot кладёт КОПИЮ узла (srcIndex, rawTag) в корень sources[]
@@ -380,24 +428,29 @@ func MoveNodeToRoot(m *wizardmodels.WizardModel, srcIndex int, rawTag string) ([
 // Возвращает (nil, nil): переписывать нечего по построению — оригинал остался
 // на месте под прежним адресом, ни одна ссылка цели не сменила.
 func CopyNodeToRoot(m *wizardmodels.WizardModel, srcIndex int, rawTag string) ([]string, error) {
+	_, err := copyNodeToRoot(m, srcIndex, rawTag, "")
+	return nil, err
+}
+
+// copyNodeToRoot — CopyNodeToRoot с заданным именем копии (как copyNodeToFolder).
+func copyNodeToRoot(m *wizardmodels.WizardModel, srcIndex int, rawTag, name string) (string, error) {
 	srcSource, node, err := lookupNodeForMove(m, srcIndex, rawTag)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	names := autoNamesForServer(m, -1, -1)
 	c := *node
-	// Имя занято — «X #2», как у «Duplicate» (решение владельца 21.12.2026).
-	if _, taken := names.forNode(&c).Holder(c.Tag); taken {
-		c.Tag = copyNodeName(c.Tag, names)
+	if c.Tag, err = tagForCopy(c.Tag, name, names.forNode(&c)); err != nil {
+		return "", err
 	}
 	copySrc, _, _ := promoteNodeToRoot(c, strings.TrimSpace(srcSource.ID), names)
 	if copySrc.Tag == "" {
-		return nil, fmt.Errorf("node move: node has no tag")
+		return "", fmt.Errorf("node move: node has no tag")
 	}
 	reseedTailscaleStateDir(&copySrc.Node)
 	insertSourceAfter(m, srcIndex, copySrc)
 	InvalidateNodePool(m)
-	return nil, nil
+	return copySrc.Tag, nil
 }
 
 // DereferenceNodeOrigin обнуляет origin.subUrl узла — «разыменование»
@@ -438,10 +491,14 @@ func DereferenceNodeOrigin(node *corestate.Node) bool {
 // Возвращает имена задетых источников и правил (для предупреждения
 // пользователю).
 func RepointContainerNodeLinks(m *wizardmodels.WizardModel, folderID, oldTag, newTag string) []string {
+	return repointContainerNodeLinks(m, modelTargets(m), folderID, oldTag, newTag)
+}
+
+func repointContainerNodeLinks(m *wizardmodels.WizardModel, targets targetNames, folderID, oldTag, newTag string) []string {
 	affected := repointNodeLinks(m,
 		nodeContainerRef{folderID: strings.TrimSpace(folderID), tag: oldTag},
 		nodeContainerRef{folderID: strings.TrimSpace(folderID), tag: newTag})
-	affected = appendUniqueAll(affected, retargetRenamedFolderServer(m, folderID, oldTag, newTag))
+	affected = appendUniqueAll(affected, retargetRenamedFolderServer(m, targets, folderID, oldTag, newTag))
 	// Переименование = смена идентичности узла (SPEC 112), а значит и его
 	// финального тега в пуле: кэш обязан пересобраться.
 	InvalidateNodePool(m)
