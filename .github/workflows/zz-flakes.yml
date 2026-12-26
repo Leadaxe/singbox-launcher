@@ -1,0 +1,68 @@
+name: temp chat flakes
+on:
+  push:
+    branches: [ claude/team-message-flake ]
+jobs:
+  work:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [ plain, late, compare ]
+    runs-on: ubuntu-24.04
+    env:
+      CGO_ENABLED: 1
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: late goroutines
+        if: matrix.part != 'plain'
+        run: |
+          cat > core/aichat/zz_late.go <<'G'
+          package aichat
+
+          import (
+          	"math/rand"
+          	"time"
+          )
+
+          func late() {
+          	d := time.Duration(rand.Intn(400)) * time.Microsecond
+          	if rand.Intn(50) == 0 {
+          		d = 3 * time.Millisecond
+          	}
+          	time.Sleep(d)
+          }
+          G
+          for f in $(ls core/aichat/*.go | grep -v _test.go); do
+            sed -i -E 's/^(\t+)go (c\.[A-Za-z]+\(.*\))$/\1go func() { late(); \2 }()/; s/^(\t+)go func\(([^()]*)\) \{$/&\n\1\tlate()/' "$f"
+          done
+          python3 - <<'P'
+          p='core/aichat/controller.go'; s=open(p).read()
+          a="\tdefer c.mu.Lock()\n\tf()\n"; assert s.count(a)==1
+          open(p,'w').write(s.replace(a,"\tdefer c.mu.Lock()\n\tlate()\n\tf()\n\tlate()\n"))
+          P
+          grep -c "late()" core/aichat/*.go | grep -v ":0"
+      - name: the whole package
+        if: matrix.part != 'compare'
+        run: |
+          go test -race ./core/aichat -count=20 -timeout 55m > out.txt 2>&1 && r=0 || r=$?
+          tail -1 out.txt; echo "== exit $r, failed: $(grep -c '^--- FAIL' out.txt)"
+          grep -E "^\s*--- FAIL" out.txt | sed -E 's/ \(.*//' | sort | uniq -c || true
+          grep -E "^\s+[a-z_]+_test.go:[0-9]+: |^panic|DATA RACE" out.txt | cut -c1-400 | sort | uniq -c | head -40 || true
+      - name: before and after
+        if: matrix.part == 'compare'
+        run: |
+          mkdir /tmp/new /tmp/old
+          for f in poll_test.go compress_test.go; do cp core/aichat/$f /tmp/new/; git show HEAD~2:core/aichat/$f > /tmp/old/$f; done
+          for v in old new; do
+            cp /tmp/$v/*.go core/aichat/
+            for t in TestTeamMessage TestLetters TestPollAtRest TestPollTerms TestFinishChat TestCompressChat; do
+              timeout 500 go test -race ./core/aichat -run "^$t\$" -failfast=false -count=200 -timeout 8m > out.txt 2>&1 || true
+              echo "== $v $t: failed $(grep -c '^--- FAIL' out.txt), $(tail -1 out.txt)"
+              grep -E "^\s+[a-z_]+_test.go:[0-9]+: |^panic|DATA RACE" out.txt | cut -c1-200 | sort | uniq -c | sort -rn | head -3 || true
+            done
+          done
