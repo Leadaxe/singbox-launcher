@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"singbox-launcher/core/config"
-	"singbox-launcher/internal/locale"
 )
 
 // Ядро новее ядра лаунчера не понижается: защищённая копия, которую поставили
@@ -95,14 +94,4 @@ func (ac *AppController) classicNewerCopyVersion() string {
 		}
 	}
 	return newerCopyVersion(systemDaemonServiceLayout(), ac.launcherCoreVersion(), &daemonServiceHashes)
-}
-
-const serviceStartAfterMoveText = "Then press Start: the config will be written for the new core, until then the VPN is off."
-
-// serviceStartNote — служба с ядром другой линии не поднимет VPN на прежнем конфиге.
-func serviceStartNote(otherLine bool) string {
-	if !otherLine {
-		return ""
-	}
-	return "\n\n" + locale.T(serviceStartAfterMoveText)
 }
