@@ -185,6 +185,9 @@ subscription links the launcher already has are replaced with labels in any case
 * **GitHub** — when you open the chat, the launcher asks for the current address
   of the server, and at every start, together with the check for a new version, it
   downloads the news of the L×Box chat. There is nothing about you in these requests.
+* **The site, DNS servers, domain registries, time servers** — when the assistant makes
+  a check from Diagnostics: the name of the site, the domain or the IP in question, or
+  a request for the time. [What each check sends and to whom](../README.md#what-the-diagnostics-tools-send).
 
 What exactly is sent and at what moment is listed in the
 [guide to the AI chat](AI_CHAT.md#what-leaves-the-computer-and-when). The exchange
@@ -265,7 +268,7 @@ past conversations.
 
 The files of the chat are in the `bin/ai_chat` folder of the launcher's data folder:
 the promo code, your own key, the chat settings and the 50 latest conversations with
-their tables of labels, that is, with the keys the labels stand for. On macOS and
+their tables of labels, that is, with the keys the labels stand for. The keys the assistant made are there too. On macOS and
 Linux only your user can open them.
 
 The settings saved for **Undo all** are next to it, in `bin/snapshots`. They hold

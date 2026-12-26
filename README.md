@@ -265,6 +265,27 @@ Tools of the main window (**Diagnostics** and **Local** tabs):
 - **IP check services** — STUN (UDP), HTTPS IP-check providers (2ip.ru, etc.).
 - **Debug API** — toggle the local HTTP API; bearer token generated on first enable and preserved across off/on cycles.
 
+### What the Diagnostics tools send
+
+A request goes out when you press the button of a tool; **Exact time** also checks when its page opens.
+
+| Tool | Who gets the request | What is in it |
+|---|---|---|
+| **Address check** | The DNS server the core has chosen and the site itself. With the **Route** depth the site is not opened | The name of the site; to the site, a request for the page with your headers, if there are any |
+| **Which server opens it** | The site itself: up to 20 requests, from the address of every server tried, and one more directly, from the address of this computer or of the machine | A request for the page |
+| **Which rule set holds it** | The DNS server of the system, or that of the core when the VPN is on and the request to the first would go past it. Nobody, if no set without the name has networks | The name of the site |
+| **DNS and WHOIS** | The DNS server of the system, the DNS server of the core when the VPN is on, and the chosen server, Cloudflare by default (`https://1.1.1.1/dns-query`); for a machine, its core and the chosen server | The name of the site or an IP |
+| The same press | The registry of the zone or of the network by RDAP, by WHOIS where there is none. IANA gives the list of registries | The domain or the IP |
+| The same press, if the DNS answers differ | The addresses from the answers: whose certificate they show | The name of the site |
+| **Network Quality** | The server of the chosen config, Apple by default | Data for measuring the speed |
+| **NAT and UDP** | The chosen STUN server | A request for the external address |
+| **Exact time** | `time.cloudflare.com`, `time.google.com`, `pool.ntp.org`; if they are silent, the sites of Cloudflare, Google and Yandex | A request for the time |
+| **WireGuard keys**, **UUID** | Nobody: this computer makes them | — |
+
+With the VPN on, the direct request of **Which server opens it** goes past it. The requests of **DNS and WHOIS** go past it when TUN is off; on macOS with TUN, the request to a DNS server in the local network. The page says so before you press. Without TUN the requests of **Exact time** go past it too, they hold no name of a site.
+
+The keys of the **WireGuard keys** screen are saved nowhere. A key made by the AI assistant is kept in the conversation on this computer: [what is kept on the computer](docs/AI_CHAT.md#what-is-kept-on-the-computer).
+
 ### Traffic Profiler
 
 ![Traffic Profiler, the Live tab](docs/screenshots/06-traffic-profiler.png)

@@ -212,7 +212,7 @@ func networkQualityContent(ac *core.AppController, target core.CoreTarget) (cont
 				if err != nil {
 					status.Hide()
 					debuglog.WarnLog("network quality: %s: %v", through, err)
-					errL.SetText(locale.Tf("The core could not run the network quality test through %s: %v", through, err))
+					errL.SetText(locale.Tf("The core could not run the network quality test through %s: %v", through, diagErrorText(err.Error())))
 					errL.Show()
 					saved.ErrText = errL.Text
 					return
@@ -312,7 +312,7 @@ func fillNetworkQualityResult(box *fyne.Container, p services.NetworkQualityProg
 		box.Add(stunRow(locale.T("Upload RPM"), mark(fmt.Sprintf("%d", p.UploadRPM), p.UploadRPMAccuracy), false))
 	}
 	if p.IdleLatency > 0 {
-		box.Add(stunRow(locale.T("Idle latency"), fmt.Sprintf("%d ms", p.IdleLatency.Milliseconds()), false))
+		box.Add(stunRow(locale.T("Idle latency"), locale.Tf("%d ms", p.IdleLatency.Milliseconds()), false))
 	}
 	box.Refresh()
 }

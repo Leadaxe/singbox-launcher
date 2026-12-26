@@ -66,9 +66,9 @@ var (
 
 // Инструменты /diagnostics/* — у этого компьютера и у машины одни.
 const (
-	ruleSetsDoc = "Which rule sets of the settings hold a domain or an IP, and whose they are. In a set does not mean that the rule fires: POST /diagnostics/route tells that. {outcome, target, kind: domain | ip, matches: [{rule_set, updated_at, matched_by: domain | ip, ip, conditional (the set also asks for a port, a protocol or an app), rules: [{name, enabled, action, direction}]}], checked, not_checked: [{rule_set, reason: not_downloaded | unreadable, rules}], dns_error (only the name was looked for), error}. Reads the downloaded files; a domain is also resolved by DNS."
+	ruleSetsDoc = "Which rule sets of the settings hold a domain or an IP, and whose they are. In a set does not mean that the rule fires: POST /diagnostics/route tells that. {outcome, target, kind: domain | ip, matches: [{rule_set, updated_at, matched_by: domain | ip, ip, conditional (the set also asks for a port, a protocol or an app), rules: [{name, enabled, action, direction}]}], checked, not_checked: [{rule_set, reason: not_downloaded | unreadable, rules}], dns_error (only the name was looked for, the addresses were not checked), error}. Reads the downloaded files; the addresses of a domain are asked only for sets with networks that do not hold the name, and never past a VPN that is on; dns_error — they were not looked for."
 	routeDoc    = "Where an address would go and by which rule, without opening it. First choice for «why does it go past the VPN, through that server»; does it open at all — POST /assistant/check-url. {outcome, dns: {server, rule, addresses, error}, rule: {index (place in the core config, not in the list of rules), text, action, final (no rule fits)}, rule_set (the set the rule fired by), rule_sets (all that hold the address; null — the core does not tell, use rule-sets), route: {direction, exit, direct, blocked}, path: [{tag, type}] down to the server, findings (rule_not_evaluated: reason: rule), error, advice}."
-	exitsDoc    = "Through which servers a site opens: directly and by the servers of a group, 3 at once. The choice of the group stays. {outcome, url, direction, complete, direct, results: [{exit, outcome, failed_stage, error, http_status, elapsed_ms}] the opened first, summary: {total, checked, opened, failed, not_checked}, not_checked, error, advice}. http_status 403 — reached, but the site refuses."
+	exitsDoc    = "Through which servers a site opens: by the servers of a group, 3 at once, and with direct: true or the VPN off also directly. The choice of the group stays. {outcome, url, direction, complete, direct, results: [{exit, outcome, failed_stage, error, http_status, elapsed_ms}] the opened first, summary: {total, checked, opened, refused, failed, not_checked}, not_checked, error, advice}. direct with outcome not_asked — it was not tried, this is not a failure. refused — reached, but the site does not open: http_status 403, 407, 429, 451 (it refuses this address, try another server) or 5xx (its own server fails, another exit does not help); outcome of such a result is ok."
 	machineDiag = "502 — the machine is unreachable."
 )
 
@@ -77,7 +77,8 @@ var (
 	dnsBody    = body(`{"name":"youtube.com"}`,
 		must("name", "string", "domain; an IP — its reverse name"),
 		may("types", "list of strings", "A, AAAA, CNAME, MX, TXT, NS, SOA, HTTPS, CAA; default all"),
-		may("server", "string", "https://…, tls://name, IP or IP:port; default https://1.1.1.1/dns-query"))
+		may("server", "string", "https://…, tls://name, IP or IP:port; default https://1.1.1.1/dns-query"),
+		may("system", "boolean", "ask the DNS of this computer even when that goes past the VPN and the provider sees the name; default false. true — only when the person asks to compare with the network without the VPN"))
 	routeBody = body(`{"url":"youtube.com"}`,
 		must("url", "string", "example.com, example.com:8443 or https://…"),
 		may("app", "string", "path of the program, for rules by program"),
@@ -88,7 +89,8 @@ var (
 		may("direction", "string", "tag of the group; default the selected one"),
 		may("exits", "list of strings", "only these servers"),
 		may("limit", "integer", "servers, 1-100, default 20"),
-		may("wait", "integer", "seconds, 1-60, default 25; what is not ready by then is in not_checked"))
+		may("wait", "integer", "seconds, 1-60, default 25; what is not ready by then is in not_checked"),
+		may("direct", "boolean", "with the VPN on also open the site past it: the provider sees its name; default false. true — only when the person asks to compare with the network without the VPN"))
 )
 
 func nodeQuery(what string, required bool) []helpParam {
@@ -624,7 +626,7 @@ var endpointDocs = map[string]endpointDoc{
 		Body:        targetBody,
 	},
 	"POST /diagnostics/dns": {
-		Description: "What a name resolves to, three answers side by side: system — the DNS of this computer, core — what a program gets through the VPN (A, AAAA, HTTPS only), server — the chosen one. {outcome, name, verdict: same | different | suspicious | incomplete, signs: [{code, source, address}], answers: [{source, server, outcome, elapsed_ms, intercepted (the core takes over port 53, it could answer instead), records: [{type, name, value, ttl}], empty, failed: [{type, error}], error}], error}. different is usual for big sites and proves nothing. The name goes to all three servers; the chosen one is Cloudflare by default.",
+		Description: "What a name resolves to, three answers side by side: system — the DNS of this computer, core — what a program gets through the VPN (A, AAAA, HTTPS only), server — the chosen one. {outcome, name, verdict: same | different | suspicious | incomplete, signs: [{code, source, address}], answers: [{source, server, outcome, elapsed_ms, intercepted (the core takes over port 53, it could answer instead), records: [{type, name, value, ttl}], empty, failed: [{type, error}], error}], error}. different is usual for big sites and proves nothing. With the VPN on the system is asked only if that goes through the VPN too, else its outcome is not_asked: not a failure, see system. The name goes to all who are asked; the chosen server is Cloudflare by default.",
 		Body:        dnsBody,
 	},
 	"POST /diagnostics/whois": {

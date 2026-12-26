@@ -172,7 +172,7 @@ func (p *addressPage) addressEdited(text string) {
 		return
 	}
 	for _, c := range diagnosticChecks {
-		if text == c.Label {
+		if text == diagTargetName(c) {
 			p.headersField.SetText(formatHeaders(c.Headers))
 			p.urlField.SetText(c.Value)
 			return
@@ -495,7 +495,7 @@ func (r *addressRun) probe(ctx context.Context, probe services.ConnectionProbe) 
 		r.saved.ErrText = locale.T("Update the core to see the check stages.")
 	case err != nil:
 		debuglog.WarnLog("diagnostics: address check %s: %v", probe.URL, err)
-		r.saved.ErrText = err.Error()
+		r.saved.ErrText = diagErrorLine(err.Error())
 	default:
 		r.saved.Res = &res
 	}

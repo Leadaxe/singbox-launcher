@@ -42,9 +42,11 @@ type ExitResult struct {
 
 // ExitsSummary — the count of servers.
 type ExitsSummary struct {
-	Total      int `json:"total"`
-	Checked    int `json:"checked"`
-	Opened     int `json:"opened"`
+	Total   int `json:"total"`
+	Checked int `json:"checked"`
+	Opened  int `json:"opened"`
+	// Refused — the site has answered, but does not open: see SiteAnswerOf.
+	Refused    int `json:"refused"`
 	Failed     int `json:"failed"`
 	NotChecked int `json:"not_checked"`
 }
@@ -74,6 +76,9 @@ type ExitsCheck struct {
 	// Exits — only these servers; nil — those of the group.
 	Exits []string
 	Limit int // 0 — DefaultExitsLimit
+	// SkipDirect — not to open the site past the working VPN: the provider would
+	// see its name.
+	SkipDirect bool
 	// Transport — the core; nil — it is not running: only the direct way is left.
 	Transport services.ProxyTransport
 	// OnUpdate — the answer so far, after every server. Called one at a time.
@@ -94,7 +99,12 @@ func (c ExitsCheck) Run(ctx context.Context) (ExitsReport, error) {
 	out := ExitsReport{Outcome: OutcomeOK, URL: c.URL, Direction: c.Direction, Results: []ExitResult{}, NotChecked: []string{}}
 	if c.Transport == nil {
 		direct := c.direct(ctx, c.URL)
-		out.Outcome, out.Direct, out.Complete = OutcomeVPNOff, &direct, true
+		out.Outcome = OutcomeVPNOff
+		if stopped(ctx, direct) {
+			out.Error = checkStopped
+			return out, nil
+		}
+		out.Direct, out.Complete = &direct, true
 		out.Error, out.Advice = "the VPN is off: only the direct way was checked", "Start the VPN and repeat the check."
 		return out, nil
 	}
@@ -139,9 +149,12 @@ func (c ExitsCheck) Run(ctx context.Context) (ExitsReport, error) {
 			out.Results = append(out.Results, r)
 			sortExits(out.Results)
 			out.Summary.Checked++
-			if r.Outcome == OutcomeOK {
+			switch {
+			case r.Opens():
 				out.Summary.Opened++
-			} else {
+			case r.Outcome == OutcomeOK:
+				out.Summary.Refused++
+			default:
 				out.Summary.Failed++
 			}
 		}
@@ -155,7 +168,11 @@ func (c ExitsCheck) Run(ctx context.Context) (ExitsReport, error) {
 		direct bool
 	}
 	jobs := make(chan job, len(planned)+1)
-	jobs <- job{DirectOutbound, true}
+	if c.SkipDirect {
+		out.Direct = &ExitResult{Outcome: OutcomeNotAsked}
+	} else {
+		jobs <- job{DirectOutbound, true}
+	}
 	for _, tag := range planned {
 		jobs <- job{tag, false}
 	}
@@ -170,7 +187,7 @@ func (c ExitsCheck) Run(ctx context.Context) (ExitsReport, error) {
 					return
 				}
 				r, ok := try(ctx, j.tag)
-				if ok {
+				if ok && !stopped(ctx, r) {
 					update(j.tag, j.direct, r)
 				}
 			}
@@ -187,9 +204,16 @@ func (c ExitsCheck) Run(ctx context.Context) (ExitsReport, error) {
 	}
 	final.Complete = len(done) == len(planned) && out.Direct != nil
 	if !final.Complete {
-		final.Error = "the check was stopped before the end"
+		final.Error = checkStopped
 	}
 	return final, nil
+}
+
+const checkStopped = "the check was stopped before the end"
+
+// stopped — the check was broken off: that says nothing about the site.
+func stopped(ctx context.Context, r ExitResult) bool {
+	return ctx.Err() != nil && r.Outcome != OutcomeOK
 }
 
 // unknownOutbound — the core about a tag it does not have.
@@ -223,7 +247,8 @@ func (r ExitsReport) copy(planned, rest []string, done map[string]bool) ExitsRep
 	return r
 }
 
-// sortExits — those that opened first, the fast ones first.
+// sortExits — those that opened first, then those the site refused, the fast ones
+// first.
 func sortExits(list []ExitResult) {
 	ms := func(r ExitResult) int64 {
 		if r.ElapsedMs == nil {
@@ -231,10 +256,19 @@ func sortExits(list []ExitResult) {
 		}
 		return *r.ElapsedMs
 	}
+	place := func(r ExitResult) int {
+		switch {
+		case r.Opens():
+			return 0
+		case r.Outcome == OutcomeOK:
+			return 1
+		}
+		return 2
+	}
 	sort.SliceStable(list, func(i, j int) bool {
 		a, b := list[i], list[j]
-		if (a.Outcome == OutcomeOK) != (b.Outcome == OutcomeOK) {
-			return a.Outcome == OutcomeOK
+		if place(a) != place(b) {
+			return place(a) < place(b)
 		}
 		return ms(a) < ms(b)
 	})

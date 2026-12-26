@@ -74,7 +74,7 @@ func diagnosticsOptions() []string {
 	defer diagnosticsRecentMu.Unlock()
 	opts := make([]string, 0, len(diagnosticChecks)+1+len(diagnosticsRecent))
 	for _, c := range diagnosticChecks {
-		opts = append(opts, c.Label)
+		opts = append(opts, diagTargetName(c))
 	}
 	if len(diagnosticsRecent) > 0 {
 		opts = append(opts, diagnosticsDivider)
@@ -215,7 +215,7 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 			return
 		}
 		for _, c := range diagnosticChecks {
-			if text == c.Label {
+			if text == diagTargetName(c) {
 				headersField.SetText(formatHeaders(c.Headers))
 				urlField.SetText(c.Value)
 				return
@@ -298,7 +298,7 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 			}
 			fyne.Do(func() {
 				if err != nil {
-					runErr.SetText(err.Error())
+					runErr.SetText(diagErrorLine(err.Error()))
 					runErr.Show()
 					return
 				}
@@ -343,11 +343,11 @@ func urlCheckResultText(res *services.ConnectionTestResult, stages map[uint32]se
 		st := stages[res.RootCause]
 		text := locale.Tf("Failed at %s", st.Kind)
 		if st.Error != "" {
-			text += ": " + st.Error
+			text += ": " + diagErrorText(st.Error)
 		}
 		return text, diagLevelError
 	case res.Error != "":
-		return res.Error, diagLevelError
+		return diagErrorLine(res.Error), diagLevelError
 	case res.NoAnswer:
 		return locale.T("The site sent no answer"), diagLevelError
 	}
@@ -355,11 +355,10 @@ func urlCheckResultText(res *services.ConnectionTestResult, stages map[uint32]se
 	if res.Status == 0 {
 		return locale.Tf("Done · %s", ms), diagLevelSuccess
 	}
-	text := fmt.Sprintf("HTTP %d · %s", res.Status, ms)
-	if res.Status >= 400 {
-		return text, diagLevelWarning
+	if text, imp := siteAnswerText(res.Status); imp != widget.SuccessImportance {
+		return text + " · " + ms, diagLevelWarning
 	}
-	return text, diagLevelSuccess
+	return locale.Tf("Opens · HTTP %d · %s", res.Status, ms), diagLevelSuccess
 }
 
 // runDiagnosticsStages — проверка соединения ядра через узел: этапы
@@ -512,7 +511,7 @@ func stageTree(stages map[uint32]services.ConnectionTestStage, res *services.Con
 				parts = append(parts, st.Subject)
 			}
 			if st.Result != services.StageRunning && st.Result != services.StageSkipped {
-				parts = append(parts, fmt.Sprintf("%d ms", st.Duration.Milliseconds()))
+				parts = append(parts, locale.Tf("%d ms", st.Duration.Milliseconds()))
 			}
 			if t := stageResultText(st.Result); t != "" {
 				parts = append(parts, t)
@@ -555,7 +554,7 @@ func stageTree(stages map[uint32]services.ConnectionTestStage, res *services.Con
 				body.Add(container.NewBorder(nil, nil, gap, nil, note))
 			}
 			if st.Result == services.StageFailed && st.Error != "" {
-				e := fynewidget.NewNote(strings.Repeat("    ", depth+1) + st.Error)
+				e := fynewidget.NewNote(strings.Repeat("    ", depth+1) + diagErrorLine(st.Error))
 				if failed {
 					e.Importance = widget.DangerImportance
 				}
@@ -604,7 +603,7 @@ func fillDiagnosticsStages(box *fyne.Container, stages map[uint32]services.Conne
 
 	if res != nil && res.Error != "" {
 		l := newChainErrLabel()
-		l.SetText(res.Error)
+		l.SetText(diagErrorLine(res.Error))
 		l.Show()
 		box.Add(l)
 	}
@@ -734,7 +733,7 @@ func fillDiagnosticsResponse(box *fyne.Container, res services.URLViaOutboundRes
 
 	if res.Error != "" {
 		l := newChainErrLabel()
-		l.SetText(res.Error)
+		l.SetText(diagErrorLine(res.Error))
 		l.Show()
 		box.Add(l)
 		box.Refresh()

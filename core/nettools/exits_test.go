@@ -115,7 +115,7 @@ func TestExits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := (ExitsSummary{Total: 30, Checked: 8, Opened: 7, Failed: 1, NotChecked: 22}); got.Summary != want || !got.Complete || updates != 9 {
+	if want := (ExitsSummary{Total: 30, Checked: 8, Opened: 6, Refused: 1, Failed: 1, NotChecked: 22}); got.Summary != want || !got.Complete || updates != 9 {
 		t.Errorf("%+v, complete %v, %d updates", got.Summary, got.Complete, updates)
 	}
 	if len(got.NotChecked) != notCheckedShown || got.Direct == nil || got.Direct.Outcome != OutcomeOK || got.Direct.Exit != "" {
@@ -133,6 +133,12 @@ func TestExits(t *testing.T) {
 	}
 	if f.most > exitsAtOnce || f.switched != 0 {
 		t.Errorf("%d at once, %d switches", f.most, f.switched)
+	}
+
+	f.asked = nil
+	got, err = ExitsCheck{URL: "https://site.example", Exits: []string{"s03"}, Transport: f, SkipDirect: true}.Run(context.Background())
+	if err != nil || !got.Complete || got.Direct == nil || got.Direct.Outcome != OutcomeNotAsked || strings.Join(f.asked, " ") != "s03" {
+		t.Errorf("past the VPN: %+v, asked %v, %v", got, f.asked, err)
 	}
 
 	if got, err = (ExitsCheck{URL: "https://site.example", Exits: []string{"s03", "s03", " s04 "}, Transport: f}).Run(context.Background()); err != nil || got.Summary.Total != 2 {
@@ -170,6 +176,18 @@ func TestExitsStopped(t *testing.T) {
 	defer f.mu.Unlock()
 	if f.running != 0 || len(f.asked) > 5 {
 		t.Errorf("%d still running, asked %v", f.running, f.asked)
+	}
+}
+
+// TestExitsStoppedDirect — a broken off direct way is no «does not open».
+func TestExitsStoppedDirect(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	got, err := ExitsCheck{URL: "https://site.example", direct: func(context.Context, string) ExitResult {
+		cancel()
+		return ExitResult{Outcome: OutcomeFailed, FailedStage: StageTLS, Error: "context canceled"}
+	}}.Run(ctx)
+	if err != nil || got.Complete || got.Direct != nil || got.Error == "" {
+		t.Errorf("%+v, %v", got, err)
 	}
 }
 
@@ -329,5 +347,15 @@ func TestRoute(t *testing.T) {
 	a := CoreDNS(f)(context.Background(), "site.example", DefaultDNSTypes)
 	if a.Outcome != OutcomeOK || *a.Server != "dns-remote" || valuesOf(a) != "A 192.0.2.1" || strings.Join(a.Empty, " ") != "AAAA" || fmt.Sprint(a.Failed) != "[{HTTPS REFUSED}]" {
 		t.Errorf("core dns: %+v", a)
+	}
+}
+
+// TestSiteAnswer — which statuses mean that the site has opened.
+func TestSiteAnswer(t *testing.T) {
+	for status, want := range map[int]SiteAnswer{0: SiteOpens, 200: SiteOpens, 301: SiteOpens, 401: SiteOpens, 404: SiteOpens,
+		403: SiteRefuses, 407: SiteRefuses, 429: SiteRefuses, 451: SiteRefuses, 500: SiteFails, 502: SiteFails, 503: SiteFails} {
+		if got := SiteAnswerOf(status); got != want {
+			t.Errorf("%d: %v, want %v", status, got, want)
+		}
 	}
 }

@@ -7026,7 +7026,7 @@
     "value": "Ядру не удалось провести тест качества сети через %s: %v"
   },
   "Network quality test needs the daemon mode.": {
-    "value": "Тесту качества сети нужен daemon-режим."
+    "value": "Тесту качества сети нужен режим демона."
   },
   "Network Quality": {
     "value": "Качество сети"
@@ -9798,9 +9798,6 @@
   "Check now": {
     "value": "Проверить"
   },
-  "Opens · %d ms": {
-    "value": "Открывается · %d мс"
-  },
   "Name or path of a program": {
     "value": "Имя или путь программы"
   },
@@ -9824,9 +9821,6 @@
   },
   "Look up": {
     "value": "Узнать"
-  },
-  "The name goes to the DNS of your network, to the DNS of the VPN, to the chosen server and to the registry of its zone.": {
-    "value": "Имя получают DNS вашей сети, DNS в VPN, выбранный сервер и реестр зоны."
   },
   "The name goes to the DNS of the machine's core, to the chosen server and, from this computer, to the registry of its zone.": {
     "value": "Имя получают DNS ядра машины, выбранный сервер и, с этого компьютера, реестр зоны."
@@ -10226,5 +10220,86 @@
   },
   "%.1f KB": {
     "value": "%.1f КБ"
+  },
+  "Error of the site: %d": {
+    "value": "Ошибка сайта: %d"
+  },
+  "Opens · HTTP %d · %s": {
+    "value": "Открывается · HTTP %d · %s"
+  },
+  "Blocked by the rule “%s”": {
+    "value": "Заблокировано правилом «%s»"
+  },
+  "name not found": {
+    "value": "имя не найдено"
+  },
+  "refused": {
+    "value": "отказано"
+  },
+  "connection reset": {
+    "value": "соединение сброшено"
+  },
+  "no answer in time": {
+    "value": "нет ответа вовремя"
+  },
+  "Cloudflare trace (hostname)": {
+    "value": "Cloudflare trace (по имени)"
+  },
+  "IP & location": {
+    "value": "IP и место"
+  },
+  "IP info": {
+    "value": "Сведения об IP"
+  },
+  "IP & provider (ip.wtf)": {
+    "value": "IP и провайдер (ip.wtf)"
+  },
+  "stunprotocol.org (NAT type)": {
+    "value": "stunprotocol.org (тип NAT)"
+  },
+  "VoIPgate (NAT type)": {
+    "value": "VoIPgate (тип NAT)"
+  },
+  "Stopped, checked %d of %d": {
+    "value": "Остановлено, проверено %d из %d"
+  },
+  "No server found this name": {
+    "value": "Имя не найдено ни одним сервером"
+  },
+  "No server has records of this name": {
+    "value": "Записей этого имени нет ни у одного сервера"
+  },
+  "connection refused": {
+    "value": "в соединении отказано"
+  },
+  "Failed at “%s”: %s": {
+    "value": "Сбой на этапе «%s»: %s"
+  },
+  "Failed at “%s”": {
+    "value": "Сбой на этапе «%s»"
+  },
+  "The request also goes past the VPN: your provider will see the site name": {
+    "value": "Запрос уйдёт и мимо VPN: имя сайта увидит ваш провайдер"
+  },
+  "The request also goes past the VPN: the provider of the machine will see the site name": {
+    "value": "Запрос уйдёт и мимо VPN: имя сайта увидит провайдер машины"
+  },
+  "The name goes to the DNS of the machine's core, to the chosen server and, from this computer past the VPN, to the registry of its zone: your provider may see it.": {
+    "value": "Имя получают DNS ядра машины, выбранный сервер и, с этого компьютера мимо VPN, реестр зоны: имя может увидеть ваш провайдер."
+  },
+  "The name also goes past the VPN, to the DNS of your network: your provider will see it. The DNS of the VPN, the chosen server and the registry of its zone get it too.": {
+    "value": "Имя уйдёт и мимо VPN, в DNS вашей сети: его увидит ваш провайдер. Ещё его получат DNS в VPN, выбранный сервер и реестр зоны."
+  },
+  "The name goes past the VPN to the DNS of your network: your provider will see it. The chosen server and the registry of its zone get it too.": {
+    "value": "Имя уйдёт мимо VPN в DNS вашей сети: его увидит ваш провайдер. Ещё его получат выбранный сервер и реестр зоны."
+  },
+  "The name goes to the DNS of your network, to the chosen server and to the registry of its zone.": {
+    "value": "Имя получают DNS вашей сети, выбранный сервер и реестр зоны."
+  },
+  "The name goes to the DNS of the VPN, to the chosen server and to the registry of its zone.": {
+    "value": "Имя получают DNS в VPN, выбранный сервер и реестр зоны."
+  },
+  "Not checked by the addresses.": {
+    "value": "По адресам не проверено."
   }
 }

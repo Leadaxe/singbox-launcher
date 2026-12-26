@@ -237,6 +237,7 @@ It cannot record the traffic of another machine.
 | With every request of a conversation, if **Read configs** is allowed | The list of other machines: internal id, the name you gave, the operating system. No addresses or keys | Chat server, then the AI service |
 | The assistant asks for data, and this is allowed in the settings or you press **Send** | Only the kinds of data named in the chat | Chat server, then the AI service |
 | The assistant makes a check or a change | The result of each command, with keys replaced by labels; logs as they are | Chat server, then the AI service |
+| It checks a site, DNS, the owner of a domain or the time | The same as the [Diagnostics tools](../README.md#what-the-diagnostics-tools-send) send. With the VPN on, directly and to the DNS of the system past the VPN only when you ask to compare with the network without the VPN | The site, DNS servers, registries, time servers |
 | Before and after a change on this computer | A check that the chat server and the relay answer, without identifiers | Chat server, relay |
 | You press **Stop** | Nothing at once; a note about it goes with your next message | Chat server, then the AI service |
 | You report an answer or rate the conversation | The number of the answer, or the rating: good or bad | Chat server |
@@ -307,7 +308,7 @@ The `ai_chat` folder in the launcher's data folder holds the token, the promo co
 usage of the day, the chat settings and the 50 latest conversations; the answers of the launcher to the assistant's commands are kept in full only for the conversation on the screen. In the
 conversation itself and in the answers labels stand in place of keys; the table of labels with the real values is in the
 same file as the conversation: without it the launcher could not go on with it after a restart. The table stays on this
-computer and is not sent to the server. These files are not part of backups. The numbers of the L×Box team's messages you were shown stay in the settings of the chat after a conversation is deleted, so that what you have read does not come again. A conversation is erased when you delete it or when newer ones push it out; all of them — when you turn the chat off. The news and the messages of the L×Box chat lie there too, in files of their own, and stay then; the token stays if you have written in that chat. Your keys of AI services are only in the settings of the chat, not in the saved
+computer and is not sent to the server. A key or a UUID the assistant made is kept there too, as long as the conversation is. These files are not part of backups. The numbers of the L×Box team's messages you were shown stay in the settings of the chat after a conversation is deleted, so that what you have read does not come again. A conversation is erased when you delete it or when newer ones push it out; all of them — when you turn the chat off. The news and the messages of the L×Box chat lie there too, in files of their own, and stay then; the token stays if you have written in that chat. Your keys of AI services are only in the settings of the chat, not in the saved
 conversation. **Delete the key** erases the key of the service on the page, connected or not; turning the chat off erases all of them.
 
 The saved settings lie in the `snapshots` folder next to it, with the keys, like the settings themselves. They never leave

@@ -20,7 +20,9 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core"
+	"singbox-launcher/core/config"
 	"singbox-launcher/core/events"
+	"singbox-launcher/core/nettools"
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
@@ -226,6 +228,16 @@ func (w *diagWindow) core() (services.ProxyTransport, diagCoreState) {
 		return tr, diagCoreClassic
 	}
 	return tr, diagCoreReady
+}
+
+// pastVPN — что из запросов самого лаунчера уходит мимо включённого VPN этого
+// компьютера.
+func (w *diagWindow) pastVPN() nettools.PastVPN {
+	if !w.ac.RunningState.IsRunning() {
+		return nettools.PastVPN{}
+	}
+	tun, err := config.TunTakesTraffic(w.ac.FileService.ConfigPath)
+	return nettools.RequestsPastVPN(true, tun && err == nil)
 }
 
 // remote — окно открыто для другой машины.

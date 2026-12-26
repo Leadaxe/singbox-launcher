@@ -77,7 +77,7 @@ func clockResult(r nettools.Clock) []fyne.CanvasObject {
 		return []fyne.CanvasObject{
 			diagVerdict(locale.T("The exact time is not known"), widget.DangerImportance),
 			diagnosticsCaption(locale.T("No time server answered. Check the network and repeat the check.")),
-			diagnosticsCaption(r.Error),
+			diagnosticsCaption(diagErrorLine(r.Error)),
 		}
 	}
 	verdict := diagVerdict(locale.T("The clock is right"), widget.SuccessImportance)

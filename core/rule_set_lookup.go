@@ -23,13 +23,13 @@ import (
 // FindInRuleSets — в каких наборах правил настроек лежит адрес, и чьи это
 // наборы. machineID пуст — настройки этого компьютера. Читаются скачанные копии;
 // «есть в наборе» — не «правило сработает»: порт, программа и порядок правил
-// тут неизвестны.
-func (ac *AppController) FindInRuleSets(ctx context.Context, machineID string, target nettools.Target) (nettools.RuleSetAnswer, error) {
+// тут неизвестны. resolve — у кого спросить адреса имени.
+func (ac *AppController) FindInRuleSets(ctx context.Context, machineID string, target nettools.Target, resolve nettools.Resolver) (nettools.RuleSetAnswer, error) {
 	uses, err := ac.ruleSetUses(machineID)
 	if err != nil {
 		return nettools.RuleSetAnswer{}, err
 	}
-	return nettools.FindRuleSets(ctx, target, ac.ruleSetSources(uses), nettools.Addresses), nil
+	return nettools.FindRuleSets(ctx, target, ac.ruleSetSources(uses), resolve), nil
 }
 
 // RuleSetOwner — набор и правило настроек, которое его использует.

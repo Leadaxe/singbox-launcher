@@ -3,12 +3,15 @@ package ui
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
 
+	"singbox-launcher/core"
+	"singbox-launcher/core/nettools"
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/uitheme"
@@ -66,7 +69,64 @@ func TestFailedStageIsNotGreen(t *testing.T) {
 	if _, level := urlCheckResultText(&services.ConnectionTestResult{}, nil, ""); level != diagLevelSuccess {
 		t.Errorf("a check that ends before the answer of the site: level %d", level)
 	}
+	for status, want := range map[int]int{200: diagLevelSuccess, 404: diagLevelSuccess, 403: diagLevelWarning, 502: diagLevelWarning} {
+		if text, level := urlCheckResultText(&services.ConnectionTestResult{Status: status}, nil, ""); level != want {
+			t.Errorf("HTTP %d: level %d, %s", status, level, text)
+		}
+	}
 	if _, level := urlCheckResultText(&services.ConnectionTestResult{NoAnswer: true}, stages, ""); level != diagLevelError {
 		t.Errorf("no answer of the site: level %d", level)
+	}
+}
+
+// TestAddressSteps — TLS with the site begins together with the connection: its
+// time is what is left after it. A rule that blocks is named, and nothing after
+// the route is shown.
+func TestAddressSteps(t *testing.T) {
+	stage := func(kind string, start uint32, ms int) services.ConnectionTestStage {
+		return services.ConnectionTestStage{Kind: kind, StartMs: start, Duration: time.Duration(ms) * time.Millisecond, Result: services.StageOK}
+	}
+	stages := map[uint32]services.ConnectionTestStage{
+		1: stage("app_dns", 0, 20), 2: stage("route", 20, 1), 3: stage("dial", 21, 99), 4: stage("target_tls", 21, 160),
+		5: stage("first_byte", 181, 60), 6: stage("http", 241, 9),
+	}
+	for id, st := range stages {
+		st.ID = id
+		stages[id] = st
+	}
+	sumOf := func(times map[int]time.Duration) (sum time.Duration) {
+		for _, d := range times {
+			sum += d
+		}
+		return sum
+	}
+	times := stepTimes(addressSteps(stages), nil)
+	sum := sumOf(times)
+	if times[stepConnection] != 99*time.Millisecond || times[stepTLS] != 61*time.Millisecond || times[stepReply] != 69*time.Millisecond || sum != 250*time.Millisecond {
+		t.Errorf("times %v, sum %v", times, sum)
+	}
+
+	for _, total := range []time.Duration{248 * time.Millisecond, 250 * time.Millisecond, 300 * time.Millisecond} {
+		if sum := sumOf(stepTimes(addressSteps(stages), &services.ConnectionTestResult{Status: 200, Elapsed: total})); sum > total {
+			t.Errorf("the steps take %v of %v", sum, total)
+		}
+	}
+	// The cause is in words, the text of the core stays in the step.
+	fell := func(err string) string {
+		text, _ := addressResultText(addressSaved{Res: &services.ConnectionTestResult{RootCause: 1},
+			Stages: map[uint32]services.ConnectionTestStage{1: {ID: 1, Kind: "dial", Result: services.StageFailed, Error: err}}})
+		return text
+	}
+	if known, other := fell("dial tcp 192.0.2.1:443: connect: connection refused"), fell("outbound/vless[x]: strange"); strings.Contains(known, "dial tcp") ||
+		!strings.HasSuffix(known, ": connection refused") || strings.Contains(other, "strange") {
+		t.Errorf("%q, %q", known, other)
+	}
+
+	set := "ads-1234"
+	s := addressSaved{Owners: map[string]core.RuleSetOwner{set: {Set: "ads", Rule: "No ads"}},
+		Way: &nettools.RouteReport{Outcome: nettools.OutcomeOK, RuleSet: &set, Rule: &nettools.RouteRule{Action: "reject"}, Route: &nettools.RouteView{Blocked: true}},
+		Res: &services.ConnectionTestResult{RootCause: 2}, Stages: stages}
+	if text, level := addressResultText(s); !strings.Contains(text, "No ads") || level != diagLevelError {
+		t.Errorf("blocked: %q, %d", text, level)
 	}
 }

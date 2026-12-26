@@ -117,6 +117,11 @@ type DNSCheck struct {
 	NoSystem string
 	// VPNTakesDNS — the VPN works and takes over port 53 of this computer.
 	VPNTakesDNS bool
+	// SystemPast — the VPN works, but the server of the system is asked past it.
+	SystemPast bool
+	// SkipSystem — do not ask the system; SkipCert — open no connection to the
+	// site: both would show its name to the provider.
+	SkipSystem, SkipCert bool
 
 	system func(ctx context.Context, name string, types []string) DNSAnswer
 	cert   func(ctx context.Context, name string, ip netip.Addr) certState
@@ -168,12 +173,15 @@ func (c DNSCheck) Run(ctx context.Context) DNSReport {
 			*to = ask(ctx)
 		}()
 	}
-	if c.NoSystem != "" {
+	switch {
+	case c.NoSystem != "":
 		system = absentAnswer(OutcomeUnsupported, c.NoSystem)
-	} else {
+	case c.SkipSystem:
+		system = absentAnswer(OutcomeNotAsked, "")
+	default:
 		run(func(ctx context.Context) DNSAnswer {
 			a := c.system(ctx, name, types)
-			a.Intercepted = c.VPNTakesDNS
+			a.Intercepted = c.VPNTakesDNS && !c.SystemPast
 			return a
 		}, &system)
 	}
@@ -454,7 +462,7 @@ func (c DNSCheck) judge(ctx context.Context, r *DNSReport) {
 				r.Signs = append(r.Signs, DNSSign{SignStub, s.source, ip.String()})
 			case isPrivate(ip) && others:
 				r.Signs = append(r.Signs, DNSSign{SignPrivate, s.source, ip.String()})
-			case !isStub(ip) && !isPrivate(ip) && taken == 0 && c.NoSystem == "":
+			case !isStub(ip) && !isPrivate(ip) && taken == 0 && c.NoSystem == "" && !c.SkipCert:
 				taken++
 				probes = append(probes, probed{source: s.source, ip: ip})
 			}

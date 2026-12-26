@@ -437,22 +437,22 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 
 ## Диагностика `/diagnostics/*`
 
-Инструменты сети и ключей с экрана «Диагностика». Все только читают: ни настройки, ни выбранный сервер не меняются. Проваленная проверка — тоже `200`: причина в `outcome` (`ok`, `failed`, `timeout`, `busy`, `vpn_off`, `unsupported`) и `error`. `null` — «неизвестно». `400` — неверный запрос, `404` — нет такого Направления или сервера. Имена полей те же, что в L×Box.
+Инструменты сети и ключей с экрана «Диагностика». Все только читают: ни настройки, ни выбранный сервер не меняются. Проваленная проверка — тоже `200`: причина в `outcome` (`ok`, `failed`, `timeout`, `busy`, `vpn_off`, `unsupported`, `not_asked`) и `error`. `null` — «неизвестно». `400` — неверный запрос, `404` — нет такого Направления или сервера. Имена полей те же, что в L×Box.
 
 | Метод | Путь | Что делает |
 |---|---|---|
 | GET | `/diagnostics/time?server=` | Верны ли часы этого компьютера: `device_time`, `exact_time`, `offset_ms` (меньше нуля — часы отстают), `precision_ms`, `source` (`ntp` или `https`), `server`, `zone`, `zone_offset_s`, `limit_ms`, `within_limit`, `advice`. При разнице больше 30 секунд часть серверов не подключится. Часы не переводятся |
 | POST | `/diagnostics/keys` | `{"kind":"wireguard"}` → `private_key`, `public_key`; с `private_key` в теле — только его `public_key`; `{"kind":"uuid"}` → `uuid`. Ничего не сохраняется, ответ в журнал не пишется |
 | POST | `/diagnostics/rule-sets` | `{"target"}` — домен или IP. `matches[]`: `rule_set`, `updated_at`, `matched_by` (`domain` или `ip`), `ip`, `conditional`, `rules[]` (`name`, `enabled`, `action`, `direction`). `not_checked[]` с `reason` (`not_downloaded`, `unreadable`), `checked`, `dns_error` |
-| POST | `/diagnostics/dns` | `{"name", "types"?, "server"?}` — записи от системы, от ядра и от выбранного сервера рядом: `answers[]` (`source`, `server`, `outcome`, `elapsed_ms`, `intercepted`, `records[]`, `empty[]`, `failed[]`), `verdict`, `signs[]` |
+| POST | `/diagnostics/dns` | `{"name", "types"?, "server"?, "system"?}` — записи от системы, от ядра и от выбранного сервера рядом: `answers[]` (`source`, `server`, `outcome`, `elapsed_ms`, `intercepted`, `records[]`, `empty[]`, `failed[]`), `verdict`, `signs[]` |
 | POST | `/diagnostics/whois` | `{"target"}` — владелец домена (`registered`, `owner`, `registrar`, `created`, `updated`, `expires`, `name_servers`, `status`) или IP (`owner`, `network`, `range`, `country`) |
 | POST | `/diagnostics/route` | `{"url", "app"?, "source_ip"?, "udp"?}` — куда пойдёт адрес, сам сайт не открывается: `dns`, `rule` (`index`, `text`, `action`, `final`), `rule_set`, `rule_sets`, `route` (`direction`, `exit`, `direct`, `blocked`), `path[]`, `findings[]` |
-| POST | `/diagnostics/exits` | `{"url", "direction"?, "exits"?, "limit"?, "wait"?}` — через какие серверы сайт открывается: `direct`, `results[]` (`exit`, `outcome`, `failed_stage`, `error`, `http_status`, `elapsed_ms`), `summary`, `not_checked[]`, `complete`. `limit` 1–100, без него 20; `wait` 1–60 секунд, без него 25 |
+| POST | `/diagnostics/exits` | `{"url", "direction"?, "exits"?, "limit"?, "wait"?, "direct"?}` — через какие серверы сайт открывается: `direct`, `results[]` (`exit`, `outcome`, `failed_stage`, `error`, `http_status`, `elapsed_ms`), `summary`, `not_checked[]`, `complete`. `limit` 1–100, без него 20; `wait` 1–60 секунд, без него 25 |
 
-- **Набор правил.** Ответ берётся из скачанных файлов: он говорит, что адрес есть в наборе, а не что правило сработает. `conditional: true` — набор требует ещё порт, протокол, сеть или программу. Домен ищется по имени и по своим адресам.
-- **DNS.** `different` для больших сайтов обычно и ничего не доказывает. Для `suspicious` нужен признак: частный или заглушечный адрес там, где другие дают публичный, либо чужой сертификат по этому адресу. `server` — `https://…`, `tls://имя`, `IP` или `IP:порт`; без него `https://1.1.1.1/dns-query`, потому что при TUN обычные запросы на порт 53 перехватывает ядро. У таких ответов `intercepted: true`.
+- **Набор правил.** Ответ берётся из скачанных файлов: он говорит, что адрес есть в наборе, а не что правило сработает. `conditional: true` — набор требует ещё порт, протокол, сеть или программу. Домен ищется по имени; его адреса запрашиваются, только если есть набор с сетями, в котором имени нет. При включённом VPN мимо него они не запрашиваются: отвечает ядро, а с классическим движком никто, об этом говорит `dns_error`.
+- **DNS.** `different` для больших сайтов обычно и ничего не доказывает. Для `suspicious` нужен признак: частный или заглушечный адрес там, где другие дают публичный, либо чужой сертификат по этому адресу. `server` — `https://…`, `tls://имя`, `IP` или `IP:порт`; без него `https://1.1.1.1/dns-query`, потому что при TUN обычные запросы на порт 53 перехватывает ядро. У таких ответов `intercepted: true`. При включённом VPN DNS-сервер системы спрашивается, только если и этот запрос идёт через VPN; если он идёт мимо (нет TUN, или на macOS DNS-сервер стоит в локальной сети), у ответа `system` стоит `not_asked`. `"system": true` спрашивает его всё равно: имя видит провайдер.
 - **Куда пойдёт.** Правило, исход которого ядро не вычислило, стоит в `findings`: `rule_not_evaluated: <причина>: <правило>`. `rule.index` — место в конфиге ядра, не в списке правил. `rule_set` — набор, по которому сработало правило; `rule_sets` — все наборы, где есть адрес, `null` у ядра, которое их не называет. Открывается ли сайт вообще, говорит `/assistant/check-url`.
-- **Серверы.** Ядро открывает сайт через три сервера сразу: сначала выбранный, дальше по известной задержке. Вышел срок `wait` — `complete: false` и то, что успело.
+- **Серверы.** Ядро открывает сайт через три сервера сразу: сначала выбранный, дальше по известной задержке. Вышел срок `wait` — `complete: false` и то, что успело. В `summary` — `opened`, `refused` и `failed`: `refused` — сайт ответил 403, 407, 429, 451 или 5xx, у такого результата по-прежнему `outcome: ok`; любой другой ответ (200, 301, 401, 404) — `opened`. При включённом VPN прямой путь не проверяется, `direct.outcome` — `not_asked`; `"direct": true` открывает сайт и мимо VPN: имя видит провайдер.
 
 Что остаётся без ядра-службы:
 
@@ -467,9 +467,10 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 | Вызов | Кого спрашивают |
 |---|---|
 | `time` | Cloudflare, Google и `pool.ntp.org` по NTP; не ответил никто — сайты Cloudflare, Google и Яндекса. Адреса в запросе нет |
-| `dns` | DNS-сервер системы, DNS-сервер ядра, выбранный сервер |
+| `dns` | DNS-сервер системы (при включённом VPN — см. `system`), DNS-сервер ядра, выбранный сервер |
 | `whois` | реестр зоны или сети, он назван в `server`; список реестров даёт IANA |
 | `rule-sets`, `route` | DNS, как у любой программы |
+| `exits` | сам сайт, с адреса каждого сервера; напрямую — при выключенном VPN или с `"direct": true` |
 
 ```bash
 # Верны ли часы

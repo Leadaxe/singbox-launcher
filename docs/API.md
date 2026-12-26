@@ -437,22 +437,22 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 
 ## Diagnostics `/diagnostics/*`
 
-The network and key tools of the Diagnostics screen. All of them only read: no settings and no selected server change. A check that failed is still `200`: the reason is in `outcome` (`ok`, `failed`, `timeout`, `busy`, `vpn_off`, `unsupported`) and `error`. `null` means "not known". `400` — a bad request, `404` — no such Direction or server. The names of the fields are the same in L×Box.
+The network and key tools of the Diagnostics screen. All of them only read: no settings and no selected server change. A check that failed is still `200`: the reason is in `outcome` (`ok`, `failed`, `timeout`, `busy`, `vpn_off`, `unsupported`, `not_asked`) and `error`. `null` means "not known". `400` — a bad request, `404` — no such Direction or server. The names of the fields are the same in L×Box.
 
 | Method | Path | What it does |
 |---|---|---|
 | GET | `/diagnostics/time?server=` | Is the clock of this computer right: `device_time`, `exact_time`, `offset_ms` (below zero the clock is slow), `precision_ms`, `source` (`ntp` or `https`), `server`, `zone`, `zone_offset_s`, `limit_ms`, `within_limit`, `advice`. Over 30 seconds a part of the servers does not connect. The clock is not changed |
 | POST | `/diagnostics/keys` | `{"kind":"wireguard"}` → `private_key`, `public_key`; with `private_key` in the body — only its `public_key`; `{"kind":"uuid"}` → `uuid`. Nothing is saved, and the answer is not written to the log |
 | POST | `/diagnostics/rule-sets` | `{"target"}` — a domain or an IP. `matches[]`: `rule_set`, `updated_at`, `matched_by` (`domain` or `ip`), `ip`, `conditional`, `rules[]` (`name`, `enabled`, `action`, `direction`). `not_checked[]` with `reason` (`not_downloaded`, `unreadable`), `checked`, `dns_error` |
-| POST | `/diagnostics/dns` | `{"name", "types"?, "server"?}` — the records by the system, by the core and by the chosen server side by side: `answers[]` (`source`, `server`, `outcome`, `elapsed_ms`, `intercepted`, `records[]`, `empty[]`, `failed[]`), `verdict`, `signs[]` |
+| POST | `/diagnostics/dns` | `{"name", "types"?, "server"?, "system"?}` — the records by the system, by the core and by the chosen server side by side: `answers[]` (`source`, `server`, `outcome`, `elapsed_ms`, `intercepted`, `records[]`, `empty[]`, `failed[]`), `verdict`, `signs[]` |
 | POST | `/diagnostics/whois` | `{"target"}` — the owner of a domain (`registered`, `owner`, `registrar`, `created`, `updated`, `expires`, `name_servers`, `status`) or of an IP (`owner`, `network`, `range`, `country`) |
 | POST | `/diagnostics/route` | `{"url", "app"?, "source_ip"?, "udp"?}` — where an address goes, without opening it: `dns`, `rule` (`index`, `text`, `action`, `final`), `rule_set`, `rule_sets`, `route` (`direction`, `exit`, `direct`, `blocked`), `path[]`, `findings[]` |
-| POST | `/diagnostics/exits` | `{"url", "direction"?, "exits"?, "limit"?, "wait"?}` — through which servers a site opens: `direct`, `results[]` (`exit`, `outcome`, `failed_stage`, `error`, `http_status`, `elapsed_ms`), `summary`, `not_checked[]`, `complete`. `limit` 1–100, default 20; `wait` 1–60 seconds, default 25 |
+| POST | `/diagnostics/exits` | `{"url", "direction"?, "exits"?, "limit"?, "wait"?, "direct"?}` — through which servers a site opens: `direct`, `results[]` (`exit`, `outcome`, `failed_stage`, `error`, `http_status`, `elapsed_ms`), `summary`, `not_checked[]`, `complete`. `limit` 1–100, default 20; `wait` 1–60 seconds, default 25 |
 
-- **A rule set.** The answer comes from the downloaded files: it says that the address is in the set, not that the rule fires. `conditional: true` — the set also asks for a port, a protocol, a network or a program. A domain is looked for by its name and by its addresses.
-- **DNS.** `different` is usual for big sites and proves nothing. `suspicious` needs a sign: a private or a stub address where others give a public one, or a foreign certificate at the address. `server` takes `https://…`, `tls://name`, `IP` and `IP:port`; default `https://1.1.1.1/dns-query`, because with TUN the core takes over plain requests to port 53. Such answers have `intercepted: true`.
+- **A rule set.** The answer comes from the downloaded files: it says that the address is in the set, not that the rule fires. `conditional: true` — the set also asks for a port, a protocol, a network or a program. A domain is looked for by its name; its addresses are asked only for the sets with networks that do not hold the name. With the VPN on they are not asked past it: then the core is asked, and with the classic engine nobody, `dns_error` says so.
+- **DNS.** `different` is usual for big sites and proves nothing. `suspicious` needs a sign: a private or a stub address where others give a public one, or a foreign certificate at the address. `server` takes `https://…`, `tls://name`, `IP` and `IP:port`; default `https://1.1.1.1/dns-query`, because with TUN the core takes over plain requests to port 53. Such answers have `intercepted: true`. With the VPN on the DNS server of the system is asked only if that request goes through the VPN too; if it goes past it (no TUN, or on macOS a DNS server in the local network), the answer of `system` is `not_asked`. `"system": true` asks it anyway: the provider sees the name.
 - **Route.** A rule the core could not decide on is in `findings`: `rule_not_evaluated: <reason>: <rule>`. `rule.index` is the place in the core config, not in the list of rules. `rule_set` is the set the rule fired by; `rule_sets` are all the sets that hold the address, `null` with a core that does not tell them. Whether the site opens at all is the question for `/assistant/check-url`.
-- **Exits.** The core opens the site through three servers at once, the selected one first, then by the known delay. When `wait` is over, `complete` is `false` and what is ready is returned.
+- **Exits.** The core opens the site through three servers at once, the selected one first, then by the known delay. When `wait` is over, `complete` is `false` and what is ready is returned. `summary` counts `opened`, `refused` and `failed`: `refused` — the site has answered with 403, 407, 429, 451 or 5xx, such a result still has `outcome: ok`; any other answer (200, 301, 401, 404) is `opened`. With the VPN on the direct way is not tried, `direct.outcome` is `not_asked`; `"direct": true` opens the site past the VPN too: the provider sees its name.
 
 What is left without the core run as a service:
 
@@ -467,9 +467,10 @@ Who gets the address you ask about:
 | Call | Who is asked |
 |---|---|
 | `time` | Cloudflare, Google and `pool.ntp.org` by NTP; if none answers, the sites of Cloudflare, Google and Yandex. No address is sent |
-| `dns` | the DNS server of the system, the DNS server of the core, the chosen server |
+| `dns` | the DNS server of the system (with the VPN on — see `system`), the DNS server of the core, the chosen server |
 | `whois` | the registry of the zone or of the network, named in `server`; IANA gives the list of registries |
 | `rule-sets`, `route` | DNS, as for any program |
+| `exits` | the site itself, from the address of every server; directly — with the VPN off or `"direct": true` |
 
 ```bash
 # Is the clock right

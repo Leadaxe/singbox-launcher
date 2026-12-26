@@ -168,6 +168,30 @@ func ConfigHasTun(configPath string) (bool, error) {
 	return false, nil
 }
 
+// TunTakesTraffic — the config has a TUN that takes the traffic of all programs:
+// without auto_route it only stands ready.
+func TunTakesTraffic(configPath string) (bool, error) {
+	data, err := getConfigJSON(configPath)
+	if err != nil {
+		return false, err
+	}
+	var config struct {
+		Inbounds []struct {
+			Type      string `json:"type"`
+			AutoRoute bool   `json:"auto_route"`
+		} `json:"inbounds"`
+	}
+	if err := json.Unmarshal(data, &config); err != nil {
+		return false, fmt.Errorf("failed to parse config: %w", err)
+	}
+	for _, in := range config.Inbounds {
+		if in.Type == "tun" && in.AutoRoute {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // OutboundTypes — the type of every outbound and endpoint of the config by its tag.
 func OutboundTypes(configPath string) (map[string]string, error) {
 	data, err := getConfigJSON(configPath)

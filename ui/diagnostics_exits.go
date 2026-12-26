@@ -27,13 +27,14 @@ type exitsPage struct {
 	run    *widget.Button
 	errL   *widget.Label
 	stateL *fynewidget.Label
+	pastL  *fynewidget.Label // что увидит провайдер
 	out    diagSlot
 	stop   context.CancelFunc
 	closed bool
 }
 
 func newExitsPage(w *diagWindow) diagPage {
-	p := &exitsPage{w: w, errL: diagErrorLabel(), stateL: diagnosticsCaption(""), out: newDiagSlot()}
+	p := &exitsPage{w: w, errL: diagErrorLabel(), stateL: diagnosticsCaption(""), pastL: diagnosticsCaption(""), out: newDiagSlot()}
 	wheel := components.NewWheelThrough()
 	var sync func()
 	p.url, sync = w.newSiteEntry(p.start)
@@ -44,7 +45,7 @@ func newExitsPage(w *diagWindow) diagPage {
 			diagField(wheel, locale.T("Site"), p.url),
 			fynewidget.NewSettingsRow(locale.T("Servers"), locale.Tf("Up to %d: the selected one, then the fastest", nettools.DefaultExitsLimit), fynewidget.FitSelect(p.group)),
 		),
-		p.stateL, diagLeft(p.run), p.errL, p.out.Container,
+		p.stateL, p.pastL, diagLeft(p.run), p.errL, p.out.Container,
 		diagnosticsCaption(locale.T("The selected server does not change. A check takes a few kilobytes per server.")),
 	)
 	p.showState()
@@ -76,8 +77,15 @@ func (p *exitsPage) showState() {
 	case diagCoreGone:
 		text, able = locale.T("The machine's core does not answer."), false
 	}
-	p.stateL.SetText(text)
-	p.stateL.Hidden = text == ""
+	setDiagNote(p.stateL, text)
+	past := ""
+	if state == diagCoreReady || state == diagCoreClassic {
+		past = locale.T("The request also goes past the VPN: your provider will see the site name")
+		if p.w.remote() {
+			past = locale.T("The request also goes past the VPN: the provider of the machine will see the site name")
+		}
+	}
+	setDiagNote(p.pastL, past)
 	name := locale.T("Check now")
 	if p.stop != nil {
 		name, able = locale.TN(1, "Stop"), true
@@ -136,6 +144,7 @@ func (p *exitsPage) start() {
 	}
 	link, err := nettools.ParseURL(p.url.Text)
 	if err != nil {
+		p.out.show()
 		setDiagError(p.errL, locale.T("Enter an http or https address."))
 		return
 	}
@@ -182,16 +191,6 @@ func (p *exitsPage) start() {
 func (p *exitsPage) show(r nettools.ExitsReport, running bool) {
 	var out []fyne.CanvasObject
 	s := r.Summary
-	// Ответ с отказом (403) — связь есть, но сайт человеку не открылся.
-	opened, refused := 0, 0
-	for _, x := range r.Results {
-		switch {
-		case exitRefused(x):
-			refused++
-		case x.Outcome == nettools.OutcomeOK:
-			opened++
-		}
-	}
 	planned := s.Total
 	if planned > nettools.DefaultExitsLimit {
 		planned = nettools.DefaultExitsLimit
@@ -204,14 +203,18 @@ func (p *exitsPage) show(r nettools.ExitsReport, running bool) {
 		}
 		p.out.show()
 		return
+	case !running && !r.Complete && planned == 0:
+		out = append(out, diagVerdict(locale.T("Stopped"), widget.MediumImportance))
+	case !running && !r.Complete:
+		out = append(out, diagVerdict(locale.Tf("Stopped, checked %d of %d", s.Checked, planned), widget.MediumImportance))
 	case running && s.Checked == 0:
 		out = append(out, diagVerdict(locale.T("Checking…"), widget.MediumImportance))
-	case opened > 0 && refused > 0:
-		out = append(out, diagVerdict(locale.Tf("Opens through %d of %d, refused: %d", opened, s.Checked, refused), widget.SuccessImportance))
-	case opened > 0:
-		out = append(out, diagVerdict(locale.Tf("Opens through %d of %d", opened, s.Checked), widget.SuccessImportance))
-	case refused > 0:
-		out = append(out, diagVerdict(locale.Tf("Does not open through any server, refused: %d", refused), widget.DangerImportance))
+	case s.Opened > 0 && s.Refused > 0:
+		out = append(out, diagVerdict(locale.Tf("Opens through %d of %d, refused: %d", s.Opened, s.Checked, s.Refused), widget.SuccessImportance))
+	case s.Opened > 0:
+		out = append(out, diagVerdict(locale.Tf("Opens through %d of %d", s.Opened, s.Checked), widget.SuccessImportance))
+	case s.Refused > 0:
+		out = append(out, diagVerdict(locale.Tf("Does not open through any server, refused: %d", s.Refused), widget.DangerImportance))
 	case s.Checked > 0:
 		out = append(out, diagVerdict(locale.T("Does not open through any server"), widget.DangerImportance))
 	}
@@ -228,14 +231,21 @@ func (p *exitsPage) show(r nettools.ExitsReport, running bool) {
 	if len(rows) > 0 {
 		out = append(out, fynewidget.NewSettingsBlock("", rows...))
 	}
-	if !running && s.NotChecked > 0 {
+	if r.Complete && s.NotChecked > 0 {
 		out = append(out, diagnosticsCaption(locale.Tf("Servers not checked: %d.", s.NotChecked)))
 	}
 	p.out.show(out...)
 }
 
-func exitRefused(r nettools.ExitResult) bool {
-	return r.Outcome == nettools.OutcomeOK && r.HTTPStatus != nil && *r.HTTPStatus >= 400
+// siteAnswerText — код ответа сайта словами; одно правило с «Address check».
+func siteAnswerText(status int) (string, widget.Importance) {
+	switch nettools.SiteAnswerOf(status) {
+	case nettools.SiteRefuses:
+		return locale.Tf("The site refused: %d", status), widget.WarningImportance
+	case nettools.SiteFails:
+		return locale.Tf("Error of the site: %d", status), widget.WarningImportance
+	}
+	return locale.Tf("Answer %d", status), widget.SuccessImportance
 }
 
 func exitRow(name string, r nettools.ExitResult) fyne.CanvasObject {
@@ -246,10 +256,7 @@ func exitRow(name string, r nettools.ExitResult) fyne.CanvasObject {
 			value = locale.Tf("%d ms", *r.ElapsedMs)
 		}
 		if r.HTTPStatus != nil {
-			note = locale.Tf("Answer %d", *r.HTTPStatus)
-			if exitRefused(r) {
-				note, imp = locale.Tf("The site refused: %d", *r.HTTPStatus), widget.WarningImportance
-			}
+			note, imp = siteAnswerText(*r.HTTPStatus)
 		}
 	} else {
 		note = exitFailText(r)
@@ -278,12 +285,13 @@ func exitFailText(r nettools.ExitResult) string {
 		return locale.T("No answer in time")
 	}
 	if text == "" {
-		return r.Error
+		return diagErrorLine(r.Error)
 	}
-	if r.Error != "" && r.Error != nettools.NoSiteAnswer {
-		text += ": " + r.Error
+	why := diagErrorText(r.Error)
+	if why == "" || why == nettools.NoSiteAnswer || r.FailedStage == nettools.StageDNS && why == locale.T("name not found") {
+		return text
 	}
-	return text
+	return text + ": " + why
 }
 
 // ─── набор правил ───
@@ -301,15 +309,18 @@ func newRuleSetsPage(w *diagWindow) diagPage {
 		}
 		target, ok := diagTarget(entry.Text, errL)
 		if !ok {
+			out.show()
 			return
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), nettools.RuleSetsTimeout)
 		stop = cancel
 		run.SetText(locale.T("Searching…"))
 		run.Disable()
+		// Имя и для машины спрашивает этот компьютер.
+		resolve := nettools.AddressesInside(w.pastVPN(), w.ac.LocalProxyTransport())
 		go func() {
 			defer cancel()
-			r, err := w.ac.FindInRuleSets(ctx, w.target.MachineID, target)
+			r, err := w.ac.FindInRuleSets(ctx, w.target.MachineID, target, resolve)
 			fyne.Do(func() {
 				stop = nil
 				if closed {
@@ -374,7 +385,10 @@ func ruleSetsResult(r nettools.RuleSetAnswer) []fyne.CanvasObject {
 		out = append(out, fynewidget.NewSettingsBlock("", rows...))
 	}
 	checked := locale.Tf("Sets checked: %d.", r.Checked)
-	if r.DNSError != "" {
+	switch {
+	case r.DNSError == nettools.ErrAddressesNotAsked.Error():
+		checked += " " + locale.T("Not checked by the addresses.")
+	case r.DNSError != "":
 		checked += " " + locale.T("DNS did not answer: only the name was checked, not its addresses.")
 	}
 	out = append(out, diagnosticsCaption(checked))

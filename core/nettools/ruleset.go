@@ -1,6 +1,7 @@
 package nettools
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -80,45 +81,43 @@ const RuleSetsTimeout = time.Minute
 // ruleSetsAtOnce — sets read at the same time: each is a run of the core.
 const ruleSetsAtOnce = 4
 
+// Resolver — the addresses of a name.
+type Resolver = func(ctx context.Context, name string) ([]netip.Addr, error)
+
 // FindRuleSets looks for the target in the sets. resolve — the addresses of a
-// domain: a set of networks knows no names.
-func FindRuleSets(ctx context.Context, target Target, sets []RuleSetSource, resolve func(context.Context, string) ([]netip.Addr, error)) RuleSetAnswer {
+// domain: a set of networks knows no names. They are asked only when a
+// set with networks does not hold the name itself.
+func FindRuleSets(ctx context.Context, target Target, sets []RuleSetSource, resolve Resolver) RuleSetAnswer {
 	out := RuleSetAnswer{
 		Outcome: OutcomeOK, Target: target.String(), Kind: target.Kind(),
 		Matches: []RuleSetMatch{}, NotChecked: []RuleSetSkipped{},
 	}
-	ips := []netip.Addr{target.IP}
+	var results []ruleSetFound
 	if target.Kind() == KindDomain {
-		var err error
-		if ips, err = resolve(ctx, target.Name); err != nil {
-			ips, out.DNSError = nil, err.Error()
-		}
-	}
-
-	type found struct {
-		hit RuleSetHit
-		err error
-	}
-	results := make([]found, len(sets))
-	var wait sync.WaitGroup
-	places := make(chan struct{}, ruleSetsAtOnce)
-	for i := range sets {
-		if sets[i].Missing {
-			continue
-		}
-		wait.Add(1)
-		go func(i int) {
-			defer wait.Done()
-			places <- struct{}{}
-			defer func() { <-places }()
-			if ctx.Err() != nil {
-				results[i].err = ctx.Err()
-				return
+		results = searchRuleSets(ctx, target.Name, nil, sets)
+		again := make([]RuleSetSource, len(sets))
+		some := false
+		for i, r := range results {
+			again[i].Missing = r.err != nil || r.hit.By != "" || !r.hit.Networks
+			if !again[i].Missing {
+				again[i], some = sets[i], true
 			}
-			results[i].hit, results[i].err = sets[i].Match(ctx, target.Name, ips)
-		}(i)
+		}
+		if some && ctx.Err() == nil {
+			ips, err := resolve(ctx, target.Name)
+			if err != nil {
+				out.DNSError = err.Error()
+			} else {
+				for i, r := range searchRuleSets(ctx, target.Name, ips, again) {
+					if !again[i].Missing {
+						results[i] = r
+					}
+				}
+			}
+		}
+	} else {
+		results = searchRuleSets(ctx, "", []netip.Addr{target.IP}, sets)
 	}
-	wait.Wait()
 
 	for i, set := range sets {
 		switch r := results[i]; {
@@ -149,11 +148,43 @@ func FindRuleSets(ctx context.Context, target Target, sets []RuleSetSource, reso
 	return out
 }
 
+type ruleSetFound struct {
+	hit RuleSetHit
+	err error
+}
+
+// searchRuleSets — one answer per set, in their order.
+func searchRuleSets(ctx context.Context, name string, ips []netip.Addr, sets []RuleSetSource) []ruleSetFound {
+	results := make([]ruleSetFound, len(sets))
+	var wait sync.WaitGroup
+	places := make(chan struct{}, ruleSetsAtOnce)
+	for i := range sets {
+		if sets[i].Missing {
+			continue
+		}
+		wait.Add(1)
+		go func(i int) {
+			defer wait.Done()
+			places <- struct{}{}
+			defer func() { <-places }()
+			if ctx.Err() != nil {
+				results[i].err = ctx.Err()
+				return
+			}
+			results[i].hit, results[i].err = sets[i].Match(ctx, name, ips)
+		}(i)
+	}
+	wait.Wait()
+	return results
+}
+
 // RuleSetHit — how a set matched; By empty — it did not.
 type RuleSetHit struct {
 	By          string
 	IP          netip.Addr
 	Conditional bool
+	// Networks — the set has networks too: an address may be in it.
+	Networks bool
 }
 
 // MatchRuleSetJSON looks into a rule set in the source format of sing-box. The
@@ -226,6 +257,7 @@ type bestMatch struct {
 	ips    []netip.Addr
 	byName matchState
 	byIP   []matchState
+	nets   bool
 }
 
 func newBest(name string, ips []netip.Addr) *bestMatch {
@@ -233,6 +265,7 @@ func newBest(name string, ips []netip.Addr) *bestMatch {
 }
 
 func (b *bestMatch) take(rule map[string]json.RawMessage) error {
+	b.nets = b.nets || hasNetworks(rule)
 	probes := make([]probe, 0, len(b.ips)+1)
 	if b.name != "" {
 		probes = append(probes, probe{name: b.name})
@@ -265,7 +298,14 @@ func (b *bestMatch) hit() RuleSetHit {
 			out, state = RuleSetHit{By: KindIP, IP: b.ips[i], Conditional: s == matchMaybe}, s
 		}
 	}
+	out.Networks = b.nets
 	return out
+}
+
+// hasNetworks — the rule or a part of a logical one asks for a network.
+func hasNetworks(rule map[string]json.RawMessage) bool {
+	_, ok := rule["ip_cidr"]
+	return ok || bytes.Contains(rule["rules"], []byte(`"ip_cidr"`))
 }
 
 func bigger(a, b matchState) matchState {
