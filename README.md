@@ -35,9 +35,9 @@ Subscriptions, servers, rules and DNS settings move between the phone and the co
 
 ---
 
-![Sing-Box Launcher: Configurator and main window, an earlier version](docs/screenshots/06-traffic-profiler.png)
+![Sing-Box Launcher: Configurator and main window](docs/screenshots/01-hero-core-and-wizard.png)
 
-*Left: the subscription list in the Configurator. Right: the main window. The screenshot is from a May 2026 version; the tabs differ in the current one.*
+*Left: the sources in the Configurator. Right: the main window.*
 
 ## What it is
 
@@ -190,7 +190,7 @@ Useful for OS-level autostart (`LaunchAgents` / `Task Scheduler` / `systemd --us
 
 ### Multi-subscription management
 
-![Server switching across subscriptions](docs/screenshots/02-server-switching.png)
+![Directions in the Configurator and the server list of the main window](docs/screenshots/02-server-switching.png)
 
 Add multiple subscription sources, each with its own update schedule; the nodes of each source are stored in the state. The **Local** tab's server column exposes selector groups (`proxy-out`, `vpn ①`, `ru VPN`, etc.) defined by your Directions and shows per-server latency with one-click switching. Active outbound is mirrored in the system tray for quick swaps without opening the main window. Each group keeps its last delays (the launcher's own ping and the core's) for every node until the launcher quits, so switching to another group and back does not reset them to **Ping**. A node in two Directions with different check URLs keeps a separate figure in each.
 
@@ -202,7 +202,7 @@ Per-source `SubscriptionMeta` surfaces upstream state — profile title, support
 
 ### Declarative routing with preset bundles
 
-![Rules tab and Subscription identification](docs/screenshots/03-rules-and-hwid.png)
+![Rules tab and the settings of the launcher with Subscription identification](docs/screenshots/03-rules-and-hwid.png)
 
 Two-level rule model:
 
@@ -238,13 +238,13 @@ The **Subscription identification** section (right side) implements the canonica
 
 ### DNS configuration
 
-![DNS configuration and About info](docs/screenshots/04-dns-configuration.png)
+![DNS tab and the build report on the Final tab](docs/screenshots/04-dns-configuration.png)
 
 Per-DNS-server enable/disable, multiple transports (UDP / DoH / local), strategy (`prefer_ipv4` / `prefer_ipv6` / `ipv4_only` / `ipv6_only`), per-domain DNS rules pointing to specific servers (e.g. `domain=mysite.ru → test server`), default DNS resolver selection. SRS-based domain rules supported via the same library as routing rules.
 
 ### TUN, diagnostics, and power tools
 
-![TUN settings and diagnostics tools](docs/screenshots/05-tun-settings-and-diagnostics.png)
+![TUN settings and the Diagnostics tab](docs/screenshots/05-tun-settings-and-diagnostics.png)
 
 TUN inbound (system VPN driver), MTU, stack selection (system / gvisor; with core 1.15 — system / go), TLS root certificate store, URLTest target and interval, custom proxy-in inbound — all in the wizard, no JSON editing required.
 
@@ -256,7 +256,7 @@ The Configurator's Settings tab is split into sections: TUN, Local proxy, Networ
 - **MASQUE idle timeout** (QUIC) — closes an idle MASQUE tunnel and reopens it on demand; off by default.
 - **WireGuard** — **Datagrams per read**, **Connected socket** and **Send buffers by MTU (diagnostics)** for WireGuard and AmneziaWG tunnels without a detour; they take effect on Linux, routers included.
 
-Power tools on the right:
+Tools of the main window (**Diagnostics** and **Local** tabs):
 
 - **Log window** — three parallel streams (Internal launcher logs / Core sing-box log file / Clash API client log), level filter, log rotation safe.
 - **Logs / Config folder** — one-click open in Finder/Explorer.
@@ -267,7 +267,7 @@ Power tools on the right:
 
 ### Traffic Profiler
 
-![Traffic Profiler event detail](docs/screenshots/06-traffic-profiler.png)
+![Traffic Profiler, the Live tab](docs/screenshots/06-traffic-profiler.png)
 
 Always-on background capture with a 60-second × 3000-event rolling buffer. Two data sources joined by connection ID. With the classic core they are Clash API `/connections` (per-process metadata from sing-box) and the sing-box log tail (DNS resolves, router matches, outbound dials); in daemon mode and on a remote machine both come over gRPC.
 

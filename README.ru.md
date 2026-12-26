@@ -37,9 +37,9 @@
 
 ---
 
-![Sing-Box Launcher: Конфигуратор и главное окно, одна из прошлых версий](docs/screenshots/06-traffic-profiler.png)
+![Sing-Box Launcher: Конфигуратор и главное окно](docs/screenshots/01-hero-core-and-wizard.png)
 
-*Слева — список подписок в Конфигураторе, справа — главное окно. Снимок сделан на версии от мая 2026 года, в действующей вкладки другие.*
+*Слева — источники в Конфигураторе, справа — главное окно.*
 
 ## Что это
 
@@ -194,7 +194,7 @@ singbox-launcher -autostart=on  # Windows: запуск при входе в с�
 
 ### Управление несколькими подписками
 
-![Переключение серверов между подписками](docs/screenshots/02-server-switching.png)
+![Направления в Конфигураторе и список серверов главного окна](docs/screenshots/02-server-switching.png)
 
 Подключайте несколько источников подписок, у каждой — свой график обновления; узлы каждого источника хранятся в состоянии. Список серверов вкладки **Локально** показывает selector-группы (`proxy-out`, `vpn ①`, `ru VPN` и т. д.), которые задают ваши Направления, и пинг каждого сервера с переключением в один клик. Активный outbound отражается в трее — быстрая смена без открытия главного окна. Каждая группа помнит последние задержки своих узлов (свой пинг лаунчера и замер ядра) до выхода из лаунчера, поэтому переход на другую группу и обратно не сбрасывает их в **Ping**. У узла в двух Направлениях с разными адресами проверки в каждом своя цифра.
 
@@ -206,7 +206,7 @@ singbox-launcher -autostart=on  # Windows: запуск при входе в с�
 
 ### Декларативная маршрутизация через preset bundles
 
-![Rules tab и Subscription identification](docs/screenshots/03-rules-and-hwid.png)
+![Вкладка правил и настройки лаунчера с идентификацией подписок](docs/screenshots/03-rules-and-hwid.png)
 
 Двухуровневая модель правил:
 
@@ -242,13 +242,13 @@ Matchers покрывают полную поверхность sing-box: domain
 
 ### Настройка DNS
 
-![Настройка DNS и About](docs/screenshots/04-dns-configuration.png)
+![Вкладка DNS и отчёт сборки на вкладке «Итог»](docs/screenshots/04-dns-configuration.png)
 
 Включение/отключение каждого DNS-сервера, разные транспорты (UDP / DoH / local), стратегия (`prefer_ipv4` / `prefer_ipv6` / `ipv4_only` / `ipv6_only`), per-domain DNS-правила, направляющие на конкретные серверы (например, `domain=mysite.ru → test server`), выбор default DNS resolver. SRS-based domain rules поддерживаются через ту же библиотеку, что и правила маршрутизации.
 
 ### TUN, диагностика и power-инструменты
 
-![TUN настройки и диагностика](docs/screenshots/05-tun-settings-and-diagnostics.png)
+![Настройки TUN и вкладка «Диагностика»](docs/screenshots/05-tun-settings-and-diagnostics.png)
 
 TUN inbound (системный VPN-драйвер), MTU, выбор стека (system / gvisor; с ядром 1.15 — system / go), TLS root certificate store, URLTest target и интервал, кастомный proxy-in inbound — всё в визарде, без редактирования JSON.
 
@@ -260,7 +260,7 @@ TUN inbound (системный VPN-драйвер), MTU, выбор стека 
 - **MASQUE idle timeout** (QUIC) — закрывает простаивающий туннель MASQUE и открывает его снова по запросу; по умолчанию выключено.
 - **WireGuard** — **Datagrams per read**, **Connected socket** и **Send buffers by MTU (diagnostics)** для туннелей WireGuard и AmneziaWG без detour; действуют на Linux, включая роутеры.
 
-Power-инструменты справа:
+Инструменты главного окна (вкладки «Диагностика» и «Локально»):
 
 - **Log window** — три параллельных потока (Internal лог лаунчера / Core лог sing-box / Clash API клиент), фильтр по уровню, rotation-safe.
 - **Logs / Config folder** — открыть папку в Finder/Explorer одним кликом.
@@ -271,7 +271,7 @@ Power-инструменты справа:
 
 ### Traffic Profiler
 
-![Traffic Profiler — event detail](docs/screenshots/06-traffic-profiler.png)
+![Traffic Profiler, вкладка Live](docs/screenshots/06-traffic-profiler.png)
 
 Always-on фоновый capture с rolling buffer 60 секунд × 3000 events. Два источника, объединённые по conn-id. У classic-ядра это Clash API `/connections` (метаданные процесса от sing-box) и tail sing-box-лога (DNS resolves, router matches, outbound dials); в daemon-режиме и у удалённой машины оба приходят по gRPC.
 
