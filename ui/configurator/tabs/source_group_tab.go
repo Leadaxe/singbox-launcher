@@ -14,7 +14,6 @@ package tabs
 import (
 	"encoding/json"
 	"fmt"
-	"net/url"
 	"strconv"
 	"strings"
 
@@ -180,24 +179,8 @@ func collectGroupMemberCandidates(model *wizardmodels.WizardModel, selfTag strin
 	return out
 }
 
-// containerShortName — имя папки или подписки для строки списка. У подписки
-// без имени подписью служит её URL — от него берётся только хост: полный
-// адрес с токеном в списке не читается и раздувает строку.
-func containerShortName(s *wizardmodels.Source) string {
-	// Подписка без своего имени зовётся заголовком провайдера (Profile-Title).
-	if strings.TrimSpace(s.Name) == "" && s.Meta != nil {
-		if title := strings.TrimSpace(s.Meta.ProfileTitle); title != "" {
-			return title
-		}
-	}
-	name := strings.TrimSpace(wizardbusiness.SourceDisplayName(*s))
-	if strings.HasPrefix(name, "http://") || strings.HasPrefix(name, "https://") {
-		if u, err := url.Parse(name); err == nil && u.Host != "" {
-			return u.Host
-		}
-	}
-	return name
-}
+// containerShortName — имя папки или подписки для строки списка.
+func containerShortName(s *wizardmodels.Source) string { return wizardbusiness.SourceDisplayName(*s) }
 
 // groupLoopTargets — корневые группы и цепочки, от которых путь ведёт обратно
 // в группу selfTag: членом их брать нельзя (ядро отвергает кольцо). Считается

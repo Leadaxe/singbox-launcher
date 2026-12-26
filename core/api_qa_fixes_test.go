@@ -370,3 +370,52 @@ func TestRefusalsSayWhatIsWrong(t *testing.T) {
 		t.Errorf("members of the group in the config: %s", raw)
 	}
 }
+
+// TestSubscriptionIsNamedAsInTheList — подписку без своего имени предупреждения,
+// отказы и места ссылок зовут именем от провайдера, а без него — хостом: полный
+// адрес несёт ключ.
+func TestSubscriptionIsNamedAsInTheList(t *testing.T) {
+	for _, tc := range []struct{ title, want string }{{"Liberty VPN", "Liberty VPN"}, {"", "sub.example"}} {
+		b := newQABench(t, func(st *state.State) {
+			sub := state.NewSubscriptionSource("", "https://sub.example/SECRETKEY")
+			sub.ID, sub.Nodes = "SUB", []state.Node{qaServer("s1")}
+			sub.Replace = &state.FolderReplace{Mode: state.FolderReplaceManual, Tag: "Fold"}
+			sub.Detour = &state.NodeLink{Tag: "hop"}
+			if tc.title != "" {
+				sub.Meta = &state.SubMeta{ProfileTitle: tc.title}
+			}
+			grp := state.Source{ID: "GRP", Node: state.Node{Kind: state.SourceKindAuto, Tag: "grp", Enabled: true, Group: &state.AutoGroup{GroupType: "urltest",
+				Members: []state.NodeLink{{Type: "node", FolderID: "SUB", Tag: "gone"}}}}}
+			st.Sources = []state.Source{sub, {ID: "HOP", Node: qaServer("hop")}, grp}
+			st.Directions = append(st.Directions, configtypes.Direction{Tag: "mine", Type: "selector", Filters: map[string]interface{}{"tag": "s1"}})
+		})
+		var answers []string
+		note := func(out map[string]any, keys ...string) {
+			var v any = out
+			for _, k := range keys {
+				m, _ := v.(map[string]any)
+				v = m[k]
+			}
+			raw, _ := json.Marshal(v)
+			answers = append(answers, string(raw))
+		}
+		note(b.call(200, "GET", "/state/directions?tag=mine", ""), "direction", "warnings")
+		note(b.call(422, "PATCH", "/state/directions?tag=proxy-out", `{"filters":{"tag":"s1"}}`), "error")
+		note(b.call(200, "GET", "/state/groups?tag=grp", ""), "group", "broken_members")
+		note(b.call(422, "POST", "/state/subscriptions", `{"url":"https://sub.example/SECRETKEY"}`), "error")
+		note(b.call(200, "PATCH", "/state/servers?tag=hop", `{"tag":"hop2"}`), "affected")
+		note(b.call(200, "DELETE", "/state/servers?tag=hop2", ""), "deleted", "links_removed")
+		for _, text := range answers {
+			if !strings.Contains(text, tc.want) || strings.Contains(text, "SECRETKEY") {
+				t.Errorf("want the name %q: %s", tc.want, text)
+			}
+		}
+		st, err := state.Load(b.f.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := st.Sources[0].ToProxySourceV4().Label; got != tc.want {
+			t.Errorf("the build calls it %q, want %q", got, tc.want)
+		}
+	}
+}

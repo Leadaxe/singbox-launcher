@@ -2620,7 +2620,15 @@ func showSourceEditWindowAt(
 		if renamed {
 			// Финальный тег узла сменился — ручной выбор в селекторах живого
 			// ядра адресован СТАРЫМ именем; переписать его лаунчер не может.
-			stale.NodesRenamed = true
+			named := func(tag string) string {
+				node := scratch.Node
+				node.Tag = tag
+				if c := wizardbusiness.SourceByID(presenter.Model(), containerIDAtOpen); editingNode && c != nil {
+					return wizardbusiness.NodeConfigName(c, &node)
+				}
+				return tag
+			}
+			stale.OldNode, stale.NewNode = named(nodeTagAtOpen), named(strings.TrimSpace(scratch.NodeTagOrLabel()))
 		}
 		win.Close()
 		if repointed && len(affected) > 0 {

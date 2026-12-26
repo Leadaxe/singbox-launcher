@@ -107,7 +107,7 @@ func showNodeRefsRepointedDialog(parent fyne.Window, affected []string) {
 		return
 	}
 	body := widget.NewLabel(locale.Tf(
-		"Nodes moved, so their tags changed. Links to them were updated in: %s",
+		"Links were updated in: %s",
 		strings.Join(affected, ", ")))
 	body.Wrapping = fyne.TextWrapWord
 
@@ -133,6 +133,12 @@ func showStaleSelectionDialog(parent fyne.Window, stale staleSelectionScope) {
 	var lines []string
 	if stale.NodesRenamed {
 		lines = append(lines, locale.T("Tag prefix/postfix changed — every node of this source is renamed in the config."))
+	}
+	if stale.LeftFolder {
+		lines = append(lines, locale.T("Outside the folder its tag prefix and postfix are not added: the servers have new names in the config."))
+	}
+	if stale.OldNode != stale.NewNode {
+		lines = append(lines, locale.Tf("%q is now called %q in the config.", stale.OldNode, stale.NewNode))
 	}
 	if len(stale.GroupTags) > 0 {
 		lines = append(lines, locale.Tf("Group tags changed: %s.", strings.Join(stale.GroupTags, ", ")))

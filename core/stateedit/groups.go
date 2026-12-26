@@ -169,10 +169,7 @@ func newMemberTargets(st *state.State, td *template.TemplateData) *memberTargets
 func quoted(kind state.SourceKind, name string) string { return fmt.Sprintf("%s %q", kind, name) }
 
 func containerName(s *state.Source) string {
-	if s.Kind == state.SourceKindSubscription {
-		return SubscriptionName(s)
-	}
-	return s.Name
+	return s.DisplayName()
 }
 
 // problem — почему ссылка ни на что не указывает и что с этим делать; пусто —

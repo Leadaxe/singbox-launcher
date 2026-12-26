@@ -200,7 +200,7 @@ func subscriptionURL(st *state.State, raw string, except int) (string, error) {
 	}
 	for i := range st.Sources {
 		if src := &st.Sources[i]; i != except && src.Kind == state.SourceKindSubscription && src.URL == url {
-			return "", fieldErr("url", "this address is already subscription %q (%s)", SubscriptionName(src), src.ID)
+			return "", fieldErr("url", "this address is already subscription %q (%s)", src.DisplayName(), src.ID)
 		}
 	}
 	return url, nil

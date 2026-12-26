@@ -3813,8 +3813,14 @@
   "Origin (wg-quick config)": {
     "value": "Происхождение (конфиг wg-quick)"
   },
-  "Nodes moved, so their tags changed. Links to them were updated in: %s": {
-    "value": "Узлы переехали, поэтому их теги изменились. Ссылки на них обновлены в: %s"
+  "Links were updated in: %s": {
+    "value": "Ссылки обновлены в: %s"
+  },
+  "%q is now called %q in the config.": {
+    "value": "%q теперь называется в конфиге %q."
+  },
+  "Outside the folder its tag prefix and postfix are not added: the servers have new names in the config.": {
+    "value": "Вне папки её префикс и постфикс тегов не добавляются: у серверов в конфиге новые имена."
   },
   "Links updated": {
     "value": "Ссылки обновлены"

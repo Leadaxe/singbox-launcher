@@ -813,7 +813,7 @@ func nodeLinkPlaceNames(st *state.State, places []state.LinkPlace) []string {
 		s := &st.Sources[p.Source]
 		name := s.Tag
 		if s.Kind == state.SourceKindFolder || s.Kind == state.SourceKindSubscription {
-			name = s.Name
+			name = s.DisplayName()
 		}
 		if p.Node < 0 {
 			return fmt.Sprintf("source %q", name)

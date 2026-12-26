@@ -228,7 +228,7 @@ func showFolderDeleteDialog(
 		// Протухший выбор в ядре — только при тег-политике: без неё сырой тег
 		// узла и был его финальным именем, вынос в корень его не менял.
 		if hadTagPolicy {
-			showStaleSelectionDialog(guiState.Window, staleSelectionScope{NodesRenamed: true})
+			showStaleSelectionDialog(guiState.Window, staleSelectionScope{LeftFolder: true})
 		}
 		showDetourLostDialog(guiState.Window, lost)
 	})
