@@ -28,6 +28,6 @@ jobs:
           P
           for v in first middle new; do
             cp /tmp/$v.go core/aichat/poll_test.go
-            go test -race ./core/aichat -run '^TestPollTerms$' -count=1500 -timeout 9m > out.txt; echo "== $v: $(grep -c '^--- FAIL' out.txt) of 1500 failed"
-            grep -E "poll_test.go:[0-9]+: |panic|DATA RACE|cannot|undefined" out.txt | sort | uniq -c | sort -rn | head -4
+            go test -race ./core/aichat -run '^TestPollTerms$' -count=1500 -timeout 9m > out.txt || true; echo "== $v: $(grep -c '^--- FAIL' out.txt) of 1500 failed"
+            grep -E "poll_test.go:[0-9]+: |panic|DATA RACE|cannot|undefined" out.txt | sort | uniq -c | sort -rn | head -4 || true
           done
