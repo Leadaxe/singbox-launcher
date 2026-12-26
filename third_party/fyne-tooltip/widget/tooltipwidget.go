@@ -102,23 +102,59 @@ func (t *ToolTipWidgetExtend) MouseMoved(e *desktop.MouseEvent) {
 	t.absoluteMousePos = e.AbsolutePosition
 }
 
+// toolTipWatchInterval is how often a shown tool tip checks that its widget is
+// still where it was.
+const toolTipWatchInterval = 300 * time.Millisecond
+
 func (t *toolTipContext) setPendingToolTip(wid fyne.CanvasObject, toolTipText string) {
+	// singbox-launcher: a second MouseIn without a MouseOut must not leave the
+	// first tool tip behind.
+	t.cancelToolTip()
+
 	ctx, cancel := context.WithCancel(context.Background())
 	t.pendingToolTipCtx, t.pendingToolTipCancel = ctx, cancel
+	pos := fyne.CurrentApp().Driver().AbsolutePositionForObject(wid)
 
 	delay := internal.NextToolTipDelayTime()
 	go func() {
-		<-time.After(delay)
 		select {
 		case <-ctx.Done():
 			return
-		default:
-			fyne.Do(func() {
-				t.cancelToolTip() // don't leak ctx resources
-				t.showToolTip(wid, toolTipText)
-			})
+		case <-time.After(delay):
 		}
+		fyne.Do(func() {
+			// singbox-launcher: the mouse may have left while this call was
+			// queued, and a row of a list may be gone without a MouseOut.
+			if ctx.Err() != nil {
+				return
+			}
+			t.cancelToolTip() // don't leak ctx resources
+			if fyne.CurrentApp().Driver().AbsolutePositionForObject(wid) != pos {
+				return
+			}
+			t.showToolTip(wid, toolTipText)
+			if t.toolTipHandle != nil {
+				t.watchToolTip(wid, pos, t.toolTipHandle)
+			}
+		})
 	}()
+}
+
+// watchToolTip hides the tool tip when its widget moves or leaves the window:
+// the driver sends no MouseOut until the mouse moves.
+func (t *toolTipContext) watchToolTip(wid fyne.CanvasObject, pos fyne.Position, handle *internal.ToolTipHandle) {
+	time.AfterFunc(toolTipWatchInterval, func() {
+		fyne.Do(func() {
+			if t.toolTipHandle != handle {
+				return
+			}
+			if fyne.CurrentApp().Driver().AbsolutePositionForObject(wid) != pos {
+				t.cancelToolTip()
+				return
+			}
+			t.watchToolTip(wid, pos, handle)
+		})
+	})
 }
 
 func (t *toolTipContext) showToolTip(wid fyne.CanvasObject, toolTipText string) {
