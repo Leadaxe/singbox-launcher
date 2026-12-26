@@ -114,15 +114,22 @@ func (s *Server) editState(w http.ResponseWriter, acc stateAccess, edit func(st 
 // editStateField — editState; field — поле запроса, к которому относится отказ
 // из-за круга.
 func (s *Server) editStateField(w http.ResponseWriter, acc stateAccess, field string, edit func(st *state.State) error) bool {
+	return s.editStateChecked(w, acc, func(st *state.State) error {
+		links := stateedit.WatchLinks(st, s.editTemplate(), field)
+		if err := edit(st); err != nil {
+			return err
+		}
+		return links.Check(st)
+	})
+}
+
+// editStateChecked — editState для правки, которая проверяет круги сама.
+func (s *Server) editStateChecked(w http.ResponseWriter, acc stateAccess, edit func(st *state.State) error) bool {
 	loaded := false
 	var editErr error
 	err := acc.update(false, func(st *state.State) error {
 		loaded = true
-		links := stateedit.WatchLinks(st, s.editTemplate(), field)
 		if editErr = edit(st); editErr != nil {
-			return editErr
-		}
-		if editErr = links.Check(st); editErr != nil {
 			return editErr
 		}
 		state.ApplyRecordVars(st, s.recordVarDeclsFor(st))

@@ -47,7 +47,7 @@ const (
 var stickyShown = []string{"process", stickySite, stickySitePlus, "source_ip", "dest_ip", "dest_port", stickyHost}
 
 // stickyDefault — галки новой группы: программа и domain+, как в L×Box.
-var stickyDefault = []string{"process", stickySitePlus}
+var stickyDefault = configtypes.DefaultAutoStickyHash()
 
 // FieldWidth — поля формы одной ширины.
 const FieldWidth float32 = 260
@@ -73,7 +73,7 @@ func (c VarChoices) defaultLabel() string {
 // шаблон переменных для пула не объявляет, а нулевой пул — это не
 // «наследовать», а группа, которая ничего не выбирает.
 const (
-	defaultPoolSize      = 3
+	defaultPoolSize      = configtypes.DefaultAutoPool
 	defaultPoolTolerance = 0
 )
 

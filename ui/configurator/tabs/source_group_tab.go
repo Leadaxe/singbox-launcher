@@ -28,6 +28,7 @@ import (
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/configtypes"
 	corestate "singbox-launcher/core/state"
+	"singbox-launcher/core/stateedit"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
@@ -52,34 +53,6 @@ type groupMemberCandidate struct {
 	Where string
 	// Loop — цель ведёт обратно в эту группу: видна, выбрать нельзя.
 	Loop bool
-}
-
-// groupMemberKey — ключ члена для равенства: один и тот же член второй раз в
-// группу не встаёт. У члена-контейнера в ключ входит фильтр (контракт
-// 1.1.201): один контейнер бывает членом несколько раз с разными фильтрами.
-func groupMemberKey(l corestate.NodeLink) string {
-	key := groupMemberTargetKey(l)
-	if l.IsContainerLink() {
-		if body := strings.TrimSpace(l.Filter); body != "" {
-			key += "\x02" + body
-			if l.Invert {
-				key += "\x03"
-			}
-		}
-	}
-	return key
-}
-
-// groupMemberTargetKey — ключ ЦЕЛИ члена (без фильтра): по нему член
-// находит своего кандидата. Вид входит в ключ только у ссылки на весь
-// контейнер: тег у неё пуст, и без вида она совпала бы с «никем» в том же
-// контейнере. Узел и Направление в корне делят одно пространство имён, их
-// различает сам тег.
-func groupMemberTargetKey(l corestate.NodeLink) string {
-	if l.IsContainerLink() {
-		return "\x01" + strings.TrimSpace(l.FolderID)
-	}
-	return hopLinkKey(corestate.NodeLink{FolderID: strings.TrimSpace(l.FolderID), Tag: strings.TrimSpace(l.Tag)})
 }
 
 // collectGroupMemberCandidates — всё, на что группа selfTag может сослаться:
@@ -113,15 +86,7 @@ func collectGroupMemberCandidates(model *wizardmodels.WizardModel, selfTag strin
 	var directions, nodes []groupMemberCandidate
 	directionNames := map[string]bool{}
 	for i := range model.GlobalOutbounds {
-		d := &model.GlobalOutbounds[i]
-		if d.Disabled || strings.TrimSpace(d.Tag) == "" {
-			continue
-		}
-		names := []string{d.Tag}
-		if d.Auto != nil {
-			names = append(names, d.AutoTag())
-		}
-		for n, name := range names {
+		for n, name := range stateedit.GroupDirectionNames(&model.GlobalOutbounds[i]) {
 			if directionNames[name] || name == selfTag {
 				continue
 			}
@@ -175,10 +140,10 @@ func collectGroupMemberCandidates(model *wizardmodels.WizardModel, selfTag strin
 				raw = strings.TrimSpace(n.Tag)
 			}
 			link := corestate.NodeLink{Type: configtypes.LinkTypeNode, FolderID: folderID, Tag: raw}
-			if raw == "" || seen[groupMemberKey(link)] {
+			if raw == "" || seen[stateedit.GroupMemberKey(link)] {
 				continue
 			}
-			seen[groupMemberKey(link)] = true
+			seen[stateedit.GroupMemberKey(link)] = true
 			kind := locale.T("node")
 			if n.Scheme == configtypes.SchemeGroup {
 				kind = locale.T("group")
@@ -192,23 +157,17 @@ func collectGroupMemberCandidates(model *wizardmodels.WizardModel, selfTag strin
 	var containers []groupMemberCandidate
 	for i := range model.Sources {
 		s := &model.Sources[i]
-		if s.ID == "" || !s.Enabled {
+		typ := stateedit.GroupContainerType(s)
+		if typ == "" {
 			continue
 		}
-		switch s.Kind {
-		case corestate.SourceKindFolder:
-			containers = append(containers, groupMemberCandidate{
-				Link: corestate.NodeLink{Type: configtypes.LinkTypeFolder, FolderID: s.ID},
-				Name: containerShortName(s),
-				Kind: locale.T("whole folder"),
-			})
-		case corestate.SourceKindSubscription:
-			containers = append(containers, groupMemberCandidate{
-				Link: corestate.NodeLink{Type: configtypes.LinkTypeSubscription, FolderID: s.ID},
-				Name: containerShortName(s),
-				Kind: locale.T("whole subscription"),
-			})
+		kind := locale.T("whole folder")
+		if typ == configtypes.LinkTypeSubscription {
+			kind = locale.T("whole subscription")
 		}
+		containers = append(containers, groupMemberCandidate{
+			Link: corestate.NodeLink{Type: typ, FolderID: s.ID}, Name: containerShortName(s), Kind: kind,
+		})
 	}
 	out := make([]groupMemberCandidate, 0, len(directions)+len(containers)+len(nodes))
 	out = append(out, directions...)
@@ -329,7 +288,7 @@ func (f *groupForm) setCandidates(cands []groupMemberCandidate) {
 	f.cands = cands
 	f.lookup = make(map[string]groupMemberCandidate, len(cands))
 	for _, c := range cands {
-		f.lookup[groupMemberTargetKey(c.Link)] = c
+		f.lookup[stateedit.GroupMemberTargetKey(c.Link)] = c
 	}
 }
 
@@ -427,7 +386,7 @@ func (f *groupForm) Build() {
 
 // describe — как член выглядит в списке; missing — цели больше нет.
 func (f *groupForm) describe(link corestate.NodeLink) (cand groupMemberCandidate, missing, pending bool) {
-	if c, ok := f.lookup[groupMemberTargetKey(link)]; ok {
+	if c, ok := f.lookup[stateedit.GroupMemberTargetKey(link)]; ok {
 		// Вид ссылки обязан совпасть с видом цели: под тегом Направления
 		// теперь может стоять узел — сборка такую ссылку не разрешит.
 		typ := link.Type
@@ -587,7 +546,7 @@ func (f *groupForm) pickMember() {
 	}
 	chosen := make(map[string]bool, len(f.members))
 	for _, m := range f.members {
-		chosen[groupMemberKey(m)] = true
+		chosen[stateedit.GroupMemberKey(m)] = true
 	}
 	children := map[string][]*groupMemberCandidate{}
 	titles := map[string]string{
@@ -733,7 +692,7 @@ func (f *groupForm) pickMember() {
 			}
 			// Контейнер не «занят»: его можно добавить ещё раз с другим
 			// фильтром.
-			taken := !row.cand.Link.IsContainerLink() && chosen[groupMemberKey(row.cand.Link)]
+			taken := !row.cand.Link.IsContainerLink() && chosen[stateedit.GroupMemberKey(row.cand.Link)]
 			if taken {
 				icon.SetResource(detourCheck)
 			} else {
@@ -760,7 +719,7 @@ func (f *groupForm) pickMember() {
 			f.editContainerMember(row.cand.Link, -1)
 			return true
 		}
-		if row.cand.Loop || chosen[groupMemberKey(row.cand.Link)] {
+		if row.cand.Loop || chosen[stateedit.GroupMemberKey(row.cand.Link)] {
 			return false
 		}
 		f.hidePopup()
@@ -802,7 +761,7 @@ func (f *groupForm) pickMember() {
 		for i := range rows {
 			r := rows[i]
 			if r.branch != "" || (!r.cand.Link.IsContainerLink() &&
-				(r.cand.Loop || chosen[groupMemberKey(r.cand.Link)])) {
+				(r.cand.Loop || chosen[stateedit.GroupMemberKey(r.cand.Link)])) {
 				continue
 			}
 			if only != nil {

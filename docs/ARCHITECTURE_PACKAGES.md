@@ -59,7 +59,7 @@
 | Package | Responsibility |
 |---|---|
 | `core/state` | The state: schema, load, migrations, writing, rules, DNS records, node addresses (list below). |
-| `core/stateedit` | Edits of the state the way the Configurator makes them, for the Debug API ([SPEC 160](../SPECS/160-F-C-STATE_API_CRUD/SPEC.md)). Does not save and does not rebuild. |
+| `core/stateedit` | Edits of the state the way the Configurator makes them, for the Debug API ([SPEC 160](../SPECS/160-F-C-STATE_API_CRUD/SPEC.md)); checks shared with the windows: circles of links, members of an auto group. Does not save and does not rebuild. |
 | `core/template` | `wizard_template.json`: which copy to read, downloading, variables, presets, `#if`, loops over nodes, validation, the build target (`TargetSpec`). |
 | `core/mixin` | Mixins: the path language, applying the edits to the finished config, preview and suggestions. Knows nothing of the state or the build. |
 | `core/build` | `BuildConfig` and the resolvers: the pure build of `config.json` (list below). |
