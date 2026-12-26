@@ -603,7 +603,7 @@ func buildSingleCustomRuleRow(
 
 // srsMissingPart — «наборы не скачаны» в строке подробностей.
 func srsMissingPart(tip string) fynewidget.RowPart {
-	return fynewidget.RowPart{Text: locale.T("not downloaded"), Color: theme.ColorNameWarning, ToolTip: tip}
+	return fynewidget.RowPart{Text: locale.T("not loaded"), Color: theme.ColorNameWarning, ToolTip: tip}
 }
 
 // createRuleEnableSwitch — переключатель правила.

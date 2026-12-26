@@ -9551,7 +9551,7 @@
   "The core reports no nodes: it is stopped or has no groups.": {
     "value": "Ядро не сообщает узлов: оно остановлено или групп в нём нет."
   },
-  "not downloaded": {
+  "not loaded": {
     "value": "не скачаны"
   },
   "choose a Direction": {
