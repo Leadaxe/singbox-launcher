@@ -129,15 +129,6 @@ func (p *exitsPage) loadGroups() {
 	}()
 }
 
-func containsString(list []string, s string) bool {
-	for _, x := range list {
-		if x == s {
-			return true
-		}
-	}
-	return false
-}
-
 func (p *exitsPage) start() {
 	if p.stop != nil {
 		p.stop()

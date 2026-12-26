@@ -92,3 +92,20 @@ jobs:
           name: tools
           path: out
           retention-days: 3
+
+  idle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq gcc libgl1-mesa-dev xorg-dev libgtk-3-dev libwayland-dev libxkbcommon-dev xvfb > /dev/null
+      - name: Redraws of the tools window
+        run: |
+          cp .github/tool-shots/zz_idle.go.txt ui/zz_idle.go
+          go build -tags idlecheck -o "$RUNNER_TEMP/launcher" .
+          go build -tags idlecheck -o "$RUNNER_TEMP/machine" ./tools/idlemachine
+          xvfb-run -a -s "-screen 0 1280x900x24" python3 .github/tool-shots/idle_tools.py "$RUNNER_TEMP/launcher" "$RUNNER_TEMP/machine"
