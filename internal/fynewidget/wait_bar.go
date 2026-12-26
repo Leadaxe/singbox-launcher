@@ -1,6 +1,9 @@
 package fynewidget
 
-import "fyne.io/fyne/v2/widget"
+import (
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/widget"
+)
 
 // StopWaitBar останавливает полосу ожидания и прячет её. Одного Stop мало: у
 // полосы, которую ещё не рисовали, Fyne заводит рисунок прямо в Stop, а новый
@@ -11,4 +14,15 @@ func StopWaitBar(bar *widget.ProgressBarInfinite) {
 		bar.Stop()
 	}
 	bar.Hide()
+}
+
+// ClearBox убирает содержимое box; полоса ожидания в нём сначала
+// останавливается: снятая с экрана, она двигалась бы ещё около минуты.
+func ClearBox(box *fyne.Container) {
+	for _, o := range box.Objects {
+		if bar, ok := o.(*widget.ProgressBarInfinite); ok {
+			StopWaitBar(bar)
+		}
+	}
+	box.RemoveAll()
 }

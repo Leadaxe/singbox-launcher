@@ -68,7 +68,7 @@ type chainForm struct {
 	// переименовании: цепочки указывают друг на друга по имени.
 	originalTag  string
 	referencedBy map[string][]string
-	interrupt    *widget.Check // interrupt_exist_connections (SPEC 124)
+	interrupt    *fynewidget.Switch // interrupt_exist_connections (SPEC 124)
 
 	// rewrite — таблица переопределений опций звена. Раньше эти настройки
 	// правились только на вкладке JSON, и форма их лишь проносила мимо
@@ -293,13 +293,10 @@ func (f *chainForm) Content() fyne.CanvasObject {
 		f.rebuildHops()
 		f.changed()
 	}
-	head = append(head,
-		chainFormRow(locale.T("Chain name"), f.tagEntry),
-		widget.NewSeparator())
+	head = append(head, sourceFieldRow(locale.T("Chain name"), f.tagEntry), widget.NewSeparator())
 
 	// Подпись направления пакета — над списком, до всего остального.
-	dir := widget.NewLabel(locale.T("Packets travel top to bottom: the first hop is next to you, the last one is the address the site sees."))
-	dir.Wrapping = fyne.TextWrapWord
+	dir := fynewidget.NewNote(locale.T("Packets travel top to bottom: the first hop is next to you, the last one is the address the site sees."))
 	head = append(head, dir)
 
 	addBtn := widget.NewButtonWithIcon(locale.T("Add hop"), theme.ContentAddIcon(), func() {
@@ -309,40 +306,14 @@ func (f *chainForm) Content() fyne.CanvasObject {
 
 	// Разрыв внешних соединений при тумблере позиции (SPEC 124). Снята по
 	// умолчанию, как у ядра; как у ядра.
-	f.interrupt = widget.NewCheck(locale.T("Interrupt existing connections on position toggle"), nil)
+	var interruptRow *fynewidget.SettingsRow
+	interruptRow, f.interrupt = fynewidget.NewSwitchRow(locale.T("Interrupt existing connections on position toggle"),
+		locale.T("Otherwise live connections finish on the old route; only new ones take the new path."), nil)
 	f.interrupt.OnChanged = func(bool) { f.changed() }
-	interruptHint := fynewidget.NewLabel(locale.T("Otherwise live connections finish on the old route; only new ones take the new path."))
-	interruptHint.Importance = widget.LowImportance
-	interruptHint.Wrapping = fyne.TextWrapWord
 
-	// Не Accordion: раскрываясь внутри VBox, он не получает высоту от
-	// родителя — содержимое есть, но его не видно (пустой блок под
-	// заголовком). Своя раскрывашка на кнопке ведёт себя предсказуемо.
-	advancedBody := container.NewVBox(
-		f.interrupt,
-		interruptHint,
-		widget.NewSeparator(),
-		f.rewrite.Content(),
-	)
-	advancedBody.Hide()
-	var advancedBtn *widget.Button
-	advancedBtn = widget.NewButtonWithIcon(locale.T("Advanced"),
-		theme.MenuExpandIcon(), func() {
-			if advancedBody.Visible() {
-				advancedBody.Hide()
-				advancedBtn.SetIcon(theme.MenuExpandIcon())
-			} else {
-				advancedBody.Show()
-				advancedBtn.SetIcon(theme.MenuDropDownIcon())
-			}
-		})
-	advancedBtn.Alignment = widget.ButtonAlignLeading
-	advancedBtn.Importance = widget.LowImportance
-	advanced := container.NewVBox(advancedBtn, advancedBody)
-
-	top := container.NewVBox(head...)
-	body := container.NewVBox(f.hopsBox, container.NewCenter(addBtn), widget.NewSeparator(), advanced)
-	return container.NewVBox(top, body)
+	advanced := fynewidget.NewFoldBlock(locale.T("Advanced"), interruptRow, fynewidget.SettingsContent(f.rewrite.Content()))
+	return container.New(fynewidget.CardsLayout(), fynewidget.GroupCards(append(head,
+		f.hopsBox, container.NewCenter(addBtn), widget.NewSeparator(), advanced.SettingsBlock))...)
 }
 
 // rebuildHops перерисовывает список позиций.
@@ -634,13 +605,6 @@ func (f *chainForm) changed() {
 	if f.onChange != nil {
 		f.onChange()
 	}
-}
-
-func chainFormRow(label string, field fyne.CanvasObject) fyne.CanvasObject {
-	const labelWidth = 150
-	l := widget.NewLabel(label)
-	box := container.NewGridWrap(fyne.NewSize(labelWidth, l.MinSize().Height), l)
-	return container.NewBorder(nil, nil, box, nil, field)
 }
 
 // chainNodeFlags — то, что форма знает об узлах, но сама увидеть не может:

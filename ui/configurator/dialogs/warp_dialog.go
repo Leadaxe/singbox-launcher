@@ -29,7 +29,6 @@ import (
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
-	"singbox-launcher/internal/uitheme"
 	"singbox-launcher/ui/components"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
 )
@@ -147,18 +146,17 @@ func buildWarpManualTab(presenter *wizardpresentation.WizardPresenter, win fyne.
 	// снята по умолчанию; включённая заставляет пойти в Cloudflare за свежей
 	// регистрацией и перезаписать кеш. Показываем её только когда кеш реально
 	// есть — иначе она обещает выбор, которого нет.
-	newKeys := widget.NewCheck(locale.T("Create new keys (fresh Cloudflare registration)"), nil)
-	newKeysNote := fynewidget.NewNote(locale.T(warpNewKeysNoteText))
-	newKeysRow := container.NewVBox(newKeys, newKeysNote)
+	newKeysRow, newKeys := fynewidget.NewSwitchRow(locale.T("Create new keys (fresh Cloudflare registration)"), locale.T(warpNewKeysNoteText), nil)
 	if presenter.Model() == nil || presenter.Model().WarpAccounts == nil {
 		newKeysRow.Hide()
 	}
 
-	content := container.NewVBox(
+	content := fynewidget.NewCards(
 		intro,
-		container.NewHBox(widget.NewLabel(locale.T("Transport")), transport),
-		newKeysRow,
-		widget.NewSeparator(),
+		fynewidget.NewSettingsBlock("",
+			fynewidget.NewSettingsRow(locale.T("Transport"), "", transport),
+			newKeysRow,
+		),
 		wg.container,
 		mq.container,
 	)
@@ -197,8 +195,7 @@ type warpWGSection struct {
 }
 
 func newWarpWGSection() *warpWGSection {
-	obfuscate := widget.NewCheck(locale.T("AmneziaWG obfuscation (anti-DPI)"), nil)
-	obfuscate.SetChecked(true)
+	obfuscateRow, obfuscate := fynewidget.NewSwitchRow(locale.T("AmneziaWG obfuscation (anti-DPI)"), "", nil)
 
 	license := widget.NewEntry()
 	license.SetPlaceHolder(locale.T("optional — leave empty for free WARP"))
@@ -250,45 +247,43 @@ func newWarpWGSection() *warpWGSection {
 	}
 	preset.OnChanged = applyPreset
 
-	// ib только при ip=quic; masquerade-блок только при obfuscate.
-	ibRow := labeledRow(locale.T("Browser (ib)"), ibSel)
+	// ib действует только при ip=quic; masquerade-блок только при obfuscate.
+	ibRow := warpRow(locale.T("Browser (ib)"), ibSel)
 	ipSel.OnChanged = func(v string) {
 		if v == "quic" {
-			ibRow.Show()
+			ibSel.Enable()
 		} else {
-			ibRow.Hide()
+			ibSel.Disable()
 		}
 	}
 
-	junkNote := fynewidget.NewNote(locale.T(warpJunkNoteText)) // 224-симв подсказка — без wrap задаёт огромный min-width
-
-	advanced := container.NewVBox(
-		labeledRow(locale.T("WARP+ license"), license),
-		labeledRow(locale.T("Endpoint"), container.NewBorder(nil, nil, nil, randEndpointBtn, endpoint)),
-		widget.NewSeparator(),
-		widget.NewLabelWithStyle(locale.T("Masquerade"), fyne.TextAlignLeading, uitheme.Heading),
-		labeledRow(locale.T("Protocol (ip)"), ipSel),
-		labeledRow(locale.T("Domain (id)"), container.NewBorder(nil, nil, nil, randIDBtn, idEntry)),
+	randomize := func(field fyne.CanvasObject, random fyne.CanvasObject) fyne.CanvasObject {
+		return container.NewBorder(nil, nil, nil, random, field)
+	}
+	advanced := fynewidget.NewFoldBlock(locale.T("Advanced (all fields)"),
+		warpRow(locale.T("WARP+ license"), license),
+		warpRow(locale.T("Endpoint"), randomize(endpoint, randEndpointBtn)),
+		warpRow(locale.T("Protocol (ip)"), ipSel),
+		warpRow(locale.T("Domain (id)"), randomize(idEntry, randIDBtn)),
 		ibRow,
-		container.NewGridWithColumns(3,
-			labeledRow("jc", jc), labeledRow("jmin", jmin), labeledRow("jmax", jmax)),
-		junkNote,
+		fynewidget.NewSettingsRow("jc", "", fynewidget.FixedWidth(110, jc)),                             // l10n-exempt
+		fynewidget.NewSettingsRow("jmin", "", fynewidget.FixedWidth(110, jmin)),                         // l10n-exempt
+		fynewidget.NewSettingsRow("jmax", locale.T(warpJunkNoteText), fynewidget.FixedWidth(110, jmax)), // l10n-exempt
 	)
-	acc := widget.NewAccordion(widget.NewAccordionItem(locale.T("Advanced (all fields)"), advanced))
 
 	// obfuscate=false → прячем пресет+advanced masquerade (plain WARP).
-	presetRow := labeledRow(locale.T("Obfuscation preset"), preset)
+	presetRow := warpRow(locale.T("Obfuscation preset"), preset)
+	main := fynewidget.NewSettingsBlock("", obfuscateRow, presetRow)
+	obfuscate.SetChecked(true)
 	obfuscate.OnChanged = func(on bool) {
-		if on {
-			presetRow.Show()
-			acc.Show()
-		} else {
-			presetRow.Hide()
-			acc.Close(0)
+		presetRow.Hidden = !on
+		main.Refresh()
+		if !on {
+			advanced.SetOpen(false)
 		}
 	}
 
-	box := container.NewVBox(obfuscate, presetRow, acc)
+	box := fynewidget.NewCards(main, advanced.SettingsBlock)
 
 	collect := func() warpRegParams {
 		// s1-s4 форсятся в 0, h1-h4 — в 1/2/3/4: WARP-сервер плейн-WG, ненулевой
@@ -335,7 +330,7 @@ func newWarpMasqueSection() *warpMasqueSection {
 	idle.SetPlaceHolder("5")
 	keep := numEntry("")
 	keep.SetPlaceHolder("30")
-	keepRow := labeledRow(locale.T("Keep-alive (sec)"), keep)
+	keepRow := fynewidget.NewSettingsRow(locale.T("Keep-alive (sec)"), "", fynewidget.FixedWidth(110, keep))
 	vhttp.OnChanged = func(v string) {
 		// keep-alive — параметр QUIC-ноги: есть у h3 и у auto (её первая нога).
 		if v == "h3" || v == "auto" {
@@ -348,13 +343,13 @@ func newWarpMasqueSection() *warpMasqueSection {
 	masqueNote := widget.NewLabel(locale.T("MASQUE tunnels over HTTPS/QUIC and masks itself — AmneziaWG obfuscation does not apply. Requires core lx.3+."))
 	masqueNote.Wrapping = fyne.TextWrapWord // 108-симв подсказка — без wrap раздувает окно
 
-	box := container.NewVBox(
-		masqueNote,
-		labeledRow(locale.T("Transport"), vhttp),
-		labeledRow(locale.T("SNI"), container.NewBorder(nil, nil, nil, randSNIBtn, sni)),
-		labeledRow(locale.T("Idle timeout (min)"), idle),
+	box := fynewidget.NewCards(fynewidget.NewSettingsBlock("",
+		fynewidget.SettingsContent(masqueNote),
+		warpRow(locale.T("Transport"), vhttp),
+		warpRow(locale.T("SNI"), container.NewBorder(nil, nil, nil, randSNIBtn, sni)),
+		fynewidget.NewSettingsRow(locale.T("Idle timeout (min)"), "", fynewidget.FixedWidth(110, idle)),
 		keepRow,
-	)
+	))
 	collect := func() masqueRegParams {
 		return masqueRegParams{vhttp: vhttp.Selected, sni: sni.Text}
 	}
@@ -570,8 +565,9 @@ func numEntry(def string) *widget.Entry {
 	return e
 }
 
-func labeledRow(label string, control fyne.CanvasObject) *fyne.Container {
-	return container.NewBorder(nil, nil, widget.NewLabel(label), nil, control)
+// warpRow — строка с полем справа.
+func warpRow(name string, field fyne.CanvasObject) *fynewidget.SettingsRow {
+	return fynewidget.NewSettingsRow(name, "", fynewidget.FixedWidth(nodeFormFieldWidth, field))
 }
 
 func atoiDef(s string, def int) int {

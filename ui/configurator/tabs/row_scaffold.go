@@ -2,6 +2,8 @@ package tabs
 
 import (
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/layout"
 
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
@@ -29,6 +31,23 @@ func (l *rowList) add(row *fynewidget.ListRow, key interface{}, slot int, movabl
 	}
 	l.selection.Add(row, key)
 	l.rows = append(l.rows, row)
+}
+
+// addBlock кладёт строки, которые переставляют только вместе: ручка — у head.
+func (l *rowList) addBlock(head *fynewidget.ListRow, rows []fyne.CanvasObject, slot int, movable bool) {
+	// Своя рамка внутри общего списка: видно, что строки вставлены целиком.
+	block := container.NewPadded(fynewidget.NewFramedPanel(
+		container.New(layout.NewCustomPaddedVBoxLayout(0), append([]fyne.CanvasObject{head}, rows...)...)))
+	if slot >= 0 && l.group != nil {
+		if movable {
+			grip := fynewidget.NewDragHandle(l.group, slot, nil)
+			grip.SetToolTip(locale.T("Drag to reorder"))
+			head.SetGrip(grip)
+		}
+		l.group.Register(slot, block)
+	}
+	l.selection.Add(head, "block")
+	l.rows = append(l.rows, block)
 }
 
 // block — строки на общем фоне; без строк — пояснение empty.

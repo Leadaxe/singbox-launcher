@@ -16,7 +16,10 @@ display, for example under xvfb-run:
 The data folder is a new temporary one: no core, no VPN, no servers. The sections
 are looked at twice: as they are and with a remote machine connected — a fake one,
 whose answers differ only in what is not on the screen. Then its node is switched
-past the launcher, and that must be redrawn.
+past the launcher, and that must be redrawn. A delay that is on the screen changes
+too: one frame for a change, no more. After that the Configurator is opened, its tabs
+are looked at one by one, and it is closed on the last one: nothing of it may go on
+in a window that is gone, so the processor time is compared with the time before.
 To see who redraws, while the launcher runs:
 
     sudo bpftrace -e 'uprobe:/tmp/launcher:"fyne.io/fyne/v2/internal/driver/common.(*Canvas).Refresh"
@@ -26,6 +29,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -98,6 +102,8 @@ def ask(path):
 
 def start(binary, data):
     os.makedirs(os.path.join(data, "bin"))
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    shutil.copy(os.path.join(repo, "bin", "wizard_template.json"), os.path.join(data, "bin"))
     settings = {"lang": "en", "first_run_notice_shown": True, "debug_api_enabled": True,
                 "debug_api_token": "idle", "debug_api_port": DEBUG_API_PORT}
     with open(os.path.join(data, "bin", "settings.json"), "w") as f:
@@ -139,6 +145,40 @@ def measure(settle, seconds):
     return frames() - before
 
 
+def processor(pid, seconds):
+    """Percent of one processor the launcher takes."""
+    def ticks():
+        with open("/proc/%d/stat" % pid) as f:
+            fields = f.read().rsplit(")", 1)[1].split()
+        return int(fields[11]) + int(fields[12])
+    before = ticks()
+    time.sleep(seconds)
+    return (ticks() - before) * 100.0 / os.sysconf("SC_CLK_TCK") / seconds
+
+
+def look_at_configurator(pid, args, failed):
+    ask("/open?i=0")
+    time.sleep(8)
+    rest = processor(pid, 10)
+    names = json.loads(ask("/wizard"))
+    if len(names) < 2:
+        broken("the Configurator has not opened: teach wizardTabs in idlecheck.go the new look of it")
+    for i, name in enumerate(names):
+        ask("/wizard/open?i=%d" % i)
+        count = measure(6, 10)
+        print("%-22s %4d redraws in 10 s%s" % ("Configurator: " + name, count, "" if count <= args.max else "   <- too many"), flush=True)
+        if count > args.max:
+            failed.append("Configurator: " + name)
+    ask("/wizard/close")
+    count = measure(5, 10)
+    after = processor(pid, 10)
+    slow = after > rest + 1.5
+    print("%-22s %4d redraws in 10 s, processor %.1f%% (before %.1f%%)%s"
+          % ("Configurator closed", count, after, rest, "   <- too many" if count > args.max or slow else ""), flush=True)
+    if count > args.max or slow:
+        failed.append("Configurator closed")
+
+
 def main():
     args = argparse.ArgumentParser()
     args.add_argument("binary")
@@ -178,6 +218,14 @@ def main():
                     urllib.request.urlopen("http://%s/switch" % MACHINE, timeout=10).read()
                     time.sleep(7)
                     followed += frames() - before
+                    before = frames()
+                    urllib.request.urlopen("http://%s/delay" % MACHINE, timeout=10).read()
+                    time.sleep(7)
+                    count = frames() - before
+                    print("%-22s %4d redraws for a new delay%s" % (name, count, "" if count <= 1 else "   <- too many"), flush=True)
+                    if count > 1:
+                        failed.append(name + ", a new delay")
+        look_at_configurator(launcher.pid, args, failed)
         if not failed and followed == 0:
             broken("the node of the machine was switched and no section has shown it")
         if launcher.poll() is not None:

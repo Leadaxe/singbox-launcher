@@ -52,7 +52,7 @@ func addTailnetSection(ac *core.AppController, target core.CoreTarget, body *fyn
 			if key := strings.Join(lines, "\n"); key != last {
 				last = key
 				fyne.Do(func() {
-					box.RemoveAll()
+					fynewidget.ClearBox(box)
 					buildTailnetSection(box, st, ok, err, time.Now())
 					box.Refresh()
 				})

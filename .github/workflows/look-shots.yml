@@ -164,7 +164,7 @@ jobs:
         working-directory: head
         run: |
           sudo apt-get install -y -qq xvfb > /dev/null; mkdir -p ../out
-          GORACE="history_size=5 halt_on_error=0 log_path=$PWD/../out/live-race" timeout 900 xvfb-run -a -s "-screen 0 1280x900x24" \
+          GORACE="history_size=5 halt_on_error=0 log_path=$PWD/../out/live-race" timeout 1200 xvfb-run -a -s "-screen 0 1280x900x24" \
             python3 build/check_idle_redraws.py ../launcher ../machine --seconds 20 > ../out/live.log 2>&1; echo "check exit $?" >> ../out/live.log
           tail -40 ../out/live.log; echo "races: $(cat ../out/live-race* 2>/dev/null | grep -c 'WARNING: DATA RACE')"
           cat ../out/live-race* 2>/dev/null | head -120

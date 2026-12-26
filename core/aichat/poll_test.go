@@ -115,6 +115,19 @@ func (p *pollStand) terms(what string, list ...time.Duration) {
 	}
 }
 
+// told — the server knows of the conversations finished and deleted. They are told
+// of in a goroutine: a clock moved before it has started would count its request
+// as one of the terms.
+func (p *pollStand) told() {
+	p.t.Helper()
+	p.wait("the server is told", func() bool {
+		p.c.mu.Lock()
+		defer p.c.mu.Unlock()
+		_, _, finish := p.c.toAsk()
+		return len(finish) == 0 && !p.c.polling
+	})
+}
+
 // answered — everything the person wrote there has its answer.
 func (p *pollStand) answered(id string) bool {
 	p.c.mu.Lock()
@@ -213,22 +226,17 @@ func TestPollTerms(t *testing.T) {
 	p.start()
 	p.terms("of the server, after a restart", 2*min)
 
-	n := p.asked()
 	if id := p.c.View().Chat; !p.c.FinishChat(id) {
 		t.Fatal("not finished")
 	}
-	p.wait("the server is told", func() bool {
-		p.c.mu.Lock()
-		defer p.c.mu.Unlock()
-		return p.asked() > n && !p.c.polling
-	})
+	p.told()
 	for _, x := range p.c.Chats() {
 		p.c.DeleteChat(x.ID)
 	}
+	p.told() // the other one was not finished
 	p.c.mu.Lock()
 	p.c.device.Poll.Rest = 3 * 3600
 	p.c.mu.Unlock()
-	p.wait("the end of the request", func() bool { p.c.mu.Lock(); defer p.c.mu.Unlock(); return !p.c.polling })
 	p.terms("nothing is going on", 3*time.Hour)
 }
 

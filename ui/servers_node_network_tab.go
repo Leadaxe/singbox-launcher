@@ -207,7 +207,7 @@ func tailscaleNetworkTab(ac *core.AppController, win fyne.Window, tag, cfgPath s
 		fyne.Do(func() {
 			var draw func()
 			draw = func() {
-				box.RemoveAll()
+				fynewidget.ClearBox(box)
 				buildTailscaleNetwork(cmd, win, box, tag, key.view, st, written, canSave, key.haveCtrl,
 					deviceExpand{open: expanded, redraw: draw}, files)
 				box.Refresh()
@@ -658,7 +658,7 @@ func showTailscalePing(cmd tailscaleCommands, win fyne.Window, tag, name, addr s
 			line := tailscalePingLine(r)
 			fyne.Do(func() {
 				if first {
-					lines.RemoveAll()
+					fynewidget.ClearBox(lines)
 					first = false
 				}
 				lines.Add(widget.NewLabel(line))
@@ -667,7 +667,7 @@ func showTailscalePing(cmd tailscaleCommands, win fyne.Window, tag, name, addr s
 		})
 		fyne.Do(func() {
 			if first {
-				lines.RemoveAll()
+				fynewidget.ClearBox(lines)
 			}
 			if err != nil && ctx.Err() == nil {
 				lines.Add(widget.NewLabel(err.Error()))

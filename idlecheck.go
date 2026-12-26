@@ -15,11 +15,13 @@ import (
 	_ "net/http/pprof" // чем занят лаунчер, который ничего не рисует
 	"os"
 	"strconv"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 
 	"singbox-launcher/core"
+	"singbox-launcher/ui/configurator"
 )
 
 func init() {
@@ -48,6 +50,39 @@ func init() {
 			mainSections().SelectIndex(i)
 		})
 	})
+	// The Configurator of this computer: open it and name its tabs, select one,
+	// close it.
+	mux.HandleFunc("/wizard", func(w http.ResponseWriter, _ *http.Request) {
+		fyne.DoAndWait(func() {
+			onlyMainWindow()
+			configurator.ShowConfigWizard(core.GetController().UIService.MainWindow)
+		})
+		names := []string{}
+		for i := 0; i < 50 && len(names) == 0; i++ {
+			time.Sleep(100 * time.Millisecond)
+			fyne.DoAndWait(func() {
+				if tabs := wizardTabs(); tabs != nil {
+					for _, item := range tabs.Items {
+						names = append(names, item.Text)
+					}
+				}
+			})
+		}
+		_ = json.NewEncoder(w).Encode(names)
+	})
+	mux.HandleFunc("/wizard/open", func(w http.ResponseWriter, r *http.Request) {
+		i, err := strconv.Atoi(r.URL.Query().Get("i"))
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		fyne.DoAndWait(func() {
+			if tabs := wizardTabs(); tabs != nil {
+				tabs.SelectIndex(i)
+			}
+		})
+	})
+	mux.HandleFunc("/wizard/close", func(http.ResponseWriter, *http.Request) { fyne.DoAndWait(onlyMainWindow) })
 	go func() { panic(http.ListenAndServe(addr, mux)) }()
 }
 
@@ -64,6 +99,19 @@ func onlyMainWindow() {
 			w.Close()
 		}
 	}
+}
+
+// wizardTabs — вкладки открытого Конфигуратора; nil — его окна нет.
+func wizardTabs() *container.AppTabs {
+	main := core.GetController().UIService.MainWindow
+	for _, w := range fyne.CurrentApp().Driver().AllWindows() {
+		if w != main && w.Title() != "SystrayMonitor" {
+			if tabs := findTabs(w.Canvas().Content()); tabs != nil {
+				return tabs
+			}
+		}
+	}
+	return nil
 }
 
 func mainSections() *container.AppTabs {
