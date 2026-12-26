@@ -160,7 +160,7 @@ func TestRealCoreNetTools(t *testing.T) {
 			"log": map[string]any{"level": "warn"},
 			"dns": map[string]any{
 				"servers": []any{map[string]any{"type": "hosts", "tag": "dns-hosts", "predefined": map[string]any{
-					"site.example": "192.0.2.7", "app.example": "192.0.2.8", "ads.example": "192.0.2.9", "home.example": "192.0.2.10"}}},
+					"site.example": "192.0.2.7", "app.example": "192.0.2.8", "ads.example": "192.0.2.9", "home.example": "192.0.2.10", "plain.test": "192.0.2.11", "address.test": "192.0.2.50"}}},
 				"final": "dns-hosts",
 			},
 			"outbounds": []any{
@@ -179,6 +179,7 @@ func TestRealCoreNetTools(t *testing.T) {
 					map[string]any{"process_path": "/opt/app", "outbound": "direct-out"},
 					map[string]any{"source_ip_cidr": "192.168.1.9/32", "outbound": "node-b"},
 					map[string]any{"rule_set": "set", "outbound": "proxy-out"},
+					map[string]any{"ip_cidr": "192.0.2.50/32", "outbound": "node-b"},
 				},
 				"final": "direct-out",
 			},
@@ -215,6 +216,16 @@ func TestRealCoreNetTools(t *testing.T) {
 			}
 			r := nettools.NewRouteDecider(core, tun)(ctx, q)
 			t.Logf("tun %v %s: %s", tun, q.URL, show(r))
+			// A core that names the rule itself must agree with its connection test.
+			if _, err := core.MatchRoute(ctx, services.RouteMatchQuery{Target: "site.example"}); err == nil {
+				p := nettools.ProbeRoute(core, services.GroupLookup(core), tun)(ctx, q)
+				for _, x := range [][2]string{{show(r.Rule), show(p.Rule)}, {show(r.Route), show(p.Route)}, {show(r.Path), show(p.Path)},
+					{show(r.DNS.Addresses), show(p.DNS.Addresses)}, {show(r.RuleSet), show(p.RuleSet)}} {
+					if x[0] != x[1] {
+						t.Errorf("tun %v, %+v: MatchRoute %s, the connection test %s", tun, q, x[0], x[1])
+					}
+				}
+			}
 			return r
 		}
 		for _, tun = range []bool{false, true} {
@@ -234,6 +245,15 @@ func TestRealCoreNetTools(t *testing.T) {
 			}
 			if r = ask(nettools.RouteQuery{URL: "home.example", SourceIP: "192.168.1.9", UDP: true}); r.Route == nil || r.Route.Exit != "node-b" {
 				t.Errorf("by a device: %s", show(r))
+			}
+			if r = ask(nettools.RouteQuery{URL: "plain.test"}); r.Rule == nil || !r.Rule.Final || r.Route == nil || !r.Route.Direct {
+				t.Errorf("a site without a rule: %s", show(r))
+			}
+			if r = ask(nettools.RouteQuery{URL: "https://192.0.2.50"}); r.Route == nil || r.Route.Exit != "node-b" {
+				t.Errorf("a rule by IP: %s", show(r))
+			}
+			if r = ask(nettools.RouteQuery{URL: "address.test"}); tun && (r.Route == nil || r.Route.Exit != "node-b") {
+				t.Errorf("a rule by the address of a site: %s", show(r))
 			}
 			if r = ask(nettools.RouteQuery{URL: "https://192.0.2.200"}); r.Rule == nil || !r.Rule.Final || r.Route == nil || !r.Route.Direct {
 				t.Errorf("no rule: %s", show(r))
