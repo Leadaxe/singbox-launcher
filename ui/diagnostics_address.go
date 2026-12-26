@@ -163,7 +163,7 @@ func newAddressPage(w *diagWindow) diagPage {
 		fynewidget.NewSettingsBlock("", diagField(p.wheel, locale.T("Site"), p.urlField), who),
 		container.NewGridWithColumns(2, p.where.Container, container.NewVBox(check)),
 		diagLeft(p.run),
-		p.errL, p.savedL, p.verdict.Container, p.connectL, p.stages, p.response, p.history.box,
+		p.errL, p.savedL, p.verdict.Container, p.connectL, diagSections(p.stages, p.response), p.history.box,
 	)
 	p.showRunning(false)
 	return diagPage{

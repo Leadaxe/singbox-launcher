@@ -386,8 +386,7 @@ func stunContent(ac *core.AppController, target core.CoreTarget) fyne.CanvasObje
 	body := container.NewVBox(block, diagLeft(run))
 	body.Add(errL)
 	body.Add(savedL)
-	body.Add(stagesBox)
-	body.Add(result)
+	body.Add(diagSections(stagesBox, result))
 	body.Add(history.box)
 	scroll = wheelScrollGutter(body, wheel)
 	return scroll

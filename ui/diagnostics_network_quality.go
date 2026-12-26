@@ -239,7 +239,7 @@ func networkQualityContent(ac *core.AppController, target core.CoreTarget) (cont
 		errL,
 		progress,
 		status,
-		result,
+		diagSections(result),
 		history.box,
 	)
 	stop = func() {

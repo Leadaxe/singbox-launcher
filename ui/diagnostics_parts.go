@@ -81,6 +81,19 @@ func diagVerdict(text string, imp widget.Importance) fyne.CanvasObject {
 	return l
 }
 
+// diagSections — то, что появляется по ходу проверки, в блоках общего стиля.
+// Пустое места не занимает.
+func diagSections(objects ...fyne.CanvasObject) fyne.CanvasObject {
+	body, root := fynewidget.NewSections()
+	for i, o := range objects {
+		if i > 0 {
+			body.Add(widget.NewSeparator())
+		}
+		body.Add(o)
+	}
+	return root
+}
+
 func diagErrorLabel() *widget.Label { return newChainErrLabel() }
 
 func setDiagError(l *widget.Label, text string) {
