@@ -27,6 +27,8 @@ type Registry struct {
 	// материализация тела берёт его отсюда, а не из входной карты: иначе
 	// ручной JSON диктовал бы имя типа сам.
 	singboxTypes map[string]string
+	// internalTypes — типы, которые ядро создаёт себе само (`internal_types`).
+	internalTypes map[string]bool
 	// schemeByType — обратная карта для входа «ручной JSON-объект»: у него
 	// схемы нет, есть только "type" тела.
 	schemeByType map[string]string

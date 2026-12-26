@@ -1,0 +1,14 @@
+{
+  "nodes": {
+    "warp": {
+      "type": "masque-client",
+      "server": "warp.example.com",
+      "handshake_detour": "de"
+    },
+    "de": {
+      "type": "trojan"
+    }
+  },
+  "left_out": [],
+  "report": []
+}

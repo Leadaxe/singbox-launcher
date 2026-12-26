@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"singbox-launcher/core/config/configtypes"
+	"singbox-launcher/core/config/nodeflow"
 	"singbox-launcher/core/config/registry"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/locale"
@@ -46,8 +47,8 @@ func stampPendingHandshakeDetour(cn *configtypes.CanonicalNode, node *ParsedNode
 // handshakeDetourConflict — ключ с тем, что ядро рядом с ним не принимает. Пары
 // — данные реестра (`conflicts` с `action: drop_node`). detour судится по
 // ссылке, а не по итогу резолва: недоступный detour снимается, но две настройки
-// друг другу всё равно противоречат.
-func handshakeDetourConflict(n *ParsedNode) *EmissionWarning {
+// друг другу всё равно противоречат. coreVersion — ядро, которое исполнит конфиг.
+func handshakeDetourConflict(n *ParsedNode, coreVersion string) *EmissionWarning {
 	if n == nil || n.CanonicalHandshakeDetour == nil {
 		return nil
 	}
@@ -66,7 +67,7 @@ func handshakeDetourConflict(n *ParsedNode) *EmissionWarning {
 		if n.CanonicalDetour != nil {
 			body[buildDetourField] = n.CanonicalDetour.Tag
 		}
-		c := reg.ManagedConflict(n.Scheme, buildHandshakeDetourField, body)
+		c := reg.ManagedConflict(n.Scheme, buildHandshakeDetourField, body, nodeflow.CoreReached(coreVersion))
 		if c == nil {
 			return nil
 		}

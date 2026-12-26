@@ -243,7 +243,7 @@ jobs:
           printf 'Host 127.0.0.1\n  StrictHostKeyChecking accept-new\n' >> ~/.ssh/config && chmod 600 ~/.ssh/config
           sudo systemctl start ssh
           ssh "$USER@127.0.0.1" 'sudo -n true && echo ssh works'
-          REAL_CORE_MACHINE="$USER@127.0.0.1" go test ./core -run '^(TestRealCoreDownload|TestRealCoreRun|TestRealCoreAWGPacketLine|TestRealCoreMachineUpdate)$' -count=1 -v -timeout 15m
+          REAL_CORE_MACHINE="$USER@127.0.0.1" go test ./core -run '^(TestRealCoreDownload|TestRealCoreRun|TestRealCoreAWGPacketLine|TestRealCoreRejectedNode|TestRealCoreMachineUpdate)$' -count=1 -v -timeout 15m
 
       - name: Clean previous coverage files (Linux/macOS)
         if: matrix.os != 'windows-latest'
