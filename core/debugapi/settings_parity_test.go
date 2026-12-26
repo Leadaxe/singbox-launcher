@@ -113,6 +113,7 @@ var parityCalls = []struct {
 	{"server", "enabled", apiCall{"PATCH /state/servers/enabled?tag=NL&dry_run=1", "enabled"}, `false`},
 	{"folder", "enabled", apiCall{"PATCH /state/folders/enabled?folder=Work&dry_run=1", "enabled"}, `false`},
 	{"subscription", "enabled", apiCall{"PATCH /state/subscriptions/enabled?subscription=Provider&dry_run=1", "enabled"}, `false`},
+	{"server", "origin", apiCall{callServer, "raw"}, ""},
 	{"chain", "body", apiCall{callChain, "rewrite"}, ""},
 	{"group", "group", apiCall{callGroup, "members"}, ""},
 	{"folder", "tag_policy", apiCall{callFolder, "tag_prefix"}, ""},
@@ -151,7 +152,6 @@ const (
 // нет или которое уже принимается под своим именем, из таблицы убирают.
 var parityExceptions = []struct{ records, fields, reason string }{
 	// Ветки, которые ещё не влиты: строка уходит вместе с вливанием.
-	{"server", "body origin", "pending: branch claude/api-node-body"},
 	{"state", "Comment", "pending: branch claude/api-misc, named states"},
 
 	{"state", "Sources Directions Rules DNS Mixins WarpAccounts", belowHere},
@@ -239,11 +239,8 @@ func (b *parityBench) send(method, path, body string) (int, string) {
 	return rec.Code, rec.Body.String()
 }
 
-// parityBodyBase — поля, без которых команда не читает остальных.
-var parityBodyBase = map[string][]string{"PATCH /state/dns": {"servers", "rules"}}
-
-// parityBody — тело команды call, в котором по адресу path стоит value.
-func parityBody(call, path, value string) string {
+// parityBody — тело, в котором по адресу path стоит value.
+func parityBody(path, value string) string {
 	parts := strings.Split(path, ".")
 	for i := len(parts) - 1; i >= 0; i-- {
 		name := strings.TrimSuffix(parts[i], "[]")
@@ -251,11 +248,6 @@ func parityBody(call, path, value string) string {
 			value = "[" + value + "]"
 		}
 		value = fmt.Sprintf(`{%q:%s}`, name, value)
-	}
-	for _, field := range parityBodyBase[call] {
-		if field != path {
-			value = fmt.Sprintf(`{%q:[],%s`, field, value[1:])
-		}
 	}
 	return value
 }
@@ -281,19 +273,17 @@ func (b *parityBench) takes(api apiCall, good string) (why string) {
 		}
 	}
 	strange := strings.TrimSuffix(api.path, leaf) + "no_such_field"
-	code, text := b.send(method, path, parityBody(api.call, strange, "1"))
-	// Незнакомое поле команда отвергает или молча пропускает. Иной отказ — до полей
-	// дело не дошло, и ответ о них ничего не скажет; good без отказа — тоже.
-	if good == "" && code >= 300 && !strings.Contains(text, "unknown field") || good != "" && code < 300 {
-		b.t.Fatalf("%s: the answer to the unknown field %s tells nothing about the fields: %d %s", api.call, strange, code, text)
+	code, text := b.send(method, path, parityBody(strange, "1"))
+	if code < 400 || good == "" && !strings.Contains(text, "unknown field") {
+		b.t.Fatalf("%s does not refuse the unknown field %s, so nothing can be told about its fields: %d %s", api.call, strange, code, text)
 	}
 	if good != "" {
-		if code, text = b.send(method, path, parityBody(api.call, api.path, good)); code >= 300 {
+		if code, text = b.send(method, path, parityBody(api.path, good)); code >= 300 {
 			return fmt.Sprintf("%d %s", code, text)
 		}
 		return ""
 	}
-	code, text = b.send(method, path, parityBody(api.call, api.path, "12.5"))
+	code, text = b.send(method, path, parityBody(api.path, "12.5"))
 	switch {
 	case strings.Contains(text, "unknown field"):
 		return fmt.Sprintf("%d %s", code, text)

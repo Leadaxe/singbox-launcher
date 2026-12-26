@@ -76,7 +76,7 @@ var containerFields = []helpField{
 	may("name", "string", "not used by another folder or subscription; for a subscription null — the name the provider sends"),
 	may("tag_prefix", "string or null", "added before the names of its servers"),
 	may("tag_postfix", "string or null", "added after the names of its servers"),
-	may("replace", "object or null", "the group its servers are folded into: mode (manual — a list to choose from, auto — picks by itself, both), tag (the name of the group; left out — made from the prefix), auto ({mode: fastest | balancer | hold | failover, url, interval, tolerance, …}). Only the keys sent are changed; auto is replaced as a whole; null — not folded"),
+	may("replace", "object or null", "the group its servers are folded into: mode (manual — a list to choose from, auto — picks by itself, both), tag (the name of the group; left out — made from the prefix), auto ({mode: fastest | balancer | hold | failover, url, interval, tolerance, …}). Only the keys sent are changed; auto too is merged by fields and checked as strategy of PATCH /state/groups, null inside it — the usual value; null — not folded"),
 	may("detour", "object or null", "what its servers connect through: {\"tag\": \"…\", \"folder\": \"…\"} (folder is optional); null — directly"),
 }
 

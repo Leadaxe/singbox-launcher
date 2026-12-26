@@ -30,11 +30,13 @@
 package debugapi
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 
 	"singbox-launcher/core/build"
 	"singbox-launcher/core/config/configtypes"
@@ -373,10 +375,17 @@ func (s *Server) handleStateDNS(w http.ResponseWriter, r *http.Request) {
 // те, с которыми собирается конфиг, где бы они ни хранились.
 type dnsSection struct {
 	state.DNSOptions
-	Final                 string `json:"final"`
-	Strategy              string `json:"strategy"`
-	DefaultDomainResolver string `json:"default_domain_resolver"`
+	// Servers и Rules стоят и пустыми: PATCH требует оба ключа, а прочитанное
+	// принимается обратно как есть.
+	Servers               []state.DNSServer `json:"servers"`
+	Rules                 []state.DNSRule   `json:"rules"`
+	Final                 string            `json:"final"`
+	Strategy              string            `json:"strategy"`
+	DefaultDomainResolver string            `json:"default_domain_resolver"`
 }
+
+// dnsSectionFields — что принимает PATCH /state/dns.
+var dnsSectionFields = []string{"servers", "rules", "final", "strategy", "default_domain_resolver", "template_catalog"}
 
 func (s *Server) stateDNSWith(w http.ResponseWriter, r *http.Request, acc stateAccess) {
 	switch r.Method {
@@ -388,7 +397,8 @@ func (s *Server) stateDNSWith(w http.ResponseWriter, r *http.Request, acc stateA
 		}
 		scalars := stateedit.DNSScalars(st, s.editTemplate())
 		writeJSON(w, http.StatusOK, dnsSection{
-			DNSOptions: st.DNS, Final: scalars.Final, Strategy: scalars.Strategy, DefaultDomainResolver: scalars.DefaultDomainResolver,
+			DNSOptions: st.DNS, Servers: append([]state.DNSServer{}, st.DNS.Servers...), Rules: append([]state.DNSRule{}, st.DNS.Rules...),
+			Final: scalars.Final, Strategy: scalars.Strategy, DefaultDomainResolver: scalars.DefaultDomainResolver,
 		})
 
 	case http.MethodPatch:
@@ -413,6 +423,21 @@ func (s *Server) stateDNSWith(w http.ResponseWriter, r *http.Request, acc stateA
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid body: " + err.Error()})
 			return
 		}
+		// Имена сверяются точно: разбор JSON регистра не различает, и «Final» был бы
+		// прочитан, но не применён.
+		for name := range probe {
+			if !contains(dnsSectionFields, name) {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"error": fmt.Sprintf("unknown field %q: this command takes %s. Nothing was changed", name, strings.Join(dnsSectionFields, ", "))})
+				return
+			}
+		}
+		var req state.DNSOptions
+		strict := json.NewDecoder(bytes.NewReader(body))
+		strict.DisallowUnknownFields()
+		if err := strict.Decode(&req); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid body: " + err.Error()})
+			return
+		}
 		_, hasServers := probe["servers"]
 		_, hasRules := probe["rules"]
 		if !hasServers || !hasRules {
@@ -420,11 +445,6 @@ func (s *Server) stateDNSWith(w http.ResponseWriter, r *http.Request, acc stateA
 				"error": `body must include both "servers" and "rules" (PATCH replaces the whole dns section; pass an empty list to clear one on purpose, or use POST/DELETE /state/dns/servers and /state/dns/rules for single entries)`,
 				"field": "dns",
 			})
-			return
-		}
-		var req state.DNSOptions
-		if err := json.Unmarshal(body, &req); err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid body: " + err.Error()})
 			return
 		}
 		// Light validation: kinds must be in the known set.

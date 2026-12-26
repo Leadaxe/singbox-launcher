@@ -2,6 +2,7 @@ package debugapi_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -144,6 +145,10 @@ func TestSubscriptionPatchKeepsTheRest(t *testing.T) {
 	if rep == nil || rep.Tag != "Work" || rep.Mode != state.FolderReplaceBoth || rep.Strategy == nil || rep.Strategy.Interval != "3m" {
 		t.Errorf("group after the rename: %+v", rep)
 	}
+	b.call(200, "PATCH", at, `{"replace":{"auto":{"tolerance":70,"url":null}}}`)
+	if a := b.state().Sources[0].Replace.Strategy; a.Interval != "3m" || a.URL != "@urltest_url" || fmt.Sprint(a.Tolerance.Value()) != "70" {
+		t.Errorf("auto-select of the group: only the fields sent must change: %+v, tolerance %v", a, a.Tolerance.Value())
+	}
 	final := ""
 	for _, v := range st.Vars {
 		if v.Name == "route_final" {
@@ -156,13 +161,18 @@ func TestSubscriptionPatchKeepsTheRest(t *testing.T) {
 
 	saved := b.state()
 	for body, field := range map[string]string{
-		`{"url":"https://sub.example/b"}`:     "url",
-		`{"name":"Other"}`:                    "name",
-		`{"replace":{"tag":"mine"}}`:          "replace.tag",
-		`{"replace":{"mode":"weird"}}`:        "replace.mode",
-		`{"update_interval_hours":-1}`:        "update_interval_hours",
-		`{"identity":{"device":"x"}}`:         "identity.device",
-		`{"detour":{"tag":"no such server"}}`: "detour.tag",
+		`{"url":"https://sub.example/b"}`: "url",
+		`{"name":"Other"}`:                "name",
+		`{"replace":{"tag":"mine"}}`:      "replace.tag",
+		`{"replace":{"mode":"weird"}}`:    "replace.mode",
+
+		`{"replace":{"auto":{"tolerance":12.5}}}`:  "replace.auto.tolerance",
+		`{"replace":{"auto":{"interval":"soon"}}}`: "replace.auto.interval",
+		`{"replace":{"auto":{"url":"example"}}}`:   "replace.auto.url",
+		`{"replace":{"auto":{"mode":"weird"}}}`:    "replace.auto.mode",
+		`{"update_interval_hours":-1}`:             "update_interval_hours",
+		`{"identity":{"device":"x"}}`:              "identity.device",
+		`{"detour":{"tag":"no such server"}}`:      "detour.tag",
 	} {
 		if out := b.call(422, "PATCH", at, body); out["field"] != field {
 			t.Errorf("%s: field %v, want %s", body, out["field"], field)
