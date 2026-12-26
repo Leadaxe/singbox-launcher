@@ -23,6 +23,10 @@ func maybeTunOffDarwin(presenter *wizardpresentation.WizardPresenter, model *wiz
 	if varName != "tun" || presenter == nil || model == nil || td == nil || chk == nil {
 		return false
 	}
+	// У подключённой машины своё ядро и свои файлы: этот Mac ни при чём.
+	if model.Target.Normalized().IsRemote() {
+		return false
+	}
 
 	st := model.SettingsVars
 	vars := td.Vars

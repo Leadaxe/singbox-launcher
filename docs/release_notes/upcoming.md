@@ -19,6 +19,7 @@
 - **The AI chat can now read and change the settings of the Configurator**: TUN and its fields, the local proxy, IPv6, MTU, TLS fragmentation, rule sets, Clash API, DNS cache and the rest of the Settings, Target and DNS tabs — on this computer and on a connected machine. Before, it could change only the log level. The same is available to scripts through the [Debug API](../API.md#settings-vars).
 - **The AI chat can now create a Direction and change it**: its name, node filter, default node, extra options and auto-select — on this computer and on a connected machine. A Direction of the template keeps following the template in everything you did not change, and Reset is available too. Before, a Direction could only be switched on or off, moved and deleted there. The same is available to scripts through the [Debug API](../API.md#direction-body).
 - **Configurator: a name such as `proxy-out-auto`, used by the auto-select of a Direction of the template, is now refused as taken.** Before, a Direction with that name was saved and clashed in the config.
+- **On a Mac, TUN of a connected machine can be switched off while the VPN of this Mac works.** Before, the Configurator refused, and with the VPN stopped it deleted the cache and the core logs of this Mac.
 
 ### Technical / Internal
 - Contract 1.1.272.
@@ -40,6 +41,7 @@
 - **AI-чат теперь читает и меняет настройки Конфигуратора**: TUN и его поля, локальный прокси, IPv6, MTU, фрагментацию TLS, наборы правил, Clash API, кэш DNS и остальное на вкладках Settings, Target и DNS — на этом компьютере и на подключённой машине. Раньше он мог сменить только уровень журнала. То же доступно скриптам через [Debug API](../API.ru.md#settings-vars).
 - **AI-чат теперь создаёт Направления и меняет их**: имя, отбор серверов, сервер по умолчанию, дополнительные варианты и автовыбор — на этом компьютере и на подключённой машине. Направление шаблона во всём, чего вы не меняли, по-прежнему следует шаблону; есть и Reset. Раньше там можно было только включить, выключить, переставить или удалить Направление. То же доступно скриптам через [Debug API](../API.ru.md#direction-body).
 - **Конфигуратор: имя вроде `proxy-out-auto`, которое носит автовыбор Направления из шаблона, теперь считается занятым.** Раньше Направление с таким именем сохранялось, и в конфиге имена сталкивались.
+- **На Mac TUN подключённой машины можно выключить, пока работает VPN этого Mac.** Раньше Конфигуратор отказывал, а при остановленном VPN удалял кэш и журналы ядра этого Mac.
 
 ### Техническое / Внутреннее
 - Контракт 1.1.272.
