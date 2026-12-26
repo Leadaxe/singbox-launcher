@@ -1,6 +1,9 @@
 package traffic
 
 import (
+	"context"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -56,5 +59,73 @@ func TestClashConnMeta_PortInt(t *testing.T) {
 		if got := m.PortInt(); got != c.want {
 			t.Errorf("PortInt(%q): want %d got %d", c.in, c.want, got)
 		}
+	}
+}
+
+// Without the core and a recording the connections are not compared; the start of
+// either one shows them at once, not a period later.
+func TestConnPollSleepsWithoutCore(t *testing.T) {
+	var polls atomic.Int32
+	var mu sync.Mutex
+	conns := map[string]ClashConn{}
+	p := NewTrafficProfiler()
+	defer p.Stop()
+	p.SetCoreRunning(false)
+	p.StartFollowing(func() (string, string, bool) { return "", "", false }, func() string { return "" }, nil)
+	p.SetConnSnapshotFunc(func(context.Context) (map[string]ClashConn, bool) {
+		mu.Lock()
+		defer mu.Unlock()
+		polls.Add(1)
+		out := map[string]ClashConn{}
+		for id, c := range conns {
+			out[id] = c
+		}
+		return out, true
+	})
+	// The very first poll of a start may come before the source is set or after.
+	time.Sleep(300 * time.Millisecond)
+	still := polls.Load()
+	time.Sleep(2500 * time.Millisecond)
+	if got := polls.Load(); got != still {
+		t.Fatalf("no core, no recording: %d polls", got-still)
+	}
+	soon := func(what string, ok func() bool) {
+		t.Helper()
+		for end := time.Now().Add(500 * time.Millisecond); !ok(); time.Sleep(5 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatalf("%s: not at once", what)
+			}
+		}
+	}
+
+	if _, err := p.StartSession("", false); err != nil {
+		t.Fatal(err)
+	}
+	soon("a recording", func() bool { return polls.Load() > still })
+	if _, err := p.StopSession(); err != nil {
+		t.Fatal(err)
+	}
+
+	mu.Lock()
+	conns["a"] = ClashConn{ID: "a", Start: time.Now()}
+	mu.Unlock()
+	p.SetCoreRunning(true)
+	soon("the VPN is on", func() bool { return p.poller.snapshotLen() == 1 })
+
+	// The VPN is off: the last connections are let go before the sleep.
+	mu.Lock()
+	delete(conns, "a")
+	mu.Unlock()
+	p.SetCoreRunning(false)
+	for end := time.Now().Add(3 * time.Second); p.poller.snapshotLen() != 0; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the connections of the stopped core are still there")
+		}
+	}
+	time.Sleep(200 * time.Millisecond)
+	still = polls.Load()
+	time.Sleep(2500 * time.Millisecond)
+	if got := polls.Load(); got != still {
+		t.Fatalf("after the VPN: %d polls", got-still)
 	}
 }

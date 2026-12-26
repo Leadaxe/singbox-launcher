@@ -4997,8 +4997,8 @@
   "Last-good": {
     "value": "Last-good"
   },
-  "Launcher core %s (required %s). The service runs its own copy of it; download a newer core on the Core tab of the dashboard, then install or update the service.": {
-    "value": "Ядро лаунчера %s (требуется %s). Служба запускает собственную его копию: скачайте новое ядро на вкладке «Ядро» дашборда, затем установите или обновите службу."
+  "Launcher core %s (required %s). The service runs its own copy of it; download a newer core on the Local tab, then install or update the service.": {
+    "value": "Ядро лаунчера %s (требуется %s). Служба запускает собственную его копию: скачайте новое ядро на вкладке «Локально», затем установите или обновите службу."
   },
   "Likely: a pairing problem, not the service — the daemon answers but refuses this launcher.": {
     "value": "Похоже, дело в сопряжении, а не в службе: демон отвечает, но отказывает этому лаунчеру."
@@ -6168,7 +6168,7 @@
   "DNS options have no effect: the rule has no condition DNS can see": {
     "value": "DNS-опции не действуют: у правила нет условия, которое видит DNS"
   },
-  "Has no effect on this machine": {
+  "No effect on this machine": {
     "value": "На этой машине не действует"
   },
   "Not a port number (0–65535): %s": {

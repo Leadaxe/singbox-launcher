@@ -41,6 +41,8 @@ type proxyAutoRefresh struct {
 	visible bool // окно не свёрнуто
 	// interval — период; 0 — autoRefreshInterval.
 	interval time.Duration
+	// atOnce — первый тик сразу при включении, а не через период.
+	atOnce bool
 }
 
 // SetTabActive сообщает, смотрит ли пользователь на эту вкладку.
@@ -85,7 +87,11 @@ func (r *proxyAutoRefresh) reconcile() {
 		if interval <= 0 {
 			interval = autoRefreshInterval
 		}
+		atOnce := r.atOnce
 		go func() {
+			if atOnce {
+				tick()
+			}
 			t := time.NewTicker(interval)
 			defer t.Stop()
 			for {

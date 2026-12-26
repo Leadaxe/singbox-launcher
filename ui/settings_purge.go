@@ -90,10 +90,9 @@ func showPurgeDialog(ac *core.AppController, plan paths.PurgePlan, daemonHint st
 		}
 		checks[i] = check
 
-		text := widget.NewLabel(purgeKindText(it.Kind) + ": " + it.Path + " (" +
-			locale.Tf("%d files, %s", it.FileCount, paths.FormatBytes(it.Bytes)) + ")")
+		text := widget.NewLabel(purgeKindText(it.Kind) + ": " + it.Path)
 		text.Wrapping = fyne.TextWrapBreak
-		lines := container.NewVBox(text)
+		lines := container.NewVBox(text, fynewidget.NewNote(locale.Tf("%d files, %s", it.FileCount, paths.FormatBytes(it.Bytes))))
 		if len(it.Files) > 0 {
 			// Env: удаляется только перечисленное, сам каталог остаётся.
 			only := fynewidget.NewLabel(locale.Tf("Only: %s", strings.Join(it.FileNames(), ", ")))

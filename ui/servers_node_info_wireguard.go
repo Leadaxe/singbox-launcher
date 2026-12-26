@@ -125,14 +125,6 @@ func (p *ProxyListPanel) startEndpointPoll(ac *core.AppController) {
 	p.endpointPoll.tick = func() { p.pollEndpointStates(ac) }
 }
 
-// EndpointPoll — тикер опроса состояний (для гейтов из app.go).
-func (p *ProxyListPanel) EndpointPoll() *proxyAutoRefresh {
-	if p == nil {
-		return nil
-	}
-	return p.endpointPoll
-}
-
 // pollEndpointStates перечитывает состояния и перерисовывает список при
 // изменении. Сеть — в вызывающей горутине, не в UI-потоке.
 func (p *ProxyListPanel) pollEndpointStates(ac *core.AppController) {

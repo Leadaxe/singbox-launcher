@@ -2,6 +2,7 @@ package ui
 
 import (
 	"testing"
+	"time"
 
 	"singbox-launcher/api"
 )
@@ -117,4 +118,43 @@ func TestMergePreservingOrderEmptyCurrent(t *testing.T) {
 	if len(got) != 2 || got[0].Name != "A" || got[1].Name != "B" {
 		t.Errorf("got %v, want порядок ответа машины", got)
 	}
+}
+
+// Опрос NETWORKS стоит, пока вкладки нет на экране, а при входе на неё и при
+// возврате окна из трея спрашивает сразу, не дожидаясь периода.
+func TestNetworksPollOnlyOnScreenAndAtOnce(t *testing.T) {
+	asked := make(chan struct{}, 10)
+	r := networksPoll(nil, 0, nil)
+	if !r.atOnce || r.interval != networksPollInterval {
+		t.Fatalf("NETWORKS: at once %v, every %v", r.atOnce, r.interval)
+	}
+	r.tick, r.interval = func() { asked <- struct{}{} }, time.Hour
+	defer r.Stop()
+	wait := func(what string, want bool) {
+		t.Helper()
+		limit := 2 * time.Second
+		if !want {
+			limit = 100 * time.Millisecond
+		}
+		select {
+		case <-asked:
+			if !want {
+				t.Fatalf("%s: asked", what)
+			}
+		case <-time.After(limit):
+			if want {
+				t.Fatalf("%s: not asked at once", what)
+			}
+		}
+	}
+	r.SetWindowVisible(true)
+	wait("another tab", false)
+	r.SetTabActive(true)
+	wait("the tab is opened", true)
+	r.SetWindowVisible(false)
+	wait("the window is in the tray", false)
+	r.SetWindowVisible(true)
+	wait("the window is back", true)
+	r.SetTabActive(false)
+	wait("the tab is left", false)
 }

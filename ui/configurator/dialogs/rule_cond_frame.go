@@ -282,7 +282,7 @@ func newCondFrame(ctx *ruleFormCtx, cond registry.RuleCondition, values map[stri
 	remove.Importance = widget.LowImportance
 	var note *fynewidget.IconLabel
 	if len(cond.Platforms) > 0 && !condPlatformHas(cond.Platforms, ctx.goos) {
-		note = fynewidget.NewIconLabel(icons.Warning, locale.T("Has no effect on this machine"))
+		note = fynewidget.NewIconLabel(icons.Warning, locale.T("No effect on this machine"))
 		note.Label.Importance = widget.WarningImportance
 	}
 	body := container.NewVBox()

@@ -8,12 +8,12 @@ Save the following screenshots into this directory under these exact names:
 
 | File | Content |
 | --- | --- |
-| `01-hero-core-and-wizard.png` | Two windows side-by-side: Config Wizard (Sources tab with subscription list) + main window, Local tab (Connected, the blocks of messages and settings). |
-| `02-server-switching.png` | Two windows side-by-side: Configurator → Outbounds tab (ParserConfig JSON + outbound list with badges) + main window, Local tab: the group list open, servers with their ping. |
-| `03-rules-and-hwid.png` | Two windows side-by-side: Configurator → Rules tab (preset bundles with checkboxes + Final outbound) + Settings tab showing Subscription identification section (Send device ID, Hash device model, Device ID/HWID with regenerate). |
-| `04-dns-configuration.png` | Configurator → DNS tab (DNS servers list, strategy, rules) + main window About section. |
-| `05-tun-settings-and-diagnostics.png` | Configurator → Settings tab (TUN, proxy-in, route strategy, TLS store) + main window Diagnostics column (Log window, Logs folder, Config folder, Kill Sing-Box, Traffic Profiler buttons, STUN, Debug API panel). |
-| `06-traffic-profiler.png` | Traffic Profiler window with an Event detail dialog open — showing Time, Kind (TCPClose), Process (full path), Confidence, Domain, IP, Outbound chain, Rule, Up/Down bytes, Duration. |
+| `01-hero-core-and-wizard.png` | Configurator, **Sources** tab, and the main window, **Local** tab, connected. |
+| `02-server-switching.png` | Configurator, **Directions** tab, and the main window with the servers and their ping. |
+| `03-rules-and-hwid.png` | Configurator, **Rules** tab, and the main window, **Settings** tab, with Subscription identification. |
+| `04-dns-configuration.png` | Configurator, **DNS** and **Final** tabs. |
+| `05-tun-settings-and-diagnostics.png` | Configurator, **Settings** tab, and the main window, **Diagnostics** tab. |
+| `06-traffic-profiler.png` | Traffic Profiler, **Live** tab, with made-up traffic. |
 
 ## Conventions
 
