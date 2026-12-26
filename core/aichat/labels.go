@@ -1685,8 +1685,13 @@ const keysPath = "/diagnostics/keys"
 
 var createdFields = []string{"private_key", "uuid"}
 
-// markCreated remembers the new keys of an answer of keysPath.
-func (l *secretLabels) markCreated(answer any) {
+// createdNote goes to the model with the labels of new keys: it sees labels only
+// and would tell the person that the key cannot be shown.
+const createdNote = "You see a label instead of the key; the person sees the key itself. To show the key, put its label into your answer word for word: the app replaces it with the real key on the person's screen and adds a Copy button. Never say that the key is hidden or cannot be shown. The same label can be used as the value of the key when you add a server."
+
+// markCreated remembers the new keys of an answer of keysPath; false — there are
+// none in it.
+func (l *secretLabels) markCreated(answer any) (created bool) {
 	fields, _ := answer.(map[string]any)
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -1695,8 +1700,10 @@ func (l *secretLabels) markCreated(answer any) {
 			s := l.register(keyID{value: value}, keyOwner{origin: OriginOther}, nil)
 			s.Created = field
 			l.show(s)
+			created = true
 		}
 	}
+	return created
 }
 
 // ─── the walk ───

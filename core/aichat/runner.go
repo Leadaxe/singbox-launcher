@@ -327,11 +327,16 @@ func (r *batchRunner) settle(c Call, a callAnswer) (res CallResult) {
 		return tooLarge(len(raw))
 	}
 	body := textOrBinary(raw)
-	if strings.TrimSuffix(c.path(), "/") == keysPath && status < 400 {
-		r.labels.markCreated(body)
-	}
+	created := strings.TrimSuffix(c.path(), "/") == keysPath && status < 400 && r.labels.markCreated(body)
 	if !isLogPath(c.path()) {
 		body = r.labels.mask(body)
+	}
+	if fields, ok := body.(map[string]any); ok && created {
+		noted := map[string]any{"note": createdNote}
+		for k, v := range fields {
+			noted[k] = v
+		}
+		body = noted
 	}
 	if size := len(marshalText(body)); size > maxResultBytes {
 		return tooLarge(size)

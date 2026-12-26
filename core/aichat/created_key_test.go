@@ -66,6 +66,9 @@ func TestCreatedKey(t *testing.T) {
 		t.Fatalf("no labels in the answer: %s", sent)
 	}
 	key, id := labels[0][1], labels[1][1]
+	if n := strings.Count(sent, "put its label into your answer word for word"); n < 2 {
+		t.Errorf("the assistant is not told that the person sees the key: %d", n)
+	}
 
 	// The assistant names them and puts the key into a server.
 	s.server.script("add it", answerOf(false, map[string]any{"type": "text", "text": "Private: " + key + "\nID: " + id + "\nPublic: " + madePublic},
