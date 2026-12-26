@@ -384,3 +384,13 @@ func TestMachineCoreLine(t *testing.T) {
 		}
 	}
 }
+
+// A router that stays on the last 1.14 core gets its config without a refusal and
+// without the question about an old core.
+func TestDeployToRouterOn114(t *testing.T) {
+	v := constants.RequiredCoreVersion114
+	h := services.RemoteHealth{Reachable: true, CoreStatus: "started", Version: v, ActiveSHA: "a", LastGoodSHA: "a"}
+	if ok, reasons := autoDeployDecision("a", "b", h, "", MachineRequiredCore(v)); !ok || MachineCoreOlder(v) {
+		t.Fatalf("a router on %s: %v, old %v", v, reasons, MachineCoreOlder(v))
+	}
+}
