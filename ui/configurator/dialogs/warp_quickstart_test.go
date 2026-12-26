@@ -12,7 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
+	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core"
 	"singbox-launcher/core/services"
@@ -208,5 +210,109 @@ func TestWarpAutoTabRun(t *testing.T) {
 		"Not ready: couldn't register with Cloudflare", "[Try again]")
 	if m.WarpAccounts != nil {
 		t.Errorf("refused: %+v", m.WarpAccounts)
+	}
+}
+
+// TestWarpManualLicenseAndTimeouts — введённое вручную доходит до узла: лицензия
+// при сохранённой регистрации, отказ в лицензии назван в сообщении, а прежняя
+// WARP+ остаётся; таймауты MASQUE.
+func TestWarpManualLicenseAndTimeouts(t *testing.T) {
+	test.NewTempApp(t)
+	registrations := 0
+	cloud := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]string
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		if strings.HasSuffix(r.URL.Path, "/account") {
+			if body["license"] != "GOOD" {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			_, _ = w.Write([]byte(`{"account_type":"limited"}`))
+			return
+		}
+		key := ""
+		if r.Method == http.MethodPost {
+			registrations++
+			_, key, _ = warp.GenerateKeypair()
+		} else {
+			_, key, _ = warp.GenerateECDSAKeypair()
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"id": "dev", "token": "tok", "config": map[string]any{
+			"interface": map[string]any{"addresses": map[string]any{"v4": "172.16.0.2"}},
+			"peers":     []any{map[string]any{"public_key": key}},
+		}})
+	}))
+	defer cloud.Close()
+	hosts, transport := warp.APIHosts, http.DefaultTransport
+	roots := x509.NewCertPool()
+	roots.AddCert(cloud.Certificate())
+	warp.APIHosts = []string{cloud.URL}
+	http.DefaultTransport = &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots}}
+	defer func() { warp.APIHosts, http.DefaultTransport = hosts, transport }()
+
+	m := &wizardmodels.WizardModel{}
+	p := wizardpresentation.NewWizardPresenter(m, &wizardpresentation.GUIState{}, nil)
+	// get — сообщение окна и ссылка узла.
+	get := func(run func(win fyne.Window, onURI func(string))) (message, uri string) {
+		t.Helper()
+		win := test.NewTempWindow(t, widget.NewLabel(""))
+		got := make(chan string, 1)
+		run(win, func(uri string) { got <- uri })
+		select {
+		case uri = <-got:
+		case <-time.After(20 * time.Second):
+			t.Fatal("no server")
+		}
+		for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+			top := win.Canvas().Overlays().Top()
+			if top == nil {
+				continue
+			}
+			message = ""
+			for _, o := range test.LaidOutObjects(top) {
+				if l, ok := o.(*widget.Label); ok {
+					message += l.Text + "\n"
+				}
+			}
+			if strings.Contains(message, "WARP added") {
+				return message, uri
+			}
+		}
+		t.Fatalf("no message, on screen: %q", message)
+		return "", ""
+	}
+	wireguard := func(license string) string {
+		t.Helper()
+		text, _ := get(func(win fyne.Window, onURI func(string)) {
+			runWarpRegistration(win, p, onURI, warpRegParams{obfuscate: true, randomEndpoint: true, quic: warp.ManualQuicParams(), license: license}, false)
+		})
+		return text
+	}
+	const refused = "Cloudflare did not accept the license key"
+	wireguard("")
+	if text := wireguard("GOOD"); registrations != 2 || !m.WarpAccounts.WG.WarpPlus || strings.Contains(text, refused) {
+		t.Errorf("license over a saved registration: %d registrations, %+v, %q", registrations, m.WarpAccounts.WG, text)
+	}
+	if text := wireguard("BAD"); !strings.Contains(text, refused) || m.WarpAccounts.WG.License != "GOOD" {
+		t.Errorf("refused license: %q, saved %+v", text, m.WarpAccounts.WG)
+	}
+
+	for _, tc := range []struct{ idle, keep, want string }{
+		{"", "", "idle_timeout=5m&keep_alive=30s"},
+		{"7", "15", "idle_timeout=7m&keep_alive=15s"},
+		{"0", "0", "idle_timeout=0m&keep_alive=-1s"},
+	} {
+		idle, keep, err := warp.MasqueTimeouts(tc.idle, tc.keep)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, uri := get(func(win fyne.Window, onURI func(string)) {
+			runMasqueRegistration(win, p, onURI, warp.MasqueOptions{VHTTP: "auto", IdleTimeout: idle, KeepAlive: keep}, false)
+		}); !strings.Contains(uri, tc.want) {
+			t.Errorf("%q, %q: %s", tc.idle, tc.keep, uri)
+		}
+	}
+	if _, _, err := warp.MasqueTimeouts("5m", ""); err == nil {
+		t.Error("not a number was accepted")
 	}
 }

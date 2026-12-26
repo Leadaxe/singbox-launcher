@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -82,8 +83,40 @@ func GetWireguard(ctx context.Context, accs Accounts, opts RegisterOptions, forc
 	return n, err
 }
 
+// MasqueOptions — параметры узла MASQUE. Пустое поле — умолчание: SNI случайный
+// из пула, таймауты 5m и 30s. Таймауты — длительности Go, как в записи узла.
+type MasqueOptions struct {
+	VHTTP, SNI, IdleTimeout, KeepAlive string
+}
+
+// MasqueTimeouts — поля формы (минуты и секунды) в длительности узла; пусто —
+// умолчание, 0 выключает: ноль keep-alive ядро читает как своё умолчание, а
+// выключает отрицательным.
+func MasqueTimeouts(idleMinutes, keepAliveSeconds string) (idle, keepAlive string, err error) {
+	number := func(s, unit string) (string, error) {
+		if s = strings.TrimSpace(s); s == "" {
+			return "", nil
+		}
+		n, err := strconv.ParseUint(s, 10, 31)
+		if err != nil {
+			return "", fmt.Errorf("warp: %q is not a whole number", s)
+		}
+		return strconv.FormatUint(n, 10) + unit, nil
+	}
+	if idle, err = number(idleMinutes, "m"); err != nil {
+		return "", "", err
+	}
+	if keepAlive, err = number(keepAliveSeconds, "s"); err != nil {
+		return "", "", err
+	}
+	if keepAlive == "0s" {
+		keepAlive = "-1s"
+	}
+	return idle, keepAlive, nil
+}
+
 // GetMasque — узел MASQUE.
-func GetMasque(ctx context.Context, accs Accounts, vhttp, sni string, forceNew bool) (Node, error) {
+func GetMasque(ctx context.Context, accs Accounts, opts MasqueOptions, forceNew bool) (Node, error) {
 	var n Node
 	if !forceNew {
 		n.Masque = accs.Masque()
@@ -94,7 +127,7 @@ func GetMasque(ctx context.Context, accs Accounts, vhttp, sni string, forceNew b
 		ctx, cancel := context.WithTimeout(ctx, manualTimeout)
 		defer cancel()
 		var err error
-		if n.Masque, n.Report, err = registerMasque(ctx, vhttp, sni); err != nil {
+		if n.Masque, n.Report, err = registerMasque(ctx, opts.VHTTP, opts.SNI); err != nil {
 			n.RegFailed = true
 			return n, err
 		}
@@ -104,7 +137,13 @@ func GetMasque(ctx context.Context, accs Accounts, vhttp, sni string, forceNew b
 	}
 	// Транспорт, SNI и таймауты — параметры узла, не регистрации: именно поэтому
 	// H2 и H3 собираются из одной сохранённой записи.
-	n.Masque.ApplyNodeOptions(vhttp, sni)
+	n.Masque.ApplyNodeOptions(opts.VHTTP, opts.SNI)
+	if opts.IdleTimeout != "" {
+		n.Masque.IdleTimeout = opts.IdleTimeout
+	}
+	if opts.KeepAlive != "" {
+		n.Masque.KeepAlive = opts.KeepAlive
+	}
 	var err error
 	n.URI, err = n.Masque.ToMasqueURI()
 	return n, err

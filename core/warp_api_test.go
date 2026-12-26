@@ -199,7 +199,8 @@ func TestWarpThroughAPI(t *testing.T) {
 		}
 		return b
 	}
-	// built — записи собранного конфига по тегу.
+	// built — записи собранного конфига по тегу; сам конфиг — в builtJSON.
+	var builtJSON []byte
 	built := func(t *testing.T, path string) map[string]map[string]any {
 		t.Helper()
 		st := load(t, path)
@@ -216,7 +217,8 @@ func TestWarpThroughAPI(t *testing.T) {
 			Outbounds []map[string]any `json:"outbounds"`
 			Endpoints []map[string]any `json:"endpoints"`
 		}
-		if err := json.Unmarshal(res.ConfigJSON, &cfg); err != nil {
+		builtJSON = res.ConfigJSON
+		if err := json.Unmarshal(builtJSON, &cfg); err != nil {
 			t.Fatal(err)
 		}
 		out := map[string]map[string]any{}
@@ -344,16 +346,20 @@ func TestWarpThroughAPI(t *testing.T) {
 		n, raw := cf.count(), file(t, s.f.path)
 		s.call(400, "POST", "/warp", `{"nope":1}`)
 		for body, field := range map[string]string{
-			`{"transport":"tcp"}`:                        "transport",
-			`{"vhttp":"h2"}`:                             "vhttp",
-			`{"transport":"masque","licenseKey":"x"}`:    "licenseKey",
-			`{"transport":"masque","vhttp":"h9"}`:        "vhttp",
-			`{"preset":"x"}`:                             "preset",
-			`{"obfuscate":false,"preset":"x"}`:           "preset",
-			`{"endpoint":"host:99999"}`:                  "endpoint",
-			`{"quicParams":{"ip":"tcp"}}`:                "quicParams.ip",
-			`{"quicParams":{"jc":0}}`:                    "quicParams.jc",
-			`{"quicParams":{"ip":"dns","ib":"firefox"}}`: "quicParams.ib",
+			`{"transport":"tcp"}`:                                           "transport",
+			`{"vhttp":"h2"}`:                                                "vhttp",
+			`{"transport":"masque","licenseKey":"x"}`:                       "licenseKey",
+			`{"transport":"masque","vhttp":"h9"}`:                           "vhttp",
+			`{"preset":"x"}`:                                                "preset",
+			`{"idle_timeout":"5m"}`:                                         "idle_timeout",
+			`{"transport":"masque","idle_timeout":"5"}`:                     "idle_timeout",
+			`{"transport":"masque","keep_alive_period":"0s"}`:               "keep_alive_period",
+			`{"transport":"masque","vhttp":"h2","keep_alive_period":"15s"}`: "keep_alive_period",
+			`{"obfuscate":false,"preset":"x"}`:                              "preset",
+			`{"endpoint":"host:99999"}`:                                     "endpoint",
+			`{"quicParams":{"ip":"tcp"}}`:                                   "quicParams.ip",
+			`{"quicParams":{"jc":0}}`:                                       "quicParams.jc",
+			`{"quicParams":{"ip":"dns","ib":"firefox"}}`:                    "quicParams.ib",
 		} {
 			if out := s.call(422, "POST", "/warp", body); out["field"] != field {
 				t.Errorf("%s: %v", body, out)
@@ -380,6 +386,8 @@ func TestWarpThroughAPI(t *testing.T) {
 			t.Errorf("a refused license replaced the saved WARP+ registration: %+v", wg)
 		}
 		masque := s.call(201, "POST", "/warp", `{"transport":"masque","vhttp":"h2","sni":"example.org"}`)
+		timed := s.call(201, "POST", "/warp", `{"transport":"masque","idle_timeout":"7m","keep_alive_period":"15s"}`)
+		off := s.call(201, "POST", "/warp", `{"transport":"masque","vhttp":"h3","idle_timeout":"0s","keep_alive_period":"-1s"}`)
 		// Без обфускации адрес один, и второй такой же сервер — повтор.
 		s.call(201, "POST", "/warp", `{"obfuscate":false}`)
 		s.call(409, "POST", "/warp", `{"obfuscate":false}`)
@@ -396,9 +404,36 @@ func TestWarpThroughAPI(t *testing.T) {
 		if text, _ := json.Marshal(cfg[tag(masque)]); !strings.Contains(string(text), `"h2"`) || !strings.Contains(string(text), "example.org") {
 			t.Errorf("config of the MASQUE server: %s", text)
 		}
+		if o := cfg[tag(masque)]; o["idle_timeout"] != "5m" || o["keep_alive_period"] != "30s" {
+			t.Errorf("default timeouts: %v", o)
+		}
+		if o := cfg[tag(timed)]; o["idle_timeout"] != "7m" || o["keep_alive_period"] != "15s" {
+			t.Errorf("own timeouts: %v", o)
+		}
+		if o := cfg[tag(off)]; o["idle_timeout"] != "0s" || o["keep_alive_period"] != "-1s" {
+			t.Errorf("timeouts switched off: %v", o)
+		}
 		if cfg[tag(plus)] == nil {
 			t.Errorf("no %q in the config", tag(plus))
 		}
+		// Ядру 1.15 те же серверы уходят в его форме; срок сна там общий.
+		var raised struct {
+			Endpoints []map[string]any `json:"endpoints"`
+			LX        map[string]any   `json:"lx"`
+		}
+		if err := json.Unmarshal(config.GateConfigJSONForCore(builtJSON, "1.15.0-lx.1-rc.13"), &raised); err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, e := range raised.Endpoints {
+			if e["tag"] == tag(timed) {
+				found = e["type"] == "masque-client" && e["keep_alive_period"] == "15s"
+			}
+		}
+		if !found {
+			t.Errorf("core 1.15: no %q with its keep-alive", tag(timed))
+		}
+		t.Logf("core 1.15: lx = %v", raised.LX)
 	})
 
 	t.Run("one at a time and stop", func(t *testing.T) {

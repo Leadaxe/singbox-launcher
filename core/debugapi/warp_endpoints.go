@@ -200,6 +200,8 @@ type warpManualReq struct {
 	QuicParams *warpQuicReq `json:"quicParams"`
 	VHTTP      *string      `json:"vhttp"`
 	SNI        *string      `json:"sni"`
+	Idle       *string      `json:"idle_timeout"`
+	KeepAlive  *string      `json:"keep_alive_period"`
 }
 
 func warpText(p *string) string {
@@ -237,9 +239,13 @@ func (req *warpManualReq) wireguard() (warp.RegisterOptions, error) {
 		LicenseKey: warpText(req.LicenseKey), Endpoint: warpText(req.Endpoint),
 		Obfuscate: req.Obfuscate == nil || *req.Obfuscate, Quic: warp.ManualQuicParams(),
 	}
-	for field, sent := range map[string]bool{"vhttp": req.VHTTP != nil, "sni": req.SNI != nil} {
+	for field, sent := range map[string]bool{"vhttp": req.VHTTP != nil, "sni": req.SNI != nil, "idle_timeout": req.Idle != nil, "keep_alive_period": req.KeepAlive != nil} {
 		if sent {
-			return opts, warpRefuse(field, "%s applies only with \"transport\": \"masque\"; the masquerade domain of WireGuard is quicParams.sni", field)
+			note := ""
+			if field == "sni" {
+				note = "; the masquerade domain of WireGuard is quicParams.sni"
+			}
+			return opts, warpRefuse(field, "%s applies only with \"transport\": \"masque\"%s", field, note)
 		}
 	}
 	if opts.Endpoint != "" {
@@ -305,18 +311,34 @@ func (req *warpManualReq) wireguard() (warp.RegisterOptions, error) {
 	return opts, nil
 }
 
-// masque — версия HTTP и SNI узла MASQUE; пустой SNI — случайный из пула.
-func (req *warpManualReq) masque() (vhttp, sni string, err error) {
+// masque — параметры узла MASQUE; пустой SNI — случайный из пула.
+func (req *warpManualReq) masque() (opts warp.MasqueOptions, err error) {
 	for field, sent := range map[string]bool{
 		"licenseKey": req.LicenseKey != nil, "endpoint": req.Endpoint != nil, "obfuscate": req.Obfuscate != nil,
 		"preset": req.Preset != nil, "quicParams": req.QuicParams != nil,
 	} {
 		if sent {
-			return "", "", warpRefuse(field, "%s applies only with \"transport\": \"wireguard\"", field)
+			return opts, warpRefuse(field, "%s applies only with \"transport\": \"wireguard\"", field)
 		}
 	}
-	vhttp, err = warpEnum("vhttp", req.VHTTP, "masque", "vhttp", warp.DefaultVHTTP())
-	return vhttp, warpText(req.SNI), err
+	opts.SNI, opts.IdleTimeout, opts.KeepAlive = warpText(req.SNI), warpText(req.Idle), warpText(req.KeepAlive)
+	if opts.VHTTP, err = warpEnum("vhttp", req.VHTTP, "masque", "vhttp", warp.DefaultVHTTP()); err != nil {
+		return opts, err
+	}
+	if opts.IdleTimeout != "" {
+		if d, err := time.ParseDuration(opts.IdleTimeout); err != nil || d < 0 {
+			return opts, warpRefuse("idle_timeout", "idle_timeout must be a duration such as 5m, or 0s to never put the tunnel to sleep")
+		}
+	}
+	if opts.KeepAlive != "" {
+		if opts.VHTTP == "h2" {
+			return opts, warpRefuse("keep_alive_period", "keep_alive_period applies only with vhttp auto or h3")
+		}
+		if d, err := time.ParseDuration(opts.KeepAlive); err != nil || d == 0 {
+			return opts, warpRefuse("keep_alive_period", "keep_alive_period must be a duration such as 30s, or -1s to switch it off")
+		}
+	}
+	return opts, nil
 }
 
 func (s *Server) warpManual(w http.ResponseWriter, r *http.Request, acc stateAccess) {
@@ -329,7 +351,7 @@ func (s *Server) warpManual(w http.ResponseWriter, r *http.Request, acc stateAcc
 		return
 	}
 	var opts warp.RegisterOptions
-	var vhttp, sni string
+	var masque warp.MasqueOptions
 	var err error
 	transport := warpText(req.Transport)
 	switch transport {
@@ -337,7 +359,7 @@ func (s *Server) warpManual(w http.ResponseWriter, r *http.Request, acc stateAcc
 		transport = "wireguard"
 		opts, err = req.wireguard()
 	case "masque":
-		vhttp, sni, err = req.masque()
+		masque, err = req.masque()
 	default:
 		err = warpRefuse("transport", "transport %q is unknown: use wireguard or masque", transport)
 	}
@@ -374,7 +396,7 @@ func (s *Server) warpManual(w http.ResponseWriter, r *http.Request, acc stateAcc
 	var node warp.Node
 	forceNew := req.ForceNew != nil && *req.ForceNew
 	if transport == "masque" {
-		node, err = warp.GetMasque(context.Background(), accounts, vhttp, sni, forceNew)
+		node, err = warp.GetMasque(context.Background(), accounts, masque, forceNew)
 	} else {
 		node, err = warp.GetWireguard(context.Background(), accounts, opts, forceNew)
 	}
@@ -399,6 +421,7 @@ func (s *Server) warpManual(w http.ResponseWriter, r *http.Request, acc stateAcc
 	} else {
 		out["endpoint"], out["address"] = net.JoinHostPort(node.Masque.Server, strconv.Itoa(node.Masque.Port)), node.Masque.ClientV4
 		out["vhttp"], out["sni"] = node.Masque.VHTTP, node.Masque.SNI
+		out["idle_timeout"], out["keep_alive_period"] = node.Masque.IdleTimeout, node.Masque.KeepAlive
 	}
 	s.changeItem(w, acc, func(st *state.State) (change, error) {
 		res, err := stateedit.AddServers(st, s.editTemplate(), stateedit.AddServersRequest{Input: node.URI, Folder: folder})

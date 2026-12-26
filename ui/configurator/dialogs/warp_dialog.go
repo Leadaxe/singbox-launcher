@@ -11,6 +11,7 @@ package dialogs
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 
@@ -171,10 +172,17 @@ func buildWarpManualTab(presenter *wizardpresentation.WizardPresenter, win fyne.
 
 	cancelButton := widget.NewButton(locale.T("Cancel"), closeWindow)
 	createButton := widget.NewButton(locale.T("Create"), func() {
-		closeWindow()
 		if transport.Selected == locale.T("MASQUE") {
-			runMasqueRegistration(win, presenter, onURI, mq.collect(), newKeys.Checked)
+			p, err := mq.collect()
+			if err != nil {
+				// Окно остаётся: введённое не теряется.
+				dialog.ShowError(errors.New(locale.T("Idle timeout and Keep-alive must be whole numbers.")), manualWindow(content, win))
+				return
+			}
+			closeWindow()
+			runMasqueRegistration(win, presenter, onURI, p, newKeys.Checked)
 		} else {
+			closeWindow()
 			runWarpRegistration(win, presenter, onURI, wg.collect(), newKeys.Checked)
 		}
 	})
@@ -185,6 +193,17 @@ func buildWarpManualTab(presenter *wizardpresentation.WizardPresenter, win fyne.
 	)
 
 	return container.NewBorder(nil, buttons, nil, nil, scroll)
+}
+
+// manualWindow — окно, где стоит форма; пока её нет на экране — win.
+func manualWindow(form fyne.CanvasObject, win fyne.Window) fyne.Window {
+	c := fyne.CurrentApp().Driver().CanvasForObject(form)
+	for _, w := range fyne.CurrentApp().Driver().AllWindows() {
+		if w.Canvas() == c {
+			return w
+		}
+	}
+	return win
 }
 
 // ---- WireGuard / AmneziaWG section ----
@@ -310,7 +329,7 @@ func newWarpWGSection() *warpWGSection {
 
 type warpMasqueSection struct {
 	container *fyne.Container
-	collect   func() masqueRegParams
+	collect   func() (warp.MasqueOptions, error)
 }
 
 func newWarpMasqueSection() *warpMasqueSection {
@@ -350,8 +369,15 @@ func newWarpMasqueSection() *warpMasqueSection {
 		fynewidget.NewSettingsRow(locale.T("Idle timeout (min)"), "", fynewidget.FixedWidth(110, idle)),
 		keepRow,
 	))
-	collect := func() masqueRegParams {
-		return masqueRegParams{vhttp: vhttp.Selected, sni: sni.Text}
+	collect := func() (warp.MasqueOptions, error) {
+		p := warp.MasqueOptions{VHTTP: vhttp.Selected, SNI: sni.Text}
+		seconds := keep.Text
+		if !keepRow.Visible() {
+			seconds = ""
+		}
+		var err error
+		p.IdleTimeout, p.KeepAlive, err = warp.MasqueTimeouts(idle.Text, seconds)
+		return p, err
 	}
 	return &warpMasqueSection{container: box, collect: collect}
 }
@@ -366,11 +392,6 @@ type warpRegParams struct {
 	quic           warp.QuicParams
 }
 
-type masqueRegParams struct {
-	vhttp string
-	sni   string
-}
-
 func runWarpRegistration(win fyne.Window, presenter *wizardpresentation.WizardPresenter, onURI func(string), p warpRegParams, forceNew bool) {
 	getWarp(win, onURI, func() (warp.Node, error) {
 		return warp.GetWireguard(context.Background(), draftWarpAccounts(presenter), warp.RegisterOptions{
@@ -383,9 +404,9 @@ func runWarpRegistration(win fyne.Window, presenter *wizardpresentation.WizardPr
 	})
 }
 
-func runMasqueRegistration(win fyne.Window, presenter *wizardpresentation.WizardPresenter, onURI func(string), p masqueRegParams, forceNew bool) {
+func runMasqueRegistration(win fyne.Window, presenter *wizardpresentation.WizardPresenter, onURI func(string), p warp.MasqueOptions, forceNew bool) {
 	getWarp(win, onURI, func() (warp.Node, error) {
-		return warp.GetMasque(context.Background(), draftWarpAccounts(presenter), p.vhttp, p.sni, forceNew)
+		return warp.GetMasque(context.Background(), draftWarpAccounts(presenter), p, forceNew)
 	})
 }
 

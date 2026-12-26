@@ -2119,6 +2119,9 @@
   "Idle timeout (min)": {
     "value": "Idle timeout (мин)"
   },
+  "Idle timeout and Keep-alive must be whole numbers.": {
+    "value": "Idle timeout и Keep-alive должны быть целыми числами."
+  },
   "Keep-alive (sec)": {
     "value": "Keep-alive (сек)"
   },
