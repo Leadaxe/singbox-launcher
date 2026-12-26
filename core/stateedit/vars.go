@@ -489,14 +489,6 @@ func (e *VarsEditor) Patch(patch map[string]*string) (*VarsChange, error) {
 	return res, nil
 }
 
-func sortedNames(patch map[string]*string) []string {
-	set := make(map[string]bool, len(patch))
-	for name := range patch {
-		set[name] = true
-	}
-	return sortedSet(set)
-}
-
 // cascade — on_change присланных полей, как в окне: сброс его не зовёт, а
 // присланное значение каскад не перебивает.
 func (e *VarsEditor) cascade(next map[string]string, changed []string, patch map[string]*string) {

@@ -366,3 +366,5 @@ func GetFolder(st *state.State, ref string) (FolderView, state.Source, error) {
 	record.Nodes = nil
 	return folderView(&st.Sources[i]), record, nil
 }
+
+func isNull(raw json.RawMessage) bool { return string(raw) == "null" }

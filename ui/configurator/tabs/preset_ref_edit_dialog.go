@@ -20,7 +20,6 @@ import (
 	"encoding/json"
 	"errors"
 	"sort"
-	"strconv"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -55,10 +54,7 @@ const numberEntryNotANumberText = "Must be a number."
 // подставит 0 или умолчание), иначе целое. Общая для number у переменной
 // пресета и int у переменной шаблона на вкладке Settings (SPEC 143 Т12).
 func numberEntryValidator(s string) error {
-	if strings.TrimSpace(s) == "" {
-		return nil
-	}
-	if _, err := strconv.Atoi(strings.TrimSpace(s)); err != nil {
+	if !wizardtemplate.IntVarValueOK(s) {
 		return errors.New(locale.T(numberEntryNotANumberText))
 	}
 	return nil
