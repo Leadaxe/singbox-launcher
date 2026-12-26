@@ -266,10 +266,11 @@ var endpointDocs = map[string]endpointDoc{
 		Description: "The whole saved state: sources (servers, folders, subscriptions, chains with their nodes), directions, rules, dns, vars. Large and contains keys: prefer the reads of one kind: /state/servers, /state/folders, /state/subscriptions, /state/chains, /state/groups, /state/directions, /state/rules, /state/dns/servers, /state/dns/rules.",
 	},
 	"GET /state/rules": {
-		Description: "{\"rules\":[…]} — routing rules in the order they are applied: kind, name or ref, enabled, num, body, vars. DELETE and PATCH use the same records.",
+		Description: "{\"rules\":[…]} — routing rules in the order they are applied: kind, name or ref, enabled, num, body, vars. DELETE and PATCH use the same records. With brief=1 — one line for each: {num, name or ref, kind, enabled, goes_to: [tags, reject, drop or the action of the rule], dns: it has a DNS part}; a ready rule that chooses no target has an empty goes_to. Start with brief=1 and read one rule with GET /state/rule.",
+		Query:       []helpParam{query("brief", false, "1 — short lines instead of whole records")},
 	},
 	"POST /state/rules": {
-		Description: "Adds one routing rule. Answers {ok, num, diff_summary}. Order matters: the first matching rule wins, lower num goes first. 422 names the wrong field (an unknown outbound lists the known ones). Unknown keys of the record are ignored." + rebuiltNote + schemaNote,
+		Description: "Adds one routing rule. Answers {ok, num, diff_summary}. Order matters: the first matching rule wins, lower num goes first. 422 with field — the same checks as PATCH /state/rule: a taken name, no conditions, an outbound, a DNS server or a rule set file that does not exist (an unknown outbound lists the known ones), a field a ready rule does not have. Unknown keys of the record are ignored." + rebuiltNote + schemaNote,
 		Body: body(`{"kind":"inline","name":"YouTube","body":{"domain_suffix":["youtube.com","googlevideo.com"],"outbound":"proxy-out"}}`,
 			withEnabled(defaultTrue, ruleRecordFields)...),
 	},
@@ -310,7 +311,7 @@ var endpointDocs = map[string]endpointDoc{
 			may("enabled", "boolean", defaultTrue)),
 	},
 	"DELETE /state/dns/servers": {
-		Description: "Deletes a DNS server added by the user. Answers {ok, deleted: {tag, moved?: {target, refs}}}. 409 with conflicts [{kind, name}] — it is in use and nothing is deleted: repeat with target to move everything that uses it. 422 — a template or preset server: switch it off instead." + rebuiltNote,
+		Description: "Deletes a DNS server, your own or one of the template; a template one comes back with POST /state/dns/servers/template. Answers {ok, deleted: {tag, moved?: {target, refs}}}. 409 with conflicts [{kind, name}] — it is in use and nothing is deleted: repeat with target to move everything that uses it. 422 — one the template requires, or a preset one: switch that off instead." + rebuiltNote,
 		Query: []helpParam{
 			query("tag", true, "tag of the server"),
 			query("target", false, "tag of the DNS server that takes its place; it must be on"),
@@ -396,6 +397,31 @@ var endpointDocs = map[string]endpointDoc{
 		Body: body(`{"rule":"YouTube","after":null}`,
 			must("rule", "integer or string", "num of the rule from GET /state/rules, the name of your own rule or the id (ref) of a preset"),
 			must("after", "integer, string or null", "the rule it goes right after, the same way; null — to the first place it may take")),
+	},
+	"POST /state/rules/convert": {
+		Description: "Turns a ready rule into your own rules on its place in the list: they can be edited freely, but updates of the template no longer reach them. Answers {ok, converted: {preset, rules, not_carried}}: not_carried — what the ready rule also gave and the new rules do not (its DNS servers and rules, a node filter). With dry_run=1 nothing is written, the answer is the same: show it to the person first. 422 — a rule that cannot be converted, with the reason." + rebuiltNote + schemaNote,
+		Query:       append([]helpParam{query("dry_run", false, "1 — only show what would come out")}, ruleQuery...),
+	},
+	"POST /state/rules/import/preview": {
+		Description: "What a rules link would add; nothing is written. {plan, rules, dns_servers, dns_rules: [{index, name, added_as (its name is taken here), skipped (why it is not transferred), warnings (a missing Direction or DNS server: the rule comes switched off or without its DNS option), record}]}. Then POST /state/rules/import with the same link and this plan. 422 with field link — the link is damaged, the file cannot be downloaded or is not a rules file.",
+		Body:        body(`{"link":"https://example.com/rules.json"}`, must("link", "string", "lxbox://rules/… from L×Box or the launcher, or the https address of a rules file")),
+	},
+	"POST /state/rules/import": {
+		Description: "Adds the rules of a link after your other rules, as the preview showed. Answers {ok, added: {rules, dns_servers, dns_rules}}. 409 — the file or the settings changed since the preview: ask for it again. New rule sets are not downloaded by this call." + rebuiltNote + schemaNote,
+		Body: body(`{"link":"https://example.com/rules.json","plan":"0a1b2c3d4e5f6071","pick":{"rules":[0,2]}}`,
+			must("link", "string", "the same link as in the preview"),
+			must("plan", "string", "plan from POST /state/rules/import/preview"),
+			may("pick", "object", "index lists of the records to add: rules, dns_servers, dns_rules; a list left out — all that are not skipped, [] — none")),
+	},
+	"GET /state/dns/servers/template": {
+		Description: "{\"servers\":[{tag, title, listed}]} — the DNS servers the template offers; listed false — it was deleted from the list and can be brought back.",
+	},
+	"POST /state/dns/servers/template": {
+		Description: "Brings deleted DNS servers of the template back with its defaults. Answers {ok, changed, servers}. With copy true a server that is in the list is added as your own copy, <tag>_2. 422 — no such server in the template, or it is in the list and copy is not sent." + rebuiltNote + schemaNote,
+		Body: body(`{"tags":["cloudflare_udp"]}`,
+			may("tags", "list of strings", "tags from GET /state/dns/servers/template; either tags or all"),
+			may("all", "boolean", "true — every one that is not in the list"),
+			may("copy", "boolean", "true — a listed one is added as your own copy")),
 	},
 	"GET /state/dns/servers": {
 		Description: "{\"servers\":[{tag, index, kind, enabled, required, off_by, used_by: [{kind, name}], turn_off_needs_target, record}]} in the order of the list; with tag — {\"server\": {…}}. enabled — is it really on; off_by: server (itself), source (the preset rule that brings it is off), both. used_by — what needs the server: final, default_domain_resolver, dns_rule (key), rule, group, server, preset. turn_off_needs_target true — switching it off needs ?target=.",

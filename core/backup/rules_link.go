@@ -578,3 +578,56 @@ func rawLabel(raw json.RawMessage) string {
 	}
 	return ""
 }
+
+// Text — предупреждение словами: текст по-английски (он же ключ перевода) и
+// имена, которые в него подставить.
+func (w RuleImportWarning) Text() (text string, args []interface{}) {
+	switch {
+	case w.Kind == RuleWarnTargetMissing && w.Fallback != "":
+		return "Direction %s does not exist here: set to %s, the rule comes disabled", []interface{}{w.Tag, w.Fallback} // l10n-key
+	case w.Kind == RuleWarnTargetMissing:
+		return "Direction %s does not exist here: the rule comes disabled", []interface{}{w.Tag} // l10n-key
+	case w.Kind == RuleWarnTargetAbsent && w.Fallback != "":
+		return "The rule has no direction: set to %s, the rule comes disabled", []interface{}{w.Fallback} // l10n-key
+	case w.Kind == RuleWarnTargetAbsent:
+		return "The rule has no direction: the rule comes disabled", nil // l10n-key
+	}
+	return "DNS server %s does not exist here: DNS option turned off", []interface{}{w.Tag} // l10n-key
+}
+
+// Pick — записи плана, отмеченные к переносу. Сервер файла, который не отметили,
+// не приедет: DNS-зеркало правила на него выключается, как на сервер, которого
+// нет (BACKUP.md §12 п. 6). Негодная запись не берётся и отмеченной.
+func (p RulesImportPlan) Pick(rules, dnsServers, dnsRules []bool, env RulesImportEnv) ([]state.Rule, []state.DNSServer, []state.DNSRule) {
+	var outServers []state.DNSServer
+	tags := map[string]bool{}
+	for t := range env.DNSServerTags {
+		tags[t] = true
+	}
+	for i, it := range p.DNSServers {
+		if dnsServers[i] && it.OK {
+			outServers = append(outServers, it.Server)
+			tags[it.Server.Tag] = true
+		}
+	}
+	var outRules []state.Rule
+	for i, it := range p.Rules {
+		if !rules[i] || !it.OK {
+			continue
+		}
+		r := it.Rule
+		if d := r.DNS; d != nil && d.ServerTag != "" && !tags[d.ServerTag] {
+			off := *d
+			off.Enabled, off.ServerTag = false, ""
+			r.DNS = &off
+		}
+		outRules = append(outRules, r)
+	}
+	var outDNS []state.DNSRule
+	for i, it := range p.DNSRules {
+		if dnsRules[i] && it.OK {
+			outDNS = append(outDNS, it.Rule)
+		}
+	}
+	return outRules, outServers, outDNS
+}

@@ -461,7 +461,7 @@ func (s *Server) stateRuleAddWith(w http.ResponseWriter, r *http.Request, acc st
 	rule.Enabled = req.Enabled == nil || *req.Enabled
 	var out map[string]any
 	if !s.editState(w, acc, func(st *state.State) error {
-		num, err := stateedit.AddRule(st, s.editTemplate(), rule)
+		num, err := stateedit.AddRule(st, s.editTemplate(), s.recordVarDeclsFor(st), rule)
 		if err != nil {
 			return err
 		}

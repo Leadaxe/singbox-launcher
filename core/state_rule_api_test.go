@@ -17,6 +17,41 @@ import (
 	"singbox-launcher/internal/platform"
 )
 
+// debugAPI сохраняет s настройками этого компьютера и машины router и отдаёт
+// вызов Debug API над ними.
+func (l *spec129Launcher) debugAPI(t *testing.T, s *state.State) func(want int, method, path, body string) map[string]any {
+	t.Helper()
+	if err := s.Save(l.statePath); err != nil {
+		t.Fatal(err)
+	}
+	registry := services.NewRemoteRegistry(l.ac.FileService.Layout.Data)
+	if err := os.WriteFile(filepath.Join(l.ac.FileService.Layout.Data.Bin(), "remote-daemons.json"),
+		[]byte(`[{"id":"router","name":"router","addr":"192.0.2.9:19091"}]`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Save(platform.GetWizardStatePathFor(l.ac.FileService.Layout.Data, constants.ConfigTargetRemote, "router")); err != nil {
+		t.Fatal(err)
+	}
+	server, err := debugapi.NewServer(&debugAPIFacade{ac: l.ac})
+	if err != nil {
+		t.Fatal(err)
+	}
+	server.EnableRemote(&debugapi.RemoteAPI{Registry: registry, Pool: services.NewTransportPool(registry), DataDir: l.ac.FileService.Layout.Data})
+	api := localAPI{server: server, handler: server.Handler()}
+	return func(want int, method, path, body string) map[string]any {
+		t.Helper()
+		status, _, raw := api.Call(context.Background(), method, path, []byte(body))
+		if status != want {
+			t.Fatalf("%s %s %s: %d %s, want %d", method, path, body, status, raw, want)
+		}
+		var out map[string]any
+		if err := json.Unmarshal(raw, &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+}
+
 // TestStateRuleChangeAndMove — одно правило через API: меняется только
 // присланное, порядок доходит до config.json, отказ ничего не пишет, а замена
 // списка целиком спотыкается только о новую негодную цель.
@@ -47,35 +82,7 @@ func TestStateRuleChangeAndMove(t *testing.T) {
 		own("P", 1005, `[{"port":[1],"outbound":"direct-out"},{"port":[2],"outbound":"direct-out"}]`),
 		preset("russian", 1120, false),
 	}
-	if err := s.Save(l.statePath); err != nil {
-		t.Fatal(err)
-	}
-	registry := services.NewRemoteRegistry(l.ac.FileService.Layout.Data)
-	if err := os.WriteFile(filepath.Join(l.ac.FileService.Layout.Data.Bin(), "remote-daemons.json"),
-		[]byte(`[{"id":"router","name":"router","addr":"192.0.2.9:19091"}]`), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Save(platform.GetWizardStatePathFor(l.ac.FileService.Layout.Data, constants.ConfigTargetRemote, "router")); err != nil {
-		t.Fatal(err)
-	}
-	server, err := debugapi.NewServer(&debugAPIFacade{ac: l.ac})
-	if err != nil {
-		t.Fatal(err)
-	}
-	server.EnableRemote(&debugapi.RemoteAPI{Registry: registry, Pool: services.NewTransportPool(registry), DataDir: l.ac.FileService.Layout.Data})
-	api := localAPI{server: server, handler: server.Handler()}
-	call := func(want int, method, path, body string) map[string]any {
-		t.Helper()
-		status, _, raw := api.Call(context.Background(), method, path, []byte(body))
-		if status != want {
-			t.Fatalf("%s %s %s: %d %s, want %d", method, path, body, status, raw, want)
-		}
-		var out map[string]any
-		if err := json.Unmarshal(raw, &out); err != nil {
-			t.Fatal(err)
-		}
-		return out
-	}
+	call := l.debugAPI(t, s)
 	full := func() map[string]any {
 		t.Helper()
 		out := call(200, "GET", "/state/full", "")
