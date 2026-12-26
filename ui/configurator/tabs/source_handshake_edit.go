@@ -24,6 +24,9 @@ const (
 	handshakeTitleText        = "Handshake detour"
 	handshakeHintText         = "WARP opens through a jump server and keeps its country. Traffic then goes directly."
 	handshakeSetText          = "WARP opens through %s, then traffic goes directly. Websites see that server's country."
+	handshakeGroupText        = "WARP opens through the server chosen in %s, then traffic goes directly."
+	handshakeNewChoiceText    = "A new choice takes effect the next time WARP opens, for example after a restart of the VPN."
+	handshakeDirectNowText    = "Direct is selected: the next time WARP opens, it exits in your country."
 	handshakeDetourSetText    = "Not available with a detour server."
 	handshakeNotAvailableText = "Not available: %s."
 	handshakeLostText         = "%s is not available, so this server is left out of the VPN. Pick another jump server or none."
@@ -68,6 +71,9 @@ func handshakeNote(r wizardbusiness.HandshakeRow) (text string, imp widget.Impor
 	case r.Lost:
 		return locale.Tf(handshakeLostText, r.Target), widget.DangerImportance, true
 	}
+	if r.Group != "" {
+		return locale.Tf(handshakeGroupText, r.Target) + " " + locale.T(handshakeNewChoiceText), widget.MediumImportance, true
+	}
 	return locale.Tf(handshakeSetText, r.Target), widget.MediumImportance, true
 }
 
@@ -76,11 +82,14 @@ type handshakeBlock struct {
 	picker  *treepick.Picker
 	none    string
 	row     wizardbusiness.HandshakeRow
+	// directNow — выбран ли сейчас в группе Direct; ходит в ядро.
+	directNow func(group string) bool
+	asked     int
 }
 
 // newHandshakeBlock — onPick получает выбранную ссылку (nil — «нет»).
-func newHandshakeBlock(win fyne.Window, onPick func(*wizardmodels.NodeLink)) *handshakeBlock {
-	b := &handshakeBlock{none: locale.T("(none)")}
+func newHandshakeBlock(win fyne.Window, directNow func(group string) bool, onPick func(*wizardmodels.NodeLink)) *handshakeBlock {
+	b := &handshakeBlock{none: locale.T("(none)"), directNow: directNow}
 	b.picker = newDetourTreePicker(win, b.none)
 	b.picker.Title = locale.T(handshakeTitleText)
 	b.picker.OnChanged = func(sel string) {
@@ -109,6 +118,7 @@ func newHandshakeBlock(win fyne.Window, onPick func(*wizardmodels.NodeLink)) *ha
 // show — вид под новое состояние узла. false — у протокола такой настройки нет.
 func (b *handshakeBlock) show(r wizardbusiness.HandshakeRow) bool {
 	b.row = r
+	b.asked++
 	if !r.Applies {
 		b.content.Hide()
 		return false
@@ -126,5 +136,19 @@ func (b *handshakeBlock) show(r wizardbusiness.HandshakeRow) bool {
 	b.content.Note.Importance = imp
 	b.content.SetNote(text)
 	b.content.Show()
+	if r.Group != "" && !r.Lost && !r.OldCore && !r.Detour && r.Conflict == "" {
+		go func(asked int) {
+			if !b.directNow(r.Group) {
+				return
+			}
+			fyne.Do(func() {
+				if b.asked != asked { // строка уже о другом
+					return
+				}
+				b.content.Note.Importance = widget.WarningImportance
+				b.content.SetNote(locale.T(handshakeDirectNowText) + " " + locale.T(handshakeNewChoiceText))
+			})
+		}(b.asked)
+	}
 	return true
 }

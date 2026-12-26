@@ -9005,6 +9005,15 @@
   "Handshake detour": {
     "value": "Handshake detour"
   },
+  "WARP opens through the server chosen in %s, then traffic goes directly.": {
+    "value": "WARP откроется через сервер, выбранный в %s, дальше трафик идёт напрямую."
+  },
+  "A new choice takes effect the next time WARP opens, for example after a restart of the VPN.": {
+    "value": "Новый выбор действует со следующего открытия WARP, например после перезапуска VPN."
+  },
+  "Direct is selected: the next time WARP opens, it exits in your country.": {
+    "value": "Выбран Direct: при следующем открытии WARP выйдет в вашей стране."
+  },
   "Not available with a handshake detour.": {
     "value": "Недоступно вместе с Handshake detour."
   },

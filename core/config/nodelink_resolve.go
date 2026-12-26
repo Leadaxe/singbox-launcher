@@ -72,7 +72,7 @@ type NodeLinkTargets struct {
 	// coreVersion — ядро, которое исполнит конфиг: часть пар с handshake_detour
 	// зависит от версии.
 	coreVersion string
-	terminals   map[string]bool
+	terminals   map[string]string
 	// byFolder — узлы папок: folderId → сырой тег → финальный тег.
 	byFolder map[string]map[string]*ParsedNode
 	// byRootTag — корневое пространство финальных тегов (верхние узлы).

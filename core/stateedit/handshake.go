@@ -94,7 +94,8 @@ func jumpServerProblem(st *state.State, td *template.TemplateData, link state.No
 	const (
 		off    = "it is switched off"
 		chain  = "it is a chain"
-		direct = "its traffic can go directly or be blocked"
+		direct = "its traffic goes directly or is blocked"
+		group  = "it can block the traffic, or it picks between servers and a direct connection by itself"
 	)
 	judge := func(n *state.Node, on bool) string {
 		switch {
@@ -120,9 +121,9 @@ func jumpServerProblem(st *state.State, td *template.TemplateData, link state.No
 		}
 		return ""
 	}
-	terminals := []string{directOutTag, template.DefaultDirectionBlockTag}
-	if td != nil {
-		terminals = append(append(terminals, td.DirectionBlockTag()), td.SystemOutboundTags()...)
+	terminals := td.SystemTerminals()
+	if terminals[link.Tag] != "" {
+		return direct
 	}
 	for i := range st.Sources {
 		n := &st.Sources[i].Node
@@ -132,8 +133,8 @@ func jumpServerProblem(st *state.State, td *template.TemplateData, link state.No
 		if n.Tag == link.Tag {
 			return judge(n, true)
 		}
-		if n.Kind == state.SourceKindServer && config.IsTerminalBody(n.Body) {
-			terminals = append(terminals, n.Tag)
+		if typ := config.TerminalBodyType(n.Body); n.Kind == state.SourceKindServer && typ != "" {
+			terminals[n.Tag] = typ
 		}
 	}
 	dirs := build.ResolveDirections(st.Directions, td, build.TargetSpecFromState(st))
@@ -142,8 +143,8 @@ func jumpServerProblem(st *state.State, td *template.TemplateData, link state.No
 			return off
 		}
 	}
-	if config.DirectionsToTerminals(dirs, terminals)[link.Tag] {
-		return direct
+	if config.HandshakeUnfit(dirs, terminals)[link.Tag] {
+		return group
 	}
 	return ""
 }

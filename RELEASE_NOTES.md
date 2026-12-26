@@ -6,11 +6,11 @@
 
 ### Выжимка (RU) — v2.5.2
 
-Выпуск после v2.5.1, **ядро прежнее, `sing-box-lx 1.14.11-lx.61`**, контракт 1.1.275 (был 1.1.271). **AI-чат и Debug API** теперь меняют то же, что вы меняете в окнах: настройки Конфигуратора, правила, Направления, серверы, подписки, папки, цепочки, WARP, — на этом компьютере и на подключённой машине; правка, которую ядро не примет, получает отказ до сохранения. **Проверьте свои настройки:** лицензия WARP+ и таймауты MASQUE в окне Get WARP могли пропасть. **Ядро 1.15** можно попробовать на этом компьютере, на свой страх и риск. Полный список: [2-5-2.md](docs/release_notes/2-5-2.md).
+Выпуск после v2.5.1, **ядро прежнее, `sing-box-lx 1.14.11-lx.61`**, контракт 1.1.276 (был 1.1.271). **AI-чат и Debug API** теперь меняют то же, что вы меняете в окнах: настройки Конфигуратора, правила, Направления, серверы, подписки, папки, цепочки, WARP, — на этом компьютере и на подключённой машине; правка, которую ядро не примет, получает отказ до сохранения. **Проверьте свои настройки:** лицензия WARP+ и таймауты MASQUE в окне Get WARP могли пропасть. **Ядро 1.15** можно попробовать на этом компьютере, на свой страх и риск. Полный список: [2-5-2.md](docs/release_notes/2-5-2.md).
 
 ### Highlights (EN) — v2.5.2
 
-A release after v2.5.1, **core `sing-box-lx 1.14.11-lx.61`, as before**, contract 1.1.275 (was 1.1.271). **The AI chat and the Debug API** now change what you change in the windows: settings of the Configurator, rules, Directions, servers, subscriptions, folders, chains, WARP, on this computer and on a connected machine; a change the core would reject is refused before it is saved. **Check your settings:** the WARP+ license and the MASQUE timeouts entered in Get WARP could be lost. **Core 1.15** can be tried on this computer, at your own risk. Full list: [2-5-2.md](docs/release_notes/2-5-2.md).
+A release after v2.5.1, **core `sing-box-lx 1.14.11-lx.61`, as before**, contract 1.1.276 (was 1.1.271). **The AI chat and the Debug API** now change what you change in the windows: settings of the Configurator, rules, Directions, servers, subscriptions, folders, chains, WARP, on this computer and on a connected machine; a change the core would reject is refused before it is saved. **Check your settings:** the WARP+ license and the MASQUE timeouts entered in Get WARP could be lost. **Core 1.15** can be tried on this computer, at your own risk. Full list: [2-5-2.md](docs/release_notes/2-5-2.md).
 
 ### Выжимка (RU) — v2.5.1
 

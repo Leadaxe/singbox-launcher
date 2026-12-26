@@ -137,6 +137,25 @@ func (p *WizardPresenter) TaildropDoubleCopyChoices(finalTag string) ([]corestat
 	return ac.TaildropDoubleCopyChoices(finalTag), true
 }
 
+// GroupNowDirect — выбран ли сейчас Direct в группе ядра этой цели
+// (core.AppController.GroupNowDirect); не из потока окна.
+func (p *WizardPresenter) GroupNowDirect(group string) bool {
+	m := p.Model()
+	if m == nil {
+		return false
+	}
+	id := ""
+	if m.Target.IsRemote() {
+		if id = m.Target.MachineIDOrEmpty(); id == "" {
+			id = m.MachineID
+		}
+		if id == "" {
+			return false
+		}
+	}
+	return p.Controller().GroupNowDirect(id, group)
+}
+
 // Controller возвращает AppController.
 func (p *WizardPresenter) Controller() *core.AppController {
 	return core.GetController()

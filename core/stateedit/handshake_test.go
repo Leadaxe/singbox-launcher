@@ -44,6 +44,7 @@ func TestSetHandshakeDetour(t *testing.T) {
 		st.Directions = []configtypes.Direction{
 			{Tag: "servers"}, {Tag: "with-direct", AddOutbounds: []string{"direct-out"}},
 			{Tag: "nested", AddOutbounds: []string{"with-direct"}}, {Tag: "own", AddOutbounds: []string{"own-direct"}},
+			{Tag: "auto", Type: "urltest", AddOutbounds: []string{"own-direct"}}, {Tag: "with-block", AddOutbounds: []string{"block-out"}},
 			{Tag: "sleeping", Disabled: true},
 		}
 		return st
@@ -74,9 +75,11 @@ func TestSetHandshakeDetour(t *testing.T) {
 		{name: "chain", tag: "warp", ref: DetourRef{Tag: "chain"}, want: "chain"},
 		{name: "direct", tag: "warp", ref: DetourRef{Tag: "direct-out"}, want: "directly"},
 		{name: "own direct", tag: "warp", ref: DetourRef{Tag: "own-direct"}, want: "directly"},
-		{name: "direction with direct", tag: "warp", ref: DetourRef{Tag: "with-direct"}, want: "directly"},
-		{name: "nested direct", tag: "warp", ref: DetourRef{Tag: "nested"}, want: "directly"},
-		{name: "direction with own direct", tag: "warp", ref: DetourRef{Tag: "own"}, want: "directly"},
+		{name: "direction with direct", tag: "warp", ref: DetourRef{Tag: "with-direct"}},
+		{name: "nested direct", tag: "warp", ref: DetourRef{Tag: "nested"}},
+		{name: "direction with own direct", tag: "warp", ref: DetourRef{Tag: "own"}},
+		{name: "auto-select with direct", tag: "warp", ref: DetourRef{Tag: "auto"}, want: "by itself"},
+		{name: "direction with a block", tag: "warp", ref: DetourRef{Tag: "with-block"}, want: "block"},
 		{name: "missing", tag: "warp", ref: DetourRef{Tag: "nope"}, want: "unknown"},
 	} {
 		t.Run(c.name, func(t *testing.T) {

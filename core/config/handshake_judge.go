@@ -63,40 +63,50 @@ func JudgeHandshake(raw []byte, detour bool, coreVersion string) HandshakeVerdic
 	return v
 }
 
-// DirectionsToTerminals — теги групп, через которые трафик может уйти в прямой или
-// блокирующий выход (вглубь): jump-сервером такая группа не бывает. Двойник
-// `-auto` состоит из одних серверов и сюда не попадает.
-func DirectionsToTerminals(dirs []configtypes.Direction, terminals []string) map[string]bool {
-	exits := make(map[string]bool, len(terminals))
-	for _, t := range terminals {
-		if t = strings.TrimSpace(t); t != "" {
-			exits[t] = true
-		}
+// HandshakeUnfit — корневые теги, через которые туннель не открыть
+// (HandshakeTargetFits). До сборки состав Направления по отбору неизвестен: считается,
+// что серверы в нём есть, а пустое разберёт сборка. types — типы прямых и блокирующих
+// выходов по тегам. Двойник `-auto` состоит из одних серверов и сюда не попадает.
+func HandshakeUnfit(dirs []configtypes.Direction, types map[string]string) map[string]bool {
+	const servers = "\x00servers"
+	all := make(map[string]string, len(types)+len(dirs))
+	out := map[string]bool{}
+	for t, typ := range types {
+		all[t] = typ
+		out[t] = true
 	}
 	members := make(map[string][]string, len(dirs))
 	for i := range dirs {
-		list := make([]string, 0, len(dirs[i].AddOutbounds))
+		tag := strings.TrimSpace(dirs[i].Tag)
+		all[tag] = "selector"
+		if dirs[i].Type == "urltest" {
+			all[tag] = "urltest"
+		}
+		list := []string{servers}
 		for _, o := range dirs[i].AddOutbounds {
 			list = append(list, strings.TrimSpace(o))
 		}
-		members[strings.TrimSpace(dirs[i].Tag)] = list
+		members[tag] = list
 	}
-	out := map[string]bool{}
 	for tag := range members {
-		if CanReachTerminal(tag, exits, members) {
+		if !HandshakeTargetFits(tag, all, members) {
 			out[tag] = true
 		}
-	}
-	for t := range exits {
-		out[t] = true
 	}
 	return out
 }
 
-// IsTerminalBody — тело узла — прямой или блокирующий выход.
-func IsTerminalBody(raw []byte) bool {
+// TerminalBodyType — "direct" или "block" у тела прямого или блокирующего выхода;
+// "" у прочих.
+func TerminalBodyType(raw []byte) string {
 	var body struct {
 		Type string `json:"type"`
 	}
-	return json.Unmarshal(raw, &body) == nil && IsTerminalType(body.Type)
+	if json.Unmarshal(raw, &body) != nil || !IsTerminalType(body.Type) {
+		return ""
+	}
+	return body.Type
 }
+
+// IsTerminalBody — тело узла — прямой или блокирующий выход.
+func IsTerminalBody(raw []byte) bool { return TerminalBodyType(raw) != "" }

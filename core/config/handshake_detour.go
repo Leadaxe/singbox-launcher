@@ -88,7 +88,7 @@ func resolveHandshakeDetour(n *ParsedNode, targets *NodeLinkTargets, dropped map
 		return nil
 	}
 	res := targets.Resolve(*n.CanonicalHandshakeDetour)
-	if res.Problem != "" || (res.Node != nil && dropped[res.Node]) || res.Tag == n.Tag || (res.Node == nil && targets.terminals[res.Tag]) {
+	if res.Problem != "" || (res.Node != nil && dropped[res.Node]) || res.Tag == n.Tag || (res.Node == nil && targets.terminals[res.Tag] != "") {
 		return handshakeDetourUnavailable(n)
 	}
 	n.Outbound[buildHandshakeDetourField] = res.Tag
@@ -107,17 +107,17 @@ func handshakeDetourUnavailable(n *ParsedNode) *EmissionWarning {
 		Text: registryWarningText(codeHandshakeDetourUnavailable, params, locale.Tf(emitHandshakeUnavailableText, n.Tag, target))}
 }
 
-// SetTerminals объявляет прямой и блокирующий выходы: открыть туннель через них —
-// выйти со своей страной или не открыть его никогда.
-func (t *NodeLinkTargets) SetTerminals(tags ...string) {
+// SetTerminals объявляет прямой и блокирующий выходы шаблона.
+func (t *NodeLinkTargets) SetTerminals(direct, block string) {
 	if t == nil {
 		return
 	}
-	t.terminals = make(map[string]bool, len(tags))
-	for _, tag := range tags {
-		if tag = strings.TrimSpace(tag); tag != "" {
-			t.terminals[tag] = true
-		}
+	t.terminals = map[string]string{}
+	if direct = strings.TrimSpace(direct); direct != "" {
+		t.terminals[direct] = "direct"
+	}
+	if block = strings.TrimSpace(block); block != "" {
+		t.terminals[block] = "block"
 	}
 }
 
@@ -125,29 +125,48 @@ func (t *NodeLinkTargets) SetTerminals(tags ...string) {
 // своим узлом человека.
 func IsTerminalType(typ string) bool { return typ == "direct" || typ == "block" }
 
-// CanReachTerminal — может ли трафик через tag уйти в прямой или блокирующий
-// выход: tag — такой выход либо группа, в составе которой (вглубь) он есть.
-// Какой член группа выберет на старте, не угадывается. members — куда ведёт
-// группа (весь состав) и цепочка (последняя позиция).
-func CanReachTerminal(tag string, terminals map[string]bool, members map[string][]string) bool {
-	seen := map[string]bool{}
-	var walk func(string) bool
-	walk = func(t string) bool {
-		if terminals[t] {
-			return true
-		}
-		if seen[t] {
-			return false
-		}
-		seen[t] = true
-		for _, m := range members[t] {
-			if walk(m) {
-				return true
-			}
-		}
+// HandshakeTargetFits — можно ли открыть туннель через tag (контракт 1.1.276). Прямой
+// выход рядом с серверами в группе с ручным выбором годится: человек выбирает его
+// сам. Не годятся: сам прямой или блокирующий выход; блокировка где угодно в
+// составе; прямой выход, который может взять автовыбор; группа, где кроме прямого
+// выхода ничего нет. Состав — вглубь. types — типы outbound'ов по тегам, неизвестный
+// тег — сервер; members — куда ведёт группа (весь состав) и цепочка (последняя
+// позиция).
+func HandshakeTargetFits(tag string, types map[string]string, members map[string][]string) bool {
+	if IsTerminalType(types[tag]) {
 		return false
 	}
-	return walk(tag)
+	type step struct {
+		tag  string
+		auto bool
+	}
+	seen := map[step]bool{}
+	direct, server := false, false
+	var walk func(step) bool
+	walk = func(s step) bool {
+		if seen[s] {
+			return true
+		}
+		seen[s] = true
+		switch types[s.tag] {
+		case "block":
+			return false
+		case "direct":
+			direct = true
+			return !s.auto
+		case "selector", "urltest", configtypes.ChainOutboundType:
+			auto := s.auto || types[s.tag] == "urltest"
+			for _, m := range members[s.tag] {
+				if !walk(step{m, auto}) {
+					return false
+				}
+			}
+		default:
+			server = true
+		}
+		return true
+	}
+	return walk(step{tag: tag}) && (server || !direct)
 }
 
 // ExitMembers — члены записи, через которые из неё выходит трафик: у группы все, у
@@ -191,10 +210,10 @@ func markHandshakePaths(nodes []*ParsedNode) {
 }
 
 // dropHandshakeToTerminals снимает узлы, чей помощник в собранном составе групп
-// может увести напрямую или в блок.
-func dropHandshakeToTerminals(nodes []*ParsedNode, proxies []ProxySource, emitted []string, terminals map[string]bool) ([]*ParsedNode, map[string]bool, []EmissionWarning) {
+// не годится (HandshakeTargetFits).
+func dropHandshakeToTerminals(nodes []*ParsedNode, proxies []ProxySource, emitted []string, terminals map[string]string) ([]*ParsedNode, map[string]bool, []EmissionWarning) {
 	var members map[string][]string
-	var exits map[string]bool // terminals и свои узлы такого типа
+	var types map[string]string
 	gone := map[string]bool{}
 	var warnings []EmissionWarning
 	kept := make([]*ParsedNode, 0, len(nodes))
@@ -204,20 +223,17 @@ func dropHandshakeToTerminals(nodes []*ParsedNode, proxies []ProxySource, emitte
 			continue
 		}
 		if members == nil {
-			members, exits = map[string][]string{}, map[string]bool{}
-			for tag := range terminals {
-				exits[tag] = true
+			members, types = map[string][]string{}, map[string]string{}
+			for tag, typ := range terminals {
+				types[tag] = typ
 			}
 			for _, raw := range emitted {
 				if e, ok := parseEmittedSelector(raw); ok {
-					members[e.Tag] = ExitMembers(e.Type, e.Outbounds)
-					if IsTerminalType(e.Type) {
-						exits[e.Tag] = true
-					}
+					members[e.Tag], types[e.Tag] = ExitMembers(e.Type, e.Outbounds), e.Type
 				}
 			}
 		}
-		if !CanReachTerminal(nodeDetourTarget(n), exits, members) {
+		if HandshakeTargetFits(nodeDetourTarget(n), types, members) {
 			kept = append(kept, n)
 			continue
 		}

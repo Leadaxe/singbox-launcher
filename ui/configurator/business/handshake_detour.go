@@ -23,8 +23,10 @@ type HandshakeRow struct {
 	Set    bool
 	Target string
 	// Lost — выбранного в конфиге не будет: удалён, выключен, ведёт обратно или
-	// напрямую.
+	// не годится (config.HandshakeTargetFits).
 	Lost bool
+	// Group — выбрана группа: её тег в работающем ядре. Пусто — сервер.
+	Group string
 
 	Options  []string
 	Selected string
@@ -62,31 +64,58 @@ func HandshakeRowOf(model *wizardmodels.WizardModel, source *corestate.Source, f
 	if source.HandshakeDetour != nil && strings.TrimSpace(source.HandshakeDetour.Tag) != "" {
 		c := row.Choices[row.Selected]
 		row.Set, row.Target, row.Lost = true, c.Label, c.Missing || c.Loop
+		row.Group = handshakeGroup(model, *source.HandshakeDetour, c.Kind)
 	}
 	return row
 }
 
+// handshakeGroup — финальный тег цели, если она группа.
+func handshakeGroup(model *wizardmodels.WizardModel, link corestate.NodeLink, kind DetourKind) string {
+	if link.FolderID != "" {
+		f := findSourceByID(model, link.FolderID)
+		if f == nil {
+			return ""
+		}
+		for i := range f.Nodes {
+			if n := &f.Nodes[i]; n.Kind == wizardmodels.SourceKindAuto && n.Tag == link.Tag {
+				return TailscaleNodeFinalTag(model, link.FolderID, link.Tag)
+			}
+		}
+		return ""
+	}
+	if kind == DetourKindDirection || kind == DetourKindReplaceGroup {
+		return link.Tag
+	}
+	for i := range model.Sources {
+		if s := &model.Sources[i]; s.Kind == wizardmodels.SourceKindAuto && s.NodeTagOrLabel() == link.Tag {
+			return link.Tag
+		}
+	}
+	return ""
+}
+
 // handshakeSkip — корневые имена, которые jump-сервером не бывают: Направления и
-// группы пресетов, откуда трафик может уйти напрямую или в блок.
+// группы пресетов, через которые туннель не открыть (config.HandshakeUnfit).
 func handshakeSkip(model *wizardmodels.WizardModel) map[string]bool {
-	terminals := []string{wizardmodels.DefaultOutboundTag, wizardmodels.RejectActionName, "drop"}
+	terminals := model.TemplateData.SystemTerminals()
+	terminals[wizardmodels.DefaultOutboundTag] = "direct"
+	terminals[wizardmodels.RejectActionName], terminals["drop"] = "block", "block"
 	dirs := model.GlobalOutbounds
 	if td := model.TemplateData; td != nil {
-		terminals = append(terminals, td.SystemOutboundTags()...)
 		dirs = build.ResolveDirections(dirs, td, model.Target)
 		for i := range td.Presets {
 			for _, o := range td.Presets[i].Outbounds {
 				if o.Mode == "" || o.Mode == "add" {
-					dirs = append(dirs, configtypes.Direction{Tag: o.Tag, AddOutbounds: o.AddOutbounds})
+					dirs = append(dirs, configtypes.Direction{Tag: o.Tag, Type: o.Type, AddOutbounds: o.AddOutbounds})
 				}
 			}
 		}
 	}
 	for i := range model.Sources {
 		s := &model.Sources[i]
-		if s.Kind == wizardmodels.SourceKindServer && config.IsTerminalBody(s.Body) {
-			terminals = append(terminals, s.NodeTagOrLabel())
+		if typ := config.TerminalBodyType(s.Body); s.Kind == wizardmodels.SourceKindServer && typ != "" {
+			terminals[s.NodeTagOrLabel()] = typ
 		}
 	}
-	return config.DirectionsToTerminals(dirs, terminals)
+	return config.HandshakeUnfit(dirs, terminals)
 }

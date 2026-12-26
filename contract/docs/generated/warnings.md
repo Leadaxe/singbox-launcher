@@ -1308,10 +1308,10 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 **Node {tag} left out: it cannot be opened through {target}**
 
 - **What happened:** WARP node {tag} is opened through {target} to exit in its country, but {target} is missing or does not guarantee that. The node was left out of the config on purpose: it could silently exit in your own country.
-- **Why it happens:** The server or direction chosen for opening WARP was deleted, switched off or left out of the config itself, or its own path leads back through this WARP node. The same happens when it can connect directly or block: it is a direct outbound, or a direction or group that has a direct connection or a block among its options, even next to servers. A chain cannot open WARP. In a node pasted or imported as JSON the name belongs to someone else's list and points at nothing here.
+- **Why it happens:** The server or direction chosen for opening WARP was deleted, switched off or left out of the config itself, or its own path leads back through this WARP node. The same happens when it is a direct connection or a block itself, or a direction or group where there is a block, where a direct connection is the only option, or where it can be picked automatically. A direct connection next to servers is fine when you choose by hand. A chain cannot open WARP. In a node pasted or imported as JSON the name belongs to someone else's list and points at nothing here.
 - **What you can do:**
   - Bring {target} back: restore it or switch it on.
-  - If {target} is a direction or a group, leave only servers in it, or choose one server for opening WARP.
+  - If {target} is a direction or a group, take the block out of it and leave at least one server; in an automatic one leave only servers. Or choose one server for opening WARP.
   - If the node should open without another server, remove that server where it was chosen: the node will then exit in your own country.
 
 **Where it comes from:**

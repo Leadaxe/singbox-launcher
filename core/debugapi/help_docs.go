@@ -707,7 +707,7 @@ var endpointDocs = map[string]endpointDoc{
 		Body: body(`{"detour":{"tag":"hop"}}`, append([]helpField{
 			may("tag", "string", "new name of the server"),
 			may("detour", "object or null", "{\"tag\": \"…\", \"folder\": \"…\"} sets (folder is optional), null clears"),
-			may("handshake_detour", "object or null", "the jump server, the same form as detour"),
+			may("handshake_detour", "object or null", "the jump server, the same form as detour. A Direction with Direct next to servers is accepted: while Direct is selected in it, WARP exits in the country of the person; a new choice takes effect the next time WARP opens"),
 			may("body", "object", "fields of the body to change, for example {\"server\": \"new.example\", \"tls\": {\"server_name\": \"www.example.com\"}}; sent without other settings"),
 			may("replace_body", "boolean", "with body: true — it is the whole new body, not a change of some fields"),
 			may("raw", "string", "instead of body: a new share link, the text of a .conf or .ovpn, or JSON of the server"),

@@ -1,0 +1,51 @@
+{
+  "_": "Автовыбор с прямым выходом в составе: его взял бы автомат, а не человек, узел выпадает (1.1.276).",
+  "core": "1.15.0-lx.1-rc.10",
+  "sources": [
+    {
+      "kind": "server",
+      "tag": "warp",
+      "enabled": true,
+      "body": {
+        "type": "masque",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2/32",
+        "profile": "cloudflare",
+        "vhttp": "h3"
+      },
+      "handshake_detour": {
+        "tag": "mix"
+      }
+    },
+    {
+      "kind": "server",
+      "tag": "de",
+      "enabled": true,
+      "body": {
+        "type": "trojan",
+        "server": "example-1.com",
+        "server_port": 443,
+        "password": "testpass123"
+      }
+    },
+    {
+      "kind": "auto",
+      "tag": "mix",
+      "enabled": true,
+      "group": {
+        "group_type": "urltest",
+        "members": [
+          {
+            "tag": "de"
+          },
+          {
+            "tag": "direct-out"
+          }
+        ]
+      }
+    }
+  ]
+}

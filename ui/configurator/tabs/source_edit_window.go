@@ -1009,7 +1009,7 @@ func showSourceEditWindowAt(
 		}
 		presenter.MarkAsChanged()
 	}
-	handshakeUI := newHandshakeBlock(win, func(link *wizardmodels.NodeLink) {
+	handshakeUI := newHandshakeBlock(win, presenter.GroupNowDirect, func(link *wizardmodels.NodeLink) {
 		scratch.HandshakeDetour = link
 		refreshHandshake()
 	})
