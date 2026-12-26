@@ -243,7 +243,8 @@ func ChainIntercepts(entries []map[string]interface{}) map[string]ChainIntercept
 //   - handshake_detour у узла позиции ≥ 1: ядро конфиг примет, но трафик узла
 //     пойдёт мимо нижних позиций;
 //   - тег хопа `<цепочка>#<i>` занят;
-//   - rewrite цепочки меняет detour.
+//   - rewrite цепочки меняет detour или под типом узла позиции ≥ 1 несёт не объект
+//     (chain_invalid; тип, которого в цепочке нет, ядру не мешает).
 func ChainDetourProblems(entries []map[string]interface{}) []ChainDetourProblem {
 	g := newChainGraph(entries)
 	byTag, chains := g.byTag, g.chains
@@ -272,12 +273,11 @@ func ChainDetourProblems(entries []map[string]interface{}) []ChainDetourProblem 
 				add(ctag, "chain_hop_tag_taken", "tag “"+ht+"” is reserved for the chain hop but already used", map[string]string{"tag": ht})
 			}
 		}
-		if rw, ok := c["rewrite"].(map[string]interface{}); ok {
-			for typ, patch := range rw {
-				if pm, ok := patch.(map[string]interface{}); ok {
-					if _, has := pm["detour"]; has {
-						add(ctag, "chain_rewrite_detour", "rewrite["+typ+"] cannot change detour", map[string]string{"type": typ})
-					}
+		rewrite, _ := c["rewrite"].(map[string]interface{})
+		for typ, patch := range rewrite {
+			if pm, ok := patch.(map[string]interface{}); ok {
+				if _, has := pm["detour"]; has {
+					add(ctag, "chain_rewrite_detour", "rewrite["+typ+"] cannot change detour", map[string]string{"type": typ})
 				}
 			}
 		}
@@ -285,6 +285,11 @@ func ChainDetourProblems(entries []map[string]interface{}) []ChainDetourProblem 
 			for _, t := range reach(hops[pos]) {
 				if !counted(t) || isGroup(t) {
 					continue
+				}
+				if patch, has := rewrite[typeOf(t)]; has {
+					if _, why := ChainRewriteError(map[string]interface{}{typeOf(t): patch}); why != "" {
+						add(ctag, codeChainInvalid, why, map[string]string{"reason": why})
+					}
 				}
 				if g.handshakeDetour(t) != "" {
 					add(ctag, "chain_hop_handshake_detour", "node “"+t+"” at position "+strconv.Itoa(pos+1)+" is opened through its own server and then connects directly, past the positions below",
@@ -467,6 +472,32 @@ func chainZeroJSON(v interface{}) bool {
 // Text — причина на языке интерфейса (реестр warnings.json).
 func (p ChainDetourProblem) Text() string {
 	return registryWarningText(p.Code, p.Params, p.Reason)
+}
+
+// ChainRewriteError — чем негодна таблица rewrite и для какого типа сервера: ядро
+// ждёт под каждым типом объект опций и с другим значением не грузит весь конфиг.
+// Пусто — годна. Одна у Debug API, вкладки JSON окна и сборки.
+func ChainRewriteError(rewrite map[string]interface{}) (typ, why string) {
+	types := make([]string, 0, len(rewrite))
+	for typ := range rewrite {
+		types = append(types, typ)
+	}
+	sort.Strings(types)
+	for _, typ := range types {
+		if strings.TrimSpace(typ) == "" {
+			return typ, "rewrite: a server type is empty: use the type from sing-box, for example \"vless\""
+		}
+		options, ok := rewrite[typ].(map[string]interface{})
+		if !ok {
+			return typ, "rewrite." + typ + " must be an object with the options of this server type"
+		}
+		for key := range options {
+			if strings.TrimSpace(key) == "" {
+				return typ, "rewrite." + typ + ": the name of an option is empty"
+			}
+		}
+	}
+	return "", ""
 }
 
 // ChainEditProblems — ChainEditIssues текстами реестра на языке UI: с ними окно

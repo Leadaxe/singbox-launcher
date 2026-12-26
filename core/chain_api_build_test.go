@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"singbox-launcher/core/build"
@@ -17,6 +18,12 @@ import (
 
 // builtOutbounds — outbound'ы config.json, собранного из сохранённого состояния.
 func builtOutbounds(t *testing.T, st *state.State, td *template.TemplateData) map[string]string {
+	t.Helper()
+	out, _ := buildState(t, st, td)
+	return out
+}
+
+func buildState(t *testing.T, st *state.State, td *template.TemplateData) (map[string]string, []build.GraphWarning) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "state.json")
 	if err := st.Save(path); err != nil {
@@ -47,7 +54,7 @@ func builtOutbounds(t *testing.T, st *state.State, td *template.TemplateData) ma
 		tag, _ := o["tag"].(string)
 		out[tag] = string(raw)
 	}
-	return out
+	return out, res.GraphWarnings
 }
 
 // chainState — серверы n1…n4 в корне и w в папке, основное Направление.
@@ -88,6 +95,27 @@ func TestNestedChainReachesConfig(t *testing.T) {
 	built := builtOutbounds(t, st, td)
 	if want := `{"outbounds":["inner","n3"],"tag":"outer","type":"chain"}`; built["outer"] != want {
 		t.Errorf("outer chain in the config: %q, want %s", built["outer"], want)
+	}
+}
+
+// TestChainWithBrokenRewriteIsLeftOut — rewrite из импорта или из JSON, где под типом
+// сервера не объект: ядро отвергло бы весь конфиг, поэтому цепочка снимается с
+// причиной. Тип, которого в цепочке нет, ей не мешает.
+func TestChainWithBrokenRewriteIsLeftOut(t *testing.T) {
+	st, td := chainState(t)
+	chain := func(tag, rewrite, first, second string) state.Source {
+		src := state.NewChainSource(tag, []state.NodeLink{{Tag: first}, {Tag: second}})
+		src.Body = json.RawMessage(`{"type":"chain","rewrite":` + rewrite + `}`)
+		return src
+	}
+	st.Sources = append(st.Sources, chain("bad", `{"vless":"x"}`, "n1", "n2"), chain("other", `{"trojan":"x"}`, "n1", "n3"))
+	built, report := buildState(t, st, td)
+	if built["bad"] != "" || built["other"] == "" || built["n2"] == "" {
+		t.Errorf("bad %q, other %q, n2 %q", built["bad"], built["other"], built["n2"])
+	}
+	raw, _ := json.Marshal(report)
+	if s := string(raw); !strings.Contains(s, `"chain_invalid"`) || !strings.Contains(s, "rewrite.vless must be an object") {
+		t.Errorf("the build does not say why: %s", s)
 	}
 }
 

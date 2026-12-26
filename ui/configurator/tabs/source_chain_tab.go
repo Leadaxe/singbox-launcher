@@ -56,12 +56,9 @@ type chainForm struct {
 	built fyne.CanvasObject
 
 	tagEntry *widget.Entry
-	// originalTag — имя на момент открытия окна, и referencedBy — кто на
-	// него ссылается. Нужны, чтобы предупредить о разрыве ссылок при
-	// переименовании: цепочки указывают друг на друга по имени.
-	originalTag  string
-	referencedBy map[string][]string
-	interrupt    *fynewidget.Switch // interrupt_exist_connections (SPEC 124)
+	// originalTag — имя на момент открытия окна.
+	originalTag string
+	interrupt   *fynewidget.Switch // interrupt_exist_connections (SPEC 124)
 
 	// rewrite — таблица переопределений опций звена. Раньше эти настройки
 	// правились только на вкладке JSON, и форма их лишь проносила мимо
@@ -143,9 +140,6 @@ func (f *chainForm) SetCandidates(cands []chainHopCandidate, detourTags map[stri
 	f.nodesKnown = nodesKnown
 	f.rebuildHops()
 }
-
-// SetReferencedBy сообщает форме, кто ссылается на цепочки по имени.
-func (f *chainForm) SetReferencedBy(m map[string][]string) { f.referencedBy = m }
 
 // Tag — имя, введённое пользователем.
 func (f *chainForm) Tag() string {
@@ -281,7 +275,7 @@ func (f *chainForm) Content() fyne.CanvasObject {
 	f.tagEntry = widget.NewEntry()
 	f.tagEntry.SetPlaceHolder(locale.T("Directions and rules reference this name"))
 	f.tagEntry.OnChanged = func(string) {
-		// Предупреждение о разрыве ссылок живёт в списке позиций —
+		// Предупреждение о занятом имени живёт в списке позиций —
 		// перерисовываем его вместе с именем.
 		f.rebuildHops()
 		f.changed()
@@ -393,7 +387,7 @@ func (f *chainForm) blockingProblems() []string {
 // conflicts — всё, что окно говорит о составе: сначала то, с чем Save откажет, за
 // ним предупреждения (stateedit.ChainDraft, общие с Debug API).
 func (f *chainForm) conflicts() []string {
-	d := stateedit.ChainDraft{Tag: f.Tag(), WasTag: f.originalTag, UsedIn: f.referencedBy[f.originalTag]}
+	d := stateedit.ChainDraft{Tag: f.Tag(), WasTag: f.originalTag}
 	for _, link := range f.hops {
 		c, ok := f.lookup[hopLinkKey(link)]
 		tag := f.displayTag(link)

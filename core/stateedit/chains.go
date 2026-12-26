@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
-	"sort"
 	"strings"
 
 	"singbox-launcher/core/build"
@@ -32,7 +31,6 @@ const (
 	chainNestedText        = "A nested chain (%s) is only allowed at the first position — move it to the top or remove it."
 	chainForwardRefText    = "Chains %s are declared below this one in the sources list — a chain may only reference chains above it. Drag them higher, or this chain will not build."
 	chainTagTakenText      = "The name “%s” is already taken by another node, Direction or chain — two outbounds with one tag cannot coexist, this chain will be dropped at build."
-	chainRenameText        = "Chain %s is used as a position by: %s. After renaming, their position will point nowhere — fix those too."
 	chainDetourEntryText   = "The first position (%s) dials through its own detour — the real path is longer than shown: one more hop precedes it that is not in this list."
 	chainDetourIgnoredText = "Positions %s have their own detour — it does not apply inside a chain: a link always dials through the previous position. The path is exactly as shown."
 	chainMissingText       = "These positions are no longer among the available targets: %s. A chain with such a reference will not reach the config."
@@ -47,13 +45,12 @@ type ChainHop struct {
 	Missing  bool   // цели нет или она выключена
 }
 
-// ChainDraft — цепочка до сохранения. WasTag — имя до правки, UsedIn — цепочки,
-// которые называют её прежним именем и сами за новым не пойдут.
+// ChainDraft — цепочка до сохранения. WasTag — имя до правки: ссылки на него
+// переписывает само переименование.
 type ChainDraft struct {
 	Tag, WasTag string
 	Hops        []ChainHop
 	TagTaken    bool
-	UsedIn      []string
 }
 
 // Warnings — что в цепочке не так, но сохранить её можно: по-английски (Debug
@@ -82,13 +79,8 @@ func (d ChainDraft) Warnings(localized bool) []string {
 	if below := tags(0, func(h ChainHop) bool { return h.Below }); below != "" {
 		out = append(out, linkText(chainForwardRefText, below))
 	}
-	if renamed := d.Tag != "" && d.Tag != d.WasTag; renamed {
-		if d.TagTaken {
-			out = append(out, linkText(chainTagTakenText, d.Tag))
-		}
-		if len(d.UsedIn) > 0 {
-			out = append(out, linkText(chainRenameText, d.WasTag, strings.Join(d.UsedIn, ", ")))
-		}
+	if d.TagTaken && d.Tag != "" && d.Tag != d.WasTag {
+		out = append(out, linkText(chainTagTakenText, d.Tag))
 	}
 	// Свой detour узла значит разное: на первой позиции узел идёт как есть и
 	// путь длиннее показанного, а на остальных ядро заменяет detour позицией
@@ -381,8 +373,12 @@ func changeChain(st *state.State, td *template.TemplateData, links *LinkGuard, n
 		c.InterruptExistConnections = *req.Interrupt
 	}
 	if req.Rewrite != nil {
-		if err := checkRewrite(*req.Rewrite); err != nil {
-			return err
+		if typ, why := config.ChainRewriteError(*req.Rewrite); why != "" {
+			field := RewriteField
+			if strings.TrimSpace(typ) != "" {
+				field += "." + typ
+			}
+			return fieldErr(field, "%s. Nothing was changed", why)
 		}
 		c.Rewrite = *req.Rewrite
 	}
@@ -401,7 +397,7 @@ func changeChain(st *state.State, td *template.TemplateData, links *LinkGuard, n
 		for _, p := range config.ChainEditIssues(graph, from, config.ChainOutboundObject(to, c)) {
 			field := HopsField
 			switch p.Code {
-			case "chain_rewrite_detour":
+			case "chain_rewrite_detour", "chain_invalid":
 				field = RewriteField
 			case "chain_hop_tag_taken":
 				field = "tag"
@@ -444,30 +440,6 @@ func checkHops(t *chainTargets, n *state.Node, at int, sent []state.NodeLink) er
 	for i, h := range hops {
 		if i > 0 && h.Chain {
 			return refuse(i, fmt.Sprintf("%q is a chain, and a chain can only be the first hop: put it first or leave it out", h.Tag))
-		}
-	}
-	return nil
-}
-
-func checkRewrite(rewrite map[string]interface{}) error {
-	types := make([]string, 0, len(rewrite))
-	for typ := range rewrite {
-		types = append(types, typ)
-	}
-	sort.Strings(types)
-	for _, typ := range types {
-		if strings.TrimSpace(typ) == "" {
-			return fieldErr(RewriteField, "rewrite: a server type is empty: use the type from sing-box, for example \"vless\". Nothing was changed")
-		}
-		field := RewriteField + "." + typ
-		options, ok := rewrite[typ].(map[string]interface{})
-		if !ok {
-			return fieldErr(field, "%s must be an object with the options of this server type. Nothing was changed", field)
-		}
-		for key := range options {
-			if strings.TrimSpace(key) == "" {
-				return fieldErr(field, "%s: the name of an option is empty. Nothing was changed", field)
-			}
 		}
 	}
 	return nil

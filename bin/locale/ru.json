@@ -1897,9 +1897,6 @@
   "These positions are no longer among the available targets: %s. A chain with such a reference will not reach the config.": {
     "value": "Позиций больше нет среди доступных целей: %s. Цепочка с такой ссылкой в конфиг не попадёт."
   },
-  "Chain %s is used as a position by: %s. After renaming, their position will point nowhere — fix those too.": {
-    "value": "Цепочку %s используют позицией: %s. После переименования их позиция укажет в никуда — поправьте их тоже."
-  },
   "node": {
     "value": "узел"
   },

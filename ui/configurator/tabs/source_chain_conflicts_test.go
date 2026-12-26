@@ -29,7 +29,6 @@ func TestChainFormConflicts(t *testing.T) {
 		f.tagEntry = widget.NewEntry()
 		f.tagEntry.SetText(tag)
 		f.originalTag, f.nodesKnown, f.hops = "self", true, hops
-		f.referencedBy = map[string][]string{"self": {"outer"}}
 		f.graph = func() []map[string]interface{} {
 			return []map[string]interface{}{
 				{"tag": "x", "type": "socks"}, {"tag": "[F] d", "type": "socks"},
@@ -48,7 +47,6 @@ func TestChainFormConflicts(t *testing.T) {
 		"A nested chain (inner, later) is only allowed at the first position — move it to the top or remove it.",
 		"Chains later are declared below this one in the sources list — a chain may only reference chains above it. Drag them higher, or this chain will not build.",
 		"The name “a” is already taken by another node, Direction or chain — two outbounds with one tag cannot coexist, this chain will be dropped at build.",
-		"Chain self is used as a position by: outer. After renaming, their position will point nowhere — fix those too.",
 		"The first position (b) dials through its own detour — the real path is longer than shown: one more hop precedes it that is not in this list.",
 		"Positions [F] d have their own detour — it does not apply inside a chain: a link always dials through the previous position. The path is exactly as shown.",
 		"These positions are no longer among the available targets: gone. A chain with such a reference will not reach the config.",
