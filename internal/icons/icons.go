@@ -62,6 +62,7 @@ var (
 	Traffic       = themed("traffic")
 	Configurator  = themed("configurator")
 	Download      = themed("download")
+	Upload        = themed("upload")
 	Refresh       = themed("refresh")
 	Saved         = themed("saved")
 	Switch        = themed("switch")

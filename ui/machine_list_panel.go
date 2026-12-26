@@ -328,13 +328,13 @@ func newMachineRow(p *machineListPanel) *machineRow {
 		}
 	}
 
-	r.configure = newDottedButton(ttwidget.NewButton(locale.T("Configure"), func() {
+	r.configure = newDottedButton(ttwidget.NewButtonWithIcon(locale.T("Configure"), icons.Configurator, func() {
 		configurator.ShowConfigWizardForMachine(p.ac.UIService.MainWindow, r.d)
 	}))
-	r.deploy = newDottedButton(ttwidget.NewButton(locale.T("Deploy"), func() { p.deployTo(r.d) }))
+	r.deploy = newDottedButton(ttwidget.NewButtonWithIcon(locale.T("Deploy"), icons.Upload, func() { p.deployTo(r.d) }))
 	// RES — файлы, на которые ссылается конфиг машины (SPEC 063). Рядом с
 	// Deploy: тот заливает недостающее молча, а здесь видно, что лежит там.
-	r.resources = widget.NewButton(locale.T("RES"), func() { OpenMachineResourcesWindow(p.ac, r.d) })
+	r.resources = widget.NewButtonWithIcon(locale.T("RES"), icons.Storage, func() { OpenMachineResourcesWindow(p.ac, r.d) })
 	// Стрелка прижата к правому краю: она про раскрытие, а не продолжение
 	// ряда действий.
 	r.more = icon(icons.ChevronDown, locale.T("More tools"), r.toggleTools)
@@ -344,11 +344,11 @@ func newMachineRow(p *machineListPanel) *machineRow {
 	// Инструменты раскрываются под строкой, а не всплывающим меню: блок не
 	// перекрывает соседние машины и не исчезает при промахе мышью.
 	r.tools = newRevealBox(fynewidget.SettingsContent(fynewidget.NewFlowBox(
-		widget.NewButton(locale.T("Traffic profiler"), func() { OpenMachineProfiler(p.ac, r.d) }),
-		widget.NewButton(locale.T("Diagnostics"), func() {
+		widget.NewButtonWithIcon(locale.T("Traffic profiler"), icons.Traffic, func() { OpenMachineProfiler(p.ac, r.d) }),
+		widget.NewButtonWithIcon(locale.T("Diagnostics"), icons.Diagnostics, func() {
 			openCoreDiagnosticsWindow(p.ac, core.CoreTarget{Scope: services.ScopeRemote, MachineID: r.d.ID}, r.d.Name)
 		}),
-		widget.NewButton(locale.T("Host telemetry"), func() { OpenMachineHostWindow(p.ac, r.d) }),
+		widget.NewButtonWithIcon(locale.T("Host telemetry"), icons.Remote, func() { OpenMachineHostWindow(p.ac, r.d) }),
 	)))
 	r.block = fynewidget.NewSettingsBlock("", r.head, r.core, r.actions, r.tools)
 	return r
