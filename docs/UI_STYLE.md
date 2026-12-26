@@ -11,6 +11,8 @@ All launcher windows share one theme. It lives in `internal/uitheme` and is set 
 | What | Rule |
 |---|---|
 | Weight | Noto Sans Medium replaces bold. Fyne draws every button and tab in bold, so bold marked nothing. The font file takes 431 KB and has every character of the previous bold. Chinese comes from the system fonts, as before |
+| Arrows | ← ↑ → ↓ are added to the Regular and Medium files by `internal/uitheme/font/add_arrows.py`. Without them Fyne takes the arrow, and the space after it, from a fallback font |
+| Window size | `fynewidget.CenterOnScreen` shrinks a window that does not fit the screen (Windows and macOS). Call it after `Resize`. The main window is at least 560 high: Full HD at 150 % leaves about 640 |
 | Heading | Style `uitheme.Heading`: real bold. `fyne.TextStyle{Bold: true}` is drawn as Medium |
 | Explanation | Color `uitheme.ColorMuted`, contrast of at least 4.5:1 on a window, a block, a field and a button in both themes |
 | Disabled | Color `theme.ColorNameDisabled`, clearly dimmer than an explanation |
