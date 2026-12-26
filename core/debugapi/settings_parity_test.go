@@ -128,6 +128,7 @@ var parityCalls = []struct {
 	{"warp_wg", "license", apiCall{"POST /warp", "licenseKey"}, ""},
 	{"state", "TargetPlatform", apiCall{callMachine, "goos"}, ""},
 	{"state", "TargetArch", apiCall{callMachine, "goarch"}, ""},
+	{"state", "Comment", apiCall{"POST /state/saved", "comment"}, ""},
 	{"settings", "subscription_user_agent", apiCall{"PATCH /settings/user-agent", "user_agent"}, ""},
 	{"settings", "core_backend_mode", apiCall{"POST /daemon/engine", "mode"}, ""},
 	{"settings", "daemon_address", apiCall{"PATCH /daemon/settings", "addr"}, ""},
@@ -151,9 +152,6 @@ const (
 // parityExceptions — поля без вызова. Причина обязательна; поле, которого больше
 // нет или которое уже принимается под своим именем, из таблицы убирают.
 var parityExceptions = []struct{ records, fields, reason string }{
-	// Ветки, которые ещё не влиты: строка уходит вместе с вливанием.
-	{"state", "Comment", "pending: branch claude/api-misc, named states"},
-
 	{"state", "Sources Directions Rules DNS Mixins WarpAccounts", belowHere},
 	{"state", "Vars", "checked by the names of the template"},
 	{"state", "Version ID CreatedAt UpdatedAt LatePresetsSeeded Migrations Migration", ownWork},
