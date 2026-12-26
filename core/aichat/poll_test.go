@@ -115,9 +115,10 @@ func (p *pollStand) terms(what string, list ...time.Duration) {
 	}
 }
 
-// told — the server knows of the conversations finished and deleted. They are told
-// of in a goroutine: a clock moved before it has started would count its request
-// as one of the terms.
+// told — the server knows of the conversation finished or deleted just now. It is
+// told of in a goroutine: a clock moved before it has started would count its
+// request as one of the terms. After each of them, not after several: one goroutine
+// may tell of all, and the others would still be on their way.
 func (p *pollStand) told() {
 	p.t.Helper()
 	p.wait("the server is told", func() bool {
@@ -252,8 +253,12 @@ func TestTeamMessage(t *testing.T) {
 		*id = p.serverID(chat)
 	}
 	p.c.DeleteChat(deleted)
+	p.told()
 	p.c.FinishChat(finished)
-	p.wait("the server is told", func() bool { return p.asked() == 1 && !strings.Contains(p.head(finished), `"finish"`) })
+	p.told()
+	if strings.Contains(p.head(finished), `"finish"`) {
+		t.Error("the server is told, and the file says it is not")
+	}
 	p.start()
 	release := p.server.hold("busy")
 	busy := p.ask("busy", said("Done."))
@@ -326,6 +331,7 @@ func TestTeamMessage(t *testing.T) {
 	moved := len(p.c.device.Shown)
 	p.c.mu.Unlock()
 	p.c.DeleteChat(first)
+	p.told()
 	n := len(p.c.Chats())
 	if p.look(24 * time.Hour); moved != 4 || len(p.c.Chats()) != n || strings.Contains(p.file(busy), `"shown"`) {
 		t.Errorf("after an update: %d moved, %+v", moved, p.c.Chats())
@@ -531,6 +537,7 @@ func TestPollAtRest(t *testing.T) {
 
 	// Deleted conversations change nothing, the chat that is off does.
 	p.c.DeleteChat(id)
+	p.told()
 	p.look(day)
 	p.start()
 	if n := p.look(restFloor); n != 1 {
@@ -550,14 +557,10 @@ func TestLetters(t *testing.T) {
 	finished := p.c.View().Chat
 	lost := p.ask("lost", said("Yes."))
 	p.wait("the answer", func() bool { return p.answered(lost) })
-	p.c.FinishChat(finished)
-	p.c.FinishChat(lost)
-	p.wait("the server is told", func() bool {
-		p.c.mu.Lock()
-		defer p.c.mu.Unlock()
-		_, open, finish := p.c.toAsk()
-		return !p.c.polling && !open && len(finish) == 0
-	})
+	for _, id := range []string{finished, lost} {
+		p.c.FinishChat(id)
+		p.told()
+	}
 	lostNumber := p.serverID(lost)
 	p.says(messagesOf(p.serverID(finished), "finished", teamText("m1", "Fixed.")),
 		messagesOf(p.serverID(lost), "finished", teamText("m2", "Read already.")), messagesOf("c_other", "open"))

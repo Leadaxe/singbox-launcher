@@ -160,6 +160,7 @@ func TestCompressChat(t *testing.T) {
 	more(compressedAnswer)
 	id = talk("closed")
 	p.c.FinishChat(id)
+	p.told()
 	release = p.server.hold("more")
 	p.c.CompressChat(id)
 	p.wait("the request", func() bool { k, _ := p.lastKinds("more"); return k == evCompress })
