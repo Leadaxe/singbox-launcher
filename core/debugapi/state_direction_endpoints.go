@@ -14,7 +14,7 @@ import (
 // readDirectionFields — присланные поля; незнакомое поле, и внутри auto, — 400,
 // ответ уже написан.
 func readDirectionFields(w http.ResponseWriter, r *http.Request, method string, allowed []string) (stateedit.Fields, bool) {
-	fields, ok := readFields(w, r, method, allowed...)
+	fields, ok := readFieldsWith(w, r, method, method == http.MethodPost, stateedit.DirectionReadFields, allowed)
 	if !ok {
 		return nil, false
 	}

@@ -406,7 +406,8 @@ func dropReason(w *configtypes.Warning) string {
 	if w == nil {
 		return ""
 	}
-	_, text, ok := registry.MustGet().WarningText(w.Code, "en", w.Params)
+	reg := registry.MustGet()
+	_, text, ok := reg.WarningText(w.Code, "en", reg.TextParams(w.Code, w.Path, w.Value, w.Params))
 	if ok && strings.TrimSpace(text) != "" {
 		return text
 	}

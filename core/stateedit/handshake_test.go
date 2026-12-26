@@ -2,6 +2,7 @@ package stateedit
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -93,6 +94,10 @@ func TestSetHandshakeDetour(t *testing.T) {
 			if c.want != "" {
 				if err == nil || !strings.Contains(err.Error(), c.want) {
 					t.Fatalf("got %+v, %v; want %q", res, err, c.want)
+				}
+				var fe *FieldError
+				if c.ref.Tag == "nope" && (!errors.As(err, &fe) || fe.Field != HandshakeDetourField || strings.Contains(fe.Msg, "detour target")) {
+					t.Errorf("the refusal names another field: %#v", err)
 				}
 				if after, _ := json.Marshal(st); string(after) != string(before) {
 					t.Error("a refused request changed the state")

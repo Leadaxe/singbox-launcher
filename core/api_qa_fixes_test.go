@@ -17,6 +17,11 @@ import (
 	"singbox-launcher/ui/configurator/business"
 )
 
+// qaFacade — ядро не запущено: чтение Направлений об этом спрашивает.
+type qaFacade struct{ *buildFacade }
+
+func (qaFacade) IsRunning() bool { return false }
+
 // qaBench — Debug API над файлом состояния и сборка из него.
 type qaBench struct {
 	t   *testing.T
@@ -38,7 +43,7 @@ func newQABench(t *testing.T, seed func(*state.State)) *qaBench {
 		t.Fatal(err)
 	}
 	b := &qaBench{t: t, f: &buildFacade{path: filepath.Join(t.TempDir(), "state.json"), td: td}}
-	if b.srv, err = debugapi.NewServer(b.f); err != nil {
+	if b.srv, err = debugapi.NewServer(qaFacade{b.f}); err != nil {
 		t.Fatal(err)
 	}
 	b.srv.EnableStateEdits(func() debugapi.StateEdits {
@@ -242,5 +247,126 @@ func TestAutoSelectNameIsReserved(t *testing.T) {
 	b.call(200, "PATCH", "/state/directions?tag=CDN", `{"auto":{}}`)
 	if c := b.built(); c.get("CDN-auto")["type"] != "urltest" {
 		t.Errorf("auto-select after the name was freed: %v", c.get("CDN-auto"))
+	}
+}
+
+// TestReadBackIsNoChange — прочитанное, присланное обратно, ничего не меняет и не
+// отвергается, даже если сегодня такое бы не приняли; новое значение судится.
+func TestReadBackIsNoChange(t *testing.T) {
+	const badURL = "192.0.2.1/check"
+	b := newQABench(t, func(st *state.State) {
+		work := state.NewFolderSource("Work")
+		work.ID, work.Nodes = "WORK", []state.Node{qaServer("w1"), qaServer("w2")}
+		work.Replace = &state.FolderReplace{Mode: state.FolderReplaceBoth, Tag: "Fold", Strategy: &state.AutoStrategy{URL: badURL, Interval: "3m"}}
+		work.Detour = &state.NodeLink{Tag: "gone"}
+		sub := state.NewSubscriptionSource("Provider", "https://sub.example/a")
+		sub.Nodes, sub.Detour = []state.Node{qaServer("s1")}, &state.NodeLink{FolderID: "WORK", Tag: "gone"}
+		same := state.NewSubscriptionSource("Same", "https://sub.example/a")
+		grp := state.Source{ID: "GRP", Node: state.Node{Kind: state.SourceKindAuto, Tag: "grp", Enabled: true, Group: &state.AutoGroup{GroupType: "urltest",
+			Strategy: state.AutoStrategy{URL: badURL}, Members: []state.NodeLink{{Type: "node", Tag: "gone"}, {Type: "folder", FolderID: "WORK", Filter: "("}}}}}
+		st.Sources = []state.Source{work, sub, same, grp, {ID: "HOP", Node: qaServer("hop")}}
+		st.Directions = append(st.Directions, configtypes.Direction{Tag: "mine", Type: "selector", AddOutbounds: []string{"direct-out", "no such"},
+			Filters: map[string]interface{}{"tag": "w1"}, PreferredDefault: map[string]interface{}{"tag": "w1"},
+			Auto: &configtypes.DirectionAuto{URL: badURL}})
+	})
+	unchanged := func(path string, body any) {
+		t.Helper()
+		raw, _ := json.Marshal(body)
+		if out := b.call(200, "PATCH", path, string(raw)); out["changed"] != false {
+			t.Errorf("%s %s: %v", path, raw, out)
+		}
+	}
+	for _, tag := range []string{"proxy-out", "mine"} {
+		at := "/state/directions?tag=" + tag
+		body := b.call(200, "GET", at, "")["body"].(map[string]any)
+		unchanged(at, body)
+		for k, v := range body {
+			unchanged(at, map[string]any{k: v})
+		}
+	}
+	for _, name := range []string{"Provider", "Same"} {
+		at := "/state/subscriptions?subscription=" + name
+		out := b.call(200, "GET", at, "")
+		record := out["record"].(map[string]any)
+		send := map[string]any{"name": name, "url": record["url"]}
+		if d := record["detour"]; d != nil {
+			send["detour"] = d
+		}
+		unchanged(at, send)
+	}
+	record := b.call(200, "GET", "/state/folders?folder=Work", "")["record"].(map[string]any)
+	unchanged("/state/folders?folder=Work", map[string]any{"replace": record["replace"], "detour": record["detour"], "name": record["name"]})
+	group := b.call(200, "GET", "/state/groups?tag=grp", "")["group"].(map[string]any)
+	unchanged("/state/groups?tag=grp", map[string]any{"tag": "grp", "enabled": true, "members": group["members"], "strategy": group["strategy"]})
+
+	// Перемена судится по-прежнему, а рядом с нею прежнее не мешает.
+	b.call(422, "PATCH", "/state/directions?tag=mine", `{"filters":{"tag":"w2"}}`)
+	b.call(422, "PATCH", "/state/directions?tag=proxy-out", `{"required":false}`)
+	b.call(422, "PATCH", "/state/directions?tag=mine", `{"disabled":true}`)
+	b.call(422, "PATCH", "/state/directions?tag=mine", `{"auto":{"url":"other"}}`)
+	b.call(200, "PATCH", "/state/directions?tag=mine", `{"filters":{"tag":"w1"},"auto":{"url":"`+badURL+`","interval":"4m"}}`)
+	b.call(200, "PATCH", "/state/folders?folder=Work", `{"replace":{"mode":"both","tag":"Fold","auto":{"url":"`+badURL+`","interval":"5m"}}}`)
+	b.call(422, "PATCH", "/state/groups?tag=grp", `{"strategy":{"url":"other"}}`)
+
+	// Маршрут по умолчанию: тот, что действует, — не перемена.
+	final := b.call(200, "GET", "/state/route", "")["final"].(string)
+	unchanged("/state/route", map[string]any{"final": final})
+	if out := b.call(200, "PATCH", "/state/route", `{"final":"mine"}`); out["changed"] != true {
+		t.Errorf("another route: %v", out)
+	}
+	unchanged("/state/route", map[string]any{"final": "mine"})
+
+	// Без единого поля — своё Направление с первым свободным именем.
+	if out := b.call(200, "POST", "/state/directions", `{}`); out["direction"].(map[string]any)["tag"] != "vpn-1" {
+		t.Errorf("POST {}: %v", out)
+	}
+	if b.built().get("vpn-1") == nil {
+		t.Error("vpn-1 is not in the config")
+	}
+	b.call(400, "PATCH", "/state/directions?tag=mine", `{}`)
+}
+
+// TestRefusalsSayWhatIsWrong — отказ называет поле и нужный вид значения, без
+// подстановок в скобках и без слов разборщика Go.
+func TestRefusalsSayWhatIsWrong(t *testing.T) {
+	b := newQABench(t, func(st *state.State) {
+		ss := state.Node{Kind: state.SourceKindServer, Tag: "ss", Enabled: true, Body: json.RawMessage(`{"type":"shadowsocks","server":"192.0.2.1","server_port":1,"method":"aes-128-gcm","password":"p"}`)}
+		sub := state.NewSubscriptionSource("Provider", "https://sub.example/a")
+		sub.ID, sub.Nodes = "SUB", []state.Node{qaServer("NL one"), qaServer("FI two")}
+		wg := state.Node{Kind: state.SourceKindServer, Tag: "wg", Enabled: true, Body: json.RawMessage(`{"type":"wireguard"}`)}
+		st.Sources = []state.Source{{ID: "SS", Node: ss}, sub, {ID: "WG", Node: wg}}
+	})
+	for _, c := range []struct {
+		code                      int
+		method, path, body, field string
+		want                      string
+	}{
+		{422, "PATCH", "/state/servers?tag=ss", `{"body":{"method":"zzz"}}`, "body", "body rejected: Unsupported encryption method zzz. Nothing was changed"},
+		{422, "PATCH", "/state/subscriptions?subscription=SUB", `{"replace":"Fold"}`, "replace", "replace must be {mode, tag, auto} or null, got a string"},
+		{422, "PATCH", "/state/subscriptions?subscription=SUB", `{"update_interval_hours":"4"}`, "update_interval_hours", "update_interval_hours must be a whole number of hours or null, got a string"},
+		{422, "PATCH", "/state/subscriptions?subscription=SUB", `{"update_interval_hours":1.5}`, "update_interval_hours", "update_interval_hours must be a whole number of hours or null, got 1.5"},
+		{422, "PATCH", "/state/subscriptions?subscription=SUB", `{"identity":7}`, "identity", "identity must be an object or null, got a number"},
+		{422, "PATCH", "/state/subscriptions?subscription=SUB", `{"detour":{"tag":1}}`, "detour", `detour must be {"tag":…, "folder"?:…} or null: tag must be a string, got a number`},
+		{422, "PATCH", "/state/servers?tag=wg", `{"allow_lan":"yes"}`, "allow_lan", "allow_lan must be true, false or null, got a string"},
+		{400, "PATCH", "/state/groups?tag=x", `{"enabled":"yes"}`, "", "invalid body: enabled must be true or false, got a string"},
+		{400, "PATCH", "/state/groups?tag=x", `[1]`, "", "invalid body: must be an object, got a list"},
+	} {
+		out := b.call(c.code, c.method, c.path, c.body)
+		if text, _ := out["error"].(string); text != c.want || (c.field != "" && out["field"] != c.field) {
+			t.Errorf("%s %s:\n got %q, field %v\nwant %q", c.path, c.body, text, out["field"], c.want)
+		}
+	}
+	out := b.call(200, "POST", "/state/servers", `{"input":"ss://enp6OnB3@192.0.2.50:1#zz"}`)
+	if raw, _ := json.Marshal(out["skipped"]); !strings.Contains(string(raw), "encryption method zzz, which") {
+		t.Errorf("a link with an unknown method: %s", raw)
+	}
+
+	// Фильтр члена группы принимается и в форме отбора Направлений.
+	out = b.call(200, "POST", "/state/groups", `{"tag":"g","members":[{"type":"subscription","folder_id":"SUB","filter":"!/NL|DE/i"}]}`)
+	if raw, _ := json.Marshal(out["group"]); !strings.Contains(string(raw), `"filter":"NL|DE"`) || !strings.Contains(string(raw), `"invert":true`) {
+		t.Errorf("filter of a member: %s", raw)
+	}
+	if raw, _ := json.Marshal(b.built().get("g")["outbounds"]); string(raw) != `["FI two"]` {
+		t.Errorf("members of the group in the config: %s", raw)
 	}
 }

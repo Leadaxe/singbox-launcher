@@ -198,9 +198,13 @@ func DefaultRoute(st *state.State, td *template.TemplateData) string {
 }
 
 // SetDefaultRoute ставит маршрут по умолчанию; allowed — цели, которые предлагает
-// окно. Пустой tag — вернуть умолчание шаблона.
-func SetDefaultRoute(st *state.State, tag string, allowed []string) (bool, error) {
+// окно. Пустой tag — вернуть умолчание шаблона. Тот, что действует и сейчас, ничего не
+// меняет.
+func SetDefaultRoute(st *state.State, td *template.TemplateData, tag string, allowed []string) (bool, error) {
 	tag = strings.TrimSpace(tag)
+	if tag != "" && tag == DefaultRoute(st, td) {
+		return false, nil
+	}
 	known := tag == ""
 	for _, a := range allowed {
 		known = known || a == tag

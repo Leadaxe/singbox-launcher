@@ -328,7 +328,7 @@ func TestDirectionsThroughAPI(t *testing.T) {
 		{422, "PATCH", tmpl, `{"addOutbounds":["direct-out","vpn ①"]}`, "addOutbounds", `"vpn ①" stands below "proxy-out" in the list of Directions`},
 		{422, "PATCH", own, `{"addOutbounds":["NL 1"]}`, "addOutbounds", `node "NL 1" cannot be added to a Direction directly — use a filter: send filters`},
 		{422, "PATCH", own, `{"addOutbounds":["ghost"]}`, "addOutbounds", `option "ghost" not found: take names of`},
-		{422, "PATCH", own, `{"tag":"proxy-out-auto"}`, "tag", `tag "proxy-out-auto" is already taken`},
+		{422, "PATCH", own, `{"tag":"proxy-out-auto"}`, "tag", `tag "proxy-out-auto" belongs to the auto-select of Direction "proxy-out"`},
 		{422, "POST", "/state/directions", `{"tag":"DE 1"}`, "tag", `tag "DE 1" is already taken`},
 		{422, "POST", "/state/directions", `{"tag":" "}`, "tag", "a Direction needs a name"},
 		{422, "PATCH", tmpl, `{"tag":"main"}`, "tag", `"proxy-out" comes from the template, its name cannot be changed`},

@@ -27,6 +27,9 @@ var (
 	directionBodyFields  = []string{"addOutbounds", "filters", "preferredDefault", "auto", "options", "type", "comment"}
 	DirectionAddFields   = append([]string{"tag", "enabled"}, directionBodyFields...)
 	DirectionPatchFields = append([]string{"reset"}, DirectionAddFields...)
+	// DirectionReadFields — ключи body из чтения, которых правка не меняет: с нынешним
+	// значением они проходят, с другим — отказ.
+	DirectionReadFields = []string{"required", "ref", "disabled"}
 )
 
 // DirectionForm — что человек видит и меняет на вкладках Settings и Auto-select.
@@ -116,7 +119,7 @@ func CheckAutoFields(f Fields) error {
 	dec := json.NewDecoder(bytes.NewReader(f["auto"]))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&AutoSelectRequest{}); err != nil {
-		return fmt.Errorf("auto: %w", err)
+		return fmt.Errorf("auto: %w", PlainJSON(err))
 	}
 	return nil
 }
@@ -450,6 +453,9 @@ func PatchDirection(st *state.State, td *template.TemplateData, tag string, f Fi
 	if err != nil {
 		return nil, err
 	}
+	if f, err = changedDirectionFields(st, td, i, f); err != nil {
+		return nil, err
+	}
 	names := RootNamesOf(st, td)
 	refuse := watchDirection(st, td, f)
 
@@ -519,6 +525,33 @@ func PatchDirection(st *state.State, td *template.TemplateData, tag string, f Fi
 	res.Changed = string(before) != string(after)
 	res.View, res.Body, err = GetDirection(st, td, st.Directions[i].Tag)
 	return res, err
+}
+
+// changedDirectionFields — присланное без полей, равных тому, что показывает
+// чтение: тело, прочитанное и присланное обратно, — не правка. С reset сравнивать не
+// с чем: он сперва возвращает умолчания.
+func changedDirectionFields(st *state.State, td *template.TemplateData, i int, f Fields) (Fields, error) {
+	_, body := directionView(st, td, i)
+	now := map[string]any{"required": body.Required, "ref": body.Ref, "disabled": st.Directions[i].Disabled}
+	left := f.changedOnly(now)
+	for _, name := range DirectionReadFields {
+		if !left.has(name) {
+			continue
+		}
+		hint := "it comes from the template or from a preset rule"
+		if name == "disabled" {
+			hint = "send enabled"
+		}
+		return nil, fieldErr(name, "%s cannot be changed here: %s. Nothing was changed", name, hint)
+	}
+	if reset, err := f.sentFlag("reset"); err != nil || (reset != nil && *reset) {
+		return left, err
+	}
+	next := left.changedOnly(body, "options", "filters", "preferredDefault", "auto")
+	if next.has("type") && left.has("preferredDefault") {
+		next["preferredDefault"] = left["preferredDefault"] // у другого вида его может не быть
+	}
+	return next, nil
 }
 
 // autoNameFree — отказ, если правка включила автовыбор, а его имя занято: группа не

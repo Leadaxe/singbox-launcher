@@ -283,6 +283,7 @@ func TestSettingsPatchIsAllOrNothing(t *testing.T) {
 		`{"default_subscription_max_nodes":10,"default_subscription_reload":"4x"}`: "default_subscription_reload",
 		`{"default_subscription_max_nodes":-1}`:                                    "default_subscription_max_nodes",
 		`{"hwid":"short"}`:                                                         "hwid",
+		`{"ping_test_url":"abc"}`:                                                  "ping_test_url",
 		`{"ping_test_all_concurrency":7}`:                                          "ping_test_all_concurrency",
 		`{"autostart":true}`:                                                       "autostart",
 	} {

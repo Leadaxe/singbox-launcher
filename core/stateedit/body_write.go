@@ -53,10 +53,7 @@ func RangeEdge(v *float64) string {
 func warningText(w state.NodeWarning) string {
 	text := w.Code
 	if reg, err := registry.Get(); err == nil {
-		params := map[string]string{"path": w.Path, "value": w.Value}
-		for k, v := range w.Params {
-			params[k] = v
-		}
+		params := reg.TextParams(w.Code, w.Path, w.Value, w.Params)
 		if title, _, ok := reg.WarningText(w.Code, "en", params); ok && title != "" {
 			text = title
 		}

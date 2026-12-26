@@ -1,6 +1,7 @@
 package stateedit
 
 import (
+	"errors"
 	"strings"
 
 	"singbox-launcher/core/build"
@@ -68,6 +69,12 @@ func SetHandshakeDetour(st *state.State, td *template.TemplateData, tag, folder 
 		blockTag = td.DirectionBlockTag()
 	}
 	link, err := resolveDetour(st, KnownRuleTargets(st, td), blockTag, *ref)
+	var refused *FieldError
+	if errors.As(err, &refused) && refused.Field == DetourField {
+		// Ту же цель ищет detour; поле и имя — этого запроса.
+		return nil, fieldErr(HandshakeDetourField, "%s. Nothing was changed", strings.NewReplacer(
+			DetourField, HandshakeDetourField, "unknown detour target", "unknown jump server").Replace(refused.Msg))
+	}
 	if err != nil {
 		return nil, err
 	}

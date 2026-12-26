@@ -7364,6 +7364,9 @@
   "Auto-select of %[1]q needs the name %[2]q, and it is already taken: rename or delete what is called %[2]q first.": {
     "value": "Автовыбору Направления %[1]q нужно имя %[2]q, а оно уже занято: сначала переименуйте или удалите то, что называется %[2]q."
   },
+  "The ping test URL must begin with http:// or https://.": {
+    "value": "Адрес проверки должен начинаться с http:// или https://."
+  },
   "%s: this is a circle, the traffic would never get out. Nothing was changed.": {
     "value": "%s: это круг, трафик из него не выйдет. Ничего не изменено."
   },

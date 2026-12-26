@@ -169,7 +169,7 @@ func Describe(in []state.NodeWarning) []Text {
 			if entry, ok := reg.Warning(w.Code); ok && entry.Severity != "" {
 				t.Severity = entry.Severity
 			}
-			if title, body, ok := reg.WarningText(w.Code, lang, paramsOf(w)); ok {
+			if title, body, ok := reg.WarningText(w.Code, lang, reg.TextParams(w.Code, w.Path, w.Value, w.Params)); ok {
 				t.Title, t.Body = title, body
 			}
 			// Причина и решения — отдельные поля реестра: подстановок они не
@@ -193,26 +193,6 @@ func Describe(in []state.NodeWarning) []Text {
 		out = append(out, t)
 	}
 	return out
-}
-
-// paramsOf — параметры подстановки записи вместе с неявными path/value.
-//
-// Копия, а не правка `w.Params`: карта приехала из состояния, и дописывать в
-// неё значило бы менять запись узла на показе.
-func paramsOf(w state.NodeWarning) map[string]string {
-	p := make(map[string]string, len(w.Params)+2)
-	for k, v := range w.Params {
-		p[k] = v
-	}
-	// Явный параметр записи сильнее неявного: если конвейер уже положил свой
-	// path/value, перезаписывать его адресом поля нельзя.
-	if _, has := p["path"]; !has && w.Path != "" {
-		p["path"] = w.Path
-	}
-	if _, has := p["value"]; !has && w.Value != "" {
-		p["value"] = w.Value
-	}
-	return p
 }
 
 // byLevel раскладывает описания на три группы, СОХРАНЯЯ внутри каждой

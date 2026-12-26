@@ -315,8 +315,10 @@ func groupMembers(st *state.State, td *template.TemplateData, sent, old []state.
 		return nil, fieldErr(MembersField, "a group needs at least one member: an empty group is not put into the config. Nothing was changed")
 	}
 	kept := map[string]string{}
+	same := map[state.NodeLink]bool{}
 	for _, m := range old {
 		kept[GroupMemberKey(m)] = m.Type
+		same[m] = true
 	}
 	targets := newMemberTargets(st, td)
 	seen := map[string]int{}
@@ -325,6 +327,11 @@ func groupMembers(st *state.State, td *template.TemplateData, sent, old []state.
 		refuse := func(format string, args ...interface{}) error {
 			field := fmt.Sprintf("%s[%d]", MembersField, i)
 			return fieldErr(field, "%s: %s. Nothing was changed", field, fmt.Sprintf(format, args...))
+		}
+		if _, dup := seen[GroupMemberKey(m)]; same[m] && !dup {
+			seen[GroupMemberKey(m)] = i // уже стоит в группе таким же: судится только новое
+			out = append(out, m)
+			continue
 		}
 		m.Tag, m.FolderID, m.Filter = strings.TrimSpace(m.Tag), strings.TrimSpace(m.FolderID), strings.TrimSpace(m.Filter)
 		switch m.Type {
@@ -343,6 +350,11 @@ func groupMembers(st *state.State, td *template.TemplateData, sent, old []state.
 				return nil, refuse("type %q takes the whole %s and has no tag; for one server of it send type %q with folder_id and tag", m.Type, m.Type, configtypes.LinkTypeNode)
 			case m.FolderID == "":
 				return nil, refuse("folder_id is required for type %q", m.Type)
+			}
+			// Форма отбора Направлений `/…/i` принимается: фильтр члена хранится без
+			// неё, а `!` впереди — это invert.
+			if body, not, wrapped := configtypes.DirectionFilterBody(m.Filter); wrapped {
+				m.Filter, m.Invert = body, m.Invert != not
 			}
 			m.NormalizeFilter()
 			if _, valid := GroupMemberFilter(m); !valid {
@@ -391,6 +403,15 @@ var groupStickyKeys = map[string]bool{
 	"process": true, "domain": true, "base_domain": true, "source_ip": true, "dest_ip": true, "dest_port": true,
 }
 
+// CheckURLKind — каким бывает адрес проверки серверов: для отказа.
+const CheckURLKind = "an http or https address"
+
+// ValidCheckURL — годится ли адрес проверки: у автовыбора, у ping-теста настроек и
+// в его окне.
+func ValidCheckURL(v string) bool {
+	return strings.HasPrefix(v, "http://") || strings.HasPrefix(v, "https://")
+}
+
 // strategyVar — значение-ссылка «@имя»; ok == false — это не ссылка.
 func strategyVar(td *template.TemplateData, field, v string) (ok bool, err error) {
 	if !strings.HasPrefix(v, "@") {
@@ -405,6 +426,33 @@ func strategyVar(td *template.TemplateData, field, v string) (ok bool, err error
 		return false, fieldErr(field, "%s: there is no setting %q", field, v)
 	}
 	return true, nil
+}
+
+// changedFrom — без полей, которые уже стоят в cur; nil — стоят все.
+func (r *AutoSelectRequest) changedFrom(cur *state.AutoStrategy) *AutoSelectRequest {
+	sent := map[string]json.RawMessage{}
+	for name, raw := range map[string]json.RawMessage{
+		"mode": r.Mode, "url": r.URL, "interval": r.Interval, "tolerance": r.Tolerance, "idle_timeout": r.IdleTimeout,
+		"interrupt_exist_connections": r.Interrupt, "pool": r.Pool, "pool_tolerance": r.PoolTolerance, "sticky_hash": r.StickyHash,
+	} {
+		if len(raw) > 0 {
+			sent[name] = raw
+		}
+	}
+	all, err := json.Marshal(sent)
+	now, nowErr := json.Marshal(autoView(cur))
+	if err != nil || nowErr != nil {
+		return r
+	}
+	left := changedKeys(all, now)
+	if left == nil {
+		return nil
+	}
+	out := AutoSelectRequest{}
+	if json.Unmarshal(left, &out) != nil {
+		return r
+	}
+	return &out
 }
 
 // merge — автовыбор с присланными полями поверх cur; def — к чему возвращает
@@ -478,8 +526,8 @@ func (r *AutoSelectRequest) merge(td *template.TemplateData, prefix string, def,
 		out.Mode = configtypes.NormalizeAutoMode(mode)
 	}
 	if err := text("url", r.URL, &out.URL, def.URL, func(v string) bool {
-		return strings.HasPrefix(v, "http://") || strings.HasPrefix(v, "https://")
-	}, "an http or https address"); err != nil {
+		return ValidCheckURL(v)
+	}, CheckURLKind); err != nil {
 		return out, err
 	}
 	const durationText = `a time such as "30s", "5m" or "1h"`
@@ -641,6 +689,9 @@ func PatchGroup(st *state.State, td *template.TemplateData, tag, folder string, 
 	before, err := json.Marshal(n)
 	if err != nil {
 		return fail(err)
+	}
+	if req.Strategy != nil && n.Group.GroupType != "selector" {
+		req.Strategy = req.Strategy.changedFrom(&n.Group.Strategy)
 	}
 	links := WatchLinks(st, td, MembersField)
 	// Группа — копией: снимок до правки держит прежнюю.
