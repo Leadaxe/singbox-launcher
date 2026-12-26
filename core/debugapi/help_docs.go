@@ -141,7 +141,7 @@ const autoSelectDoc = "how the server is picked; merged by fields, null — back
 
 var groupStrategyField = may("strategy", "object", autoSelectDoc)
 
-const directionRefusals = " 422 with field and the reason, nothing is saved: a taken tag, a wrong regular expression, an option that is a server, is not known or stands below this Direction in the list, or a circle — the reason names every step of it. 400 — an unknown field."
+const directionRefusals = " 422 with field and the reason, nothing is saved: a taken tag, a wrong regular expression, an option that is a server, is not known or stands below this Direction in the list, filters or preferredDefault that fit only a server of a folder shown as one group, or a circle — the reason names every step of it. 400 — an unknown field."
 
 var directionBodyFields = []helpField{
 	may("filters", "object", "which servers it takes: {\"tag\": \"/NL|DE/i\"} — name fits the regular expression, \"!/NL|DE/i\" — all the others, without slashes — exactly this name. The name is the one in the config, with the prefix of the subscription. {\"tag\": null} — every server. Other keys (label, host, scheme, comment, flow) narrow it further; keys not sent stay"),
@@ -266,10 +266,11 @@ var endpointDocs = map[string]endpointDoc{
 		Description: "The whole saved state: sources (servers, folders, subscriptions, chains with their nodes), directions, rules, dns, vars. Large and contains keys: prefer the reads of one kind: /state/servers, /state/folders, /state/subscriptions, /state/chains, /state/groups, /state/directions, /state/rules, /state/dns/servers, /state/dns/rules.",
 	},
 	"GET /state/rules": {
-		Description: "{\"rules\":[…]} — routing rules in the order they are applied: kind, name or ref, enabled, num, body, vars. DELETE and PATCH use the same records.",
+		Description: "{\"rules\":[…]} — routing rules in the order they are applied: kind, name or ref, enabled, num, body, vars. DELETE and PATCH use the same records. With brief=1 — one line for each: {num, name or ref, kind, enabled, goes_to: [tags, reject, drop or the action of the rule], dns: it has a DNS part}; a ready rule that chooses no target has an empty goes_to. Start with brief=1 and read one rule with GET /state/rule.",
+		Query:       []helpParam{query("brief", false, "1 — short lines instead of whole records")},
 	},
 	"POST /state/rules": {
-		Description: "Adds one routing rule. Answers {ok, num, diff_summary}. Order matters: the first matching rule wins, lower num goes first. 422 names the wrong field (an unknown outbound lists the known ones). Unknown keys of the record are ignored." + rebuiltNote + schemaNote,
+		Description: "Adds one routing rule. Answers {ok, num, diff_summary}. Order matters: the first matching rule wins, lower num goes first. 422 with field — the same checks as PATCH /state/rule: a taken name, no conditions, an outbound, a DNS server or a rule set file that does not exist (an unknown outbound lists the known ones), a field a ready rule does not have. Unknown keys of the record are ignored." + rebuiltNote + schemaNote,
 		Body: body(`{"kind":"inline","name":"YouTube","body":{"domain_suffix":["youtube.com","googlevideo.com"],"outbound":"proxy-out"}}`,
 			withEnabled(defaultTrue, ruleRecordFields)...),
 	},
@@ -310,7 +311,7 @@ var endpointDocs = map[string]endpointDoc{
 			may("enabled", "boolean", defaultTrue)),
 	},
 	"DELETE /state/dns/servers": {
-		Description: "Deletes a DNS server added by the user. Answers {ok, deleted: {tag, moved?: {target, refs}}}. 409 with conflicts [{kind, name}] — it is in use and nothing is deleted: repeat with target to move everything that uses it. 422 — a template or preset server: switch it off instead." + rebuiltNote,
+		Description: "Deletes a DNS server, your own or one of the template; a template one comes back with POST /state/dns/servers/template. Answers {ok, deleted: {tag, moved?: {target, refs}}}. 409 with conflicts [{kind, name}] — it is in use and nothing is deleted: repeat with target to move everything that uses it. 422 — one the template requires, or a preset one: switch that off instead." + rebuiltNote,
 		Query: []helpParam{
 			query("tag", true, "tag of the server"),
 			query("target", false, "tag of the DNS server that takes its place; it must be on"),
@@ -396,6 +397,31 @@ var endpointDocs = map[string]endpointDoc{
 		Body: body(`{"rule":"YouTube","after":null}`,
 			must("rule", "integer or string", "num of the rule from GET /state/rules, the name of your own rule or the id (ref) of a preset"),
 			must("after", "integer, string or null", "the rule it goes right after, the same way; null — to the first place it may take")),
+	},
+	"POST /state/rules/convert": {
+		Description: "Turns a ready rule into your own rules on its place in the list: they can be edited freely, but updates of the template no longer reach them. Answers {ok, converted: {preset, rules, not_carried}}: not_carried — what the ready rule also gave and the new rules do not (its DNS servers and rules, a node filter). With dry_run=1 nothing is written, the answer is the same: show it to the person first. 422 — a rule that cannot be converted, with the reason." + rebuiltNote + schemaNote,
+		Query:       append([]helpParam{query("dry_run", false, "1 — only show what would come out")}, ruleQuery...),
+	},
+	"POST /state/rules/import/preview": {
+		Description: "What a rules link would add; nothing is written. {plan, rules, dns_servers, dns_rules: [{index, name, added_as (its name is taken here), skipped (why it is not transferred), warnings (a missing Direction or DNS server: the rule comes switched off or without its DNS option), record}]}. Then POST /state/rules/import with the same link and this plan. 422 with field link — the link is damaged, the file cannot be downloaded or is not a rules file.",
+		Body:        body(`{"link":"https://example.com/rules.json"}`, must("link", "string", "lxbox://rules/… from L×Box or the launcher, or the https address of a rules file")),
+	},
+	"POST /state/rules/import": {
+		Description: "Adds the rules of a link after your other rules, as the preview showed. Answers {ok, added: {rules, dns_servers, dns_rules}}. 409 — the file or the settings changed since the preview: ask for it again. New rule sets are not downloaded by this call." + rebuiltNote + schemaNote,
+		Body: body(`{"link":"https://example.com/rules.json","plan":"0a1b2c3d4e5f6071","pick":{"rules":[0,2]}}`,
+			must("link", "string", "the same link as in the preview"),
+			must("plan", "string", "plan from POST /state/rules/import/preview"),
+			may("pick", "object", "index lists of the records to add: rules, dns_servers, dns_rules; a list left out — all that are not skipped, [] — none")),
+	},
+	"GET /state/dns/servers/template": {
+		Description: "{\"servers\":[{tag, title, listed}]} — the DNS servers the template offers; listed false — it was deleted from the list and can be brought back.",
+	},
+	"POST /state/dns/servers/template": {
+		Description: "Brings deleted DNS servers of the template back with its defaults. Answers {ok, changed, servers}. With copy true a server that is in the list is added as your own copy, <tag>_2. 422 — no such server in the template, or it is in the list and copy is not sent." + rebuiltNote + schemaNote,
+		Body: body(`{"tags":["cloudflare_udp"]}`,
+			may("tags", "list of strings", "tags from GET /state/dns/servers/template; either tags or all"),
+			may("all", "boolean", "true — every one that is not in the list"),
+			may("copy", "boolean", "true — a listed one is added as your own copy")),
 	},
 	"GET /state/dns/servers": {
 		Description: "{\"servers\":[{tag, index, kind, enabled, required, off_by, used_by: [{kind, name}], turn_off_needs_target, record}]} in the order of the list; with tag — {\"server\": {…}}. enabled — is it really on; off_by: server (itself), source (the preset rule that brings it is off), both. used_by — what needs the server: final, default_domain_resolver, dns_rule (key), rule, group, server, preset. turn_off_needs_target true — switching it off needs ?target=.",
@@ -543,7 +569,7 @@ var endpointDocs = map[string]endpointDoc{
 	},
 
 	"GET /state/directions": {
-		Description: "{\"directions\":[{tag, enabled, type, source, preset, main, auto, include, changed_fields, used_by: [{kind, name}], exit_count, exits_from, exits}], config_stale} — source: own, template or preset. include — only what is offered besides servers; exits — the names of all the exits as the config has them, not more than 50, with tag not more than 1000: compare their number with exit_count. With tag — {direction, body}: body is what the config is built from, its fields are the ones PATCH takes. changed_fields — what the person changed over the template or the preset." + exitsNote + " For a machine the exits are always from the config built for it here. What a Direction has selected now: GET /assistant/overview.",
+		Description: "{\"directions\":[{tag, enabled, type, source, preset, main, auto, include, changed_fields, warnings, used_by: [{kind, name}], exit_count, exits_from, exits}], config_stale} — source: own, template or preset. include — only what is offered besides servers; exits — the names of all the exits as the config has them, not more than 50, with tag not more than 1000: compare their number with exit_count. With tag — {direction, body}: body is what the config is built from, its fields are the ones PATCH takes. changed_fields — what the person changed over the template or the preset. warnings — which settings do not work: an expression that cannot be read, a server of a folder shown as one group." + exitsNote + " For a machine the exits are always from the config built for it here. What a Direction has selected now: GET /assistant/overview.",
 		Query:       []helpParam{query("tag", false, "one Direction")},
 	},
 	"POST /state/directions": {
@@ -599,7 +625,7 @@ var endpointDocs = map[string]endpointDoc{
 		Body:        enabledBody,
 	},
 	"GET /state/servers": {
-		Description: "{\"servers\":[{tag, kind, type, enabled, off_by, off_reason, folder_id, folder, in_config, config_tag, not_in_config_because, detour, handshake_detour and the settings of PATCH /state/servers that are on}], config_stale} — servers added one by one and members of folders; with all=1 also the nodes of subscriptions and separate chains and groups; with tag — {server, record, config_stale}." + nodeStateNote,
+		Description: "{\"servers\":[{tag, kind, type, enabled, off_by, off_reason, folder_id, folder, in_config, config_tag, not_in_config_because, detour, handshake_detour and the settings of PATCH /state/servers that are on}], config_stale} — servers added one by one and members of folders; with all=1 also the nodes of subscriptions and separate chains and groups; with tag — {server, record, editable, config_stale}: record.body — the content of the server, record.origin.raw — the link, .conf or JSON it was made from, editable.fields — the fields of its body known to the app: [{path, type, values, required, min, max, when}]; editable.note — a change of a subscription node lasts until the subscription is updated." + nodeStateNote,
 		Query: []helpParam{
 			query("all", false, "1 — with the nodes of subscriptions, chains and groups"),
 			query("tag", false, "one server"),
@@ -628,15 +654,19 @@ var endpointDocs = map[string]endpointDoc{
 		Body:        body(`{"subscription":"Provider"}`, must("subscription", "string", "id or name of the subscription")),
 	},
 	"PATCH /state/servers": {
-		Description: "Renames a server (tag, sent alone): the links follow; answers {ok, changed, server, previous, affected, dangling}." + relocateNote + " Or sets or clears the server that this one is connected through (detour) or the jump server a WARP server over MASQUE is opened through (handshake_detour); one of the two per request, without other fields, and a server has only one of them. Other fields are settings of the server: send only those to change, answers {ok, changed, server}; null — off. 422 for a setting this kind of server does not have. handshake_detour: the tunnel is opened through the jump server, then the traffic goes directly, and websites see the country of the jump server; needs core 1.15.0-lx.1-rc.10 or newer where the config runs. Answers {ok, server: {tag, folder_id, detour or handshake_detour, previous, warning}}; warning — it is saved, but the tunnel will not open until this is fixed. 422 for handshake_detour also: not a WARP server, an older or unknown core, HTTP/2, an IPv6 address, a target that is off, a chain, or one whose traffic can go directly or be blocked." + circleNote + detourNote + rebuiltNote + schemaNote,
+		Description: "Renames a server (tag, sent alone): the links follow; answers {ok, changed, server, previous, affected, dangling}." + relocateNote + " Or sets or clears the server that this one is connected through (detour) or the jump server a WARP server over MASQUE is opened through (handshake_detour); one of the two per request, without other fields, and a server has only one of them. Or changes what is inside the server without deleting it: its name, place, detour, switches and links stay. body — fields of record.body over the present ones: an object is merged, a list (peers) is replaced whole, null removes a field; this covers the address, port, keys, TLS, transport, AmneziaWG (jc, jmin, jmax, ip, id, ib; null on every one of them turns it off) and the role in Tailscale (advertise_exit_node, exit_node, accept_routes, disable_taildrop: advertise_exit_node true removes exit_node). body with replace_body true — the whole body, saved as sent. raw — a new share link, .conf, .ovpn or JSON: the body is made from it again; the same raw again drops the edits made since. The name in a link is not taken. After an edit of body the link is not kept, record.origin.raw becomes the body. Answers {ok, changed, server, warnings?, removed?, raw_extras_dropped?}: warnings — what the app thinks of the new body, removed — other fields the rules of the app took out with this change, raw_extras_dropped — parts of a document that do not belong to the server were not kept. 422 — a value does not suit, the reason names it; 409 — another type of server (vless → trojan), unless force is true. A node of a subscription: the change lasts until its next update. Other fields are settings of the server: send only those to change, answers {ok, changed, server}; null — off. 422 for a setting this kind of server does not have. handshake_detour: the tunnel is opened through the jump server, then the traffic goes directly, and websites see the country of the jump server; needs core 1.15.0-lx.1-rc.10 or newer where the config runs. Answers {ok, server: {tag, folder_id, detour or handshake_detour, previous, warning}}; warning — it is saved, but the tunnel will not open until this is fixed. 422 for handshake_detour also: not a WARP server, an older or unknown core, HTTP/2, an IPv6 address, a target that is off, a chain, or one whose traffic can go directly or be blocked." + circleNote + detourNote + rebuiltNote + schemaNote,
 		Query: []helpParam{
 			query("tag", true, "tag of the server"),
-			query("folder", false, "id or name of its folder; omitted — a root server. For detour and handshake_detour also a subscription"),
+			query("folder", false, "id or name of its folder; omitted — a root server. For detour, handshake_detour, body and raw also a subscription"),
 		},
 		Body: body(`{"detour":{"tag":"hop"}}`, append([]helpField{
 			may("tag", "string", "new name of the server"),
 			may("detour", "object or null", "{\"tag\": \"…\", \"folder\": \"…\"} sets (folder is optional), null clears"),
 			may("handshake_detour", "object or null", "the jump server, the same form as detour"),
+			may("body", "object", "fields of the body to change, for example {\"server\": \"new.example\", \"tls\": {\"server_name\": \"www.example.com\"}}; sent without other settings"),
+			may("replace_body", "boolean", "with body: true — it is the whole new body, not a change of some fields"),
+			may("raw", "string", "instead of body: a new share link, the text of a .conf or .ovpn, or JSON of the server"),
+			may("force", "boolean", "with body or raw: true — the type of the server may change"),
 		}, serverSettings...)...),
 	},
 	"DELETE /state/servers": {

@@ -51,7 +51,7 @@ func assertRefuseMultiPeer(t *testing.T, err error) {
 	if err == nil {
 		t.Fatal("expected refuse error, got nil")
 	}
-	want := "ОДИН удалённый сервер"
+	want := "holds one remote server"
 	if !strings.Contains(err.Error(), want) {
 		t.Fatalf("error %q does not contain %q", err.Error(), want)
 	}

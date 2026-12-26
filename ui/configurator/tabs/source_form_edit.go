@@ -20,19 +20,16 @@ package tabs
 
 import (
 	"encoding/json"
-	"fmt"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
 
-	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/configtypes"
-	"singbox-launcher/core/config/nodeflow"
 	"singbox-launcher/core/config/registry"
+	"singbox-launcher/core/stateedit"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
-	"singbox-launcher/internal/nodewarn"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizarddialogs "singbox-launcher/ui/configurator/dialogs"
 	wizardmodels "singbox-launcher/ui/configurator/models"
@@ -72,82 +69,18 @@ func nodeFormEditableNode(node *wizardmodels.Node) string {
 	return scheme
 }
 
-// writeNodeFormBody — запись тела формой тем же конвейером, что у блоков
-// AWG и Tailscale: Sanitize → Emit → StampBodyType, коды узла заново,
-// вердикт ядра снят (тело сменилось). Отказ уровня узла — ОТКАТ.
-//
-// У узла с источником-телом (вид `json`) источник правится вместе с телом,
-// иначе «Regen from raw» вернул бы прежние поля.
+// writeNodeFormBody — запись тела формой (stateedit.WriteBody — та же, что у блоков
+// AWG и Tailscale и у Debug API). Отказ — откат, текст на языке окна.
 func writeNodeFormBody(node *wizardmodels.Node, scheme string, ob map[string]interface{}) error {
-	bodyBefore := node.Body
-	res := nodeflow.Sanitize(scheme, ob)
-	if res.Drop != nil {
-		if msg := nodewarn.Summary(nodewarn.FromParsed([]nodeflow.Warning{*res.Drop})); msg != "" {
-			return fmt.Errorf("%s", msg)
-		}
-		return fmt.Errorf("%s", res.Drop.Code)
-	}
-	emitted, err := nodeflow.Emit(scheme, res.Clean)
-	if err != nil {
-		return err
-	}
-	// Emit снимает managed-ключ "type" — вернуть его обязан пишущий тело.
-	stamped, err := config.StampBodyType(scheme, emitted, ob)
-	if err != nil {
-		return err
-	}
-	node.Body = stamped
-	node.ReplaceDerivedWarnings(nodewarn.FromParsed(res.Warnings))
-	node.RevalidateCoreVerdictAfterBodyChange(bodyBefore)
-	// Источник JSON-узла — тело, которое форма собрала: оно в форме
-	// sing-box, вид `singbox` (у узла `xray` прежний текст Xray заменяется —
-	// правка другим диалектом меняет вид, контракт 1.1.165 §11 п.4).
-	// Запись без смены тела исходник не трогает: набранный текст с
-	// комментариями иначе стал бы голым телом от повторного коммита формы.
-	if (node.Origin == nil || node.Origin.IsJSON()) && !sameJSONValue(bodyBefore, stamped) {
-		o := wizardmodels.Origin{}
-		if node.Origin != nil {
-			o = *node.Origin
-		}
-		o.Kind = wizardmodels.OriginKindSingbox
-		o.Raw = string(stamped)
-		node.Origin = &o
-	}
-	return nil
-}
-
-// replaceSourceWithBody — исходник своего узла после правки формой: тело,
-// которое форма записала, целиком (решение владельца 12.12: любая правка
-// узла — новый источник, «всегда полная замена», вид `singbox`). Ссылка или
-// INI больше не хранятся, и «Regen from raw» пересобирает ровно
-// отредактированное. Связь с подпиской (origin.subUrl узла папки) снимается
-// вместе с прежним исходником — правку не перепишет следующая заливка.
-//
-// Вызывается через sourceAfterFormWrite — только для своего узла (сервер в корне, член папки): узел
-// подписки живёт по правилам подписки.
-//
-// Возвращает true, если связь с подпиской была снята, — вызывающий сообщает
-// об этом один раз.
-func replaceSourceWithBody(node *wizardmodels.Node) bool {
-	if node == nil || len(node.Body) == 0 {
-		return false
-	}
-	unlinked := node.Origin != nil && node.Origin.SubURL != ""
-	// Новый экземпляр, а не правка на месте: копии узла делят *Origin.
-	node.Origin = &wizardmodels.Origin{Kind: wizardmodels.OriginKindSingbox, Raw: string(node.Body)}
-	return unlinked
+	return wizardbusiness.BodyRefusalText(stateedit.WriteBody(node, scheme, ob, nil), nil)
 }
 
 // sourceAfterFormWrite — исходник после записи тела любой формой окна узла
-// (схема, обфускация, Tailscale). settled — тело, которое окно видело до
-// записи. Свой узел (own) со сменившимся телом получает новый исходник
-// (replaceSourceWithBody); запись без смены тела и узел подписки — без
-// изменений. Возвращает true, если узел отвязан от подписки.
+// (схема, обфускация, Tailscale; решение владельца 12.12: любая правка узла —
+// новый источник, «всегда полная замена»). settled — тело, которое окно видело до
+// записи. true — узел отвязан от подписки, вызывающий сообщает об этом один раз.
 func sourceAfterFormWrite(node *wizardmodels.Node, settled json.RawMessage, own bool) bool {
-	if !own || node == nil || sameJSONValue(node.Body, settled) {
-		return false
-	}
-	return replaceSourceWithBody(node)
+	return stateedit.SourceAfterWrite(node, settled, own)
 }
 
 // nodeFormBlock — блок правки узла формой его схемы.

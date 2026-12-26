@@ -31,6 +31,7 @@ import (
 
 	"singbox-launcher/core/build"
 	corestate "singbox-launcher/core/state"
+	"singbox-launcher/core/stateedit"
 	wizardtemplate "singbox-launcher/core/template"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/fynewidget"
@@ -420,7 +421,7 @@ func showEditPresetRefDialog(
 
 	convertButton := widget.NewButton(locale.T("Convert to user rule(s)"), nil)
 	convertButton.Importance = widget.LowImportance
-	if !presetConvertible(tplPreset) {
+	if !stateedit.PresetConvertible(tplPreset) {
 		convertButton.Hide()
 	}
 

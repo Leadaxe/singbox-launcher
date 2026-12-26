@@ -64,17 +64,17 @@ func RuleTargets(st *state.State, td *template.TemplateData) map[string]bool {
 
 // AddRule ставит одно правило на ось и возвращает его номер.
 //
-// Проверки — те, что не пропускает форма правила Конфигуратора: запись
-// разбирается DecodeBody; у inline/srs тело несёт `outbound` или `action`, и
-// цель `outbound` — известная (RuleTargets); у preset `ref`
-// — пресет шаблона, которого ещё нет среди правил и который не голова оси.
+// Проверки — те, что у окна правила и у PatchRule: запись разбирается
+// DecodeBody; у inline/srs имя свободно, есть условие и известная цель, верны
+// DNS и настройки наборов; у preset `ref` — пресет шаблона, которого ещё нет
+// среди правил и который не голова оси, а значения полей — те, что даёт окно.
 //
 // Номер без значения: у пресета — его якорь из шаблона (так пресет встаёт и
 // из библиотеки UI, и при загрузке — MarkRuleOrder), у inline/srs —
 // NextUserRuleNum. Массив остаётся отсортированным по оси. После пресета
 // DNS-записи и Направления пресетов синхронизируются, как при сохранении в
 // Конфигураторе.
-func AddRule(st *state.State, td *template.TemplateData, r state.Rule) (int, error) {
+func AddRule(st *state.State, td *template.TemplateData, decls *state.RecordVarDecls, r state.Rule) (int, error) {
 	// SPEC 188: запись старой формы (`refs` на записи) — к норме 1.1.179 до
 	// проверок: ссылки в тело корня, вид из дерева.
 	state.NormalizeRuleRecord(&r)
@@ -87,7 +87,7 @@ func AddRule(st *state.State, td *template.TemplateData, r state.Rule) (int, err
 	}
 	switch r.Kind {
 	case state.RuleKindInline, state.RuleKindSrs:
-		if err := checkRuleTarget(r, RuleTargets(st, td)); err != nil {
+		if err := checkAddedRule(st, td, decls, &r); err != nil {
 			return 0, err
 		}
 	case state.RuleKindPreset:
@@ -105,6 +105,9 @@ func AddRule(st *state.State, td *template.TemplateData, r state.Rule) (int, err
 			if st.Rules[i].Kind == state.RuleKindPreset && st.Rules[i].Ref == r.Ref {
 				return 0, fieldErr("ref", "preset %q is already in rules (num %d)", r.Ref, ruleNum(st.Rules[i]))
 			}
+		}
+		if err := checkAddedPreset(st, td, &r); err != nil {
+			return 0, err
 		}
 		if r.Num == nil {
 			n := spec.Num

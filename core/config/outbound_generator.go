@@ -83,6 +83,10 @@ type OutboundGenerationResult struct {
 	// — это «подписка не загрузилась», и чинить надо её.
 	EmptyDirections []string
 
+	// DirectionIssues — настройки Направлений, которые сборка не выполняет
+	// (direction_issues.go). Их же слова — в EmissionWarnings.
+	DirectionIssues []DirectionIssue
+
 	// BrokenChains — источники-цепочки (SPEC 110), не ставшие узлами: ядро
 	// без `with_lx_chain`, недошедшая позиция, нарушенный инвариант.
 	// Пользователь обязан узнать, почему настроенный маршрут не работает, —
@@ -1176,8 +1180,11 @@ func GenerateOutboundsFromParserConfig(
 	}
 	emissionWarnings = append(emissionWarnings, detourCycleWarnings(detourCycles, parserConfig.ParserConfig.Proxies,
 		emptiedStates, emptiedRiders)...)
+	issues, issueWarnings := directionIssues(parserConfig.ParserConfig.Outbounds, allNodes, parserConfig.ParserConfig.Proxies)
+	emissionWarnings = append(emissionWarnings, issueWarnings...)
 
 	return &OutboundGenerationResult{
+		DirectionIssues:      issues,
 		OutboundsJSON:        selectorsJSON,
 		EndpointsJSON:        endpointsJSON,
 		NodesCount:           nodesCount,

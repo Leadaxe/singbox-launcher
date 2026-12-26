@@ -42,6 +42,9 @@ func (s *Server) stateItemRows() []struct {
 		{"GET", "/rule", ClassRead, "One routing rule with the fields of its window (?num=|name=|ref=)", s.ruleGet},
 		{"PATCH", "/rule", ClassChange, "Change one routing rule (?num=|name=|ref=)", s.rulePatch},
 		{"POST", "/rules/move", ClassChange, "Move a routing rule", s.ruleMove},
+		{"POST", "/rules/convert", ClassDangerous, "Turn a preset rule into your own rules (?num=|ref=)", s.ruleConvert},
+		{"POST", "/rules/import/preview", ClassRead, "What a rules link would add", s.rulesLinkPreview},
+		{"POST", "/rules/import", ClassChange, "Add rules from a link", s.rulesLinkImport},
 		{"PATCH", "/servers/enabled", ClassChange, "Switch one server on or off (?tag=&folder=)", s.enabledWith(enableNode(state.SourceKindServer, "server"))},
 		{"PATCH", "/servers/certificate", ClassChange, "Fix the certificate of an OpenConnect server (?tag=&folder=)", s.certificatePatch},
 		{"POST", "/servers/copy", ClassChange, "Copy one server, its key stays here (?tag=&folder=)", s.serverCopy},
@@ -99,6 +102,8 @@ func (s *Server) stateItemRows() []struct {
 		{"GET", "/dns/servers", ClassRead, "List DNS servers with who uses them; ?tag= — one", s.dnsServersGet},
 		{"PATCH", "/dns/servers", ClassChange, "Change one DNS server (?tag=)", s.dnsServerPatch},
 		{"PATCH", "/dns/servers/enabled", ClassChange, "Switch a DNS server on or off (?tag=&target=)", s.enabledWith(s.enableDNSServer)},
+		{"GET", "/dns/servers/template", ClassRead, "DNS servers of the template: which are in the list", s.dnsTemplateGet},
+		{"POST", "/dns/servers/template", ClassChange, "Bring back DNS servers of the template, or copy one", s.dnsTemplateAdd},
 
 		{"GET", "/dns/rule", ClassRead, "One DNS rule (?key=)", dnsRuleGet},
 		{"PATCH", "/dns/rule", ClassChange, "Change one DNS rule (?key=)", s.dnsRulePatch},

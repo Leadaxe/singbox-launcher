@@ -3215,6 +3215,24 @@
   "Default node": {
     "value": "Узел по умолчанию"
   },
+  "Direction %q: node filter %q is not a valid regular expression, so servers are taken without it. Correct it": {
+    "value": "Направление %q: отбор узлов %q — негодное регулярное выражение, поэтому серверы берутся без него. Исправьте его"
+  },
+  "Direction %q: default node %q is not a valid regular expression, so the first server is the default. Correct it": {
+    "value": "Направление %q: узел по умолчанию %q — негодное регулярное выражение, поэтому по умолчанию стоит первый сервер. Исправьте его"
+  },
+  "Direction %q takes no servers: %q is in %q, which is shown as one group. Choose the group %q in the node filter.": {
+    "value": "Направление %q не берёт ни одного сервера: %q лежит в %q, а она показана одной группой. Выберите в отборе узлов группу %q."
+  },
+  "Now the traffic of this Direction is blocked.": {
+    "value": "Сейчас трафик этого Направления блокируется."
+  },
+  "Now it offers only: %s.": {
+    "value": "Сейчас в нём остались только: %s."
+  },
+  "Direction %q has no default node: %q is in %q, which is shown as one group %q. Choose a server that is offered separately.": {
+    "value": "У Направления %q нет узла по умолчанию: %q лежит в %q, а она показана одной группой %q. Выберите сервер, который предлагается отдельно."
+  },
   "option %q not found": {
     "value": "вариант %q не найден"
   },

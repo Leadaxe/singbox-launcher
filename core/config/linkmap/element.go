@@ -91,10 +91,10 @@ func ParseElementInDoc(plan *Plan, value interface{}, doc []interface{}, bodyTyp
 // конкурирует с настоящим предикатом» действует то же, что на всех уровнях.
 func UnwrapElement(plan *Plan, value interface{}) (*Space, registry.Form, error) {
 	if plan == nil || plan.Mapper == nil {
-		return nil, registry.Form{}, fmt.Errorf("linkmap: план не задан")
+		return nil, registry.Form{}, fmt.Errorf("linkmap: no plan")
 	}
 	if len(plan.Mapper.Forms) == 0 {
-		return nil, registry.Form{}, fmt.Errorf("linkmap: у секции нет форм")
+		return nil, registry.Form{}, fmt.Errorf("linkmap: the registry section has no forms")
 	}
 
 	content := NewElementContent(value, "", "")
@@ -103,7 +103,7 @@ func UnwrapElement(plan *Plan, value interface{}) (*Space, registry.Form, error)
 		// Отказ ИМЕНОВАННЫЙ: элемент опознан как своя схема (detect секции
 		// сошёлся), но ни одна форма его не приняла. Молчаливый nil на этом
 		// месте выглядел бы как «схемы нет» и увёл бы разбирательство не туда.
-		return nil, registry.Form{}, rejectUnrecognized(fmt.Errorf("linkmap: форма не распознана"))
+		return nil, registry.Form{}, rejectUnrecognized(fmt.Errorf("the format is not recognized"))
 	}
 
 	space := &Space{}

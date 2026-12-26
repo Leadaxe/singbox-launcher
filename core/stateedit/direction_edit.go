@@ -417,8 +417,10 @@ func AddDirection(st *state.State, td *template.TemplateData, f Fields) (Directi
 	if r := links.Refusal(st); r != nil {
 		return fail(fieldErr(f.hasAny(directionBodyFields), "%s", r.Text(false)))
 	}
-	view, body := directionView(st, td, len(st.Directions)-1)
-	return view, body, nil
+	if err := refuseFolded(st, td, len(st.Directions)-1, f); err != nil {
+		return fail(err)
+	}
+	return GetDirection(st, td, d.Tag)
 }
 
 // PatchedDirection — исход PatchDirection.
@@ -460,6 +462,9 @@ func PatchDirection(st *state.State, td *template.TemplateData, tag string, f Fi
 		if err := patchDirectionBody(st, td, i, names, f); err != nil {
 			return nil, err
 		}
+		if err := refuseFolded(st, td, i, f); err != nil {
+			return nil, err
+		}
 	}
 	on, err := f.sentFlag("enabled")
 	if err != nil {
@@ -499,8 +504,30 @@ func PatchDirection(st *state.State, td *template.TemplateData, tag string, f Fi
 		return nil, err
 	}
 	res.Changed = string(before) != string(after)
-	res.View, res.Body = directionView(st, td, i)
-	return res, nil
+	res.View, res.Body, err = GetDirection(st, td, st.Directions[i].Tag)
+	return res, err
+}
+
+// refuseFolded — отказ, если присланный отбор или сервер по умолчанию называет
+// сервер папки, показанной одной группой: в Направление такие по одному не идут.
+func refuseFolded(st *state.State, td *template.TemplateData, i int, f Fields) error {
+	if f.hasAny([]string{"filters", "preferredDefault"}) == "" {
+		return nil
+	}
+	// Выключенное судится, как включённое: иначе отказ пришёл бы не к той правке.
+	on := *st
+	on.Directions = append([]configtypes.Direction(nil), st.Directions...)
+	on.Directions[i].Disabled = false
+	for _, issue := range build.DirectionIssues(&on, td)[st.Directions[i].Tag] {
+		field := "filters"
+		if issue.Kind == config.DirectionFoldedDefault {
+			field = "preferredDefault"
+		}
+		if issue.Folded() && f.has(field) && !isNull(f[field]) {
+			return fieldErr(field, "%s Nothing was changed", issue.Refusal())
+		}
+	}
+	return nil
 }
 
 // patchDirectionBody — правка тела записи i тем же ходом, что Save окна: тело

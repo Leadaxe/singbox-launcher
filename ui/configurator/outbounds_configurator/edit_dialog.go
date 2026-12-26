@@ -510,6 +510,17 @@ func ShowEditDialog(
 		return true
 	}
 
+	// foldedNotice — сохранено, но отбор называет сервер папки, показанной одной
+	// группой: такие в Направление не идут.
+	foldedNotice := func(tag string) {
+		if editPresenter == nil {
+			return
+		}
+		if text := wizardbusiness.SavedDirectionNotice(editPresenter.Model(), strings.TrimSpace(tag)); text != "" {
+			dialog.ShowInformation(locale.T("Warning"), text, parent)
+		}
+	}
+
 	save := func() {
 		// Route by editSource (where user actually typed) instead of currentTab.
 		// Save from Preview tab must use whatever was last edited, not always
@@ -552,6 +563,7 @@ func ShowEditDialog(
 			if dialogWin != nil {
 				dialogWin.Close()
 			}
+			foldedNotice(cfg.Tag)
 			return
 		}
 
@@ -578,6 +590,7 @@ func ShowEditDialog(
 		if dialogWin != nil {
 			dialogWin.Close()
 		}
+		foldedNotice(cfg.Tag)
 	}
 
 	// Колесо над полями двигает форму; список других тегов листается сам.
@@ -731,7 +744,7 @@ func ShowEditDialog(
 
 			text := nodeText(node)
 			if isDefault {
-				text = "[default] " + text
+				text = "[default] " + text // l10n-exempt: list mark
 			}
 
 			var rowColor color.Color

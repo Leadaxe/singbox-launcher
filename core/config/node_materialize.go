@@ -157,7 +157,7 @@ func stampBodyType(scheme string, body []byte, outbound map[string]interface{}) 
 		typ = strings.TrimSpace(typ)
 	}
 	if typ == "" {
-		return nil, fmt.Errorf("схема %q: тип узла неизвестен реестру", scheme)
+		return nil, fmt.Errorf("server type %q is not known to the app", scheme)
 	}
 	obj, err := decodeOrderedJSONObject(json.RawMessage(body))
 	if err != nil {
@@ -176,6 +176,9 @@ func stampBodyType(scheme string, body []byte, outbound map[string]interface{}) 
 func StampBodyType(scheme string, body []byte, outbound map[string]interface{}) (json.RawMessage, error) {
 	return stampBodyType(scheme, body, outbound)
 }
+
+// StateWarnings — коды разбора и санитайзера записями состояния.
+func StateWarnings(in []configtypes.Warning) []state.NodeWarning { return stateWarnings(in) }
 
 // materializeParsedNodeBody — тело разобранного узла плюс ПОЛНЫЙ набор его
 // кодов: сначала парсерные (что маппер уже снял на входе), затем
@@ -338,11 +341,11 @@ func sanitizeStoredNodeBody(req state.SanitizeBodyRequest) (*state.SanitizeBodyR
 func sanitizeStoredNodeBodyUncached(req state.SanitizeBodyRequest) (*state.SanitizeBodyResult, error) {
 	var outbound map[string]interface{}
 	if err := json.Unmarshal(req.Body, &outbound); err != nil {
-		return nil, fmt.Errorf("тело узла не разбирается: %w", err)
+		return nil, fmt.Errorf("the body of the server is not readable: %w", err)
 	}
 	obType := strings.TrimSpace(mapStringValue(outbound, "type"))
 	if obType == "" {
-		return nil, fmt.Errorf("в теле узла нет %q", "type")
+		return nil, fmt.Errorf("the body of the server has no %q", "type")
 	}
 	scheme, ok := registry.MustGet().NodeSchemeForSingboxType(obType)
 	if !ok {

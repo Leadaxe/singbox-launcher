@@ -39,7 +39,7 @@ import (
 // ErrEmitNoSection — у схемы нет секции обратного хода (`emit: null`).
 // Отдельная ошибка, потому что «обратного хода нет» — объявленное решение
 // реестра, а не сбой.
-var ErrEmitNoSection = fmt.Errorf("linkmap: обратного хода у секции нет")
+var ErrEmitNoSection = fmt.Errorf("this type of server has no share link")
 
 // EmitInput — вход обратного хода.
 type EmitInput struct {
@@ -99,7 +99,7 @@ type emitPair struct {
 // Emit собирает share-ссылку из тела узла по секции плана.
 func Emit(plan *Plan, in EmitInput) (string, error) {
 	if plan == nil || plan.Mapper == nil {
-		return "", fmt.Errorf("linkmap: план не задан")
+		return "", fmt.Errorf("linkmap: no plan")
 	}
 	spec := plan.Mapper.Emit
 	if spec == nil {
@@ -143,7 +143,7 @@ func (st *emitState) checkRefuse() error {
 			continue
 		}
 		if n, counted := lengthOf(v); counted && n > r.LenGt {
-			return fmt.Errorf("linkmap: %s", r.Why)
+			return fmt.Errorf("%s", r.Why)
 		}
 	}
 	return nil
@@ -358,7 +358,7 @@ func (st *emitState) hostPort() (string, int, error) {
 		}
 	}
 	if host == "" {
-		return "", 0, fmt.Errorf("linkmap: у тела нет адреса (%s)", hostPath)
+		return "", 0, fmt.Errorf("the server has no address (%s)", hostPath)
 	}
 	if st.spec.OmitPort && port == st.declaredDefaultPort(portPath) {
 		port = 0

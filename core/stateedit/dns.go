@@ -21,7 +21,7 @@ func AddDNSServer(st *state.State, td *template.TemplateData, srv state.DNSServe
 	case "", state.DNSServerKindUser:
 		srv.Kind = state.DNSServerKindUser
 	default:
-		return fieldErr("kind", "only kind=user servers can be added; template servers are already in the list: switch one on with PATCH /state/dns/servers/enabled; preset servers follow their preset rule")
+		return fieldErr("kind", "only kind=user servers can be added; a template server is switched on with PATCH /state/dns/servers/enabled, a deleted one comes back with POST /state/dns/servers/template; preset servers follow their preset rule")
 	}
 	if len(srv.Body) == 0 {
 		return fieldErr("body", "body is required: a sing-box DNS server")

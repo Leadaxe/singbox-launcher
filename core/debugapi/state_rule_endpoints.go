@@ -1,9 +1,11 @@
 // File state_rule_endpoints.go — одно правило маршрута: прочитать, изменить,
-// передвинуть. Смысл операций — core/stateedit/rule_item.go.
+// передвинуть, превратить готовое в свои; правила ссылкой. Смысл операций —
+// core/stateedit.
 package debugapi
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 
+	"singbox-launcher/core/backup"
+	"singbox-launcher/core/services"
 	"singbox-launcher/core/state"
 	"singbox-launcher/core/stateedit"
 )
@@ -243,5 +247,133 @@ func (s *Server) ruleMove(w http.ResponseWriter, r *http.Request, acc stateAcces
 			return change{}, err
 		}
 		return change{out: map[string]any{"order": order}, summary: fmt.Sprintf("rules: %s moved", req.Rule), changed: changed}, nil
+	})
+}
+
+// ruleConvert — готовое правило становится своими. С ?dry_run=1 ничего не
+// пишется: ответ говорит, что получится и чего у правил не будет.
+func (s *Server) ruleConvert(w http.ResponseWriter, r *http.Request, acc stateAccess) {
+	if !methodAllowed(w, r, http.MethodPost) {
+		return
+	}
+	q := r.URL.Query()
+	edit := func(st *state.State) (change, error) {
+		sel, err := ruleSelector(q)
+		if err != nil {
+			return change{}, err
+		}
+		res, err := stateedit.ConvertPreset(st, s.editTemplate(), sel)
+		if err != nil {
+			return change{}, err
+		}
+		return change{out: map[string]any{"converted": res}, summary: fmt.Sprintf("rules: preset %q → %d own", res.Preset, len(res.Rules)), changed: true}, nil
+	}
+	if q.Get("dry_run") == "1" {
+		s.tryItem(w, acc, edit)
+		return
+	}
+	s.changeItem(w, acc, edit)
+}
+
+// rulesLinkData — файл правил из ссылки или по её адресу.
+func rulesLinkData(ctx context.Context, link string) ([]byte, error) {
+	target, err := backup.ParseRuleLink(link)
+	if err == nil && target.URL != "" {
+		target.Data, err = services.FetchRulesFile(ctx, target.URL)
+	}
+	if err != nil {
+		return nil, stateedit.RefuseLink(err)
+	}
+	return target.Data, nil
+}
+
+func (s *Server) rulesLinkPreview(w http.ResponseWriter, r *http.Request, acc stateAccess) {
+	if !methodAllowed(w, r, http.MethodPost) {
+		return
+	}
+	var req struct {
+		Link string `json:"link"`
+	}
+	if err := decodeJSONBody(r, &req); err != nil || req.Link == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": `invalid body: send {"link": "lxbox://rules/… or https://…"}`})
+		return
+	}
+	st, err := acc.load()
+	if err != nil {
+		writeJSON(w, stateErrStatus(err), map[string]any{"error": err.Error()})
+		return
+	}
+	var plan *stateedit.RulesLinkPlan
+	data, err := rulesLinkData(r.Context(), req.Link)
+	if err == nil {
+		plan, err = stateedit.PreviewRulesLink(st, s.editTemplate(), data)
+	}
+	if err != nil {
+		writeStateEditError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, plan)
+}
+
+func (s *Server) rulesLinkImport(w http.ResponseWriter, r *http.Request, acc stateAccess) {
+	if !methodAllowed(w, r, http.MethodPost) {
+		return
+	}
+	var req struct {
+		Link string                  `json:"link"`
+		Plan string                  `json:"plan"`
+		Pick stateedit.RulesLinkPick `json:"pick"`
+	}
+	err := decodeJSONBody(r, &req)
+	if err == nil && (req.Link == "" || req.Plan == "") {
+		err = errors.New("link and plan are required: plan comes from POST /state/rules/import/preview with the same link")
+	}
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid body: " + err.Error()})
+		return
+	}
+	data, err := rulesLinkData(r.Context(), req.Link)
+	if err != nil {
+		writeStateEditError(w, err)
+		return
+	}
+	s.changeItem(w, acc, func(st *state.State) (change, error) {
+		done, err := stateedit.ImportRulesLink(st, s.editTemplate(), data, req.Plan, req.Pick)
+		if err != nil {
+			return change{}, err
+		}
+		return change{out: map[string]any{"added": done}, changed: true,
+			summary: fmt.Sprintf("rules: +%d by link, DNS servers: +%d, DNS rules: +%d", len(done.Rules), len(done.DNSServers), len(done.DNSRules))}, nil
+	})
+}
+
+// dnsTemplateGet — каталог DNS-серверов шаблона.
+func (s *Server) dnsTemplateGet(w http.ResponseWriter, r *http.Request, acc stateAccess) {
+	if st, ok := readState(w, r, acc); ok {
+		writeJSON(w, http.StatusOK, map[string]any{"servers": s.dnsEditor(st).TemplateCatalog()})
+	}
+}
+
+// dnsTemplateAdd — вернуть серверы шаблона в список или взять копию.
+func (s *Server) dnsTemplateAdd(w http.ResponseWriter, r *http.Request, acc stateAccess) {
+	var req struct {
+		Tags []string `json:"tags"`
+		All  bool     `json:"all"`
+		Copy bool     `json:"copy"`
+	}
+	err := decodeJSONBody(r, &req)
+	if err == nil && (len(req.Tags) > 0) == req.All {
+		err = errors.New("send either tags or all true")
+	}
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid body: " + err.Error()})
+		return
+	}
+	s.changeItem(w, acc, func(st *state.State) (change, error) {
+		added, err := s.dnsEditor(st).AddTemplateServers(req.Tags, req.All, req.Copy)
+		if err != nil {
+			return change{}, err
+		}
+		return change{out: map[string]any{"servers": added}, summary: fmt.Sprintf("dns.servers: +%d from the template", len(added)), changed: len(added) > 0}, nil
 	})
 }
