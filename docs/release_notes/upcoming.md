@@ -17,6 +17,8 @@
 - **The AI chat and the Debug API can rename and move your servers**: to a folder, out of it, between folders, and copy one to another folder; rules, groups, chains and detours follow. They can also delete a folder and keep its servers, and fill a folder from a subscription — on this computer and on a remote machine.
 - **The AI chat can now create a chain and change it**: its name, hops and their order, and the settings under Advanced — on this computer and on a connected machine. A chain that would not work is refused with the reason. The same is available to scripts through the [Debug API](../API.md#chains-body).
 - **A chain whose first hop is another chain now works.** The Configurator offered such a hop, but the chain did not get into the config.
+- **A chain with a damaged table of option overrides no longer keeps the whole config from starting.** Such a chain, for example from an import, is left out with the reason, and the rest work; the JSON tab of the chain window refuses such a record.
+- **The chain window no longer says that a rename breaks the positions of other chains**: they follow the new name.
 
 ### Technical / Internal
 - Contract 1.1.272.
@@ -36,6 +38,8 @@
 - **AI-чат и Debug API умеют переименовывать и переносить ваши серверы**: в папку, из неё, между папками, а ещё копировать в другую папку; правила, группы, цепочки и detour идут следом. Могут и удалить папку, оставив её серверы, и наполнить папку из подписки — на этом компьютере и на удалённой машине.
 - **AI-чат теперь создаёт цепочки и меняет их**: имя, серверы и их порядок, настройки из блока Advanced — на этом компьютере и на подключённой машине. Если цепочка работать не будет, он получает отказ с причиной. То же доступно скриптам через [Debug API](../API.ru.md#chains-body).
 - **Цепочка, у которой первой стоит другая цепочка, теперь работает.** Конфигуратор такую позицию предлагал, но в конфиг цепочка не попадала.
+- **Цепочка с испорченной таблицей переопределений больше не мешает запустить весь конфиг.** Такая цепочка, например из импорта, не попадает в конфиг с названной причиной, а остальное работает; вкладка JSON окна цепочки такую запись не принимает.
+- **Окно цепочки больше не пишет, что переименование ломает позиции других цепочек**: они идут за новым именем.
 
 ### Техническое / Внутреннее
 - Контракт 1.1.272.
