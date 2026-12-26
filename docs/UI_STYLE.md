@@ -60,4 +60,4 @@ A checkbox stays in lists where you choose items and where a button confirms the
 - Always visible: the icon, the name, one line of details, `AddAlways` (a switch, the choice of a direction). A warning is a part of the same line in its own color; it can be clicked and has its own tooltip.
 - Under the pointer, on the selected row and from the keyboard: `AddAction` and the `SetGrip` drag handle. The right-click menu has the same actions.
 - `Selected` draws a frame, `Used` a blue shade on the left, `Off` dims the text.
-- `SetServer` sets the name of a server. The only emoji at the start of the name takes the place of the icon; if there are several, or it is not the first, the name stays whole. This changes only what is shown: the tooltip, menus, windows and copying use the full name.
+- `SetServer` sets the name of a server. The name stays whole, with its flags and emoji; every server has the same icon on the left.
