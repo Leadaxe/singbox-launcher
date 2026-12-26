@@ -73,11 +73,10 @@ func (r *LinkRefusal) Text(localized bool) string {
 	case r.Emptied != "":
 		return linkText(linkMainEmptiedText, r.Emptied, r.Emptied)
 	case r.Alone != nil:
-		text := linkNoWayText
 		if r.Alone.Traffic == config.DirectionTrafficDirect {
-			text = linkPastVPNText
+			return linkText(linkPastVPNText, quote(r.Alone.From), quote(r.Alone.To))
 		}
-		return linkText(text, quote(r.Alone.From), quote(r.Alone.To))
+		return linkText(linkNoWayText, quote(r.Alone.From), quote(r.Alone.To))
 	case r.Chain != nil:
 		why := r.Chain.Reason + "."
 		if localized {

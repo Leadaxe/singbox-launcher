@@ -7440,10 +7440,10 @@
     "value": "В Направлении %q не осталось серверов, поэтому в конфиге его нет. Проверьте отбор узлов и серверы."
   },
   "%[1]s cannot go through %[2]s: apart from it, %[2]s has no servers, so its servers would connect directly, past the VPN. Add other servers to %[2]s or choose another detour. Nothing was changed.": {
-    "value": "%[1]s нельзя пустить через %[2]s: кроме неё серверов там нет, и её серверы подключались бы напрямую, мимо VPN. Добавьте в %[2]s другие серверы или выберите другой detour. Ничего не изменено."
+    "value": "%[1]s нельзя пустить через %[2]s: кроме неё, в %[2]s серверов нет, и её серверы подключались бы напрямую, мимо VPN. Добавьте в %[2]s другие серверы или выберите другой detour. Ничего не изменено."
   },
   "%[1]s cannot go through %[2]s: apart from it, %[2]s has no servers, so its servers would not connect. Add other servers to %[2]s or choose another detour. Nothing was changed.": {
-    "value": "%[1]s нельзя пустить через %[2]s: кроме неё серверов там нет, и её серверы не смогли бы подключиться. Добавьте в %[2]s другие серверы или выберите другой detour. Ничего не изменено."
+    "value": "%[1]s нельзя пустить через %[2]s: кроме неё, в %[2]s серверов нет, и её серверы не смогли бы подключиться. Добавьте в %[2]s другие серверы или выберите другой detour. Ничего не изменено."
   },
   "This would leave %s without servers: every server in it would go through it. Keep at least one server in %s that does not use it as detour.": {
     "value": "Тогда в %s не останется серверов: каждый сервер в нём шёл бы через него самого. Оставьте в %s хотя бы один сервер, который не использует его как detour."
