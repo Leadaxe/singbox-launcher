@@ -3203,6 +3203,15 @@
   "node %q cannot be added to a Direction directly — use a filter": {
     "value": "узел %q нельзя добавить в Направление напрямую — используйте фильтр"
   },
+  "%s: %q is not a valid regular expression. Nothing was changed": {
+    "value": "%s: %q — негодное регулярное выражение. Ничего не изменено"
+  },
+  "Node filter": {
+    "value": "Отбор узлов"
+  },
+  "Default node": {
+    "value": "Узел по умолчанию"
+  },
   "option %q not found": {
     "value": "вариант %q не найден"
   },

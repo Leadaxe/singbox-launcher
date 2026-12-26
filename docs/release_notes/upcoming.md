@@ -16,6 +16,7 @@
 - **Common settings through the Debug API:** auto-update and defaults of subscriptions, device ID, ping test, language and translations, Dock icon, start with Windows, stop of the VPN on quit, a download of the template. For machines — their order, secret and import from another copy of the launcher.
 - **A system or architecture of a machine changed through the Debug API now reaches its config.** Before, the build kept the one saved in the settings of the machine.
 - **Configurator: a name such as `proxy-out-auto`, used by the auto-select of a Direction of the template, is now refused as taken.** Before, a Direction with that name was saved and clashed in the config.
+- **The Direction window no longer saves a node filter or a default node with a broken regular expression**: it says what is wrong. Before, it was saved silently, and the Direction took every server. A broken expression saved earlier stays in the field until you correct it.
 
 ### Technical / Internal
 - Contract 1.1.272.
@@ -34,6 +35,7 @@
 - **Общие настройки через Debug API:** автообновление и умолчания подписок, ID устройства, проверка серверов, язык и переводы, значок в Dock, запуск вместе с Windows, остановка VPN при выходе, загрузка шаблона. У машин — их порядок, секрет и перенос из другой копии лаунчера.
 - **Система или архитектура машины, изменённая через Debug API, теперь доходит до её конфига.** Раньше сборка брала прежнюю из настроек машины.
 - **Конфигуратор: имя вроде `proxy-out-auto`, которое носит автовыбор Направления из шаблона, теперь считается занятым.** Раньше Направление с таким именем сохранялось, и в конфиге имена сталкивались.
+- **Окно Направления больше не сохраняет отбор узлов и узел по умолчанию с негодным регулярным выражением**: оно говорит, что не так. Раньше выражение сохранялось молча, и Направление брало все серверы. Негодное выражение, сохранённое раньше, остаётся в поле, пока вы его не исправите.
 
 ### Техническое / Внутреннее
 - Контракт 1.1.272.
