@@ -7,7 +7,6 @@ import (
 	"fyne.io/fyne/v2/theme"
 
 	"singbox-launcher/core"
-	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 )
@@ -136,7 +135,7 @@ func (tab *CoreDashboardTab) updateDaemonCoreNotice(daemonMode bool) {
 	if daemonMode && runtime.GOOS == "darwin" {
 		version = core.DaemonCachedVersion()
 	}
-	old := version != "" && core.CompareCoreVersion(version, constants.RequiredCoreVersion) == core.CoreVersionOlder
+	old := version != "" && tab.controller.ServiceCoreDiffers(version)
 	setVisible(tab.connDot, old)
 	if !old {
 		tab.board.Set(noticeCoreOld)
@@ -148,11 +147,17 @@ func (tab *CoreDashboardTab) updateDaemonCoreNotice(daemonMode bool) {
 		tab.board.Set(noticeCoreOld)
 		return
 	}
-	running, required := core.CoreVersionPairLabels(version, constants.RequiredCoreVersion)
+	chosen := tab.controller.ChosenCoreVersion()
+	running, required := core.CoreVersionPairLabels(version, chosen)
+	title, body := locale.T("The service core is old"), locale.Tf(serviceCoreOlderLineText, running, required)
+	if core.CompareCoreVersion(version, chosen) != core.CoreVersionOlder {
+		title = locale.T("The service runs another core")
+		body = locale.Tf("The service still runs core %s, and %s is chosen here. Update the service in the settings.", version, chosen)
+	}
 	tab.board.Set(noticeCoreOld, boardNotice{
 		Tone:   theme.ColorNameWarning,
-		Title:  locale.T("The service core is old"),
-		Body:   locale.Tf(serviceCoreOlderLineText, running, required),
+		Title:  title,
+		Body:   body,
 		Action: locale.T("Open settings"),
 		Run:    tab.openConnection,
 		Hide: func() {

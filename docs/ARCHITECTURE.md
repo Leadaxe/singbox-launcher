@@ -24,7 +24,10 @@
 `singbox-launcher` is a desktop GUI for Windows, macOS and Linux that manages a
 sing-box VPN core. It is written in Go with [Fyne](https://fyne.io). The launcher
 downloads and pins the core — the [`sing-box-lx`](https://github.com/Leadaxe/sing-box-lx)
-fork, version `constants.RequiredCoreVersion`. The fork builds every platform,
+fork, version `constants.RequiredCoreVersion`. On this computer a person may take
+`PreviewCoreVersion` instead, the core of the next line (`core/core_choice.go`): the
+choice is the line of the installed core, so a core put by hand is a choice too; the
+service of this computer follows it, machines do not. The fork builds every platform,
 Windows 7 (`windows/386`) included.
 
 The launcher fetches and parses proxy subscriptions, share links, Xray JSON,

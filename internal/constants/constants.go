@@ -172,6 +172,9 @@ const (
 	// вместе с ним, как RemoteDaemonDocsURL).
 	LauncherDocsBaseURL = "https://github.com/Leadaxe/singbox-launcher/blob/main/docs/"
 	CoreDocsBaseURL     = "https://github.com/Leadaxe/sing-box-lx/blob/lx/docs-lx/"
+	// ExplainedDocsBaseURL — разъяснения настроек, общие с L×Box: база + `<имя>.md`
+	// или `<имя>.ru.md`.
+	ExplainedDocsBaseURL = "https://github.com/Leadaxe/LxBox/blob/main/docs/explained/"
 )
 
 // sing-box core download source (SPEC 072, Variant A). The launcher ships the
@@ -198,6 +201,10 @@ const SingboxCoreRepo = "Leadaxe/sing-box-lx" // core for all platforms (XHTTP +
 // Manually bumped per release; source-of-truth here. See
 // docs/RELEASE_PROCESS.md §5.1.
 const RequiredCoreVersion = "1.14.11-lx.61"
+
+// PreviewCoreVersion — the core of the next line a person may choose for this
+// computer at their own risk. Builds do not carry it, machines are not offered it.
+const PreviewCoreVersion = "1.15.0-lx.1-rc.13"
 
 // AppVersion — git describe output. Set by build scripts via -ldflags.
 //

@@ -17,6 +17,8 @@ type HandshakeRow struct {
 	config.HandshakeVerdict
 	// Core — версия ядра, которое исполнит конфиг; пусто — неизвестна.
 	Core string
+	// Machine — конфиг удалённой машины: ядро на ней меняет сам человек.
+	Machine bool
 	// Set — jump-сервер выбран; Target — его подпись.
 	Set    bool
 	Target string
@@ -39,6 +41,7 @@ func HandshakeRowOf(model *wizardmodels.WizardModel, source *corestate.Source, f
 	if build.CoreVersionForTarget != nil {
 		row.Core = strings.TrimSpace(build.CoreVersionForTarget(model.Target.Normalized()))
 	}
+	row.Machine = model.Target.IsRemote()
 	detour := source.Detour != nil
 	if folderID != "" && !detour {
 		if f := findSourceByID(model, folderID); f != nil {

@@ -1153,12 +1153,6 @@
   "never fetched": {
     "value": "никогда не обновлялось"
   },
-  "%d nodes": {
-    "value": "%d узлов"
-  },
-  "%d nodes (truncated, max %d)": {
-    "value": "%d узлов (обрезано до %d)"
-  },
   "Refresh failed: %s": {
     "value": "Ошибка обновления: %s"
   },
@@ -2477,6 +2471,12 @@
   },
   "Building the config…": {
     "value": "Конфиг собирается…"
+  },
+  "The core on this machine was changed. Press Deploy: the config will be written for %s.": {
+    "value": "Ядро на этой машине сменили. Нажмите Deploy: конфиг запишется под %s."
+  },
+  "press Deploy": {
+    "value": "нажмите Deploy"
   },
   "The machine runs a different config than the one saved here. Press Deploy to send it.": {
     "value": "На машине работает не тот конфиг, что сохранён здесь. Нажмите «Отправить», чтобы доставить его."
@@ -8990,8 +8990,14 @@
   "Needs core %s or newer. Installed: %s.": {
     "value": "Нужно ядро %s или новее. Стоит %s."
   },
-  "Needs core %s or newer. The version of the core is unknown.": {
-    "value": "Нужно ядро %s или новее. Версия стоящего ядра неизвестна."
+  "Needs core 1.15. Choose it on the Local tab, in the Core row.": {
+    "value": "Нужно ядро 1.15. Выберите его на вкладке «Локально», в строке «Ядро»."
+  },
+  "Needs core 1.15. Install it on the machine yourself.": {
+    "value": "Нужно ядро 1.15. Поставьте его на машину сами."
+  },
+  "What it is and when it helps": {
+    "value": "Что это и когда помогает"
   },
   "Until then this server is left out of the VPN.": {
     "value": "До обновления этого сервера нет в VPN."
@@ -9556,6 +9562,27 @@
   },
   "The core has failed": {
     "value": "Ядро остановилось с ошибкой"
+  },
+  "preview": {
+    "value": "пробное"
+  },
+  "preview, at your own risk": {
+    "value": "пробное, на свой страх и риск"
+  },
+  "recommended": {
+    "value": "рекомендуем"
+  },
+  "The VPN goes on with the previous core. Press Restart to use the new one.": {
+    "value": "VPN пока работает на прежнем ядре. Чтобы перейти на новое, нажмите «Перезапуск»."
+  },
+  "The service runs another core": {
+    "value": "У службы другое ядро"
+  },
+  "The service still runs core %s, and %s is chosen here. Update the service in the settings.": {
+    "value": "Служба ещё работает на ядре %s, а здесь выбрано %s. Обновите службу в настройках."
+  },
+  "Then press Start: the config will be written for the new core, until then the VPN is off.": {
+    "value": "Затем нажмите «Запустить»: конфиг запишется под новое ядро, до этого VPN выключен."
   },
   "The service core is old": {
     "value": "Ядро службы устарело"
@@ -10614,8 +10641,8 @@
   "Datagrams per read": {
     "value": "Датаграмм за одно чтение"
   },
-  "sing-box-lx lx.wg.buffers.read_datagram_count — how many datagrams a tunnel without a detour reads at once. Every one keeps a 64 KiB buffer for as long as the tunnel is up, twice (IPv4 and IPv6): 128 (default) is 16.4 MiB per tunnel, 8 is about 1 MiB, 1 is 0.13 MiB. Below 128 the kernel's receive coalescing (UDP GRO) is off for the tunnel. 8 suits weak machines and routers and is the default for a remote Linux machine; 1–2 suit tens and hundreds of tunnels. Linux only: macOS and Windows accept the key and ignore it. Needs core 1.14.4-lx.36 or newer.": {
-    "value": "sing-box-lx lx.wg.buffers.read_datagram_count — сколько датаграмм туннель без detour читает за раз. На каждую держится буфер 64 КиБ, пока туннель поднят, и дважды (IPv4 и IPv6): 128 (по умолчанию) — 16,4 МиБ на туннель, 8 — около 1 МиБ, 1 — 0,13 МиБ. Меньше 128 — для туннеля отключается склейка приёма в ядре системы (UDP GRO). 8 подходит слабым машинам и роутерам и стоит по умолчанию для удалённой машины с Linux; 1–2 — для десятков и сотен туннелей. Только Linux: macOS и Windows ключ принимают и не учитывают. Нужно ядро 1.14.4-lx.36 или новее."
+  "sing-box-lx lx.wg.buffers.read_datagram_count — how many datagrams a tunnel without a detour reads at once. Every one keeps a 64 KiB buffer for as long as the tunnel is up, twice (IPv4 and IPv6): 128 (default) is 16.4 MiB per tunnel, 8 is about 1 MiB, 1 is 0.13 MiB. Below 128 the kernel's receive coalescing (UDP GRO) is off for the tunnel. 8 suits weak machines and routers and is the default for a remote Linux machine; 1–2 suit tens and hundreds of tunnels. Linux only: macOS and Windows accept the key and ignore it. Needs core 1.14.4-lx.36 or newer. Does nothing on core 1.15, which fits the buffers to the packets by itself.": {
+    "value": "sing-box-lx lx.wg.buffers.read_datagram_count — сколько датаграмм туннель без detour читает за раз. На каждую держится буфер 64 КиБ, пока туннель поднят, и дважды (IPv4 и IPv6): 128 (по умолчанию) — 16,4 МиБ на туннель, 8 — около 1 МиБ, 1 — 0,13 МиБ. Меньше 128 — для туннеля отключается склейка приёма в ядре системы (UDP GRO). 8 подходит слабым машинам и роутерам и стоит по умолчанию для удалённой машины с Linux; 1–2 — для десятков и сотен туннелей. Только Linux: macOS и Windows ключ принимают и не учитывают. Нужно ядро 1.14.4-lx.36 или новее. На ядре 1.15 ничего не делает: оно само берёт буфер по размеру пакета."
   },
   "128 (core default)": {
     "value": "128 (как в ядре)"
@@ -10641,8 +10668,8 @@
   "Send buffers by MTU (diagnostics)": {
     "value": "Буферы отправки по MTU (диагностика)"
   },
-  "sing-box-lx lx.wg.buffers.send_by_mtu — on (default): a packet read from the tunnel stack takes a buffer by the tunnel MTU, about 2 KiB. Off puts it back at 64 KiB, as in cores before 1.14.4-lx.36. A diagnostic switch: turn it off only to rule this change out when chasing a WireGuard problem.": {
-    "value": "sing-box-lx lx.wg.buffers.send_by_mtu — включено (по умолчанию): пакет из стека туннеля берёт буфер по MTU туннеля, около 2 КиБ. Выключено — снова 64 КиБ, как в ядрах до 1.14.4-lx.36. Переключатель для диагностики: выключайте, только чтобы исключить это изменение при поиске проблемы с WireGuard."
+  "sing-box-lx lx.wg.buffers.send_by_mtu — on (default): a packet read from the tunnel stack takes a buffer by the tunnel MTU, about 2 KiB. Off puts it back at 64 KiB, as in cores before 1.14.4-lx.36. A diagnostic switch: turn it off only to rule this change out when chasing a WireGuard problem. Does nothing on core 1.15, which fits the buffers to the packets by itself.": {
+    "value": "sing-box-lx lx.wg.buffers.send_by_mtu — включено (по умолчанию): пакет из стека туннеля берёт буфер по MTU туннеля, около 2 КиБ. Выключено — снова 64 КиБ, как в ядрах до 1.14.4-lx.36. Переключатель для диагностики: выключайте, только чтобы исключить это изменение при поиске проблемы с WireGuard. На ядре 1.15 ничего не делает: оно само берёт буфер по размеру пакета."
   },
   "Auto Proxy": {
     "value": "Автопрокси"

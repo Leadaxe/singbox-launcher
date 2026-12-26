@@ -157,6 +157,7 @@ func (s *localServiceSource) Snapshot() serviceSnapshot {
 	l.KeptVersion = c.KeptVersion
 	l.CoreTooOld = c.State == core.DaemonServiceCoreTooOld
 	l.LauncherVersion = c.LauncherVersion
+	l.Required = s.ac.ChosenCoreVersion()
 	if !l.InstallSupported && !l.CoreTooOld {
 		// CoreTooOld несёт ту же подсказку в плашке шапки.
 		l.CoreHint = core.DaemonServiceCoreHint(c.LauncherVersion)

@@ -317,7 +317,7 @@ func typedObjects(doc any) []map[string]any {
 var checkNoise = regexp.MustCompile(`(?m)^.*?(FATAL|ERROR|WARN)\[\d+\] `)
 
 // checkNodeAlone — the answer of the core to a config of one node, "" — accepted.
-func checkNodeAlone(t *testing.T, binary string, body json.RawMessage) string {
+func checkNodeAlone(t *testing.T, binary, version string, body json.RawMessage) string {
 	var node map[string]any
 	if err := json.Unmarshal(body, &node); err != nil {
 		return "not an object"
@@ -341,6 +341,7 @@ func checkNodeAlone(t *testing.T, binary string, body json.RawMessage) string {
 	defer func() { _ = os.RemoveAll(dir) }()
 	path := filepath.Join(dir, "config.json")
 	raw, _ := json.Marshal(cfg)
+	raw = config.GateConfigJSONForCore(raw, version) // the form of this core
 	if err := os.WriteFile(path, raw, 0o600); err != nil {
 		t.Error(err)
 	}
@@ -355,33 +356,47 @@ func checkNodeAlone(t *testing.T, binary string, body json.RawMessage) string {
 // TestRealCoreChecksSameAsPrevious — what the previous core accepted the pinned
 // one accepts too: node by node, and in the config the launcher builds of all of
 // them with every rule preset of the template.
+// The same for the core a person may choose, against the pinned one.
 func TestRealCoreChecksSameAsPrevious(t *testing.T) {
 	requireRealCoreTest(t)
-	previous := previousRealCore(t)
+	for _, pair := range [][2]string{{previousRealCore(t), constants.RequiredCoreVersion}, {constants.RequiredCoreVersion, constants.PreviewCoreVersion}} {
+		t.Run(pair[1], func(t *testing.T) { checksSame(t, pair[0], pair[1]) })
+	}
+}
+
+func checksSame(t *testing.T, previous, next string) {
 	captureLauncherLog(t)
 	sources, nodes := corpusSources(t)
 	launchers := []*spec129Launcher{newRealCoreLauncher(t), newRealCoreLauncher(t)}
 	installRealCore(t, launchers[0].ac, previous)
-	installRealCore(t, launchers[1].ac, "")
+	installRealCore(t, launchers[1].ac, next)
 
+	versions := []string{previous, next}
+	_, wasNew := parseNewLine(previous)
+	_, isNew := parseNewLine(next)
+	otherLine := wasNew != isNew
+	// Broken nodes 1.14 found out only at the start, 1.15 names them in check: the
+	// build switches such a node off by the answer of the core. A jump server is not
+	// in the config of one node.
+	strict := regexp.MustCompile(`invalid key length|h1 and h2 must not overlap|handshake_detour: unknown outbound`)
 	answers := make([][2]string, len(nodes))
-	next := make(chan int)
+	queue := make(chan int)
 	var wg sync.WaitGroup
 	for w := 0; w < runtime.NumCPU(); w++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			for i := range next {
+			for i := range queue {
 				for k, l := range launchers {
-					answers[i][k] = checkNodeAlone(t, l.ac.FileService.SingboxPath, nodes[i].body)
+					answers[i][k] = checkNodeAlone(t, l.ac.FileService.SingboxPath, versions[k], nodes[i].body)
 				}
 			}
 		}()
 	}
 	for i := range nodes {
-		next <- i
+		queue <- i
 	}
-	close(next)
+	close(queue)
 	wg.Wait()
 	accepted, kinds := 0, map[string]int{}
 	for i, a := range answers {
@@ -395,6 +410,8 @@ func TestRealCoreChecksSameAsPrevious(t *testing.T) {
 		}
 		switch {
 		case a[0] == a[1]:
+		case a[0] == "" && otherLine && strict.MatchString(a[1]):
+			t.Logf("the new core names it earlier, %s: %s", nodes[i].name, a[1])
 		case a[0] == "":
 			t.Errorf("only the new core rejects %s: %s\n%s", nodes[i].name, a[1], nodes[i].body)
 		case a[1] == "":
@@ -455,7 +472,7 @@ func TestRealCoreChecksSameAsPrevious(t *testing.T) {
 	if rejected[0] != rejected[1] {
 		t.Error("the cores reject different nodes")
 	}
-	if configs[0] != configs[1] {
+	if !otherLine && configs[0] != configs[1] {
 		t.Error("the configs for the two cores differ")
 	}
 }
@@ -800,4 +817,133 @@ func runRealCore(t *testing.T, version string) {
 			t.Errorf("core log: %s", line)
 		}
 	}
+}
+
+// chooseCore — a line picked in the Core row, waited to the end.
+func chooseCore(t *testing.T, ac *AppController, line CoreLine) {
+	t.Helper()
+	if err := ac.InstallCore(line); err != nil {
+		t.Fatal(err)
+	}
+	waitRealCore(t, "the core "+string(line)+" is installed", 5*time.Minute, func() bool { return !ac.CoreInstallState().Running })
+	if st := ac.CoreInstallState(); st.Err != nil {
+		t.Fatalf("install %s: %v", line, st.Err)
+	}
+	if got, err := ac.GetInstalledCoreVersion(); err != nil || got != CoreVersionOf(line) || ac.CoreChoice() != line {
+		t.Fatalf("after the choice of %s the core is %q, %v, chosen %s", line, got, err, ac.CoreChoice())
+	}
+}
+
+// addHandshakeServer — a WARP server that is opened through node-a: core 1.14 cannot
+// do it, so there the server must be left out and never go out on its own.
+func addHandshakeServer(t *testing.T, s *state.State) {
+	t.Helper()
+	for _, src := range s.Sources {
+		if strings.Contains(string(src.Body), `"masque"`) {
+			src.ID, src.Tag, src.Label = state.MakeULID(), "warp-through-a", "warp-through-a"
+			src.HandshakeDetour = &state.NodeLink{Tag: "node-a"}
+			s.Sources = append(s.Sources, src)
+			return
+		}
+	}
+	t.Fatal("no WARP server in the state")
+}
+
+// checkCoreForm — config.json is written for the core version.
+func checkCoreForm(t *testing.T, path, version string) {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, fresh := parseNewLine(version)
+	if strings.Contains(string(raw), `"masque-client"`) != fresh {
+		t.Errorf("core %s: the config has the form of another core", version)
+	}
+	if has := strings.Contains(string(raw), "warp-through-a"); has != fresh || strings.Contains(string(raw), "handshake_detour") != fresh {
+		t.Errorf("core %s: the server with a jump server is in the config: %v", version, has)
+	}
+}
+
+// TestRealCoreMove — with the VPN on, a person picks core 1.15 in the Core row and
+// later goes back to 1.14: the VPN goes on until Restart, and the config of each
+// start is written for the core that is there.
+func TestRealCoreMove(t *testing.T) {
+	requireRealCoreTest(t)
+	captureLauncherLog(t)
+	app := fynetest.NewApp()
+	t.Cleanup(app.Quit)
+	t.Cleanup(func() { returnedToBase.Store(false) })
+	l := newRealCoreLauncher(t)
+	ac := l.ac
+	s, info := realCoreRunState(t, freeRealCorePort(t), freeRealCorePort(t))
+	addHandshakeServer(t, s)
+	if err := s.Save(l.statePath); err != nil {
+		t.Fatal(err)
+	}
+	logFile, err := os.Create(ac.FileService.ChildLogPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ac.FileService.ChildLogFile = logFile
+	t.Cleanup(func() { _ = logFile.Close() })
+	if ac.APIService, err = services.NewAPIService(l.configPath, ac.RunningState.IsRunning, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	ac.StateService.MarkConfigStale()
+	t.Cleanup(ac.ProcessService.Stop)
+	traffic := func(when string) {
+		t.Helper()
+		var err error
+		waitRealCore(t, when+": traffic", 40*time.Second, func() bool {
+			var got string
+			got, err = askThroughProxy(info.mixed, 5*time.Second)
+			return err == nil && strings.HasPrefix(got, "exit-")
+		})
+	}
+	rights := func() { // what the launcher asks the person to run after a new core
+		t.Helper()
+		switch {
+		case runtime.GOOS == "linux":
+			if out, err := exec.Command("sh", "-c", platform.GetSetCapCommand(ac.FileService.SingboxPath)).CombinedOutput(); err != nil {
+				t.Fatalf("setcap: %v\n%s", err, out)
+			}
+		case classicElevatedUsesCopy():
+			for i := 0; i < 2; i++ {
+				if out, err := exec.Command(ac.FileService.SingboxPath, "lxd", "--service=copy").CombinedOutput(); err != nil {
+					t.Fatalf("copy: %v\n%s", err, out)
+				}
+			}
+		}
+	}
+	for i, line := range []CoreLine{CoreLineBase, CoreLinePreview, CoreLineBase} {
+		chooseCore(t, ac, line)
+		if i > 0 {
+			traffic("after the choice of " + string(line) + ", before Restart")
+		}
+		rights()
+		if v := ac.coreVersionForBuildGate(); v != CoreVersionOf(line) {
+			t.Fatalf("chosen %s, the config would be built for %s", line, v)
+		}
+		if i == 0 {
+			err = ac.ProcessService.Start()
+		} else {
+			pid := ac.ProcessService.getTrackedPID()
+			ac.Backend().RestartVPN()
+			waitRealCore(t, "restarted on "+string(line), 40*time.Second, func() bool {
+				return ac.RunningState.IsRunning() && ac.ProcessService.getTrackedPID() != pid
+			})
+		}
+		if err != nil {
+			t.Fatalf("start on %s: %v", line, err)
+		}
+		traffic("on " + string(line))
+		checkCoreForm(t, l.configPath, CoreVersionOf(line))
+		t.Logf("%s chosen, restarted, traffic goes", line)
+	}
+}
+
+func parseNewLine(version string) (coreBuild, bool) {
+	b, ok := parseCoreBuild(version)
+	return b, ok && (b.base[0] > 1 || b.base[1] >= 15)
 }

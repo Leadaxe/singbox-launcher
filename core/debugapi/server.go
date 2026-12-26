@@ -183,6 +183,8 @@ type Server struct {
 	warp warpWork
 	// ruleSets — поиск адреса в наборах правил (diagnostics_endpoints.go).
 	ruleSets RuleSetFinder
+	// coreChoice — выбор ядра этого компьютера (core_choice_endpoints.go).
+	coreChoice *CoreChoiceAPI
 	// chatEndpoints — управление AI-чатом (/aichat/*, SPEC 223). Держится
 	// отдельно от остальных: слушатель их отдаёт, а Handler и HelpRoutes —
 	// нет, потому что помощнице они не показываются и ей не исполняются.
@@ -380,6 +382,8 @@ func (s *Server) apiEndpoints() []apiEndpoint {
 		// bin/settings.json — launcher-level preferences (subscription UA, etc).
 		{"GET", "/settings/user-agent", ClassRead, true, "Subscription User-Agent", s.handleSettingsUserAgent},
 		{"PATCH", "/settings/user-agent", ClassChange, true, "Set subscription User-Agent", s.handleSettingsUserAgent},
+		{"GET", "/settings/core", ClassRead, true, "Core of this computer: chosen version, installed, download in progress", s.handleSettingsCore},
+		{"PATCH", "/settings/core", ClassDangerous, true, "Download and install a core for this computer (1.14 or 1.15)", s.handleSettingsCore},
 
 		// SPEC 059: Traffic Profiler.
 		{"GET", "/traffic/status", ClassRead, true, "Traffic profiler status", s.handleTrafficStatus},

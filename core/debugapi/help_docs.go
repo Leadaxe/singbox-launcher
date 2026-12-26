@@ -808,6 +808,14 @@ var endpointDocs = map[string]endpointDoc{
 			must("user_agent", "string", "\"\" returns the default")),
 	},
 
+	"GET /settings/core": {
+		Description: "Core (sing-box) of this computer: version (the chosen line, 1.14 or 1.15), installed (exact version, null — there is no core), available (the exact version the launcher installs for each line), default (1.14, recommended), preview (1.15, a preliminary version used at the person's own risk), update_available, install {running, version, progress 0–100, error — why the last installation failed; the previous core stays}. Machines are not affected: their core is changed on the machine.",
+	},
+	"PATCH /settings/core": {
+		Description: "Downloads a core and puts it in place of the one of this computer; the same version again updates or reinstalls it. Answers 202 at once, the result is in install of GET. A running VPN goes on with the old core until it is restarted; the config is written for the new core before that start. When the VPN runs through the service, the person then has to update the service: the launcher shows the command. 1.15 is a preliminary version at the person's own risk: say so before the change. 409 — a download is going on.",
+		Body: body(`{"version":"1.15"}`,
+			must("version", "string", "1.14 (recommended) or 1.15 (preliminary)")),
+	},
 	"GET /config/built": {
 		Description: "The built config.json of this computer as it is: what of the settings really got into the config — DNS strategy and resolvers, rules, servers. Large. A running core works with the config it was started with. 404 — nothing is built yet: POST /action/rebuild-config.",
 	},

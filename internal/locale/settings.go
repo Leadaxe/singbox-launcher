@@ -100,6 +100,9 @@ type Settings struct {
 	// другое отвергает вместе со всем конфигом. Пусто — не записана, сборка
 	// перед запуском тоже нужна.
 	ConfigCoreVersion string `json:"config_core_version,omitempty"`
+	// CoreChoice — линия ядра, которую человек выбрал сам: "1.14" или "1.15";
+	// пусто — не выбирал.
+	CoreChoice string `json:"core_choice,omitempty"`
 
 	// ConfigStatePrint — отпечаток настроек (state.SettingsPrint), из которых
 	// собран config.json. Не совпал с настройками на диске — конфиг устарел,

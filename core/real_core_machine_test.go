@@ -24,6 +24,10 @@ import (
 // over ssh, and the update command of the daemon. The machine is this Linux runner:
 // systemd, sudo without a password and an ssh server for the current user.
 // REAL_CORE_MACHINE is its ssh target; the test installs a system service.
+//
+// REAL_CORE_MACHINE_ROUTER is the platform of an OpenWrt machine (GOARCH) that
+// shares the network of this runner: procd, root over ssh, any of the platforms the
+// core is built for; the runner starts its binaries through qemu.
 func TestRealCoreMachineUpdate(t *testing.T) {
 	requireRealCoreTest(t)
 	target := os.Getenv("REAL_CORE_MACHINE")
@@ -47,7 +51,12 @@ func TestRealCoreMachineUpdate(t *testing.T) {
 	l := newRealCoreLauncher(t)
 	ac := l.ac
 	dataDir := ac.FileService.Layout.Data
-	packed := runtime.GOARCH == "arm64" // routers of this platform carry the packed core
+	arch, router := runtime.GOARCH, os.Getenv("REAL_CORE_MACHINE_ROUTER")
+	patience := time.Duration(1)
+	if router != "" {
+		arch, patience = router, 6 // the core of another platform is slow in qemu
+	}
+	packed := arch == "arm64" // routers of this platform carry the packed core
 	fetch := func(version string) string {
 		t.Helper()
 		progress := make(chan DownloadProgress, 100)
@@ -55,7 +64,7 @@ func TestRealCoreMachineUpdate(t *testing.T) {
 			for range progress {
 			}
 		}()
-		got, err := ac.DownloadCoreForTarget(t.Context(), version, "linux", runtime.GOARCH, "linux-"+runtime.GOARCH, packed, progress)
+		got, err := ac.DownloadCoreForTarget(t.Context(), version, "linux", arch, strings.TrimSuffix(SingboxAssetSuffixFor("linux", arch), ".tar.gz"), packed, progress)
 		if err != nil || !got.SumsVerified || got.Packed != packed {
 			t.Fatalf("download %s: %+v, %v", version, got, err)
 		}
@@ -65,7 +74,10 @@ func TestRealCoreMachineUpdate(t *testing.T) {
 
 	// The machine as the user set it up: the previous core and the service files
 	// the launcher offers.
-	place := ServicePlatform{GOOS: "linux", GOARCH: runtime.GOARCH, Init: ServiceInitSystemd}
+	place := ServicePlatform{GOOS: "linux", GOARCH: arch, Init: ServiceInitSystemd}
+	if router != "" {
+		place.Init = ServiceInitProcd
+	}
 	paths := DefaultServicePaths(place)
 	recipes := func(running, uploaded string) ServiceRecipes {
 		return BuildServiceRecipes(ServiceRecipeInput{Platform: place, Paths: paths, SSH: ssh, Running: running, Uploaded: uploaded, LocalGOOS: "linux"})
@@ -99,12 +111,38 @@ func TestRealCoreMachineUpdate(t *testing.T) {
 	}
 	state := paths.StateDir.Value
 	oldCore := fetch(previous)
-	local("sudo install -m 755 " + oldCore + " " + paths.Executable.Value + " && sudo mkdir -p -m 700 " + state +
-		" && sudo install -m 600 " + files + "/daemon.json " + state + "/daemon.json && sudo install -m 644 " + files + "/unit " + setup.ScratchPath)
+	// remote runs a command as root on the machine; put writes a file there.
+	remote := func(command string) string {
+		t.Helper()
+		if router != "" {
+			return local(WrapSSH(ssh, command, false))
+		}
+		return local("sudo sh -c " + singleQuote(command))
+	}
+	put := func(from, to, mode string) {
+		t.Helper()
+		if router != "" {
+			local(WrapSSH(ssh, "cat > "+to+" && chmod "+mode+" "+to, false) + " < " + from)
+			return
+		}
+		local("sudo install -m " + mode + " " + from + " " + to)
+	}
+	unitMode := "644"
+	if router != "" {
+		unitMode = "755"
+	}
+	remote("mkdir -p -m 700 " + state)
+	put(oldCore, paths.Executable.Value, "755")
+	put(files+"/daemon.json", state+"/daemon.json", "600")
+	put(files+"/unit", setup.ScratchPath, unitMode)
 	step(setup, ServiceStepScratchEnable)
 	t.Cleanup(func() {
 		if t.Failed() {
-			out, _ := exec.Command("bash", "-c", "sudo journalctl -u "+ServiceName+" --no-pager | tail -100; sudo tail -n 200 "+paths.LogPath.Value).CombinedOutput()
+			show := "sudo journalctl -u " + ServiceName + " --no-pager | tail -100; sudo tail -n 200 " + paths.LogPath.Value
+			if router != "" {
+				show = WrapSSH(ssh, "logread | tail -100; tail -n 200 "+paths.LogPath.Value+"; ls -l /root "+state, false)
+			}
+			out, _ := exec.Command("bash", "-c", show).CombinedOutput()
 			t.Logf("daemon log:\n%s", out)
 		}
 		step(recipes(previous, ""), ServiceStepRemoveService)
@@ -112,7 +150,7 @@ func TestRealCoreMachineUpdate(t *testing.T) {
 
 	// Pairing by the invite.
 	paths.Listen = ServicePath{Value: fmt.Sprintf("127.0.0.1:%d", port)}
-	time.Sleep(3 * time.Second)
+	time.Sleep(3 * patience * time.Second)
 	invite := ""
 	for _, line := range strings.Split(step(recipes(previous, ""), ServiceStepClientAdd), "\n") {
 		if _, err := lxdclient.ParseInvite(line); err == nil {
@@ -126,14 +164,14 @@ func TestRealCoreMachineUpdate(t *testing.T) {
 	}
 	id := machine.ID
 	health := registry.Health(id)
-	if health.Err != "" || health.Version != previous || health.InitSystem != "systemd" || health.StateDir != state {
+	if health.Err != "" || health.Version != previous || health.InitSystem != string(place.Init) || health.StateDir != state {
 		t.Fatalf("the machine before the update: %+v", health)
 	}
 
 	// A config of the launcher for this machine, with a rule set of its store.
 	mixed := freeRealCorePort(t)
 	s, info := realCoreRunState(t, mixed, 0)
-	s.Target, s.TargetPlatform, s.TargetArch = constants.ConfigTargetRemote, "linux", runtime.GOARCH
+	s.Target, s.TargetPlatform, s.TargetArch = constants.ConfigTargetRemote, "linux", arch
 	s.RefreshParserConfig()
 	snap, _, err := buildSnapshotFromState(s, ac.FileService.Layout, nil, l.td)
 	if err != nil {
@@ -166,7 +204,8 @@ func TestRealCoreMachineUpdate(t *testing.T) {
 	if err := os.WriteFile(source, []byte(`{"version": 3, "rules": [{"domain": ["set.example"]}]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	local(oldCore + " rule-set compile --output " + filepath.Join(setsDir, setName) + " " + source)
+	compiler := fetchRunnerCore(t, ac, previous)
+	local(compiler + " rule-set compile --output " + filepath.Join(setsDir, setName) + " " + source)
 	deployed, err := registry.Deploy(id, config)
 	if err != nil || deployed.ResourcesUploaded != 1 {
 		t.Fatalf("deploy: %+v, %v", deployed, err)
@@ -182,7 +221,7 @@ func TestRealCoreMachineUpdate(t *testing.T) {
 	works := func(when, version string) {
 		t.Helper()
 		var h services.RemoteHealth
-		waitRealCore(t, when+": the machine runs "+version, 60*time.Second, func() bool {
+		waitRealCore(t, when+": the machine runs "+version, 60*patience*time.Second, func() bool {
 			h = registry.HealthWithin(id, 5*time.Second)
 			return h.Err == "" && h.Version == version && h.CoreStatus == "started"
 		})
@@ -207,13 +246,20 @@ func TestRealCoreMachineUpdate(t *testing.T) {
 				t.Fatalf("%s: on node-%s the request went to %q, %v", when, name, got, err)
 			}
 		}
-		if out := local("systemctl is-enabled " + ServiceName + "; systemctl is-active " + ServiceName); out != "enabled\nactive\n" {
+		running, want := "systemctl is-enabled "+ServiceName+"; systemctl is-active "+ServiceName, "enabled\nactive\n"
+		if router != "" {
+			running, want = "/etc/init.d/"+ServiceName+" enabled && echo enabled; /etc/init.d/"+ServiceName+" status", "enabled\nrunning\n"
+		}
+		if out := remote(running); out != want {
 			t.Errorf("%s: service %q", when, out)
 		}
-		if out := local("sudo cat " + state + "/daemon.json"); !bytes.Equal([]byte(out), []byte(daemonJSON)) {
+		if _, fresh := parseNewLine(version); strings.Contains(remote("cat "+state+"/last_good.json"), `"masque-client"`) != fresh {
+			t.Errorf("%s: the machine has a config in the form of another core", when)
+		}
+		if out := remote("cat " + state + "/daemon.json"); !bytes.Equal([]byte(out), []byte(daemonJSON)) {
 			t.Errorf("%s: daemon.json changed:\n%s", when, out)
 		}
-		if out := local("sudo cat " + setup.ScratchPath); out != setup.ScratchScript {
+		if out := remote("cat " + setup.ScratchPath); out != setup.ScratchScript {
 			t.Errorf("%s: the unit changed:\n%s", when, out)
 		}
 		t.Logf("%s: %s, core %s, config and service in place, the launcher switches nodes", when, h.Version, h.CoreStatus)
@@ -233,7 +279,8 @@ func TestRealCoreMachineUpdate(t *testing.T) {
 	}
 	step(swap, ServiceStepCoreSwap)
 	works("after Swap", constants.RequiredCoreVersion)
-	step(swap, ServiceStepCoreRollback)
+	// The window builds the command when the machine already names the new version.
+	step(recipes(constants.RequiredCoreVersion, ""), ServiceStepCoreRollback)
 	works("after Roll back", previous)
 
 	// 2. The Update button: the command of the daemon. It takes the last stable
@@ -244,7 +291,7 @@ func TestRealCoreMachineUpdate(t *testing.T) {
 			t.Fatalf("%s: %v", name, err)
 		}
 		var c lxdclient.Command
-		waitRealCore(t, name+" has ended", 5*time.Minute, func() bool {
+		waitRealCore(t, name+" has ended", 5*patience*time.Minute, func() bool {
 			var err error
 			c, err = registry.Command(id, name)
 			return err == nil && c.State != lxdclient.CommandRunning
@@ -264,4 +311,37 @@ func TestRealCoreMachineUpdate(t *testing.T) {
 	if machine.Passport == nil || machine.Passport.Packed != packed {
 		t.Errorf("packed after the update: %+v, want %v", machine.Passport, packed)
 	}
+
+	// 3. A core of the next line put by hand: the machine has the config of the old
+	// one until Deploy, which writes it for the core that answers. And back.
+	for _, version := range []string{constants.PreviewCoreVersion, constants.RequiredCoreVersion} {
+		put(fetch(version), "/tmp/by-hand", "755")
+		remote("mv /tmp/by-hand " + paths.Executable.Value)
+		step(recipes(version, ""), ServiceStepRestart)
+		waitRealCore(t, "by hand: the daemon answers", 60*patience*time.Second, func() bool {
+			h := registry.HealthWithin(id, 5*time.Second)
+			return h.Err == "" && h.Version == version
+		})
+		h := registry.HealthWithin(id, 5*time.Second)
+		t.Logf("%s by hand, before Deploy: core %s, %s", version, h.CoreStatus, h.LastError)
+		if deployed, err = registry.Deploy(id, config); err != nil {
+			t.Fatalf("%s by hand: deploy: %v", version, err)
+		}
+		works("by hand", version)
+	}
+}
+
+// fetchRunnerCore — a core of the platform of this runner.
+func fetchRunnerCore(t *testing.T, ac *AppController, version string) string {
+	t.Helper()
+	progress := make(chan DownloadProgress, 100)
+	go func() {
+		for range progress {
+		}
+	}()
+	got, err := ac.DownloadCoreForTarget(t.Context(), version, runtime.GOOS, runtime.GOARCH, "", false, progress)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got.Path
 }

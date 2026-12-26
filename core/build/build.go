@@ -625,7 +625,10 @@ func buildOrderedSections(ctx BuildContext, cfg map[string]json.RawMessage, orde
 		}
 	}
 
+	var labels nodeLabels
+	ctx.Cache, labels = detachLabels(ctx.Cache)
 	ctx.Cache, cfg, order = promoteNodesForTarget(nodesForTarget(ctx), cfg, order, ctx.Target)
+	ctx.Cache = labels.attach(ctx.Cache)
 	ctx.allOutbounds = allOutboundsOf(cfg, ctx.Cache)
 
 	for _, key := range order {
