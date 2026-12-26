@@ -304,8 +304,67 @@ func TestNodeMoveKeepsThePath(t *testing.T) {
 		t.Errorf("in the config: %v", tags)
 	}
 
-	// Машина: маршрут по умолчанию сервер папки назвать не может, путь сменил общий
-	// detour, а каталог Tailscale остался прежним.
+	// Общий detour — свойство папки: сервер вне неё его не несёт, а личный остаётся
+	// (решение владельца 26.12.2026). Так при переносе, копии и удалении папки.
+	if err := state.Update(f.path, func(st *state.State) error {
+		shared := state.NewFolderSource("Shared")
+		shared.Detour = &state.NodeLink{Tag: "Exit"}
+		for _, tag := range []string{"p1", "p2", "p3", "p4"} {
+			shared.Nodes = append(shared.Nodes, node(tag, tag+".example.com"))
+		}
+		shared.Nodes[1].Detour, shared.Nodes[3].Detour = &state.NodeLink{Tag: "Own"}, &state.NodeLink{Tag: "Own"}
+		st.Sources = append(st.Sources, state.NewServerSource("Exit", body("e.example.com")), state.NewServerSource("Own", body("o.example.com")), shared)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	detours := func(want map[string]any) {
+		t.Helper()
+		got := map[string]any{}
+		for _, o := range buildNow().Outbounds {
+			if name, _ := o["tag"].(string); want[name] != nil {
+				if got[name] = o["detour"]; got[name] == nil {
+					got[name] = "none"
+				}
+			}
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("detours in the config: %v, want %v", got, want)
+		}
+	}
+	detours(map[string]any{"p1": "Exit", "p2": "Own", "p3": "Exit", "p4": "Own"})
+	for _, tc := range []struct {
+		status             int
+		method, path, body string
+	}{
+		{200, "POST", "/state/servers/move?tag=p1&folder=Shared", `{"to":null}`},
+		{200, "POST", "/state/servers/move?tag=p2&folder=Shared", `{"to":null}`},
+		{201, "POST", "/state/servers/copy?tag=p3&folder=Shared", `{"to":null,"name":"c3"}`},
+		{201, "POST", "/state/servers/copy?tag=p4&folder=Shared", `{"to":null,"name":"c4"}`},
+		{200, "DELETE", "/state/folders?folder=Shared&keep_servers=1", ``},
+	} {
+		if out := call(tc.status, tc.method, tc.path, tc.body); out["warnings"] != nil {
+			t.Errorf("%s %s: %v", tc.method, tc.path, out["warnings"])
+		}
+	}
+	saved := map[string]string{}
+	for _, s := range load(f.path).Sources {
+		if s.Kind == state.SourceKindServer {
+			saved[s.Tag] = "none"
+			if s.Detour != nil {
+				saved[s.Tag] = s.Detour.Tag
+			}
+		}
+	}
+	for tag, want := range map[string]string{"p1": "none", "p2": "Own", "c3": "none", "c4": "Own", "p3": "none", "p4": "Own"} {
+		if saved[tag] != want {
+			t.Errorf("saved detour of %s: %q, want %q", tag, saved[tag], want)
+		}
+	}
+	detours(map[string]any{"p1": "none", "p2": "Own", "c3": "none", "c4": "Own", "p3": "none", "p4": "Own"})
+
+	// Машина: маршрут по умолчанию сервер папки назвать не может, а каталог
+	// Tailscale остался прежним.
 	machinePath := platform.GetWizardStatePathFor(machineDir, constants.ConfigTargetRemote, "m1")
 	if err := os.MkdirAll(filepath.Dir(machinePath), 0o755); err != nil {
 		t.Fatal(err)
@@ -327,7 +386,7 @@ func TestNodeMoveKeepsThePath(t *testing.T) {
 		t.Fatal(err)
 	}
 	out = call(200, "POST", "/remote/machines/m1/state/servers/move?tag=Alpha", `{"to":"Work"}`)
-	if !reflect.DeepEqual(out["dangling"], []any{"vars.route_final"}) || len(out["warnings"].([]any)) != 1 || out["config_rebuilt"] != false {
+	if !reflect.DeepEqual(out["dangling"], []any{"vars.route_final"}) || out["warnings"] != nil || out["config_rebuilt"] != false {
 		t.Errorf("machine: %v", out)
 	}
 	call(200, "POST", "/remote/machines/m1/state/servers/move?tag=ts&folder=Work", `{"to":null}`)
