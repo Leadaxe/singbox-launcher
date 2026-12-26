@@ -136,12 +136,12 @@ func FoldRenames(before, after *FolderReplace) map[string]string {
 // RenameRootName — RenameRootNames для узла, который сменил имя: перечень
 // RenameRootNodeRefs Конфигуратора. Зовётся после того, как узел получил новое
 // имя: если прежнее ещё кто-то носит, ссылки остаются у него (NODE_LINK.md §6
-// правило 3).
-func RenameRootName(st *State, from, to string) {
+// правило 3). Возвращает задетые места.
+func RenameRootName(st *State, from, to string) []string {
 	if from == "" || to == "" || from == to || RootNameOwned(st.Sources, st.Directions, from) {
-		return
+		return nil
 	}
-	RenameRootNames(st, map[string]string{from: to})
+	return RenameRootNames(st, map[string]string{from: to})
 }
 
 // RootNameOwned — носит ли имя кто-то в корне: верхний узел, Направление или его

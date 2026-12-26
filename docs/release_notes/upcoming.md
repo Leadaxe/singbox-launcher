@@ -15,6 +15,7 @@
 - **The AI chat can now change one routing rule and move it**: name, conditions, Direction, DNS, IP version, rule set settings, the fields of a ready rule. Before, it had to replace the whole list, and a mistake in it touched the other rules. The new list as a whole is checked too: a rule that leads to a Direction or a server that does not exist is refused. The same is available to scripts through the [Debug API](../API.md#one-rule).
 - **An imported group in which the server is chosen by hand stays such a group** after Save in its window and keeps its default server. Before, Save turned it into an auto group. Its window no longer shows the auto-select settings.
 - **An auto group can take the auto-select group of a Direction from the template**, for example `proxy-out-auto`: it is now in the list of members to add.
+- **The AI chat and the Debug API can rename and move your servers**: to a folder, out of it, between folders, and copy one to another folder; rules, groups, chains and detours follow. They can also delete a folder and keep its servers, and fill a folder from a subscription — on this computer and on a remote machine.
 
 ### Technical / Internal
 - Contract 1.1.272.
@@ -32,6 +33,7 @@
 - **AI-чат теперь меняет одно правило маршрутизации и передвигает его**: имя, условия, Направление, DNS, версию IP, настройки наборов, поля готового правила. Раньше ему приходилось заменять весь список, и ошибка в нём задевала остальные правила. Список целиком теперь тоже проверяется: правило, которое ведёт в несуществующее Направление или сервер, не принимается. То же доступно скриптам через [Debug API](../API.ru.md#one-rule).
 - **Импортированная группа, где сервер выбирают вручную, остаётся такой** после Save в её окне и сохраняет сервер по умолчанию. Раньше Save превращал её в авто-группу. Настроек автовыбора в её окне больше нет.
 - **В авто-группу можно добавить группу автовыбора Направления из шаблона**, например `proxy-out-auto`: теперь она есть в списке при добавлении.
+- **AI-чат и Debug API умеют переименовывать и переносить ваши серверы**: в папку, из неё, между папками, а ещё копировать в другую папку; правила, группы, цепочки и detour идут следом. Могут и удалить папку, оставив её серверы, и наполнить папку из подписки — на этом компьютере и на удалённой машине.
 
 ### Техническое / Внутреннее
 - Контракт 1.1.272.

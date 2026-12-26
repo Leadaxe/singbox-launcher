@@ -45,6 +45,8 @@ func (s *Server) stateItemRows() []struct {
 		{"PATCH", "/servers/enabled", ClassChange, "Switch one server on or off (?tag=&folder=)", s.enabledWith(enableNode(state.SourceKindServer, "server"))},
 		{"PATCH", "/servers/certificate", ClassChange, "Fix the certificate of an OpenConnect server (?tag=&folder=)", s.certificatePatch},
 		{"POST", "/servers/copy", ClassChange, "Copy one server, its key stays here (?tag=&folder=)", s.serverCopy},
+		{"POST", "/servers/move", ClassChange, "Move one server to a folder or out of folders (?tag=&folder=)", s.serverMove},
+		{"POST", "/folders/fill", ClassChange, "Put the nodes of a subscription into a folder (?folder=)", s.folderFill},
 		{"POST", "/folders/copy", ClassChange, "Copy a folder with its servers (?folder=)", s.folderCopy},
 		{"POST", "/folders/reorder", ClassChange, "Set the order of the members of a folder (?folder=)", s.reorderWith(reorderFolderNodes)},
 		{"PATCH", "/folders", ClassChange, "Change a folder: name, tag prefix and postfix, group, detour (?folder=)", s.folderPatch},

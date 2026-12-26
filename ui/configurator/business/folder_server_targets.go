@@ -235,7 +235,7 @@ func retargetOwnServersIn(m *wizardmodels.WizardModel, targets targetNames, befo
 
 // retargetRenamedFolderServer — цели за сервером папки, чей сырой тег в
 // модели уже новый: прежний состав восстанавливается по старому тегу.
-func retargetRenamedFolderServer(m *wizardmodels.WizardModel, folderID, oldTag, newTag string) []string {
+func retargetRenamedFolderServer(m *wizardmodels.WizardModel, targets targetNames, folderID, oldTag, newTag string) []string {
 	now := nodeContainerRef{folderID: strings.TrimSpace(folderID), tag: newTag}.key()
 	before := captureOwnServers(m)
 	for i := range before {
@@ -248,7 +248,7 @@ func retargetRenamedFolderServer(m *wizardmodels.WizardModel, folderID, oldTag, 
 			return nil
 		}
 		o.Link.Tag, o.Tag = oldTag, tag
-		return retargetOwnServers(m, before, map[ownServerKey]ownServerKey{keyOfLink(o.Link): now})
+		return retargetOwnServersIn(m, targets, before, map[ownServerKey]ownServerKey{keyOfLink(o.Link): now})
 	}
 	return nil
 }

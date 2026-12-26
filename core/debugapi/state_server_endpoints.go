@@ -66,7 +66,7 @@ func fieldNames(fields stateedit.Fields, allowed []string) string {
 }
 
 func (s *Server) serverSettingsPatch(w http.ResponseWriter, r *http.Request, acc stateAccess) {
-	allowed := append([]string{"detour", "handshake_detour"}, stateedit.ServerSettingFields...)
+	allowed := append([]string{"tag", "detour", "handshake_detour"}, stateedit.ServerSettingFields...)
 	fields, ok := readFields(w, r, http.MethodPatch, allowed...)
 	if !ok {
 		return

@@ -70,6 +70,12 @@ func NewApp(window fyne.Window, controller *core.AppController) *App {
 	controller.StateCopies = debugapi.StateCopies{
 		Server: wizardbusiness.DuplicateNodeInState,
 		Folder: wizardbusiness.DuplicateFolderInState,
+
+		ServerTo: wizardbusiness.CopyNodeInState,
+		Rename:   wizardbusiness.RenameNodeInState,
+		Move:     wizardbusiness.MoveNodeInState,
+		Extract:  wizardbusiness.ExtractFolderInState,
+		Fill:     wizardbusiness.FillFolderInState,
 	}
 	controller.StateEdits = debugapi.StateEdits{
 		Container:    wizardbusiness.PatchContainerInState,
