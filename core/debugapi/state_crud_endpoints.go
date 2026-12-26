@@ -6,7 +6,7 @@
 //	DELETE /state/servers?tag=&folder=  — узел + NodeLink на него + include Направлений
 //	GET    /state/folders               — папки (kind=folder), включая пустые
 //	POST   /state/folders               — {name, enabled?} → пустая папка
-//	DELETE /state/folders?folder=&with_nodes= — папка (непустая — только с with_nodes=1)
+//	DELETE /state/folders?folder=&with_nodes=&keep_servers= — папка (непустая — с узлами или вынося их)
 //	POST   /state/rules                 — одна запись правила v8
 //	DELETE /state/rules?num=|name=|ref= — ровно одно правило
 //	POST   /state/dns/servers           — DNS-сервер kind=user
@@ -125,6 +125,10 @@ func (s *Server) stateServersWith(w http.ResponseWriter, r *http.Request, acc st
 			return
 		}
 		rows, stale := s.nodeStates(acc, st)
+		if tag := r.URL.Query().Get("tag"); tag != "" {
+			s.serverGet(w, r, st, rows, stale)
+			return
+		}
 		all := r.URL.Query().Get("all") == "1"
 		servers := make([]stateedit.NodeState, 0, len(rows))
 		for _, row := range rows {
@@ -182,6 +186,14 @@ func (s *Server) stateServersWith(w http.ResponseWriter, r *http.Request, acc st
 		writeJSON(w, http.StatusOK, out)
 
 	case http.MethodPatch:
+		if bodyNames(r, "tag") {
+			s.serverRename(w, r, acc)
+			return
+		}
+		if !onlyDetour(r) {
+			s.serverSettingsPatch(w, r, acc)
+			return
+		}
 		// Смена detour существующего узла: {"detour":{"tag","folder"}} ставит,
 		// {"detour":null} снимает; так же handshake_detour — jump-сервер узла
 		// WARP. Нужна тестам с impair (SPEC 164 ядра):
@@ -315,6 +327,15 @@ func (s *Server) stateFoldersWith(w http.ResponseWriter, r *http.Request, acc st
 			writeJSON(w, stateErrStatus(err), map[string]any{"error": err.Error()})
 			return
 		}
+		if ref := r.URL.Query().Get("folder"); ref != "" {
+			folder, record, err := stateedit.GetFolder(st, ref)
+			if err != nil {
+				writeStateEditError(w, err)
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"folder": folder, "record": record})
+			return
+		}
 		writeJSON(w, http.StatusOK, map[string]any{"folders": stateedit.ListFolders(st)})
 
 	case http.MethodPost:
@@ -356,6 +377,18 @@ func (s *Server) stateFoldersWith(w http.ResponseWriter, r *http.Request, acc st
 		withNodes, err := boolParam(r, "with_nodes")
 		if err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return
+		}
+		keep, err := boolParam(r, "keep_servers")
+		if err == nil && keep && withNodes {
+			err = errors.New("send one of with_nodes and keep_servers: the first deletes the servers of the folder, the second moves them out of it")
+		}
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return
+		}
+		if keep {
+			s.folderDeleteKeeping(w, acc, ref)
 			return
 		}
 		var res *stateedit.DeleteFolderResult

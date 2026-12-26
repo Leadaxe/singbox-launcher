@@ -124,7 +124,7 @@ curl -s -H "Authorization: Bearer $TOKEN" "$API/state/full" > backup.json
 | POST | `/state/servers` | `{"input":"…", "folder"?:"…", "tag"?:"…", "detour"?:{"tag":"…", "folder"?:"…"}}` | Добавляет узлы так же, как поле добавления источника в Конфигураторе. `input` — ссылки по одной в строке; текст `.conf` WireGuard/AWG; текст одного профиля OpenVPN `.ovpn` (весь ввод — один узел); `vpn://`; JSON sing-box (один outbound, массив или документ с `outbounds`). Обычный адрес `http(s)://` с портом или логином — прокси, если он идёт в папку или если таковы все строки списка; одиночный в корне — подписка, пишите `proxy-http://` или `proxy-https://`. Ответ: `added:[{tag, folder_id?, type, warnings:[code]}]`, `skipped:[{line, tag?, reason}]`. `line` — номер строки ввода с 1 (`0` — запись из JSON); `reason` — `subscription_url` (подписки здесь **не** добавляются), `duplicate` (такая ссылка уже лежит корневым сервером), `unrecognized: …`, `unsupported outbound type: X` либо текст ошибки разбора. `tag` принимается, только если из ввода получился ровно один узел (иначе `422`). Тег уникализируется против корневого пространства имён (`X`, `X #2`, …), в папке — против состава папки. `folder` ищется по ULID, затем по имени (`kind=folder`; подписка → `422`). В документе sing-box запись, на которую другая ссылается через `detour` (например, Tailscale-endpoint), ложится своим узлом, а ссылающаяся получает на неё `detour` по итоговому тегу (`added[].detour`); если цель не легла, пропускаются и записи, идущие через неё. `detour` запроса ставится только узлам без своего detour — вставленная цепочка целиком идёт через него. Без `detour.folder` это корневое имя: узел, цепочка, Направление, тег свёртки или outbound шаблона (блокирующий → `422`); с `detour.folder` (ULID или имя папки **или** подписки) — узел этого контейнера по сырому тегу. Цели нет → `422`, `field: detour.tag` / `detour.folder`, ничего не добавляется. Ничего не добавлено → `200` с `added:[]`, состояние не сохраняется. |
 | PATCH | `/state/servers?tag=&folder=` | `{"detour":{"tag":"…", "folder"?:"…"}\|null}` | Задаёт или снимает (`null`) detour одного сервера. Цель указывается как в `POST`. Ответ: `server:{tag, folder_id, detour, previous}`. С `handshake_detour` вместо `detour` — jump-сервер, через который открывается сервер WARP по MASQUE: дальше трафик идёт напрямую, а сайты видят страну jump-сервера. Нужно ядро `1.15.0-lx.1-rc.10` или новее там, где исполняется конфиг; то, с чем сервер выпал бы из конфига, отклоняется с `422`. Ответ: `server:{tag, folder_id, handshake_detour, previous}`. |
 | DELETE | `/state/servers?tag=&folder=` | — | Удаляет корневой `kind=server` (без `folder`) или члена папки. Ответ: `deleted:{tag, folder_id?, links_removed:[], directions_updated:[], dangling:[]}`. Ссылки снимаются: `detour`, хопы цепочек, члены и `default` групп и (у корневого узла) списки `include` Направлений. Ссылки **по имени** (`outbound` и `download_detour` правил, `route_final`, `detour` DNS, `vars`, `options.default` Направления, его отбор по умолчанию и правки пользователя у Направления шаблона или пресета) не переписываются, а перечисляются в `dangling` (только у корневых узлов — у члена папки корневого имени нет) — как в Конфигураторе: сообщает, не чистит. У узла Tailscale удаляется и каталог состояния. |
-| GET | `/state/folders` | — | `{"folders":[{id, name, enabled, nodes, replace?}]}` — все источники `kind=folder`, пустые тоже (`GET /state/servers` перечисляет узлы, пустой папки там нет); `nodes` — число членов, `replace` — тег свёртки. |
+| GET | `/state/folders` | — | `{"folders":[{id, name, enabled, nodes, replace?, tag_prefix?, tag_postfix?, detour?}]}`; `?folder=` — `{folder, record}` — все источники `kind=folder`, пустые тоже (`GET /state/servers` перечисляет узлы, пустой папки там нет); `nodes` — число членов, `replace` — тег свёртки. |
 | POST | `/state/folders` | `{"name":"…", "enabled"?:bool}` | Создаёт пустую папку в конце списка источников, как **Add folder** в Конфигураторе (`enabled` по умолчанию `true`). `name` обязателен и не должен совпадать с именем папки или подписки (`422`, `field: name`) — API ищет папки и по имени, и вторая с тем же именем сделала бы `folder=<name>` неоднозначным. Ответ: `folder:{id, name, enabled, nodes}`; наполнять через `POST /state/servers` с `"folder":"<id или имя>"`. |
 | DELETE | `/state/folders?folder=&with_nodes=` | — | Удаляет папку, найденную по ULID, затем по имени (подписка → `422`). Папка с узлами удаляется только с `with_nodes=1` (иначе `422`, `field: with_nodes`, ничего не меняется): её узлы уходят вместе с ней, а ссылки на них в других местах снимаются так же, как `DELETE /state/servers` снимает их для каждого узла. Тег `replace` свёрнутой папки (и его `-auto`) — корневое имя: ссылки и записи `include` Направлений на него снимаются, ссылки по имени перечисляются в `dangling`. Ответ: `deleted:{id, name, nodes_removed:[], links_removed:[], directions_updated:[], dangling:[]}`. |
 | PATCH | `/state/rules` | `{"mode":"replace"\|"append", "rules":[]state.Rule}` | Заменяет / добавляет правила. Каждое валидируется через `r.DecodeBody()` (kind discriminator: preset/inline/srs). Если запрос добавил, удалил, включил или выключил пресет, DNS и Направления пресетов синхронизируются, как при добавлении и удалении одного пресета; иначе они не меняются. Пресет-голова, пропущенный в `replace`, вернётся при загрузке, поэтому его DNS-записи и Направления остаются. Правило без цели или с неизвестным `outbound` → `422`, `field: rules[i].body.outbound`, если его не было в списке раньше. Для одного правила — `PATCH /state/rule` и `POST /state/rules/move`. |
@@ -230,21 +230,31 @@ curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application
 | POST | `/state/rules/import/preview` | `{"link":"lxbox://rules/…"\|"https://…"}` | Что добавит ссылка на правила, ничего не записано: `{plan, rules, dns_servers, dns_rules}`, строка — `{index, name, added_as?, skipped?, warnings?, record?}` |
 | POST | `/state/rules/import` | `{"link", "plan", "pick"?:{"rules":[], "dns_servers":[], "dns_rules":[]}}` | Добавляет то, что показал предпросмотр; `pick` — номера, пропущенный список — всё, что переносится. Файл или настройки с тех пор изменились → `409`. Ответ: `added` |
 | PATCH | `/state/servers/enabled?tag=&folder=` | `{"enabled":bool}` | Корневой сервер, член папки или узел подписки (`folder` — id или имя папки либо подписки) |
-| POST | `/state/servers/copy?tag=&folder=` | необязательное `{"name":"…"}` | Копирует один сервер, как **Duplicate** в Конфигураторе; ни ссылки, ни ключа нет ни в запросе, ни в ответе. Копия — следующая строка, выключена, имя `X #2` или заданное; узел подписки копируется одиночным корневым сервером. `201`: `{ok, from, tag, folder?, enabled:false}` — `tag` — имя копии, `folder` — id папки, в которой она лежит |
+| POST | `/state/servers/copy?tag=&folder=` | необязательное `{"name":"…", "to":"<папка>"\|null}` | Копирует один сервер, как **Duplicate** в Конфигураторе; ни ссылки, ни ключа нет ни в запросе, ни в ответе. Копия — следующая строка, выключена, имя `X #2` или заданное; узел подписки копируется одиночным корневым сервером. `201`: `{ok, from, tag, folder?, enabled:false}` — `tag` — имя копии, `folder` — id папки, в которой она лежит. С `to` копия ложится в другую папку или, с `null`, вне папок: она включена, если включён оригинал, и сохраняет имя, если оно свободно |
+| PATCH | `/state/servers?tag=&folder=` | `{"tag":"…"}` | Переименовывает сервер, корневой или в папке; шлётся отдельно. Ответ: `server`, `previous`, `affected`, `dangling` |
+| POST | `/state/servers/move?tag=&folder=` | `{"to":"<папка>"\|null}` | Переносит ваш сервер, цепочку или группу в папку (`folder` в адресе — где он сейчас) или, с `null`, из папки в корень. Ответ: `from`, `tag` — имя на новом месте, `folder?`, `affected`, `dangling`, `warnings?` |
 | PATCH | `/state/folders/enabled?folder=` | `{"enabled":bool}` | Папка целиком |
 | POST | `/state/folders/copy?folder=` | необязательное `{"name":"…", "tag_prefix":"…"}` | Копирует папку с её серверами, как **Duplicate…**: следующая строка, выключена; имя и префикс с `#2` или заданные. Ссылки между её серверами ведут на копии; цепочки и свёртка не копируются. `201`: `{ok, from, folder, name, tag_prefix, servers, enabled:false}` — `folder` — id копии, `servers` — сколько серверов скопировано. Подписка → `422` |
-| GET | `/state/subscriptions` | — | `{"subscriptions":[{id, name, url, enabled, nodes, nodes_enabled, tag_prefix?, replace?, update_interval_hours?, last_status?, last_success_at?, last_error?}]}`; `?subscription=<id или имя>` — `{subscription, nodes:[{tag, kind, type?, enabled, off_by?, off_reason?, in_config, config_tag?, not_in_config_because?}], record, config_stale}` |
+| DELETE | `/state/folders?folder=&keep_servers=1` | — | Удаляет папку, а её серверы оставляет в корне, как **Move nodes to root**. Ответ: `deleted`, `moved:[{from, tag}]`, `affected`, `warnings?` |
+| POST | `/state/folders/fill?folder=` | `{"subscription":"<id или имя>"}` | Как **Fill from subscription…**: кладёт узлы подписки в папку; повтор обновляет их. Ответ: `folder`, `added`, `warnings?` |
+| GET | `/state/subscriptions` | — | `{"subscriptions":[{id, name, url, enabled, nodes, nodes_enabled, tag_prefix?, tag_postfix?, replace?, update_interval_hours?, detour?, identity?, relays_in_directions, import_rules?, import_rules_enabled, last_status?, last_success_at?, last_error?}]}`; `?subscription=<id или имя>` — `{subscription, nodes:[{tag, kind, type?, enabled, off_by?, off_reason?, in_config, config_tag?, not_in_config_because?}], record, config_stale}` |
 | POST | `/state/subscriptions` | `{"url":"…", "name"?, "tag_prefix"?, "update_interval_hours"?, "enabled"?}` | Добавляет подписку в конец списка. Узлы приходят с `POST /action/update-subs`. Не http(s)-адрес, адрес или имя уже есть в списке → `422` |
 | DELETE | `/state/subscriptions?subscription=` | — | Удаляет подписку вместе с узлами; ссылки на них снимаются, как в `DELETE /state/folders` |
 | PATCH | `/state/subscriptions/enabled?subscription=` | `{"enabled":bool}` | Подписка целиком |
-| GET | `/state/chains`, `/state/groups` | — | Сохранённые цепочки `{"chains":[{tag, enabled, folder_id?, folder?, hops, used_by}]}` и авто-группы `{"groups":[{…, group_type, members, strategy, broken_members?, used_by}]}`; `?tag=&folder=` — одна, с её `record`. `broken_members` — члены, которых не будет в конфиге, с причиной `reason` |
+| GET | `/state/chains`, `/state/groups` | — | Сохранённые цепочки `{"chains":[{tag, enabled, folder_id?, folder?, hops, interrupt_exist_connections, rewrite?, warnings?, used_by}]}` и авто-группы `{"groups":[{…, group_type, members, strategy, broken_members?, used_by}]}`; `?tag=&folder=` — одна, с её `record`. `broken_members` — члены, которых не будет в конфиге, с причиной `reason` |
+| POST | `/state/chains` | `{"tag":"…", "hops":[…], "enabled"?, "interrupt_exist_connections"?, "rewrite"?}` | Добавляет цепочку в конец списка, см. [ниже](#chains-body). Ответ: `chain` |
+| PATCH | `/state/chains?tag=&folder=` | любые из тех же полей | Меняет одну цепочку; `hops` и `rewrite` заменяются целиком. За новым `tag` идут ссылки: правила, другие цепочки, Направления, группы, DNS-серверы. Ответ: `chain` |
 | POST | `/state/groups` | `{"tag":"…", "members":[…], "enabled"?, "strategy"?}` | Добавляет свою авто-группу в конец списка, см. [ниже](#auto-groups). Ответ: `group` |
 | PATCH | `/state/groups?tag=` | любые из тех же полей | Меняет одну группу; `members` заменяется целиком, `strategy` сливается по полям. За новым `tag` идут ссылки: правила, цепочки, Направления, другие группы, DNS-серверы. Группа внутри папки или подписки → `422`. Ответ: `group` |
 | DELETE | `/state/chains?tag=&folder=&target=`, `/state/groups?…` | — | Удаляет одну; правила, `route_final` и DNS-серверы, которые на неё вели, переходят на `target` |
 | PATCH | `/state/chains/enabled?tag=&folder=`, `/state/groups/enabled?…` | `{"enabled":bool}` | Цепочка, авто-группа |
-| GET | `/state/directions` | — | `{"directions":[{tag, enabled, type, source, preset?, main?, auto, include?, used_by, exit_count, exits_from, exits}], config_stale}`; `?tag=` — `{direction, body}`, тело после слияния с шаблоном и пресетами |
+| GET | `/state/directions` | — | `{"directions":[{tag, enabled, type, source, preset?, main?, auto, include?, changed_fields?, used_by, exit_count, exits_from, exits}], config_stale}`; `?tag=` — `{direction, body}`, тело после слияния с шаблоном и пресетами |
+| POST | `/state/directions` | `{"tag"?, "enabled"?, "filters"?, "preferredDefault"?, "addOutbounds"?, "auto"?, "options"?, "type"?, "comment"?}` | Добавляет Направление в конец списка, см. [ниже](#direction-body); без `tag` — первый свободный `vpn-N`. Ответ: `direction`, `body` |
+| PATCH | `/state/directions?tag=` | любые из тех же полей и `"reset":true` | Меняет присланные поля одного Направления. За новым `tag` идут ссылки: правила, цепочки, группы, DNS-серверы, другие Направления (`affected`); у Направления шаблона или пресета имя не меняется → `422`. Ответ: `direction`, `body` |
 | DELETE | `/state/directions?tag=&target=` | — | Удаляет Направление вместе с его `-auto`; всё, что на него вело, переходит на `target` |
 | PATCH | `/state/directions/enabled?tag=` | `{"enabled":bool}` | Направление |
+| GET | `/state/vars` | — | Поля вкладок **Settings**, **Target** и **DNS**, см. [ниже](#settings-vars): `{"vars":[…], "warning"?}`; `?name=` — `{var}` |
+| PATCH | `/state/vars` | `{"vars":{"tun_mtu":"1400","strict_route":null}}` | Меняет несколько полей сразу, всё или ничего; `null` — умолчание |
 | GET | `/state/mixins` | — | Список в порядке применения; `?id=` — `{mixin}` |
 | POST | `/state/mixins` | `{name?, enabled?, target, op, value}` | Добавляет в конец; 422 — синтаксис пути, `op` или `value` |
 | PATCH | `/state/mixins?id=` | любые из тех же полей | Меняет один миксин |
@@ -261,6 +271,8 @@ curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application
 | PATCH | `/state/dns/rules/enabled?key=\|index=` | `{"enabled":bool}` | DNS-правило, пресетное тоже |
 | POST | `/state/dns/rules/move` | `{"rule":"<key>", "after":"<key>"\|null}` | Ставит правило сразу после другого; `null` — первым. Ответ: `order:[key]` |
 
+После переименования и переноса `affected` называет, где переписаны ссылки, а `dangling` — ссылки по имени, оставшиеся на прежнем: `route_final`, Направления и `download_detour` сервер папки назвать не могут. `warnings` говорит, что путь сменился вместе с detour папки. Занятое имя, нет папки, узел подписки, круг → `422` с `field`; ничего не меняется.
+
 <a id="one-rule"></a>**Тело одного правила** — поля его записи; меняются только присланные, `null` — умолчание:
 
 - `body` (`inline`, `srs`) сливается по ключам, список внутри заменяется целиком. `outbound` встаёт вместо `action`, и наоборот. Правило из нескольких частей присылают всем списком; список делает таким и обычное правило.
@@ -276,6 +288,23 @@ curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application
   "$API/state/rule?name=Work" -d '{"body":{"outbound":"direct-out"}}' | jq .rule
 ```
 
+#### Изменить источник, порядок, маршрут по умолчанию
+
+Меняются только присланные поля, `null` возвращает умолчание; поле, которого команда не знает, → `400` с его именем. Происходит то же, что по **Save** в окне Конфигуратора: правила, цепочки, detour и DNS-серверы идут за переименованной группой или сервером, `affected` называет, где переписаны ссылки.
+
+| Метод | Путь | Тело | Что делает |
+|---|---|---|---|
+| PATCH | `/state/subscriptions?subscription=` | `{"url"?, "name"?, "update_interval_hours"?, "tag_prefix"?, "tag_postfix"?, "replace"?, "detour"?, "identity"?, "relays_in_directions"?, "import_rules"?, "import_rules_enabled"?}` | Меняет подписку; узлы остаются, и при новом адресе тоже. `identity` — `{user_agent, hwid, send_hwid, hash_device_model}`, `replace` — `{mode, tag, auto}`: оба сливаются по ключам. `import_rules` заменяет список; `warnings` называет правила, которые ничего не делают |
+| PATCH | `/state/folders?folder=` | `{"name"?, "tag_prefix"?, "tag_postfix"?, "replace"?, "detour"?}` | Меняет папку. Тег группы занят → `422`, `field: replace.tag` |
+| PATCH | `/state/servers?tag=&folder=` | `{"allow_local"?, "allow_lan"?, "allow_gateway"?, "own_routes"?, "skip_tailscale_presets"?, "disable_taildrop_commands"?, "disable_taildrop_autosave"?, "taildrop_double_copy"?, "exit_node"?}` | Настройки своего сервера, в обе стороны. Настройка, которой у сервера этого вида нет, → `422`. `detour` и `handshake_detour` шлются отдельно, и для них `folder` может быть подпиской |
+| PATCH | `/state/servers/certificate?tag=&folder=` | одно из `{"trust_pem"}`, `{"pin"}`, `{"server_name"}`, `{"insecure":true}` | Исправляет сертификат сервера OpenConnect |
+| GET | `/state/sources` | — | `{"sources":[{id, kind, name, enabled}]}` — вкладка Sources в её порядке |
+| POST | `/state/sources/reorder`, `/state/folders/reorder?folder=`, `/state/directions/reorder` | `{"order":[…]}` | Порядок источников (id), членов папки (теги), Направлений (теги); каждый ровно один раз |
+| POST | `/state/directions/restore?tag=` | — | Возвращает удалённые Направления шаблона: одно или, без `tag`, все. Ответ: `restored:[tag]` |
+| GET/PATCH | `/state/route` | `{"final":"<тег>"\|null}` | **Default direction**; `GET` отдаёт ещё `choices` |
+| POST | `/state/rules/update-sets` | — | Качает наборы правил заново сейчас. Ответ: `total`, `added`, `updated`, `failed:[{url, error}]` |
+| POST | `/state/dns/cache/clear` | — | Сбрасывает кэш DNS работающего ядра; `409` с причиной |
+
 <a id="auto-groups"></a>**Тело авто-группы** — поля одни у `GET`, `POST` и `PATCH`:
 
 - `members` — весь список; порядок значим в режиме `failover`. `{"type":"node","tag"}` — отдельный сервер, цепочка, другая группа или `direct-out`; с `folder_id` — сервер папки или подписки; `{"type":"direction","tag"}`; `{"type":"folder"|"subscription","folder_id","filter"?,"invert"?}` — все её серверы или те, чьё имя подходит под регулярное выражение.
@@ -286,6 +315,45 @@ curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application
 ```bash
 curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   "$API/state/groups" -d '{"tag":"Backup path","members":[{"type":"node","tag":"NL"},{"type":"node","tag":"DE"}]}' | jq .group
+```
+
+<a id="settings-vars"></a>**Поле настроек** в `/state/vars`:
+
+- `name`, `title`, `section`, `type` (`bool`, `int`, `text`, `interface`, `secret`, `outbound`, `text_list`), `options` и `other_values_allowed`; `tab` — где поле стоит: `Settings`, `Target` (только у машины) или `DNS`.
+- `value` — сохранённый выбор, `null` — его нет; `effective` — с чем собирается конфиг; `default` — умолчание этого компьютера или машины. Все значения — строки, список — одна строка, по пункту на строке.
+- `visible: false` — у этого компьютера или машины такого поля нет; `enabled: false` — сейчас его не изменить, например пока выключен TUN. Причина — в `why`. С `?name=` — ещё `tooltip`, а у поля с Направлением или DNS-сервером — теги, из которых выбирают.
+
+Ответ `PATCH`: `vars` — присланные поля, `also_changed` — другие поля, чьё значение сменилось вслед за ними, `now_enabled` и `now_disabled`, `warning` — выключены и TUN, и локальный прокси. Погасшее поле можно прислать вместе с тем, которое его включает. `null` у секрета придумывает новый случайный. Негодное значение, незнакомое имя, погасшее или отсутствующее поле → `422` с `field: "vars.<имя>"`, значение не строкой → `400`. Адреса и сроки заранее не проверяются, как и в окне. На macOS `tun` не выключается, пока работает ядро этого компьютера.
+
+`/state/log-level` и скаляры `/state/dns` — те же поля; ядро перезапускает только `PATCH /state/log-level`.
+
+<a id="direction-body"></a>**Тело Направления** — поля одни у `POST`, `PATCH` и `body` в `GET /state/directions?tag=`:
+
+- `filters` — какие серверы берёт. `{"tag":"/NL|DE/i"}` — имя подходит под регулярное выражение, `"!/NL|DE/i"` — все остальные, без косых черт — ровно это имя. Имя — как в конфиге, с префиксом подписки. Другие ключи: `label`, `host`, `scheme`, `comment`, `flow`. Объект сливается по ключам; `{"tag":null}` — все серверы.
+- `preferredDefault` — сервер по умолчанию, в той же форме; только для `selector`.
+- `addOutbounds` — что предлагается кроме серверов, весь список: `direct-out`, `block-out`, Направления, стоящие в списке выше, имя папки, показанной одним сервером.
+- `auto` — автовыбор, парная группа `<tag>-auto`: `null` — выключен, `{}` — включён с обычными настройками. Поля — те же, что у `strategy` [авто-группы](#auto-groups), только режим новой — `fastest`; сливаются по одному.
+- `options` — ключи группы как есть: `interrupt_exist_connections`, `default`; сливаются, `null` убирает ключ. `type` — `selector` или `urltest`. `comment`.
+
+`null` вместо поля возвращает его к шаблону или пресету, у своего Направления — к значению нового (`auto: null` выключает автовыбор). `reset: true` снимает все изменения Направления шаблона или пресета, как Reset в окне, а потом применяет остальные поля запроса. `changed_fields` в `direction` — что изменено поверх шаблона.
+
+Занятый `tag`, негодное регулярное выражение, сервер или незнакомое имя в `addOutbounds`, Направление ниже по списку, круг → `422` с `field` и причиной; незнакомое поле → `400`. Основное и единственное включённое не выключаются → `409`.
+
+```bash
+curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  "$API/state/directions?tag=proxy-out" -d '{"filters":{"tag":"!/RU/i"},"auto":{"mode":"hold"}}' | jq .body
+
+<a id="chains-body"></a>**Тело цепочки** — поля одни у `GET`, `POST` и `PATCH`:
+
+- `hops` — весь список, ближняя к этому компьютеру позиция первой, не меньше двух. `{"tag"}` — отдельный сервер, Направление, группа или `direct-out`; `{"folder_id","tag"}` — сервер папки или подписки. Другая цепочка бывает только первой позицией.
+- `interrupt_exist_connections` — рвать живые соединения, когда переключают позицию.
+- `rewrite` — опции серверов, изменённые внутри цепочки, со второй позиции: `{"vless":{"packet_encoding":null}}`; `null` вместо значения убирает опцию. `detour` изменить нельзя.
+
+Меньше двух позиций, повтор, сама цепочка, цели нет или она выключена, цепочка не на первой позиции, занятый `tag`, круг, сервер или группа, которые уже заняты другой цепочкой → `422` с `field` и причиной: такая цепочка работать не будет, а ядро может отвергнуть весь конфиг. Незнакомое поле → `400`. Что сохранить не мешает, приходит в `warnings` ответа: например, у первой позиции свой detour, и путь длиннее показанного.
+
+```bash
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  "$API/state/chains" -d '{"tag":"Two hops","hops":[{"tag":"NL"},{"tag":"DE"}]}' | jq .chain
 ```
 
 <a id="состояние-сервера"></a>**Состояние сервера** — одни поля у `/state/servers`, узлов подписки, цепочек и авто-групп, и те же у машины:
@@ -319,6 +387,10 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/
 |---|---|---|
 | GET | `/settings/user-agent` | `{user_agent, default, effective}` — `user_agent` raw stored (может быть пустой), `default` — что отдаст `BuildSubscriptionUserAgent()`, `effective` — что реально уйдёт в следующий fetch |
 | PATCH | `/settings/user-agent` | `{"user_agent":"..."}` — записать кастомный UA. `{"user_agent":""}` = reset к default. Поле обязательно (пропуск = `400`) — иначе truncated request мог бы случайно стереть значение |
+| GET | `/settings` | `{"settings":{…}}` — общие настройки, как они действуют сейчас, и `languages`; настройки, которой в этой системе нет, нет и в ответе |
+| PATCH | `/settings` | Любые из `subscription_auto_update_disabled`, `default_subscription_reload`, `default_subscription_max_nodes`, `auto_ping_after_connect_disabled`, `subscription_send_hwid`, `hwid`, `subscription_device_model_hashed`, `ping_test_url`, `ping_test_all_concurrency`, `ping_test_timeout_ms`, `daemon_stop_vpn_on_exit`, `lang`, `hide_app_from_dock` (macOS), `elevate_on_start_for_tun`, `autostart`, `autostart_connect` (64-битная Windows). Одно не принято — не меняется ничего, `422` называет поле |
+| POST | `/settings/translations/download` | Качает переводы; ответ: `downloaded`, `languages` |
+| POST | `/action/download-template` | Качает шаблон конфига; действует со следующей сборки |
 
 ```bash
 # Прочитать текущий + default + effective
@@ -353,7 +425,7 @@ curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application
 
 Потери экспорта не молчаливы: без конверта коды едут заголовком `X-Backup-Warnings` JSON-массивом, с `?envelope=1` — полем `warnings`. У простого ответа есть и `Content-Disposition` с тем же предлагаемым именем файла, что показывает UI.
 
-`POST /backup/import` **сливает**, а не замещает (BACKUP.md §9): подписки сходятся по URL, серверы — по телу, папки — по имени, цепочки и Направления — по тегу. Правила маршрута единственное исключение — **когда в файле есть ключ `rules`** (пусть и `[]`), правила файла замещают правила этой машины целиком, а снятые считаются в предупреждении `backup_rules_replaced`. Файл **без** ключа `rules` правила не трогает (контракт 1.1.116). Поэтому частичный файл — один узел, одна новая папка — импортируется безопасно; до 1.1.116 он стирал все правила маршрутизации и отвечал `applied.rules: 0` без предупреждения. **Подписка или папка, которая уже есть, берёт все настройки из своей записи в файле**: префикс и постфикс тегов, период обновления, группа (`replace`), detour, User-Agent и HWID, которых в записи нет, стираются (узлы остаются). Не пишите такую запись руками: возьмите её из `GET /backup/export`, поменяйте нужное и отправьте целиком. Чтобы добавить один узел, файл бэкапа не нужен вовсе: см. `POST /state/servers` в разделе **Запись состояния**. В ответе — что именно применилось:
+`POST /backup/import` **сливает**, а не замещает (BACKUP.md §9): подписки сходятся по URL, серверы — по телу, папки — по имени, цепочки и Направления — по тегу. Правила маршрута единственное исключение — **когда в файле есть ключ `rules`** (пусть и `[]`), правила файла замещают правила этой машины целиком, а снятые считаются в предупреждении `backup_rules_replaced`. Файл **без** ключа `rules` правила не трогает (контракт 1.1.116). Поэтому частичный файл — один узел, одна новая папка — импортируется безопасно; до 1.1.116 он стирал все правила маршрутизации и отвечал `applied.rules: 0` без предупреждения. **Подписка или папка, которая уже есть, берёт все настройки из своей записи в файле**: префикс и постфикс тегов, период обновления, группа (`replace`), detour, User-Agent и HWID, которых в записи нет, стираются (узлы остаются). Не пишите такую запись руками: возьмите её из `GET /backup/export`, поменяйте нужное и отправьте целиком. Для одной настройки есть `PATCH /state/subscriptions` и `PATCH /state/folders`: остальное они не трогают. Чтобы добавить один узел, файл бэкапа не нужен вовсе: см. `POST /state/servers` в разделе **Запись состояния**. В ответе — что именно применилось:
 
 ```json
 {"ok":true,"format":"1.0","warnings":[{"code":"backup_unknown_outbound","detail":"Work → vpn-de"}],
@@ -396,6 +468,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" --data-binary @lx-backup.json 
 | POST | `/action/stop?wait=` | Останавливает sing-box; запуск, который ещё готовится, отменяет. Ждёт остановки до 10 с, `wait=1..60` меняет срок: `{"ok":true,"already_stopped","waited_ms"}`. `504 {"error":{"code":"not_stopped","message"},"state","reason","waited_ms"}` — ядро ещё работает либо открыто окно пароля |
 | POST | `/action/ping-all` | Запускает ping всех прокси. **Caveat:** silent no-op если UIService не инициализирован (headless edge-case) |
 | POST | `/action/rebuild-config` | Пересобирает `config.json`, если состояние менялось после прошлой сборки или файла нет. `{"ok":true}` — собран либо пересобирать нечего; `500 {"error":"…","config_rebuilt":false}` — сборка не удалась, Default direction использовать нельзя либо ядро отвергло новый конфиг; прежний `config.json`, если он был, остаётся на диске |
+| GET | `/config/built` | Собранный `config.json` этого компьютера как есть; работающее ядро остаётся на том, с которым запущено. `404` — ещё ничего не собрано. У машины — `/remote/machines/{id}/config/built` |
 
 ```bash
 # Обновить подписки и пересобрать config
@@ -405,6 +478,35 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" "$API/action/rebuild-config"
 # Рестарт sing-box
 curl -s -X POST -H "Authorization: Bearer $TOKEN" "$API/action/stop"
 curl -s -X POST -H "Authorization: Bearer $TOKEN" "$API/action/start"
+```
+
+---
+
+## WARP `/warp`
+
+Окно **Get WARP** без окна. Работу делает этот компьютер, для `/remote/machines/{id}/warp…` тоже: регистрация, проверка и VPN, который должен быть выключен, — его, в профиль машины уходят только серверы.
+
+| Метод | Путь | Что делает |
+|---|---|---|
+| POST | `/warp/quick?wait=` | Вкладка **Auto**: регистрирует WireGuard и MASQUE (сохранённые регистрации берёт снова), проверяет до 10 адресов каждого временным ядром, оставляет первый ответивший и кладёт серверы в новую папку `WARP` с автовыбором. `{"retry":"awg"\|"masque"}` повторяет один из них в папку прошлого прогона. Ждёт до 180 с (`wait=0..180`), дальше `202` с `running:true`; прогон продолжается |
+| GET | `/warp/quick` | Ход или итог последнего прогона |
+| POST | `/warp/quick/stop` | Останавливает прогон: серверов не добавляет, уже сделанные регистрации остаются |
+| POST | `/warp` | Вкладка **Manual**: один сервер со своими параметрами, без проверки; `201` |
+| GET | `/warp/last-attempt` | Последняя регистрация в Cloudflare по хостам; только этот компьютер |
+
+- `outcome` быстрого старта: `ready`, `partly_ready`, `no_working_server`, `could_not_register`, `vpn_running`, `failed`, `stopped`. В `transports[].tested` — что пробовалось, `kept` и `kept_tag` — что добавлено. Сам прогон не ошибка, поэтому код `200`; только `vpn_running` — `409`: сначала выключите VPN, ничего не изменилось.
+- Без рабочего сервера ничего не добавляется. Новая регистрация сохраняется всё равно, чтобы следующая попытка не ходила за ней в Cloudflare; `changed` тогда `true`.
+- Поля `POST /warp`, все необязательные: `transport` (`wireguard` по умолчанию, `masque`), `folder`, `forceNew`; WireGuard — `licenseKey`, `endpoint`, `obfuscate` (`true`), `preset`, `quicParams:{ip, sni, ib, jc, jmin, jmax}`; MASQUE — `vhttp`, `sni`, `idle_timeout` (`5m`; `0s` — никогда), `keep_alive_period` (`30s`; `-1s` — выключить; не с `h2`). У ядра 1.15 срок сна один на все серверы MASQUE: наибольший из их сроков, а если один из них не засыпает — его нет; выключить keep-alive оно не умеет. Не присланное — то, с чем открывается окно. Поле другого транспорта → `422`.
+- `licenseKey` при сохранённой регистрации без этой лицензии делает новую регистрацию. Не принял Cloudflare ключ — сервер добавляется с бесплатным WARP, об этом говорит `warning`.
+- Пока WARP настраивается, вызовом или в окне, другой вызов → `409` с `running:true`. `502` — Cloudflare не зарегистрировал; где сорвалось, видно в `registration.attempts`.
+
+```bash
+# WARP одним вызовом и что получилось
+curl -s -X POST -H "Authorization: Bearer $TOKEN" "$API/warp/quick" | jq '{outcome, folder, transports: [.transports[] | {name, kept_tag, tested}]}'
+
+# Один сервер MASQUE по HTTP/2 в папку
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  "$API/warp" -d '{"transport":"masque","vhttp":"h2","folder":"Work"}' | jq .server
 ```
 
 ---
@@ -610,7 +712,9 @@ Linux и Win7 — без `/daemon/*`).
 | Метод | Путь | Что делает |
 |---|---|---|
 | GET/POST | `/remote/machines` | Список / сопряжение `{invite, name?, addr?, secret?}` (приглашение `адрес#отпечаток#код`) |
-| GET/PATCH/DELETE | `/remote/machines/{id}` | Запись / правка `{name?,addr?,goos?,goarch?,ssh?,init_system?,auto_deploy_subscriptions?}` / удаление (ответ предупреждает: доступ на стороне демона не отозван). `ssh` — `user@host[:port]` для команд окна Service, `""` — сброс к `root@<хост addr>`; `init_system` — `""` (дефолт по архитектуре) \| `systemd` \| `procd`; неразборчивое значение → `400` |
+| POST | `/remote/machines/reorder` | `{"order":[id]}` — все машины, каждая один раз; `[]` — порядок добавления |
+| POST | `/remote/machines/import` | `{"path":"…/bin/remote-daemons.json"}` — машины другой копии лаунчера с их ключами и настройками; адрес, который уже есть, пропускается. Ответ: `added`, `machines` |
+| GET/PATCH/DELETE | `/remote/machines/{id}` | Запись / правка `{name?,addr?,goos?,goarch?,ssh?,init_system?,secret?,auto_deploy_subscriptions?}` / удаление (ответ предупреждает: доступ на стороне демона не отозван). `ssh` — `user@host[:port]` для команд окна Service, `""` — сброс к `root@<хост addr>`; `init_system` — `""` (дефолт по архитектуре) \| `systemd` \| `procd`; неразборчивое значение → `400` |
 | POST | `/remote/machines/{id}/repair` | Пере-сопряжение `{invite, addr?, secret?}` с перевыпуском ключа; профиль машины сохраняется |
 | POST | `/remote/machines/{id}/profile/copy-from` | Копия настроек `{source_id, overwrite?}`; существующий state без `overwrite=true` → `409` |
 
@@ -908,7 +1012,13 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 | `core/debugapi/state_endpoints.go` | `/state/full`, `/state/rules`, `/state/dns`, `/state/dns/rules`, `/state/outbounds/resolved` |
 | `core/debugapi/state_crud_endpoints.go` | [SPEC 160](../SPECS/160-F-C-STATE_API_CRUD/SPEC.md): `GET/POST/DELETE /state/servers` и `/state/folders`, `POST/DELETE` на `/state/rules`, `/state/dns/servers`, `/state/dns/rules` (общий хвост: гейт схемы → мьютекс → load → правка → save → пересборка) |
 | `core/debugapi/state_item_endpoints.go` | Одна запись `/state/*`: `…/enabled`, подписки, цепочки, группы, Направления, один DNS-сервер или правило; каждая строка есть и под `/remote/machines/{id}` |
+| `core/debugapi/state_vars_endpoints.go` | `/state/vars`; правила, общие с Конфигуратором, — `core/stateedit/vars.go` и `core/template/settings_rows.go` |
 | `core/debugapi/state_copy_endpoints.go` | `POST /state/servers/copy`, `/state/folders/copy`; копирует код Конфигуратора (`ui/configurator/business/state_copy.go`), который UI ставит через `AppController.StateCopies` |
+| `core/debugapi/state_move_endpoints.go` | Имя и место сервера, удаление папки с сохранением серверов, `/state/folders/fill`; код — `ui/configurator/business/state_node_move.go` через `AppController.StateCopies` |
+| `core/debugapi/state_direction_endpoints.go` | `POST` и `PATCH /state/directions`. Правила — `core/stateedit/direction_edit.go` и `direction_names.go`, их же зовёт окно Направления |
+| `core/debugapi/state_container_endpoints.go`, `state_order_endpoints.go`, `state_server_endpoints.go` | `PATCH` подписки, папки и настроек сервера, порядок, `/state/route`, возврат Направлений. Что идёт за переименованием — код Конфигуратора (`ui/configurator/business/state_container.go`), он подключается через `AppController.StateEdits` |
+| `core/debugapi/launcher_endpoints.go`, `remote_registry_endpoints.go` | `/settings`, `/config/built`, загрузка шаблона, переводов и наборов правил, кэш DNS; порядок и перенос машин |
+| `core/debugapi/warp_endpoints.go` | `/warp`, `/warp/quick`, `/warp/last-attempt` и зеркала машины; сам ход — `core/warp/quickrun.go` и `getwarp.go`, общий с окном **Get WARP** |
 | `core/debugapi/mutation_log.go` | Журнал мутаций: строка в логе лаунчера на каждый `POST`/`PATCH`/`PUT`/`DELETE` |
 | `core/stateedit/` | Операции правки состояния за точками: `servers.go` (добавление из ввода, удаление со снятием ссылок), `rules.go`, `dns.go`, `dns_records.go` (одна запись DNS), `nodes.go`, `directions.go`, `subscriptions.go` |
 | `core/debugapi/backup_endpoints.go` | `/backup/export`, `/backup/import`, `/backup/formats` и их зеркала `/remote/machines/{id}/backup/*` |

@@ -16,7 +16,6 @@
 package tabs
 
 import (
-	"strconv"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -235,22 +234,6 @@ func (t *replaceTab) updateTakenWarning(tags []string) {
 		return
 	}
 	t.takenLabel.Hide()
-}
-
-// defaultReplaceTag — тег замены по умолчанию для источника: его префикс
-// тегов плюс `select`, а при пустом префиксе — позиционный `<номер>:`.
-//
-// Формула та же, что материализовала миграция v6→v7: у пользователя,
-// пришедшего со свёрткой, тег остаётся прежним, и его правила не теряют цель.
-func defaultReplaceTag(p *wizardmodels.Source, sourceIndex int) string {
-	prefix := ""
-	if p != nil && p.TagPolicy != nil {
-		prefix = strings.TrimSpace(p.TagPolicy.Prefix)
-	}
-	if prefix == "" {
-		prefix = strconv.Itoa(sourceIndex+1) + ":"
-	}
-	return prefix + "select"
 }
 
 // replaceAutoChoices собирает варианты значений полей автогруппы из

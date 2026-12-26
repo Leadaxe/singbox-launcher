@@ -191,7 +191,7 @@ func PatchRule(st *state.State, td *template.TemplateData, decls *state.RecordVa
 	if err != nil {
 		return state.Rule{}, false, err
 	}
-	if sameJSON(was, r) {
+	if sameRule(was, r) {
 		return was, false, nil
 	}
 	next := append([]state.Rule(nil), st.Rules...)
@@ -208,7 +208,7 @@ func PatchRule(st *state.State, td *template.TemplateData, decls *state.RecordVa
 	return r, true, nil
 }
 
-func sameJSON(a, b state.Rule) bool {
+func sameRule(a, b state.Rule) bool {
 	x, errX := json.Marshal(a)
 	y, errY := json.Marshal(b)
 	return errX == nil && errY == nil && string(x) == string(y)
@@ -383,7 +383,7 @@ func otherRuleNames(st *state.State, self *state.Rule) []string {
 	for _, o := range st.Rules {
 		switch {
 		case o.Kind == state.RuleKindPreset:
-		case !skipped && sameJSON(o, *self):
+		case !skipped && sameRule(o, *self):
 			skipped = true
 		default:
 			out = append(out, o.Name)

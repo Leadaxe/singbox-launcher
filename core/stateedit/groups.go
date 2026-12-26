@@ -27,12 +27,12 @@ type GroupRequest struct {
 	Tag      *string
 	Enabled  *bool
 	Members  *[]state.NodeLink
-	Strategy *GroupStrategyRequest
+	Strategy *AutoSelectRequest
 }
 
-// GroupStrategyRequest — присланные поля strategy: пусто — не меняется, null —
-// умолчание новой группы.
-type GroupStrategyRequest struct {
+// AutoSelectRequest — присланные поля автовыбора (strategy группы, auto
+// Направления): пусто — не меняется, null — умолчание нового автовыбора.
+type AutoSelectRequest struct {
 	Mode          json.RawMessage `json:"mode"`
 	URL           json.RawMessage `json:"url"`
 	Interval      json.RawMessage `json:"interval"`
@@ -45,9 +45,9 @@ type GroupStrategyRequest struct {
 }
 
 // ResetGroupStrategy — `"strategy": null`: все поля к умолчаниям.
-func ResetGroupStrategy() *GroupStrategyRequest {
+func ResetGroupStrategy() *AutoSelectRequest {
 	null := json.RawMessage("null")
-	return &GroupStrategyRequest{null, null, null, null, null, null, null, null, null}
+	return &AutoSelectRequest{null, null, null, null, null, null, null, null, null}
 }
 
 // ── Правила состава, общие с окном ───────────────────────────────
@@ -375,9 +375,12 @@ func groupMembers(st *state.State, td *template.TemplateData, sent, old []state.
 // собирают руками.
 const NewGroupMode = configtypes.AutoModeFailover
 
-func newGroupStrategy() state.AutoStrategy {
+func newGroupStrategy() state.AutoStrategy { return newAutoSelect(NewGroupMode) }
+
+// newAutoSelect — нетронутая форма автовыбора: проверка из общих настроек.
+func newAutoSelect(mode string) state.AutoStrategy {
 	return state.AutoStrategy{
-		Mode:      NewGroupMode,
+		Mode:      mode,
 		URL:       "@" + configtypes.AutoVarURL,
 		Interval:  "@" + configtypes.AutoVarInterval,
 		Tolerance: configtypes.NewTemplateVar(configtypes.AutoVarTolerance),
@@ -387,8 +390,6 @@ func newGroupStrategy() state.AutoStrategy {
 var groupStickyKeys = map[string]bool{
 	"process": true, "domain": true, "base_domain": true, "source_ip": true, "dest_ip": true, "dest_port": true,
 }
-
-func isNull(raw json.RawMessage) bool { return string(raw) == "null" }
 
 // strategyVar — значение-ссылка «@имя»; ok == false — это не ссылка.
 func strategyVar(td *template.TemplateData, field, v string) (ok bool, err error) {
@@ -406,11 +407,11 @@ func strategyVar(td *template.TemplateData, field, v string) (ok bool, err error
 	return true, nil
 }
 
-// merge — strategy с присланными полями поверх cur. Поля пула живут только в
+// merge — автовыбор с присланными полями поверх cur; def — к чему возвращает
+// null, prefix — «strategy.» или «auto.» в именах полей отказа. Поля пула живут только в
 // balancer: в других режимах форма их не показывает и не пишет.
-func (r *GroupStrategyRequest) merge(td *template.TemplateData, cur state.AutoStrategy) (state.AutoStrategy, error) {
-	const prefix = "strategy."
-	def, out := newGroupStrategy(), *cur.Clone()
+func (r *AutoSelectRequest) merge(td *template.TemplateData, prefix string, def, cur state.AutoStrategy) (state.AutoStrategy, error) {
+	out := *cur.Clone()
 	wasBalancer := configtypes.NormalizeAutoMode(cur.Mode) == configtypes.AutoModeBalancer
 
 	text := func(name string, raw json.RawMessage, to *string, byDefault string, valid func(string) bool, want string) error {
@@ -471,7 +472,7 @@ func (r *GroupStrategyRequest) merge(td *template.TemplateData, cur state.AutoSt
 			switch mode {
 			case configtypes.AutoModeFastest, configtypes.AutoModeBalancer, configtypes.AutoModeHold, configtypes.AutoModeFailover:
 			default:
-				return out, fieldErr(prefix+"mode", "strategy.mode must be fastest, balancer, hold or failover, got %q", mode)
+				return out, fieldErr(prefix+"mode", "%smode must be fastest, balancer, hold or failover, got %q", prefix, mode)
 			}
 		}
 		out.Mode = configtypes.NormalizeAutoMode(mode)
@@ -495,7 +496,7 @@ func (r *GroupStrategyRequest) merge(td *template.TemplateData, cur state.AutoSt
 	if len(r.Interrupt) > 0 {
 		out.InterruptExistConnections = nil
 		if !isNull(r.Interrupt) && json.Unmarshal(r.Interrupt, &out.InterruptExistConnections) != nil {
-			return out, fieldErr(prefix+"interrupt_exist_connections", "strategy.interrupt_exist_connections must be true, false or null, got %s", r.Interrupt)
+			return out, fieldErr(prefix+"interrupt_exist_connections", "%sinterrupt_exist_connections must be true, false or null, got %s", prefix, r.Interrupt)
 		}
 	}
 
@@ -505,7 +506,7 @@ func (r *GroupStrategyRequest) merge(td *template.TemplateData, cur state.AutoSt
 			raw  json.RawMessage
 		}{{"pool", r.Pool}, {"pool_tolerance", r.PoolTolerance}, {"sticky_hash", r.StickyHash}} {
 			if len(f.raw) > 0 && !isNull(f.raw) {
-				return out, fieldErr(prefix+f.name, "strategy.%s works only in mode balancer: send \"mode\": \"balancer\" with it", f.name)
+				return out, fieldErr(prefix+f.name, "%s%s works only in mode balancer: send \"mode\": \"balancer\" with it", prefix, f.name)
 			}
 		}
 		out.Pool, out.PoolTolerance, out.StickyHash = 0, nil, nil
@@ -513,7 +514,7 @@ func (r *GroupStrategyRequest) merge(td *template.TemplateData, cur state.AutoSt
 	}
 	if len(r.Pool) > 0 && !isNull(r.Pool) {
 		if json.Unmarshal(r.Pool, &out.Pool) != nil || out.Pool < 1 || out.Pool > 65535 {
-			return out, fieldErr(prefix+"pool", "strategy.pool must be a number from 1, got %s", r.Pool)
+			return out, fieldErr(prefix+"pool", "%spool must be a number from 1, got %s", prefix, r.Pool)
 		}
 	} else if len(r.Pool) > 0 || out.Pool <= 0 {
 		out.Pool = configtypes.DefaultAutoPool
@@ -525,7 +526,7 @@ func (r *GroupStrategyRequest) merge(td *template.TemplateData, cur state.AutoSt
 	case len(r.StickyHash) > 0 && !isNull(r.StickyHash):
 		var list []string
 		if json.Unmarshal(r.StickyHash, &list) != nil {
-			return out, fieldErr(prefix+"sticky_hash", "strategy.sticky_hash must be a list of strings, got %s", r.StickyHash)
+			return out, fieldErr(prefix+"sticky_hash", "%ssticky_hash must be a list of strings, got %s", prefix, r.StickyHash)
 		}
 		if len(list) == 1 && list[0] == "none" {
 			list = nil // выключенная липкость хранится пустым списком
@@ -533,7 +534,7 @@ func (r *GroupStrategyRequest) merge(td *template.TemplateData, cur state.AutoSt
 		for _, item := range list {
 			for _, key := range strings.Split(item, "|") {
 				if !groupStickyKeys[key] {
-					return out, fieldErr(prefix+"sticky_hash", "strategy.sticky_hash: unknown %q; use process, domain, base_domain, source_ip, dest_ip, dest_port or several joined with |; [] — off", item)
+					return out, fieldErr(prefix+"sticky_hash", "%ssticky_hash: unknown %q; use process, domain, base_domain, source_ip, dest_ip, dest_port or several joined with |; [] — off", prefix, item)
 				}
 			}
 		}
@@ -549,7 +550,16 @@ func groupStrategyView(g *state.AutoGroup) *state.AutoStrategy {
 	if g.GroupType == "selector" {
 		return nil
 	}
-	v := g.Strategy.Clone()
+	return autoView(&g.Strategy)
+}
+
+// autoView — автовыбор для ответа: режим назван и у fastest, который в записи
+// стоит отсутствием ключа.
+func autoView(a *state.AutoStrategy) *state.AutoStrategy {
+	v := a.Clone()
+	if v == nil {
+		return nil
+	}
 	if v.Mode = configtypes.NormalizeAutoMode(v.Mode); v.Mode == "" {
 		v.Mode = configtypes.AutoModeFastest
 	}
@@ -593,7 +603,7 @@ func AddGroup(st *state.State, td *template.TemplateData, req GroupRequest) (Nod
 		return NodeDetail{}, err
 	}
 	if req.Strategy != nil {
-		if n.Group.Strategy, err = req.Strategy.merge(td, n.Group.Strategy); err != nil {
+		if n.Group.Strategy, err = req.Strategy.merge(td, "strategy.", newGroupStrategy(), n.Group.Strategy); err != nil {
 			return NodeDetail{}, err
 		}
 	}
@@ -643,7 +653,7 @@ func PatchGroup(st *state.State, td *template.TemplateData, tag, folder string, 
 		if group.GroupType == "selector" {
 			return fail(fieldErr("strategy", "%q is a selector, a server in it is chosen by hand: it has no strategy", n.Tag))
 		}
-		if group.Strategy, err = req.Strategy.merge(td, group.Strategy); err != nil {
+		if group.Strategy, err = req.Strategy.merge(td, "strategy.", newGroupStrategy(), group.Strategy); err != nil {
 			return fail(err)
 		}
 	}

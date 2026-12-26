@@ -362,41 +362,19 @@ func InterfaceHintText(ifc netiface.Iface) string {
 }
 
 // autoDetectInterfaceVar — переменная шаблона, несущая route.auto_detect_interface.
-const autoDetectInterfaceVar = "auto_detect_interface"
+const autoDetectInterfaceVar = wizardtemplate.AutoDetectInterfaceVar
 
 // interfacePickSuppressed — выбор интерфейса не имеет силы, потому что включено
-// автоопределение.
-//
-// В sing-box route.auto_detect_interface ПЕРЕБИВАЕТ route.default_interface:
-// при включённом автоопределении ядро молча игнорирует выбранное имя. Активный
-// дропдаун в этот момент — обман: пользователь выбирает то, что ни на что не
-// влияет, и потом ищет причину «настройка не применилась» в чём угодно, кроме
-// галки выше.
-//
-// Проверка живёт в коде, а не только в гейте шаблона (`#enable`), намеренно:
-// приоритет — свойство САМОГО ЯДРА, а не редактируемой пользователем разметки.
-// Шаблон лежит на диске у пользователя, переживает обновления лаунчера и может
-// быть отредактирован руками — приоритет ядра от этого не исчезнет. Гейту
-// шаблона это не мешает: он вычисляется отдельно, и оба условия сводятся через
-// «и» (см. interfaceRowEnabled).
-//
-// Отсутствие переменной в шаблоне = автоопределения нет → не подавляем.
+// автоопределение (правило — wizardtemplate.InterfacePickSuppressed).
 func interfacePickSuppressed(resolved map[string]wizardtemplate.ResolvedVar) bool {
-	r, ok := resolved[autoDetectInterfaceVar]
-	if !ok {
-		return false
-	}
-	return strings.EqualFold(strings.TrimSpace(r.Scalar), "true")
+	return wizardtemplate.InterfacePickSuppressed(resolved)
 }
 
 // interfaceRowEnabled — итоговое состояние строки выбора аплинка: гейт шаблона
-// И отсутствие подавления автоопределением.
-//
-// Чистая функция, потому что здесь и только здесь живёт вся логика «активен ли
-// пикер»: и первичная сборка вкладки, и реактивный пересчёт по клику зовут её,
-// и разойтись им негде.
+// И отсутствие подавления автоопределением. Её зовут и первичная сборка вкладки,
+// и реактивный пересчёт по клику.
 func interfaceRowEnabled(templateGate bool, resolved map[string]wizardtemplate.ResolvedVar) bool {
-	return templateGate && !interfacePickSuppressed(resolved)
+	return wizardtemplate.InterfaceRowEnabled(templateGate, resolved)
 }
 
 // interfaceHintForRow — подпись под полем с учётом подавления.

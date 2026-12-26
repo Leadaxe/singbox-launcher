@@ -18,6 +18,7 @@ import (
 	"singbox-launcher/core"
 	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/core/debugapi"
+	"singbox-launcher/core/services"
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
@@ -415,34 +416,21 @@ func subscriptionDefaultRows(ac *core.AppController, binDir string) []fyne.Canva
 
 	saveReload := func(text string) {
 		text = strings.TrimSpace(text)
-		if text != "" {
-			d, err := time.ParseDuration(text)
-			if err != nil || d <= 0 {
-				setReloadErr(locale.Tf("Update interval %q is not a duration — use forms like 4h or 30m.", text))
-				return
-			}
+		if !services.ValidDefaultReload(text) {
+			setReloadErr(locale.Tf("Update interval %q is not a duration — use forms like 4h or 30m.", text))
+			return
 		}
 		setReloadErr("")
 		saveSettings(ac.UIService.MainWindow, binDir, func(s *locale.Settings) { s.DefaultSubscriptionReload = text })
 	}
 	saveMaxNodes := func(text string) {
 		text = strings.TrimSpace(text)
-		n := 0
-		clamped := false
-		if text != "" {
-			parsed, err := strconv.Atoi(text)
-			if err != nil || parsed <= 0 {
-				setMaxNodesErr(locale.Tf("Max nodes %q is not a positive number.", text))
-				return
-			}
-			n = parsed
-			if n > configtypes.MaxNodesPerSubscription {
-				// Клэмп, а не отказ: потолок жёсткий и парсер всё равно
-				// обрежет — молча принять большее число значило бы обещать
-				// то, чего не будет.
-				n = configtypes.MaxNodesPerSubscription
-				clamped = true
-			}
+		// Клэмп, а не отказ: потолок жёсткий и парсер всё равно обрежет —
+		// молча принять большее число значило бы обещать то, чего не будет.
+		n, clamped, ok := services.ParseDefaultMaxNodes(text)
+		if !ok {
+			setMaxNodesErr(locale.Tf("Max nodes %q is not a positive number.", text))
+			return
 		}
 		if clamped {
 			// Клэмп обязан быть виден: раньше в settings.json уезжало 3000, а
@@ -605,7 +593,7 @@ func buildSubscriptionIdentificationBlock(ac *core.AppController, binDir string)
 	hwidEntry.OnChanged = func(text string) {
 		// Loose UUID validation: 8-4-4-4-12 hex, case-insensitive. Empty
 		// is invalid (would leave us without an identifier on next fetch).
-		if !looksLikeUUID(text) {
+		if !services.LooksLikeUUID(text) {
 			return // wait for more characters; don't toast on every keystroke
 		}
 		saveSettings(ac.UIService.MainWindow, binDir, func(s *locale.Settings) { s.HWID = text })
@@ -854,28 +842,4 @@ func buildDebugAPIRow(ac *core.AppController) fyne.CanvasObject {
 		fynewidget.NewSettingsRow(locale.T("Port:"), "",
 			container.NewHBox(fynewidget.FixedWidth(90, portEntry), copyCardBtn)),
 	).WithNote(locale.T("Local read-only HTTP API for scripts and automation. Off by default. Bound to 127.0.0.1 only."))
-}
-
-// looksLikeUUID — 8-4-4-4-12 hex check, case-insensitive. We don't
-// require RFC 4122 version/variant bits because the provider won't
-// either; advanced users may paste any UUID-shaped string from an
-// older install to keep their device slot.
-func looksLikeUUID(s string) bool {
-	if len(s) != 36 {
-		return false
-	}
-	for i, r := range s {
-		switch i {
-		case 8, 13, 18, 23:
-			if r != '-' {
-				return false
-			}
-		default:
-			isHex := (r >= '0' && r <= '9') || (r >= 'a' && r <= 'f') || (r >= 'A' && r <= 'F')
-			if !isHex {
-				return false
-			}
-		}
-	}
-	return true
 }

@@ -22,7 +22,10 @@
 | `PATCH /state/{rules,servers,folders,subscriptions,chains,groups,directions}/enabled` | `…/state/…/enabled` | добавлено 24.12, `dangerous` |
 | `POST /state/servers/copy`, `POST /state/folders/copy` | `…/state/servers/copy`, `…/state/folders/copy` | добавлено 24.12, `dangerous` |
 | `GET` `POST` `DELETE /state/subscriptions`; `GET` `DELETE /state/chains`, `/state/groups`, `/state/directions` | `…/state/…` | добавлено 24.12: чтение — `read`, остальное — `dangerous` |
+| `POST` `PATCH /state/chains` | `…/state/chains` | добавлено 26.12, `dangerous` |
 | `POST` `PATCH /state/groups` | `…/state/groups` | добавлено 26.12, `dangerous` |
+| `GET` `PATCH /state/vars` | `…/state/vars` | добавлено 26.12: чтение — `read`, изменение — `dangerous` |
+| `POST` `PATCH /state/directions` | `…/state/directions` | добавлено 26.12, `dangerous` |
 | `GET` `PATCH /state/dns/servers`, `GET` `PATCH /state/dns/rule`, `PATCH /state/dns/{servers,rules}/enabled`, `POST /state/dns/rules/move` | `…/state/dns/…` | добавлено 24.12: чтение — `read`, остальное — `dangerous` |
 | `GET /state/outbounds/resolved` | `GET …/state/outbounds/resolved` | есть |
 | `GET /state/log-level` | `GET …/state/log-level` | добавлено, `read`: уровень из профиля машины |

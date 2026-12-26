@@ -114,6 +114,12 @@ type ControllerFacade interface {
 	LoadState() (*state.State, error)
 	UpdateState(create bool, mutate func(*state.State) error) error
 	LoadTemplate() (*template.TemplateData, error)
+	// TunOffRefusal — почему TUN на этом компьютере сейчас не выключить, теми же
+	// словами, что в Конфигураторе; пусто — можно. RemoveTunLeftovers убирает
+	// после выключения то, что ядро оставило под root; experimental — секция
+	// конфига, с которой оно работало. Оба — только macOS.
+	TunOffRefusal() string
+	RemoveTunLeftovers(experimental json.RawMessage) error
 	ApplyLogLevelAndReload(level string) error
 	ReadCurrentLogLevel() (string, bool, error)
 	// NotifyStateChanged — announce a successful state write made through
@@ -167,8 +173,14 @@ type Server struct {
 	ui UIInspector
 	// copies — копирование сервера и папки (state_copy_endpoints.go).
 	copies func() StateCopies
+	// edits — правки со ссылками и именами (state_container_endpoints.go).
+	edits func() StateEdits
+	// launcher — действия лаунчера и его общие настройки (launcher_endpoints.go).
+	launcher LauncherActions
 	// mixinBase — конфиг до миксинов (mixin_endpoints.go).
 	mixinBase func(*state.State) ([]byte, error)
+	// warp — получение WARP (warp_endpoints.go).
+	warp warpWork
 	// ruleSets — поиск адреса в наборах правил (diagnostics_endpoints.go).
 	ruleSets RuleSetFinder
 	// chatEndpoints — управление AI-чатом (/aichat/*, SPEC 223). Держится
@@ -356,11 +368,11 @@ func (s *Server) apiEndpoints() []apiEndpoint {
 		{"DELETE", "/state/dns/rules", ClassDangerous, true, "Delete one user DNS rule (?key=|index=)", s.handleStateDNSRules},
 		{"GET", "/state/servers", ClassRead, true, "List servers: root ones and folder members", s.handleStateServers},
 		{"POST", "/state/servers", ClassChange, true, "Add servers from links, .conf, .ovpn, vpn://, JSON (detour optional)", s.handleStateServers},
-		{"PATCH", "/state/servers", ClassChange, true, "Set or clear detour or handshake_detour of one server (?tag=&folder=, {\"detour\":{…}|null})", s.handleStateServers},
+		{"PATCH", "/state/servers", ClassChange, true, "Rename one server, set or clear detour or handshake_detour of one server (?tag=&folder=, {\"detour\":{…}|null})", s.handleStateServers},
 		{"DELETE", "/state/servers", ClassDangerous, true, "Delete one server (?tag=&folder=)", s.handleStateServers},
 		{"GET", "/state/folders", ClassRead, true, "List folders", s.handleStateFolders},
 		{"POST", "/state/folders", ClassChange, true, "Create an empty folder", s.handleStateFolders},
-		{"DELETE", "/state/folders", ClassDangerous, true, "Delete one folder (?folder=&with_nodes=1)", s.handleStateFolders},
+		{"DELETE", "/state/folders", ClassDangerous, true, "Delete one folder (?folder=&with_nodes=1|keep_servers=1)", s.handleStateFolders},
 		{"GET", "/state/outbounds/resolved", ClassRead, true, "Resolved outbound tags", s.handleStateOutboundsResolved},
 		{"GET", "/state/log-level", ClassRead, true, "sing-box log.level", s.handleStateLogLevel},
 		{"PATCH", "/state/log-level", ClassChange, true, "Set sing-box log.level (restarts core)", s.handleStateLogLevel},
@@ -392,6 +404,8 @@ func (s *Server) apiEndpoints() []apiEndpoint {
 	eps = append(eps, s.assistantEndpoints()...)
 	eps = append(eps, s.diagnosticsEndpoints()...)
 	eps = append(eps, s.snapshotEndpoints()...)
+	eps = append(eps, s.launcherEndpoints()...)
+	eps = append(eps, s.warpEndpoints()...)
 	// SPEC 100: optional groups — registered (and therefore documented in
 	// / and /help) only when the wiring enabled them.
 	if s.remote != nil {
@@ -400,6 +414,7 @@ func (s *Server) apiEndpoints() []apiEndpoint {
 		// SPEC 223: проверки и сводка помощницы для другой машины.
 		eps = append(eps, s.remoteAssistantEndpoints()...)
 		eps = append(eps, s.remoteDiagnosticsEndpoints()...)
+		eps = append(eps, s.remoteWarpEndpoints()...)
 	}
 	if s.daemon != nil {
 		eps = append(eps, s.daemonEndpoints()...)

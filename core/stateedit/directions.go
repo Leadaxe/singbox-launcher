@@ -27,7 +27,10 @@ type DirectionView struct {
 	Auto bool `json:"auto"`
 	// Include — что предлагается внутри, кроме узлов.
 	Include []string `json:"include,omitempty"`
-	UsedBy  []UsedBy `json:"used_by"`
+	// ChangedFields — поля Направления шаблона или пресета, которые заменил
+	// человек; их снимает reset.
+	ChangedFields []string `json:"changed_fields,omitempty"`
+	UsedBy        []UsedBy `json:"used_by"`
 }
 
 func directionView(st *state.State, td *template.TemplateData, i int) (DirectionView, configtypes.Direction) {
@@ -36,6 +39,7 @@ func directionView(st *state.State, td *template.TemplateData, i int) (Direction
 	v := DirectionView{
 		Tag: d.Tag, Enabled: !d.Disabled, Type: body.Type, Source: "own",
 		Main: isMainDirection(td, d.Tag), Auto: body.Auto != nil, Include: body.AddOutbounds,
+		ChangedFields: changedFields(&d),
 	}
 	switch d.Ref {
 	case "":
@@ -45,6 +49,7 @@ func directionView(st *state.State, td *template.TemplateData, i int) (Direction
 		v.Source, v.Preset = "preset", d.Ref
 	}
 	v.UsedBy = append(usedBy(st, state.NodeLink{Tag: d.Tag}, d.Tag), usedBy(st, state.NodeLink{Tag: d.AutoTag()}, d.AutoTag())...)
+	body.Auto = autoView(body.Auto)
 	return v, body
 }
 

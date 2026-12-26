@@ -131,8 +131,10 @@ func TestManifestAndHelp(t *testing.T) {
 		if err != nil {
 			t.Fatalf("probe %s %s: %v", method, e.Path, err)
 		}
+		answer, _ := io.ReadAll(r.Body)
 		_ = r.Body.Close()
-		if r.StatusCode == http.StatusNotFound {
+		// 404 самой команды (конфиг ещё не собран) — не «пути нет».
+		if r.StatusCode == http.StatusNotFound && strings.Contains(string(answer), "unknown endpoint") {
 			t.Errorf("advertised endpoint %s %s is not wired (404)", e.Method, e.Path)
 		}
 	}

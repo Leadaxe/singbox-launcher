@@ -151,6 +151,22 @@ func matchesFilter(node *ParsedNode, filter map[string]string) bool {
 	return true // All keys match
 }
 
+// nodeFilterKeys — свойства узла, по которым отбирает фильтр (getNodeValue).
+var nodeFilterKeys = []string{"tag", "label", "host", "scheme", "comment", "flow", "fragment"}
+
+// NodeFilterKeys — ключи filters и preferredDefault Направления.
+func NodeFilterKeys() []string { return append([]string(nil), nodeFilterKeys...) }
+
+// IsNodeFilterKey — знает ли фильтр такой ключ: незнакомый не совпадает ни с чем.
+func IsNodeFilterKey(key string) bool {
+	for _, k := range nodeFilterKeys {
+		if k == key {
+			return true
+		}
+	}
+	return false
+}
+
 // getNodeValue returns the node field used in filters: tag, host, label, scheme, fragment (alias for label), comment.
 //
 // `label` (и его алиас `fragment`) — ИСХОДНОЕ имя узла из подписки, до

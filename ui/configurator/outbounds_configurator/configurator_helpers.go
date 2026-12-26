@@ -11,8 +11,8 @@ package outbounds_configurator
 import (
 	"encoding/json"
 
-	"singbox-launcher/core/build"
 	"singbox-launcher/core/config"
+	"singbox-launcher/core/stateedit"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
@@ -152,9 +152,7 @@ func resetUserPatch(model *wizardmodels.WizardModel, r outboundRow) bool {
 	if model == nil || !canReset(r) || r.IndexInSlice < 0 || r.IndexInSlice >= len(model.GlobalOutbounds) {
 		return false
 	}
-	d := &model.GlobalOutbounds[r.IndexInSlice]
-	d.Updates = build.UpsertUserPatch(d.Updates, nil, false)
-	return true
+	return stateedit.ResetDirection(&model.GlobalOutbounds[r.IndexInSlice])
 }
 
 // templateRequiredTags — set tag'ов с `required: true` в template.parser_config.

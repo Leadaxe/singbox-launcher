@@ -1,0 +1,275 @@
+package stateedit
+
+// Имена, которые знает корень конфига, глазами Направления: занят ли тег, что
+// можно предложить опцией, какие ссылки ведёт за собой переименование. Одни у
+// окна Направления и у Debug API: окно даёт свою несохранённую модель.
+
+import (
+	"fmt"
+	"strings"
+
+	"singbox-launcher/core/build"
+	"singbox-launcher/core/config/configtypes"
+	"singbox-launcher/core/state"
+	"singbox-launcher/core/template"
+	"singbox-launcher/internal/locale"
+)
+
+// Отказы в опциях: Debug API отдаёт их как есть, окно — переводом (ключ локали —
+// английский текст).
+const (
+	DirectionOptionNodeText    = "node %q cannot be added to a Direction directly — use a filter"
+	DirectionOptionUnknownText = "option %q not found"
+)
+
+// RootNames — откуда берутся корневые имена.
+type RootNames struct {
+	Sources []state.Source
+	// Directions — телом после слияния с шаблоном и пресетами
+	// (build.ResolveDirections): автовыбор записи-ссылки виден только там.
+	Directions []configtypes.Direction
+	// Presets — группы, которые добавляют включённые пресеты.
+	Presets  []string
+	Template *template.TemplateData
+}
+
+// RootNamesOf — имена состояния.
+func RootNamesOf(st *state.State, td *template.TemplateData) RootNames {
+	n := RootNames{Sources: st.Sources, Template: td,
+		Directions: build.ResolveDirections(st.Directions, td, build.TargetSpecFromState(st))}
+	if td == nil {
+		return n
+	}
+	for i := range st.Rules {
+		r := &st.Rules[i]
+		if r.Kind != state.RuleKindPreset || !r.Enabled {
+			continue
+		}
+		for k := range td.Presets {
+			if td.Presets[k].ID == r.Ref {
+				n.Presets = append(n.Presets, PresetDirectionTags(&td.Presets[k], r.Vars)...)
+			}
+		}
+	}
+	return n
+}
+
+// PresetDirectionTags — теги групп, которые пресет добавляет (mode пусто или
+// add) при выбранных переменных; остальные переменные — по умолчанию.
+func PresetDirectionTags(preset *template.Preset, chosen map[string]string) []string {
+	vars := make(map[string]string, len(preset.Vars))
+	for _, v := range preset.Vars {
+		if val := chosen[v.Name]; val != "" {
+			vars[v.Name] = val
+		} else {
+			vars[v.Name] = v.Default
+		}
+	}
+	var out []string
+	for _, ob := range preset.Outbounds {
+		if (ob.Mode != "" && ob.Mode != "add") || !template.EvalIf(ob.If, ob.IfOr, vars) {
+			continue
+		}
+		tag := ob.Tag
+		if strings.HasPrefix(tag, "@") {
+			if val, has := vars[tag[1:]]; has {
+				tag = val
+			}
+		}
+		if tag != "" {
+			out = append(out, tag)
+		}
+	}
+	return out
+}
+
+// FoldTags — имена папки или подписки, показанной одним узлом.
+func FoldTags(s *state.Source) []string {
+	r := s.Replace
+	if r == nil || strings.TrimSpace(r.Tag) == "" {
+		return nil
+	}
+	if r.Mode == state.FolderReplaceBoth {
+		return []string{r.Tag, r.Tag + "-auto"}
+	}
+	return []string{r.Tag}
+}
+
+// nameSet — множество имён без пробелов по краям и пустых.
+type nameSet map[string]bool
+
+func (s nameSet) add(tags ...string) {
+	for _, tag := range tags {
+		if tag = strings.TrimSpace(tag); tag != "" {
+			s[tag] = true
+		}
+	}
+}
+
+func (s nameSet) addDirection(d *configtypes.Direction) {
+	if strings.TrimSpace(d.Tag) == "" {
+		return
+	}
+	s.add(d.Tag)
+	if d.Auto != nil {
+		s.add(d.AutoTag())
+	}
+}
+
+// Declared — объявленные корневые имена (NODE_LINK.md §8): Направления и их
+// `-auto`, свёртки и их `-auto`, группы пресетов, системные и блокирующий теги
+// шаблона, его Направления. Выключенные Направления входят: это временно снятое
+// своё имя.
+func (n RootNames) Declared() map[string]bool {
+	names := nameSet{directOutTag: true}
+	for i := range n.Directions {
+		names.addDirection(&n.Directions[i])
+	}
+	for i := range n.Sources {
+		names.add(FoldTags(&n.Sources[i])...)
+	}
+	names.add(n.Presets...)
+	if td := n.Template; td != nil {
+		names.add(td.DirectionBlockTag())
+		names.add(td.SystemOutboundTags()...)
+		dirs := td.GlobalOutbounds()
+		for i := range dirs {
+			names.addDirection(&dirs[i])
+		}
+	}
+	return names
+}
+
+// DirectionTagTaken — занят ли тег кем-то, кроме Направления except (пусто —
+// новое).
+//
+// Проверяется всё, на что может сослаться правило, а не только Направления:
+// совпади тег с узлом, свёрткой или служебным `direct-out`, сборка склеила бы
+// две сущности под одним именем. Двойник `<tag>-auto` проверяется парой: занять
+// `x`, когда чужой `x-auto` уже есть, значит завести вторую группу с тем же
+// именем, как только Направлению включат автовыбор.
+func (n RootNames) DirectionTagTaken(tag, except string) bool {
+	tag, except = strings.TrimSpace(tag), strings.TrimSpace(except)
+	if tag == "" || tag == except {
+		return false // своё же имя не занято
+	}
+	taken := nameSet{}
+	disabled := map[string]bool{}
+	for i := range n.Directions {
+		d := &n.Directions[i]
+		if d.Disabled {
+			disabled[d.Tag], disabled[d.AutoTag()] = true, true
+		}
+		if except == "" || d.Tag != except {
+			taken.addDirection(d)
+		}
+	}
+	for i := range n.Sources {
+		s := &n.Sources[i]
+		taken.add(FoldTags(s)...)
+		switch s.Kind {
+		case state.SourceKindServer, state.SourceKindChain, state.SourceKindAuto:
+			taken.add(s.NodeTagOrLabel())
+		}
+	}
+	// Служебные цели и то, что предлагают включённые Направления. Своё имя,
+	// названное опцией соседа, остаётся своим.
+	offered := []string{directOutTag, "reject", "drop"}
+	declared := n.Declared()
+	for i := range n.Directions {
+		if n.Directions[i].Disabled {
+			continue
+		}
+		for _, opt := range n.Directions[i].AddOutbounds {
+			if name := strings.TrimSpace(opt); declared[name] && !disabled[name] {
+				offered = append(offered, name)
+			}
+		}
+	}
+	offered = append(append(offered, n.Presets...), n.Template.SystemOutboundTags()...)
+	for _, name := range offered {
+		if except == "" || (name != except && name != except+"-auto") {
+			taken.add(name)
+		}
+	}
+	return taken[tag] || taken[tag+"-auto"]
+}
+
+// OptionRefusal — имя, которого в опциях Направления быть не может.
+type OptionRefusal struct {
+	Option string
+	Node   bool // это сервер: в Направление его кладёт фильтр
+}
+
+// Text — отказ словами: по-английски (Debug API) или на языке окна.
+func (r *OptionRefusal) Text(localized bool) string {
+	text := DirectionOptionUnknownText
+	if r.Node {
+		text = DirectionOptionNodeText
+	}
+	if localized {
+		text = locale.T(text)
+	}
+	return fmt.Sprintf(text, r.Option)
+}
+
+// OptionRefusal — первая из options, которую Направление предложить не вправе;
+// nil — все годятся. Опции — только объявленные корневые имена (NODE_LINK.md §8,
+// решение владельца 15.09.2026): серверы набирает фильтр. dirTag и hasAuto — тег
+// и автовыбор самой сохраняемой записи: в списке их ещё может не быть.
+func (n RootNames) OptionRefusal(dirTag string, hasAuto bool, options []string) *OptionRefusal {
+	declared := nameSet(n.Declared())
+	self := configtypes.Direction{Tag: strings.TrimSpace(dirTag)}
+	if hasAuto {
+		self.Auto = &configtypes.DirectionAuto{}
+	}
+	declared.addDirection(&self)
+	for _, raw := range options {
+		if opt := strings.TrimSpace(raw); opt != "" && !declared[opt] {
+			return &OptionRefusal{Option: opt, Node: n.isNode(opt)}
+		}
+	}
+	return nil
+}
+
+// isNode — имя, под которым человек мог назвать сервер: тег корневого узла,
+// сырой или финальный тег члена папки и подписки. Нужно только для текста отказа.
+func (n RootNames) isNode(name string) bool {
+	for i := range n.Sources {
+		s := &n.Sources[i]
+		switch s.Kind {
+		case state.SourceKindServer, state.SourceKindChain, state.SourceKindAuto:
+			if strings.TrimSpace(s.NodeTagOrLabel()) == name {
+				return true
+			}
+		case state.SourceKindFolder, state.SourceKindSubscription:
+			for j := range s.Nodes {
+				node := &s.Nodes[j]
+				if strings.TrimSpace(node.Tag) == name {
+					return true
+				}
+				if final, ok := state.NodeLinkFinalTag(s.TagPolicy, s.NodeEmitTag(node)); ok && final == name {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// DirectionRenames — имена, которые сменятся вместе с тегом Направления: он сам
+// и его `-auto`. Двойник выводится из тега на каждой сборке, и ссылка на прежнее
+// имя повисла бы. Чужое `<from>-auto` остаётся при своём владельце.
+func DirectionRenames(sources []state.Source, dirs []configtypes.Direction, from, to string) map[string]string {
+	renames := map[string]string{from: to}
+	var others []configtypes.Direction
+	for i := range dirs {
+		if dirs[i].Tag != from && dirs[i].Tag != to {
+			others = append(others, dirs[i])
+		}
+	}
+	if !state.RootNameOwned(sources, others, from+"-auto") {
+		renames[from+"-auto"] = to + "-auto"
+	}
+	return renames
+}

@@ -124,7 +124,7 @@ Every patch endpoint returns `{"ok":true,"diff_summary":["..."]}` on success. Th
 | POST | `/state/servers` | `{"input":"…", "folder"?:"…", "tag"?:"…", "detour"?:{"tag":"…", "folder"?:"…"}}` | Adds nodes the way the Configurator's add-source field does. `input` is: share links, one per line; WireGuard/AWG `.conf` text; the text of one OpenVPN `.ovpn` profile (the whole input is one node); `vpn://`; sing-box JSON (one outbound, an array, or a document with `outbounds`). A plain `http(s)://` address with a port or a login is a proxy when it goes to a folder or when every one of several lines is such; a single one in the root is a subscription, write `proxy-http://` or `proxy-https://`. Reply: `added:[{tag, folder_id?, type, warnings:[code]}]`, `skipped:[{line, tag?, reason}]`. `line` is the 1-based input line (`0` for a record out of JSON); `reason` is `subscription_url` (subscriptions are **not** added here), `duplicate` (the same link is already a root server), `unrecognized: …`, `unsupported outbound type: X`, or the parse error text. `tag` is accepted only when the input yields exactly one node (else `422`). A tag is made unique against the root namespace (`X`, `X #2`, …), inside a folder against the folder's nodes. `folder` is looked up by ULID, then by name (`kind=folder`; a subscription → `422`). In a sing-box document, an entry another entry reaches by `detour` (e.g. a Tailscale endpoint) is added as its own node, and the entry that uses it gets `detour` on it with the final tag (`added[].detour`); if the target cannot be added, the entries going through it are skipped too. `detour` of the request sets the dial-through target of every added node that has no detour of its own (so a pasted chain dials through it as a whole; it shows up as `added[].detour`): without `detour.folder` it is a root name — a root node, chain, Direction, fold tag or template outbound (the block outbound is not a dialer → `422`); with `detour.folder` (ULID or name of a folder **or** subscription) it is a node of that container by its raw tag. A target that does not exist → `422`, `field: detour.tag` / `detour.folder`, nothing is added. Nothing added → `200` with `added:[]`, the state is not saved. |
 | PATCH | `/state/servers?tag=&folder=` | `{"detour":{"tag":"…", "folder"?:"…"}\|null}` | Sets or clears (`null`) the detour of one server. The target is given as in `POST`. Reply: `server:{tag, folder_id, detour, previous}`. With `handshake_detour` instead of `detour` — the jump server a WARP server over MASQUE is opened through: the traffic then goes directly, and websites see the country of the jump server. Needs core `1.15.0-lx.1-rc.10` or newer where the config runs; what would leave the server out of the config is refused with `422`. Reply: `server:{tag, folder_id, handshake_detour, previous}`. |
 | DELETE | `/state/servers?tag=&folder=` | — | Deletes a root `kind=server` (no `folder`) or a folder member. Reply: `deleted:{tag, folder_id?, links_removed:[], directions_updated:[], dangling:[]}`. Link references are removed — `detour`, chain hops, group members and `default`, and (for a root node) the Directions' `include` lists. References **by name** (rule `outbound` and `download_detour`, `route_final`, DNS `detour`, `vars`, a Direction's `options.default`, its default node filter and the user's changes to a template or preset Direction) are not rewritten, only listed in `dangling` (root nodes only — a folder member has no root name to refer to) — same as the Configurator, which reports and does not clean. A Tailscale node also loses its state directory. |
-| GET | `/state/folders` | — | `{"folders":[{id, name, enabled, nodes, replace?}]}` — every `kind=folder` source, empty ones included (`GET /state/servers` lists nodes, so an empty folder is not there); `nodes` is the member count, `replace` the fold tag. |
+| GET | `/state/folders` | — | `{"folders":[{id, name, enabled, nodes, replace?, tag_prefix?, tag_postfix?, detour?}]}`; `?folder=` — `{folder, record}` — every `kind=folder` source, empty ones included (`GET /state/servers` lists nodes, so an empty folder is not there); `nodes` is the member count, `replace` the fold tag. |
 | POST | `/state/folders` | `{"name":"…", "enabled"?:bool}` | Creates an empty folder at the end of the sources list, like the Configurator's **Add folder** (`enabled` defaults to `true`). `name` is required and must not already name a folder or subscription (`422`, `field: name`) — the API finds folders by name too, and a second one with the same name would make `folder=<name>` ambiguous. Reply: `folder:{id, name, enabled, nodes}`; fill it with `POST /state/servers` and `"folder":"<id or name>"`. |
 | DELETE | `/state/folders?folder=&with_nodes=` | — | Deletes a folder found by ULID, then by name (a subscription → `422`). A folder that still holds nodes is deleted only with `with_nodes=1` (else `422`, `field: with_nodes`, nothing changes): its nodes go with it, and links to them elsewhere are removed the way `DELETE /state/servers` removes them for each node. A folded folder's `replace` tag (and its `-auto`) is a root name: links and Directions' `include` entries to it are removed, references by name are listed in `dangling`. Reply: `deleted:{id, name, nodes_removed:[], links_removed:[], directions_updated:[], dangling:[]}`. |
 | PATCH | `/state/rules` | `{"mode":"replace"\|"append", "rules":[]state.Rule}` | Replaces / appends rules. Each is validated via `r.DecodeBody()` (kind discriminator: preset/inline/srs). If the request adds, deletes, switches on or switches off a preset, DNS and Directions of the presets are synced as for a single added or deleted preset; otherwise they do not change. A fixed head preset left out of `replace` comes back on load, so its DNS records and Directions stay. A rule without a target or with an unknown `outbound` → `422`, `field: rules[i].body.outbound`, unless it stood in the list before. For one rule — `PATCH /state/rule` and `POST /state/rules/move`. |
@@ -230,21 +230,31 @@ Switch on or off, read, change, move or delete one record; the others stay as th
 | POST | `/state/rules/import/preview` | `{"link":"lxbox://rules/…"\|"https://…"}` | What a rules link would add, nothing is written: `{plan, rules, dns_servers, dns_rules}`, each row `{index, name, added_as?, skipped?, warnings?, record?}` |
 | POST | `/state/rules/import` | `{"link", "plan", "pick"?:{"rules":[], "dns_servers":[], "dns_rules":[]}}` | Adds what the preview showed; `pick` — indexes, a list left out means all that are not skipped. The file or the settings changed since → `409`. Reply: `added` |
 | PATCH | `/state/servers/enabled?tag=&folder=` | `{"enabled":bool}` | A root server, a folder member or a node of a subscription (`folder` — id or name of the folder or subscription) |
-| POST | `/state/servers/copy?tag=&folder=` | optional `{"name":"…"}` | Copies one server like **Duplicate** in the Configurator; no link or key in the request or the reply. The copy is the next row, off, named `X #2` or as given; a subscription node is copied as a single root server. `201`: `{ok, from, tag, folder?, enabled:false}` — `tag` is the name of the copy, `folder` the id of the folder it is in |
+| POST | `/state/servers/copy?tag=&folder=` | optional `{"name":"…", "to":"<folder>"\|null}` | Copies one server like **Duplicate** in the Configurator; no link or key in the request or the reply. The copy is the next row, off, named `X #2` or as given; a subscription node is copied as a single root server. `201`: `{ok, from, tag, folder?, enabled:false}` — `tag` is the name of the copy, `folder` the id of the folder it is in. With `to` the copy goes to another folder or, with `null`, out of folders: it is on when the original is and keeps its name if it is free |
+| PATCH | `/state/servers?tag=&folder=` | `{"tag":"…"}` | Renames a server, a root one or a member of a folder; sent alone. Reply: `server`, `previous`, `affected`, `dangling` |
+| POST | `/state/servers/move?tag=&folder=` | `{"to":"<folder>"\|null}` | Moves a server, a chain or a group of yours to a folder (`folder` in the query is where it is now) or, with `null`, out of folders. Reply: `from`, `tag` — the name in the new place, `folder?`, `affected`, `dangling`, `warnings?` |
 | PATCH | `/state/folders/enabled?folder=` | `{"enabled":bool}` | A whole folder |
 | POST | `/state/folders/copy?folder=` | optional `{"name":"…", "tag_prefix":"…"}` | Copies a folder with its servers like **Duplicate…**: the next row, off; name and prefix with `#2` or as given. Links between its servers lead to the copies; chains and the fold are not copied. `201`: `{ok, from, folder, name, tag_prefix, servers, enabled:false}` — `folder` is the id of the copy, `servers` how many were copied. A subscription → `422` |
-| GET | `/state/subscriptions` | — | `{"subscriptions":[{id, name, url, enabled, nodes, nodes_enabled, tag_prefix?, replace?, update_interval_hours?, last_status?, last_success_at?, last_error?}]}`; `?subscription=<id or name>` — `{subscription, nodes:[{tag, kind, type?, enabled, off_by?, off_reason?, in_config, config_tag?, not_in_config_because?}], record, config_stale}` |
+| DELETE | `/state/folders?folder=&keep_servers=1` | — | Deletes a folder and leaves its servers in the root, like **Move nodes to root**. Reply: `deleted`, `moved:[{from, tag}]`, `affected`, `warnings?` |
+| POST | `/state/folders/fill?folder=` | `{"subscription":"<id or name>"}` | Like **Fill from subscription…**: puts the nodes of the subscription into the folder; repeated, it refreshes them. Reply: `folder`, `added`, `warnings?` |
+| GET | `/state/subscriptions` | — | `{"subscriptions":[{id, name, url, enabled, nodes, nodes_enabled, tag_prefix?, tag_postfix?, replace?, update_interval_hours?, detour?, identity?, relays_in_directions, import_rules?, import_rules_enabled, last_status?, last_success_at?, last_error?}]}`; `?subscription=<id or name>` — `{subscription, nodes:[{tag, kind, type?, enabled, off_by?, off_reason?, in_config, config_tag?, not_in_config_because?}], record, config_stale}` |
 | POST | `/state/subscriptions` | `{"url":"…", "name"?, "tag_prefix"?, "update_interval_hours"?, "enabled"?}` | Adds a subscription at the end of the list. Its nodes come with `POST /action/update-subs`. Not an http(s) address, an address or a name already in the list → `422` |
 | DELETE | `/state/subscriptions?subscription=` | — | Deletes a subscription with its nodes; links to them are removed as in `DELETE /state/folders` |
 | PATCH | `/state/subscriptions/enabled?subscription=` | `{"enabled":bool}` | A whole subscription |
-| GET | `/state/chains`, `/state/groups` | — | Saved chains `{"chains":[{tag, enabled, folder_id?, folder?, hops, used_by}]}` and auto groups `{"groups":[{…, group_type, members, strategy, broken_members?, used_by}]}`; `?tag=&folder=` — one, with its `record`. `broken_members` — members that will not get into the config, with `reason` |
+| GET | `/state/chains`, `/state/groups` | — | Saved chains `{"chains":[{tag, enabled, folder_id?, folder?, hops, interrupt_exist_connections, rewrite?, warnings?, used_by}]}` and auto groups `{"groups":[{…, group_type, members, strategy, broken_members?, used_by}]}`; `?tag=&folder=` — one, with its `record`. `broken_members` — members that will not get into the config, with `reason` |
+| POST | `/state/chains` | `{"tag":"…", "hops":[…], "enabled"?, "interrupt_exist_connections"?, "rewrite"?}` | Adds a chain to the end of the list, see [below](#chains-body). Reply: `chain` |
+| PATCH | `/state/chains?tag=&folder=` | any of the same fields | Changes one chain; `hops` and `rewrite` are replaced as a whole. A new `tag` takes the references along: rules, other chains, Directions, groups, DNS servers. Reply: `chain` |
 | POST | `/state/groups` | `{"tag":"…", "members":[…], "enabled"?, "strategy"?}` | Adds an auto group of your own to the end of the list, see [below](#auto-groups). Reply: `group` |
 | PATCH | `/state/groups?tag=` | any of the same fields | Changes one group; `members` is replaced as a whole, `strategy` merges field by field. A new `tag` takes the references along: rules, chains, Directions, other groups, DNS servers. A group inside a folder or a subscription → `422`. Reply: `group` |
 | DELETE | `/state/chains?tag=&folder=&target=`, `/state/groups?…` | — | Deletes one; rules, `route_final` and DNS servers that led to it move to `target` |
 | PATCH | `/state/chains/enabled?tag=&folder=`, `/state/groups/enabled?…` | `{"enabled":bool}` | A chain, an auto group |
-| GET | `/state/directions` | — | `{"directions":[{tag, enabled, type, source, preset?, main?, auto, include?, used_by, exit_count, exits_from, exits}], config_stale}`; `?tag=` — `{direction, body}`, the body after the template and presets are merged in |
+| GET | `/state/directions` | — | `{"directions":[{tag, enabled, type, source, preset?, main?, auto, include?, changed_fields?, used_by, exit_count, exits_from, exits}], config_stale}`; `?tag=` — `{direction, body}`, the body after the template and presets are merged in |
+| POST | `/state/directions` | `{"tag"?, "enabled"?, "filters"?, "preferredDefault"?, "addOutbounds"?, "auto"?, "options"?, "type"?, "comment"?}` | Adds a Direction to the end of the list, see [below](#direction-body); without `tag` — the first free `vpn-N`. Reply: `direction`, `body` |
+| PATCH | `/state/directions?tag=` | any of the same fields and `"reset":true` | Changes the fields sent of one Direction. A new `tag` takes the references along: rules, chains, groups, DNS servers, other Directions (`affected`); the name of a Direction of the template or of a preset does not change → `422`. Reply: `direction`, `body` |
 | DELETE | `/state/directions?tag=&target=` | — | Deletes a Direction with its `-auto`; what led to it moves to `target` |
 | PATCH | `/state/directions/enabled?tag=` | `{"enabled":bool}` | A Direction |
+| GET | `/state/vars` | — | The fields of the **Settings**, **Target** and **DNS** tabs, see [below](#settings-vars): `{"vars":[…], "warning"?}`; `?name=` — `{var}` |
+| PATCH | `/state/vars` | `{"vars":{"tun_mtu":"1400","strict_route":null}}` | Changes several fields at once, all or nothing; `null` — the default |
 | GET | `/state/mixins` | — | List in the order they are applied; `?id=` — `{mixin}` |
 | POST | `/state/mixins` | `{name?, enabled?, target, op, value}` | Adds to the end; 422 — path syntax, `op` or `value` |
 | PATCH | `/state/mixins?id=` | any of the same fields | Changes one mixin |
@@ -261,6 +271,8 @@ Switch on or off, read, change, move or delete one record; the others stay as th
 | PATCH | `/state/dns/rules/enabled?key=\|index=` | `{"enabled":bool}` | A DNS rule, a preset one too |
 | POST | `/state/dns/rules/move` | `{"rule":"<key>", "after":"<key>"\|null}` | Puts the rule right after another; `null` — first. Reply: `order:[key]` |
 
+After a rename and a move, `affected` lists where links were changed and `dangling` those by name that still hold the old one: `route_final`, Directions and `download_detour` cannot name a server of a folder. `warnings` says when the path changed with the detour of the folder. A taken name, a missing folder, a node of a subscription, a circle → `422` with `field`; nothing is changed.
+
 <a id="one-rule"></a>**The body of one rule** — the fields of its record; only those sent are changed, `null` is the default:
 
 - `body` (`inline`, `srs`) merges key by key, a list inside is replaced whole. `outbound` takes the place of `action` and the other way round. A rule of several parts is sent as the whole list; a list turns an ordinary rule into one.
@@ -276,6 +288,23 @@ curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application
   "$API/state/rule?name=Work" -d '{"body":{"outbound":"direct-out"}}' | jq .rule
 ```
 
+#### Change a source, the order, the default Direction
+
+Only the fields sent are changed, `null` brings back the default; a field the command does not know → `400` with its name. What the Configurator window does on **Save** happens here too: rules, chains, detours and DNS servers follow a renamed group or server, `affected` lists where links were changed.
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| PATCH | `/state/subscriptions?subscription=` | `{"url"?, "name"?, "update_interval_hours"?, "tag_prefix"?, "tag_postfix"?, "replace"?, "detour"?, "identity"?, "relays_in_directions"?, "import_rules"?, "import_rules_enabled"?}` | Changes a subscription; its nodes stay, a new address too. `identity` — `{user_agent, hwid, send_hwid, hash_device_model}`, `replace` — `{mode, tag, auto}`: both merge key by key. `import_rules` replaces the list; `warnings` names the rules that do nothing |
+| PATCH | `/state/folders?folder=` | `{"name"?, "tag_prefix"?, "tag_postfix"?, "replace"?, "detour"?}` | Changes a folder. A group tag used by something else → `422`, `field: replace.tag` |
+| PATCH | `/state/servers?tag=&folder=` | `{"allow_local"?, "allow_lan"?, "allow_gateway"?, "own_routes"?, "skip_tailscale_presets"?, "disable_taildrop_commands"?, "disable_taildrop_autosave"?, "taildrop_double_copy"?, "exit_node"?}` | Settings of a server of yours, on and off. A setting this kind of server does not have → `422`. `detour` and `handshake_detour` are sent alone, and for them `folder` may be a subscription |
+| PATCH | `/state/servers/certificate?tag=&folder=` | one of `{"trust_pem"}`, `{"pin"}`, `{"server_name"}`, `{"insecure":true}` | Fixes the certificate of an OpenConnect server |
+| GET | `/state/sources` | — | `{"sources":[{id, kind, name, enabled}]}` — the Sources tab in its order |
+| POST | `/state/sources/reorder`, `/state/folders/reorder?folder=`, `/state/directions/reorder` | `{"order":[…]}` | Order of the sources (ids), of the members of a folder (tags), of Directions (tags); every one exactly once |
+| POST | `/state/directions/restore?tag=` | — | Brings back deleted Directions of the template: one or, without `tag`, all. Reply: `restored:[tag]` |
+| GET/PATCH | `/state/route` | `{"final":"<tag>"\|null}` | The **Default direction**; `GET` also gives `choices` |
+| POST | `/state/rules/update-sets` | — | Downloads the rule sets of the rules again now. Reply: `total`, `added`, `updated`, `failed:[{url, error}]` |
+| POST | `/state/dns/cache/clear` | — | Drops the DNS cache of the running core; `409` with the reason |
+
 <a id="auto-groups"></a>**The body of an auto group** — the same fields in `GET`, `POST` and `PATCH`:
 
 - `members` — the whole list; the order counts in mode `failover`. `{"type":"node","tag"}` — a separate server, a chain, another group or `direct-out`; with `folder_id` — a server of a folder or a subscription; `{"type":"direction","tag"}`; `{"type":"folder"|"subscription","folder_id","filter"?,"invert"?}` — all its servers or those whose name fits the regular expression.
@@ -286,6 +315,45 @@ A target that is gone or off, a repeated member, an empty list, a taken `tag`, a
 ```bash
 curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   "$API/state/groups" -d '{"tag":"Backup path","members":[{"type":"node","tag":"NL"},{"type":"node","tag":"DE"}]}' | jq .group
+```
+
+<a id="settings-vars"></a>**A field of the settings** in `/state/vars`:
+
+- `name`, `title`, `section`, `type` (`bool`, `int`, `text`, `interface`, `secret`, `outbound`, `text_list`), `options` with `other_values_allowed`; `tab` — where it stands: `Settings`, `Target` (a machine only) or `DNS`.
+- `value` — the saved choice, `null` — none; `effective` — what the config is built with; `default` — for this computer or machine. All values are strings, a list is one string with an item per line.
+- `visible: false` — this computer or machine has no such field; `enabled: false` — it cannot be changed now, for example while TUN is off. `why` says the reason. With `?name=` also `tooltip` and, for a field with a Direction or a DNS server, the tags to choose from.
+
+`PATCH` answers `vars` — the fields sent, `also_changed` — other fields whose value changed with them, `now_enabled` and `now_disabled`, `warning` — neither TUN nor the local proxy is on. A field that is off can be sent together with the one that switches it on. `null` on a secret makes a new random one. A wrong value, an unknown name, a field that is off or absent → `422` with `field: "vars.<name>"`, a value that is not a string → `400`. Addresses and times are not checked beforehand, as in the window. On macOS `tun` is not switched off while the core of this computer works.
+
+`/state/log-level` and the scalars of `/state/dns` are the same fields; only `PATCH /state/log-level` restarts the core.
+
+<a id="direction-body"></a>**The body of a Direction** — the same fields in `POST`, `PATCH` and `body` of `GET /state/directions?tag=`:
+
+- `filters` — which servers it takes. `{"tag":"/NL|DE/i"}` — the name fits the regular expression, `"!/NL|DE/i"` — all the others, without slashes — exactly this name. The name is the one in the config, with the prefix of the subscription. Other keys: `label`, `host`, `scheme`, `comment`, `flow`. The object merges key by key; `{"tag":null}` — every server.
+- `preferredDefault` — the default server, in the same form; only for `selector`.
+- `addOutbounds` — what is offered besides servers, the whole list: `direct-out`, `block-out`, Directions above it in the list, the name of a folder shown as one server.
+- `auto` — auto-select, the paired group `<tag>-auto`: `null` — off, `{}` — on with the usual settings. The fields are those of `strategy` of an [auto group](#auto-groups), only a new one has mode `fastest`; they merge one by one.
+- `options` — keys of the group as they are: `interrupt_exist_connections`, `default`; merged, `null` removes a key. `type` — `selector` or `urltest`. `comment`.
+
+`null` in place of a field returns it to the template or the preset, for a Direction of your own — to the value of a new one (`auto: null` switches auto-select off). `reset: true` drops all the changes of a Direction of the template or of a preset, as Reset in the window does, and then applies the other fields of the request. `changed_fields` in `direction` — what is changed over the template.
+
+A taken `tag`, a wrong regular expression, a server or an unknown name in `addOutbounds`, a Direction below in the list, a circle → `422` with `field` and the reason; an unknown field → `400`. The main one and the only one that is on cannot be switched off → `409`.
+
+```bash
+curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  "$API/state/directions?tag=proxy-out" -d '{"filters":{"tag":"!/RU/i"},"auto":{"mode":"hold"}}' | jq .body
+
+<a id="chains-body"></a>**The body of a chain** — the same fields in `GET`, `POST` and `PATCH`:
+
+- `hops` — the whole list, the hop nearest to this computer first, at least two. `{"tag"}` — a separate server, a Direction, a group or `direct-out`; `{"folder_id","tag"}` — a server of a folder or a subscription. Another chain can only be the first hop.
+- `interrupt_exist_connections` — break the live connections when a hop is switched.
+- `rewrite` — options of servers changed inside the chain, from the second hop on: `{"vless":{"packet_encoding":null}}`; `null` as a value removes the option. `detour` cannot be changed.
+
+Fewer than two hops, a hop twice, the chain itself, a target that is gone or off, a chain not as the first hop, a taken `tag`, a circle, a server or a group already used by another chain → `422` with `field` and the reason: such a chain would not work, and the core could refuse the whole config. An unknown field → `400`. What does not prevent saving comes in `warnings` of the reply: for example, the first hop has a detour of its own and the path is longer than shown.
+
+```bash
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  "$API/state/chains" -d '{"tag":"Two hops","hops":[{"tag":"NL"},{"tag":"DE"}]}' | jq .chain
 ```
 
 <a id="server-state"></a>**The state of a server** — the same fields in `/state/servers`, the nodes of a subscription, chains and auto groups, and for a machine:
@@ -319,6 +387,10 @@ Every change answers `{ok, changed, diff_summary?, config_rebuilt}` and the reco
 |---|---|---|
 | GET | `/settings/user-agent` | `{user_agent, default, effective}` — `user_agent` as stored (may be empty), `default` is what `BuildSubscriptionUserAgent()` returns, `effective` is what the next fetch will actually send |
 | PATCH | `/settings/user-agent` | `{"user_agent":"..."}` — store a custom UA. `{"user_agent":""}` resets to the default. The field is required (omitting it → `400`) — otherwise a truncated request could wipe the value by accident |
+| GET | `/settings` | `{"settings":{…}}` — the common settings as they act now, and `languages`; a setting this system does not have is absent |
+| PATCH | `/settings` | Any of `subscription_auto_update_disabled`, `default_subscription_reload`, `default_subscription_max_nodes`, `auto_ping_after_connect_disabled`, `subscription_send_hwid`, `hwid`, `subscription_device_model_hashed`, `ping_test_url`, `ping_test_all_concurrency`, `ping_test_timeout_ms`, `daemon_stop_vpn_on_exit`, `lang`, `hide_app_from_dock` (macOS), `elevate_on_start_for_tun`, `autostart`, `autostart_connect` (64-bit Windows). One refused — nothing is changed, `422` names the field |
+| POST | `/settings/translations/download` | Downloads the translations; reply: `downloaded`, `languages` |
+| POST | `/action/download-template` | Downloads the config template; it acts from the next build |
 
 ```bash
 # Read the current value + default + effective
@@ -353,7 +425,7 @@ Export writes **format 1.0** only: the file is the launcher state, so per-node r
 
 Export losses are never silent: without the envelope the codes travel in the `X-Backup-Warnings` header as a JSON array; with `?envelope=1` they are the `warnings` field. The plain response also carries `Content-Disposition` with the same suggested filename the UI offers.
 
-`POST /backup/import` **merges** — it does not replace (BACKUP.md §9): subscriptions match by URL, servers by what they connect to, folders by name, chains and Directions by tag. Routing rules are the one exception — **when the file carries the `rules` key** (even as `[]`), the file's rules replace this machine's wholesale, and the rules that were removed are counted in the `backup_rules_replaced` warning. A file **without** the `rules` key leaves the rules alone (contract 1.1.116). So a partial file — one node, one new folder — is safe to import; before 1.1.116 it wiped every routing rule and answered `applied.rules: 0` with no warning. **A subscription or a folder that already exists takes all its settings from its record in the file**: a tag prefix or postfix, an update interval, a group (`replace`), a detour, a User-Agent or HWID the record leaves out are erased (the nodes stay). Do not write such a record by hand: take it from `GET /backup/export`, change it and send it back whole. To add a single node you do not need a backup file at all: see `POST /state/servers` under **State write**. The response reports what actually landed:
+`POST /backup/import` **merges** — it does not replace (BACKUP.md §9): subscriptions match by URL, servers by what they connect to, folders by name, chains and Directions by tag. Routing rules are the one exception — **when the file carries the `rules` key** (even as `[]`), the file's rules replace this machine's wholesale, and the rules that were removed are counted in the `backup_rules_replaced` warning. A file **without** the `rules` key leaves the rules alone (contract 1.1.116). So a partial file — one node, one new folder — is safe to import; before 1.1.116 it wiped every routing rule and answered `applied.rules: 0` with no warning. **A subscription or a folder that already exists takes all its settings from its record in the file**: a tag prefix or postfix, an update interval, a group (`replace`), a detour, a User-Agent or HWID the record leaves out are erased (the nodes stay). Do not write such a record by hand: take it from `GET /backup/export`, change it and send it back whole. For one setting use `PATCH /state/subscriptions` or `PATCH /state/folders`: they leave the rest alone. To add a single node you do not need a backup file at all: see `POST /state/servers` under **State write**. The response reports what actually landed:
 
 ```json
 {"ok":true,"format":"1.0","warnings":[{"code":"backup_unknown_outbound","detail":"Work → vpn-de"}],
@@ -396,6 +468,7 @@ A command that has only query parameters (`wait` here, `deploy`, `force_refresh`
 | POST | `/action/stop?wait=` | Stops sing-box; a start that is still being prepared is cancelled. Waits until the core has stopped, up to 10 s, `wait=1..60` changes the limit: `{"ok":true,"already_stopped","waited_ms"}`. `504 {"error":{"code":"not_stopped","message"},"state","reason","waited_ms"}` — it still runs, or a password prompt is open |
 | POST | `/action/ping-all` | Latency-tests every proxy. **Caveat:** a silent no-op when UIService is not initialized (a headless edge case) |
 | POST | `/action/rebuild-config` | Rebuilds `config.json` when the state has changed since the last build or the file is missing. `{"ok":true}` — built, or nothing to rebuild; `500 {"error":"…","config_rebuilt":false}` — the build failed, no Default direction is usable, or the core rejected the new config; the previous `config.json`, if there was one, stays on disk |
+| GET | `/config/built` | The built `config.json` of this computer as it is; a running core works with the one it was started with. `404` — nothing is built yet. For a machine — `/remote/machines/{id}/config/built` |
 
 ```bash
 # Refresh subscriptions and rebuild the config
@@ -405,6 +478,35 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" "$API/action/rebuild-config"
 # Restart sing-box
 curl -s -X POST -H "Authorization: Bearer $TOKEN" "$API/action/stop"
 curl -s -X POST -H "Authorization: Bearer $TOKEN" "$API/action/start"
+```
+
+---
+
+## WARP `/warp`
+
+The **Get WARP** window without the window. The work is done by this computer, for `/remote/machines/{id}/warp…` too: the registration, the test and the VPN that has to be off are its own, only the servers go to the profile of the machine.
+
+| Method | Path | What it does |
+|---|---|---|
+| POST | `/warp/quick?wait=` | The **Auto** tab: registers WireGuard and MASQUE (saved registrations are used again), tests up to 10 addresses of each with a temporary core, keeps the first that answers, puts the servers into a new folder `WARP` with automatic selection. `{"retry":"awg"\|"masque"}` repeats one of them into the folder of the last run. Waits up to 180 s (`wait=0..180`), then `202` with `running:true`; the run goes on |
+| GET | `/warp/quick` | Progress or result of the last run |
+| POST | `/warp/quick/stop` | Stops the run: no server is added, registrations already made stay |
+| POST | `/warp` | The **Manual** tab: one server with your own parameters, without a test; `201` |
+| GET | `/warp/last-attempt` | The last registration with Cloudflare, host by host; this computer only |
+
+- `outcome` of a quick start: `ready`, `partly_ready`, `no_working_server`, `could_not_register`, `vpn_running`, `failed`, `stopped`. `transports[].tested` lists what was tried, `kept` and `kept_tag` — what was added. The run itself is not an error, so the code is `200`; only `vpn_running` is `409`: turn off the VPN first, nothing was changed.
+- Without a working server nothing is added. A new registration is saved anyway, so that the next try does not ask Cloudflare again; `changed` is `true` then.
+- Fields of `POST /warp`, all optional: `transport` (`wireguard` by default, `masque`), `folder`, `forceNew`; WireGuard — `licenseKey`, `endpoint`, `obfuscate` (`true`), `preset`, `quicParams:{ip, sni, ib, jc, jmin, jmax}`; MASQUE — `vhttp`, `sni`, `idle_timeout` (`5m`; `0s` — never), `keep_alive_period` (`30s`; `-1s` — off; not with `h2`). Core 1.15 has one sleep time for all MASQUE servers: the longest of theirs, none if one of them never sleeps; it cannot switch keep-alive off. Omitted ones are what the window opens with. A field of the other transport → `422`.
+- `licenseKey` with a saved registration that does not have it makes a new registration. If Cloudflare does not accept the key, the server is added with free WARP, and `warning` says so.
+- While WARP is being set up, by a call or in the window, another call → `409` with `running:true`. `502` — Cloudflare did not register; `registration.attempts` say where it broke.
+
+```bash
+# WARP with one call, then what it has done
+curl -s -X POST -H "Authorization: Bearer $TOKEN" "$API/warp/quick" | jq '{outcome, folder, transports: [.transports[] | {name, kept_tag, tested}]}'
+
+# One MASQUE server over HTTP/2 into a folder
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  "$API/warp" -d '{"transport":"masque","vhttp":"h2","folder":"Work"}' | jq .server
 ```
 
 ---
@@ -611,7 +713,9 @@ Linux and Win7 without `/daemon/*`).
 | Method | Path | What it does |
 |---|---|---|
 | GET/POST | `/remote/machines` | List / pair `{invite, name?, addr?, secret?}` (invite is `addr#fingerprint#code`) |
-| GET/PATCH/DELETE | `/remote/machines/{id}` | Get / update `{name?,addr?,goos?,goarch?,ssh?,init_system?,auto_deploy_subscriptions?}` / remove (response warns: access is NOT revoked on the daemon side). `ssh` — `user@host[:port]` for the Service window's commands, `""` resets to `root@<host of addr>`; `init_system` — `""` (default by architecture) \| `systemd` \| `procd`; a value that does not parse → `400` |
+| POST | `/remote/machines/reorder` | `{"order":[id]}` — all the machines, each once; `[]` — the order they were added in |
+| POST | `/remote/machines/import` | `{"path":"…/bin/remote-daemons.json"}` — the machines of another copy of the launcher with their keys and settings; an address already here is passed over. Reply: `added`, `machines` |
+| GET/PATCH/DELETE | `/remote/machines/{id}` | Get / update `{name?,addr?,goos?,goarch?,ssh?,init_system?,secret?,auto_deploy_subscriptions?}` / remove (response warns: access is NOT revoked on the daemon side). `ssh` — `user@host[:port]` for the Service window's commands, `""` resets to `root@<host of addr>`; `init_system` — `""` (default by architecture) \| `systemd` \| `procd`; a value that does not parse → `400` |
 | POST | `/remote/machines/{id}/repair` | Re-pair `{invite, addr?, secret?}` with a fresh client key; the machine's profile is kept |
 | POST | `/remote/machines/{id}/profile/copy-from` | Copy wizard profile `{source_id, overwrite?}`; existing state without `overwrite=true` → `409` |
 
@@ -916,7 +1020,13 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 | `core/debugapi/state_endpoints.go` | `/state/full`, `/state/rules`, `/state/dns`, `/state/dns/rules`, `/state/outbounds/resolved` |
 | `core/debugapi/state_crud_endpoints.go` | [SPEC 160](../SPECS/160-F-C-STATE_API_CRUD/SPEC.md): `GET/POST/DELETE /state/servers` and `/state/folders`, `POST/DELETE` on `/state/rules`, `/state/dns/servers`, `/state/dns/rules` (shared tail: schema gate → mutex → load → edit → save → rebuild) |
 | `core/debugapi/state_item_endpoints.go` | One record of `/state/*`: `…/enabled`, subscriptions, chains, groups, Directions, one DNS server or rule; every row also under `/remote/machines/{id}` |
+| `core/debugapi/state_vars_endpoints.go` | `/state/vars`; the rules shared with the Configurator are in `core/stateedit/vars.go` and `core/template/settings_rows.go` |
 | `core/debugapi/state_copy_endpoints.go` | `POST /state/servers/copy`, `/state/folders/copy`; the copying itself is the Configurator's code (`ui/configurator/business/state_copy.go`), set by the UI through `AppController.StateCopies` |
+| `core/debugapi/state_move_endpoints.go` | Rename and move of a server, deletion of a folder with its servers kept, `/state/folders/fill`; the code is `ui/configurator/business/state_node_move.go` through `AppController.StateCopies` |
+| `core/debugapi/state_direction_endpoints.go` | `POST` and `PATCH /state/directions`. The rules are in `core/stateedit/direction_edit.go` and `direction_names.go`; the Direction window calls the same ones |
+| `core/debugapi/state_container_endpoints.go`, `state_order_endpoints.go`, `state_server_endpoints.go` | `PATCH` of a subscription, a folder and server settings, order, `/state/route`, restored Directions. What follows a rename is the Configurator's code (`ui/configurator/business/state_container.go`), set through `AppController.StateEdits` |
+| `core/debugapi/launcher_endpoints.go`, `remote_registry_endpoints.go` | `/settings`, `/config/built`, downloads of the template, translations and rule sets, DNS cache; order and import of machines |
+| `core/debugapi/warp_endpoints.go` | `/warp`, `/warp/quick`, `/warp/last-attempt` and the mirrors of a machine; the work itself is `core/warp/quickrun.go` and `getwarp.go`, shared with the **Get WARP** window |
 | `core/debugapi/mutation_log.go` | The mutation log: one launcher-log line per `POST`/`PATCH`/`PUT`/`DELETE` |
 | `core/stateedit/` | State edit operations behind the endpoints: `servers.go` (add from input with an optional detour, delete with link cleanup), `folders.go` (create, delete with or without nodes), `rules.go`, `dns.go`, `dns_records.go` (one DNS record), `nodes.go`, `directions.go`, `subscriptions.go` |
 | `core/debugapi/backup_endpoints.go` | `/backup/export`, `/backup/import`, `/backup/formats` and their `/remote/machines/{id}/backup/*` mirrors |

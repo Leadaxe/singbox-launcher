@@ -4,7 +4,8 @@ package dialogs
 // одно нажатие — регистрация WireGuard и MASQUE, по 10 кандидатов на транспорт,
 // от каждого транспорта остаётся первый ответивший узел; узлы ложатся в новую
 // папку WARP с видом Auto. Исхода «ничего не произошло» нет: каждый сорвавшийся
-// шаг назван, у регистрации — строки по хостам со стадией.
+// шаг назван, у регистрации — строки по хостам со стадией. Сам ход —
+// warp.QuickStart, общий с Debug API; здесь только его вид.
 
 import (
 	"context"
@@ -22,7 +23,6 @@ import (
 
 	"singbox-launcher/core"
 	"singbox-launcher/core/warp"
-	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/uitheme"
@@ -131,10 +131,9 @@ type warpQuickStartTab struct {
 	mu       sync.Mutex
 	running  bool
 	folderID string
-	// cancel обрывает текущий прогон; stopped — его оборвал пользователь;
-	// closeAfter — после остановки закрыть окно (остановка с крестика).
-	cancel     context.CancelFunc
-	stopped    bool
+	// current — текущий прогон; closeAfter — после остановки закрыть окно
+	// (остановка с крестика).
+	current    *warp.QuickStart
 	closeAfter bool
 	// missing — транспорты без узла после прогона: их чинит Try again.
 	missing map[warp.Transport]bool
@@ -230,8 +229,9 @@ func (t *warpQuickStartTab) run(transports map[warp.Transport]bool) {
 		return
 	}
 	t.running = true
-	t.stopped = false
 	t.closeAfter = false
+	q := t.newRun(transports)
+	t.current = q
 	t.mu.Unlock()
 
 	t.startBtn.Hide()
@@ -241,7 +241,7 @@ func (t *warpQuickStartTab) run(transports map[warp.Transport]bool) {
 	if t.onBusy != nil {
 		t.onBusy(true)
 	}
-	go t.work(transports)
+	go func() { t.finish(q.Run(context.Background())) }()
 }
 
 func (t *warpQuickStartTab) ui(f func()) { fyne.Do(f) }
@@ -279,226 +279,115 @@ func (t *warpQuickStartTab) stop(closeAfter bool) {
 		t.mu.Unlock()
 		return
 	}
-	t.stopped = true
 	if closeAfter {
 		t.closeAfter = true
 	}
-	cancel := t.cancel
+	q := t.current
 	t.mu.Unlock()
-	if cancel != nil {
-		cancel()
-	}
+	q.Stop()
 }
 
-func (t *warpQuickStartTab) isStopped() bool {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return t.stopped
-}
-
-func (t *warpQuickStartTab) work(transports map[warp.Transport]bool) {
-	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
-	defer cancel()
-	t.mu.Lock()
-	t.cancel = cancel
-	stoppedEarly := t.stopped
-	t.mu.Unlock()
-	if stoppedEarly {
-		cancel()
-	}
-
-	if t.ac != nil && t.ac.RunningState != nil && t.ac.RunningState.IsRunning() {
-		t.finish(transports, transports, nil, false, false, locale.T(warpTurnOffVPNHintText))
-		return
-	}
-
-	var wgAcc *warp.Account
-	var mqAcc *warp.MasqueAccount
-	wgFailed, mqFailed := false, false
-	var wgRep, mqRep warp.RegReport
-
-	// Этап 1 — регистрации (кэш переиспользуется, P20).
-	if transports[warp.TransportAWG] {
-		t.ui(func() { t.regWG.set("running", "", widget.LowImportance) })
-		if acc := cachedWG(t.presenter, false); acc != nil {
-			wgAcc = acc
-			t.ui(func() { t.regWG.set("done", locale.T("(saved account)"), widget.LowImportance) })
-		} else {
-			var err error
-			wgRep, err = warp.RegisterViaHosts(ctx, nil, func(ctx context.Context, c *warp.Client) error {
-				acc, rerr := c.Register(ctx, warp.RegisterOptions{Obfuscate: true, Quic: warp.DefaultQuicParams()})
-				if rerr == nil {
-					wgAcc = acc
-				}
-				return rerr
-			})
-			logRegReport("wireguard", wgRep, err)
-			if err != nil || wgAcc == nil {
-				wgFailed = true
-				lines := regLines(wgRep)
-				t.ui(func() { t.regWG.set("failed", lines, widget.DangerImportance) })
-			} else {
-				storeWG(t.presenter, wgAcc)
-				detail := ""
-				if wgRep.Bypassed {
-					detail = locale.T("Bypassed a network restriction.")
-				}
-				t.ui(func() { t.regWG.set("done", detail, widget.LowImportance) })
-			}
-		}
-	}
-	if transports[warp.TransportMasque] {
-		t.ui(func() { t.regMasque.set("running", "", widget.LowImportance) })
-		if acc := cachedMasque(t.presenter, false); acc != nil {
-			mqAcc = acc
-			t.ui(func() { t.regMasque.set("done", locale.T("(saved account)"), widget.LowImportance) })
-		} else {
-			var err error
-			mqRep, err = warp.RegisterViaHosts(ctx, nil, func(ctx context.Context, c *warp.Client) error {
-				acc, rerr := c.RegisterMasque(ctx, time.Now().UTC(), "auto", "")
-				if rerr == nil {
-					mqAcc = acc
-				}
-				return rerr
-			})
-			logRegReport("masque", mqRep, err)
-			if err != nil || mqAcc == nil {
-				mqFailed = true
-				lines := regLines(mqRep)
-				t.ui(func() { t.regMasque.set("failed", lines, widget.DangerImportance) })
-			} else {
-				storeMasque(t.presenter, mqAcc)
-				detail := ""
-				if mqRep.Bypassed {
-					detail = locale.T("Bypassed a network restriction.")
-				}
-				t.ui(func() { t.regMasque.set("done", detail, widget.LowImportance) })
-			}
-		}
-	}
-
-	if wgAcc == nil && mqAcc == nil {
-		blocked := (wgFailed && wgRep.AllTLS || !wgFailed) && (mqFailed && mqRep.AllTLS || !mqFailed)
-		t.ui(func() {
-			t.testing.set("skipped", "", widget.LowImportance)
-			t.adding.set("skipped", "", widget.LowImportance)
-		})
-		hint := ""
-		if blocked {
-			hint = locale.T(warpRegBlockedText)
-		}
-		t.finish(transports, map[warp.Transport]bool{warp.TransportAWG: wgFailed, warp.TransportMasque: mqFailed},
-			nil, false, true, hint)
-		return
-	}
-
-	// Этап 2 — кандидаты.
-	t.ui(func() { t.testing.set("running", "", widget.LowImportance) })
-	var awgCands, mqCands []warp.Candidate
-	if wgAcc != nil {
-		awgCands, _ = warp.AWGCandidates(wgAcc, nil)
-	}
-	if mqAcc != nil {
-		mqCands, _ = warp.MasqueCandidates(mqAcc, nil)
-	}
-	var progressMu sync.Mutex
-	progress := map[warp.Transport]string{}
-	probe := func(ctx context.Context, uri string) (time.Duration, error) {
-		return t.ac.ProbeWARPCandidate(ctx, uri)
-	}
-	awgWin, mqWin, awgAll, mqAll := warp.ParallelFind(ctx, awgCands, mqCands, probe, func(tr warp.Transport, r warp.ProbeResult) {
-		if r.Err != nil {
-			debuglog.InfoLog("warp quick start: %s #%d %s %s: %v", tr, r.Candidate.Index, r.Candidate.Addr, r.Candidate.Domain, r.Err)
-		} else {
-			debuglog.InfoLog("warp quick start: %s #%d %s %s: %d ms", tr, r.Candidate.Index, r.Candidate.Addr, r.Candidate.Domain, r.Delay.Milliseconds())
-		}
-		progressMu.Lock()
-		progress[tr] = fmt.Sprintf("%s: #%d", tr, r.Candidate.Index)
-		var parts []string
-		for _, k := range []warp.Transport{warp.TransportAWG, warp.TransportMasque} {
-			if s := progress[k]; s != "" {
-				parts = append(parts, s)
-			}
-		}
-		line := strings.Join(parts, " · ")
-		progressMu.Unlock()
-		t.ui(func() { t.testing.set("running", line, widget.LowImportance) })
-	})
-	t.ui(func() {
-		t.testing.set("done", "", widget.LowImportance)
-		if wgAcc != nil {
-			t.awgLine.SetText(warpSummaryLine(warp.TransportAWG, awgWin, awgAll))
-			t.awgLine.Show()
-		}
-		if mqAcc != nil {
-			t.masqueLine.SetText(warpSummaryLine(warp.TransportMasque, mqWin, mqAll))
-			t.masqueLine.Show()
-		}
-	})
-
-	// Этап 3 — добавление оставленных узлов.
-	var uris []string
-	if awgWin != nil {
-		uris = append(uris, awgWin.Candidate.URI)
-	}
-	if mqWin != nil {
-		uris = append(uris, mqWin.Candidate.URI)
-	}
-	added := false
-	if t.isStopped() {
-		uris = nil // остановлено: найденное не добавляется
-	}
-	if len(uris) > 0 {
-		done := make(chan error, 1)
-		t.ui(func() {
-			t.adding.set("running", "", widget.LowImportance)
-			t.mu.Lock()
-			fid := t.folderID
-			t.mu.Unlock()
-			id, err := t.onAdd(fid, uris)
-			if err == nil {
+// newRun — прогон с тем, что у окна своё: регистрации черновика, проба
+// временным ядром, папка черновика.
+func (t *warpQuickStartTab) newRun(transports map[warp.Transport]bool) *warp.QuickStart {
+	return warp.NewQuickStart(transports, warp.QuickDeps{
+		Accounts:   draftWarpAccounts(t.presenter),
+		VPNRunning: func() bool { return t.ac != nil && t.ac.RunningState != nil && t.ac.RunningState.IsRunning() },
+		Probe: func(ctx context.Context, uri string) (time.Duration, error) {
+			return t.ac.ProbeWARPCandidate(ctx, uri)
+		},
+		Add: func(uris []string) error {
+			done := make(chan error, 1)
+			t.ui(func() {
 				t.mu.Lock()
-				t.folderID = id
+				fid := t.folderID
 				t.mu.Unlock()
-				t.adding.set("done", "", widget.LowImportance)
-			} else {
-				t.adding.set("failed", err.Error(), widget.DangerImportance)
-			}
-			done <- err
-		})
-		added = <-done == nil
-	} else {
-		t.ui(func() { t.adding.set("skipped", "", widget.LowImportance) })
-	}
+				id, err := t.onAdd(fid, uris)
+				if err == nil {
+					t.mu.Lock()
+					t.folderID = id
+					t.mu.Unlock()
+				}
+				done <- err
+			})
+			return <-done
+		},
+		OnStep: func(step warp.QuickStep, st warp.QuickState) {
+			t.ui(func() { t.showStep(step, st) })
+		},
+	})
+}
 
-	missing := map[warp.Transport]bool{}
-	if transports[warp.TransportAWG] && (awgWin == nil || !added) {
-		missing[warp.TransportAWG] = true
+// showStep — шаг прогона в строках вкладки.
+func (t *warpQuickStartTab) showStep(step warp.QuickStep, st warp.QuickState) {
+	detail, imp := "", widget.LowImportance
+	row := t.adding
+	switch step.ID {
+	case warp.StepRegisterWG, warp.StepRegisterMasque:
+		row = t.regWG
+		if step.ID == warp.StepRegisterMasque {
+			row = t.regMasque
+		}
+		switch {
+		case step.State == warp.StepFailed:
+			detail, imp = regLines(step.Report), widget.DangerImportance
+		case step.Saved:
+			detail = locale.T("(saved account)")
+		case step.Report.Bypassed:
+			detail = locale.T("Bypassed a network restriction.")
+		}
+	case warp.StepTest:
+		row = t.testing
+		if step.State == warp.StepRunning {
+			var parts []string
+			for _, tr := range st.Transports {
+				if n := len(tr.Tested); n > 0 {
+					parts = append(parts, fmt.Sprintf("%s: #%d", tr.Transport, tr.Tested[n-1].Candidate.Index))
+				}
+			}
+			detail = strings.Join(parts, " · ")
+		}
+	case warp.StepAdd:
+		if step.State == warp.StepFailed {
+			detail, imp = step.Err, widget.DangerImportance
+		}
 	}
-	if transports[warp.TransportMasque] && (mqWin == nil || !added) {
-		missing[warp.TransportMasque] = true
+	row.set(step.State, detail, imp)
+	if step.ID != warp.StepTest || step.State != warp.StepDone {
+		return
 	}
-	hint := ""
-	if !added {
-		hint = locale.T(warpNoServerHintText)
+	for _, tr := range st.Transports {
+		if !tr.Registered {
+			continue
+		}
+		line := t.awgLine
+		if tr.Transport == warp.TransportMasque {
+			line = t.masqueLine
+		}
+		line.SetText(warpSummaryLine(tr.Transport, tr.Kept, tr.Tested))
+		line.Show()
 	}
-	t.finish(transports, missing, uris, added, false, hint)
 }
 
 // finish — итог прогона.
-func (t *warpQuickStartTab) finish(transports, missing map[warp.Transport]bool, uris []string, added, regFailedBoth bool, hint string) {
+func (t *warpQuickStartTab) finish(st warp.QuickState) {
+	added := st.Added
+	hint := ""
+	switch {
+	case st.VPNRunning:
+		hint = locale.T(warpTurnOffVPNHintText)
+	case st.NotRegistered:
+		if st.Blocked {
+			hint = locale.T(warpRegBlockedText)
+		}
+	case !added:
+		hint = locale.T(warpNoServerHintText)
+	}
 	t.ui(func() {
 		t.mu.Lock()
 		t.running = false
-		t.cancel = nil
-		stopped := t.stopped
 		closeAfter := t.closeAfter
-		t.missing = map[warp.Transport]bool{}
-		for k, v := range missing {
-			if v {
-				t.missing[k] = true
-			}
-		}
+		t.missing = st.Missing
 		left := len(t.missing)
 		hasFolder := t.folderID != ""
 		t.mu.Unlock()
@@ -510,15 +399,15 @@ func (t *warpQuickStartTab) finish(transports, missing map[warp.Transport]bool, 
 			res, imp = locale.T("Ready"), widget.SuccessImportance
 		case added || hasFolder:
 			res, imp = locale.T("Partly ready"), widget.WarningImportance
-		case regFailedBoth:
+		case st.NotRegistered:
 			res, imp = locale.T(warpNotReadyRegister), widget.DangerImportance
 		default:
 			res, imp = locale.T(warpNotReadyNoServer), widget.DangerImportance
 		}
-		if hint == locale.T(warpTurnOffVPNHintText) {
+		if st.VPNRunning {
 			res, imp = locale.T("Not ready"), widget.DangerImportance
 		}
-		if stopped {
+		if st.Stopped {
 			res, imp, hint = locale.T("Stopped"), widget.WarningImportance, ""
 			for _, r := range []*warpStepRow{t.regWG, t.regMasque, t.testing, t.adding} {
 				if r.spin.Visible() {
@@ -604,17 +493,4 @@ func regReasonText(reason string) string {
 		return locale.T("no response")
 	}
 	return reason
-}
-
-// logRegReport — последняя попытка регистрации WARP в лог: хосты, адреса,
-// режим, стадии; без ключей и токенов.
-func logRegReport(kind string, rep warp.RegReport, err error) {
-	mode := "normal"
-	if rep.Bypassed {
-		mode = "split"
-	}
-	debuglog.InfoLog("warp registration (%s): final_mode=%s ok=%v", kind, mode, err == nil)
-	for _, a := range rep.Attempts {
-		debuglog.InfoLog("warp registration (%s): %s", kind, a.LogLine())
-	}
 }
