@@ -6,10 +6,9 @@ package business
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 
-	corestate "singbox-launcher/core/state"
+	"singbox-launcher/core/stateedit"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
@@ -25,9 +24,9 @@ func AddWarpQuickStartNodes(m *wizardmodels.WizardModel, folderID string, uris [
 	}
 	created := false
 	if strings.TrimSpace(folderID) == "" {
-		name := nextWarpFolderName(m)
-		folder := corestate.NewFolderSource(name)
-		folder.Replace = &corestate.FolderReplace{Mode: corestate.FolderReplaceAuto, Tag: name}
+		folder := stateedit.NewWarpFolder(stateedit.WarpFolderName(m.Sources, func(tag string) bool {
+			return ReplaceTagOwner(m, len(m.Sources), tag) != ""
+		}))
 		m.Sources = append(m.Sources, folder)
 		folderID = folder.ID
 		created = true
@@ -46,25 +45,4 @@ func AddWarpQuickStartNodes(m *wizardmodels.WizardModel, folderID string, uris [
 		return folderID, err
 	}
 	return folderID, nil
-}
-
-// nextWarpFolderName — «WARP», затем «WARP 2»…: свободно и имя контейнера, и
-// тег свёртки (он живёт в корневом пространстве тегов).
-func nextWarpFolderName(m *wizardmodels.WizardModel) string {
-	used := map[string]bool{}
-	for _, s := range m.Sources {
-		if n := strings.TrimSpace(s.Name); n != "" {
-			used[n] = true
-		}
-	}
-	for i := 1; ; i++ {
-		name := "WARP"
-		if i > 1 {
-			name += " " + strconv.Itoa(i)
-		}
-		if used[name] || ReplaceTagOwner(m, len(m.Sources), name) != "" {
-			continue
-		}
-		return name
-	}
 }
