@@ -174,7 +174,7 @@ func TestZZTools(t *testing.T) {
 	w.Close()
 
 	w, _ = open(diagToolAddress, diagCoreReady, services.RouteMatch{Index: -1, Action: "route", Outbound: "direct-out", Chain: []string{"direct-out"}, Addresses: []string{"93.184.215.14"}, DNSServer: "dns-local",
-		NotEvaluated: []services.RouteRuleUnknown{{Index: 2, Rule: "wifi_ssid=Home", Reason: "the Wi-Fi network is not known"}}})
+		NotEvaluated: []services.RouteRuleUnknown{{Index: 2, Rule: "wifi_ssid=Home", Reason: "the Wi-Fi network is not known"}, {Index: 3, Rule: "domain_suffix=example.com", Reason: "the domain of the connection is unknown"}, {Index: 5, Rule: "rule_set=geosite-ru", Reason: "the domain of the connection is unknown"}}})
 	zzSave(t, w, pre+"06-address-default")
 	w.Close()
 	w, _ = open(diagToolAddress, diagCoreReady, services.RouteMatch{Index: 1, Rule: "rule_set=ads", RuleSet: "ads", Action: "reject", Addresses: []string{"93.184.215.14"}, DNSServer: "dns-local"})

@@ -295,7 +295,7 @@ func TestRoute(t *testing.T) {
 		Addresses: []string{"192.0.2.1"}, DNSServer: "dns-remote", DNSRule: "final",
 		NotEvaluated: []services.RouteRuleUnknown{{Index: 1, Rule: "ip_cidr=10.0.0.0/8", Reason: "the address is not known"}},
 	}}
-	got = NewRouteDecider(m, true)(context.Background(), RouteQuery{URL: link, SourceIP: "192.168.1.9"})
+	got = NewRouteDecider(m, true, nil)(context.Background(), RouteQuery{URL: link, SourceIP: "192.168.1.9"})
 	if m.asked.Target != "site.example" || m.asked.Port != 8443 || !m.asked.AppDNS || m.asked.SourceIP != "192.168.1.9" {
 		t.Errorf("match asked %+v", m.asked)
 	}
@@ -304,17 +304,17 @@ func TestRoute(t *testing.T) {
 		t.Errorf("match: %+v %+v %+v", got, got.Rule, got.Route)
 	}
 	m.answer = services.RouteMatch{Index: -1, Rule: "final", Action: "route", Outbound: DirectOutbound}
-	if got = NewRouteDecider(m, true)(context.Background(), RouteQuery{URL: link}); !got.Rule.Final || got.Rule.Index != nil || !got.Route.Direct {
+	if got = NewRouteDecider(m, true, nil)(context.Background(), RouteQuery{URL: link}); !got.Rule.Final || got.Rule.Index != nil || !got.Route.Direct {
 		t.Errorf("match, no rule: %+v %+v", got.Rule, got.Route)
 	}
 	m.answer = services.RouteMatch{Index: -1, Error: "invalid target"}
-	if got = NewRouteDecider(m, true)(context.Background(), RouteQuery{URL: link}); got.Outcome != OutcomeFailed || got.Rule != nil {
+	if got = NewRouteDecider(m, true, nil)(context.Background(), RouteQuery{URL: link}); got.Outcome != OutcomeFailed || got.Rule != nil {
 		t.Errorf("match, a wrong question: %+v", got)
 	}
 	m.err = services.ErrRouteMatchUnsupported
 	f.hook = withDNS
 	action, outbound, kind = "route(s03)", "s03", "vless"
-	if got = NewRouteDecider(m, true)(context.Background(), RouteQuery{URL: link}); got.Outcome != OutcomeOK || got.Route.Exit != "s03" {
+	if got = NewRouteDecider(m, true, nil)(context.Background(), RouteQuery{URL: link}); got.Outcome != OutcomeOK || got.Route.Exit != "s03" {
 		t.Errorf("without the call the connection test answers: %+v", got)
 	}
 

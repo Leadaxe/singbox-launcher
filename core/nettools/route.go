@@ -162,7 +162,26 @@ type chainSource interface {
 // tun — programs reach the core by TUN: then they resolve the name first and the
 // core sees an address, the name comes back by sniffing or fakeip. Through the
 // local proxy the core gets the name itself.
-func NewRouteDecider(core services.ProxyTransport, tun bool) RouteDecider {
+//
+// types — the types of the servers by tag, from the running config: the core does
+// not name the type of a server a rule leads to past the groups.
+func NewRouteDecider(core services.ProxyTransport, tun bool, types map[string]string) RouteDecider {
+	decide := newRouteDecider(core, tun)
+	if decide == nil {
+		return nil
+	}
+	return func(ctx context.Context, q RouteQuery) RouteReport {
+		out := decide(ctx, q)
+		for i := range out.Path {
+			if out.Path[i].Type == "" {
+				out.Path[i].Type = types[out.Path[i].Tag]
+			}
+		}
+		return out
+	}
+}
+
+func newRouteDecider(core services.ProxyTransport, tun bool) RouteDecider {
 	probe, ok := core.(services.ConnectionProbeSource)
 	if !ok {
 		return nil
@@ -201,8 +220,12 @@ func matchRoute(ctx context.Context, src services.RouteMatchSource, probe servic
 	if n, err := strconv.ParseUint(u.Port(), 10, 16); err == nil {
 		port = n
 	}
+	protocol := ""
+	if q.UDP && port == 443 {
+		protocol = "quic" // a site over UDP: the core reads the name from it
+	}
 	r, err := src.MatchRoute(ctx, services.RouteMatchQuery{
-		Target: u.Hostname(), Port: uint32(port), UDP: q.UDP, AppDNS: tun, ProcessPath: q.App, SourceIP: q.SourceIP,
+		Target: u.Hostname(), Port: uint32(port), UDP: q.UDP, Protocol: protocol, AppDNS: tun, ProcessPath: q.App, SourceIP: q.SourceIP,
 	})
 	if err != nil {
 		out.Outcome, out.Error = outcomeOf(ctx, err), err.Error()

@@ -299,7 +299,8 @@ func (s *Server) diagRouteOn(w http.ResponseWriter, r *http.Request, resolve cor
 	}
 	// The config of a machine may be built elsewhere: then TUN, the usual way.
 	tun, err := config.ConfigHasTun(configPath)
-	decide := nettools.NewRouteDecider(core.transport, tun || err != nil)
+	types, _ := config.OutboundTypes(configPath) // not read — the type is just not named
+	decide := nettools.NewRouteDecider(core.transport, tun || err != nil, types)
 	if decide == nil {
 		writeJSON(w, http.StatusOK, nettools.RouteWithoutCore(r.Context(), q, nettools.OutcomeUnsupported, classicNoAnswer, "Look at the rules: GET /state/rules and POST /diagnostics/rule-sets."))
 		return

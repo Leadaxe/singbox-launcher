@@ -10142,5 +10142,14 @@
   },
   "WireGuard keys": {
     "value": "Ключи WireGuard"
+  },
+  "The core learns the name of the site from the first packets, here it is not known. The rule may fire or may not.": {
+    "value": "Имя сайта ядро узнаёт из первых пакетов, здесь оно неизвестно. Это правило может сработать, а может и нет."
+  },
+  "The core does not know the address of the site here. The rule may fire or may not.": {
+    "value": "Адрес сайта ядру здесь неизвестен. Это правило может сработать, а может и нет."
+  },
+  "Rules not checked: %d": {
+    "value": "Правила не проверены: %d"
   }
 }

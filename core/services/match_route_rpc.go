@@ -21,6 +21,9 @@ type RouteMatchQuery struct {
 	Target string // домен, адрес или URL
 	Port   uint32
 	UDP    bool
+	// Protocol — что ядро увидело бы в первых пакетах ("quic", "tls"); "" — не
+	// сказано, тогда у UDP имя для правил по домену неизвестно.
+	Protocol string
 	// AppDNS — сначала спросить DNS, как программа за TUN: без этого правила по
 	// адресам не решаются.
 	AppDNS      bool
@@ -66,6 +69,7 @@ func MatchRouteRPC(ctx context.Context, client daemonpb.StartedServiceClient, q 
 	if q.UDP {
 		request.Network = "udp"
 	}
+	request.Protocol = q.Protocol
 	if q.ProcessPath != "" || q.SourceIP != "" {
 		request.Source = &daemonpb.ConnectionTestSource{ProcessPath: q.ProcessPath, SourceIP: q.SourceIP}
 	}

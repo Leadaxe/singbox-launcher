@@ -16,6 +16,7 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 
 	"singbox-launcher/api"
+	configs "singbox-launcher/core/config"
 	"singbox-launcher/core/nettools"
 	"singbox-launcher/core/services"
 	"singbox-launcher/core/state"
@@ -190,6 +191,10 @@ func TestRealCoreNetTools(t *testing.T) {
 		if err := os.WriteFile(path, raw, 0o600); err != nil {
 			t.Fatal(err)
 		}
+		types, err := configs.OutboundTypes(path)
+		if err != nil {
+			t.Fatal(err)
+		}
 		startCoreConfig(t, binary, path)
 		conn, err := grpc.NewClient(fmt.Sprintf("127.0.0.1:%d", port), grpc.WithTransportCredentials(insecure.NewCredentials()))
 		if err != nil {
@@ -214,18 +219,11 @@ func TestRealCoreNetTools(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			r := nettools.NewRouteDecider(core, tun)(ctx, q)
+			r := nettools.NewRouteDecider(core, tun, types)(ctx, q)
 			t.Logf("tun %v %s: %s", tun, q.URL, show(r))
 			// A core that names the rule itself must agree with its connection test.
 			if _, err := core.MatchRoute(ctx, services.RouteMatchQuery{Target: "site.example"}); err == nil {
 				p := nettools.ProbeRoute(core, services.GroupLookup(core), tun)(ctx, q)
-				// MatchRoute names the path without types; a server outside the
-				// asked groups stays without one.
-				for i := range r.Path {
-					if r.Path[i].Type == "" && i < len(p.Path) {
-						p.Path[i].Type = ""
-					}
-				}
 				for _, x := range [][2]string{{show(r.Rule), show(p.Rule)}, {show(r.Route), show(p.Route)}, {show(r.Path), show(p.Path)},
 					{show(r.DNS.Addresses), show(p.DNS.Addresses)}, {show(r.RuleSet), show(p.RuleSet)}} {
 					if x[0] != x[1] {
@@ -250,7 +248,8 @@ func TestRealCoreNetTools(t *testing.T) {
 			if r = ask(nettools.RouteQuery{URL: "app.example", App: "/opt/app"}); r.Route == nil || !r.Route.Direct {
 				t.Errorf("by a program: %s", show(r))
 			}
-			if r = ask(nettools.RouteQuery{URL: "home.example", SourceIP: "192.168.1.9", UDP: true}); r.Route == nil || r.Route.Exit != "node-b" {
+			if r = ask(nettools.RouteQuery{URL: "home.example", SourceIP: "192.168.1.9", UDP: true}); r.Route == nil || r.Route.Exit != "node-b" ||
+				(r.RuleSets != nil && (fmt.Sprint(r.RuleSets) != "[set]" || len(r.Findings) != 0)) {
 				t.Errorf("by a device: %s", show(r))
 			}
 			if r = ask(nettools.RouteQuery{URL: "plain.test"}); r.Rule == nil || !r.Rule.Final || r.Route == nil || !r.Route.Direct {

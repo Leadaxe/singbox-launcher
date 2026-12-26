@@ -352,7 +352,8 @@ func (p *addressPage) countRoute(run int, link string) {
 	go func() {
 		defer cancel()
 		tun, err := config.ConfigHasTun(path)
-		decide := nettools.NewRouteDecider(tr, tun || err != nil)
+		types, _ := config.OutboundTypes(path) // не прочитан — тип просто не назван
+		decide := nettools.NewRouteDecider(tr, tun || err != nil, types)
 		out := nettools.RouteReport{Outcome: nettools.OutcomeUnsupported}
 		if decide != nil {
 			out = decide(ctx, q)
@@ -451,6 +452,19 @@ func (p *addressPage) showRoute(r nettools.RouteReport, owners map[string]core.R
 		rows = append(rows, fynewidget.NewSettingsRow(locale.T("In the rule sets"), sets, nil))
 		key = append(key, sets)
 	}
+	for _, u := range diagUnknownRules(r.Findings) {
+		title := locale.T("Rule not checked")
+		if len(u.rules) > 1 {
+			title = locale.Tf("Rules not checked: %d", len(u.rules))
+		}
+		shown := u.rules
+		if len(shown) > unknownRulesShown {
+			shown = append(append([]string{}, shown[:unknownRulesShown]...), "…")
+		}
+		text := u.reason + "\n" + strings.Join(shown, "\n")
+		rows = append(rows, fynewidget.NewSettingsRow(title, text, nil))
+		key = append(key, title, text)
+	}
 	for _, f := range r.Findings {
 		title, text := diagFinding(f)
 		if title == "" {
@@ -470,11 +484,46 @@ func diagPathText(r nettools.RouteReport) string {
 	return strings.Join(names, " → ")
 }
 
+// unknownRulesShown — столько нерешённых правил названо; остальные — «…».
+const unknownRulesShown = 5
+
+type diagUnknown struct {
+	reason string
+	rules  []string
+}
+
+// diagUnknownRules — правила, исход которых ядро назвать не может, по причинам:
+// у адреса без имени так отвечает каждое правило по домену.
+func diagUnknownRules(findings []string) []diagUnknown {
+	var out []diagUnknown
+	for _, f := range findings {
+		rest := strings.TrimPrefix(f, nettools.FindingNotEvaluated+": ")
+		if rest == f {
+			continue
+		}
+		reason, rule, _ := strings.Cut(rest, ": ")
+		switch reason {
+		case "the domain of the connection is unknown":
+			reason = locale.T("The core learns the name of the site from the first packets, here it is not known. The rule may fire or may not.")
+		case "the address of the domain is unknown":
+			reason = locale.T("The core does not know the address of the site here. The rule may fire or may not.")
+		}
+		at := -1
+		for i := range out {
+			if out[i].reason == reason {
+				at = i
+			}
+		}
+		if at < 0 {
+			out, at = append(out, diagUnknown{reason: reason}), len(out)
+		}
+		out[at].rules = append(out[at].rules, rule)
+	}
+	return out
+}
+
 // diagFinding — вывод ядра о пути словами; "" — показывать нечего.
 func diagFinding(code string) (title, text string) {
-	if rest := strings.TrimPrefix(code, nettools.FindingNotEvaluated+": "); rest != code {
-		return locale.T("Rule not checked"), rest
-	}
 	switch code {
 	case "ip_rules_not_evaluated":
 		return locale.T("Rules by IP were not checked: the address is not known"), ""
