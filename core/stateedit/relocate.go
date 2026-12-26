@@ -99,7 +99,7 @@ func FolderDetour(src *state.Source, tag string) *state.NodeLink {
 
 // DetourLostText — сервер без своего detour ушёл из-под общего: имя и прежний
 // detour. Окно говорит то же переводом (ключ локали — английский текст).
-const DetourLostText = "%q connected through %q, the detour of its old folder; in the new place it connects directly."
+const DetourLostText = "%q connected through %q, the detour of its old folder; in the new place it connects directly." // l10n-key
 
 // PathChange — предупреждение, что с переносом сменился общий detour; "" — путь
 // прежний.
