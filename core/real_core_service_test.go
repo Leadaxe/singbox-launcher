@@ -92,6 +92,9 @@ func TestRealCoreService(t *testing.T) {
 	install()
 	t.Cleanup(func() {
 		binary := daemonServiceBinaryFor(systemDaemonServiceLayout(), ac.FileService.SingboxPath)
+		if runtime.GOOS == "windows" {
+			binary = ac.FileService.SingboxPath // the copy cannot remove itself while it runs
+		}
 		admin(binary, "lxd", "--service=uninstall", "--purge")
 	})
 	invite := ""
