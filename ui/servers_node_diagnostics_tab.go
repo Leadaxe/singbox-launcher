@@ -355,11 +355,10 @@ func urlCheckResultText(res *services.ConnectionTestResult, stages map[uint32]se
 	if res.Status == 0 {
 		return locale.Tf("Done · %s", ms), diagLevelSuccess
 	}
-	text := fmt.Sprintf("HTTP %d · %s", res.Status, ms)
-	if res.Status >= 400 {
-		return text, diagLevelWarning
+	if text, imp := siteAnswerText(res.Status); imp != widget.SuccessImportance {
+		return text + " · " + ms, diagLevelWarning
 	}
-	return text, diagLevelSuccess
+	return locale.Tf("Opens · HTTP %d · %s", res.Status, ms), diagLevelSuccess
 }
 
 // runDiagnosticsStages — проверка соединения ядра через узел: этапы

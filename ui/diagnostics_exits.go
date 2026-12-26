@@ -182,16 +182,6 @@ func (p *exitsPage) start() {
 func (p *exitsPage) show(r nettools.ExitsReport, running bool) {
 	var out []fyne.CanvasObject
 	s := r.Summary
-	// Ответ с отказом (403) — связь есть, но сайт человеку не открылся.
-	opened, refused := 0, 0
-	for _, x := range r.Results {
-		switch {
-		case exitRefused(x):
-			refused++
-		case x.Outcome == nettools.OutcomeOK:
-			opened++
-		}
-	}
 	planned := s.Total
 	if planned > nettools.DefaultExitsLimit {
 		planned = nettools.DefaultExitsLimit
@@ -206,12 +196,12 @@ func (p *exitsPage) show(r nettools.ExitsReport, running bool) {
 		return
 	case running && s.Checked == 0:
 		out = append(out, diagVerdict(locale.T("Checking…"), widget.MediumImportance))
-	case opened > 0 && refused > 0:
-		out = append(out, diagVerdict(locale.Tf("Opens through %d of %d, refused: %d", opened, s.Checked, refused), widget.SuccessImportance))
-	case opened > 0:
-		out = append(out, diagVerdict(locale.Tf("Opens through %d of %d", opened, s.Checked), widget.SuccessImportance))
-	case refused > 0:
-		out = append(out, diagVerdict(locale.Tf("Does not open through any server, refused: %d", refused), widget.DangerImportance))
+	case s.Opened > 0 && s.Refused > 0:
+		out = append(out, diagVerdict(locale.Tf("Opens through %d of %d, refused: %d", s.Opened, s.Checked, s.Refused), widget.SuccessImportance))
+	case s.Opened > 0:
+		out = append(out, diagVerdict(locale.Tf("Opens through %d of %d", s.Opened, s.Checked), widget.SuccessImportance))
+	case s.Refused > 0:
+		out = append(out, diagVerdict(locale.Tf("Does not open through any server, refused: %d", s.Refused), widget.DangerImportance))
 	case s.Checked > 0:
 		out = append(out, diagVerdict(locale.T("Does not open through any server"), widget.DangerImportance))
 	}
@@ -234,8 +224,15 @@ func (p *exitsPage) show(r nettools.ExitsReport, running bool) {
 	p.out.show(out...)
 }
 
-func exitRefused(r nettools.ExitResult) bool {
-	return r.Outcome == nettools.OutcomeOK && r.HTTPStatus != nil && *r.HTTPStatus >= 400
+// siteAnswerText — код ответа сайта словами; одно правило с «Address check».
+func siteAnswerText(status int) (string, widget.Importance) {
+	switch nettools.SiteAnswerOf(status) {
+	case nettools.SiteRefuses:
+		return locale.Tf("The site refused: %d", status), widget.WarningImportance
+	case nettools.SiteFails:
+		return locale.Tf("Error of the site: %d", status), widget.WarningImportance
+	}
+	return locale.Tf("Answer %d", status), widget.SuccessImportance
 }
 
 func exitRow(name string, r nettools.ExitResult) fyne.CanvasObject {
@@ -246,10 +243,7 @@ func exitRow(name string, r nettools.ExitResult) fyne.CanvasObject {
 			value = locale.Tf("%d ms", *r.ElapsedMs)
 		}
 		if r.HTTPStatus != nil {
-			note = locale.Tf("Answer %d", *r.HTTPStatus)
-			if exitRefused(r) {
-				note, imp = locale.Tf("The site refused: %d", *r.HTTPStatus), widget.WarningImportance
-			}
+			note, imp = siteAnswerText(*r.HTTPStatus)
 		}
 	} else {
 		note = exitFailText(r)

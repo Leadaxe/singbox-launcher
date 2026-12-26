@@ -42,9 +42,11 @@ type ExitResult struct {
 
 // ExitsSummary — the count of servers.
 type ExitsSummary struct {
-	Total      int `json:"total"`
-	Checked    int `json:"checked"`
-	Opened     int `json:"opened"`
+	Total   int `json:"total"`
+	Checked int `json:"checked"`
+	Opened  int `json:"opened"`
+	// Refused — the site has answered, but does not open: see SiteAnswerOf.
+	Refused    int `json:"refused"`
 	Failed     int `json:"failed"`
 	NotChecked int `json:"not_checked"`
 }
@@ -139,9 +141,12 @@ func (c ExitsCheck) Run(ctx context.Context) (ExitsReport, error) {
 			out.Results = append(out.Results, r)
 			sortExits(out.Results)
 			out.Summary.Checked++
-			if r.Outcome == OutcomeOK {
+			switch {
+			case r.Opens():
 				out.Summary.Opened++
-			} else {
+			case r.Outcome == OutcomeOK:
+				out.Summary.Refused++
+			default:
 				out.Summary.Failed++
 			}
 		}
@@ -223,7 +228,8 @@ func (r ExitsReport) copy(planned, rest []string, done map[string]bool) ExitsRep
 	return r
 }
 
-// sortExits — those that opened first, the fast ones first.
+// sortExits — those that opened first, then those the site refused, the fast ones
+// first.
 func sortExits(list []ExitResult) {
 	ms := func(r ExitResult) int64 {
 		if r.ElapsedMs == nil {
@@ -231,10 +237,19 @@ func sortExits(list []ExitResult) {
 		}
 		return *r.ElapsedMs
 	}
+	place := func(r ExitResult) int {
+		switch {
+		case r.Opens():
+			return 0
+		case r.Outcome == OutcomeOK:
+			return 1
+		}
+		return 2
+	}
 	sort.SliceStable(list, func(i, j int) bool {
 		a, b := list[i], list[j]
-		if (a.Outcome == OutcomeOK) != (b.Outcome == OutcomeOK) {
-			return a.Outcome == OutcomeOK
+		if place(a) != place(b) {
+			return place(a) < place(b)
 		}
 		return ms(a) < ms(b)
 	})

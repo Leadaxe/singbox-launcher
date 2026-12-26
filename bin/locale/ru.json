@@ -9779,9 +9779,6 @@
   "Check now": {
     "value": "Проверить"
   },
-  "Opens · %d ms": {
-    "value": "Открывается · %d мс"
-  },
   "Name or path of a program": {
     "value": "Имя или путь программы"
   },
@@ -10207,5 +10204,14 @@
   },
   "%.1f KB": {
     "value": "%.1f КБ"
+  },
+  "Error of the site: %d": {
+    "value": "Ошибка сайта: %d"
+  },
+  "Opens · HTTP %d · %s": {
+    "value": "Открывается · HTTP %d · %s"
+  },
+  "Blocked by the rule “%s”": {
+    "value": "Заблокировано правилом «%s»"
   }
 }
