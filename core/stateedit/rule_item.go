@@ -240,7 +240,7 @@ func patchOwnRule(st *state.State, td *template.TemplateData, decls *state.Recor
 		}
 		if name != strings.TrimSpace(r.Name) {
 			if other := state.RuleNameConflict(otherRuleNames(st, r), name); other != "" {
-				return refuseRule("name", "the name conflicts with the rule %q: choose another one", other)
+				return refuseRule("name", nameTakenText, other)
 			}
 			r.Name = name
 		}
@@ -265,6 +265,11 @@ func patchOwnRule(st *state.State, td *template.TemplateData, decls *state.Recor
 			return err
 		}
 	}
+	return patchOwnOptions(st, td, decls, r, p)
+}
+
+// patchOwnOptions — DNS, IP version и настройки наборов своего правила.
+func patchOwnOptions(st *state.State, td *template.TemplateData, decls *state.RecordVarDecls, r *state.Rule, p RulePatch) error {
 	if r.IsMultiPart() {
 		field := ""
 		switch {
@@ -292,6 +297,84 @@ func patchOwnRule(st *state.State, td *template.TemplateData, decls *state.Recor
 	}
 	return nil
 }
+
+// checkAddedRule — проверки нового своего правила: те же, что у правки, в
+// которой прислано всё.
+func checkAddedRule(st *state.State, td *template.TemplateData, decls *state.RecordVarDecls, r *state.Rule) error {
+	r.Name = strings.TrimSpace(r.Name)
+	var names []string
+	for _, o := range st.Rules {
+		if o.Kind != state.RuleKindPreset {
+			names = append(names, o.Name)
+		}
+	}
+	if other := state.RuleNameConflict(names, r.Name); other != "" {
+		return refuseRule("name", nameTakenText, other)
+	}
+	if err := checkOwnRule(*r, RuleTargets(st, td)); err != nil || r.IsMultiPart() {
+		return err
+	}
+	body, err := r.BodyMap()
+	if err != nil {
+		return fieldErr("body", "body: %s", err.Error())
+	}
+	if refs := state.BodyRefs(body); len(refs) > 0 {
+		if err := normalizeRefs([]map[string]interface{}{body}, &state.Rule{}); err != nil {
+			return err
+		}
+		if !reflect.DeepEqual(refs, state.BodyRefs(body)) {
+			if r.Body, err = json.Marshal(body); err != nil {
+				return fieldErr("body", "body: %s", err.Error())
+			}
+		}
+	}
+	// Опции записи — теми же полями, что у PATCH, поверх правила без них.
+	options, p := *r, RulePatch{}
+	if r.DNS != nil {
+		d := *r.DNS
+		strategy := state.RuleIPStrategy(&d)
+		p.IPStrategy = &strategy
+		p.DNS = &RuleDNSPatch{Enabled: &d.Enabled, ServerTag: &d.ServerTag, BlockHTTPS: &d.BlockHTTPS, FixedIPs: &d.FixedIPs}
+	}
+	addSetOptions(&p, *r)
+	options.DNS, options.SrsMode, options.UpdateIntervalHours, options.DownloadDetour = nil, "", nil, ""
+	if err := patchOwnOptions(st, td, decls, &options, p); err != nil {
+		return err
+	}
+	*r = options
+	return nil
+}
+
+// checkAddedPreset — поля нового готового правила: те, что есть в его окне.
+func checkAddedPreset(st *state.State, td *template.TemplateData, r *state.Rule) error {
+	bare, p := *r, RulePatch{Vars: map[string]*string{}}
+	for name, value := range r.Vars {
+		v := value
+		p.Vars[name] = &v
+	}
+	addSetOptions(&p, *r)
+	bare.Vars, bare.SrsMode, bare.UpdateIntervalHours, bare.DownloadDetour = nil, "", nil, ""
+	if err := patchPresetRule(st, td, &bare, p); err != nil {
+		return err
+	}
+	*r = bare
+	return nil
+}
+
+// addSetOptions — настройки наборов записи как присланные поля.
+func addSetOptions(p *RulePatch, r state.Rule) {
+	if r.SrsMode != "" {
+		p.SrsMode = &r.SrsMode
+	}
+	if r.UpdateIntervalHours != nil {
+		p.UpdateIntervalHours = &r.UpdateIntervalHours
+	}
+	if r.DownloadDetour != "" {
+		p.DownloadDetour = &r.DownloadDetour
+	}
+}
+
+const nameTakenText = "the name conflicts with the rule %q: choose another one"
 
 // otherRuleNames — имена прочих своих правил.
 func otherRuleNames(st *state.State, self *state.Rule) []string {
@@ -623,11 +706,7 @@ type presetForm struct {
 
 func newPresetForm(st *state.State, td *template.TemplateData, tpl *template.Preset) *presetForm {
 	f := &presetForm{st: st, td: td, tpl: tpl, target: build.TargetSpecFromState(st)}
-	saved := make(map[string]string, len(st.Vars))
-	for _, v := range st.Vars {
-		saved[v.Name] = v.Value
-	}
-	f.vars = template.VarValuesFor(td.Vars, saved, td.RawTemplate, f.target)
+	f.vars = templateValues(st, td)
 	return f
 }
 

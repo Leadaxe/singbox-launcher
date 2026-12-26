@@ -250,6 +250,10 @@ func (s *Server) stateRulesWith(w http.ResponseWriter, r *http.Request, acc stat
 			writeJSON(w, stateErrStatus(err), map[string]any{"error": err.Error()})
 			return
 		}
+		if r.URL.Query().Get("brief") == "1" {
+			writeJSON(w, http.StatusOK, map[string]any{"rules": stateedit.ListRuleRows(st, s.editTemplate())})
+			return
+		}
 		writeJSON(w, http.StatusOK, map[string]any{"rules": st.Rules})
 
 	case http.MethodPatch:

@@ -1,4 +1,4 @@
-package core
+package services
 
 // Скачивание файла правил по адресу из ссылки lxbox://rules/https://…
 // (BACKUP.md §12, SPEC 220): только https, и на переадресациях тоже; файл не
@@ -29,7 +29,10 @@ func FetchRulesFile(ctx context.Context, url string) ([]byte, error) {
 	if err != nil {
 		return nil, &backup.RuleLinkError{Text: backup.RuleLinkTextDownload, Arg: err.Error()}
 	}
-	client := CreateHTTPClient(RuleLinkFetchTimeout)
+	client := &http.Client{Timeout: RuleLinkFetchTimeout}
+	if CreateHTTPClientFunc != nil {
+		client = CreateHTTPClientFunc(RuleLinkFetchTimeout)
+	}
 	client.CheckRedirect = func(r *http.Request, via []*http.Request) error {
 		if r.URL.Scheme != "https" {
 			return &backup.RuleLinkError{Text: backup.RuleLinkTextOnlyHTTPS}

@@ -117,11 +117,11 @@ func TestStateEditIncidentScenario(t *testing.T) {
 	}
 
 	var fe *FieldError
-	_, err = AddRule(st, nil, state.Rule{Kind: state.RuleKindInline, Name: "bad", Body: json.RawMessage(`{"domain":["x"],"outbound":"nowhere"}`)})
+	_, err = AddRule(st, nil, nil, state.Rule{Kind: state.RuleKindInline, Name: "bad", Body: json.RawMessage(`{"domain":["x"],"outbound":"nowhere"}`)})
 	if !errors.As(err, &fe) || fe.Field != "body.outbound" {
 		t.Fatalf("unknown outbound: %v, want FieldError body.outbound", err)
 	}
-	num, err := AddRule(st, nil, state.Rule{Kind: state.RuleKindInline, Name: "ok", Enabled: true, Body: json.RawMessage(`{"domain":["x"],"outbound":"proxy-out"}`)})
+	num, err := AddRule(st, nil, nil, state.Rule{Kind: state.RuleKindInline, Name: "ok", Enabled: true, Body: json.RawMessage(`{"domain":["x"],"outbound":"proxy-out"}`)})
 	if err != nil || num != 1002 {
 		t.Fatalf("AddRule: num=%d err=%v, want 1002", num, err)
 	}
@@ -162,7 +162,7 @@ func TestStateEditIncidentScenario(t *testing.T) {
 	}}}}
 	preset := state.NewPresetRule("ru", nil)
 	preset.Enabled = true
-	if _, err := AddRule(st, td, preset); err != nil {
+	if _, err := AddRule(st, td, nil, preset); err != nil {
 		t.Fatalf("AddRule preset: %v", err)
 	}
 	group := func(tag string) *configtypes.Direction {
@@ -175,7 +175,7 @@ func TestStateEditIncidentScenario(t *testing.T) {
 	}
 	mine := map[string]interface{}{"tag": "/mine/i"}
 	group("ru-vpn").Updates = []configtypes.OutboundUpdate{{Ref: configtypes.RefUser, Patch: map[string]interface{}{"filters": mine}}}
-	if _, err := AddRule(st, td, state.Rule{Kind: state.RuleKindInline, Name: "to group", Enabled: true, Body: json.RawMessage(`{"domain":["y"],"outbound":"ru-vpn"}`)}); err != nil {
+	if _, err := AddRule(st, td, nil, state.Rule{Kind: state.RuleKindInline, Name: "to group", Enabled: true, Body: json.RawMessage(`{"domain":["y"],"outbound":"ru-vpn"}`)}); err != nil {
 		t.Fatalf("AddRule to group: %v", err)
 	}
 	own := func(step string) {
@@ -207,7 +207,7 @@ func TestStateEditIncidentScenario(t *testing.T) {
 		t.Fatalf("DeleteRule preset: %v", err)
 	}
 	own("preset deleted")
-	if _, err := AddRule(st, td, preset); err != nil {
+	if _, err := AddRule(st, td, nil, preset); err != nil {
 		t.Fatalf("AddRule preset again: %v", err)
 	}
 	bound("preset added again")

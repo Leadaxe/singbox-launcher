@@ -392,7 +392,8 @@ type DeleteDNSServerResult struct {
 	Moved *Moved `json:"moved,omitempty"`
 }
 
-// DeleteServer удаляет пользовательский DNS-сервер. Занятый удаляется только с
+// DeleteServer удаляет DNS-сервер, свой или шаблонный: шаблонный возвращается
+// RestoreTemplateServers, обязательный не удаляется. Занятый удаляется только с
 // target — на него переходят все ссылки (release).
 func (e *DNSEditor) DeleteServer(tag, target string) (*DeleteDNSServerResult, error) {
 	i, err := e.findServer(tag)
@@ -400,8 +401,11 @@ func (e *DNSEditor) DeleteServer(tag, target string) (*DeleteDNSServerResult, er
 		return nil, err
 	}
 	srv := e.State.DNS.Servers[i]
-	if srv.Kind != state.DNSServerKindUser {
-		return nil, fieldErr("tag", "dns server %q is kind=%s: only servers of the user are deleted, switch this one off with PATCH /state/dns/servers/enabled", tag, srv.Kind)
+	switch {
+	case srv.Kind == state.DNSServerKindPreset:
+		return nil, refuseRule("tag", "dns server %q belongs to a preset rule and comes with it: switch it off with PATCH /state/dns/servers/enabled", tag)
+	case e.required(srv):
+		return nil, refuseRule("tag", "dns server %q is required by the template: it cannot be deleted", tag)
 	}
 	moved, err := e.release(srv.Tag, target, true)
 	if err != nil {
