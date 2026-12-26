@@ -382,7 +382,7 @@ func showEditPresetRefDialog(
 
 	// Lock icon справа сверху от content area — visual indicator что preview
 	// read-only (не серый-disabled, текст обычного цвета).
-	jsonLockIcon := widget.NewIcon(icons.Lock)
+	jsonLockIcon := fynewidget.NewIcon(icons.Lock)
 	jsonScroll := container.NewScroll(jsonView.Object())
 	jsonContent := container.NewBorder(
 		container.NewHBox(layout.NewSpacer(), jsonLockIcon),
@@ -394,7 +394,7 @@ func showEditPresetRefDialog(
 	presetView := fynewidget.NewJSONView(presetSourceJSON(model.TemplateData, tplPreset))
 	presetHint := fynewidget.NewNote(locale.T("Preset definition from the wizard template, read-only."))
 	presetContent := container.NewBorder(
-		container.NewBorder(nil, nil, nil, widget.NewIcon(icons.Lock), presetHint),
+		container.NewBorder(nil, nil, nil, fynewidget.NewIcon(icons.Lock), presetHint),
 		nil, nil, nil,
 		container.NewScroll(presetView.Object()),
 	)

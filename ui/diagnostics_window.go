@@ -272,7 +272,7 @@ func newDiagNavRow(icon fyne.Resource, text string, tapped func()) *diagNavRow {
 func (r *diagNavRow) CreateRenderer() fyne.WidgetRenderer {
 	label := widget.NewLabel(r.text)
 	label.Wrapping = fyne.TextWrapWord
-	icon := container.NewCenter(container.NewGridWrap(fyne.NewSquareSize(theme.IconInlineSize()), widget.NewIcon(r.icon)))
+	icon := container.NewCenter(container.NewGridWrap(fyne.NewSquareSize(theme.IconInlineSize()), fynewidget.NewIcon(r.icon)))
 	r.paint()
 	return widget.NewSimpleRenderer(container.NewStack(r.bg,
 		container.NewBorder(nil, nil, container.New(layout.NewCustomPaddedLayout(0, 0, theme.InnerPadding(), 0), icon), nil, label)))

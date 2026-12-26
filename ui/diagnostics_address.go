@@ -262,7 +262,7 @@ func (p *addressPage) pickDepth() {
 		i := i
 		row := fynewidget.NewSettingsRow(diagDepthName(i), diagDepthNote(i), nil)
 		if i == p.depth {
-			row.SetControl(widget.NewIcon(icons.Check))
+			row.SetControl(fynewidget.NewIcon(icons.Check))
 		}
 		row.OnTapped = func() {
 			popup.Hide()

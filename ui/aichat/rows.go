@@ -14,6 +14,7 @@ import (
 	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
 	chatcore "singbox-launcher/core/aichat"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 )
@@ -154,7 +155,7 @@ func said(content fyne.CanvasObject) fyne.CanvasObject {
 func line(icon fyne.Resource, text string) fyne.CanvasObject { return lineOf(icon, tight(hint(text))) }
 
 func lineOf(icon fyne.Resource, text fyne.CanvasObject) fyne.CanvasObject {
-	small := container.NewGridWrap(fyne.NewSquareSize(smallIcon), widget.NewIcon(icon))
+	small := container.NewGridWrap(fyne.NewSquareSize(smallIcon), fynewidget.NewIcon(icon))
 	return container.NewBorder(nil, nil, beside(small, 2, 2), nil, text)
 }
 

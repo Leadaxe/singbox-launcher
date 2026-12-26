@@ -34,7 +34,7 @@ type smallButton struct {
 	text     string
 	onTapped func() // nil — nothing to press
 
-	image *widget.Icon
+	image *fynewidget.Icon
 	label *canvas.Text
 	back  *canvas.Rectangle
 
@@ -51,7 +51,7 @@ func newSmallButton(icon fyne.Resource, text, tooltip string, tapped func()) *sm
 
 func (b *smallButton) CreateRenderer() fyne.WidgetRenderer {
 	b.back = canvas.NewRectangle(color.Transparent)
-	b.image = widget.NewIcon(b.icon)
+	b.image = fynewidget.NewIcon(b.icon)
 	b.label = canvas.NewText(b.text, color.Transparent)
 	b.label.TextStyle.Bold = true
 	r := &smallButtonRenderer{b}

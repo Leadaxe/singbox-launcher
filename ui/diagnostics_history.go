@@ -13,7 +13,6 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core"
 	"singbox-launcher/internal/fynewidget"
@@ -121,7 +120,7 @@ func (b *diagHistoryBlock) refresh() {
 	var rows []fyne.CanvasObject
 	for _, e := range b.store.list() {
 		e := e
-		row := fynewidget.NewSettingsRow(e.Title, e.At.Format("15:04")+" · "+e.Result, widget.NewIcon(diagLevelIcon(e.Level)))
+		row := fynewidget.NewSettingsRow(e.Title, e.At.Format("15:04")+" · "+e.Result, fynewidget.NewIcon(diagLevelIcon(e.Level)))
 		row.OnTapped = func() {
 			if b.enabled && b.onPick != nil {
 				b.onPick(e)

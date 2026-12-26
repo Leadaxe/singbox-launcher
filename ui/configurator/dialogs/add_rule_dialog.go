@@ -577,7 +577,7 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 	// Preview — что правило даёт в конфиге, тем же кодом, что сборка.
 	previewView := fynewidget.NewJSONView("")
 	previewContent := container.NewBorder(
-		container.NewHBox(layout.NewSpacer(), widget.NewIcon(icons.Lock)),
+		container.NewHBox(layout.NewSpacer(), fynewidget.NewIcon(icons.Lock)),
 		nil, nil, nil,
 		container.NewScroll(previewView.Object()),
 	)

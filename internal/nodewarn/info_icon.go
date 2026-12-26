@@ -35,10 +35,9 @@ import (
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/theme"
-	"fyne.io/fyne/v2/widget"
 
-	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 	"singbox-launcher/core/state"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 )
 
@@ -87,7 +86,7 @@ func InfoIcon() fyne.Resource {
 func InfoIconCell() fyne.CanvasObject {
 	return container.NewGridWrap(
 		fyne.NewSize(InfoIconSize, InfoIconSize),
-		widget.NewIcon(InfoIcon()),
+		fynewidget.NewIcon(InfoIcon()),
 	)
 }
 
@@ -98,7 +97,7 @@ func InfoIconCell() fyne.CanvasObject {
 func InfoIconAccentCell() fyne.CanvasObject {
 	return container.NewGridWrap(
 		fyne.NewSize(InfoIconSize+2, InfoIconSize+2),
-		widget.NewIcon(theme.NewColoredResource(theme.InfoIcon(), theme.ColorNamePrimary)),
+		fynewidget.NewIcon(theme.NewColoredResource(theme.InfoIcon(), theme.ColorNamePrimary)),
 	)
 }
 
@@ -130,7 +129,7 @@ type InfoSubtitleLine struct {
 func NewInfoSubtitleLine(text *canvas.Text) *InfoSubtitleLine {
 	// Значок впереди — с подсказкой: у группы это режим отбора, и словом он
 	// назван не всегда.
-	lead := container.NewGridWrap(fyne.NewSize(InfoIconSize, InfoIconSize), ttwidget.NewIcon(InfoIcon()))
+	lead := container.NewGridWrap(fyne.NewSize(InfoIconSize, InfoIconSize), fynewidget.NewTipIcon(InfoIcon()))
 	l := &InfoSubtitleLine{lead: lead, trail: InfoIconCell()}
 	l.lead.Hide()
 	l.trail.Hide()
@@ -189,7 +188,7 @@ func (l *InfoSubtitleLine) SetText(text string, in []state.NodeWarning) {
 	t.Text = rest
 	t.Refresh()
 	l.Update(in)
-	lead := l.lead.(*fyne.Container).Objects[0].(*ttwidget.Icon)
+	lead := l.lead.(*fyne.Container).Objects[0].(*fynewidget.TipIcon)
 	lead.SetToolTip(icons.MarkTip(text))
 	if mark != nil {
 		lead.SetResource(mark)

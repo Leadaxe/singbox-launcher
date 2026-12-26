@@ -55,7 +55,7 @@ func warpTermsLine() fyne.CanvasObject {
 }
 
 type warpStepRow struct {
-	icon *widget.Icon
+	icon *fynewidget.Icon
 	// spin — крутилка на месте значка, пока шаг идёт: проверка адресов
 	// длится десятки секунд, и неподвижный значок выглядел как зависание
 	// (владелец 21.12.2026: «тут прелоадер нужен»).
@@ -67,7 +67,7 @@ type warpStepRow struct {
 
 func newWarpStepRow(title string) *warpStepRow {
 	r := &warpStepRow{
-		icon:   widget.NewIcon(theme.RadioButtonIcon()),
+		icon:   fynewidget.NewIcon(theme.RadioButtonIcon()),
 		title:  widget.NewLabel(title),
 		detail: fynewidget.NewLabel(""),
 		spin:   widget.NewActivity(),

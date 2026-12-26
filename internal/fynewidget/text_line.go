@@ -158,7 +158,7 @@ func tipIcon(icon fyne.Resource, tip string, side float32) fyne.CanvasObject {
 		img.SetMinSize(fyne.NewSquareSize(side))
 		return img
 	}
-	i := ttwidget.NewIcon(icon)
+	i := NewTipIcon(icon)
 	i.SetToolTip(tip)
 	return container.NewGridWrap(fyne.NewSquareSize(side), i)
 }

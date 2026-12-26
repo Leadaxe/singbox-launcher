@@ -251,7 +251,7 @@ func buildWireGuardSection(source func() (services.EndpointSource, bool), box *f
 	// или применения конфига, говорит тултип.
 	btn = ttwidget.NewButton("", nil)
 	btn.SetToolTip(locale.T("Until the core restarts or the config is applied."))
-	stateMark := widget.NewIcon(nil)
+	stateMark := fynewidget.NewIcon(nil)
 	stateText := widget.NewLabel("")
 	stateText.Truncation = fyne.TextTruncateEllipsis
 
@@ -367,7 +367,7 @@ type wireGuardPeerRows struct {
 }
 
 type wireGuardPeerRow struct {
-	mark         *widget.Icon
+	mark         *fynewidget.Icon
 	addr, rx, tx *widget.Label
 	age          *fynewidget.Label
 	// copyAddr — адрес последнего опроса для «Copy address»; пусто — пункта нет.
@@ -447,7 +447,7 @@ func (row *wireGuardPeerRow) apply(p services.EndpointPeer, now time.Time, rxGre
 // копированием справа.
 func (r *wireGuardPeerRows) newRow(key string) (*wireGuardPeerRow, fyne.CanvasObject) {
 	row := &wireGuardPeerRow{
-		mark: widget.NewIcon(nil),
+		mark: fynewidget.NewIcon(nil),
 		addr: widget.NewLabel(""),
 		age:  fynewidget.NewLabel(""),
 		rx:   widget.NewLabel(""),

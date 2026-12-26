@@ -595,7 +595,7 @@ func (l *levelList) set(levels []chatcore.OwnLevel, level chatcore.Level, enable
 		if this := o.Level; enabled {
 			tapped = func() { l.pick(this) }
 		}
-		figure := container.NewCenter(container.NewGridWrap(fyne.NewSquareSize(28), widget.NewIcon(levelIcons[o.Level])))
+		figure := container.NewCenter(container.NewGridWrap(fyne.NewSquareSize(28), fynewidget.NewIcon(levelIcons[o.Level])))
 		l.content.Add(choice(o.Level == level, levelName(o.Level), models, figure, tapped))
 	}
 	l.content.Refresh()

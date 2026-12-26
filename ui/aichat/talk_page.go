@@ -14,6 +14,7 @@ import (
 	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
 	chatcore "singbox-launcher/core/aichat"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/ui/components"
@@ -184,7 +185,7 @@ func barButton(icon fyne.Resource, tapped func()) *ttwidget.Button {
 }
 
 func (p *talkPage) focus() {
-	if !p.input.Disabled() && p.inputBox.Visible() {
+	if p.w.body.Objects[0] == p.content && !p.input.Disabled() && p.inputBox.Visible() {
 		p.w.win.Canvas().Focus(p.input)
 	}
 }
@@ -564,7 +565,7 @@ func newEmptyPage(p *talkPage) *emptyPage {
 	e.about.segment.Style.SizeName = theme.SizeNameText
 	title := bold(locale.T("What do you need help with?"))
 	title.Alignment = fyne.TextAlignCenter
-	icon := widget.NewIcon(theme.NewPrimaryThemedResource(iconChat))
+	icon := fynewidget.NewIcon(theme.NewPrimaryThemedResource(iconChat))
 	column := newColumn(theme.Padding(),
 		container.NewCenter(container.NewGridWrap(fyne.NewSquareSize(44), icon)), title, e.about)
 	for _, text := range []string{
