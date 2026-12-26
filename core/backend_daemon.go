@@ -368,6 +368,11 @@ func (b *DaemonBackend) RestartVPN() {
 func (b *DaemonBackend) applyCurrentConfig(caller string, forced bool, gen uint64) {
 	b.applyMu.Lock()
 	defer b.applyMu.Unlock()
+	b.applyCurrentConfigLocked(caller, forced, gen)
+}
+
+// applyCurrentConfigLocked — то же под уже взятым applyMu.
+func (b *DaemonBackend) applyCurrentConfigLocked(caller string, forced bool, gen uint64) {
 	// Сброс — только у настоящего нового захода (Start/Restart). Заход
 	// "core-reject-fatal" — это повтор apply ВНУТРИ того же цикла FATAL→
 	// выключили→apply, счётчик там должен копиться, а не обнуляться, иначе
@@ -565,17 +570,34 @@ func (b *DaemonBackend) retryCoreReject(errText string) bool {
 	return true
 }
 
+// retryAfterCoreFatal — ядро службы не поднялось. Обычно виноват узел: он
+// выключается, и конфиг отправляется снова. Но если ядро службы сменили, оно
+// отвергло прежний конфиг за форму, а не за узел: никто не выключается, конфиг
+// пишется под ядро, которое отвечает.
 func (b *DaemonBackend) retryAfterCoreFatal(msg string) {
 	gen, ok := b.beginStart("core-reject-fatal")
 	if !ok {
 		return
 	}
 	defer b.endStart()
-	if !b.retryCoreReject(msg) {
+	// Под applyMu: пока ждали, Start мог поднять ядро с новым конфигом, и слова
+	// старого отказа указали бы в нём на чужой узел.
+	b.applyMu.Lock()
+	defer b.applyMu.Unlock()
+	if status, err := b.admin.Status(); err == nil && status.Status != "fatal" {
+		debuglog.InfoLog("daemon: the refusal is outdated, the core is %s", status.Status)
+		return
+	}
+	if info, err := b.admin.Info(); err == nil {
+		NoteDaemonPassport(info)
+	}
+	if b.ac.configBuiltForOtherCore() {
+		debuglog.WarnLog("daemon: the core of the service was changed — the config is written anew, no server is blamed")
+	} else if !b.retryCoreReject(msg) {
 		return
 	}
 	b.ac.notifyStartPhase()
-	b.applyCurrentConfig("core-reject-fatal", true, gen)
+	b.applyCurrentConfigLocked("core-reject-fatal", true, gen)
 }
 
 // StopVPN implements CoreBackend: ядро гаснет, демон и канал остаются жить.
