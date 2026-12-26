@@ -376,8 +376,9 @@ func checksSame(t *testing.T, previous, next string) {
 	_, isNew := parseNewLine(next)
 	otherLine := wasNew != isNew
 	// Broken nodes 1.14 found out only at the start, 1.15 names them in check: the
-	// build switches such a node off by the answer of the core.
-	strict := regexp.MustCompile(`invalid key length|h1 and h2 must not overlap`)
+	// build switches such a node off by the answer of the core. A jump server is not
+	// in the config of one node.
+	strict := regexp.MustCompile(`invalid key length|h1 and h2 must not overlap|handshake_detour: unknown outbound`)
 	answers := make([][2]string, len(nodes))
 	queue := make(chan int)
 	var wg sync.WaitGroup

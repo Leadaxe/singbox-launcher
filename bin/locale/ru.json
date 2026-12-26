@@ -9563,6 +9563,9 @@
   "The service still runs core %s, and %s is chosen here. Update the service in the settings.": {
     "value": "Служба ещё работает на ядре %s, а здесь выбрано %s. Обновите службу в настройках."
   },
+  "Then press Start: the config will be written for the new core, until then the VPN is off.": {
+    "value": "Затем нажмите «Запустить»: конфиг запишется под новое ядро, до этого VPN выключен."
+  },
   "The service core is old": {
     "value": "Ядро службы устарело"
   },

@@ -186,3 +186,13 @@ func (ac *AppController) storeCoreChoice(choice string) (previous string) {
 	returnedToBase.Store(choice == string(CoreLineBase))
 	return previous
 }
+
+const serviceStartAfterMoveText = "Then press Start: the config will be written for the new core, until then the VPN is off."
+
+// serviceStartNote — служба с ядром другой линии не поднимет VPN на прежнем конфиге.
+func serviceStartNote(otherLine bool) string {
+	if !otherLine {
+		return ""
+	}
+	return "\n\n" + locale.T(serviceStartAfterMoveText)
+}

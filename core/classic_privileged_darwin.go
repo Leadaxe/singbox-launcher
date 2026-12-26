@@ -92,10 +92,10 @@ func (ac *AppController) tunInstallServiceAction() (dialogs.Action, bool) {
 
 // showDaemonCoreUpdatedDialog — «Core updated»: sudo-команда install для
 // Terminal.
-func (ac *AppController) showDaemonCoreUpdatedDialog(command string) {
+func (ac *AppController) showDaemonCoreUpdatedDialog(command string, otherLine bool) {
 	dialogs.ShowLinuxCapabilitiesRequired(ac.UIService.MainWindow,
 		locale.T("Core updated — update the daemon service"),
-		locale.T(daemonCoreUpdatedBodyText),
+		locale.T(daemonCoreUpdatedBodyText)+serviceStartNote(otherLine),
 		command)
 }
 

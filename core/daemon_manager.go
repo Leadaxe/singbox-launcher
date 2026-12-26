@@ -699,7 +699,7 @@ func (ac *AppController) notifyDaemonServiceAfterCoreUpdate() {
 		return
 	}
 	// Диалог сам оборачивается в fyne.Do — зваться из горутины загрузчика можно.
-	ac.showDaemonCoreUpdatedDialog(command)
+	ac.showDaemonCoreUpdatedDialog(command, check.CopyVersion != "" && CoreLineOf(check.CopyVersion) != CoreLineOf(check.LauncherVersion))
 }
 
 // daemonCoreUpdatedCommand — команда диалога после скачивания ядра; "" —

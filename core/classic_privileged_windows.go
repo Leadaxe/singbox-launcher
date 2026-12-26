@@ -277,8 +277,8 @@ func (ac *AppController) switchToDaemonEngine() error {
 
 // showDaemonCoreUpdatedDialog — «Core updated — update the daemon service»
 // (SPEC 141 §10): install под runas или Copy.
-func (ac *AppController) showDaemonCoreUpdatedDialog(command string) {
-	message := locale.T(daemonCoreUpdatedWinText) + "\n\n" + command
+func (ac *AppController) showDaemonCoreUpdatedDialog(command string, otherLine bool) {
+	message := locale.T(daemonCoreUpdatedWinText) + "\n\n" + command + serviceStartNote(otherLine)
 	actions := []dialogs.Action{
 		ac.daemonOpAction(locale.T("Run as administrator"), ac.DaemonInstallOrUpdate, nil),
 		copyCommandAction(command),
