@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
@@ -128,5 +129,43 @@ func TestAddressSteps(t *testing.T) {
 		Res: &services.ConnectionTestResult{RootCause: 2}, Stages: stages}
 	if text, level := addressResultText(s); !strings.Contains(text, "No ads") || level != diagLevelError {
 		t.Errorf("blocked: %q, %d", text, level)
+	}
+}
+
+// TestBlockedHidesQUIC — "browsers go over to TCP" is not said of an address that
+// is blocked as a whole, neither in the way nor below; of an open one it is.
+func TestBlockedHidesQUIC(t *testing.T) {
+	test.NewTempApp(t).Settings().SetTheme(uitheme.New("dark"))
+	said := func(blocked bool) int {
+		s := addressSaved{Link: "https://site.example",
+			Way: &nettools.RouteReport{Outcome: nettools.OutcomeOK, Findings: []string{findingQUICRejected},
+				Rule: &nettools.RouteRule{Action: "route"}, Route: &nettools.RouteView{Blocked: blocked}},
+			Res: &services.ConnectionTestResult{Status: 200, Findings: []services.ConnectionTestFinding{{Code: findingQUICRejected}}}}
+		p := &addressPage{out: newDiagSlot()}
+		p.showResult(s)
+		n := 0
+		var walk func(o fyne.CanvasObject)
+		walk = func(o fyne.CanvasObject) {
+			switch o := o.(type) {
+			case *canvas.Text:
+				if strings.HasPrefix(o.Text, "UDP 443") {
+					n++
+				}
+			case *fyne.Container:
+				for _, c := range o.Objects {
+					walk(c)
+				}
+			case fyne.Widget:
+				for _, c := range test.WidgetRenderer(o).Objects() {
+					walk(c)
+				}
+			}
+		}
+		p.out.Resize(fyne.NewSize(700, 900))
+		walk(p.out.Container)
+		return n
+	}
+	if open, blocked := said(false), said(true); open != 2 || blocked != 0 {
+		t.Errorf("said %d times of an open address, %d of a blocked one", open, blocked)
 	}
 }
