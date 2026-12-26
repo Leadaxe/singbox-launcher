@@ -22,6 +22,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/widget"
 
+	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/core/state"
 	"singbox-launcher/core/template"
 	"singbox-launcher/internal/fynewidget"
@@ -261,9 +262,9 @@ func replaceAutoChoices(model *wizardmodels.WizardModel) autogroupform.Choices {
 		vars = model.TemplateData.Vars
 	}
 	return autogroupform.Choices{
-		Interval:  templateVarChoicesForReplace(vars, "urltest_interval"),
-		Tolerance: templateVarChoicesForReplace(vars, "urltest_tolerance"),
-		URL:       templateVarChoicesForReplace(vars, "urltest_url"),
+		Interval:  templateVarChoicesForReplace(vars, configtypes.AutoVarInterval),
+		Tolerance: templateVarChoicesForReplace(vars, configtypes.AutoVarTolerance),
+		URL:       templateVarChoicesForReplace(vars, configtypes.AutoVarURL),
 	}
 }
 

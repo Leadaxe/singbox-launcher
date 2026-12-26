@@ -4,6 +4,8 @@ package state
 import (
 	"fmt"
 	"strings"
+
+	"singbox-launcher/core/config/configtypes"
 )
 
 // routeFinalVar — переменная состояния с маршрутом по умолчанию.
@@ -15,8 +17,7 @@ const routeFinalVar = "route_final"
 // Конфигураторе (editDirectionTargets, SPEC 203); остальные ссылки по имени
 // не трогаются. Пустой target — только назвать. Возвращает задетые места.
 func SwitchRootTargets(st *State, names map[string]bool, target string) []string {
-	var hits []string
-	next := func(name string) (string, bool) {
+	return editRootTargets(st, func(name string) (string, bool) {
 		if name == "" || !names[name] {
 			return name, false
 		}
@@ -24,7 +25,72 @@ func SwitchRootTargets(st *State, names map[string]bool, target string) []string
 			return name, true
 		}
 		return target, true
+	})
+}
+
+// RenameRootName ведёт все ссылки состояния с корневого имени from на to:
+// NodeLink корня, цели правил, route.final, DNS-серверы, имена в Направлениях,
+// download_detour наборов — перечень RenameRootNodeRefs Конфигуратора. Зовётся
+// после того, как узел получил новое имя: если прежнее ещё кто-то носит, ссылки
+// остаются у него (NODE_LINK.md §6 правило 3).
+func RenameRootName(st *State, from, to string) {
+	if from == "" || to == "" || from == to || RootNameOwned(st.Sources, st.Directions, from) {
+		return
 	}
+	next := func(name string) (string, bool) {
+		if name == from {
+			return to, true
+		}
+		return name, false
+	}
+	decide := func(name string) (string, RootRefAction) {
+		if to, ok := next(name); ok {
+			return to, RootRefRename
+		}
+		return name, RootRefMiss
+	}
+	EditNodeLinks(st.Sources, RootLinkEdit(decide))
+	editRootTargets(st, next)
+	EditDirectionNames(st.Directions, decide, func(string, int) {})
+	for i := range st.Rules {
+		st.Rules[i].DownloadDetour, _ = next(st.Rules[i].DownloadDetour)
+	}
+	for i := range st.Vars {
+		if v := &st.Vars[i]; v.Name == VarSrsDownloadDetour {
+			v.Value, _ = next(v.Value)
+		}
+	}
+}
+
+// RootNameOwned — носит ли имя кто-то в корне: верхний узел, Направление или его
+// `-auto`, свёртка или её `-auto`. Спрашивает и обход окна.
+func RootNameOwned(sources []Source, directions []configtypes.Direction, name string) bool {
+	for i := range sources {
+		s := &sources[i]
+		switch s.Kind {
+		case SourceKindServer, SourceKindChain, SourceKindAuto:
+			if strings.TrimSpace(s.NodeTagOrLabel()) == name {
+				return true
+			}
+		}
+		if r := s.Replace; r != nil && strings.TrimSpace(r.Tag) != "" &&
+			(r.Tag == name || (r.Mode == FolderReplaceBoth && r.Tag+"-auto" == name)) {
+			return true
+		}
+	}
+	for i := range directions {
+		d := &directions[i]
+		if d.Tag == name || (d.Auto != nil && d.Tag != "" && d.AutoTag() == name) {
+			return true
+		}
+	}
+	return false
+}
+
+// editRootTargets — обход одиночных целей: next отдаёт замену имени и задето ли
+// оно. Возвращает задетые места.
+func editRootTargets(st *State, next func(name string) (string, bool)) []string {
+	var hits []string
 	vars := func(m map[string]string) (map[string]string, bool) {
 		hit := false
 		for k, v := range m {

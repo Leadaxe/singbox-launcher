@@ -34,6 +34,7 @@ import (
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/lxboxlink"
 	corestate "singbox-launcher/core/state"
+	"singbox-launcher/core/stateedit"
 	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
@@ -361,7 +362,7 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 					GroupType: "urltest",
 					// Режим по умолчанию — priority failover: ради своего
 					// порядка запасных маршрутов группу и собирают руками.
-					Strategy: corestate.AutoStrategy{Mode: "failover"},
+					Strategy: corestate.AutoStrategy{Mode: stateedit.NewGroupMode},
 				},
 			},
 			ID: corestate.MakeULID(),
