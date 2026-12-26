@@ -26,6 +26,7 @@ import (
 	"strings"
 
 	"singbox-launcher/core/config"
+	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/core/config/subscription"
 	"singbox-launcher/core/state"
 	"singbox-launcher/core/template"
@@ -579,6 +580,15 @@ func bodyType(body json.RawMessage) string {
 	return probe.Type
 }
 
+// bodyExitNode — выбранный выход узла Tailscale.
+func bodyExitNode(body json.RawMessage) string {
+	var probe struct {
+		ExitNode string `json:"exit_node"`
+	}
+	_ = json.Unmarshal(body, &probe)
+	return probe.ExitNode
+}
+
 // ServerView — строка списка серверов: корневой узел или член папки.
 type ServerView struct {
 	Tag  string `json:"tag"`
@@ -594,6 +604,13 @@ type ServerView struct {
 	OffReason string `json:"off_reason,omitempty"`
 	FolderID  string `json:"folder_id,omitempty"`
 	Folder    string `json:"folder,omitempty"`
+	// Настройки записи — под теми же именами, под какими их ставит PATCH
+	// /state/servers.
+	Detour          *state.NodeLink `json:"detour,omitempty"`
+	HandshakeDetour *state.NodeLink `json:"handshake_detour,omitempty"`
+	configtypes.NodeRecordFlags
+	TaildropDoubleCopy *state.TaildropPeer `json:"taildrop_double_copy,omitempty"`
+	ExitNode           string              `json:"exit_node,omitempty"`
 }
 
 // offBy — значение поля off_by: что из двух выключено.
@@ -625,6 +642,10 @@ func coreRejection(n *state.Node) string {
 // serverView — строка узла; src — его папка или подписка, nil — корень.
 func serverView(n *state.Node, src *state.Source) ServerView {
 	v := ServerView{Tag: n.Tag, Kind: string(n.Kind), Type: bodyType(n.Body), OffBy: offBy(!n.Enabled, src != nil && !src.Enabled)}
+	v.Detour, v.HandshakeDetour, v.NodeRecordFlags, v.TaildropDoubleCopy = n.Detour, n.HandshakeDetour, n.NodeRecordFlags, n.TaildropDoubleCopy
+	if v.Type == config.SchemeTailscale {
+		v.ExitNode = bodyExitNode(n.Body)
+	}
 	if v.Enabled = v.OffBy == ""; !n.Enabled {
 		v.OffReason = coreRejection(n)
 	}
@@ -899,7 +920,8 @@ func SetServerDetour(st *state.State, td *template.TemplateData, tag, folder str
 	return res, nil
 }
 
-// findServerNode — сервер корня (folder пуст) или член папки; what — настройка,
+// findServerNode — сервер корня (folder пуст), член папки или узел подписки: у
+// него обновление эти две настройки сохраняет; what — настройка,
 // которую ему ставят, для текста отказа.
 func findServerNode(st *state.State, tag, folder, what string) (node *state.Node, folderID string, err error) {
 	if strings.TrimSpace(folder) == "" {
@@ -913,9 +935,9 @@ func findServerNode(st *state.State, tag, folder, what string) (node *state.Node
 			return nil, "", fmt.Errorf("server %q in root: %w", tag, ErrNotFound)
 		}
 	} else {
-		fi, err := findFolder(st, folder)
+		fi, err := findContainer(st, folder)
 		if err != nil {
-			return nil, "", err
+			return nil, "", fmt.Errorf("folder or subscription %q: %w", folder, ErrNotFound)
 		}
 		f := &st.Sources[fi]
 		for i := range f.Nodes {

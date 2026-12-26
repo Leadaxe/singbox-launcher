@@ -167,6 +167,10 @@ type Server struct {
 	ui UIInspector
 	// copies — копирование сервера и папки (state_copy_endpoints.go).
 	copies func() StateCopies
+	// edits — правки со ссылками и именами (state_container_endpoints.go).
+	edits func() StateEdits
+	// launcher — действия лаунчера и его общие настройки (launcher_endpoints.go).
+	launcher LauncherActions
 	// mixinBase — конфиг до миксинов (mixin_endpoints.go).
 	mixinBase func(*state.State) ([]byte, error)
 	// ruleSets — поиск адреса в наборах правил (diagnostics_endpoints.go).
@@ -392,6 +396,7 @@ func (s *Server) apiEndpoints() []apiEndpoint {
 	eps = append(eps, s.assistantEndpoints()...)
 	eps = append(eps, s.diagnosticsEndpoints()...)
 	eps = append(eps, s.snapshotEndpoints()...)
+	eps = append(eps, s.launcherEndpoints()...)
 	// SPEC 100: optional groups — registered (and therefore documented in
 	// / and /help) only when the wiring enabled them.
 	if s.remote != nil {

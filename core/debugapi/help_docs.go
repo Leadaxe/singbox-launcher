@@ -58,6 +58,30 @@ const (
 	movedNote  = "Answers {ok, deleted: {tag, moved?: {target, refs}, links_removed, directions_updated, dangling}}: rules, the default route and DNS servers that led to it go to target; dangling lists what still names it. To keep it, switch it off instead."
 )
 
+// Настройки сервера — PATCH /state/servers.
+var serverSettings = []helpField{
+	may("allow_local", "boolean", "WireGuard, OpenVPN, OpenConnect: devices behind the tunnel may open connections to this device"),
+	may("allow_lan", "boolean", "the same servers: and to the private networks behind it"),
+	may("allow_gateway", "boolean", "the same servers: and go anywhere through this device"),
+	may("own_routes", "boolean", "the same servers: only the networks the tunnel announces go to it"),
+	may("skip_tailscale_presets", "boolean", "Tailscale: its presets add no rules for this server"),
+	may("disable_taildrop_commands", "boolean", "Tailscale: true — do not accept the clipboard and links from own devices"),
+	may("disable_taildrop_autosave", "boolean", "Tailscale: true — do not save received files to Downloads"),
+	may("taildrop_double_copy", "object or null", "Tailscale: the device a double copy is sent to, {\"peer_id\": \"…\", \"peer_name\": \"…\"}; null — to none"),
+	may("exit_node", "string or null", "Tailscale: the device the traffic leaves through, its address or name; null — none"),
+}
+
+// Поля папки и подписки — PATCH /state/folders и /state/subscriptions.
+var containerFields = []helpField{
+	may("name", "string", "not used by another folder or subscription; for a subscription null — the name the provider sends"),
+	may("tag_prefix", "string or null", "added before the names of its servers"),
+	may("tag_postfix", "string or null", "added after the names of its servers"),
+	may("replace", "object or null", "the group its servers are folded into: mode (manual — a list to choose from, auto — picks by itself, both), tag (the name of the group; left out — made from the prefix), auto ({mode: fastest | balancer | hold | failover, url, interval, tolerance, …}). Only the keys sent are changed; auto is replaced as a whole; null — not folded"),
+	may("detour", "object or null", "what its servers connect through: {\"tag\": \"…\", \"folder\": \"…\"} (folder is optional); null — directly"),
+}
+
+const containerNote = " Only the fields sent are changed, null brings back the default. A new name of the group is followed by rules, the default Direction, chains, detours and DNS servers; affected lists where links were changed. 422 names the field: a taken name or address, a tag of the group used by something else."
+
 var (
 	enabledBody     = body(`{"enabled":false}`, must("enabled", "boolean", "true — on, false — off"))
 	dnsRuleKeyQuery = query("key", true, "key of the rule from GET /state/dns/rules, or its name")
@@ -398,7 +422,7 @@ var endpointDocs = map[string]endpointDoc{
 	},
 
 	"GET /state/subscriptions": {
-		Description: "{\"subscriptions\":[{id, name, url, enabled, nodes, nodes_enabled, tag_prefix, replace, update_interval_hours, last_status, last_success_at, last_error}]}. With subscription — {subscription, nodes: [{tag, kind, type, enabled, off_by, off_reason, in_config, config_tag, not_in_config_because}], record, config_stale}. nodes_enabled counts the nodes switched on themselves, also when the whole subscription is off." + nodeStateNote + " One node is switched off with PATCH /state/servers/enabled?tag=<tag>&folder=<id of the subscription>.",
+		Description: "{\"subscriptions\":[{id, name, url, enabled, nodes, nodes_enabled, tag_prefix, tag_postfix, replace, update_interval_hours, detour, identity, relays_in_directions, import_rules, import_rules_enabled, last_status, last_success_at, last_error}]}. With subscription — {subscription, nodes: [{tag, kind, type, enabled, off_by, off_reason, in_config, config_tag, not_in_config_because}], record, config_stale}. nodes_enabled counts the nodes switched on themselves, also when the whole subscription is off." + nodeStateNote + " One node is switched off with PATCH /state/servers/enabled?tag=<tag>&folder=<id of the subscription>.",
 		Query:       []helpParam{query("subscription", false, "id or name of one subscription")},
 	},
 	"POST /state/subscriptions": {
@@ -409,6 +433,18 @@ var endpointDocs = map[string]endpointDoc{
 			may("tag_prefix", "string", "added before the tags of its nodes; omitted — from the #name of the address, else a number"),
 			may("update_interval_hours", "integer", "own update period; omitted — the common one"),
 			may("enabled", "boolean", defaultTrue)),
+	},
+	"PATCH /state/subscriptions": {
+		Description: "Changes a subscription, a new address too: its nodes and the other settings stay. Answers {ok, changed, subscription, affected, warnings?}. A new address, interval, identity and import rules act from the next update: POST /action/update-subs." + containerNote + circleNote + rebuiltNote + schemaNote,
+		Query:       []helpParam{query("subscription", true, "id or name of the subscription")},
+		Body: body(`{"update_interval_hours":6}`, append([]helpField{
+			may("url", "string", "new address, http or https"),
+			may("update_interval_hours", "integer or null", "own update period; null or 0 — the common one"),
+			may("identity", "object or null", "how the provider sees this subscription: user_agent, hwid (strings), send_hwid, hash_device_model (booleans). Only the keys sent are changed; null for a key or for the whole — as in the common settings"),
+			may("relays_in_directions", "boolean", "offer the relays of the provider in Directions"),
+			may("import_rules", "array or null", "replaces the list of import rules, the records are as in GET /state/subscriptions; warnings names those that do nothing"),
+			may("import_rules_enabled", "boolean", "are the import rules applied"),
+		}, containerFields...)...),
 	},
 	"DELETE /state/subscriptions": {
 		Description: "Deletes a subscription with all its nodes and the links to them. Answers {ok, deleted: {id, name, nodes_removed, links_removed, directions_updated, dangling}}; dangling lists what still names it and needs fixing. Its address is lost. To keep it, switch it off instead." + rebuiltNote,
@@ -501,8 +537,12 @@ var endpointDocs = map[string]endpointDoc{
 		Body:        enabledBody,
 	},
 	"GET /state/servers": {
-		Description: "{\"servers\":[{tag, kind, type, enabled, off_by, off_reason, folder_id, folder, in_config, config_tag, not_in_config_because}], config_stale} — servers added one by one and members of folders; with all=1 also the nodes of subscriptions and separate chains and groups." + nodeStateNote,
-		Query:       []helpParam{query("all", false, "1 — with the nodes of subscriptions, chains and groups")},
+		Description: "{\"servers\":[{tag, kind, type, enabled, off_by, off_reason, folder_id, folder, in_config, config_tag, not_in_config_because, detour, handshake_detour and the settings of PATCH /state/servers that are on}], config_stale} — servers added one by one and members of folders; with all=1 also the nodes of subscriptions and separate chains and groups; with tag — {server, record, config_stale}." + nodeStateNote,
+		Query: []helpParam{
+			query("all", false, "1 — with the nodes of subscriptions, chains and groups"),
+			query("tag", false, "one server"),
+			query("folder", false, "id or name of its folder or subscription; omitted — a root server"),
+		},
 	},
 	"POST /state/servers": {
 		Description: "Adds servers from text. Answers {ok, added: [{tag, folder_id, type, warnings, detour}], skipped: [{line, tag, reason}]}; nothing added is 200 with an empty added. A subscription URL is not added here (reason subscription_url): POST /state/subscriptions. A plain http(s)://host:port or with a login is a proxy when it goes to a folder or when every one of several lines is such; for a single one in the root write proxy-http:// or proxy-https://." + circleNote + detourNote + rebuiltNote + schemaNote,
@@ -513,14 +553,15 @@ var endpointDocs = map[string]endpointDoc{
 			may("detour", "object", "connect to the added servers through another one: {\"tag\": \"…\", \"folder\": \"…\"}; folder — id or name of the folder or subscription the target is in, omitted — a root name")),
 	},
 	"PATCH /state/servers": {
-		Description: "Sets or clears the server that this one is connected through (detour) or the jump server a WARP server over MASQUE is opened through (handshake_detour); one of the two per request, and a server has only one of them. handshake_detour: the tunnel is opened through the jump server, then the traffic goes directly, and websites see the country of the jump server; needs core 1.15.0-lx.1-rc.10 or newer where the config runs. Answers {ok, server: {tag, folder_id, detour or handshake_detour, previous, warning}}; warning — it is saved, but the tunnel will not open until this is fixed. 422 for handshake_detour also: not a WARP server, an older or unknown core, HTTP/2, an IPv6 address, a target that is off, a chain, or one whose traffic can go directly or be blocked." + circleNote + detourNote + rebuiltNote + schemaNote,
+		Description: "Sets or clears the server that this one is connected through (detour) or the jump server a WARP server over MASQUE is opened through (handshake_detour); one of the two per request, without other fields, and a server has only one of them. Other fields are settings of the server: send only those to change, answers {ok, changed, server}; null — off. 422 for a setting this kind of server does not have. handshake_detour: the tunnel is opened through the jump server, then the traffic goes directly, and websites see the country of the jump server; needs core 1.15.0-lx.1-rc.10 or newer where the config runs. Answers {ok, server: {tag, folder_id, detour or handshake_detour, previous, warning}}; warning — it is saved, but the tunnel will not open until this is fixed. 422 for handshake_detour also: not a WARP server, an older or unknown core, HTTP/2, an IPv6 address, a target that is off, a chain, or one whose traffic can go directly or be blocked." + circleNote + detourNote + rebuiltNote + schemaNote,
 		Query: []helpParam{
 			query("tag", true, "tag of the server"),
-			query("folder", false, "id or name of its folder; omitted — a root server"),
+			query("folder", false, "id or name of its folder; omitted — a root server. For detour and handshake_detour also a subscription"),
 		},
-		Body: body(`{"detour":{"tag":"hop"}}`,
+		Body: body(`{"detour":{"tag":"hop"}}`, append([]helpField{
 			may("detour", "object or null", "{\"tag\": \"…\", \"folder\": \"…\"} sets (folder is optional), null clears"),
-			may("handshake_detour", "object or null", "the jump server, the same form as detour")),
+			may("handshake_detour", "object or null", "the jump server, the same form as detour"),
+		}, serverSettings...)...),
 	},
 	"DELETE /state/servers": {
 		Description: "Deletes one server and the links to it. Answers {ok, deleted: {tag, folder_id, links_removed, directions_updated, dangling}}; dangling lists rules and settings that still name it and need fixing. Its keys are lost: keep the link if it may be needed." + rebuiltNote,
@@ -530,7 +571,59 @@ var endpointDocs = map[string]endpointDoc{
 		},
 	},
 	"GET /state/folders": {
-		Description: "{\"folders\":[{id, name, enabled, nodes, replace}]} — nodes is the number of members, replace — the tag of the folder shown as one node.",
+		Description: "{\"folders\":[{id, name, enabled, nodes, replace, tag_prefix, tag_postfix, detour}]} — nodes is the number of members, replace — the tag of the folder shown as one node. With folder — {folder, record}: record.replace is the whole group.",
+		Query:       []helpParam{query("folder", false, "id or name of one folder")},
+	},
+	"PATCH /state/folders": {
+		Description: "Changes a folder. Answers {ok, changed, folder, affected}; one marked (choose a new target) lost its server." + containerNote + " A new prefix or postfix changes the names of its servers in the config: rules and DNS servers follow, a name that is taken gets #2." + circleNote + rebuiltNote + schemaNote,
+		Query:       []helpParam{query("folder", true, "id or name of the folder")},
+		Body:        body(`{"tag_prefix":"home:"}`, containerFields...),
+	},
+	"POST /state/folders/reorder": {
+		Description: "Sets the order of the members of a folder. Answers {ok, changed, order}." + rebuiltNote + schemaNote,
+		Query:       []helpParam{query("folder", true, "id or name of the folder")},
+		Body: body(`{"order":["DE","NL"]}`,
+			must("order", "array", "tags of all its members, each exactly once: GET /state/servers")),
+	},
+	"GET /state/sources": {
+		Description: "{\"sources\":[{id, kind (server, folder, subscription, chain, auto, unsupported), name, enabled}]} — the Sources tab in its order.",
+	},
+	"POST /state/sources/reorder": {
+		Description: "Sets the order of the Sources tab: also the order of the servers in the lists. Answers {ok, changed, order}." + rebuiltNote + schemaNote,
+		Body: body(`{"order":["01J…","01K…"]}`,
+			must("order", "array", "ids of all the sources, each exactly once: GET /state/sources")),
+	},
+	"POST /state/directions/reorder": {
+		Description: "Sets the order of Directions. Answers {ok, changed, order}." + rebuiltNote + schemaNote,
+		Body: body(`{"order":["proxy-out","work"]}`,
+			must("order", "array", "tags of all the Directions, each exactly once: GET /state/directions")),
+	},
+	"POST /state/directions/restore": {
+		Description: "Brings back deleted Directions of the template, to the end of the list; the others stay as they are. Answers {ok, changed, restored: [tag]}. 422 — this one is not deleted or is not from the template." + rebuiltNote + schemaNote,
+		Query:       []helpParam{query("tag", false, "only this one; omitted — all of them")},
+	},
+	"GET /state/route": {
+		Description: "{final, choices}: final — the Default direction, where traffic without a rule goes; choices — what it can be.",
+	},
+	"PATCH /state/route": {
+		Description: "Sets the Default direction. Answers {ok, changed, final}. 422 lists the choices." + rebuiltNote + schemaNote,
+		Body: body(`{"final":"proxy-out"}`,
+			must("final", "string or null", "one of choices of GET /state/route; null — back to the template")),
+	},
+	"POST /state/rules/update-sets": {
+		Description: "Downloads all the rule sets of the rules again, not waiting for their period. Waits for the end. Answers {ok, total, added (the file was missing), updated, failed: [{url, error}]}: a set that failed keeps its previous file; one without a file stays out of the config with its rule. The sets of a machine reach it with its next deploy." + rebuiltNote,
+	},
+	"POST /state/dns/cache/clear": {
+		Description: "Drops the cached DNS answers of the running core, those kept after a restart too. The connection stays up. 409 with the reason — the core is off, too old or without the needed API; for a machine — it is not connected.",
+	},
+	"PATCH /state/servers/certificate": {
+		Description: "Fixes the certificate of an OpenConnect server of yours; exactly one field. Answers {ok, changed, server}. The running core uses it after a restart." + rebuiltNote + schemaNote,
+		Query:       nodeQuery("server", true),
+		Body: body(`{"pin":"pin-sha256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}`,
+			may("trust_pem", "string", "a certificate in PEM to trust, added to the trusted ones; the checks stay on"),
+			may("pin", "string", "pin-sha256:… of the certificate of the server: only this key is accepted; insecure is removed"),
+			may("server_name", "string", "the name the certificate is issued to"),
+			may("insecure", "boolean", "only true: do not check the certificate at all. Anyone on the way can read the traffic: offer it last")),
 	},
 	"POST /state/folders": {
 		Description: "Creates an empty folder at the end of the list. Answers {ok, folder: {id, name, enabled, nodes}}. Fill it with POST /state/servers and its folder field. A taken name → 422." + rebuiltNote + schemaNote,
@@ -563,6 +656,39 @@ var endpointDocs = map[string]endpointDoc{
 		Description: "Sets the User-Agent for all subscriptions; used from the next update on. Some providers answer differently to different clients.",
 		Body: body(`{"user_agent":"v2rayN/7.5.0"}`,
 			must("user_agent", "string", "\"\" returns the default")),
+	},
+
+	"GET /config/built": {
+		Description: "The built config.json of this computer as it is: what of the settings really got into the config — DNS strategy and resolvers, rules, servers. Large. A running core works with the config it was started with. 404 — nothing is built yet: POST /action/rebuild-config.",
+	},
+	"GET /settings": {
+		Description: "{\"settings\":{…}} — the common settings as they act now, under the names of PATCH /settings, and languages — the languages of the interface that are here. A setting this system does not have is absent. User-Agent — GET /settings/user-agent.",
+	},
+	"PATCH /settings": {
+		Description: "Changes the common settings of the launcher; only the fields sent, nothing is changed when one of them is refused (422 names it). Answers {ok, settings}. They act at once; the language — fully after the launcher is started again; an open Settings tab shows the old values until then too. null brings back the built-in value.",
+		Body: body(`{"default_subscription_reload":"4h","ping_test_timeout_ms":3000}`,
+			may("subscription_auto_update_disabled", "boolean", "true — subscriptions are not updated by themselves"),
+			may("default_subscription_reload", "string", "update period of subscriptions without their own: 4h, 30m"),
+			may("default_subscription_max_nodes", "integer", "how many nodes are read from a subscription without its own limit"),
+			may("auto_ping_after_connect_disabled", "boolean", "true — servers are not tested after connecting"),
+			may("subscription_send_hwid", "boolean", "send the device ID to the providers; some give no nodes without it"),
+			may("hwid", "string", "device ID, a UUID; null — a new random one: for the provider this is one more device"),
+			may("subscription_device_model_hashed", "boolean", "send a hash instead of the model of the computer"),
+			may("ping_test_url", "string", "address the servers are tested with"),
+			may("ping_test_all_concurrency", "integer", "servers tested at once: 1, 5, 10, 20, 50 or 100"),
+			may("ping_test_timeout_ms", "integer", "how long one test may take"),
+			may("daemon_stop_vpn_on_exit", "boolean", "service engine: turn the VPN off when the launcher quits"),
+			may("lang", "string", "language of the interface, one of languages"),
+			may("hide_app_from_dock", "boolean", "macOS: no icon in the Dock; the window is hidden, the tray icon opens it"),
+			may("elevate_on_start_for_tun", "boolean", "Windows: ask for administrator rights at start when TUN is on"),
+			may("autostart", "boolean", "Windows: start the launcher at sign-in"),
+			may("autostart_connect", "boolean", "Windows: and connect the VPN; needs autostart")),
+	},
+	"POST /settings/translations/download": {
+		Description: "Downloads the translations of the interface. Answers {ok, downloaded, languages}. A new one is chosen with PATCH /settings; started again, the launcher shows the updated texts.",
+	},
+	"POST /action/download-template": {
+		Description: "Downloads the template the configs are built from. Answers {ok, path}. It acts from the next build: POST /action/rebuild-config. 502 — not downloaded, the previous one stays.",
 	},
 
 	"GET /traffic/status": {
@@ -616,7 +742,7 @@ var endpointDocs = map[string]endpointDoc{
 		},
 	},
 	"POST /backup/import": {
-		Description: "Merges an LX Backup file into the settings: subscriptions match by URL, servers by what they connect to, folders by name, chains and Directions by tag. A subscription or a folder that is already here takes ALL its settings from its record in the file: what the record leaves out — tag_policy (prefix, postfix), update (interval), replace (group), detour, identity (User-Agent, HWID) — is erased, the nodes stay. So never write a record of an existing one by hand: take it from GET /backup/export, change what is needed and send that record back whole. Records that are not in the file are not touched. A file with the rules key replaces all routing rules, even with an empty list; without the key the rules stay. Answers {ok, format, warnings, applied, config_rebuilt}. To add one server or rule use POST /state/servers or POST /state/rules." + rebuiltNote + schemaNote,
+		Description: "Merges an LX Backup file into the settings: subscriptions match by URL, servers by what they connect to, folders by name, chains and Directions by tag. A subscription or a folder that is already here takes ALL its settings from its record in the file: what the record leaves out — tag_policy (prefix, postfix), update (interval), replace (group), detour, identity (User-Agent, HWID) — is erased, the nodes stay. So never write a record of an existing one by hand: take it from GET /backup/export, change what is needed and send that record back whole. Records that are not in the file are not touched. A file with the rules key replaces all routing rules, even with an empty list; without the key the rules stay. Answers {ok, format, warnings, applied, config_rebuilt}. To change a subscription or a folder use PATCH /state/subscriptions and PATCH /state/folders: they touch only the fields sent. To add one server or rule use POST /state/servers or POST /state/rules." + rebuiltNote + schemaNote,
 		Body: &helpBody{
 			Description: "The backup file itself, as GET /backup/export returns it; not the envelope.",
 			Fields: []helpField{
@@ -770,7 +896,7 @@ var endpointDocs = map[string]endpointDoc{
 			}, pairFields...)...),
 	},
 	"PATCH /remote/machines/{id}": {
-		Description: "Changes the entry of a machine; send only the fields to change. Answers {ok, machine}.",
+		Description: "Changes the entry of a machine; send only the fields to change. Answers {ok, machine}. A new system or architecture is also written to the settings of the machine: its config is built for it from the next build.",
 		Body: body(`{"name":"Router"}`,
 			may("name", "string", "display name"),
 			may("addr", "string", "host:port of the service"),
@@ -778,7 +904,18 @@ var endpointDocs = map[string]endpointDoc{
 			may("goarch", "string", "architecture, for example arm64"),
 			may("ssh", "string", "user@host[:port] for the service commands; \"\" — root at the host of addr"),
 			may("init_system", "string", "\"\" (by architecture), systemd or procd"),
+			may("secret", "string", "secret of the service of the machine, when it was changed there; \"\" — none"),
 			may("auto_deploy_subscriptions", "boolean", "deploy the config by itself when subscriptions change")),
+	},
+	"POST /remote/machines/reorder": {
+		Description: "Sets the order of the machines on the Remote tab. Answers {ok, machines}.",
+		Body: body(`{"order":["router","server"]}`,
+			must("order", "array", "ids of all the machines, each exactly once; empty — the order they were added in")),
+	},
+	"POST /remote/machines/import": {
+		Description: "Takes the machines of another copy of the launcher on this computer: entries, keys and settings. A machine whose address is already here is passed over. Answers {ok, added, machines}. 422 — the file is not there or is not a list of machines.",
+		Body: body(`{"path":"/Users/me/old/bin/remote-daemons.json"}`,
+			must("path", "string", "full path of remote-daemons.json in the folder bin of the data of that copy; the keys are beside it")),
 	},
 	"DELETE /remote/machines/{id}": {
 		Description: "Removes the machine and its keys from the launcher. Access is not revoked on the machine itself.",

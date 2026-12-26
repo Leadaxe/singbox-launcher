@@ -18,6 +18,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core/config"
+	"singbox-launcher/core/stateedit"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
@@ -338,26 +339,10 @@ func NewConfiguratorContent(parent fyne.Window, editPresenter OutboundEditPresen
 		if model == nil {
 			return
 		}
-		existing := make(map[string]bool, len(model.GlobalOutbounds))
-		for _, ob := range model.GlobalOutbounds {
-			existing[ob.Tag] = true
-		}
-		tmplOutbounds := templateGlobalOutbounds(model)
-		added := 0
-		for _, tmplOb := range tmplOutbounds {
-			if tmplOb.Tag == "" || existing[tmplOb.Tag] {
-				continue
-			}
-			// SPEC 058-R-N: добавляем thin referenced entry (только tag + ref),
-			// body live из template на render. Не копируем полный body.
-			model.GlobalOutbounds = append(model.GlobalOutbounds, config.Direction{
-				Tag: tmplOb.Tag,
-				Ref: config.RefTemplate,
-			})
-			existing[tmplOb.Tag] = true
-			added++
-		}
-		if added > 0 {
+		// SPEC 058-R-N: запись — ссылка (тег и ref), тело живёт в шаблоне.
+		missing := stateedit.MissingTemplateDirections(model.GlobalOutbounds, templateGlobalOutbounds(model))
+		model.GlobalOutbounds = append(model.GlobalOutbounds, missing...)
+		if len(missing) > 0 {
 			model.BumpRevision()
 			refreshList()
 			if onApply != nil {

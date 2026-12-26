@@ -121,6 +121,9 @@ func SetPingTestAllConcurrency(n int) {
 	pingTestAllConcurrency = normalizePingTestAllConcurrency(n)
 }
 
+// ValidPingTestAllConcurrency — is n one of the choices of the window.
+func ValidPingTestAllConcurrency(n int) bool { return normalizePingTestAllConcurrency(n) == n }
+
 // GetPingTestURL returns the current endpoint used for delay checks.
 func GetPingTestURL() string {
 	pingTestMu.RLock()
