@@ -391,8 +391,6 @@ var groupStickyKeys = map[string]bool{
 	"process": true, "domain": true, "base_domain": true, "source_ip": true, "dest_ip": true, "dest_port": true,
 }
 
-func isNull(raw json.RawMessage) bool { return string(raw) == "null" }
-
 // strategyVar — значение-ссылка «@имя»; ok == false — это не ссылка.
 func strategyVar(td *template.TemplateData, field, v string) (ok bool, err error) {
 	if !strings.HasPrefix(v, "@") {

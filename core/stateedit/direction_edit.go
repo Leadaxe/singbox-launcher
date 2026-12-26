@@ -90,6 +90,14 @@ func changedFields(d *configtypes.Direction) []string {
 	return out
 }
 
+// sentFlag — Flag; неприсланное поле — nil.
+func (f Fields) sentFlag(name string) (*bool, error) {
+	if !f.has(name) {
+		return nil, nil
+	}
+	return f.Flag(name)
+}
+
 func (f Fields) hasAny(names []string) string {
 	for _, name := range names {
 		if f.has(name) {
@@ -366,7 +374,7 @@ func AddDirection(st *state.State, td *template.TemplateData, f Fields) (Directi
 			used = append(used, d.Tag)
 		}
 	}
-	on, err := f.Flag("enabled")
+	on, err := f.sentFlag("enabled")
 	if err != nil {
 		return fail(err)
 	}
@@ -410,7 +418,7 @@ func PatchDirection(st *state.State, td *template.TemplateData, tag string, f Fi
 	names := RootNamesOf(st, td)
 	refuse := watchDirection(st, td, f)
 
-	reset, err := f.Flag("reset")
+	reset, err := f.sentFlag("reset")
 	if err != nil {
 		return nil, err
 	}
@@ -425,7 +433,7 @@ func PatchDirection(st *state.State, td *template.TemplateData, tag string, f Fi
 			return nil, err
 		}
 	}
-	on, err := f.Flag("enabled")
+	on, err := f.sentFlag("enabled")
 	if err != nil {
 		return nil, err
 	}
