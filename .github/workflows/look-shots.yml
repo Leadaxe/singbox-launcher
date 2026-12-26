@@ -249,6 +249,10 @@ jobs:
   crash:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        code: [now, before]
     steps:
       - uses: actions/checkout@v6
         with:
@@ -262,10 +266,13 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq gcc libgl1-mesa-dev xorg-dev libgtk-3-dev libwayland-dev libxkbcommon-dev > /dev/null
       - name: The tests pass
+        if: matrix.code == 'now'
         run: |
+          set -o pipefail
           go test ./internal/fynewidget -count=1 -v | grep -E "^(---|ok|FAIL|PASS|panic)|_test.go"
           go test ./ui -run 'TestMachineRow' -count=1 -v | grep -E "^(---|ok|FAIL|PASS|panic)|_test.go"
       - name: The same tests fail on the rows as they were
+        if: matrix.code == 'before'
         run: |
           git show 47552d290:internal/fynewidget/list_row.go > internal/fynewidget/list_row.go
           git show 47552d290:internal/fynewidget/settings_block.go > internal/fynewidget/settings_block.go
