@@ -249,7 +249,7 @@ Switch on or off, read, change, move or delete one record; the others stay as th
 | PATCH | `/state/groups?tag=` | any of the same fields | Changes one group; `members` is replaced as a whole, `strategy` merges field by field. A new `tag` takes the references along: rules, chains, Directions, other groups, DNS servers. A group inside a folder or a subscription → `422`. Reply: `group` |
 | DELETE | `/state/chains?tag=&folder=&target=`, `/state/groups?…` | — | Deletes one; rules, `route_final` and DNS servers that led to it move to `target` |
 | PATCH | `/state/chains/enabled?tag=&folder=`, `/state/groups/enabled?…` | `{"enabled":bool}` | A chain, an auto group |
-| GET | `/state/directions` | — | `{"directions":[{tag, enabled, type, source, preset?, main?, auto, include?, changed_fields?, used_by, exit_count, exits_from, exits}], config_stale}`; `?tag=` — `{direction, body}`, the body after the template and presets are merged in |
+| GET | `/state/directions` | — | `{"directions":[{tag, enabled, type, source, preset?, main?, auto, include?, changed_fields?, warnings?, used_by, exit_count, exits_from, exits}], config_stale}`; `?tag=` — `{direction, body}`, the body after the template and presets are merged in |
 | POST | `/state/directions` | `{"tag"?, "enabled"?, "filters"?, "preferredDefault"?, "addOutbounds"?, "auto"?, "options"?, "type"?, "comment"?}` | Adds a Direction to the end of the list, see [below](#direction-body); without `tag` — the first free `vpn-N`. Reply: `direction`, `body` |
 | PATCH | `/state/directions?tag=` | any of the same fields and `"reset":true` | Changes the fields sent of one Direction. A new `tag` takes the references along: rules, chains, groups, DNS servers, other Directions (`affected`); the name of a Direction of the template or of a preset does not change → `422`. Reply: `direction`, `body` |
 | DELETE | `/state/directions?tag=&target=` | — | Deletes a Direction with its `-auto`; what led to it moves to `target` |
@@ -351,6 +351,8 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/
 - `options` — keys of the group as they are: `interrupt_exist_connections`, `default`; merged, `null` removes a key. `type` — `selector` or `urltest`. `comment`.
 
 `null` in place of a field returns it to the template or the preset, for a Direction of your own — to the value of a new one (`auto: null` switches auto-select off). `reset: true` drops all the changes of a Direction of the template or of a preset, as Reset in the window does, and then applies the other fields of the request. `changed_fields` in `direction` — what is changed over the template.
+
+`warnings` in `direction` — which settings do not work: an expression saved earlier that cannot be read, or `filters` and `preferredDefault` that name a server of a folder or a subscription shown as one group. Such servers are not offered one by one: sending them now → `422`.
 
 A taken `tag`, a wrong regular expression, a server or an unknown name in `addOutbounds`, a Direction below in the list, a circle → `422` with `field` and the reason; an unknown field → `400`. The main one and the only one that is on cannot be switched off → `409`.
 

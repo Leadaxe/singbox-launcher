@@ -32,6 +32,7 @@
 - **A chain whose first hop is another chain now works.** The Configurator offered such a hop, but the chain did not get into the config.
 - **A chain with a damaged table of option overrides no longer keeps the whole config from starting.** Such a chain, for example from an import, is left out with the reason, and the rest work; the JSON tab of the chain window refuses such a record.
 - **The chain window no longer says that a rename breaks the positions of other chains**: they follow the new name.
+- **A Direction whose settings do not work now says so.** Two cases: a broken regular expression saved earlier (every server is taken without it), and a server of a folder or a subscription shown as one group — such servers are not offered one by one, so the Direction is left without servers. There is a warning in the row of the Direction, in the report of the build and in the Debug API; the window warns after Save. How traffic goes is unchanged.
 
 ### Technical / Internal
 - Contract 1.1.272.
@@ -66,6 +67,7 @@
 - **Цепочка, у которой первой стоит другая цепочка, теперь работает.** Конфигуратор такую позицию предлагал, но в конфиг цепочка не попадала.
 - **Цепочка с испорченной таблицей переопределений больше не мешает запустить весь конфиг.** Такая цепочка, например из импорта, не попадает в конфиг с названной причиной, а остальное работает; вкладка JSON окна цепочки такую запись не принимает.
 - **Окно цепочки больше не пишет, что переименование ломает позиции других цепочек**: они идут за новым именем.
+- **Направление, настройки которого не действуют, теперь говорит об этом.** Случая два: негодное регулярное выражение, сохранённое раньше (без него берутся все серверы), и сервер папки или подписки, показанной одной группой: такие серверы по одному не предлагаются, и Направление остаётся без серверов. Предупреждение стоит в строке Направления, в отчёте сборки и в Debug API; окно предупреждает после сохранения. Как идёт трафик, не изменилось.
 
 ### Техническое / Внутреннее
 - Контракт 1.1.272.
