@@ -32,19 +32,20 @@ type machine struct {
 	mu       sync.Mutex
 	selected string
 	asked    int64
+	delay    int32 // node-a: a number that is on the screen
 }
 
 func (m *machine) nodes() []*daemonpb.GroupItem {
 	m.mu.Lock()
 	m.asked++
-	n := m.asked
+	n, delay := m.asked, m.delay
 	m.mu.Unlock()
-	tested := m.started.Unix()
+	tested := m.started.Unix() + int64(delay)
 	list := []*daemonpb.GroupItem{
 		{Tag: "auto", Type: "urltest"},
 		{Tag: "wg-up", Type: "wireguard", EndpointState: "up", IdleSinceSeconds: n % 7},
 		{Tag: "wg-off", Type: "wireguard", EndpointState: "disabled", IdleSinceSeconds: 100 + n},
-		{Tag: "node-a", Type: "vless", UrlTestTime: tested, UrlTestDelay: 80},
+		{Tag: "node-a", Type: "vless", UrlTestTime: tested, UrlTestDelay: 80 + delay},
 		{Tag: "node-b", Type: "trojan", UrlTestTime: tested, UrlTestDelay: 120},
 		{Tag: "node-c", Type: "hysteria2"},
 	}
@@ -94,6 +95,13 @@ func main() {
 			m.selected = "node-a"
 		}
 		answer(w, map[string]any{"selected": m.selected})
+	})
+
+	admin.HandleFunc("/delay", func(w http.ResponseWriter, _ *http.Request) {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		m.delay += 7
+		answer(w, map[string]any{"delay": 80 + m.delay})
 	})
 
 	server := &http.Server{Addr: os.Args[1], Protocols: new(http.Protocols), Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

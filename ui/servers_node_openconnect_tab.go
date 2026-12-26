@@ -80,7 +80,7 @@ func openConnectNetworkTab(ac *core.AppController, win fyne.Window, tag string, 
 			case fix == nil || fix.errText != certErr:
 				fix = newOCCertFix(ac, win, target, scope, tag, certErr)
 			}
-			box.RemoveAll()
+			fynewidget.ClearBox(box)
 			buildOpenConnectNetwork(ac, scope, box, tag, view, st, rows)
 			if fix != nil {
 				box.Add(fix.content)
