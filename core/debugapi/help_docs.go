@@ -226,16 +226,16 @@ var endpointDocs = map[string]endpointDoc{
 	},
 
 	"GET /state/dns": {
-		Description: "The dns section: servers (kind template | preset | user, tag or ref, enabled, body), rules (kind preset | user, enabled, body), final, strategy, default_domain_resolver, template_catalog.",
+		Description: "The dns section: servers (kind template | preset | user, tag or ref, enabled, body), rules (kind preset | user, enabled, body), template_catalog; final, strategy, default_domain_resolver — the values the config is built with: the choice of the person or the default of the template.",
 	},
 	"PATCH /state/dns": {
-		Description: "Replaces the whole dns section: whatever is left out is lost. Send back what GET /state/dns returned with your edits, template_catalog included. For one server use POST, PATCH, DELETE of /state/dns/servers, for one rule — POST and DELETE of /state/dns/rules and PATCH /state/dns/rule, to switch one off — PATCH …/enabled. Both servers and rules must be present, else 422. Answers {ok, diff_summary}." + noRebuild + schemaNote,
+		Description: "Replaces the lists of the dns section: a server or a rule left out is lost. final, strategy and default_domain_resolver stay when left out. Send back what GET /state/dns returned with your edits, template_catalog included. For one server use POST, PATCH, DELETE of /state/dns/servers, for one rule — POST and DELETE of /state/dns/rules and PATCH /state/dns/rule, to switch one off — PATCH …/enabled. Both servers and rules must be present, else 422. Answers {ok, diff_summary}." + noRebuild + schemaNote,
 		Body: body(`{"final":"cf-doh","servers":[{"kind":"user","tag":"cf-doh","enabled":true,"body":{"type":"https","server":"1.1.1.1"}}],"rules":[]}`,
 			must("servers", "array of DNS server records", "kind (template, preset or user), enabled (false when omitted), tag or ref, body for user, vars only for template"),
 			must("rules", "array of DNS rule records", "kind (preset or user), enabled (false when omitted), ref for preset, body — a sing-box DNS rule — for user"),
-			may("final", "string", "tag of the default DNS server"),
-			may("strategy", "string", "sing-box DNS strategy, for example prefer_ipv4"),
-			may("default_domain_resolver", "string", "tag of the server that resolves the addresses of the nodes"),
+			may("final", "string", "tag of the default DNS server; empty — back to the default of the template"),
+			may("strategy", "string", "sing-box DNS strategy, for example prefer_ipv4; empty — not set"),
+			may("default_domain_resolver", "string", "tag of the server that resolves the addresses of the nodes; empty — back to the default of the template"),
 			may("template_catalog", "array of strings", "send as received: without it every template server comes back")),
 	},
 	"POST /state/dns/servers": {
@@ -569,12 +569,12 @@ var endpointDocs = map[string]endpointDoc{
 		},
 	},
 	"POST /backup/import": {
-		Description: "Merges an LX Backup file into the settings: subscriptions match by URL, servers by what they connect to, folders by name, chains and Directions by tag. A file with the rules key replaces all routing rules, even with an empty list; without the key the rules stay. Answers {ok, format, warnings, applied, config_rebuilt}. To add one server or rule use POST /state/servers or POST /state/rules." + rebuiltNote + schemaNote,
+		Description: "Merges an LX Backup file into the settings: subscriptions match by URL, servers by what they connect to, folders by name, chains and Directions by tag. A subscription or a folder that is already here takes ALL its settings from its record in the file: what the record leaves out — tag_policy (prefix, postfix), update (interval), replace (group), detour, identity (User-Agent, HWID) — is erased, the nodes stay. So never write a record of an existing one by hand: take it from GET /backup/export, change what is needed and send that record back whole. Records that are not in the file are not touched. A file with the rules key replaces all routing rules, even with an empty list; without the key the rules stay. Answers {ok, format, warnings, applied, config_rebuilt}. To add one server or rule use POST /state/servers or POST /state/rules." + rebuiltNote + schemaNote,
 		Body: &helpBody{
 			Description: "The backup file itself, as GET /backup/export returns it; not the envelope.",
 			Fields: []helpField{
 				must("lx_backup", "integer", "format marker, a value from reads of GET /backup/formats"),
-				may("sources", "array", "servers, folders with nodes, subscriptions, chains"),
+				may("sources", "array", "servers, folders with nodes, subscriptions, chains; the record of a subscription or a folder that is already here replaces all its settings"),
 				may("directions", "array", "Directions"),
 				may("rules", "array", "routing rules; the key replaces all of them"),
 				may("dns", "object", "the dns section"),
@@ -582,7 +582,7 @@ var endpointDocs = map[string]endpointDoc{
 				may("route", "object", "default Direction"),
 				may("warp", "array", "WARP registrations"),
 			},
-			Example: json.RawMessage(`{"lx_backup":4,"sources":[{"kind":"subscription","name":"My provider","url":"https://provider.example/sub","enabled":true}]}`),
+			Example: json.RawMessage(`{"lx_backup":4,"vars":{"urltest_interval":"5m"}}`),
 		},
 	},
 

@@ -451,26 +451,36 @@ func ResolveDNS(state *corestate.State, td *template.TemplateData, templateVars 
 	}
 
 	// 5. Scalars. state.Vars[dns_*] перебивает template default.
-	strategy, strategySet := templateVars["dns_strategy"]
-	out.Strategy = strategy
-	out.Final = templateVars["dns_final"]
-	out.DefaultDomainResolver = templateVars["dns_default_domain_resolver"]
-	// SPEC: dns_independent_cache УДАЛЕНО (sing-box 1.14 deprecation).
-	// State.DNSOptions scalars (для in-memory работы — обычно дублируют vars).
-	if state != nil {
-		// An explicit "" is the user's "not set" (SPEC 210): the duplicate
-		// is read only when the variable is absent.
-		if !strategySet && out.Strategy == "" {
-			out.Strategy = state.DNS.Strategy
-		}
-		if out.Final == "" {
-			out.Final = state.DNS.Final
-		}
-		if out.DefaultDomainResolver == "" {
-			out.DefaultDomainResolver = state.DNS.DefaultDomainResolver
-		}
-	}
+	scalars := ResolveDNSScalars(state, templateVars)
+	out.Strategy, out.Final, out.DefaultDomainResolver = scalars.Strategy, scalars.Final, scalars.DefaultDomainResolver
 
+	return out
+}
+
+// ResolveDNSScalars — скаляры секции DNS, с которыми собирается конфиг:
+// значения переменных templateVars, а без переменной — поле секции.
+// SPEC: dns_independent_cache УДАЛЕНО (sing-box 1.14 deprecation).
+func ResolveDNSScalars(state *corestate.State, templateVars map[string]string) DNSScalars {
+	strategy, strategySet := templateVars[varDNSStrategy]
+	out := DNSScalars{
+		Strategy:              strategy,
+		Final:                 templateVars[varDNSFinal],
+		DefaultDomainResolver: templateVars[varDNSDefaultDomainResolver],
+	}
+	if state == nil {
+		return out
+	}
+	// An explicit "" is the user's "not set" (SPEC 210): the duplicate
+	// is read only when the variable is absent.
+	if !strategySet && out.Strategy == "" {
+		out.Strategy = state.DNS.Strategy
+	}
+	if out.Final == "" {
+		out.Final = state.DNS.Final
+	}
+	if out.DefaultDomainResolver == "" {
+		out.DefaultDomainResolver = state.DNS.DefaultDomainResolver
+	}
 	return out
 }
 
