@@ -451,6 +451,9 @@ func chainTagFree(st *state.State, td *template.TemplateData, folder *state.Sour
 	if tag == "" {
 		return fieldErr("tag", "the chain needs a name: Directions and rules reference it. Nothing was changed")
 	}
+	if err := AutoNameRefusal(st.Directions, tag, "tag"); err != nil {
+		return err
+	}
 	if folder == nil {
 		return freeRootTag(st, td, tag)
 	}

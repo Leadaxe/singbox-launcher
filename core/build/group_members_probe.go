@@ -54,6 +54,24 @@ func DirectionServerCount(st *state.State, td *template.TemplateData, tag string
 	return n, true
 }
 
+// FoldServerCount — сколько серверов останется после сборки в группе tag — свёртке
+// папки или подписки. twin — вторая группа той же свёртки, сервером не считается.
+func FoldServerCount(st *state.State, td *template.TemplateData, tag, twin string) int {
+	pc, opts := probeInput(st, td)
+	res, err := config.GenerateOutboundsFromParserConfig(pc, map[string]int{}, nil, opts)
+	if err != nil || res == nil {
+		return 0
+	}
+	members, _ := GroupMembersAfterSanitize(res.OutboundsJSON, res.EndpointsJSON, opts.SystemTags, tag)
+	n := 0
+	for _, m := range members {
+		if m != "" && m != twin {
+			n++
+		}
+	}
+	return n
+}
+
 // probeInput — вход генератора для пробы: состояние не меняется, на диск ничего не
 // идёт.
 func probeInput(st *state.State, td *template.TemplateData) (*configtypes.ParserConfig, config.DirectionBuildOptions) {

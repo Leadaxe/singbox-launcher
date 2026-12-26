@@ -24,6 +24,9 @@ const DetourField = "detour.tag"
 // HandshakeDetourField — поле запроса с jump-сервером.
 const HandshakeDetourField = "handshake_detour.tag"
 
+// FoldField — поле запроса со свёрткой папки или подписки.
+const FoldField = "replace"
+
 // Тексты отказов: Debug API отдаёт их как есть, окно — переводом (ключ локали —
 // английский текст).
 const (
@@ -105,11 +108,11 @@ type LinkGuard struct {
 
 // WatchLinks запоминает st до правки; саму st правка потом может менять. field —
 // поле запроса, к которому относится отказ (пусто — без поля); DetourField,
-// HandshakeDetourField и MembersField — правка ставит ссылку, а не только включает
-// запись.
+// HandshakeDetourField, MembersField и FoldField — правка ставит ссылку, а не только
+// включает запись.
 func WatchLinks(st *state.State, td *template.TemplateData, field string) *LinkGuard {
 	g := &LinkGuard{td: td, field: field, st: linkSnapshot(st), before: build.NewLinkGraph(st, td, false)}
-	if field == DetourField || field == HandshakeDetourField || field == MembersField {
+	if field == DetourField || field == HandshakeDetourField || field == MembersField || field == FoldField {
 		// Ссылку на круг не принимаем и у выключенного сервера: включить его
 		// потом было бы нельзя.
 		g.all = build.NewLinkGraph(st, td, true)
@@ -143,14 +146,23 @@ func (g *LinkGuard) Check(st *state.State) error {
 func (g *LinkGuard) Refusal(st *state.State) *LinkRefusal {
 	after := build.NewLinkGraph(st, g.td, false)
 	mains := g.moreLeadTo(after) // до NewRing: он тратит графы
+	folds := after.FoldRings(st.Sources)
 	var on *build.LinkGraph
 	if g.all != nil {
 		on = build.NewLinkGraph(st, g.td, true)
+		for _, r := range on.FoldRings(st.Sources) { // и у выключенной папки
+			if !st.Sources[r.Source].Enabled {
+				folds = append(folds, r)
+			}
+		}
 		if ring := on.NewNamedRing(g.all); ring != nil {
 			return &LinkRefusal{Ring: ring}
 		}
 	}
 	if ring := after.NewRing(g.before); ring != nil {
+		return &LinkRefusal{Ring: ring}
+	}
+	if ring := g.emptiedFold(st, folds); ring != nil {
 		return &LinkRefusal{Ring: ring}
 	}
 	if g.all != nil {
@@ -165,6 +177,43 @@ func (g *LinkGuard) Refusal(st *state.State) *LinkRefusal {
 	}
 	if tag := g.emptiedMain(st, mains); tag != "" {
 		return &LinkRefusal{Emptied: tag}
+	}
+	return nil
+}
+
+// emptiedFold — круг через свёртку, из-за которого в ней не осталось бы ни одного
+// сервера: группа выпала бы из конфига, её серверы пошли бы напрямую, а правила на
+// неё — в другое место. Та, что была пуста и до правки, отказа не даёт.
+func (g *LinkGuard) emptiedFold(st *state.State, folds []build.FoldRing) []build.RingStep {
+	count := func(st *state.State, at int, tag string) int {
+		src := &st.Sources[at]
+		on := *st
+		if !src.Enabled {
+			on.Sources = append([]state.Source(nil), st.Sources...)
+			on.Sources[at].Enabled = true
+		}
+		return build.FoldServerCount(&on, g.td, tag, strings.TrimSpace(src.Replace.Tag)+"-auto")
+	}
+	for _, f := range folds {
+		if count(st, f.Source, f.Tag) > 0 {
+			continue
+		}
+		stale := false
+		for i := range g.st.Sources {
+			was := &g.st.Sources[i]
+			if was.ID != st.Sources[f.Source].ID || was.Replace == nil || (!was.Enabled && st.Sources[f.Source].Enabled) {
+				continue
+			}
+			for _, tag := range FoldTags(was) {
+				// Имя могло смениться той же правкой: место в паре — то же.
+				if strings.HasSuffix(tag, "-auto") == strings.HasSuffix(f.Tag, "-auto") && count(g.st, i, tag) == 0 {
+					stale = true
+				}
+			}
+		}
+		if !stale {
+			return f.Ring
+		}
 	}
 	return nil
 }

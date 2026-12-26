@@ -373,6 +373,8 @@ func directionTag(names RootNames, f Fields, except string) (string, error) {
 		return "", err
 	case tag == "":
 		return "", fieldErr("tag", "a Direction needs a name: rules reference it. Nothing was changed")
+	case AutoSelectOf(names.Directions, tag, except) != "":
+		return "", fieldErr("tag", "%s", AutoNameText(names.Directions, tag, except, false))
 	case names.DirectionTagTaken(tag, except):
 		return "", fieldErr("tag", "tag %q is already taken — directions, nodes and service outbounds share one namespace. Nothing was changed", tag)
 	}
@@ -409,6 +411,9 @@ func AddDirection(st *state.State, td *template.TemplateData, f Fields) (Directi
 	d.Disabled = on != nil && !*on
 	edit := directionEdit{f: f, td: td, names: names, at: len(st.Directions), def: fresh}
 	if err := edit.apply(&d); err != nil {
+		return fail(err)
+	}
+	if err := autoNameFree(names, d, nil, ""); err != nil {
 		return fail(err)
 	}
 	// Новая запись всегда ставит ссылки: и без опций её отбор набирает серверы.
@@ -466,6 +471,14 @@ func PatchDirection(st *state.State, td *template.TemplateData, tag string, f Fi
 			return nil, err
 		}
 	}
+	target := build.TargetSpecFromState(st)
+	wasBody, body := build.MergeOutboundUpdates(was, td, target), build.MergeOutboundUpdates(st.Directions[i], td, target)
+	if to, err := f.Text("tag"); err == nil && f.has("tag") && to != "" {
+		body.Tag = to // имя автовыбора — от нового тега
+	}
+	if err := autoNameFree(names, body, &wasBody, was.Tag); err != nil {
+		return nil, err
+	}
 	on, err := f.sentFlag("enabled")
 	if err != nil {
 		return nil, err
@@ -506,6 +519,22 @@ func PatchDirection(st *state.State, td *template.TemplateData, tag string, f Fi
 	res.Changed = string(before) != string(after)
 	res.View, res.Body, err = GetDirection(st, td, st.Directions[i].Tag)
 	return res, err
+}
+
+// autoNameFree — отказ, если правка включила автовыбор, а его имя занято: группа не
+// появилась бы. Автовыбор, который уже был, правке не мешает.
+func autoNameFree(names RootNames, d configtypes.Direction, was *configtypes.Direction, tag string) error {
+	if d.Auto == nil || (was != nil && was.Auto != nil && was.Tag == d.Tag) {
+		return nil
+	}
+	if text := names.AutoTakenText(d.Tag, tag, false); text != "" {
+		field := "auto"
+		if was != nil && was.Auto != nil {
+			field = "tag"
+		}
+		return fieldErr(field, "%s", text)
+	}
+	return nil
 }
 
 // refuseFolded — отказ, если присланный отбор или сервер по умолчанию называет

@@ -209,6 +209,9 @@ func AddServers(st *state.State, td *template.TemplateData, req AddServersReques
 	for _, o := range state.OwnServers(st.Sources) {
 		names[o.Tag] = true
 	}
+	for i := range st.Directions {
+		names[st.Directions[i].AutoTag()] = true // и при выключенном автовыборе
+	}
 	if folderIdx >= 0 {
 		folder := &st.Sources[folderIdx]
 		folderID = folder.ID

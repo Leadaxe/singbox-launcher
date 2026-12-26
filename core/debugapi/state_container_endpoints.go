@@ -75,6 +75,9 @@ func linkField(fields stateedit.Fields) string {
 	if raw, ok := fields["detour"]; ok && string(bytes.TrimSpace(raw)) != "null" {
 		return stateedit.DetourField
 	}
+	if raw, ok := fields[stateedit.FoldField]; ok && string(bytes.TrimSpace(raw)) != "null" {
+		return stateedit.FoldField
+	}
 	return enabledField
 }
 

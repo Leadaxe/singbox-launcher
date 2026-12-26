@@ -83,6 +83,87 @@ func PresetDirectionTags(preset *template.Preset, chosen map[string]string) []st
 	return out
 }
 
+// AutoSelectOf — Направление, чьему автовыбору принадлежит имя `<тег>-auto`; "" —
+// ничьё. Имя занято и при выключенном автовыборе: иначе, включённый потом, он молча
+// не появился бы. except — Направление, которое не в счёт.
+func AutoSelectOf(dirs []configtypes.Direction, name, except string) string {
+	name = strings.TrimSpace(name)
+	for i := range dirs {
+		if d := &dirs[i]; d.Tag != "" && d.Tag != except && d.AutoTag() == name {
+			return d.Tag
+		}
+	}
+	return ""
+}
+
+// autoNameText — отказ в имени автовыбора у API и у окна (ключ локали — английский
+// текст).
+const autoNameText = "tag %q belongs to the auto-select of Direction %q, even while that is off: choose another name" // l10n-key
+
+// AutoNameText — почему имя name взять нельзя: оно принадлежит автовыбору
+// Направления. Пусто — можно; except — как у AutoSelectOf.
+func AutoNameText(dirs []configtypes.Direction, name, except string, localized bool) string {
+	of := AutoSelectOf(dirs, name, except)
+	switch {
+	case of == "":
+		return ""
+	case localized:
+		return locale.Tf(autoNameText, strings.TrimSpace(name), of)
+	}
+	return fmt.Sprintf(autoNameText, strings.TrimSpace(name), of) + ". Nothing was changed"
+}
+
+// AutoNameRefusal — отказ новому имени name, если оно принадлежит автовыбору; nil —
+// можно. field — поле запроса.
+func AutoNameRefusal(dirs []configtypes.Direction, name, field string) error {
+	if text := AutoNameText(dirs, name, "", false); text != "" {
+		return fieldErr(field, "%s", text)
+	}
+	return nil
+}
+
+// autoTakenText — отказ включить автовыбор у API и у окна (ключ локали — английский
+// текст).
+const autoTakenText = "Auto-select of %[1]q needs the name %[2]q, and it is already taken: rename or delete what is called %[2]q first." // l10n-key
+
+// AutoTakenText — почему автовыбор Направлению tag включить нельзя: его имя носит
+// другое Направление, папка или подписка одной группой, сервер, группа или цепочка.
+// Пусто — можно. was — имя Направления до правки (пусто — новое): его прежний
+// `-auto` уйдёт вместе с ним.
+func (n RootNames) AutoTakenText(tag, was string, localized bool) string {
+	auto := configtypes.Direction{Tag: strings.TrimSpace(tag)}.AutoTag()
+	if auto == "" || !n.owned(auto, was) {
+		return ""
+	}
+	if localized {
+		return locale.Tf(autoTakenText, tag, auto)
+	}
+	return fmt.Sprintf(autoTakenText, tag, auto) + " Nothing was changed"
+}
+
+// owned — есть ли у имени носитель, кроме Направления except: Направление, свёртка,
+// узел корня, свой сервер в папке, служебная цель.
+func (n RootNames) owned(name, except string) bool {
+	for i := range n.Directions {
+		if n.Directions[i].Tag == name && name != except {
+			return true
+		}
+	}
+	for i := range n.Sources {
+		for _, tag := range FoldTags(&n.Sources[i]) {
+			if strings.TrimSpace(tag) == name {
+				return true
+			}
+		}
+	}
+	for _, o := range state.OwnServers(n.Sources) {
+		if o.Tag == name {
+			return true
+		}
+	}
+	return state.RootNameOwned(n.Sources, nil, name)
+}
+
 // FoldTags — имена папки или подписки, показанной одним узлом.
 func FoldTags(s *state.Source) []string {
 	r := s.Replace
@@ -161,7 +242,7 @@ func (n RootNames) DirectionTagTaken(tag, except string) bool {
 			disabled[d.Tag], disabled[d.AutoTag()] = true, true
 		}
 		if except == "" || d.Tag != except {
-			taken.addDirection(d)
+			taken.add(d.Tag, d.AutoTag())
 		}
 	}
 	for i := range n.Sources {

@@ -134,6 +134,10 @@ func KnownRuleTargetTags(model *wizardmodels.WizardModel) map[string]bool {
 	return known
 }
 
+// ReservedAutoOwner — имя `<Направление>-auto` при выключенном автовыборе: в
+// конфиге его ещё нет, но занять его нельзя.
+const ReservedAutoOwner = "Direction auto-select"
+
 // ReplaceTagOwner — кто, КРОМЕ свёртки самого источника sourceIndex, уже
 // носит тег tag: вид владельца той же формулой, что у ModelTagOwners; ""
 // — тег свободен.
@@ -142,6 +146,8 @@ func KnownRuleTargetTags(model *wizardmodels.WizardModel) map[string]bool {
 // предупреждение, а не запрет. Сборка решает сама: Направление, свёртка
 // выше по списку или тег шаблона — свёртка не соберётся (replace_tag_conflict),
 // узел-тёзка получит суффикс.
+// Имя автовыбора Направления занято и тогда, когда сам автовыбор выключен
+// (ReservedAutoOwner).
 func ReplaceTagOwner(model *wizardmodels.WizardModel, sourceIndex int, tag string) string {
 	tag = strings.TrimSpace(tag)
 	if model == nil || tag == "" {
@@ -155,6 +161,9 @@ func ReplaceTagOwner(model *wizardmodels.WizardModel, sourceIndex int, tag strin
 		if d.Auto != nil && d.Tag != "" && d.AutoTag() == tag {
 			return "Direction auto group"
 		}
+	}
+	if stateedit.AutoSelectOf(model.GlobalOutbounds, tag, "") != "" {
+		return ReservedAutoOwner
 	}
 	for i := range model.Sources {
 		if i == sourceIndex {

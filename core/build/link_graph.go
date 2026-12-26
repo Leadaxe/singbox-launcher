@@ -38,6 +38,8 @@ type LinkGraph struct {
 	// на эту цель сборка снимет: узел пошёл бы напрямую.
 	detours map[linkTarget]int
 	lost    map[linkTarget]LostDetour
+	// folded — узлы свёрнутой папки или подписки по индексу источника.
+	folded map[int][]string
 	// problems — цепочки, которые сборка снимет за конфликт места или порт.
 	problems []config.ChainDetourProblem
 }
@@ -63,7 +65,7 @@ type linkEdge struct{ from, to string }
 func NewLinkGraph(st *state.State, td *template.TemplateData, withOff bool) *LinkGraph {
 	g := &LinkGraph{byTag: map[string]*graphEntry{}, selected: map[*graphEntry][]string{},
 		edges: map[linkEdge]bool{}, picks: map[linkEdge]bool{}, broken: map[string]bool{}, twins: map[string]string{},
-		detours: map[linkTarget]int{}, lost: map[linkTarget]LostDetour{}}
+		detours: map[linkTarget]int{}, lost: map[linkTarget]LostDetour{}, folded: map[int][]string{}}
 	target := TargetSpecFromState(st)
 	pc := generatorInput(st, td, target, withOff)
 
@@ -221,6 +223,9 @@ func NewLinkGraph(st *state.State, td *template.TemplateData, withOff bool) *Lin
 			group(d, bySource[i], d.NoGroupMembers)
 		}
 		if cs := proxies[i].Canonical; cs != nil && cs.Replace != nil {
+			for _, n := range bySource[i] {
+				g.folded[i] = append(g.folded[i], n.Tag)
+			}
 			g.twins[cs.Replace.Tag+"-auto"] = cs.Replace.Tag
 		}
 	}
@@ -410,6 +415,54 @@ func (g *LinkGraph) reaching(to string) map[string]bool {
 		}
 	}
 	return seen
+}
+
+// FoldRing — папка или подписка source, чей сервер ходит через её же свёртку Tag:
+// сам, через другое Направление или группу. Ring — звенья от этого сервера.
+type FoldRing struct {
+	Source int
+	Tag    string
+	Ring   []RingStep
+}
+
+// FoldRings — такие свёртки; sources — записи состояния, из которого построен
+// граф. Ошибка это не всегда: один сервер сборка вынет из группы, а остальные в
+// ней останутся (FoldServerCount). Зовётся до NewRing.
+func (g *LinkGraph) FoldRings(sources []state.Source) []FoldRing {
+	view := make(map[string]*graphEntry, len(g.byTag))
+	for tag, e := range g.byTag {
+		if picked := g.selected[e]; len(picked) > 0 {
+			c := &graphEntry{tag: tag, m: map[string]interface{}{"type": e.typ()}}
+			c.setMembers(append(e.members(), picked...))
+			e = c
+		}
+		view[tag] = e
+	}
+	var out []FoldRing
+	for i := range sources {
+		r := sources[i].Replace
+		if r == nil {
+			continue
+		}
+		tags := []string{strings.TrimSpace(r.Tag)}
+		if r.Mode == state.FolderReplaceBoth {
+			tags = append(tags, tags[0]+"-auto")
+		}
+		for _, tag := range tags {
+			for _, node := range g.folded[i] {
+				start := g.byTag[node]
+				if tag == "" || g.byTag[tag] == nil || start == nil || start.isGroup() || start.isChain() {
+					continue
+				}
+				if path := findRing([]*graphEntry{start}, view, tag); path != nil {
+					ring := append(ringSteps(path), RingStep{From: tag, To: node})
+					out = append(out, FoldRing{Source: i, Tag: tag, Ring: g.withoutTwins(ring)})
+					break
+				}
+			}
+		}
+	}
+	return out
 }
 
 // LeadingTo — сколько записей ведёт в tag своими ссылками. Зовётся до NewRing.

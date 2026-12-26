@@ -4,6 +4,7 @@ package stateedit
 // шаблона; маршрут по умолчанию.
 
 import (
+	"errors"
 	"strings"
 
 	"singbox-launcher/core/build"
@@ -142,10 +143,18 @@ func MissingTemplateDirections(have, fromTemplate []configtypes.Direction) []con
 func RestoreDirections(st *state.State, td *template.TemplateData, tag string) ([]string, error) {
 	missing := MissingTemplateDirections(st.Directions, td.GlobalOutbounds())
 	tag = strings.TrimSpace(tag)
+	names := RootNamesOf(st, td)
 	restored := []string{}
 	for _, d := range missing {
 		if tag != "" && d.Tag != tag {
 			continue
+		}
+		if err := autoNameFree(names, build.MergeOutboundUpdates(d, td, build.TargetSpecFromState(st)), nil, ""); err != nil {
+			var fe *FieldError
+			if errors.As(err, &fe) {
+				return nil, fieldErr("tag", "%s", fe.Msg)
+			}
+			return nil, err
 		}
 		restored = append(restored, d.Tag)
 		st.Directions = append(st.Directions, d)

@@ -2502,6 +2502,12 @@ func showSourceEditWindowAt(
 		// Узел контейнера пишется по СВОЕМУ адресу: строка-контейнер окну
 		// узла не принадлежит, и запись её снимком снесла бы состав и
 		// runtime fetch'а.
+		if live := presenter.Model().Sources[savedAt].Replace; !editingNode {
+			if text := wizardbusiness.FoldNameText(presenter.Model(), live, scratch.Replace); text != "" {
+				dialog.ShowError(errors.New(text), win)
+				return
+			}
+		}
 		// Круг ссылок, сервер через цепочку, главное Направление без серверов
 		// (решения владельца 13.12 и 24.12.2026): прежнее значение остаётся в
 		// модели.
@@ -2579,6 +2585,10 @@ func showSourceEditWindowAt(
 			// свободным в корневом пространстве: занятое увело бы ссылки на
 			// ЧУЖУЮ цель — Направление, свёртку или другой узел под тем же
 			// именем (NODE_LINK.md §6 правило 3).
+			if text := wizardbusiness.AutoNameText(presenter.Model(), newRootTag, ""); renamed && text != "" {
+				dialog.ShowError(errors.New(text), win)
+				return
+			}
 			if renamed && wizardbusiness.RootNodeTagTaken(presenter.Model(), newRootTag, nodeTagAtOpen) {
 				dialog.ShowError(fmt.Errorf("%s", locale.Tf(
 					"tag %q is already taken — directions, nodes and service outbounds share one namespace", newRootTag)), win)

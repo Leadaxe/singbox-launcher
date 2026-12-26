@@ -573,6 +573,9 @@ func freeRootTag(st *state.State, td *template.TemplateData, tag string) error {
 	if tag == "" {
 		return fieldErr("tag", "the group needs a name: Directions and other groups reference it")
 	}
+	if err := AutoNameRefusal(st.Directions, tag, "tag"); err != nil {
+		return err
+	}
 	if tag == "reject" || tag == "drop" || KnownRuleTargets(st, td)[tag] {
 		return fieldErr("tag", "tag %q is already taken — directions, nodes and service outbounds share one namespace. Nothing was changed", tag)
 	}
