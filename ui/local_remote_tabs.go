@@ -160,16 +160,20 @@ func CreateRemoteTab(ac *core.AppController) (fyne.CanvasObject, *ProxyListPanel
 	return withMinimalLeftColumn(split), proxyPanel
 }
 
-// MinWindowSize — минимальный и стартовый размер главного окна (§3.2).
+// MinWindowSize — наименьший размер главного окна (§3.2), StartWindowSize —
+// стартовый.
 //
 // Растянуть можно, сжать ниже — нет: обе колонки перестают помещаться, и
 // вместо деградации получается каша из обрезанных подписей. Ширина — сумма
 // наименьших ширин колонок; если строке вкладок нужно больше, окно шире
-// (tabStripWidth). 700 по высоте — блок Core занимает
-// ~400px, ниже должно оставаться место хотя бы на несколько строк списка.
+// (tabStripWidth). 560 по высоте: Full HD при масштабе 150 % — это 1280×720, без
+// панели задач и заголовка около 640; что не поместилось справа, прокручивается.
 //
 // Адаптивная раскладка (одна колонка на узких экранах) вне scope SPEC 098.
-var MinWindowSize = fyne.NewSize(leftColumnWidth+rightColumnWidth, 700)
+var (
+	MinWindowSize   = fyne.NewSize(leftColumnWidth+rightColumnWidth, 560)
+	StartWindowSize = fyne.NewSize(MinWindowSize.Width, 700)
+)
 
 // minSizeBox — контейнер, навязывающий содержимому нижнюю границу размера.
 //

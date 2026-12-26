@@ -21,6 +21,8 @@ static int launcherHasAwakeDisplay(void) {
 	}
 	return 0;
 }
+
+static CGSize launcherScreenSize(void) { return CGDisplayBounds(CGMainDisplayID()).size; }
 */
 import "C"
 
@@ -75,4 +77,15 @@ func glfwHasMonitor() (ok bool) {
 		}
 	}()
 	return glfw.GetPrimaryMonitor() != nil
+}
+
+// screenRoom — сколько места на основном экране под содержимое окна: без строки
+// меню, заголовка и Dock обычной высоты.
+func screenRoom() (fyne.Size, bool) {
+	const taken = 110
+	size := C.launcherScreenSize()
+	if size.width <= 0 || size.height <= taken {
+		return fyne.Size{}, false
+	}
+	return fyne.NewSize(float32(size.width), float32(size.height)-taken), true
 }

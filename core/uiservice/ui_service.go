@@ -169,7 +169,6 @@ func NewUIService(appIconData, greyIconData, greenIconData, redIconData []byte,
 	ui.Application.SetIcon(ui.AppIconData)
 
 	ui.Application.Settings().SetTheme(uitheme.New(constants.AppTheme))
-	uitheme.AddFyneWords()
 
 	// Initialize callbacks with default no-op handlers
 	ui.RefreshAPIFunc = func() { debuglog.DebugLog("RefreshAPIFunc handler is not set yet.") }

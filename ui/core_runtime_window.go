@@ -221,6 +221,11 @@ func showCoreRuntimeWindow(ac *core.AppController, scope services.ProxyScope, tr
 		},
 	)
 
+	nodesEmpty := fynewidget.NewLabel(locale.T("The core reports no nodes: it is stopped or has no groups."))
+	nodesEmpty.Importance = widget.LowImportance
+	nodesEmpty.Wrapping = fyne.TextWrapWord
+	nodesEmpty.Hide()
+
 	// SPEC 189: весь конфиг, как его исполняет ядро (GetEffectiveConfig,
 	// SPEC 165 ядра) — после перехвата цепочками, rewrite и выравнивания MTU.
 	// Ядро не отдаёт (classic, ядро старше rc2) — вкладка говорит об этом.
@@ -234,11 +239,17 @@ func showCoreRuntimeWindow(ac *core.AppController, scope services.ProxyScope, tr
 
 	tabs := container.NewAppTabs(
 		container.NewTabItem(locale.T("Directions"), components.WrapInScrollWithGutter(dirBox)),
-		container.NewTabItem(locale.T("Nodes"), nodesList),
+		container.NewTabItem(locale.T("Nodes"), container.NewStack(nodesList, container.NewVBox(nodesEmpty))),
 		container.NewTabItem(locale.T("Endpoints"), components.WrapInScrollWithGutter(epBox)),
 		container.NewTabItem(locale.T("Effective config"), effTab),
 	)
 	target, bound := nodeWindowTarget(scope)
+
+	setNodes := func(nodes []api.ProxyInfo) {
+		runtimeNodes = nodes
+		setVisible(nodesEmpty, len(nodes) == 0)
+		nodesList.Refresh()
+	}
 
 	var reload func()
 	reloadBtn := fynewidget.NewIconButton(theme.ViewRefreshIcon(), locale.T("Refresh"), func() { reload() })
@@ -259,8 +270,7 @@ func showCoreRuntimeWindow(ac *core.AppController, scope services.ProxyScope, tr
 			fyne.Do(func() {
 				renderCoreRuntimeDirections(dirBox, ac, snap.Directions, cfgPath, scope)
 				renderCoreRuntimeEndpoints(epBox, ac, snap.Endpoints, cfgPath, scope)
-				runtimeNodes = snap.Nodes
-				nodesList.Refresh()
+				setNodes(snap.Nodes)
 				if effErr != nil {
 					effText = ""
 					effView.SetText("")
@@ -284,8 +294,7 @@ func showCoreRuntimeWindow(ac *core.AppController, scope services.ProxyScope, tr
 		fyne.Do(func() {
 			renderCoreRuntimeDirections(dirBox, ac, snap.Directions, cfgPath, scope)
 			renderCoreRuntimeEndpoints(epBox, ac, snap.Endpoints, cfgPath, scope)
-			runtimeNodes = snap.Nodes
-			nodesList.Refresh()
+			setNodes(snap.Nodes)
 		})
 	}
 	onClosed := func() {}
