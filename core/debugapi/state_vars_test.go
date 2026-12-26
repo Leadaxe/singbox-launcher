@@ -55,6 +55,8 @@ func TestStateVarsReadAndChange(t *testing.T) {
 		return func(st *state.State) error {
 			st.Target, st.TargetPlatform = target, platform
 			st.Sources = []state.Source{server("NL", true), server("off", false)}
+			// Узлов у сборки в этом тесте нет: трафик без правила — напрямую.
+			st.Vars = []state.SettingVar{{Name: "route_final", Value: "direct-out"}}
 			return nil
 		}
 	}
@@ -217,7 +219,7 @@ func TestStateVarsReadAndChange(t *testing.T) {
 			{`{"tun_mtu":"1300","dns_cache_capacity":"10"}`, "dns_cache_capacity", `dns_cache_capacity: "10" must be a number from 1024 to 65535`},
 			{`{"tun_mtu":"1300","dns_final":"nobody"}`, "dns_final", `dns_final: "nobody" cannot be chosen: send one of `},
 			{`{"tun_mtu":"1300","srs_download_detour":"off"}`, "srs_download_detour", `srs_download_detour: "off" cannot be chosen: send one of `},
-			{`{"tun_mtu":"1300","route_final":"direct-out"}`, "route_final", `route_final cannot be changed: it is the default Direction`},
+			{`{"tun_mtu":"1300","route_final":"proxy-out"}`, "route_final", `route_final cannot be changed: it is the default Direction`},
 			{`{"tun_mtu":"1300","bind_interface":"en0"}`, "bind_interface", `bind_interface cannot be changed now: auto_detect_interface is on`},
 			{`{"tun_mtu":"1300","tls_record_fragment":"true"}`, "tls_record_fragment", `tls_record_fragment cannot be changed now: it depends on tls_fragment (now false)`},
 		}
