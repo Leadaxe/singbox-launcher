@@ -277,7 +277,7 @@ func exitFailText(r nettools.ExitResult) string {
 		return locale.T("No answer in time")
 	}
 	if text == "" {
-		return diagErrorText(r.Error)
+		return diagErrorLine(r.Error)
 	}
 	why := diagErrorText(r.Error)
 	if why == "" || why == nettools.NoSiteAnswer || r.FailedStage == nettools.StageDNS && why == locale.T("name not found") {

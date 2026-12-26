@@ -325,13 +325,13 @@ func dnsOutcomeText(a nettools.DNSAnswer) string {
 	if a.Error == "" {
 		return locale.T("No answer")
 	}
-	return diagErrorText(a.Error)
+	return diagErrorLine(a.Error)
 }
 
 func whoisResult(w nettools.WhoisReport) []fyne.CanvasObject {
 	title := locale.T("Who owns it")
 	if w.Outcome != nettools.OutcomeOK {
-		return []fyne.CanvasObject{fynewidget.NewSettingsBlock(title, fynewidget.NewSettingsRow(locale.T("The registry did not answer"), diagErrorText(w.Error), nil))}
+		return []fyne.CanvasObject{fynewidget.NewSettingsBlock(title, fynewidget.NewSettingsRow(locale.T("The registry did not answer"), diagErrorLine(w.Error), nil))}
 	}
 	var rows []fyne.CanvasObject
 	add := func(name string, value *string) {

@@ -365,7 +365,7 @@ func stunContent(ac *core.AppController, target core.CoreTarget) fyne.CanvasObje
 			fyne.Do(func() {
 				done()
 				if err != nil {
-					errL.SetText(diagErrorText(err.Error()))
+					errL.SetText(diagErrorLine(err.Error()))
 					errL.Show()
 					record(stunSaved{Server: server, Path: path, Direct: true, ErrText: errL.Text})
 					return

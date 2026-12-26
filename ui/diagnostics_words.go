@@ -4,6 +4,7 @@ package ui
 
 import (
 	"strings"
+	"unicode"
 
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/locale"
@@ -15,6 +16,16 @@ func diagErrorText(text string) string {
 		return words
 	}
 	return text
+}
+
+// diagErrorLine — то же отдельной строкой, с заглавной буквы.
+func diagErrorLine(text string) string {
+	words := []rune(diagErrorWords(text))
+	if len(words) == 0 {
+		return text
+	}
+	words[0] = unicode.ToUpper(words[0])
+	return string(words)
 }
 
 // diagFailedAt — на каком этапе сбой и почему; незнакомая ошибка ядра остаётся

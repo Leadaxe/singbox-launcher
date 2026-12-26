@@ -298,7 +298,7 @@ func buildDiagnosticsCheck(ac *core.AppController, target core.CoreTarget, body 
 			}
 			fyne.Do(func() {
 				if err != nil {
-					runErr.SetText(diagErrorText(err.Error()))
+					runErr.SetText(diagErrorLine(err.Error()))
 					runErr.Show()
 					return
 				}
@@ -347,7 +347,7 @@ func urlCheckResultText(res *services.ConnectionTestResult, stages map[uint32]se
 		}
 		return text, diagLevelError
 	case res.Error != "":
-		return diagErrorText(res.Error), diagLevelError
+		return diagErrorLine(res.Error), diagLevelError
 	case res.NoAnswer:
 		return locale.T("The site sent no answer"), diagLevelError
 	}
@@ -554,7 +554,7 @@ func stageTree(stages map[uint32]services.ConnectionTestStage, res *services.Con
 				body.Add(container.NewBorder(nil, nil, gap, nil, note))
 			}
 			if st.Result == services.StageFailed && st.Error != "" {
-				e := fynewidget.NewNote(strings.Repeat("    ", depth+1) + diagErrorText(st.Error))
+				e := fynewidget.NewNote(strings.Repeat("    ", depth+1) + diagErrorLine(st.Error))
 				if failed {
 					e.Importance = widget.DangerImportance
 				}
@@ -603,7 +603,7 @@ func fillDiagnosticsStages(box *fyne.Container, stages map[uint32]services.Conne
 
 	if res != nil && res.Error != "" {
 		l := newChainErrLabel()
-		l.SetText(diagErrorText(res.Error))
+		l.SetText(diagErrorLine(res.Error))
 		l.Show()
 		box.Add(l)
 	}
@@ -733,7 +733,7 @@ func fillDiagnosticsResponse(box *fyne.Container, res services.URLViaOutboundRes
 
 	if res.Error != "" {
 		l := newChainErrLabel()
-		l.SetText(diagErrorText(res.Error))
+		l.SetText(diagErrorLine(res.Error))
 		l.Show()
 		box.Add(l)
 		box.Refresh()

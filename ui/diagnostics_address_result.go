@@ -51,7 +51,7 @@ func addressResultText(s addressSaved) (string, int) {
 			return s.Way.DNS.Addresses[0], diagLevelSuccess
 		}
 		if s.Way != nil && s.Way.DNS.Error != "" {
-			return diagErrorText(s.Way.DNS.Error), diagLevelError
+			return diagErrorLine(s.Way.DNS.Error), diagLevelError
 		}
 		if target, err := nettools.ParseTarget(s.Link); err == nil && target.Kind() == nettools.KindIP {
 			return locale.T("This is an IP address, DNS is not asked"), diagLevelStopped
@@ -193,9 +193,9 @@ func dnsServerText(d nettools.RouteDNS) string {
 func whereRows(s addressSaved, route map[uint32]services.ConnectionTestStage, redraw func()) []fyne.CanvasObject {
 	r := *s.Way
 	if !wayKnown(r) {
-		note := diagErrorText(r.Error)
+		note := diagErrorLine(r.Error)
 		if r.DNS.Error != "" {
-			note = diagErrorText(r.DNS.Error)
+			note = diagErrorLine(r.DNS.Error)
 		}
 		if r.Outcome == nettools.OutcomeBusy {
 			note = locale.T("Too many checks at once, try again")
@@ -246,7 +246,7 @@ func whereRows(s addressSaved, route map[uint32]services.ConnectionTestStage, re
 	}
 	switch {
 	case r.DNS.Error != "":
-		server = diagErrorText(r.DNS.Error)
+		server = diagErrorLine(r.DNS.Error)
 	case r.DNS.Server != nil:
 		server = locale.Tf("Answered by %s", *r.DNS.Server)
 	}
