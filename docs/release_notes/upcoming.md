@@ -17,6 +17,8 @@
 - **An auto group can take the auto-select group of a Direction from the template**, for example `proxy-out-auto`: it is now in the list of members to add.
 - **The AI chat and the Debug API can rename and move your servers**: to a folder, out of it, between folders, and copy one to another folder; rules, groups, chains and detours follow. They can also delete a folder and keep its servers, and fill a folder from a subscription — on this computer and on a remote machine.
 - **The AI chat can now read and change the settings of the Configurator**: TUN and its fields, the local proxy, IPv6, MTU, TLS fragmentation, rule sets, Clash API, DNS cache and the rest of the Settings, Target and DNS tabs — on this computer and on a connected machine. Before, it could change only the log level. The same is available to scripts through the [Debug API](../API.md#settings-vars).
+- **The AI chat can now create a Direction and change it**: its name, node filter, default node, extra options and auto-select — on this computer and on a connected machine. A Direction of the template keeps following the template in everything you did not change, and Reset is available too. Before, a Direction could only be switched on or off, moved and deleted there. The same is available to scripts through the [Debug API](../API.md#direction-body).
+- **Configurator: a name such as `proxy-out-auto`, used by the auto-select of a Direction of the template, is now refused as taken.** Before, a Direction with that name was saved and clashed in the config.
 
 ### Technical / Internal
 - Contract 1.1.272.
@@ -36,6 +38,8 @@
 - **В авто-группу можно добавить группу автовыбора Направления из шаблона**, например `proxy-out-auto`: теперь она есть в списке при добавлении.
 - **AI-чат и Debug API умеют переименовывать и переносить ваши серверы**: в папку, из неё, между папками, а ещё копировать в другую папку; правила, группы, цепочки и detour идут следом. Могут и удалить папку, оставив её серверы, и наполнить папку из подписки — на этом компьютере и на удалённой машине.
 - **AI-чат теперь читает и меняет настройки Конфигуратора**: TUN и его поля, локальный прокси, IPv6, MTU, фрагментацию TLS, наборы правил, Clash API, кэш DNS и остальное на вкладках Settings, Target и DNS — на этом компьютере и на подключённой машине. Раньше он мог сменить только уровень журнала. То же доступно скриптам через [Debug API](../API.ru.md#settings-vars).
+- **AI-чат теперь создаёт Направления и меняет их**: имя, отбор серверов, сервер по умолчанию, дополнительные варианты и автовыбор — на этом компьютере и на подключённой машине. Направление шаблона во всём, чего вы не меняли, по-прежнему следует шаблону; есть и Reset. Раньше там можно было только включить, выключить, переставить или удалить Направление. То же доступно скриптам через [Debug API](../API.ru.md#direction-body).
+- **Конфигуратор: имя вроде `proxy-out-auto`, которое носит автовыбор Направления из шаблона, теперь считается занятым.** Раньше Направление с таким именем сохранялось, и в конфиге имена сталкивались.
 
 ### Техническое / Внутреннее
 - Контракт 1.1.272.

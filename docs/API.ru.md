@@ -243,7 +243,9 @@ curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application
 | PATCH | `/state/groups?tag=` | любые из тех же полей | Меняет одну группу; `members` заменяется целиком, `strategy` сливается по полям. За новым `tag` идут ссылки: правила, цепочки, Направления, другие группы, DNS-серверы. Группа внутри папки или подписки → `422`. Ответ: `group` |
 | DELETE | `/state/chains?tag=&folder=&target=`, `/state/groups?…` | — | Удаляет одну; правила, `route_final` и DNS-серверы, которые на неё вели, переходят на `target` |
 | PATCH | `/state/chains/enabled?tag=&folder=`, `/state/groups/enabled?…` | `{"enabled":bool}` | Цепочка, авто-группа |
-| GET | `/state/directions` | — | `{"directions":[{tag, enabled, type, source, preset?, main?, auto, include?, used_by, exit_count, exits_from, exits}], config_stale}`; `?tag=` — `{direction, body}`, тело после слияния с шаблоном и пресетами |
+| GET | `/state/directions` | — | `{"directions":[{tag, enabled, type, source, preset?, main?, auto, include?, changed_fields?, used_by, exit_count, exits_from, exits}], config_stale}`; `?tag=` — `{direction, body}`, тело после слияния с шаблоном и пресетами |
+| POST | `/state/directions` | `{"tag"?, "enabled"?, "filters"?, "preferredDefault"?, "addOutbounds"?, "auto"?, "options"?, "type"?, "comment"?}` | Добавляет Направление в конец списка, см. [ниже](#direction-body); без `tag` — первый свободный `vpn-N`. Ответ: `direction`, `body` |
+| PATCH | `/state/directions?tag=` | любые из тех же полей и `"reset":true` | Меняет присланные поля одного Направления. За новым `tag` идут ссылки: правила, цепочки, группы, DNS-серверы, другие Направления (`affected`); у Направления шаблона или пресета имя не меняется → `422`. Ответ: `direction`, `body` |
 | DELETE | `/state/directions?tag=&target=` | — | Удаляет Направление вместе с его `-auto`; всё, что на него вело, переходит на `target` |
 | PATCH | `/state/directions/enabled?tag=` | `{"enabled":bool}` | Направление |
 | GET | `/state/vars` | — | Поля вкладок **Settings**, **Target** и **DNS**, см. [ниже](#settings-vars): `{"vars":[…], "warning"?}`; `?name=` — `{var}` |
@@ -317,6 +319,23 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/
 Ответ `PATCH`: `vars` — присланные поля, `also_changed` — другие поля, чьё значение сменилось вслед за ними, `now_enabled` и `now_disabled`, `warning` — выключены и TUN, и локальный прокси. Погасшее поле можно прислать вместе с тем, которое его включает. `null` у секрета придумывает новый случайный. Негодное значение, незнакомое имя, погасшее или отсутствующее поле → `422` с `field: "vars.<имя>"`, значение не строкой → `400`. Адреса и сроки заранее не проверяются, как и в окне. На macOS `tun` не выключается, пока работает ядро этого компьютера.
 
 `/state/log-level` и скаляры `/state/dns` — те же поля; ядро перезапускает только `PATCH /state/log-level`.
+
+<a id="direction-body"></a>**Тело Направления** — поля одни у `POST`, `PATCH` и `body` в `GET /state/directions?tag=`:
+
+- `filters` — какие серверы берёт. `{"tag":"/NL|DE/i"}` — имя подходит под регулярное выражение, `"!/NL|DE/i"` — все остальные, без косых черт — ровно это имя. Имя — как в конфиге, с префиксом подписки. Другие ключи: `label`, `host`, `scheme`, `comment`, `flow`. Объект сливается по ключам; `{"tag":null}` — все серверы.
+- `preferredDefault` — сервер по умолчанию, в той же форме; только для `selector`.
+- `addOutbounds` — что предлагается кроме серверов, весь список: `direct-out`, `block-out`, Направления, стоящие в списке выше, имя папки, показанной одним сервером.
+- `auto` — автовыбор, парная группа `<tag>-auto`: `null` — выключен, `{}` — включён с обычными настройками. Поля — те же, что у `strategy` [авто-группы](#auto-groups), только режим новой — `fastest`; сливаются по одному.
+- `options` — ключи группы как есть: `interrupt_exist_connections`, `default`; сливаются, `null` убирает ключ. `type` — `selector` или `urltest`. `comment`.
+
+`null` вместо поля возвращает его к шаблону или пресету, у своего Направления — к значению нового (`auto: null` выключает автовыбор). `reset: true` снимает все изменения Направления шаблона или пресета, как Reset в окне, а потом применяет остальные поля запроса. `changed_fields` в `direction` — что изменено поверх шаблона.
+
+Занятый `tag`, негодное регулярное выражение, сервер или незнакомое имя в `addOutbounds`, Направление ниже по списку, круг → `422` с `field` и причиной; незнакомое поле → `400`. Основное и единственное включённое не выключаются → `409`.
+
+```bash
+curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  "$API/state/directions?tag=proxy-out" -d '{"filters":{"tag":"!/RU/i"},"auto":{"mode":"hold"}}' | jq .body
+```
 
 <a id="состояние-сервера"></a>**Состояние сервера** — одни поля у `/state/servers`, узлов подписки, цепочек и авто-групп, и те же у машины:
 
@@ -948,6 +967,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 | `core/debugapi/state_vars_endpoints.go` | `/state/vars`; правила, общие с Конфигуратором, — `core/stateedit/vars.go` и `core/template/settings_rows.go` |
 | `core/debugapi/state_copy_endpoints.go` | `POST /state/servers/copy`, `/state/folders/copy`; копирует код Конфигуратора (`ui/configurator/business/state_copy.go`), который UI ставит через `AppController.StateCopies` |
 | `core/debugapi/state_move_endpoints.go` | Имя и место сервера, удаление папки с сохранением серверов, `/state/folders/fill`; код — `ui/configurator/business/state_node_move.go` через `AppController.StateCopies` |
+| `core/debugapi/state_direction_endpoints.go` | `POST` и `PATCH /state/directions`. Правила — `core/stateedit/direction_edit.go` и `direction_names.go`, их же зовёт окно Направления |
 | `core/debugapi/state_container_endpoints.go`, `state_order_endpoints.go`, `state_server_endpoints.go` | `PATCH` подписки, папки и настроек сервера, порядок, `/state/route`, возврат Направлений. Что идёт за переименованием — код Конфигуратора (`ui/configurator/business/state_container.go`), он подключается через `AppController.StateEdits` |
 | `core/debugapi/launcher_endpoints.go`, `remote_registry_endpoints.go` | `/settings`, `/config/built`, загрузка шаблона, переводов и наборов правил, кэш DNS; порядок и перенос машин |
 | `core/debugapi/mutation_log.go` | Журнал мутаций: строка в логе лаунчера на каждый `POST`/`PATCH`/`PUT`/`DELETE` |
