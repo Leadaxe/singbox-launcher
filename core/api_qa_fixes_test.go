@@ -375,9 +375,9 @@ func TestRefusalsSayWhatIsWrong(t *testing.T) {
 // отказы и места ссылок зовут именем от провайдера, а без него — хостом: полный
 // адрес несёт ключ.
 func TestSubscriptionIsNamedAsInTheList(t *testing.T) {
-	for _, tc := range []struct{ title, want string }{{"Liberty VPN", "Liberty VPN"}, {"", "sub.example"}} {
+	for _, tc := range []struct{ name, title, want string }{{"Mine", "Liberty VPN", "Mine"}, {"", "Liberty VPN", "Liberty VPN"}, {"", "", "sub.example"}} {
 		b := newQABench(t, func(st *state.State) {
-			sub := state.NewSubscriptionSource("", "https://sub.example/SECRETKEY")
+			sub := state.NewSubscriptionSource(tc.name, "https://sub.example/SECRETKEY")
 			sub.ID, sub.Nodes = "SUB", []state.Node{qaServer("s1")}
 			sub.Replace = &state.FolderReplace{Mode: state.FolderReplaceManual, Tag: "Fold"}
 			sub.Detour = &state.NodeLink{Tag: "hop"}

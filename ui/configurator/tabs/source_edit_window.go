@@ -242,11 +242,7 @@ func showSourceEditWindowAt(
 		s := mm.Sources[sourceIndex]
 		switch s.Kind {
 		case wizardmodels.SourceKindSubscription:
-			if s.Meta != nil && strings.TrimSpace(s.Meta.ProfileTitle) != "" {
-				fullTitleSrc = s.Meta.ProfileTitle
-			} else if s.URL != "" {
-				fullTitleSrc = s.URL
-			}
+			fullTitleSrc = wizardbusiness.SourceDisplayName(s)
 		case wizardmodels.SourceKindFolder:
 			// SPEC 116 W4 (Д3, критерий A8): у папки нет ни URL, ни
 			// ProfileTitle — без своей ветки заголовок падал в default и

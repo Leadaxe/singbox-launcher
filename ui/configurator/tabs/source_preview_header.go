@@ -55,7 +55,7 @@ func sourcePreviewCard(src *corestate.Source) fyne.CanvasObject {
 	}
 	meta := diagOf(src)
 
-	title := sourcePreviewCardTitle(src, meta)
+	title := sourcePreviewCardTitle(src)
 	announce := sourcePreviewAnnounceText(meta)
 	support := supportLinkButton(meta)
 
@@ -92,10 +92,7 @@ func sourcePreviewCard(src *corestate.Source) fyne.CanvasObject {
 }
 
 // sourcePreviewCardTitle — как источник зовут в шапке Preview.
-func sourcePreviewCardTitle(src *corestate.Source, meta *sourceDiag) string {
-	if t := strings.TrimSpace(meta.profileTitle()); t != "" {
-		return t
-	}
+func sourcePreviewCardTitle(src *corestate.Source) string {
 	return strings.TrimSpace(wizardbusiness.SourceDisplayName(*src))
 }
 

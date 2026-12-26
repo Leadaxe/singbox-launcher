@@ -829,8 +829,8 @@ type rootRows struct {
 
 // name — как источник зовут в строке и в окнах.
 //
-// У папки своё имя (Source.Name), у подписки — имя от провайдера, своё или
-// адрес. У сервера, цепочки и группы — подпись, а без неё тег: под ним
+// У папки своё имя (Source.Name), у подписки — своё, имя от провайдера или
+// хост адреса. У сервера, цепочки и группы — подпись, а без неё тег: под ним
 // источник знают правила, и «Source N» вместо него прятал бы единственный
 // опознавательный признак.
 func (r *rootRows) name(i int) string {
@@ -847,7 +847,7 @@ func (r *rootRows) name(i int) string {
 	case corestate.SourceKindFolder:
 		return first(src.Name)
 	case corestate.SourceKindSubscription:
-		return first(diagOf(src).profileTitle(), src.Name, src.URL)
+		return first(wizardbusiness.SourceDisplayName(*src))
 	}
 	origin, tag, label := "", "", ""
 	if src.Origin != nil {
