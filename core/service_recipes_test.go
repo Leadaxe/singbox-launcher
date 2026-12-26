@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"singbox-launcher/core/services"
-	"singbox-launcher/internal/constants"
 )
 
 // TestServiceRecipes — табличная проверка чистой логики окна Service
@@ -355,42 +354,5 @@ func TestCommandsRecipe(t *testing.T) {
 		if got := assetSuffixFor(c.goos, c.goarch, c.platform); got != c.want {
 			t.Errorf("assetSuffixFor(%s/%s, %q) = %q, want %q", c.goos, c.goarch, c.platform, got, c.want)
 		}
-	}
-}
-
-// A machine is judged against its own line: on 1.14 it is out of date only behind
-// the last 1.14, and moving it to the pinned line does not check the config of the
-// line that runs.
-func TestMachineCoreLine(t *testing.T) {
-	last, pin := constants.RequiredCoreVersion114, constants.RequiredCoreVersion
-	for running, want := range map[string]struct {
-		target    string
-		older     bool
-		otherLine bool
-	}{
-		"1.14.10-lx.60":     {last, true, false},
-		last:                {pin, false, true},
-		"1.15.0-lx.1-rc.12": {pin, true, false},
-		pin:                 {pin, false, false},
-		"unknown":           {pin, false, false},
-	} {
-		p := ServicePlatform{GOOS: "linux", GOARCH: "arm64", Init: ServiceInitProcd}
-		r := BuildServiceRecipes(ServiceRecipeInput{Platform: p, Paths: DefaultServicePaths(p), Running: running})
-		if got := MachineCoreTarget(running); got != want.target || MachineCoreOlder(running) != want.older || r.OtherLine != want.otherLine {
-			t.Errorf("%s: target %s, older %v, other line %v; want %+v", running, got, MachineCoreOlder(running), r.OtherLine, want)
-		}
-		if strings.Contains(r.Steps[ServiceStepCoreCheck].Command, "last_good.json") == want.otherLine {
-			t.Errorf("%s: check: %s", running, r.Steps[ServiceStepCoreCheck].Command)
-		}
-	}
-}
-
-// A router that stays on the last 1.14 core gets its config without a refusal and
-// without the question about an old core.
-func TestDeployToRouterOn114(t *testing.T) {
-	v := constants.RequiredCoreVersion114
-	h := services.RemoteHealth{Reachable: true, CoreStatus: "started", Version: v, ActiveSHA: "a", LastGoodSHA: "a"}
-	if ok, reasons := autoDeployDecision("a", "b", h, "", MachineRequiredCore(v)); !ok || MachineCoreOlder(v) {
-		t.Fatalf("a router on %s: %v, old %v", v, reasons, MachineCoreOlder(v))
 	}
 }

@@ -2475,6 +2475,12 @@
   "Building the config…": {
     "value": "Конфиг собирается…"
   },
+  "The core on this machine was changed. Press Deploy: the config will be written for %s.": {
+    "value": "Ядро на этой машине сменили. Нажмите Deploy: конфиг запишется под %s."
+  },
+  "press Deploy": {
+    "value": "нажмите Deploy"
+  },
   "The machine runs a different config than the one saved here. Press Deploy to send it.": {
     "value": "На машине работает не тот конфиг, что сохранён здесь. Нажмите «Отправить», чтобы доставить его."
   },
@@ -4953,9 +4959,6 @@
   "Enable and start it": {
     "value": "Включить и запустить"
   },
-  "Expect with_lxd among the build tags, the same sha256 as in step 1 and OK on the last line. The current config is not checked: it is written for the core that runs now, and the new one may not read it. No OK — do not swap; remove the upload to free the memory (about 74 MB, on OpenWrt /tmp is RAM): rm -f %s": {
-    "value": "Ожидается with_lxd среди тегов сборки, тот же sha256, что в шаге 1, и OK последней строкой. Текущий конфиг не проверяется: он написан для ядра, которое работает сейчас, и новое может его не прочитать. Нет OK — не заменяйте; удалите загруженный файл, чтобы освободить память (около 74 МБ, на OpenWrt /tmp — это оперативная память): rm -f %s"
-  },
   "Expect with_lxd among the build tags, the same sha256 as in step 1 and OK on the last line: check prints nothing when the config passes. No OK — do not swap; remove the upload to free the memory (about 74 MB, on OpenWrt /tmp is RAM): rm -f %s": {
     "value": "Ожидается with_lxd среди тегов сборки, тот же sha256, что в шаге 1, и OK последней строкой: check при успехе ничего не пишет. Нет OK — не заменяйте; удалите загруженный файл, чтобы освободить память (около 74 МБ, на OpenWrt /tmp — это оперативная память): rm -f %s"
   },
@@ -5076,8 +5079,8 @@
   "Plain mode (tls:false): Bearer secret": {
     "value": "Режим без TLS (tls:false): Bearer-секрет"
   },
-  "Puts the last backed-up core back and restarts the service. After a move between core lines (1.15 back to 1.14) press Deploy: the config is written differently for each.": {
-    "value": "Возвращает последнее ядро из бэкапа и перезапускает службу. После перехода между линиями ядра (с 1.15 обратно на 1.14) нажмите Deploy: конфиг для них пишется по-разному."
+  "Puts the backed-up core back and restarts the service.": {
+    "value": "Возвращает ядро из бэкапа и перезапускает службу."
   },
   "Re-pair when the error says \"certificate changed\" or \"not paired\", the service was reinstalled or its state dir was wiped.": {
     "value": "Пере-сопрягайтесь, когда ошибка говорит «certificate changed» или «not paired», службу переустановили или стёрли её каталог состояния."
@@ -5182,15 +5185,6 @@
   },
   "The daemon has not reported its core version yet (required %s).": {
     "value": "Демон ещё не сообщал версию ядра (требуется %s)."
-  },
-  "The header should now say %s. Press Deploy on the machine's row at once: until then the machine has no VPN, its config is still written for the previous core.": {
-    "value": "Теперь в шапке должно быть %s. Сразу нажмите Deploy в строке машины: до этого VPN на машине не работает, её конфиг ещё написан для прежнего ядра."
-  },
-  "Move to core %s": {
-    "value": "Перейти на ядро %s"
-  },
-  "Check before swapping: build tags": {
-    "value": "Проверьте до замены: теги сборки"
   },
   "The header should now say %s · started.": {
     "value": "Теперь в шапке должно быть %s · started."

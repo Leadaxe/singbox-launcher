@@ -247,7 +247,7 @@ func (ac *AppController) autoDeployHealthyMachine(registry *services.RemoteRegis
 		setProgress(settled)
 		return skip(shaAfter, "config unchanged")
 	}
-	if ok, reasons := autoDeployDecision(base, shaAfter, h, d.CoreWarnAck, MachineRequiredCore(h.Version)); !ok {
+	if ok, reasons := autoDeployDecision(base, shaAfter, h, d.CoreWarnAck, constants.RequiredCoreVersion); !ok {
 		if base == h.ActiveSHA {
 			// Машина не готова: собранное ждёт следующего тика.
 			setProgress(services.AutoDeployProgress{NodesSHA: nodesSHA, BuiltSHA: shaAfter, BaseSHA: h.ActiveSHA})

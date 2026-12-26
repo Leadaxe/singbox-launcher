@@ -7,17 +7,15 @@ import (
 	"testing"
 
 	"singbox-launcher/core/state"
+	"singbox-launcher/internal/constants"
 )
 
 // TestRealCoreRejectedNode — a WARP server without a key, written by hand, costs the
 // config one server on every core: the words of the refusal differ, the safety net
-// knows both. REAL_CORE_PREVIOUS — the core machines may stay on, next to the pinned one.
+// knows both. The second core is the one a person may choose, of the next line.
 func TestRealCoreRejectedNode(t *testing.T) {
 	requireRealCoreTest(t)
-	versions := []string{""}
-	if v := os.Getenv("REAL_CORE_PREVIOUS"); v != "" {
-		versions = append(versions, v)
-	}
+	versions := []string{"", constants.PreviewCoreVersion}
 	for _, version := range versions {
 		name := version
 		if name == "" {

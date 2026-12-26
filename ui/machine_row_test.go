@@ -43,7 +43,7 @@ func TestMachineRowConnectsOnScreen(t *testing.T) {
 			registry: services.NewRemoteRegistry(data),
 			rows:     map[string]*machineRow{}, health: map[string]services.RemoteHealth{},
 			connectAttempt: map[string]int{}, moreOpen: map[string]bool{"m": true}, liveness: map[string]machineLiveness{},
-			builtSums: map[string]builtConfigSum{}, deployDrift: map[string]bool{}, unbuilt: map[string]bool{}, building: map[string]bool{},
+			builtSums: map[string]builtConfigSum{}, builtForCore: map[string]builtForCore{}, deployDrift: map[string]bool{}, unbuilt: map[string]bool{}, building: map[string]bool{},
 		}
 		row := newMachineRow(p)
 		row.update(d, false)

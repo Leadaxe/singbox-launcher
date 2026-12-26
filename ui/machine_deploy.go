@@ -3,6 +3,7 @@
 package ui
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core"
+	coreconfig "singbox-launcher/core/config"
 	"singbox-launcher/core/events"
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/constants"
@@ -152,7 +154,7 @@ func (p *machineListPanel) deployBuilt(d services.RemoteDaemon) {
 	// предупреждение с «Deploy anyway» (SPEC 161 §4.3): старое ядро может
 	// отвергнуть конфиг и откатиться на last-good. Запрета нет.
 	version := p.health[d.ID].Version
-	if core.MachineCoreOlder(version) && d.CoreWarnAck != version {
+	if core.CompareCoreVersion(version, constants.RequiredCoreVersion) == core.CoreVersionOlder && d.CoreWarnAck != version {
 		p.confirmDeployOldCore(d, version, config)
 		return
 	}
@@ -220,7 +222,7 @@ func rejectedResourceLines(items []string) string {
 // в записи машины, и смена ядра возвращает предупреждение.
 func (p *machineListPanel) confirmDeployOldCore(d services.RemoteDaemon, version string, config []byte) {
 	win := p.ac.UIService.MainWindow
-	text := fynewidget.NewLevelLabel(locale.Tf(machinesDeployOldCoreText, d.Name, version, core.MachineRequiredCore(version)), widget.WarningImportance)
+	text := fynewidget.NewLevelLabel(locale.Tf(machinesDeployOldCoreText, d.Name, version, constants.RequiredCoreVersion), widget.WarningImportance)
 	ack := widget.NewCheck(locale.Tf("Don't ask again for %s on this machine", core.CoreBuildShort(version)), nil)
 
 	var dlg dialog.Dialog
@@ -274,6 +276,32 @@ func (p *machineListPanel) builtConfigSHA(id string) string {
 func (p *machineListPanel) configDrift(id string, h services.RemoteHealth) bool {
 	sum := p.builtConfigSHA(id)
 	return sum != "" && sum != h.ActiveSHA
+}
+
+// builtForCore — ответ needsDeployForCore и то, по чему он посчитан.
+type builtForCore struct {
+	sum, version string
+	other        bool
+}
+
+// needsDeployForCore — ядро на машине сменили, и собранный конфиг написан в форме
+// другого: Deploy запишет его под ядро, которое отвечает. После него файл здесь —
+// тот, что отправлен, и ответ снова «нет». Считается раз на файл и версию.
+func (p *machineListPanel) needsDeployForCore(id string, h services.RemoteHealth) bool {
+	sum := p.builtConfigSHA(id)
+	if sum == "" || h.Err != "" || h.Version == "" {
+		return false
+	}
+	if c, ok := p.builtForCore[id]; ok && c.sum == sum && c.version == h.Version {
+		return c.other
+	}
+	raw, err := os.ReadFile(platform.GetRemoteConfigPathFor(p.ac.FileService.Layout.Data, id))
+	if err != nil {
+		return false
+	}
+	c := builtForCore{sum: sum, version: h.Version, other: !bytes.Equal(raw, coreconfig.GateConfigJSONForCore(raw, h.Version))}
+	p.builtForCore[id] = c
+	return c.other
 }
 
 // autoDeployRecordText — строка журнала авто-деплоя для окна ⓘ:

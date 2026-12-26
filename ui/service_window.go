@@ -11,6 +11,7 @@ import (
 	fynetooltip "github.com/dweymouth/fyne-tooltip"
 
 	"singbox-launcher/core"
+	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/fynewidget"
@@ -241,7 +242,7 @@ func (v *serviceView) render() {
 	if remote {
 		in.SSH = ssh
 	}
-	if v.download != nil && v.download.matches(core.MachineCoreTarget(s.Running), s.Platform.GOOS, s.Platform.GOARCH, s.Platform.Packed) {
+	if v.download != nil && v.download.matches(s.Platform.GOOS, s.Platform.GOARCH, s.Platform.Packed) {
 		in.Uploaded = v.download.path()
 	}
 	c := &serviceTabCtx{
@@ -363,7 +364,7 @@ func (v *serviceView) onInitChanged(option string) {
 
 // serviceCoreHeaderLine — «Core <running> (required <req>)».
 func serviceCoreHeaderLine(s serviceSnapshot) fyne.CanvasObject {
-	req := serviceRequiredCore(s)
+	req := constants.RequiredCoreVersion
 	switch {
 	case s.Running == "":
 		return serviceNoteLabel(locale.Tf("Core version unknown (required %s)", req), widget.MediumImportance)
@@ -465,9 +466,9 @@ func (v *serviceView) section(key, title string, content fyne.CanvasObject) fyne
 // пересоздаётся, если платформу машины или сжатость её ядра поменяли).
 // Суффикс ассета из паспорта приехал позже — подхватывается до следующего
 // скачивания.
-func (v *serviceView) coreDownload(p core.ServicePlatform, version string) *targetCoreDownload {
-	if v.download == nil || !v.download.matches(version, p.GOOS, p.GOARCH, p.Packed) {
-		v.download = newTargetCoreDownload(v.ac, v.win, version, p.GOOS, p.GOARCH, p.Platform, p.Packed, v.render)
+func (v *serviceView) coreDownload(p core.ServicePlatform) *targetCoreDownload {
+	if v.download == nil || !v.download.matches(p.GOOS, p.GOARCH, p.Packed) {
+		v.download = newTargetCoreDownload(v.ac, v.win, p.GOOS, p.GOARCH, p.Platform, p.Packed, v.render)
 	} else if !v.download.busy {
 		v.download.platform = p.Platform
 	}

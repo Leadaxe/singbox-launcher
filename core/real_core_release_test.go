@@ -356,28 +356,36 @@ func checkNodeAlone(t *testing.T, binary, version string, body json.RawMessage) 
 // TestRealCoreChecksSameAsPrevious — what the previous core accepted the pinned
 // one accepts too: node by node, and in the config the launcher builds of all of
 // them with every rule preset of the template.
+// The same for the core a person may choose, against the pinned one.
 func TestRealCoreChecksSameAsPrevious(t *testing.T) {
 	requireRealCoreTest(t)
-	previous := previousRealCore(t)
+	for _, pair := range [][2]string{{previousRealCore(t), constants.RequiredCoreVersion}, {constants.RequiredCoreVersion, constants.PreviewCoreVersion}} {
+		t.Run(pair[1], func(t *testing.T) { checksSame(t, pair[0], pair[1]) })
+	}
+}
+
+func checksSame(t *testing.T, previous, next string) {
 	captureLauncherLog(t)
 	sources, nodes := corpusSources(t)
 	launchers := []*spec129Launcher{newRealCoreLauncher(t), newRealCoreLauncher(t)}
 	installRealCore(t, launchers[0].ac, previous)
-	installRealCore(t, launchers[1].ac, "")
+	installRealCore(t, launchers[1].ac, next)
 
-	versions := []string{previous, constants.RequiredCoreVersion}
-	otherLine := otherCoreLine(previous, constants.RequiredCoreVersion)
+	versions := []string{previous, next}
+	_, wasNew := parseNewLine(previous)
+	_, isNew := parseNewLine(next)
+	otherLine := wasNew != isNew
 	// Broken nodes 1.14 found out only at the start, 1.15 names them in check: the
 	// build switches such a node off by the answer of the core.
 	strict := regexp.MustCompile(`invalid key length|h1 and h2 must not overlap`)
 	answers := make([][2]string, len(nodes))
-	next := make(chan int)
+	queue := make(chan int)
 	var wg sync.WaitGroup
 	for w := 0; w < runtime.NumCPU(); w++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			for i := range next {
+			for i := range queue {
 				for k, l := range launchers {
 					answers[i][k] = checkNodeAlone(t, l.ac.FileService.SingboxPath, versions[k], nodes[i].body)
 				}
@@ -385,9 +393,9 @@ func TestRealCoreChecksSameAsPrevious(t *testing.T) {
 		}()
 	}
 	for i := range nodes {
-		next <- i
+		queue <- i
 	}
-	close(next)
+	close(queue)
 	wg.Wait()
 	accepted, kinds := 0, map[string]int{}
 	for i, a := range answers {
@@ -810,12 +818,11 @@ func runRealCore(t *testing.T, version string) {
 	}
 }
 
-// TestRealCoreMove — a person with the previous core presses Update on Local, then
-// puts the previous core back: each start writes the config for the core that is
-// there, and the traffic goes.
+// TestRealCoreMove — a person takes the core of the next line on this computer, then
+// goes back: each start writes the config for the core that is there, and the traffic
+// goes.
 func TestRealCoreMove(t *testing.T) {
 	requireRealCoreTest(t)
-	previous := previousRealCore(t)
 	captureLauncherLog(t)
 	app := fynetest.NewApp()
 	t.Cleanup(app.Quit)
@@ -836,7 +843,7 @@ func TestRealCoreMove(t *testing.T) {
 	}
 	ac.StateService.MarkConfigStale()
 	t.Cleanup(ac.ProcessService.Stop)
-	for _, version := range []string{previous, constants.RequiredCoreVersion, previous} {
+	for _, version := range []string{constants.RequiredCoreVersion, constants.PreviewCoreVersion, constants.RequiredCoreVersion} {
 		installRealCore(t, ac, version)
 		if runtime.GOOS == "linux" {
 			if out, err := exec.Command("sh", "-c", platform.GetSetCapCommand(ac.FileService.SingboxPath)).CombinedOutput(); err != nil {

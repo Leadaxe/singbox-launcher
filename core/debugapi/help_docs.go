@@ -766,7 +766,7 @@ var endpointDocs = map[string]endpointDoc{
 			may("overwrite", "boolean", "true — replace the existing profile")),
 	},
 	"GET /remote/machines/{id}/health": {
-		Description: "Is the machine reachable and what runs on it: reachable, error, core_status, last_error, version, active_sha (config in use), last_good_sha, uptime_seconds, core_required (a machine on core 1.14 is compared with the last 1.14 core, it need not move to 1.15), core_outdated.",
+		Description: "Is the machine reachable and what runs on it: reachable, error, core_status, last_error, version, active_sha (config in use), last_good_sha, uptime_seconds, core_required, core_outdated.",
 	},
 	"POST /remote/machines/{id}/core/start":    {Description: "Starts the core of the machine."},
 	"POST /remote/machines/{id}/core/stop":     {Description: "Stops the core of the machine: everyone who uses the VPN through it loses it."},

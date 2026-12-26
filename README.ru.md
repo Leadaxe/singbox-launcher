@@ -250,7 +250,7 @@ Matchers покрывают полную поверхность sing-box: domain
 
 ![Настройки TUN и вкладка «Диагностика»](docs/screenshots/05-tun-settings-and-diagnostics.png)
 
-TUN inbound (системный VPN-драйвер), MTU, выбор стека (system / go; на машине с ядром 1.14 — system / gvisor), TLS root certificate store, URLTest target и интервал, кастомный proxy-in inbound — всё в визарде, без редактирования JSON.
+TUN inbound (системный VPN-драйвер), MTU, выбор стека (system / gvisor; с ядром 1.15 — system / go), TLS root certificate store, URLTest target и интервал, кастомный proxy-in inbound — всё в визарде, без редактирования JSON.
 
 Вкладка Settings конфигуратора разбита на разделы: TUN, Local proxy, Network, TLS Fragmentation, Sniff guard, QUIC, WireGuard, Auto Proxy, General, Rule-sets, Clash API, DNS. Настройки, которых нет в обычном sing-box:
 

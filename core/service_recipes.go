@@ -309,9 +309,6 @@ type ServiceRecipes struct {
 	ScratchPath   string
 	// BackupPath — куда core_swap копирует текущее ядро. Пусто вне Linux.
 	BackupPath string
-	// OtherLine — заливаемое ядро другой линии (1.14 → 1.15): шаг проверки не
-	// сверяет с ним текущий конфиг, он написан для прежнего ядра.
-	OtherLine bool
 	// Unsupported — рецептов под эту init-систему нет (openrc): Steps
 	// пустые, окно пишет строку «no recipes for openrc» (SPEC 162 §4.1).
 	Unsupported bool
@@ -465,13 +462,8 @@ func (b *recipeBuilder) linux() {
 	}
 	b.add(upload)
 	// check при успехе молчит — OK в конце и есть «проверка прошла».
-	b.out.OtherLine = otherCoreLine(b.in.Running, MachineCoreTarget(b.in.Running))
-	check := " version && " + CoreUploadPath + " check -c " + lastGoodFile + " && echo OK"
-	if b.out.OtherLine {
-		check = " version && echo OK"
-	}
 	b.add(ServiceStep{ID: ServiceStepCoreCheck, Command: "chmod +x " + CoreUploadPath + " && sha256sum " + CoreUploadPath + " && " +
-		CoreUploadPath + check, NeedsRoot: true}, p.StateDir)
+		CoreUploadPath + " version && " + CoreUploadPath + " check -c " + lastGoodFile + " && echo OK", NeedsRoot: true}, p.StateDir)
 	backup := b.backupPath(procd, exeRaw)
 	b.out.BackupPath = backup
 	// После start — версия нового бинаря и состояние службы (procd: running,

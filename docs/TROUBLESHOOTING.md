@@ -699,10 +699,6 @@ router. The example is OpenWrt on `root@192.168.10.1`, `linux/arm64`, from
    ```sh
    rm -f /tmp/sing-box.new
    ```
-
-   Moving from core 1.14 to 1.15, leave `check …` out: a config with a WARP (MASQUE)
-   server written for 1.14 does not load on 1.15. After step 4 press **Deploy** in the
-   launcher at once: it writes the config for the new core. The same after a roll back to 1.14.
 4. **Back up, swap, restart:**
 
    ```sh

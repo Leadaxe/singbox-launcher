@@ -33,12 +33,10 @@ const (
 	serviceNothingHelpsText   = "Nothing helps? Reinstall the core (Core section)."
 	serviceUploadOpenWrtText  = "Upload it (streamed over ssh — scp does not work on OpenWrt)"
 	serviceCheckHintText      = "Expect with_lxd among the build tags, the same sha256 as in step 1 and OK on the last line: check prints nothing when the config passes. No OK — do not swap; remove the upload to free the memory (about 74 MB, on OpenWrt /tmp is RAM): rm -f %s"
-	serviceCheckLineHintText  = "Expect with_lxd among the build tags, the same sha256 as in step 1 and OK on the last line. The current config is not checked: it is written for the core that runs now, and the new one may not read it. No OK — do not swap; remove the upload to free the memory (about 74 MB, on OpenWrt /tmp is RAM): rm -f %s"
-	serviceDeployAfterText    = "The header should now say %s. Press Deploy on the machine's row at once: until then the machine has no VPN, its config is still written for the previous core."
 	serviceSwapHintText       = "The current core is kept as %s. The last lines show the new core's version and the service state: running (procd) or active (systemd)."
 	serviceUploadCmdText      = "Run it in Command Prompt (cmd), not PowerShell: PowerShell does not support the < redirection."
 	serviceHeaderAfterText    = "The header should now say %s · started."
-	serviceRollbackDangerText = "Puts the last backed-up core back and restarts the service. After a move between core lines (1.15 back to 1.14) press Deploy: the config is written differently for each."
+	serviceRollbackDangerText = "Puts the backed-up core back and restarts the service."
 	serviceScratchHintText    = "Save this as %s on the machine, then enable and start it:"
 	serviceSysupgradeText     = "Add %s to /etc/sysupgrade.conf, or a firmware upgrade will drop it."
 	serviceRemoveDangerText   = "Stops the daemon and removes its service definition. The state (keys, clients, last-good) stays."
@@ -190,7 +188,7 @@ func buildNotRunningTab(c *serviceTabCtx) fyne.CanvasObject {
 
 func buildCoreTab(c *serviceTabCtx) fyne.CanvasObject {
 	s := c.s
-	req := serviceRequiredCore(s)
+	req := constants.RequiredCoreVersion
 	verdict := serviceCoreVerdict(s)
 	var lead fyne.CanvasObject
 	switch {
@@ -214,7 +212,7 @@ func buildCoreTab(c *serviceTabCtx) fyne.CanvasObject {
 	case c.rec.Unsupported:
 		serviceAdd(box, serviceNoteLabel(locale.T(serviceOpenRCText), widget.MediumImportance))
 	case s.Local != nil:
-		buildLocalCore(c, box, selfUpdate && localCoreSelfUpdates(s.Running) && core.SelfUpdateReachesRequired())
+		buildLocalCore(c, box, selfUpdate && localCoreSelfUpdates(s.Running))
 	case s.Platform.GOOS == "linux":
 		buildLinuxCore(c, box, verdict)
 	default:
@@ -256,7 +254,7 @@ func buildLocalCore(c *serviceTabCtx, box *fyne.Container, selfUpdate bool) {
 		return
 	}
 	serviceAdd(box, serviceNoteLabel(locale.Tf(serviceLocalCoreText, l.LauncherVersion, constants.RequiredCoreVersion), widget.MediumImportance))
-	if c.v.cmdBar.cm() != nil && !localCoreSelfUpdates(c.s.Running) {
+	if c.v.cmdBar.cm() != nil {
 		serviceAdd(box, serviceNoteLabel(locale.T(serviceLocalNoUpdateText), widget.MediumImportance))
 	}
 	if l.KeptVersion != "" {
@@ -281,7 +279,6 @@ func buildLocalCore(c *serviceTabCtx, box *fyne.Container, selfUpdate bool) {
 // «Reinstall the same version»; новее закреплённой — рецепта нет: он понизил бы ядро.
 func buildLinuxCore(c *serviceTabCtx, box *fyne.Container, verdict core.CoreVersionVerdict) {
 	s := c.s
-	target := core.MachineCoreTarget(s.Running)
 	procd := s.Platform.Init == core.ServiceInitProcd
 	upload := locale.T("Upload it (streamed over ssh)")
 	if procd {
@@ -291,28 +288,18 @@ func buildLinuxCore(c *serviceTabCtx, box *fyne.Container, verdict core.CoreVers
 	if c.rec.Steps[core.ServiceStepCoreUpload].ForCmd {
 		uploadHint = locale.T(serviceUploadCmdText)
 	}
-	checkTitle, checkHint := locale.T("Check before swapping: build tags and the current config"), locale.Tf(serviceCheckHintText, core.CoreUploadPath)
-	last := serviceStepTitle(serviceNumbered(5, locale.Tf(serviceHeaderAfterText, target)))
-	if c.rec.OtherLine {
-		checkTitle, checkHint = locale.T("Check before swapping: build tags"), locale.Tf(serviceCheckLineHintText, core.CoreUploadPath)
-		last = serviceStepTitle(serviceNumbered(5, locale.Tf(serviceDeployAfterText, target)))
-	}
 	recipe := serviceVBox(
 		serviceStepTitle(serviceNumbered(1, locale.Tf("Get the core for %s/%s", s.Platform.GOOS, s.Platform.GOARCH))),
-		c.v.coreDownload(s.Platform, target).object(),
+		c.v.coreDownload(s.Platform).object(),
 		c.step(2, upload, uploadHint, core.ServiceStepCoreUpload, false),
-		c.step(3, checkTitle, checkHint, core.ServiceStepCoreCheck, false),
+		c.step(3, locale.T("Check before swapping: build tags and the current config"), locale.Tf(serviceCheckHintText, core.CoreUploadPath), core.ServiceStepCoreCheck, false),
 		c.step(4, locale.T("Back up, swap, restart"), locale.Tf(serviceSwapHintText, c.rec.BackupPath), core.ServiceStepCoreSwap, true),
-		last,
+		serviceStepTitle(serviceNumbered(5, locale.Tf(serviceHeaderAfterText, constants.RequiredCoreVersion))),
 	)
 	switch verdict {
 	case core.CoreVersionNewer:
 		serviceAdd(box, serviceNoteLabel(locale.T(serviceNewerCoreText), widget.MediumImportance))
 	case core.CoreVersionCurrent:
-		if core.CompareCoreVersion(s.Running, target) == core.CoreVersionOlder {
-			serviceAdd(box, c.v.section("core_move", locale.Tf("Move to core %s", target), recipe))
-			break
-		}
 		serviceAdd(box, c.v.section("core_reinstall", locale.T("Reinstall the same version"), recipe))
 	default:
 		serviceAdd(box, recipe)

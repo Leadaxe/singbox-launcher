@@ -29,11 +29,12 @@ import (
 
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
 const (
-	machinesRemoveBodyText = "Remove %s? Its config, wizard states and client keys are deleted from this launcher.\n\nAccess on the machine itself stays registered — revoke it there with `sing-box lxd client remove`."
-	machinesUnbuiltTip     = "The settings of the machine are newer than its config. Press Deploy to build the config and send it."
-	machinesDriftTip       = "The machine runs a different config than the one saved here. Press Deploy to send it."
-	machinesServiceTip     = "Service: restart, update the core, pairing, paths and logs"
-	powerRestartBodyText   = "Restart the core on %s? Everyone routing through that machine loses VPN for a moment; if the start fails, the machine is left without a core."
+	machinesRemoveBodyText    = "Remove %s? Its config, wizard states and client keys are deleted from this launcher.\n\nAccess on the machine itself stays registered — revoke it there with `sing-box lxd client remove`."
+	machinesUnbuiltTip        = "The settings of the machine are newer than its config. Press Deploy to build the config and send it."
+	machinesDeployForCoreText = "The core on this machine was changed. Press Deploy: the config will be written for %s."
+	machinesDriftTip          = "The machine runs a different config than the one saved here. Press Deploy to send it."
+	machinesServiceTip        = "Service: restart, update the core, pairing, paths and logs"
+	powerRestartBodyText      = "Restart the core on %s? Everyone routing through that machine loses VPN for a moment; if the start fails, the machine is left without a core."
 )
 
 // Правая колонка вкладки Remote — список удалённых машин (SPEC 098 §2.1).
@@ -110,6 +111,8 @@ type machineListPanel struct {
 	// перерисовывается на каждом изменении health, а файл меняется только на
 	// Save в Конфигураторе. Пересчёт — при смене mtime/размера.
 	builtSums map[string]builtConfigSum
+	// builtForCore — собранный конфиг в форме другого ядра, чем на машине.
+	builtForCore map[string]builtForCore
 	// deployDrift — расходился ли собранный конфиг с работающим на машине при
 	// последней отрисовке. Heartbeat сверяет с ним свежий ответ: Save не
 	// меняет health, и без этого оранжевая точка ждала бы чужого повода.
@@ -154,6 +157,7 @@ func CreateMachineListPanel(ac *core.AppController, proxies *ProxyListPanel) fyn
 		liveness:       make(map[string]machineLiveness),
 		stopHeartbeat:  make(chan struct{}),
 		builtSums:      make(map[string]builtConfigSum),
+		builtForCore:   make(map[string]builtForCore),
 		deployDrift:    make(map[string]bool),
 		unbuilt:        make(map[string]bool),
 		building:       make(map[string]bool),
@@ -501,6 +505,12 @@ func (r *machineRow) updateCore(health services.RemoteHealth, level serviceLevel
 			Tapped: r.openService, ToolTip: verdict + "\n" + locale.T(serviceCoreOlderTip),
 		})
 	}
+	if !r.running && r.p.needsDeployForCore(r.d.ID, health) {
+		parts = append(parts, fynewidget.RowPart{
+			Text: locale.T("press Deploy"), Color: theme.ColorNameError,
+			Tapped: func() { r.p.deployTo(r.d) }, ToolTip: locale.Tf(machinesDeployForCoreText, health.Version),
+		})
+	}
 	// Версия — первый вопрос при разборе сбоя: умеет ли та сторона то, что мы
 	// отправляем.
 	r.core.SetDetails(append(parts, fynewidget.RowPart{Text: health.Version})...)
@@ -552,6 +562,11 @@ func (r *machineRow) updateActions(health services.RemoteHealth) {
 		tip = locale.T("Building the config…")
 	case p.unbuilt[id]:
 		dot, tip = theme.ColorNameWarning, locale.T(machinesUnbuiltTip)
+	case p.needsDeployForCore(id, health):
+		dot, tip = theme.ColorNameWarning, locale.Tf(machinesDeployForCoreText, health.Version)
+		if !r.running {
+			dot = theme.ColorNameError
+		}
 	case drift:
 		dot, tip = theme.ColorNameWarning, locale.T(machinesDriftTip)
 	case p.builtConfigSHA(id) != "":

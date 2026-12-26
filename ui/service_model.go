@@ -264,18 +264,9 @@ func serviceOSLabel(p core.ServicePlatform) string {
 	return "Linux" // l10n-exempt: product name
 }
 
-// serviceRequiredCore — с чем сравнивается ядро демона: служба этого
-// компьютера — с закреплённым, машина — с последним в своей линии.
-func serviceRequiredCore(s serviceSnapshot) string {
-	if s.Local != nil {
-		return constants.RequiredCoreVersion
-	}
-	return core.MachineRequiredCore(s.Running)
-}
-
 // serviceCoreVerdict — версия ядра демона против требуемой лаунчером.
 func serviceCoreVerdict(s serviceSnapshot) core.CoreVersionVerdict {
-	return core.CompareCoreVersion(s.Running, serviceRequiredCore(s))
+	return core.CompareCoreVersion(s.Running, constants.RequiredCoreVersion)
 }
 
 // servicePairingBroken — ошибка связи значит «сопряжение», а не «служба
@@ -309,7 +300,7 @@ func serviceDiagnosis(s serviceSnapshot) (map[serviceTab]string, serviceTab) {
 	coreBad := verdict == core.CoreVersionOlder
 	var coreWhy string
 	if coreBad {
-		running, required := core.CoreVersionPairLabels(s.Running, serviceRequiredCore(s))
+		running, required := core.CoreVersionPairLabels(s.Running, constants.RequiredCoreVersion)
 		coreWhy = locale.Tf("%s is older than required %s", running, required)
 	}
 	if l := s.Local; l != nil {

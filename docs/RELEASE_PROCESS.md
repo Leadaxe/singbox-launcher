@@ -316,8 +316,6 @@ Every launcher version is tested against one specific pair of (sing-box core, wi
   git push origin develop
   ```
   The release notes should carry an entry about the bump (when there is one).
-- **Together with it:** `REAL_CORE_PREVIOUS` in `ci.yml` (the pin before) and, when the last core of the 1.14 line changes, `RequiredCoreVersion114` next to the constant: machines that stay on 1.14 are compared with it.
-- **A pre-release core** (`…-rc.N`) can be pinned: the launcher downloads it by its tag. `lxd update` of the service and of machines takes stable releases only, so they get it from the launcher's core or by the steps of the Service window.
 
 ### 5.2 `RequiredTemplateRef` (CI-injected, source default)
 
