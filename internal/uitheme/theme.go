@@ -31,6 +31,14 @@ const (
 	ColorSlow fyne.ThemeColorName = "launcherSlow"
 )
 
+// regular — Noto Sans из Fyne со стрелками ← ↑ → ↓ (font/add_arrows.py): без них
+// Fyne берёт стрелку и пробел после неё из запасного шрифта.
+//
+//go:embed font/NotoSans-Regular.ttf
+var regularFont []byte
+
+var regular = fyne.NewStaticResource("NotoSans-Regular-Arrows.ttf", regularFont)
+
 //go:embed font/NotoSans-Medium.ttf
 var mediumFont []byte
 
@@ -96,6 +104,9 @@ func (t *launcherTheme) Font(style fyne.TextStyle) fyne.Resource {
 			return t.Theme.Font(fyne.TextStyle{Bold: true})
 		}
 		return medium
+	}
+	if !style.Italic && !style.Monospace && !style.Symbol {
+		return regular
 	}
 	return t.Theme.Font(style)
 }

@@ -24,6 +24,7 @@ import (
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 )
 
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
@@ -173,6 +174,7 @@ func BuildSettingsContent(ac *core.AppController) (fyne.CanvasObject, func()) {
 			return
 		}
 		locale.SetLang(code)
+		uitheme.AddFyneWords()
 		dialogs.ShowInfo(ac.UIService.MainWindow, locale.T("Language:"),
 			fmt.Sprintf("%s\n\n%s", locale.LangDisplayName(code), locale.T("Language changed. Restart the app to apply fully.")))
 	}

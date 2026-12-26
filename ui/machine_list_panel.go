@@ -561,11 +561,11 @@ func machineCoreTitle(h services.RemoteHealth) string {
 	}
 	switch h.CoreStatus {
 	case "started":
-		return locale.T("Core is running")
+		return locale.T("Running")
 	case "idle":
-		return locale.T("Core is stopped")
+		return locale.T("Stopped")
 	case "fatal":
-		return locale.T("Core did not start")
+		return locale.T("Did not start")
 	case "":
 		return locale.T("Machine answers")
 	}

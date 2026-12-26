@@ -9313,15 +9313,31 @@
   "Back to the sources": {
     "value": "Назад к источникам"
   },
-  "Core did not start": {
-    "value": "Ядро не запустилось"
+  "Confirm": {
+    "value": "Подтвердить"
   },
-  "Core is running": {
-    "value": "Ядро работает"
+  "Cut": {
+    "value": "Вырезать"
   },
-  "Core is stopped": {
-    "value": "Ядро остановлено"
+  "Paste": {
+    "value": "Вставить"
   },
+  "Select all": {
+    "value": "Выбрать всё"
+  },
+  "Undo": {
+    "value": "Отменить"
+  },
+  "Redo": {
+    "value": "Повторить"
+  },
+  "Did not start": {
+    "value": "Не запустилось"
+  },
+  "Running": {
+    "value": "Работает"
+  },
+
   "Exchange log": {
     "value": "Журнал обмена"
   },
@@ -9532,8 +9548,11 @@
   "The template no longer has this preset: the rule does nothing. Delete it.": {
     "value": "Этого пресета больше нет в шаблоне: правило ничего не делает. Удалите его."
   },
-  "rule sets are not downloaded": {
-    "value": "наборы не скачаны"
+  "The core reports no nodes: it is stopped or has no groups.": {
+    "value": "Ядро не сообщает узлов: оно остановлено или групп в нём нет."
+  },
+  "not downloaded": {
+    "value": "не скачаны"
   },
   "choose a Direction": {
     "value": "выберите Направление"
