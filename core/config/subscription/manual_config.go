@@ -15,11 +15,11 @@ package subscription
 
 import (
 	"encoding/json"
-	"fmt"
 	"strings"
 
 	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/core/config/registry"
+	"singbox-launcher/internal/usererr"
 )
 
 // NodeFromManualConfigJSON строит ParsedNode из ручного sing-box объекта.
@@ -36,17 +36,17 @@ import (
 func NodeFromManualConfigJSON(raw []byte) (*configtypes.ParsedNode, error) {
 	trimmed := strings.TrimSpace(string(raw))
 	if trimmed == "" {
-		return nil, fmt.Errorf("config_json is empty")
+		return nil, usererr.Userf("config_json is empty")
 	}
 
 	var ob map[string]interface{}
 	if err := json.Unmarshal([]byte(trimmed), &ob); err != nil {
-		return nil, fmt.Errorf("config_json: %w", err)
+		return nil, usererr.Userf("config_json: %s", err)
 	}
 
 	entryType := strings.ToLower(strings.TrimSpace(mapString(ob, "type")))
 	if entryType == "" {
-		return nil, fmt.Errorf("config_json: missing \"type\"")
+		return nil, usererr.Userf("config_json: missing \"type\"")
 	}
 
 	scheme := entryType

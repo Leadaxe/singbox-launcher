@@ -19,7 +19,6 @@ package config
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
 	"strings"
 
 	"singbox-launcher/core/config/configtypes"
@@ -27,6 +26,7 @@ import (
 	"singbox-launcher/core/config/registry"
 	"singbox-launcher/core/config/subscription"
 	"singbox-launcher/core/state"
+	"singbox-launcher/internal/usererr"
 )
 
 // materializeBody — карта outbound'а схемы scheme → каноническое тело узла.
@@ -157,7 +157,7 @@ func stampBodyType(scheme string, body []byte, outbound map[string]interface{}) 
 		typ = strings.TrimSpace(typ)
 	}
 	if typ == "" {
-		return nil, fmt.Errorf("server type %q is not known to the app", scheme)
+		return nil, usererr.Userf("server type %q is not known to the app", scheme)
 	}
 	obj, err := decodeOrderedJSONObject(json.RawMessage(body))
 	if err != nil {
@@ -341,11 +341,11 @@ func sanitizeStoredNodeBody(req state.SanitizeBodyRequest) (*state.SanitizeBodyR
 func sanitizeStoredNodeBodyUncached(req state.SanitizeBodyRequest) (*state.SanitizeBodyResult, error) {
 	var outbound map[string]interface{}
 	if err := json.Unmarshal(req.Body, &outbound); err != nil {
-		return nil, fmt.Errorf("the body of the server is not readable: %w", err)
+		return nil, usererr.Userf("the body of the server is not readable: %s", err)
 	}
 	obType := strings.TrimSpace(mapStringValue(outbound, "type"))
 	if obType == "" {
-		return nil, fmt.Errorf("the body of the server has no %q", "type")
+		return nil, usererr.Userf("the body of the server has no %q", "type")
 	}
 	scheme, ok := registry.MustGet().NodeSchemeForSingboxType(obType)
 	if !ok {
@@ -412,6 +412,17 @@ func dropReason(w *configtypes.Warning) string {
 		return text
 	}
 	return w.Code
+}
+
+// dropErr — тот же отказ ошибкой: в журнал и API текст идёт английским, окно
+// показывает его на своём языке.
+func dropErr(w *configtypes.Warning) error {
+	ru := ""
+	if w != nil {
+		reg := registry.MustGet()
+		_, ru, _ = reg.WarningText(w.Code, "ru", reg.TextParams(w.Code, w.Path, w.Value, w.Params))
+	}
+	return usererr.Pair(dropReason(w), strings.TrimSpace(ru))
 }
 
 // mapStringValue — строковое поле карты или "".

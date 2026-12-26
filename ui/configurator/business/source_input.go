@@ -37,6 +37,7 @@ import (
 	corestate "singbox-launcher/core/state"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/usererr"
 )
 
 // parsedSourceInput — результат разбора одного вставленного текста.
@@ -87,7 +88,7 @@ type parsedSourceInput struct {
 // живёт здесь, а не дублируется в двух вызывающих.
 func parseSourceInput(input string, fallbackIndex int) (*parsedSourceInput, error) {
 	if input == "" {
-		return nil, fmt.Errorf("input is empty")
+		return nil, usererr.Userf("input is empty")
 	}
 
 	// Несколько обычных `http(s)://`, и все — прокси: сразу серверы. Одиночный
@@ -135,7 +136,7 @@ func parseSourceInput(input string, fallbackIndex int) (*parsedSourceInput, erro
 	if isRecord {
 		splitPastedRecords(records, res, &next)
 		if len(res.Nodes) == 0 && len(res.Containers) == 0 {
-			return nil, fmt.Errorf("no sources found in the pasted record")
+			return nil, usererr.Userf("no sources found in the pasted record")
 		}
 		return res, nil
 	}
@@ -152,7 +153,7 @@ func parseSourceInput(input string, fallbackIndex int) (*parsedSourceInput, erro
 		res.Subscriptions, conns, rawOf = classifyInputLines(input, silentTiming{})
 	}
 	if len(res.Subscriptions) == 0 && len(conns) == 0 && len(jsonNodes) == 0 {
-		return nil, fmt.Errorf("no valid URLs to add")
+		return nil, usererr.Userf("no valid URLs to add")
 	}
 
 	for i, uri := range conns {
@@ -315,7 +316,7 @@ func parseLabelRecordInput(recs []linkmap.RecordLink, res *parsedSourceInput, ne
 		}
 		mat, err := config.MaterializeServerNode(r.Link, nil)
 		if err != nil {
-			refused = append(refused, err.Error())
+			refused = append(refused, locale.ErrText(err))
 			continue
 		}
 		tag := ""

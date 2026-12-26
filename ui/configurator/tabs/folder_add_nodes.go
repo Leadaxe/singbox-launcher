@@ -264,9 +264,7 @@ func (f *folderAddNodes) applyInput(text, defaultTag string) {
 
 // humanError переводит машинную формулировку ядра в текст локали.
 //
-// Единственный случай, который стоит перевода, — подписка в папке: остальные
-// ошибки ядра («no valid URLs to add», «битый JSON») пользователь читает
-// как есть, они уже так показываются на вкладке Sources.
+// У подписки в папке свой текст с советом; отказы разбора переводит locale.
 //
 // Сравнение сентинелом, а не подстрокой сообщения: правка формулировки в
 // business не должна тихо отключать перевод.
@@ -277,7 +275,7 @@ func (f *folderAddNodes) humanError(err error) error {
 	if errors.Is(err, wizardbusiness.ErrSubscriptionInFolder) {
 		return fmt.Errorf("%s", locale.T(folderAddNodesSubscriptionText))
 	}
-	return err
+	return locale.LocalErr(err)
 }
 
 // addWarp — генератор Cloudflare WARP: тот же диалог, что в Sources, только

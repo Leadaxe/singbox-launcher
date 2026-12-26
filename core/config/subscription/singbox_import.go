@@ -8,6 +8,7 @@ import (
 	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/core/config/registry"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/usererr"
 )
 
 // SPEC 094 фаза A — импорт sing-box JSON.
@@ -114,7 +115,7 @@ func normalizeSingboxBodyToConfigs(body string, kind BodyKind) ([]map[string]int
 	case BodyKindSingboxOutbound:
 		var ob map[string]interface{}
 		if err := json.Unmarshal([]byte(trimmed), &ob); err != nil {
-			return nil, fmt.Errorf("singbox outbound: %w", err)
+			return nil, usererr.Userf("singbox outbound: %s", err)
 		}
 		return []map[string]interface{}{
 			{"outbounds": []interface{}{ob}},
@@ -123,7 +124,7 @@ func normalizeSingboxBodyToConfigs(body string, kind BodyKind) ([]map[string]int
 	case BodyKindSingboxOutboundArray:
 		var obs []interface{}
 		if err := json.Unmarshal([]byte(trimmed), &obs); err != nil {
-			return nil, fmt.Errorf("singbox outbound array: %w", err)
+			return nil, usererr.Userf("singbox outbound array: %s", err)
 		}
 		return []map[string]interface{}{
 			{"outbounds": obs},
@@ -132,14 +133,14 @@ func normalizeSingboxBodyToConfigs(body string, kind BodyKind) ([]map[string]int
 	case BodyKindSingboxConfig:
 		var cfg map[string]interface{}
 		if err := json.Unmarshal([]byte(trimmed), &cfg); err != nil {
-			return nil, fmt.Errorf("singbox config: %w", err)
+			return nil, usererr.Userf("singbox config: %s", err)
 		}
 		return []map[string]interface{}{cfg}, nil
 
 	case BodyKindSingboxConfigArray:
 		var raws []json.RawMessage
 		if err := json.Unmarshal([]byte(trimmed), &raws); err != nil {
-			return nil, fmt.Errorf("singbox config array: %w", err)
+			return nil, usererr.Userf("singbox config array: %s", err)
 		}
 		out := make([]map[string]interface{}, 0, len(raws))
 		for i, raw := range raws {
@@ -228,8 +229,8 @@ func parseSingboxConfig(
 		if entryType == "" {
 			// Запись без типа — тоже неразобранная запись, а не пустое место
 			// (W11): собрать из неё нечего, но провайдер её прислал.
-			result.rejected.add(len(result.Nodes),
-				"outbound rejected: missing type", marshalRawJSONElement(entry))
+			result.rejected.addErr(len(result.Nodes),
+				usererr.Userf("outbound rejected: missing type"), "", marshalRawJSONElement(entry))
 			continue
 		}
 		if IsSingboxServiceType(entryType) {
@@ -255,8 +256,8 @@ func parseSingboxConfig(
 			debuglog.WarnLog("Parser: singbox import: config %d entry %d (%s): %v",
 				cfgIdx, entryIdx, entryType, err)
 			unsupported[entryType] = struct{}{}
-			result.rejected.addCoded(len(result.Nodes),
-				fmt.Sprintf("%s outbound rejected: %v", entryType, err),
+			result.rejected.addErr(len(result.Nodes),
+				usererr.Userf("%s outbound rejected: %s", entryType, err),
 				rejectCodeOf(err),
 				marshalRawJSONElement(entry))
 			continue
@@ -272,8 +273,8 @@ func parseSingboxConfig(
 			// кодом цепочки, а не рабочий узел «напрямую».
 			debuglog.WarnLog("Parser: singbox import: config %d entry %d (%s): %s — node dropped",
 				cfgIdx, entryIdx, entryType, rej.reason)
-			result.rejected.addCoded(len(result.Nodes),
-				fmt.Sprintf("%s outbound rejected: %s", entryType, rej.reason),
+			result.rejected.addErr(len(result.Nodes),
+				usererr.Userf("%s outbound rejected: %s", entryType, rej.reason),
 				rej.code,
 				marshalRawJSONElement(entry))
 			continue
@@ -331,7 +332,7 @@ func singboxAllEntries(cfg map[string]interface{}) []map[string]interface{} {
 func parseSingboxEntry(entry map[string]interface{}, cfgIdx, entryIdx int) (*configtypes.ParsedNode, error) {
 	entryType := strings.ToLower(strings.TrimSpace(mapString(entry, "type")))
 	if entryType == "" {
-		return nil, fmt.Errorf("missing type")
+		return nil, usererr.Userf("missing type")
 	}
 
 	// Схему узла даёт реестр: обратная карта `singbox_type`, суженная до
@@ -339,7 +340,7 @@ func parseSingboxEntry(entry map[string]interface{}, cfgIdx, entryIdx int) (*con
 	// неподдержанная запись.
 	scheme, ok := registry.MustGet().NodeSchemeForSingboxType(entryType)
 	if !ok {
-		return nil, fmt.Errorf("unsupported outbound type %q", entryType)
+		return nil, usererr.Userf("unsupported outbound type %q", entryType)
 	}
 
 	ob := copyJSONMap(entry)

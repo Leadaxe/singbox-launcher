@@ -20,6 +20,7 @@ import (
 	"fmt"
 
 	"singbox-launcher/core/config/registry"
+	"singbox-launcher/internal/usererr"
 )
 
 // SelectElementSection находит секцию ВИДА kind, чей detect опознаёт элемент.
@@ -103,7 +104,7 @@ func UnwrapElement(plan *Plan, value interface{}) (*Space, registry.Form, error)
 		// Отказ ИМЕНОВАННЫЙ: элемент опознан как своя схема (detect секции
 		// сошёлся), но ни одна форма его не приняла. Молчаливый nil на этом
 		// месте выглядел бы как «схемы нет» и увёл бы разбирательство не туда.
-		return nil, registry.Form{}, rejectUnrecognized(fmt.Errorf("the format is not recognized"))
+		return nil, registry.Form{}, rejectUnrecognized(usererr.Userf("the format is not recognized"))
 	}
 
 	space := &Space{}

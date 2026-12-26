@@ -11120,5 +11120,404 @@
   },
   "Answer proxied A/AAAA lookups from a synthetic pool instead of resolving upstream — the real domain is recovered by sniffing, so connections open faster and DNS leaks less. Keep this preset AFTER Russian/direct rules so local domains still resolve for real.": {
     "value": "Отвечает на запросы A/AAAA для трафика через прокси подставными адресами, а не ищет настоящие: домен потом определяется сниффингом, поэтому соединения открываются быстрее, а DNS утекает меньше. Держите это правило ПОСЛЕ российских и прямых, чтобы локальные домены получали настоящие адреса."
+  },
+  "%s = %d is greater than %d": {
+    "value": "%s = %d — больше допустимых %d"
+  },
+  "%s has an unknown value %d": {
+    "value": "%s: неизвестное значение %d"
+  },
+  "%s must be one byte": {
+    "value": "%s должно занимать один байт"
+  },
+  "%s must be true or false": {
+    "value": "%s должно быть true или false"
+  },
+  "%s must begin with %q": {
+    "value": "%s должно начинаться с %q"
+  },
+  "%s outbound rejected: %s": {
+    "value": "сервер %s не принят: %s"
+  },
+  "%s: %s": {
+    "value": "%s: %s"
+  },
+  "%s: expected an array of objects: %s": {
+    "value": "%s: нужен список объектов: %s"
+  },
+  "%s: nil endpoint": {
+    "value": "%s: нет данных сервера"
+  },
+  "%s: nil outbound": {
+    "value": "%s: нет данных сервера"
+  },
+  "%s: outbound without type": {
+    "value": "%s: у сервера нет type"
+  },
+  "%s: type %q has no share link": {
+    "value": "%s: у типа %q ссылки не бывает"
+  },
+  "%s: type %q": {
+    "value": "%s: тип %q"
+  },
+  "OpenVPN profile parsed to no node": {
+    "value": "в профиле OpenVPN нет сервера"
+  },
+  "OpenVPN profile: %s": {
+    "value": "профиль OpenVPN: %s"
+  },
+  "URI length (%d) exceeds maximum (%d)": {
+    "value": "ссылка слишком длинная: %d символов, допустимо %d"
+  },
+  "URI parsed to no node": {
+    "value": "в ссылке нет сервера"
+  },
+  "a node document carries only outbounds/endpoints; unexpected key(s): %s": {
+    "value": "в документе сервера бывают только outbounds и endpoints, лишние ключи: %s"
+  },
+  "a node document must carry a node in outbounds/endpoints (service outbounds and groups do not count; found %d entries)": {
+    "value": "в документе должен быть сервер в outbounds или endpoints (служебные записи и группы не считаются, всего записей: %d)"
+  },
+  "a node document must carry exactly one node in outbounds/endpoints (found %d)": {
+    "value": "в документе должен быть ровно один сервер в outbounds или endpoints (найдено: %d)"
+  },
+  "a quotation mark is not closed": {
+    "value": "кавычка не закрыта"
+  },
+  "an item of %s is cut off": {
+    "value": "запись в %s оборвана"
+  },
+  "array: %s": {
+    "value": "список: %s"
+  },
+  "bare config exceeds %d bytes": {
+    "value": "конфиг больше %d байт"
+  },
+  "block <%s> is not closed": {
+    "value": "блок <%s> не закрыт"
+  },
+  "config_json is empty": {
+    "value": "JSON сервера пуст"
+  },
+  "config_json: %s": {
+    "value": "JSON сервера: %s"
+  },
+  "config_json: missing \"type\"": {
+    "value": "в JSON сервера нет \"type\""
+  },
+  "declared uncompressed size %d out of range": {
+    "value": "заявленный размер профиля %d вне допустимых границ"
+  },
+  "decompressed profile exceeds %d bytes": {
+    "value": "распакованный профиль больше %d байт"
+  },
+  "dialerProxy %q not found": {
+    "value": "сервер из dialerProxy %q не найден"
+  },
+  "dialerProxy %q: %s": {
+    "value": "dialerProxy %q: %s"
+  },
+  "document: %s": {
+    "value": "документ: %s"
+  },
+  "empty payload": {
+    "value": "в ссылке нет данных"
+  },
+  "failed to decode base64": {
+    "value": "base64 не читается"
+  },
+  "failed to decode vpn:// profile: %s": {
+    "value": "профиль vpn:// не читается: %s"
+  },
+  "input is empty": {
+    "value": "пусто: вставлять нечего"
+  },
+  "invalid %s URI: %s": {
+    "value": "ссылка %s не читается: %s"
+  },
+  "invalid %s config: %s": {
+    "value": "конфиг %s не читается: %s"
+  },
+  "invalid %s profile: %s": {
+    "value": "профиль %s не читается: %s"
+  },
+  "invalid WireGuard config in vpn:// container %q: %s": {
+    "value": "конфиг WireGuard в контейнере %q профиля vpn:// не читается: %s"
+  },
+  "invalid WireGuard config in vpn:// payload: %s": {
+    "value": "конфиг WireGuard в ссылке vpn:// не читается: %s"
+  },
+  "invalid base64: %s": {
+    "value": "base64 не читается: %s"
+  },
+  "invalid element JSON: %s": {
+    "value": "запись JSON не читается: %s"
+  },
+  "invalid zlib stream: %s": {
+    "value": "сжатые данные не читаются: %s"
+  },
+  "line %d: %s": {
+    "value": "строка %d: %s"
+  },
+  "manual config_json: %s": {
+    "value": "JSON сервера: %s"
+  },
+  "missing outbounds": {
+    "value": "нет outbounds"
+  },
+  "missing peers": {
+    "value": "нет peers"
+  },
+  "missing protocol": {
+    "value": "нет protocol"
+  },
+  "missing type": {
+    "value": "нет type"
+  },
+  "no URI and no config_json": {
+    "value": "нет ни ссылки, ни JSON"
+  },
+  "no outbounds found": {
+    "value": "серверов не найдено"
+  },
+  "no sources found in the pasted record": {
+    "value": "во вставленной записи нет серверов и подписок"
+  },
+  "no supported outbounds: %s": {
+    "value": "нет серверов, которые приложение поддерживает: %s"
+  },
+  "no valid URLs to add": {
+    "value": "добавлять нечего: ни одной годной ссылки"
+  },
+  "no valid peer objects": {
+    "value": "в peers нет годных записей"
+  },
+  "node body: %s": {
+    "value": "тело сервера: %s"
+  },
+  "node body: the first array element must be an object: %s": {
+    "value": "тело сервера: первая запись списка должна быть объектом: %s"
+  },
+  "node document: %s": {
+    "value": "документ сервера: %s"
+  },
+  "node source: %s": {
+    "value": "исходник сервера: %s"
+  },
+  "not a WireGuard config": {
+    "value": "это не конфиг WireGuard"
+  },
+  "not a link: no scheme": {
+    "value": "это не ссылка: нет начала вида vless://"
+  },
+  "not an OpenVPN profile": {
+    "value": "это не профиль OpenVPN"
+  },
+  "not an Xray JSON source (registry kind %q)": {
+    "value": "это не JSON Xray (вид %q)"
+  },
+  "not valid base64": {
+    "value": "это не base64"
+  },
+  "outbound JSON: %s": {
+    "value": "JSON сервера: %s"
+  },
+  "outbound cannot be encoded as share URI": {
+    "value": "из этого сервера нельзя сделать ссылку"
+  },
+  "outbound rejected: %s": {
+    "value": "сервер не принят: %s"
+  },
+  "outbound rejected: missing type": {
+    "value": "сервер не принят: нет type"
+  },
+  "payload looks like JSON but does not parse": {
+    "value": "данные похожи на JSON, но не читаются"
+  },
+  "payload too short for qCompress framing (%d bytes)": {
+    "value": "данных в ссылке слишком мало (%d байт)"
+  },
+  "peers must be a non-empty array": {
+    "value": "peers должен быть непустым списком"
+  },
+  "profile is not valid JSON: %s": {
+    "value": "профиль — не JSON: %s"
+  },
+  "required field %q is empty": {
+    "value": "обязательное поле %q пусто"
+  },
+  "required field %q is missing or has no usable value": {
+    "value": "обязательного поля %q нет, или его значение не годится"
+  },
+  "server type %q is not known to the app": {
+    "value": "тип сервера %q приложению неизвестен"
+  },
+  "service protocol %q cannot be a chain hop": {
+    "value": "служебный протокол %q не может быть звеном цепочки"
+  },
+  "singbox config array: %s": {
+    "value": "список конфигов sing-box: %s"
+  },
+  "singbox config: %s": {
+    "value": "конфиг sing-box: %s"
+  },
+  "singbox outbound array: %s": {
+    "value": "список outbound'ов sing-box: %s"
+  },
+  "singbox outbound: %s": {
+    "value": "outbound sing-box: %s"
+  },
+  "subscription JSON array: %s": {
+    "value": "список JSON в подписке: %s"
+  },
+  "the JSON is not a node source the registry knows (sing-box or Xray)": {
+    "value": "этот JSON — не сервер sing-box и не Xray"
+  },
+  "the PEM block of the certificate is not closed": {
+    "value": "сертификат оборван: нет строки END CERTIFICATE"
+  },
+  "the PEM block of the certificate is not valid base64": {
+    "value": "сертификат PEM повреждён: внутри не base64"
+  },
+  "the array carries no node": {
+    "value": "в списке нет ни одного сервера"
+  },
+  "the body of the server has no %q": {
+    "value": "в теле сервера нет %q"
+  },
+  "the body of the server is not readable: %s": {
+    "value": "тело сервера не читается: %s"
+  },
+  "the certificate is cut off": {
+    "value": "сертификат оборван"
+  },
+  "the certificate is not in DER format": {
+    "value": "сертификат не в формате DER"
+  },
+  "the config has no [sections]": {
+    "value": "в конфиге нет [разделов]"
+  },
+  "the data is not valid JSON: %s": {
+    "value": "данные — не JSON: %s"
+  },
+  "the data of the link is cut off in field %d": {
+    "value": "данные ссылки оборваны на поле %d"
+  },
+  "the data of the link is cut off": {
+    "value": "данные ссылки оборваны"
+  },
+  "the data of the link is not valid base64": {
+    "value": "данные ссылки — не base64"
+  },
+  "the encoded text is not readable: %s": {
+    "value": "закодированный текст не читается: %s"
+  },
+  "the format is not recognized": {
+    "value": "формат не распознан"
+  },
+  "the input is empty": {
+    "value": "ничего не введено"
+  },
+  "the input is not a JSON object or array": {
+    "value": "это не объект и не список JSON"
+  },
+  "the input is not valid JSON: %s": {
+    "value": "это не JSON: %s"
+  },
+  "the length of the certificate is unreadable": {
+    "value": "длина сертификата не читается"
+  },
+  "the link carries no data": {
+    "value": "в ссылке нет данных"
+  },
+  "the link has an unknown field %d": {
+    "value": "в ссылке неизвестное поле %d"
+  },
+  "the link has no data after ?": {
+    "value": "в ссылке нет данных после ?"
+  },
+  "the link has no scheme (the part before ://)": {
+    "value": "в ссылке нет начала (части до ://)"
+  },
+  "the link has no user part (the text before @)": {
+    "value": "в ссылке нет учётных данных (текста до @)"
+  },
+  "the node object must have a non-empty \"type\" field": {
+    "value": "у сервера должно быть непустое поле \"type\""
+  },
+  "the profile has no directives": {
+    "value": "в профиле нет ни одной настройки"
+  },
+  "the server has no address (%s)": {
+    "value": "у сервера нет адреса (%s)"
+  },
+  "the server is left out: %s (%s)": {
+    "value": "сервер не взят: %s (%s)"
+  },
+  "the text has no server names": {
+    "value": "в тексте нет ни одной записи о сервере"
+  },
+  "the text is encoded too many times over": {
+    "value": "текст закодирован слишком много раз подряд"
+  },
+  "the value is not text": {
+    "value": "значение — не текст"
+  },
+  "this type of server has no share link": {
+    "value": "у серверов этого типа ссылок не бывает"
+  },
+  "uncompressed profile exceeds %d bytes": {
+    "value": "профиль больше %d байт"
+  },
+  "unsupported outbound type %q": {
+    "value": "тип сервера %q не поддерживается"
+  },
+  "unsupported protocol %q": {
+    "value": "протокол %q не поддерживается"
+  },
+  "unsupported scheme": {
+    "value": "такие ссылки не поддерживаются"
+  },
+  "vpn:// container %q is not a WireGuard config": {
+    "value": "в контейнере %q профиля vpn:// не конфиг WireGuard"
+  },
+  "vpn:// link length (%d) exceeds maximum (%d)": {
+    "value": "ссылка vpn:// слишком длинная: %d символов, допустимо %d"
+  },
+  "vpn:// payload is not a WireGuard config": {
+    "value": "в ссылке vpn:// не конфиг WireGuard"
+  },
+  "vpn:// profile has no WireGuard/AmneziaWG config (containers: %s)": {
+    "value": "в профиле vpn:// нет конфига WireGuard или AmneziaWG (контейнеры: %s)"
+  },
+  "vpn:// profile yielded no nodes": {
+    "value": "в профиле vpn:// нет серверов"
+  },
+  "vpn:// profile: %s": {
+    "value": "профиль vpn://: %s"
+  },
+  "wg-quick block parsed to no node": {
+    "value": "в конфиге WireGuard нет сервера"
+  },
+  "wg-quick block: %s": {
+    "value": "конфиг WireGuard: %s"
+  },
+  "wg-quick block: not recognized as a WireGuard config": {
+    "value": "текст не похож на конфиг WireGuard"
+  },
+  "wg-quick text carries %d [Interface] blocks — one node needs exactly one": {
+    "value": "в тексте %d разделов [Interface], а у одного сервера он один"
+  },
+  "xray source: %s": {
+    "value": "JSON Xray: %s"
+  },
+  "xray: %s": {
+    "value": "Xray: %s"
+  },
+  "xray: the document carries no node": {
+    "value": "в документе Xray нет сервера"
+  },
+  "zlib decompression failed: %s": {
+    "value": "сжатые данные не распаковались: %s"
   }
 }

@@ -19,6 +19,7 @@ import (
 	"singbox-launcher/core/stateedit"
 	"singbox-launcher/core/template"
 	"singbox-launcher/internal/constants"
+	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/paths"
 	"singbox-launcher/internal/platform"
 	"singbox-launcher/ui/configurator/business"
@@ -31,6 +32,11 @@ func TestServerBodyThroughTheAPI(t *testing.T) {
 	prevVer := config.CoreVersionProbe
 	config.CoreVersionProbe = func() string { return "1.15.0-lx.1-rc.13" }
 	t.Cleanup(func() { config.CoreVersionProbe = prevVer })
+	// Окно по-русски, ответы API — по-английски.
+	lang := locale.GetLang()
+	locale.LoadExternalLocales(filepath.Join("..", "bin", "locale"))
+	locale.SetLang("ru")
+	t.Cleanup(func() { locale.SetLang(lang) })
 	td, err := template.LoadTemplateData(paths.Layout{App: paths.AppDir(".."), Data: paths.DataDir(t.TempDir())})
 	if err != nil {
 		t.Fatal(err)
@@ -263,6 +269,11 @@ func TestServerBodyThroughTheAPI(t *testing.T) {
 	}
 	if after, err := os.ReadFile(f.path); err != nil || string(after) != string(before) {
 		t.Errorf("state.json changed by a refused edit (%v)", err)
+	}
+
+	bad := state.Node{Origin: &state.Origin{}}
+	if got := locale.ErrText(stateedit.RebuildBody(&bad, "vless://nothing")); got != "ссылка vless не читается: в ссылке нет учётных данных (текста до @)" {
+		t.Errorf("the same refusal in the window: %s", got)
 	}
 
 	// ── VLESS с REALITY ──

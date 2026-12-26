@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"singbox-launcher/core/config/registry"
+	"singbox-launcher/internal/usererr"
 )
 
 // Коды ОТКАЗА разбора (PARSING_PRINCIPLES §4, D-088, контракт 1.1.49).
@@ -78,7 +79,7 @@ func rejectText(code string, params map[string]string) error {
 	for _, k := range keys {
 		parts = append(parts, fmt.Sprintf("%s=%q", k, params[k]))
 	}
-	return fmt.Errorf("the server is left out: %s (%s)", code, strings.Join(parts, ", "))
+	return usererr.Userf("the server is left out: %s (%s)", code, strings.Join(parts, ", "))
 }
 
 // RejectCode — код отказа из цепочки ошибок; "" — код не назначен.

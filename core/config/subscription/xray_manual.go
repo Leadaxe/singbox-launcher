@@ -9,10 +9,10 @@
 package subscription
 
 import (
-	"fmt"
 	"strings"
 
 	"singbox-launcher/core/config/configtypes"
+	"singbox-launcher/internal/usererr"
 )
 
 // Имена видов источника реестра для JSON Xray (source_kinds.json). Форма
@@ -46,7 +46,7 @@ func NodeFromXrayJSON(raw []byte, sourceKind string) (*configtypes.ParsedNode, e
 	case sourceKindXrayConfigArray:
 		arrayBody = text
 	default:
-		return nil, fmt.Errorf("not an Xray JSON source (registry kind %q)", sourceKind)
+		return nil, usererr.Userf("not an Xray JSON source (registry kind %q)", sourceKind)
 	}
 	nodes, _, rejects, _, err := parseNodesFromXrayJSONArrayFull(arrayBody, nil)
 	if err != nil {
@@ -58,7 +58,10 @@ func NodeFromXrayJSON(raw []byte, sourceKind string) (*configtypes.ParsedNode, e
 		}
 	}
 	if len(rejects) > 0 {
-		return nil, fmt.Errorf("xray: %s", rejects[0].Reason)
+		if rejects[0].Err != nil {
+			return nil, usererr.Userf("xray: %s", rejects[0].Err)
+		}
+		return nil, usererr.Userf("xray: %s", rejects[0].Reason)
 	}
-	return nil, fmt.Errorf("xray: the document carries no node")
+	return nil, usererr.Userf("xray: the document carries no node")
 }

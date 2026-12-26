@@ -64,6 +64,9 @@ func previewRowReason(r previewRow, full bool) string {
 	if rej := config.RecordRejection(r.OriginKind, r.OriginRaw, r.Reason); rej != nil {
 		return rejectionText(rej, full)
 	}
+	if err := config.RecordError(r.OriginKind, r.OriginRaw, r.Reason); err != nil {
+		return locale.ErrText(err)
+	}
 	return locale.T(r.Reason)
 }
 

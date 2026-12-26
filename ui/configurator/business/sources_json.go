@@ -19,6 +19,7 @@ import (
 	"singbox-launcher/core/config/subscription"
 	corestate "singbox-launcher/core/state"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/usererr"
 )
 
 // carveSingboxJSON выкусывает вставленный sing-box JSON перед построчным
@@ -74,10 +75,10 @@ func carveSingboxJSONMulti(body string, kind subscription.BodyKind) ([]singboxJS
 	}
 	if len(res.Nodes) == 0 {
 		if len(res.UnsupportedTypes) > 0 {
-			return nil, true, fmt.Errorf("no supported outbounds: %s",
+			return nil, true, usererr.Userf("no supported outbounds: %s",
 				strings.Join(res.UnsupportedTypes, ", "))
 		}
-		return nil, true, fmt.Errorf("no outbounds found")
+		return nil, true, usererr.Userf("no outbounds found")
 	}
 
 	// SPEC 206: цель detour — хоп цепочки владельца, а не узел верхнего
@@ -91,7 +92,7 @@ func carveSingboxJSONMulti(body string, kind subscription.BodyKind) ([]singboxJS
 		nodes = append(nodes, singboxJSONNode{Label: p.Tag, Mat: p.Material, Detour: p.Detour})
 	}
 	if len(nodes) == 0 {
-		return nil, true, fmt.Errorf("no outbounds found")
+		return nil, true, usererr.Userf("no outbounds found")
 	}
 	return nodes, true, nil
 }
@@ -186,7 +187,7 @@ func AppendManualConfigJSON(ctx UIUpdater, body []byte, label string) error {
 	// миграции и fetch (config.MaterializeServerNode).
 	mat, matErr := config.MaterializeServerNode("", compact)
 	if matErr != nil {
-		return fmt.Errorf("outbound JSON: %w", matErr)
+		return usererr.Userf("outbound JSON: %s", matErr)
 	}
 	model.Sources = append(model.Sources, corestate.Source{
 		Node: corestate.Node{
