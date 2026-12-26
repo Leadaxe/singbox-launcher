@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core/netiface"
 	wizardtemplate "singbox-launcher/core/template"
