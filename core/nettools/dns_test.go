@@ -77,20 +77,33 @@ func fakeDNS(t *testing.T) string {
 	t.Helper()
 	var pc net.PacketConn
 	var ln net.Listener
-	// The same port for both: the one free for UDP may be taken for TCP.
-	for try := 0; ln == nil; try++ {
+	// The same port for both: the one free for UDP may be taken for TCP and the other
+	// way round. Windows gives ports in a row and reserves whole ranges for one of the
+	// two, so the one to choose the port alternates.
+	for try := 0; ln == nil || pc == nil; try++ {
 		var err error
-		if pc, err = net.ListenPacket("udp", "127.0.0.1:0"); err != nil {
-			t.Fatal(err)
-		}
-		if ln, err = net.Listen("tcp", pc.LocalAddr().String()); err != nil {
-			_ = pc.Close()
-			ln = nil
-			if try == 20 {
+		if try%2 == 0 {
+			if pc, err = net.ListenPacket("udp", "127.0.0.1:0"); err != nil {
 				t.Fatal(err)
 			}
+			if ln, err = net.Listen("tcp", pc.LocalAddr().String()); err != nil {
+				_ = pc.Close()
+				ln, pc = nil, nil
+			}
+		} else {
+			if ln, err = net.Listen("tcp", "127.0.0.1:0"); err != nil {
+				t.Fatal(err)
+			}
+			if pc, err = net.ListenPacket("udp", ln.Addr().String()); err != nil {
+				_ = ln.Close()
+				ln, pc = nil, nil
+			}
+		}
+		if err != nil && try == 40 {
+			t.Fatal(err)
 		}
 	}
+
 	t.Cleanup(func() { _ = pc.Close(); _ = ln.Close() })
 	go func() {
 		buf := make([]byte, 4096)
