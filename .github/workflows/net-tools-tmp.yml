@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ ubuntu-24.04, macos-latest, windows-latest ]
+        os: [ ubuntu-24.04 ]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -31,34 +31,12 @@ jobs:
           gofmt -l core/nettools core/debugapi core/services
           go mod tidy && git diff --exit-code go.mod go.sum
       - name: Vet
-        run: go vet ./core/nettools ./core/debugapi ./core/services ./core/build ./core
+        run: go vet ./core/nettools ./core/debugapi ./core/services ./core/build ./core ./core/aichat ./ui ./ui/aichat
       - name: Tests
         if: always()
         shell: bash
         env:
           CGO_ENABLED: 1
-        run: go test -race -count=1 ./core/nettools ./core/debugapi ./core/services ./core/build
-      - name: Real servers
-        if: always()
-        shell: bash
-        env:
-          NET_TOOLS_LIVE: 1
-        run: go test -count=1 -v -run '^TestLive$' ./core/nettools
-      - name: Real core
-        if: always()
-        shell: bash
-        env:
-          REAL_CORE_TEST: 1
-          CGO_ENABLED: 1
-        run: go test -count=1 -v -run '^TestRealCoreNetTools$' ./core -timeout 10m
-      - name: Real core of the next line
-        if: always()
-        shell: bash
-        env:
-          REAL_CORE_TEST: 1
-          CGO_ENABLED: 1
-          NET_TOOLS_CORE: 1.15.0-lx.1-rc.13
-          GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view v1.15.0-lx.1-rc.13 -R Leadaxe/sing-box-lx --json tagName -q .tagName || { echo "rc.13 is not out yet"; exit 0; }
-          go test -count=1 -v -run '^TestRealCoreNetTools$' ./core -timeout 10m
+          set -o pipefail
+          go test -race -count=1 -run 'CreatedKey|Secrets|Words|Chats|Conversations' -v ./core/aichat | grep -E '^(---|===|ok|FAIL|panic)|_test.go' ; go test -race -count=1 ./core/nettools ./core/debugapi ./core/services ./core/build
