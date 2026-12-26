@@ -9670,7 +9670,7 @@
     "value": "ключ, созданный в этом чате"
   },
   "Copy the private key": {
-    "value": "Копировать закрытый ключ"
+    "value": "Копировать приватный ключ"
   },
   "Copy the UUID": {
     "value": "Копировать UUID"
@@ -9689,9 +9689,6 @@
   },
   "Only the DNS answer": {
     "value": "Только ответ DNS"
-  },
-  "Opens the site and shows its answer": {
-    "value": "Открывает сайт и показывает его ответ"
   },
   "Depth": {
     "value": "Глубина"
@@ -10105,7 +10102,7 @@
     "value": "спешат на %s"
   },
   "A private key is 32 bytes in base64, 44 characters.": {
-    "value": "Закрытый ключ — 32 байта в base64, 44 знака."
+    "value": "Приватный ключ — 32 байта в base64, 44 знака."
   },
   "New pair": {
     "value": "Новая пара"
@@ -10114,7 +10111,7 @@
     "value": "Ключи создаёт этот компьютер и нигде не сохраняет: скопируйте их, прежде чем закрыть окно."
   },
   "Public key from a private one": {
-    "value": "Открытый ключ по закрытому"
+    "value": "Публичный ключ по приватному"
   },
   "New UUID": {
     "value": "Новый UUID"

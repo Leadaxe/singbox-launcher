@@ -349,7 +349,7 @@ func urlCheckResultText(res *services.ConnectionTestResult, stages map[uint32]se
 	case res.Error != "":
 		return res.Error, diagLevelError
 	}
-	ms := fmt.Sprintf("%d ms", res.Elapsed.Milliseconds())
+	ms := locale.Tf("%d ms", res.Elapsed.Milliseconds())
 	if res.Status == 0 {
 		return ms, diagLevelSuccess
 	}

@@ -138,7 +138,7 @@ func clockOffsetText(d time.Duration) string {
 	case s < 48*3600:
 		text = locale.Tf("%d h %d min", s/3600, s%3600/60)
 	default:
-		text = locale.Tf("%d days", s/86400)
+		text = locale.Plural("%d days", s/86400)
 	}
 	if slow {
 		return locale.Tf("behind by %s", text)
@@ -147,8 +147,6 @@ func clockOffsetText(d time.Duration) string {
 }
 
 // ─── ключи ───
-
-const keyDots = "••••••••••••••••••••••••••••••••••••••••••••"
 
 func newKeysPage(*diagWindow) diagPage {
 	wheel := components.NewWheelThrough()
@@ -160,32 +158,39 @@ func newKeysPage(*diagWindow) diagPage {
 			out.show(diagVerdict(err.Error(), widget.DangerImportance))
 			return
 		}
-		out.show(fynewidget.NewSettingsBlock("", privateKeyRow(keys.PrivateKey), diagCopyRow(locale.T("Public key"), keys.PublicKey)))
+		showPair(out, keys, false)
 	}
 	public := newDiagSlot()
+	public.Hide()
+	var block *fynewidget.SettingsBlock
+	showPublic := func(rows ...fyne.CanvasObject) {
+		public.show(rows...)
+		public.Hidden = len(rows) == 0
+		block.Refresh()
+	}
 	errL := diagErrorLabel()
 	own := widget.NewPasswordEntry()
 	own.OnChanged = func(text string) {
 		if strings.TrimSpace(text) == "" {
 			setDiagError(errL, "")
-			public.show()
+			showPublic()
 			return
 		}
 		key, err := nettools.WireGuardPublicKey(text)
 		if err != nil {
 			setDiagError(errL, locale.T("A private key is 32 bytes in base64, 44 characters."))
-			public.show()
+			showPublic()
 			return
 		}
 		setDiagError(errL, "")
-		public.show(diagCopyRow(locale.T("Public key"), key))
+		showPublic(diagCopyRow(locale.T("Public key"), key))
 	}
+	block = fynewidget.NewSettingsBlock(locale.T("Public key from a private one"), diagField(wheel, locale.T("Private key"), own), public.Container)
 	page := diagPageBody(wheel,
 		out.Container,
 		diagLeft(diagMainButton(locale.T("New pair"), generate)),
 		diagnosticsCaption(locale.T("This computer makes the keys and saves them nowhere: copy them before you close the window.")),
-		fynewidget.NewSettingsBlock(locale.T("Public key from a private one"), diagField(wheel, locale.T("Private key"), own), public.Container),
-		errL,
+		block, errL,
 	)
 	return diagPage{content: page, shown: func() {
 		if len(out.Objects) == 0 {
@@ -194,23 +199,18 @@ func newKeysPage(*diagWindow) diagPage {
 	}}
 }
 
-// privateKeyRow — ключ скрыт, пока его не попросят показать: окно видно и другим.
-func privateKeyRow(key string) fyne.CanvasObject {
-	value := monoLabel(keyDots)
-	value.Selectable = false
-	var show *widget.Button
-	show = widget.NewButton(locale.T("Show"), func() {
-		if value.Text == key {
-			value.SetText(keyDots)
-			show.SetText(locale.T("Show"))
-		} else {
-			value.SetText(key)
-			show.SetText(locale.T("Hide"))
-		}
-	})
-	row := fynewidget.NewSettingsRow(locale.T("Private key"), "", container.NewHBox(show, NewCopyButton("Copy", func() (string, bool) { return key, true })))
+// showPair — приватный ключ скрыт, пока его не попросят показать: окно видно и
+// другим.
+func showPair(out diagSlot, keys nettools.Keys, open bool) {
+	text, value := locale.T("Show"), widget.NewLabel(strings.Repeat("•", len(keys.PrivateKey)))
+	if open {
+		text, value = locale.T("Hide"), monoLabel(keys.PrivateKey)
+	}
+	row := fynewidget.NewSettingsRow(locale.T("Private key"), "", container.NewHBox(
+		widget.NewButton(text, func() { showPair(out, keys, !open) }),
+		NewCopyButton("Copy", func() (string, bool) { return keys.PrivateKey, true })))
 	row.SetWide(value)
-	return row
+	out.show(fynewidget.NewSettingsBlock("", row, diagCopyRow(locale.T("Public key"), keys.PublicKey)))
 }
 
 func newUUIDPage(*diagWindow) diagPage {

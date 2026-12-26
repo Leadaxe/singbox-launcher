@@ -21,6 +21,7 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
+	"singbox-launcher/core"
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/nettools"
 	"singbox-launcher/core/services"
@@ -86,7 +87,7 @@ func diagDepthNote(i int) string {
 	case 3:
 		return locale.T("Only the DNS answer")
 	}
-	return locale.T("Opens the site and shows its answer")
+	return ""
 }
 
 func newAddressPage(w *diagWindow) diagPage {
@@ -120,6 +121,7 @@ func newAddressPage(w *diagWindow) diagPage {
 		p.edited()
 	})
 	p.depth.Selected = names[0]
+	depthRow.Compact = true
 	depthRow.SetControl(fynewidget.FitSelect(p.depth))
 	p.headersBtn = widget.NewButtonWithIcon("", icons.ChevronDown, p.toggleHeaders)
 	p.headersBtn.IconPlacement = widget.ButtonIconTrailingText
@@ -355,12 +357,16 @@ func (p *addressPage) countRoute(run int, link string) {
 		if decide != nil {
 			out = decide(ctx, q)
 		}
+		var owners map[string]core.RuleSetOwner
+		if out.RuleSet != nil || len(out.RuleSets) > 0 {
+			owners = p.w.ac.RuleSetOwners(p.w.target.MachineID)
+		}
 		fyne.Do(func() {
 			if run != p.routeRun || p.closed {
 				return
 			}
 			p.routeStop = nil
-			p.showRoute(out)
+			p.showRoute(out, owners)
 		})
 	}()
 }
@@ -379,7 +385,7 @@ func (p *addressPage) showWhere(key string, rows ...fyne.CanvasObject) {
 	p.where.show(fynewidget.NewSettingsBlock(locale.T("Where it goes"), rows...))
 }
 
-func (p *addressPage) showRoute(r nettools.RouteReport) {
+func (p *addressPage) showRoute(r nettools.RouteReport, owners map[string]core.RuleSetOwner) {
 	if r.Outcome != nettools.OutcomeOK || r.Route == nil || r.Rule == nil {
 		note := r.Error
 		if r.DNS.Error != "" {
@@ -412,7 +418,11 @@ func (p *addressPage) showRoute(r nettools.RouteReport) {
 		rule = *r.Rule.Text
 	}
 	if r.RuleSet != nil {
-		value = *r.RuleSet
+		set := owners[*r.RuleSet]
+		value = set.Rule
+		if value == "" {
+			value = *r.RuleSet
+		}
 	}
 	address, server := "—", ""
 	if n := len(r.DNS.Addresses); n > 0 {
@@ -427,10 +437,17 @@ func (p *addressPage) showRoute(r nettools.RouteReport) {
 	case r.DNS.Server != nil:
 		server = locale.Tf("Answered by %s", *r.DNS.Server)
 	}
-	rows := []fyne.CanvasObject{way, diagValueRow(locale.T("Rule"), value, rule), diagValueRow(locale.T("Address from DNS"), address, server)}
+	rows := []fyne.CanvasObject{way, diagHalfRow(locale.T("Rule"), value, rule), diagHalfRow(locale.T("Address from DNS"), address, server)}
 	key := []string{name, note, value, rule, address, server}
 	if len(r.RuleSets) > 0 {
-		sets := strings.Join(r.RuleSets, ", ")
+		var names []string
+		for _, tag := range r.RuleSets {
+			if set := owners[tag].Set; set != "" {
+				tag = set
+			}
+			names = append(names, tag)
+		}
+		sets := strings.Join(names, ", ")
 		rows = append(rows, fynewidget.NewSettingsRow(locale.T("In the rule sets"), sets, nil))
 		key = append(key, sets)
 	}

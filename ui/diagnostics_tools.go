@@ -226,23 +226,25 @@ func stunContent(ac *core.AppController, target core.CoreTarget) fyne.CanvasObje
 	pathSel := widget.NewSelect(opts, nil)
 	pathSel.SetSelected(opts[0])
 	wheel := components.NewWheelThrough()
-	rows := []fyne.CanvasObject{
-		wheel.Wrap(container.NewBorder(nil, nil, infoKeyCell(locale.T("Server")), helpBtn, serverEntry)),
-		container.NewBorder(nil, nil, infoKeyCell(locale.T("Through")), nil, pathSel),
-	}
+	serverRow := fynewidget.NewSettingsRow(locale.T("Server"), "", helpBtn)
+	serverRow.SetWide(wheel.Wrap(serverEntry))
+	rows := []fyne.CanvasObject{serverRow, fynewidget.NewSettingsRow(locale.T("Through"), "", fynewidget.FitSelect(pathSel))}
+	var block *fynewidget.SettingsBlock
 	if local && runtime.GOOS == "darwin" {
-		socksCheck := widget.NewCheck(locale.T("Use system SOCKS5 proxy"), func(on bool) { stunUseSOCKS5OnMac = on })
-		socksCheck.SetChecked(stunUseSOCKS5OnMac)
+		socks := fynewidget.NewSwitch(func(on bool) { stunUseSOCKS5OnMac = on })
+		socks.SetChecked(stunUseSOCKS5OnMac)
+		socksRow := fynewidget.NewSettingsRow(locale.T("Use system SOCKS5 proxy"), "", socks)
 		if pathSel.Selected != directPath {
-			socksCheck.Hide()
+			socksRow.Hide()
 		}
-		rows = append(rows, socksCheck)
+		rows = append(rows, socksRow)
 		pathSel.OnChanged = func(sel string) {
 			if sel == directPath {
-				socksCheck.Show()
+				socksRow.Show()
 			} else {
-				socksCheck.Hide()
+				socksRow.Hide()
 			}
+			block.Refresh()
 		}
 	}
 
@@ -380,8 +382,8 @@ func stunContent(ac *core.AppController, target core.CoreTarget) fyne.CanvasObje
 	})
 	run.Importance = widget.HighImportance
 
-	body := container.NewVBox(rows...)
-	body.Add(container.NewBorder(nil, nil, nil, run))
+	block = fynewidget.NewSettingsBlock("", rows...)
+	body := container.NewVBox(block, diagLeft(run))
 	body.Add(errL)
 	body.Add(savedL)
 	body.Add(stagesBox)

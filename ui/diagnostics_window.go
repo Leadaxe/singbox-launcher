@@ -107,6 +107,8 @@ const (
 	diagNavWidth     float32 = 232
 	diagWindowWidth  float32 = 980
 	diagWindowHeight float32 = 700
+	diagMinWidth     float32 = 700
+	diagMinHeight    float32 = 440
 )
 
 // openCoreDiagnosticsWindow — окно Diagnostics ядра target; subject — имя в
@@ -165,9 +167,9 @@ func openDiagnosticsTool(ac *core.AppController, target core.CoreTarget, subject
 		fynewidget.DestroyWindowToolTipLayer(w.win)
 	})
 	pad := theme.InnerPadding()
-	fynewidget.SetWindowContent(w.win, container.NewBorder(nil, nil,
+	fynewidget.SetWindowContent(w.win, container.New(&minSizeBox{min: fyne.NewSize(diagMinWidth, diagMinHeight)}, container.NewBorder(nil, nil,
 		container.NewBorder(nil, nil, nil, widget.NewSeparator(), container.New(layout.NewCustomPaddedLayout(pad, pad, pad, pad), navScroll)), nil,
-		container.New(layout.NewCustomPaddedLayout(pad, pad, pad, 0), w.right)))
+		container.New(layout.NewCustomPaddedLayout(pad, pad, pad, 0), w.right))))
 	w.open(tool)
 	w.win.Resize(fyne.NewSize(diagWindowWidth, diagWindowHeight))
 	fynewidget.CenterOnScreen(w.win)

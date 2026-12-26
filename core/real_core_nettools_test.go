@@ -219,6 +219,13 @@ func TestRealCoreNetTools(t *testing.T) {
 			// A core that names the rule itself must agree with its connection test.
 			if _, err := core.MatchRoute(ctx, services.RouteMatchQuery{Target: "site.example"}); err == nil {
 				p := nettools.ProbeRoute(core, services.GroupLookup(core), tun)(ctx, q)
+				// MatchRoute names the path without types; a server outside the
+				// asked groups stays without one.
+				for i := range r.Path {
+					if r.Path[i].Type == "" && i < len(p.Path) {
+						p.Path[i].Type = ""
+					}
+				}
 				for _, x := range [][2]string{{show(r.Rule), show(p.Rule)}, {show(r.Route), show(p.Route)}, {show(r.Path), show(p.Path)},
 					{show(r.DNS.Addresses), show(p.DNS.Addresses)}, {show(r.RuleSet), show(p.RuleSet)}} {
 					if x[0] != x[1] {

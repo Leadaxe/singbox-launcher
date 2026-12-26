@@ -58,6 +58,13 @@ func diagValue(text string, imp widget.Importance) fyne.CanvasObject {
 	return l
 }
 
+// diagHalfRow — строка блока в половину страницы: значение остаётся справа.
+func diagHalfRow(name, value, note string) *fynewidget.SettingsRow {
+	r := diagValueRow(name, value, note)
+	r.Compact = true
+	return r
+}
+
 // diagCopyRow — значение под именем, его выделяют и копируют.
 func diagCopyRow(name, value string) *fynewidget.SettingsRow {
 	row := fynewidget.NewSettingsRow(name, "", NewCopyButton("Copy", func() (string, bool) { return value, value != "" }))

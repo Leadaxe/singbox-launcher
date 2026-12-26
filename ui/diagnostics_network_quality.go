@@ -21,6 +21,7 @@ import (
 	"singbox-launcher/core"
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/ui/components"
 )
@@ -226,12 +227,15 @@ func networkQualityContent(ac *core.AppController, target core.CoreTarget) (cont
 	run.Importance = widget.HighImportance
 
 	wheel := components.NewWheelThrough()
+	configRow := fynewidget.NewSettingsRow(locale.T("Config"), locale.T("Needs a Responsiveness server (Apple networkQuality format)."), nil)
+	configRow.SetWide(wheel.Wrap(urlEntry))
 	body := container.NewVBox(
-		wheel.Wrap(container.NewBorder(nil, nil, infoKeyCell(locale.T("Config")), nil, urlEntry)),
-		diagnosticsCaption(locale.T("Needs a Responsiveness server (Apple networkQuality format).")),
-		container.NewBorder(nil, nil, infoKeyCell(locale.T("Through")), nil, pathSel),
+		fynewidget.NewSettingsBlock("",
+			configRow,
+			fynewidget.NewSettingsRow(locale.T("Through"), "", fynewidget.FitSelect(pathSel)),
+		),
 		diagnosticsCaption(locale.Tf("The test downloads and uploads for up to %d s — noticeable on mobile data.", maxRuntime)),
-		container.NewBorder(nil, nil, nil, run),
+		diagLeft(run),
 		errL,
 		progress,
 		status,

@@ -25,6 +25,51 @@ import (
 // «есть в наборе» — не «правило сработает»: порт, программа и порядок правил
 // тут неизвестны.
 func (ac *AppController) FindInRuleSets(ctx context.Context, machineID string, target nettools.Target) (nettools.RuleSetAnswer, error) {
+	uses, err := ac.ruleSetUses(machineID)
+	if err != nil {
+		return nettools.RuleSetAnswer{}, err
+	}
+	return nettools.FindRuleSets(ctx, target, ac.ruleSetSources(uses), nettools.Addresses), nil
+}
+
+// RuleSetOwner — набор и правило настроек, которое его использует.
+type RuleSetOwner struct {
+	// Set — имя набора без хэша ссылки.
+	Set string
+	// Rule — имя включённого правила; "" — таких нет или несколько.
+	Rule string
+}
+
+// RuleSetOwners — набор по его тегу в конфиге ядра: ядро называет правило
+// условием, а человек знает его по имени.
+func (ac *AppController) RuleSetOwners(machineID string) map[string]RuleSetOwner {
+	uses, err := ac.ruleSetUses(machineID)
+	if err != nil {
+		debuglog.WarnLog("rule sets of the settings: %v", err)
+		return nil
+	}
+	out := map[string]RuleSetOwner{}
+	several := map[string]bool{}
+	for _, u := range uses {
+		tag, _ := u.Body["tag"].(string)
+		if url, _ := u.Body["url"].(string); tag == "" && url != "" {
+			tag = srstag.TagFromURL(url)
+		}
+		owner := out[tag]
+		owner.Set = u.Name
+		if u.Enabled && owner.Rule != u.Rule {
+			several[tag] = several[tag] || owner.Rule != ""
+			owner.Rule = u.Rule
+		}
+		if several[tag] {
+			owner.Rule = ""
+		}
+		out[tag] = owner
+	}
+	return out
+}
+
+func (ac *AppController) ruleSetUses(machineID string) ([]build.RuleSetUse, error) {
 	layout := ac.FileService.Layout
 	path := platform.GetWizardStatePath(layout.Data)
 	if machineID != "" {
@@ -32,14 +77,13 @@ func (ac *AppController) FindInRuleSets(ctx context.Context, machineID string, t
 	}
 	s, err := state.Load(path)
 	if err != nil {
-		return nettools.RuleSetAnswer{}, err
+		return nil, err
 	}
 	td, err := template.LoadTemplateData(layout)
 	if err != nil {
-		return nettools.RuleSetAnswer{}, err
+		return nil, err
 	}
-	uses := stateBuildInputs(s, nil, td, layout.Data).Context().Preset.RuleSetUses()
-	return nettools.FindRuleSets(ctx, target, ac.ruleSetSources(uses), nettools.Addresses), nil
+	return stateBuildInputs(s, nil, td, layout.Data).Context().Preset.RuleSetUses(), nil
 }
 
 // ruleSetSources сводит одинаковые наборы разных правил в один.
