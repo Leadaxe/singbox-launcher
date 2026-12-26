@@ -15,6 +15,7 @@
 - **An imported group in which the server is chosen by hand stays such a group** after Save in its window and keeps its default server. Before, Save turned it into an auto group. Its window no longer shows the auto-select settings.
 - **An auto group can take the auto-select group of a Direction from the template**, for example `proxy-out-auto`: it is now in the list of members to add.
 - **The AI chat and the Debug API can rename and move your servers**: to a folder, out of it, between folders, and copy one to another folder; rules, groups, chains and detours follow. They can also delete a folder and keep its servers, and fill a folder from a subscription — on this computer and on a remote machine.
+- **The Configurator warns when a server loses the detour of its folder.** After a move out of such a folder or **Move nodes to root**, a server without a detour of its own connects directly; now a message names these servers.
 
 ### Technical / Internal
 - Contract 1.1.272.
@@ -32,6 +33,7 @@
 - **Импортированная группа, где сервер выбирают вручную, остаётся такой** после Save в её окне и сохраняет сервер по умолчанию. Раньше Save превращал её в авто-группу. Настроек автовыбора в её окне больше нет.
 - **В авто-группу можно добавить группу автовыбора Направления из шаблона**, например `proxy-out-auto`: теперь она есть в списке при добавлении.
 - **AI-чат и Debug API умеют переименовывать и переносить ваши серверы**: в папку, из неё, между папками, а ещё копировать в другую папку; правила, группы, цепочки и detour идут следом. Могут и удалить папку, оставив её серверы, и наполнить папку из подписки — на этом компьютере и на удалённой машине.
+- **Конфигуратор предупреждает, когда сервер теряет общий detour папки.** После переноса из такой папки или **Move nodes to root** сервер без своего detour подключается напрямую; теперь сообщение называет такие серверы.
 
 ### Техническое / Внутреннее
 - Контракт 1.1.272.

@@ -7352,6 +7352,12 @@
   "%[1]s cannot go through %[2]s: %[2]s is a chain, and a server cannot go through a chain. It would connect directly, past the VPN. Nothing was changed.": {
     "value": "%[1]s не может идти через %[2]s: %[2]s — цепочка, а через цепочку сервер не ходит. Он подключался бы напрямую, мимо VPN. Ничего не изменено."
   },
+  "%q connected through %q, the detour of its old folder; in the new place it connects directly.": {
+    "value": "%q подключался через %q — общий detour прежней папки; на новом месте он подключается напрямую."
+  },
+  "Servers now connect directly": {
+    "value": "Серверы теперь подключаются напрямую"
+  },
   "%[1]s cannot go through %[2]s: %[2]s is switched off or not in the config. The server would connect directly, past the VPN. Nothing was changed.": {
     "value": "%[1]s не может идти через %[2]s: %[2]s выключен или не попадает в конфиг. Сервер подключался бы напрямую, мимо VPN. Ничего не изменено."
   },
