@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
 
@@ -23,7 +24,6 @@ import (
 	"singbox-launcher/internal/paths"
 	"singbox-launcher/internal/platform"
 	"singbox-launcher/internal/uitheme"
-	"singbox-launcher/ui/components"
 )
 
 // zzTransport — ядро окна на снимках (подстановка в job).
@@ -109,6 +109,18 @@ func zzPress(x fyne.Window, text string) bool {
 		}
 	}
 	return false
+}
+
+// zzFill puts an answer into the slot of the page.
+func zzFill(w fyne.Window, slot int, objects []fyne.CanvasObject) {
+	for _, o := range test.LaidOutObjects(w.Content()) {
+		if sc, ok := o.(*container.Scroll); ok && sc.Size().Width > 300 {
+			c := sc.Content.(*fyne.Container).Objects[0].(*fyne.Container).Objects[slot].(*fyne.Container)
+			c.Objects = objects
+			c.Refresh()
+			return
+		}
+	}
 }
 
 func TestZZTools(t *testing.T) {
@@ -224,12 +236,11 @@ func TestZZTools(t *testing.T) {
 	w, _ = open(diagToolRuleSets, diagCoreReady, youtube)
 	zzSave(t, w, pre+"20-rule-sets-empty")
 	dir := func(s string) *string { return &s }
-	page := &diagPage{content: diagPageBody(components.NewWheelThrough(), ruleSetsResult(nettools.RuleSetAnswer{Kind: nettools.KindDomain, Checked: 14, Matches: []nettools.RuleSetMatch{
+	zzFill(w, 3, ruleSetsResult(nettools.RuleSetAnswer{Kind: nettools.KindDomain, Checked: 14, Matches: []nettools.RuleSetMatch{
 		{RuleSet: "geosite-youtube", MatchedBy: nettools.KindDomain, Rules: []nettools.RuleSetRule{{Name: "YouTube", Enabled: true, Action: "route", Direction: dir("proxy-out")}}},
 		{RuleSet: "geoip-google", MatchedBy: nettools.KindIP, IP: dir("142.250.74.46"), Rules: []nettools.RuleSetRule{{Name: "Google", Enabled: false, Action: "route", Direction: dir("direct-out")}}},
 		{RuleSet: "games", MatchedBy: nettools.KindDomain, Conditional: true, Rules: []nettools.RuleSetRule{{Name: "Games", Enabled: true, Action: "reject"}}},
-	}, NotChecked: []nettools.RuleSetSkipped{{RuleSet: "geoip-ru", Reason: nettools.ReasonNotDownloaded}}})...)}
-	w.SetContent(page.content)
+	}, NotChecked: []nettools.RuleSetSkipped{{RuleSet: "geoip-ru", Reason: nettools.ReasonNotDownloaded}}}))
 	zzSave(t, w, pre+"21-rule-sets-found")
 	w.Close()
 
@@ -269,8 +280,9 @@ func TestZZTools(t *testing.T) {
 		at := "2026-12-26T15:04:47+03:00"
 		return nettools.Clock{Outcome: nettools.OutcomeOK, DeviceTime: "2026-12-26T15:04:05+03:00", ExactTime: &at, OffsetMs: &ms, WithinLimit: &ok, Server: "time.cloudflare.com", Zone: "Europe/Moscow"}
 	}
-	w, _ = open(diagToolUUID, diagCoreReady, youtube)
-	w.SetContent(diagPageBody(components.NewWheelThrough(), clockResult(bad(false, -42000))...))
+	w, _ = open(diagToolTime, diagCoreReady, youtube)
+	test.Pump(3 * time.Second)
+	zzFill(w, 0, clockResult(bad(false, -42000)))
 	zzSave(t, w, pre+"46-time-wrong")
 	w.Close()
 	zzTransport, zzState = &zzCoreFake{}, diagCoreGone
