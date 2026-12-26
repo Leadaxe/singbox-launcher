@@ -22,6 +22,7 @@ const (
 	listRowHeight  float32 = 46
 	listRowInset   float32 = 12 // поле до первого и после последнего объекта
 	listRowGap     float32 = 8
+	listRowSwitch  float32 = 10 // просвет слева от переключателя сверх обычного
 	listRowLead    float32 = 26 // колонка значка: одна у всех, имена стоят ровно
 	listRowIcon    float32 = 18
 	listRowGrip    float32 = 14
@@ -542,7 +543,7 @@ func (d *listRowRenderer) MinSize() fyne.Size {
 	var always float32
 	for _, o := range d.r.always {
 		if o.Visible() {
-			always += o.MinSize().Width + theme.Padding()
+			always += o.MinSize().Width + theme.Padding() + switchGap(o)
 		}
 	}
 	for _, b := range d.r.actions {
@@ -589,7 +590,7 @@ func (d *listRowRenderer) Layout(size fyne.Size) {
 		right -= m.Width
 		o.Move(fyne.NewPos(right, (size.Height-m.Height)/2))
 		o.Resize(m)
-		right -= theme.Padding()
+		right -= theme.Padding() + switchGap(o)
 	}
 	for i := len(d.r.always) - 1; i >= 0; i-- {
 		place(d.r.always[i])
@@ -649,6 +650,15 @@ func (d *listRowRenderer) Layout(size fyne.Size) {
 		t.Resize(fyne.NewSize(w, detailH))
 		at, left = at+w, left-w
 	}
+}
+
+// switchGap — переключатель стоит отдельно от того, что слева: вплотную к
+// выбору или кнопке его легко принять за их часть и нажать мимо.
+func switchGap(o fyne.CanvasObject) float32 {
+	if _, ok := o.(*Switch); ok {
+		return listRowSwitch
+	}
+	return 0
 }
 
 // setFitted — новый текст перерисовывается, только если он другой: иначе при
