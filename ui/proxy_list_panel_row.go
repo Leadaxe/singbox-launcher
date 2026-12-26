@@ -28,7 +28,7 @@ type serverRow struct {
 
 func newServerRow() fyne.CanvasObject {
 	r := &serverRow{row: fynewidget.NewListRow()}
-	r.use = r.row.AddAction(locale.T("Use"), icons.Start, "", nil)
+	r.use = r.row.AddLeadAction(icons.Start, locale.T("Use this server"), nil)
 	return container.New(r, r.row)
 }
 

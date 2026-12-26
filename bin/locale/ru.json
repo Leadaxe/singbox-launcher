@@ -5836,8 +5836,8 @@
   "IPv4 only": {
     "value": "только IPv4"
   },
-  "From the rule's DNS options. Edit the rule on the Rules tab.": {
-    "value": "Из DNS-настроек правила. Правится в окне правила на вкладке «Правила»."
+  "From the rule's DNS options. Edit, move or turn off the rule on the Rules tab.": {
+    "value": "Из DNS-настроек правила. Изменить, переставить или выключить правило можно на вкладке «Правила»."
   },
   "Used by rule %s: kept in the config while the rule needs it.": {
     "value": "Нужен правилу %s: остаётся в конфиге, пока правило на него ссылается."
@@ -9551,8 +9551,8 @@
   "no enabled servers": {
     "value": "нет включённых серверов"
   },
-  "from a rule": {
-    "value": "из правила"
+  "from the Rules tab": {
+    "value": "с вкладки «Правила»"
   },
   "(empty rule)": {
     "value": "(пустое правило)"

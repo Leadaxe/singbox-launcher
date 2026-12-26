@@ -13,7 +13,6 @@ import (
 	"fyne.io/fyne/v2/widget"
 	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
-	"singbox-launcher/internal/emojitag"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/uitheme"
 )
@@ -70,8 +69,10 @@ type ListRow struct {
 	// HoverOnly — выделение кнопок действий не открывает: выделено несколько
 	// строк, и действие у каждой читалось бы как общее.
 	HoverOnly bool
+	// Nested — строка внутри списка, у которой своего места в нём нет: стоит с
+	// отступом.
+	Nested bool
 
-	flag     string
 	icon     fyne.Resource
 	lead     RowPart // подсказка и нажатие значка
 	name     string
@@ -82,8 +83,10 @@ type ListRow struct {
 
 	actions []*RowButton
 	always  []fyne.CanvasObject
-	stale   bool // данные новее рисунка, см. listRowRenderer.update
-	grip    *DragHandle
+	// leadAction — одна из actions, стоит на месте значка.
+	leadAction *RowButton
+	stale      bool // данные новее рисунка, см. listRowRenderer.update
+	grip       *DragHandle
 
 	hovered, focused bool
 	region           int // над чем мышь: см. regionAt
@@ -110,7 +113,7 @@ func NewListRow() *ListRow {
 // SetName — значок (nil — строка без колонки значка) и имя целиком; mark —
 // слово синим за именем («In use»).
 func (r *ListRow) SetName(icon fyne.Resource, name, mark string) {
-	r.icon, r.flag, r.name, r.mark = icon, "", name, mark
+	r.icon, r.name, r.mark = icon, name, mark
 	r.stale = true
 }
 
@@ -119,14 +122,10 @@ func (r *ListRow) SetLead(tip string, tapped func()) {
 	r.lead = RowPart{ToolTip: tip, Tapped: tapped}
 }
 
-// SetServer — имя сервера: единственный эмодзи из начала имени встаёт на место
-// значка (emojitag.Leading), иначе имя целиком и значок сервера. Полное имя
-// остаётся в подсказке. У группы своя SetName со значком режима.
+// SetServer — имя сервера целиком, вместе с его флагами и эмодзи: слева у всех
+// серверов один значок. У группы своя SetName со значком режима.
 func (r *ListRow) SetServer(name, mark string) {
 	r.SetName(icons.Remote, name, mark)
-	if emoji, rest, ok := emojitag.Leading(name); ok {
-		r.icon, r.flag, r.name = nil, emoji, rest
-	}
 	r.ToolTip = name
 }
 
@@ -159,6 +158,14 @@ func (r *ListRow) AddAction(text string, icon fyne.Resource, tip string, tapped 
 	b.SetToolTip(tip)
 	r.actions = append(r.actions, b)
 	r.partsChanged()
+	return b
+}
+
+// AddLeadAction — главное действие строки на месте её значка: значок уступает
+// ему, когда видны кнопки. text — подсказка и имя в меню.
+func (r *ListRow) AddLeadAction(icon fyne.Resource, text string, tapped func()) *RowButton {
+	b := r.AddAction("", icon, text, tapped)
+	r.leadAction = b
 	return b
 }
 
@@ -248,7 +255,7 @@ func (r *ListRow) regionAt(p fyne.Position) int {
 	if r.value.Text != "" && in(r.draw.value, listRowGap) {
 		return rowRegionValue
 	}
-	if in(r.draw.icon, 4) || in(r.draw.flag, 0) {
+	if in(r.draw.icon, 4) {
 		return rowRegionLead
 	}
 	for i := range r.details {
@@ -408,13 +415,11 @@ func (r *ListRow) CreateRenderer() fyne.WidgetRenderer {
 		shade: canvas.NewHorizontalGradient(nil, nil),
 		bar:   canvas.NewRectangle(nil),
 		icon:  canvas.NewImageFromResource(nil),
-		flag:  canvas.NewText("", nil),
 		name:  canvas.NewText("", nil),
 		mark:  canvas.NewText("", nil),
 		value: canvas.NewText("", nil),
 	}
 	d.icon.FillMode = canvas.ImageFillContain
-	d.flag.Alignment = fyne.TextAlignCenter
 	d.value.Alignment = fyne.TextAlignTrailing
 	r.draw = d
 	d.update()
@@ -422,15 +427,15 @@ func (r *ListRow) CreateRenderer() fyne.WidgetRenderer {
 }
 
 type listRowRenderer struct {
-	r                       *ListRow
-	back, bar               *canvas.Rectangle
-	shade                   *canvas.LinearGradient
-	icon                    *canvas.Image
-	flag, name, mark, value *canvas.Text
-	details                 []*canvas.Text  // текст с разделителем впереди, ужатый по ширине
-	marks                   []*canvas.Image // marks[i] — значок куска i
-	objects                 []fyne.CanvasObject
-	alwaysX                 float32 // левый край того, что видно всегда
+	r                 *ListRow
+	back, bar         *canvas.Rectangle
+	shade             *canvas.LinearGradient
+	icon              *canvas.Image
+	name, mark, value *canvas.Text
+	details           []*canvas.Text  // текст с разделителем впереди, ужатый по ширине
+	marks             []*canvas.Image // marks[i] — значок куска i
+	objects           []fyne.CanvasObject
+	alwaysX           float32 // левый край того, что видно всегда
 }
 
 func (d *listRowRenderer) color(name fyne.ThemeColorName) color.Color {
@@ -478,10 +483,6 @@ func (d *listRowRenderer) update() {
 		d.icon.Resource = theme.NewColoredResource(r.icon, uitheme.ColorMuted)
 	}
 	d.icon.Hidden = r.icon == nil
-	d.flag.Text = r.flag
-	d.flag.TextSize = 18
-	d.flag.Color = d.color(theme.ColorNameForeground)
-	d.flag.Hidden = r.flag == ""
 
 	text, muted := theme.ColorNameForeground, uitheme.ColorMuted
 	if r.Off {
@@ -520,6 +521,9 @@ func (d *listRowRenderer) update() {
 	for _, b := range r.actions {
 		b.Hidden = b.Unavailable || !visible && !b.Pinned
 	}
+	if r.leadAction != nil && !r.leadAction.Hidden {
+		d.icon.Hidden = true
+	}
 	if r.grip != nil {
 		r.grip.Hidden = !visible
 	}
@@ -534,10 +538,18 @@ func (d *listRowRenderer) valueWidth() float32 {
 
 // leadWidth — колонка значка вместе с отступом; без значка её нет.
 func (d *listRowRenderer) leadWidth() float32 {
-	if d.r.icon == nil && d.r.flag == "" {
+	if d.r.icon == nil {
 		return 0
 	}
 	return listRowLead + listRowGap
+}
+
+// inset — левое поле строки.
+func (d *listRowRenderer) inset() float32 {
+	if d.r.Nested {
+		return listRowInset + listRowLead + listRowGap
+	}
+	return listRowInset
 }
 
 func (d *listRowRenderer) MinSize() fyne.Size {
@@ -557,7 +569,7 @@ func (d *listRowRenderer) MinSize() fyne.Size {
 		}
 	}
 	// Остальные действия в минимум не входят: они ложатся на место текста.
-	return fyne.NewSize(2*listRowInset+d.leadWidth()+listRowMinText+always+d.valueWidth(), h)
+	return fyne.NewSize(listRowInset+d.inset()+d.leadWidth()+listRowMinText+always+d.valueWidth(), h)
 }
 
 func (d *listRowRenderer) Layout(size fyne.Size) {
@@ -577,13 +589,14 @@ func (d *listRowRenderer) Layout(size fyne.Size) {
 		g.Move(fyne.NewPos(0, 0))
 		g.Resize(fyne.NewSize(listRowGrip, size.Height))
 	}
-	x := listRowInset
-	lead := listRowLead
-	d.icon.Move(fyne.NewPos(x+(lead-listRowIcon)/2, (size.Height-listRowIcon)/2))
+	x := d.inset()
+	d.icon.Move(fyne.NewPos(x+(listRowLead-listRowIcon)/2, (size.Height-listRowIcon)/2))
 	d.icon.Resize(fyne.NewSquareSize(listRowIcon))
-	fh := d.flag.MinSize().Height
-	d.flag.Move(fyne.NewPos(x, (size.Height-fh)/2))
-	d.flag.Resize(fyne.NewSize(lead, fh))
+	if b := d.r.leadAction; b != nil {
+		m := b.MinSize()
+		b.Move(fyne.NewPos(x+(listRowLead-m.Width)/2, (size.Height-m.Height)/2))
+		b.Resize(m)
+	}
 	x += d.leadWidth()
 
 	right := size.Width - listRowInset
@@ -609,7 +622,9 @@ func (d *listRowRenderer) Layout(size fyne.Size) {
 		right -= listRowGap
 	}
 	for i := len(d.r.actions) - 1; i >= 0; i-- {
-		place(d.r.actions[i])
+		if d.r.actions[i] != d.r.leadAction {
+			place(d.r.actions[i])
+		}
 	}
 
 	width := fyne.Max(right-x, 0)
@@ -643,7 +658,7 @@ func (d *listRowRenderer) Layout(size fyne.Size) {
 			m.Move(fyne.NewPos(at, top+nameH+(detailH-listRowMark)/2))
 			m.Resize(fyne.NewSquareSize(listRowMark))
 			at, left = at+listRowMark+4, left-listRowMark-4
-		case i > 0:
+		case i > 0 && d.r.details[i-1].Text != "":
 			text = " · " + text
 		}
 		setFitted(t, text, left)
@@ -709,7 +724,7 @@ func (d *listRowRenderer) Objects() []fyne.CanvasObject {
 	if d.objects != nil {
 		return d.objects
 	}
-	d.objects = []fyne.CanvasObject{d.back, d.shade, d.bar, d.icon, d.flag, d.name, d.mark, d.value}
+	d.objects = []fyne.CanvasObject{d.back, d.shade, d.bar, d.icon, d.name, d.mark, d.value}
 	for i, t := range d.details {
 		d.objects = append(d.objects, t, d.marks[i])
 	}

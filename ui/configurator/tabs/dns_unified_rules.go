@@ -203,17 +203,20 @@ func buildRuleDNSMirrorRow(model *wizardmodels.WizardModel, rows *rowList, cr *w
 	text, warn := ruleDNSMirrorRowText(model, cr)
 	row := fynewidget.NewListRow()
 	row.SetName(icons.Clip, cr.Rule.Label, "")
-	tip := locale.T("From the rule's DNS options. Edit the rule on the Rules tab.")
+	tip := locale.T("From the rule's DNS options. Edit, move or turn off the rule on the Rules tab.")
 	row.ToolTip = cr.Rule.Label + "\n" + text + "\n" + tip
 	part := fynewidget.RowPart{Text: text, ToolTip: text + "\n" + tip}
 	if warn {
 		part.Color = theme.ColorNameWarning
 	}
 	var details fynewidget.RowDetails
+	details.Words(locale.T("from the Rules tab"))
 	details.Part(part)
-	details.Words(locale.T("from a rule"))
 	row.SetDetails(details...)
 
+	// Переключатель заперт, места в списке у неё нет: включение и порядок — у
+	// самого правила.
+	row.Nested = true
 	enable := fynewidget.NewSwitch(nil)
 	enable.Checked = true
 	enable.Disable()

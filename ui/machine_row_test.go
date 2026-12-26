@@ -6,6 +6,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
 
+	"singbox-launcher/core"
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/paths"
 	"singbox-launcher/internal/uitheme"
@@ -36,8 +37,10 @@ func TestMachineRowConnectsOnScreen(t *testing.T) {
 	}
 	for _, width := range []float32{1, 470, 1200} { // 1 — самая узкая, какую даёт содержимое
 		test.NewTempApp(t).Settings().SetTheme(uitheme.New("dark"))
+		data := paths.DataDir(t.TempDir())
 		p := &machineListPanel{
-			registry: services.NewRemoteRegistry(paths.DataDir(t.TempDir())),
+			ac:       &core.AppController{FileService: &services.FileService{Layout: paths.Layout{Data: data}}},
+			registry: services.NewRemoteRegistry(data),
 			rows:     map[string]*machineRow{}, health: map[string]services.RemoteHealth{},
 			connectAttempt: map[string]int{}, moreOpen: map[string]bool{"m": true}, liveness: map[string]machineLiveness{},
 			builtSums: map[string]builtConfigSum{}, deployDrift: map[string]bool{}, unbuilt: map[string]bool{}, building: map[string]bool{},

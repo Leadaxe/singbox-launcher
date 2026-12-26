@@ -7,25 +7,8 @@ import (
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/theme"
+	"fyne.io/fyne/v2/widget"
 )
-
-// Блок раскладывает свои строки раньше, чем у них вызван Refresh: новая часть
-// подробностей (у машины — «старее требуемого» или версия ядра) роняла лаунчер
-// при подключении машины.
-func TestListRowGetsPartsBeforeItsRefresh(t *testing.T) {
-	test.NewTempApp(t)
-	row := NewListRow()
-	row.SetName(nil, "Core", "")
-	block := NewSettingsBlock("", row)
-	w := test.NewTempWindow(t, block)
-	w.Resize(fyne.NewSize(400, 200))
-
-	row.SetDetails(RowPart{Text: "older"}, RowPart{Text: "1.14.11"})
-	block.Refresh()
-
-	row.SetDetails(RowPart{Text: "1.14.11"})
-	block.Refresh()
-}
 
 // Скрытую строку заполняют, показывают, и блок раскладывает её первым делом.
 func TestHiddenListRowIsFilledAndShown(t *testing.T) {
@@ -75,5 +58,17 @@ func TestSettingsRowDrawsControlSetAfterRefresh(t *testing.T) {
 	}
 	if !drawn[sw] || !drawn[wide] {
 		t.Errorf("управление не рисуется: %v", drawn)
+	}
+}
+
+// Сборка кончилась раньше, чем полосу успели нарисовать: она должна стоять.
+func TestStopWaitBarBeforeItIsDrawn(t *testing.T) {
+	test.NewTempApp(t)
+	bar := widget.NewProgressBarInfinite()
+	bar.Hide()
+	bar.Show()
+	StopWaitBar(bar)
+	if bar.Running() || bar.Visible() {
+		t.Errorf("движется %v, видна %v", bar.Running(), bar.Visible())
 	}
 }

@@ -206,3 +206,4 @@
 | `tools/tplfmt` | Formats the template JSON the way `internal/jsonfmt` does. |
 | `tools/win7guard` | CI: common code has nothing newer than Go 1.20. |
 | `build/win7stub/go-fyne-pretty-view` | Empty replacement of the JSON-view library for the Windows 7 build. |
+| `third_party/fyne-tooltip` | Copy of the tooltip library (BSD-3-Clause) with one change: a tooltip appears after 1.5 seconds. |
