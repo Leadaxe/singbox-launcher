@@ -296,6 +296,8 @@ Every change answers `{ok, changed, diff_summary?, config_rebuilt}` and the reco
 |---|---|---|
 | GET | `/settings/user-agent` | `{user_agent, default, effective}` — `user_agent` as stored (may be empty), `default` is what `BuildSubscriptionUserAgent()` returns, `effective` is what the next fetch will actually send |
 | PATCH | `/settings/user-agent` | `{"user_agent":"..."}` — store a custom UA. `{"user_agent":""}` resets to the default. The field is required (omitting it → `400`) — otherwise a truncated request could wipe the value by accident |
+| GET | `/settings/core` | `{version, installed, available, default, preview, update_available, install:{running, version, progress, error}}` — core of this computer: `version` — the chosen line (`1.14` or `1.15`), `installed` — the exact version (`null` — no core), `available` — what the launcher installs for each line |
+| PATCH | `/settings/core` | `{"version":"1.14"\|"1.15"}` — downloads that core and puts it in place of the present one; the same version updates or reinstalls it. `202` at once, the result is in `install`; a failure keeps the previous core. The VPN goes on with the old core until a restart; the service is updated by the person. `409` — a download is going on |
 
 ```bash
 # Read the current value + default + effective

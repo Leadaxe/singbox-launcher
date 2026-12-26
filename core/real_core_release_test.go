@@ -818,17 +818,65 @@ func runRealCore(t *testing.T, version string) {
 	}
 }
 
-// TestRealCoreMove — a person takes the core of the next line on this computer, then
-// goes back: each start writes the config for the core that is there, and the traffic
-// goes.
+// chooseCore — a line picked in the Core row, waited to the end.
+func chooseCore(t *testing.T, ac *AppController, line CoreLine) {
+	t.Helper()
+	if err := ac.InstallCore(line); err != nil {
+		t.Fatal(err)
+	}
+	waitRealCore(t, "the core "+string(line)+" is installed", 5*time.Minute, func() bool { return !ac.CoreInstallState().Running })
+	if st := ac.CoreInstallState(); st.Err != nil {
+		t.Fatalf("install %s: %v", line, st.Err)
+	}
+	if got, err := ac.GetInstalledCoreVersion(); err != nil || got != CoreVersionOf(line) || ac.CoreChoice() != line {
+		t.Fatalf("after the choice of %s the core is %q, %v, chosen %s", line, got, err, ac.CoreChoice())
+	}
+}
+
+// addHandshakeServer — a WARP server that is opened through node-a: core 1.14 cannot
+// do it, so there the server must be left out and never go out on its own.
+func addHandshakeServer(t *testing.T, s *state.State) {
+	t.Helper()
+	for _, src := range s.Sources {
+		if strings.Contains(string(src.Body), `"masque"`) {
+			src.ID, src.Tag, src.Label = state.MakeULID(), "warp-through-a", "warp-through-a"
+			src.HandshakeDetour = &state.NodeLink{Tag: "node-a"}
+			s.Sources = append(s.Sources, src)
+			return
+		}
+	}
+	t.Fatal("no WARP server in the state")
+}
+
+// checkCoreForm — config.json is written for the core version.
+func checkCoreForm(t *testing.T, path, version string) {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, fresh := parseNewLine(version)
+	if strings.Contains(string(raw), `"masque-client"`) != fresh {
+		t.Errorf("core %s: the config has the form of another core", version)
+	}
+	if has := strings.Contains(string(raw), "warp-through-a"); has != fresh || strings.Contains(string(raw), "handshake_detour") != fresh {
+		t.Errorf("core %s: the server with a jump server is in the config: %v", version, has)
+	}
+}
+
+// TestRealCoreMove — with the VPN on, a person picks core 1.15 in the Core row and
+// later goes back to 1.14: the VPN goes on until Restart, and the config of each
+// start is written for the core that is there.
 func TestRealCoreMove(t *testing.T) {
 	requireRealCoreTest(t)
 	captureLauncherLog(t)
 	app := fynetest.NewApp()
 	t.Cleanup(app.Quit)
+	t.Cleanup(func() { returnedToBase.Store(false) })
 	l := newRealCoreLauncher(t)
 	ac := l.ac
 	s, info := realCoreRunState(t, freeRealCorePort(t), freeRealCorePort(t))
+	addHandshakeServer(t, s)
 	if err := s.Save(l.statePath); err != nil {
 		t.Fatal(err)
 	}
@@ -843,40 +891,54 @@ func TestRealCoreMove(t *testing.T) {
 	}
 	ac.StateService.MarkConfigStale()
 	t.Cleanup(ac.ProcessService.Stop)
-	for _, version := range []string{constants.RequiredCoreVersion, constants.PreviewCoreVersion, constants.RequiredCoreVersion} {
-		installRealCore(t, ac, version)
-		if runtime.GOOS == "linux" {
+	traffic := func(when string) {
+		t.Helper()
+		var err error
+		waitRealCore(t, when+": traffic", 40*time.Second, func() bool {
+			var got string
+			got, err = askThroughProxy(info.mixed, 5*time.Second)
+			return err == nil && strings.HasPrefix(got, "exit-")
+		})
+	}
+	rights := func() { // what the launcher asks the person to run after a new core
+		t.Helper()
+		switch {
+		case runtime.GOOS == "linux":
 			if out, err := exec.Command("sh", "-c", platform.GetSetCapCommand(ac.FileService.SingboxPath)).CombinedOutput(); err != nil {
 				t.Fatalf("setcap: %v\n%s", err, out)
 			}
-		}
-		if runtime.GOOS == "windows" && classicElevatedUsesCopy() {
+		case classicElevatedUsesCopy():
 			for i := 0; i < 2; i++ {
 				if out, err := exec.Command(ac.FileService.SingboxPath, "lxd", "--service=copy").CombinedOutput(); err != nil {
 					t.Fatalf("copy: %v\n%s", err, out)
 				}
 			}
 		}
-		runs := ac.coreVersionForBuildGate() // Windows keeps a newer protected copy
-		if err := ac.ProcessService.Start(); err != nil {
-			t.Fatalf("start on %s: %v", version, err)
+	}
+	for i, line := range []CoreLine{CoreLineBase, CoreLinePreview, CoreLineBase} {
+		chooseCore(t, ac, line)
+		if i > 0 {
+			traffic("after the choice of " + string(line) + ", before Restart")
 		}
-		got := ""
-		waitRealCore(t, "traffic on "+version, 40*time.Second, func() bool {
-			got, err = askThroughProxy(info.mixed, 5*time.Second)
-			return err == nil && strings.HasPrefix(got, "exit-")
-		})
-		raw, err := os.ReadFile(l.configPath)
+		rights()
+		if v := ac.coreVersionForBuildGate(); v != CoreVersionOf(line) {
+			t.Fatalf("chosen %s, the config would be built for %s", line, v)
+		}
+		if i == 0 {
+			err = ac.ProcessService.Start()
+		} else {
+			pid := ac.ProcessService.getTrackedPID()
+			ac.Backend().RestartVPN()
+			waitRealCore(t, "restarted on "+string(line), 40*time.Second, func() bool {
+				return ac.RunningState.IsRunning() && ac.ProcessService.getTrackedPID() != pid
+			})
+		}
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("start on %s: %v", line, err)
 		}
-		_, inNewForm := parseNewLine(runs)
-		if strings.Contains(string(raw), `"masque-client"`) != inNewForm {
-			t.Errorf("core %s: the config has the form of another core", runs)
-		}
-		t.Logf("installed %s, runs %s: the request went to %s, new form %v", version, runs, got, inNewForm)
-		ac.Backend().StopVPN()
-		waitRealCore(t, "stopped", 20*time.Second, func() bool { return !ac.RunningState.IsRunning() })
+		traffic("on " + string(line))
+		checkCoreForm(t, l.configPath, CoreVersionOf(line))
+		t.Logf("%s chosen, restarted, traffic goes", line)
 	}
 }
 

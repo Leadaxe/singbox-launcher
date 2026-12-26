@@ -11,7 +11,6 @@ import (
 	fynetooltip "github.com/dweymouth/fyne-tooltip"
 
 	"singbox-launcher/core"
-	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/fynewidget"
@@ -364,7 +363,7 @@ func (v *serviceView) onInitChanged(option string) {
 
 // serviceCoreHeaderLine — «Core <running> (required <req>)».
 func serviceCoreHeaderLine(s serviceSnapshot) fyne.CanvasObject {
-	req := constants.RequiredCoreVersion
+	req := serviceRequiredCore(s)
 	switch {
 	case s.Running == "":
 		return serviceNoteLabel(locale.Tf("Core version unknown (required %s)", req), widget.MediumImportance)

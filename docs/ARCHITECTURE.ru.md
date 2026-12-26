@@ -24,7 +24,10 @@
 `singbox-launcher` — десктопный GUI для Windows, macOS и Linux, управляющий
 VPN-ядром sing-box. Написан на Go с [Fyne](https://fyne.io). Лаунчер скачивает и
 пинит ядро — форк [`sing-box-lx`](https://github.com/Leadaxe/sing-box-lx) версии
-`constants.RequiredCoreVersion`. Форк собирается под все платформы, включая
+`constants.RequiredCoreVersion`. На этом компьютере человек может взять вместо него
+`PreviewCoreVersion`, ядро следующей линии (`core/core_choice.go`): выбор — это линия
+установленного ядра, поэтому и поставленное руками считается выбором; служба этого
+компьютера следует за ним, машины — нет. Форк собирается под все платформы, включая
 Windows 7 (`windows/386`).
 
 Лаунчер загружает и разбирает подписки, ссылки, Xray JSON, профили Amnezia

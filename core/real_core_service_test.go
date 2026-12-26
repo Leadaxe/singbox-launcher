@@ -13,13 +13,12 @@ import (
 	fynetest "fyne.io/fyne/v2/test"
 
 	"singbox-launcher/core/services"
-	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/lxdclient"
 )
 
 // TestRealCoreService — the VPN through the service of this computer moves from the
-// previous core to the pinned one: Update on Local, then Install or update the
-// service, then Start. It installs a system service, so only a runner may do it.
+// previous core to the pinned one, then to 1.15 by choice and back: the core on
+// Local, then Install or update the service, then Start. It installs a system service, so only a runner may do it.
 func TestRealCoreService(t *testing.T) {
 	requireRealCoreTest(t)
 	if os.Getenv("GITHUB_ACTIONS") == "" {
@@ -29,9 +28,11 @@ func TestRealCoreService(t *testing.T) {
 	captureLauncherLog(t)
 	app := fynetest.NewApp()
 	t.Cleanup(app.Quit)
+	t.Cleanup(func() { returnedToBase.Store(false) })
 	l := newRealCoreLauncher(t)
 	ac := l.ac
 	s, info := realCoreRunState(t, freeRealCorePort(t), freeRealCorePort(t))
+	addHandshakeServer(t, s)
 	if err := s.Save(l.statePath); err != nil {
 		t.Fatal(err)
 	}
@@ -83,13 +84,7 @@ func TestRealCoreService(t *testing.T) {
 			got, err = askThroughProxy(info.mixed, 5*time.Second)
 			return err == nil && strings.HasPrefix(got, "exit-")
 		})
-		raw, err := os.ReadFile(l.configPath)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, fresh := parseNewLine(version); strings.Contains(string(raw), `"masque-client"`) != fresh {
-			t.Errorf("%s: the config has the form of another core", when)
-		}
+		checkCoreForm(t, l.configPath, version)
 		t.Logf("%s: core %s, the request went to %s", when, version, got)
 	}
 
@@ -118,16 +113,19 @@ func TestRealCoreService(t *testing.T) {
 	t.Cleanup(func() { ac.Backend().Close() })
 	works("the previous core", previous)
 
-	installRealCore(t, ac, "") // Update on Local, the VPN is on
-	if got, err := askThroughProxy(info.mixed, 5*time.Second); err != nil {
-		t.Errorf("after Update on Local the VPN must go on: %q, %v", got, err)
-	}
-	if check := ac.daemonServiceFileCheck(); !check.NeedsInstall() {
-		t.Errorf("the launcher does not offer to update the service: %+v", check)
-	}
-	install()
-	works("the pinned core", constants.RequiredCoreVersion)
-	if check := ac.daemonServiceFileCheck(); check.State != DaemonServiceOK {
-		t.Errorf("after the update of the service: %+v", check)
+	for _, line := range []CoreLine{CoreLineBase, CoreLinePreview, CoreLineBase} {
+		version := CoreVersionOf(line)
+		chooseCore(t, ac, line) // the VPN is on
+		if got, err := askThroughProxy(info.mixed, 5*time.Second); err != nil {
+			t.Errorf("after the choice of %s the VPN must go on: %q, %v", line, got, err)
+		}
+		if check := ac.daemonServiceFileCheck(); !check.NeedsInstall() {
+			t.Errorf("%s: the launcher does not offer to update the service: %+v", line, check)
+		}
+		install()
+		works(version, version)
+		if check := ac.daemonServiceFileCheck(); check.State != DaemonServiceOK || ac.ServiceCoreDiffers(version) {
+			t.Errorf("%s: after the update of the service: %+v", line, check)
+		}
 	}
 }

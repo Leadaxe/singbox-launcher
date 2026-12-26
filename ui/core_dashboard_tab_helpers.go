@@ -7,6 +7,7 @@ import (
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
 
+	"singbox-launcher/core"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
@@ -19,6 +20,7 @@ const downloadProgressWidth = 120
 type downloadControl struct {
 	box    *fyne.Container
 	button *widget.Button
+	lines  *coreLineSelect // выбор ядра; nil — выбирать нечего (Wintun)
 	bar    *widget.ProgressBar
 	barBox *fyne.Container
 }
@@ -37,6 +39,65 @@ func newDownloadControl(help, download func()) *downloadControl {
 	return c
 }
 
+// withLines ставит в конец строки выбор ядра.
+func (c *downloadControl) withLines(pick func(core.CoreLine)) *downloadControl {
+	c.lines = newCoreLineSelect(pick)
+	c.box.Add(c.lines.box)
+	return c
+}
+
+// coreLineSelect — выбор ядра этого компьютера: в строке — коротко, в списке — что
+// значит каждая версия.
+type coreLineSelect struct {
+	widget.Select
+	box  *fyne.Container
+	pick func(core.CoreLine)
+}
+
+func newCoreLineSelect(pick func(core.CoreLine)) *coreLineSelect {
+	s := &coreLineSelect{pick: pick}
+	s.Options = []string{coreLineLabel(core.CoreLineBase), coreLineLabel(core.CoreLinePreview)}
+	s.ExtendBaseWidget(s)
+	s.box = fynewidget.FitSelect(&s.Select)
+	s.box.Objects = []fyne.CanvasObject{s}
+	return s
+}
+
+func coreLineLabel(line core.CoreLine) string {
+	if line == core.CoreLinePreview {
+		return string(line) + " " + locale.T("preview")
+	}
+	return string(line)
+}
+
+func (s *coreLineSelect) show(line core.CoreLine) {
+	if text := coreLineLabel(line); s.Selected != text {
+		s.Selected = text
+		s.Refresh()
+	}
+}
+
+func (s *coreLineSelect) Tapped(*fyne.PointEvent) {
+	item := func(line core.CoreLine, note string) *fyne.MenuItem {
+		m := fyne.NewMenuItem(string(line)+"   "+note, func() {
+			if s.Selected != coreLineLabel(line) {
+				s.pick(line)
+			}
+		})
+		m.Checked = s.Selected == coreLineLabel(line)
+		return m
+	}
+	showMenuUnder(s, fyne.NewMenu("", item(core.CoreLineBase, locale.T("recommended")), item(core.CoreLinePreview, locale.T("preview, at your own risk"))))
+}
+
+// TypedKey — с клавиатуры открывается тот же список, что по щелчку.
+func (s *coreLineSelect) TypedKey(e *fyne.KeyEvent) {
+	switch e.Name {
+	case fyne.KeySpace, fyne.KeyUp, fyne.KeyDown:
+		s.Tapped(nil)
+	}
+}
+
 // offer ставит кнопку с подписью text; "" — ставить нечего.
 func (c *downloadControl) offer(text string) {
 	if text != "" && c.button.Text != text {
@@ -44,12 +105,18 @@ func (c *downloadControl) offer(text string) {
 	}
 	setVisible(c.barBox, false)
 	setVisible(c.button, text != "")
+	if c.lines != nil {
+		setVisible(c.lines.box, true)
+	}
 }
 
 // progress показывает ход скачивания, 0…1.
 func (c *downloadControl) progress(done float64) {
 	setVisible(c.button, false)
 	c.bar.SetValue(done)
+	if c.lines != nil {
+		setVisible(c.lines.box, false) // её место занимает ход
+	}
 	setVisible(c.barBox, true)
 }
 

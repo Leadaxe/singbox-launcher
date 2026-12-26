@@ -8960,8 +8960,14 @@
   "Needs core %s or newer. Installed: %s.": {
     "value": "Нужно ядро %s или новее. Стоит %s."
   },
-  "Needs core %s or newer. The version of the core is unknown.": {
-    "value": "Нужно ядро %s или новее. Версия стоящего ядра неизвестна."
+  "Needs core 1.15. Choose it on the Local tab, in the Core row.": {
+    "value": "Нужно ядро 1.15. Выберите его на вкладке «Локально», в строке «Ядро»."
+  },
+  "Needs core 1.15. Install it on the machine yourself.": {
+    "value": "Нужно ядро 1.15. Поставьте его на машину сами."
+  },
+  "What it is and when it helps": {
+    "value": "Что это и когда помогает"
   },
   "Until then this server is left out of the VPN.": {
     "value": "До обновления этого сервера нет в VPN."
@@ -9526,6 +9532,24 @@
   },
   "The core has failed": {
     "value": "Ядро остановилось с ошибкой"
+  },
+  "preview": {
+    "value": "пробное"
+  },
+  "preview, at your own risk": {
+    "value": "пробное, на свой страх и риск"
+  },
+  "recommended": {
+    "value": "рекомендуем"
+  },
+  "The VPN goes on with the previous core. Press Restart to use the new one.": {
+    "value": "VPN пока работает на прежнем ядре. Чтобы перейти на новое, нажмите «Перезапуск»."
+  },
+  "The service runs another core": {
+    "value": "У службы другое ядро"
+  },
+  "The service still runs core %s, and %s is chosen here. Update the service in the settings.": {
+    "value": "Служба ещё работает на ядре %s, а здесь выбрано %s. Обновите службу в настройках."
   },
   "The service core is old": {
     "value": "Ядро службы устарело"

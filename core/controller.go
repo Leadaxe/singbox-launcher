@@ -145,6 +145,11 @@ type AppController struct {
 	// из одного запуска `sing-box version` (core_binary_info.go).
 	coreBinary coreBinary
 
+	// coreInstall — установка ядра этого компьютера (core_choice.go);
+	// OnCoreInstall — подписчик UI на её ход, зовётся из её горутины.
+	coreInstall   coreInstaller
+	OnCoreInstall func(CoreInstall)
+
 	// autoUpdate — повторы и отметки автообновления подписок и наборов правил,
 	// плашка «обновились» (auto_updater.go).
 	autoUpdate autoUpdater
@@ -234,6 +239,7 @@ func NewAppController(layout paths.Layout, appIconData, greyIconData, greenIconD
 		return nil, fmt.Errorf("NewAppController: cannot create FileService: %w", err)
 	}
 	ac.FileService = fileService
+	ac.loadCoreChoice()
 
 	// Open log files with rotation support
 	if err := ac.FileService.OpenLogFiles(); err != nil {

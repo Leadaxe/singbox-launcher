@@ -366,6 +366,10 @@ func (ac *AppController) enableDebugAPIGroups(s *debugapi.Server) {
 	s.EnableStateCopies(func() debugapi.StateCopies { return ac.StateCopies })
 	s.EnableMixinPreview(ac.configBeforeMixins)
 	s.EnableRuleSets(ac.FindInRuleSets)
+	s.EnableCoreChoice(debugapi.CoreChoiceAPI{State: ac.coreChoiceForAPI, Install: func(version string) (bool, error) {
+		err := ac.InstallCore(CoreLine(version))
+		return errors.Is(err, ErrCoreInstallRunning), err
+	}})
 	// Инспектор окон Fyne: стек overlay-ев и фокус, аварийная очистка
 	// overlay-ев — разбор «UI завис при живом процессе» без перезапуска.
 	s.EnableUI(fyneUIInspector{})
@@ -408,4 +412,23 @@ func currentDebugAPIServer() *debugapi.Server {
 	debugAPIMu.Lock()
 	defer debugAPIMu.Unlock()
 	return debugAPIServer
+}
+
+// coreChoiceForAPI — выбор ядра словами Debug API.
+func (ac *AppController) coreChoiceForAPI() debugapi.CoreChoice {
+	line, install := ac.CoreChoice(), ac.CoreInstallState()
+	out := debugapi.CoreChoice{
+		Version: string(line), Default: string(CoreLineBase), Preview: string(CoreLinePreview),
+		Available: map[string]string{string(CoreLineBase): CoreVersionOf(CoreLineBase), string(CoreLinePreview): CoreVersionOf(CoreLinePreview)},
+		Install:   debugapi.CoreInstall{Running: install.Running, Version: install.Version, Progress: install.Progress},
+	}
+	if version, err := ac.GetInstalledCoreVersion(); err == nil && version != "" {
+		out.Installed = &version
+		out.UpdateAvailable = CompareCoreVersion(version, CoreVersionOf(line)) == CoreVersionOlder
+	}
+	if install.Err != nil {
+		text := install.Err.Error()
+		out.Install.Error = &text
+	}
+	return out
 }

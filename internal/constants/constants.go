@@ -172,6 +172,9 @@ const (
 	// вместе с ним, как RemoteDaemonDocsURL).
 	LauncherDocsBaseURL = "https://github.com/Leadaxe/singbox-launcher/blob/main/docs/"
 	CoreDocsBaseURL     = "https://github.com/Leadaxe/sing-box-lx/blob/lx/docs-lx/"
+	// ExplainedDocsBaseURL — разъяснения настроек, общие с L×Box: база + `<имя>.md`
+	// или `<имя>.ru.md`.
+	ExplainedDocsBaseURL = "https://github.com/Leadaxe/LxBox/blob/main/docs/explained/"
 )
 
 // sing-box core download source (SPEC 072, Variant A). The launcher ships the

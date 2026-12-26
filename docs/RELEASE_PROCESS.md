@@ -316,6 +316,7 @@ Every launcher version is tested against one specific pair of (sing-box core, wi
   git push origin develop
   ```
   The release notes should carry an entry about the bump (when there is one).
+- **`PreviewCoreVersion`** next to it — the core of the next line a person may choose in the Core row of the Local tab. Builds do not carry it, machines are not offered it. `REAL_CORE_PREVIOUS` in `ci.yml` is the pin before; it changes with the pin.
 
 ### 5.2 `RequiredTemplateRef` (CI-injected, source default)
 

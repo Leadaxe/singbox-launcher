@@ -296,6 +296,8 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/
 |---|---|---|
 | GET | `/settings/user-agent` | `{user_agent, default, effective}` — `user_agent` raw stored (может быть пустой), `default` — что отдаст `BuildSubscriptionUserAgent()`, `effective` — что реально уйдёт в следующий fetch |
 | PATCH | `/settings/user-agent` | `{"user_agent":"..."}` — записать кастомный UA. `{"user_agent":""}` = reset к default. Поле обязательно (пропуск = `400`) — иначе truncated request мог бы случайно стереть значение |
+| GET | `/settings/core` | `{version, installed, available, default, preview, update_available, install:{running, version, progress, error}}` — ядро этого компьютера: `version` — выбранная линия (`1.14` или `1.15`), `installed` — точная версия (`null` — ядра нет), `available` — что лаунчер ставит для каждой линии |
+| PATCH | `/settings/core` | `{"version":"1.14"\|"1.15"}` — скачивает это ядро и ставит вместо нынешнего; та же версия — обновление или переустановка. Ответ `202` сразу, итог — в `install`; сбой оставляет прежнее ядро. VPN до перезапуска работает на старом ядре; службу обновляет человек. `409` — скачивание уже идёт |
 
 ```bash
 # Прочитать текущий + default + effective

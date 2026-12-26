@@ -5,10 +5,16 @@ package tabs
 
 import (
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
 
+	"singbox-launcher/core"
+	"singbox-launcher/internal/constants"
+	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/platform"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 	"singbox-launcher/ui/configurator/treepick"
@@ -23,8 +29,9 @@ const (
 	handshakeLostText         = "%s is not available, so this server is left out of the VPN. Pick another jump server or none."
 	handshakeLeftOutText      = "This server is left out of the VPN: %s."
 	handshakeBothText         = "This server is left out of the VPN: it has both a detour server and a jump server. Keep one of them."
-	handshakeCoreText         = "Needs core %s or newer. Installed: %s."
-	handshakeCoreUnknownText  = "Needs core %s or newer. The version of the core is unknown."
+	handshakeCoreText         = "Needs core 1.15. Choose it on the Local tab, in the Core row."
+	handshakeCoreOldRCText    = "Needs core %s or newer. Installed: %s."
+	handshakeCoreMachineText  = "Needs core 1.15. Install it on the machine yourself."
 	handshakeUntilThenText    = "Until then this server is left out of the VPN."
 )
 
@@ -32,10 +39,13 @@ const (
 // открыть выбор: выбранный jump-сервер снимается всегда.
 func handshakeNote(r wizardbusiness.HandshakeRow) (text string, imp widget.Importance, enabled bool) {
 	needs := func() string {
-		if r.Core == "" {
-			return locale.Tf(handshakeCoreUnknownText, r.MinCore)
+		switch {
+		case r.Machine:
+			return locale.T(handshakeCoreMachineText)
+		case core.CoreLineOf(r.Core) == core.CoreLinePreview: // 1.15, но ранняя
+			return locale.Tf(handshakeCoreOldRCText, r.MinCore, r.Core)
 		}
-		return locale.Tf(handshakeCoreText, r.MinCore, r.Core)
+		return locale.T(handshakeCoreText)
 	}
 	if !r.Set {
 		switch {
@@ -82,6 +92,17 @@ func newHandshakeBlock(win fyne.Window, onPick func(*wizardmodels.NodeLink)) *ha
 		onPick(link)
 	}
 	b.content = sourceFieldRow(locale.T(handshakeTitleText), b.picker.Widget())
+	help := fynewidget.NewIconButton(icons.Help, locale.T("What it is and when it helps"), func() {
+		name := "handshake-detour.md"
+		if locale.GetLang() == "ru" {
+			name = "handshake-detour.ru.md"
+		}
+		if err := platform.OpenURL(constants.ExplainedDocsBaseURL + name); err != nil {
+			dialogs.ShowError(win, err)
+		}
+	})
+	help.Importance = widget.LowImportance
+	b.content.SetControl(container.NewHBox(help, fynewidget.FixedWidth(sourceFieldWidth, b.picker.Widget())))
 	return b
 }
 

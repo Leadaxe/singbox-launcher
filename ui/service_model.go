@@ -186,6 +186,8 @@ type localServiceExtras struct {
 	CoreHint string
 	// LauncherVersion — версия ядра лаунчера.
 	LauncherVersion string
+	// Required — версия, выбранная для этого компьютера: 1.14 или 1.15.
+	Required string
 }
 
 // localServiceRows — готовые строки локальной службы, которые строит
@@ -264,9 +266,18 @@ func serviceOSLabel(p core.ServicePlatform) string {
 	return "Linux" // l10n-exempt: product name
 }
 
+// serviceRequiredCore — с чем сравнивается ядро демона: у службы этого
+// компьютера — выбранная версия, у машины — закреплённая.
+func serviceRequiredCore(s serviceSnapshot) string {
+	if s.Local != nil && s.Local.Required != "" {
+		return s.Local.Required
+	}
+	return constants.RequiredCoreVersion
+}
+
 // serviceCoreVerdict — версия ядра демона против требуемой лаунчером.
 func serviceCoreVerdict(s serviceSnapshot) core.CoreVersionVerdict {
-	return core.CompareCoreVersion(s.Running, constants.RequiredCoreVersion)
+	return core.CompareCoreVersion(s.Running, serviceRequiredCore(s))
 }
 
 // servicePairingBroken — ошибка связи значит «сопряжение», а не «служба
@@ -300,7 +311,7 @@ func serviceDiagnosis(s serviceSnapshot) (map[serviceTab]string, serviceTab) {
 	coreBad := verdict == core.CoreVersionOlder
 	var coreWhy string
 	if coreBad {
-		running, required := core.CoreVersionPairLabels(s.Running, constants.RequiredCoreVersion)
+		running, required := core.CoreVersionPairLabels(s.Running, serviceRequiredCore(s))
 		coreWhy = locale.Tf("%s is older than required %s", running, required)
 	}
 	if l := s.Local; l != nil {
