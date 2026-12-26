@@ -150,7 +150,7 @@ type serviceView struct {
 	// строка команд пишет в неё «reconnecting… N s» каждую секунду.
 	stateLabel *fynewidget.IconLabel
 	cmdBar     *serviceCommandBar
-	sections   map[string]*widget.Accordion
+	sections   map[string]*fynewidget.FoldBlock
 	pairForm   *servicePairForm
 	secret     *widget.Entry
 	// wheel — колесо над полями секций двигает окно.
@@ -163,7 +163,7 @@ func newServiceView(ac *core.AppController, win fyne.Window, src serviceSource, 
 		ac: ac, win: win, src: src, wantTab: tab,
 		items:    make(map[serviceTab]*widget.AccordionItem),
 		bodies:   make(map[serviceTab]*fyne.Container),
-		sections: make(map[string]*widget.Accordion),
+		sections: make(map[string]*fynewidget.FoldBlock),
 		wheel:    components.NewWheelThrough(),
 	}
 	v.rows = src.LocalRows(win)
@@ -460,19 +460,15 @@ func serviceInitFromOption(option string) core.ServiceInit {
 	return core.ServiceInitSystemd
 }
 
-// section — свёрнутая секция (опасное и редкое). Accordion создаётся один
-// раз на key: раскрытие переживает перестройку вкладки, меняется только
-// содержимое.
+// section — свёрнутая секция (опасное и редкое). Раскрытие переживает
+// перестройку вкладки.
 func (v *serviceView) section(key, title string, content fyne.CanvasObject) fyne.CanvasObject {
-	if acc, ok := v.sections[key]; ok {
-		acc.Items[0].Title = title
-		acc.Items[0].Detail = content
-		acc.Refresh()
-		return acc
+	block := fynewidget.NewFoldBlock(title, fynewidget.SettingsContent(content))
+	if old, ok := v.sections[key]; ok {
+		block.SetOpen(old.IsOpen())
 	}
-	acc := widget.NewAccordion(widget.NewAccordionItem(title, content))
-	v.sections[key] = acc
-	return acc
+	v.sections[key] = block
+	return block.Block
 }
 
 // coreDownload — шаг скачивания ядра под платформу машины (один на окно;
@@ -494,7 +490,7 @@ type servicePairForm struct {
 	invite, addr, secret *widget.Entry
 	btn                  *widget.Button
 	status               *widget.Label
-	advanced             *widget.Accordion
+	advanced             *fynewidget.FoldBlock
 }
 
 func (v *serviceView) pairFormFor() *servicePairForm {
@@ -511,11 +507,9 @@ func (v *serviceView) pairFormFor() *servicePairForm {
 	f.status = widget.NewLabel("")
 	f.status.Wrapping = fyne.TextWrapWord
 	f.status.Hide()
-	f.advanced = widget.NewAccordion(widget.NewAccordionItem(locale.T("Advanced (address, secret)"),
-		v.wheel.Wrap(widget.NewForm(
-			widget.NewFormItem(locale.T("Address"), f.addr),
-			widget.NewFormItem(locale.T("Secret"), f.secret),
-		))))
+	f.advanced = fynewidget.NewFoldBlock(locale.T("Advanced (address, secret)"),
+		fynewidget.NewWideRow(locale.T("Address"), "", v.wheel.Wrap(f.addr)),
+		fynewidget.NewWideRow(locale.T("Secret"), "", v.wheel.Wrap(f.secret)))
 	f.btn = widget.NewButton(locale.T("Pair"), v.onPair)
 	f.btn.Importance = widget.HighImportance
 	v.pairForm = f

@@ -181,7 +181,7 @@ func showEditUserDNSRuleDialog(
 	dialogContent := container.NewBorder(nil, buttons, nil, nil, ed.tabs)
 	editWin.Resize(fyne.NewSize(500, 600))
 	fynewidget.CenterOnScreen(editWin)
-	fynewidget.SetWindowContent(editWin, dialogContent)
+	fynewidget.SetWindowContent(editWin, container.NewPadded(dialogContent))
 	editWin.SetCloseIntercept(func() { editWin.Close() })
 	presenter.HoldCloseWhileOpen(editWin)
 	editWin.Show()
@@ -219,14 +219,8 @@ func newDNSRuleEditor(model *wizardmodels.WizardModel, working map[string]interf
 	availableRuleSetTags := collectAllRuleSetTags(model)
 	ruleSetCheck := widget.NewCheckGroup(availableRuleSetTags, nil)
 	// Наборы своих SRS-правил здесь не предлагаются — подсказка, где они.
-	ownSRSHint := fynewidget.NewLabel(locale.T("For your own SRS rules, set DNS in the rule itself: Rules → edit the rule → DNS tab."))
-	ownSRSHint.Wrapping = fyne.TextWrapWord
-	ownSRSHint.Importance = widget.LowImportance
-	srsSection := container.NewVBox(
-		widget.NewLabel(locale.T("Rule set tag:")),
-		ruleSetCheck,
-		ownSRSHint,
-	)
+	srsRow := fynewidget.NewWideRow(locale.T("Rule set tag:"),
+		locale.T("For your own SRS rules, set DNS in the rule itself: Rules → edit the rule → DNS tab."), ruleSetCheck)
 
 	// === Inline section ===
 	domainSuffixEntry := widget.NewMultiLineEntry()
@@ -247,16 +241,14 @@ func newDNSRuleEditor(model *wizardmodels.WizardModel, working map[string]interf
 		row, _ := wheel.WrapMultiline(e, e)
 		return row
 	}
-	inlineSection := container.NewVBox(
-		widget.NewLabel(locale.T("Domain suffix:")),
-		field(domainSuffixEntry),
-		widget.NewLabel(locale.T("Domain (exact):")),
-		field(domainEntry),
-		widget.NewLabel(locale.T("Domain keyword:")),
-		field(keywordEntry),
-		widget.NewLabel(locale.T("IP CIDR:")),
-		field(ipCIDREntry),
-	)
+	inlineRows := []*fynewidget.SettingsRow{
+		fynewidget.NewWideRow(locale.T("Domain suffix:"), "", field(domainSuffixEntry)),
+		fynewidget.NewWideRow(locale.T("Domain (exact):"), "", field(domainEntry)),
+		fynewidget.NewWideRow(locale.T("Domain keyword:"), "", field(keywordEntry)),
+		fynewidget.NewWideRow(locale.T("IP CIDR:"), "", field(ipCIDREntry)),
+	}
+	matchBlock := fynewidget.NewSettingsBlock("",
+		srsRow, inlineRows[0], inlineRows[1], inlineRows[2], inlineRows[3])
 
 	// === Server picker (общий) ===
 	serverOptions := wizardbusiness.DNSEnabledTagOptions(model)
@@ -274,13 +266,11 @@ func newDNSRuleEditor(model *wizardmodels.WizardModel, working map[string]interf
 		return "inline"
 	}
 	updateSectionVisibility := func() {
-		if currentType == typeSRS {
-			srsSection.Show()
-			inlineSection.Hide()
-		} else {
-			srsSection.Hide()
-			inlineSection.Show()
+		srsRow.Hidden = currentType != typeSRS
+		for _, row := range inlineRows {
+			row.Hidden = currentType == typeSRS
 		}
+		matchBlock.Refresh()
 	}
 	// Поля другого режима вычищаются только при ручной смене типа: правило
 	// из JSON может сочетать rule_set с domain_suffix, и открытие формы
@@ -332,15 +322,11 @@ func newDNSRuleEditor(model *wizardmodels.WizardModel, working map[string]interf
 	}
 	loadForm()
 
-	formContent := container.NewVBox(
-		widget.NewLabel(locale.T("Type:")),
-		typeRadio,
-		widget.NewSeparator(),
-		srsSection,
-		inlineSection,
-		widget.NewSeparator(),
-		widget.NewLabel(locale.T("Server:")),
-		serverSelect,
+	formContent := fynewidget.NewCards(
+		fynewidget.NewSettingsBlock("",
+			fynewidget.NewWideRow(locale.T("Type:"), "", typeRadio),
+			sourceFieldRow(locale.T("Server:"), serverSelect)),
+		matchBlock,
 	)
 
 	// === JSON tab ===
@@ -352,7 +338,7 @@ func newDNSRuleEditor(model *wizardmodels.WizardModel, working map[string]interf
 	}
 	refreshJSON()
 
-	formScroll := container.NewScroll(container.NewPadded(formContent))
+	formScroll := components.WrapInScrollWithGutter(formContent)
 	wheel.SetScroll(formScroll)
 	formTab := container.NewTabItem(locale.T("Form"), formScroll)
 	jsonTab := container.NewTabItem(locale.T("JSON"), container.NewScroll(container.NewPadded(jsonEntry.Object())))

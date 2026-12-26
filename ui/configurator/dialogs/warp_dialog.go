@@ -283,7 +283,7 @@ func newWarpWGSection() *warpWGSection {
 		}
 	}
 
-	box := fynewidget.NewCards(main, advanced.SettingsBlock)
+	box := fynewidget.NewCards(main, advanced.Block)
 
 	collect := func() warpRegParams {
 		// s1-s4 форсятся в 0, h1-h4 — в 1/2/3/4: WARP-сервер плейн-WG, ненулевой

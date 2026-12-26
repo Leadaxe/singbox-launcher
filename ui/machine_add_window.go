@@ -180,7 +180,7 @@ func OpenAddMachineWindow(ac *core.AppController, onAdded func()) {
 	body := fynewidget.NewCards(
 		container.NewVBox(hint, wheel.Wrap(inviteCmdRow), docsLink),
 		form,
-		advanced,
+		advanced.Block,
 		status,
 		buttons,
 	)

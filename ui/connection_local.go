@@ -13,13 +13,14 @@ package ui
 import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
-	"singbox-launcher/internal/uitheme"
 )
 
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
@@ -167,10 +168,6 @@ func buildLocalEngineTab(ac *core.AppController, win fyne.Window, onChanged func
 	// Панель демона — окно Service с вкладками, у каждой своя прокрутка:
 	// она занимает всю оставшуюся высоту (Border), а не встраивается в общую
 	// прокрутку — вложенная прокрутка сжала бы вкладки до их минимума.
-	top := container.NewVBox(
-		widget.NewLabelWithStyle(locale.T("Core engine"), fyne.TextAlignLeading, uitheme.Heading),
-		radio,
-		widget.NewSeparator(),
-	)
+	top := fynewidget.NewCards(fynewidget.NewSettingsBlock(locale.T("Core engine"), fynewidget.SettingsContent(radio)), layout.NewSpacer())
 	return container.NewBorder(top, nil, nil, nil, container.NewStack(processBox, daemonPanel)), dispose
 }

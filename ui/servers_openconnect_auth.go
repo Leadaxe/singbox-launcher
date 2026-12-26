@@ -24,6 +24,7 @@ import (
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
 	"singbox-launcher/internal/uitheme"
@@ -219,7 +220,7 @@ func showOpenConnectForm(ac *core.AppController, t core.OpenConnectTarget, st co
 		get      func() string
 	}
 	var values []fieldValue
-	form := widget.NewForm()
+	var form []fyne.CanvasObject
 	var firstEntry *widget.Entry
 	entries := 0
 	for _, f := range ch.Form {
@@ -255,12 +256,12 @@ func showOpenConnectForm(ac *core.AppController, t core.OpenConnectTarget, st co
 			} else if len(labels) > 0 {
 				sel.SetSelectedIndex(0)
 			}
-			form.Append(label, sel)
+			form = append(form, fynewidget.NewWideRow(label, "", sel))
 			values = append(values, fieldValue{key: f.Key(), get: func() string { return byLabel[sel.Selected] }})
 		case kind == "password":
 			e := widget.NewPasswordEntry()
 			e.SetText(f.Value)
-			form.Append(label, e)
+			form = append(form, fynewidget.NewWideRow(label, "", e))
 			entries++
 			if firstEntry == nil {
 				firstEntry = e
@@ -269,7 +270,7 @@ func showOpenConnectForm(ac *core.AppController, t core.OpenConnectTarget, st co
 		default:
 			e := widget.NewEntry()
 			e.SetText(f.Value)
-			form.Append(label, e)
+			form = append(form, fynewidget.NewWideRow(label, "", e))
 			entries++
 			if firstEntry == nil {
 				firstEntry = e
@@ -277,7 +278,9 @@ func showOpenConnectForm(ac *core.AppController, t core.OpenConnectTarget, st co
 			values = append(values, fieldValue{key: f.Key(), get: func() string { return e.Text }})
 		}
 	}
-	content.Add(form)
+	if len(form) > 0 {
+		content.Add(fynewidget.NewSettingsBlock("", form...))
+	}
 	status := openConnectStatusLabel()
 	content.Add(status)
 

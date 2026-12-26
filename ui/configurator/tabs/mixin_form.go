@@ -69,7 +69,7 @@ type mixinForm struct {
 
 	name, target, keys *widget.Entry
 	op                 *widget.Select
-	opHint             *widget.Label
+	opRow              *fynewidget.SettingsRow
 	whole              *widget.RadioGroup
 	removeBox          *fyne.Container
 	value              fynewidget.JSONEditor
@@ -82,7 +82,7 @@ type mixinForm struct {
 	preview            *widget.List
 	previewPath        *widget.Label
 	save               *widget.Button
-	head               *fyne.Container
+	head               *fynewidget.SettingsBlock
 	content            fyne.CanvasObject
 
 	focus     func(fyne.Focusable)
@@ -118,10 +118,9 @@ func newMixinForm(m mixin.Mixin, hintsOn bool) *mixinForm {
 	})
 	f.hintsBtn.SetToolTip(locale.T("Suggestions"))
 
-	f.opHint = widget.NewLabel("")
-	f.opHint.Truncation = fyne.TextTruncateEllipsis
 	f.op = widget.NewSelect(mixin.Ops, nil)
 	f.op.Selected = m.Op
+	f.opRow = fynewidget.NewSettingsRow(locale.T("Action"), "", fynewidget.FitSelect(f.op))
 
 	wholeText, keysText := locale.T("Whole node"), locale.T("Keys")
 	f.keys = widget.NewEntry()
@@ -143,7 +142,6 @@ func newMixinForm(m mixin.Mixin, hintsOn bool) *mixinForm {
 	f.value = fynewidget.NewJSONEditor(text)
 	f.valueErr = widget.NewLabel("")
 	f.valueErr.Importance = widget.DangerImportance
-	f.valueErr.Truncation = fyne.TextTruncateEllipsis
 	format := widget.NewButton(locale.T("Format"), func() {
 		if v, err := mixin.ParseValue(f.value.Text()); err == nil {
 			f.value.SetText(indentJSON(v))
@@ -151,9 +149,8 @@ func newMixinForm(m mixin.Mixin, hintsOn bool) *mixinForm {
 		}
 	})
 	format.Importance = widget.LowImportance
-	f.valueBox = container.NewBorder(
-		container.NewBorder(nil, nil, widget.NewLabel(locale.T("Value")), format, f.valueErr),
-		nil, nil, nil, f.value.Object())
+	f.valueBox = container.NewStack(fynewidget.NewTitledPanel(
+		container.NewHBox(widget.NewLabel(locale.T("Value")), f.valueErr), nil, format, f.value.Object()))
 
 	f.previewPath = widget.NewLabel("")
 	f.previewPath.Truncation = fyne.TextTruncateEllipsis
@@ -176,16 +173,16 @@ func newMixinForm(m mixin.Mixin, hintsOn bool) *mixinForm {
 	f.save = widget.NewButton(locale.T("Save"), nil)
 	f.save.Importance = widget.HighImportance
 
-	previewBox := container.NewBorder(
+	previewBox := fynewidget.NewFramedPanel(container.NewBorder(
 		container.NewBorder(nil, nil, widget.NewLabel(locale.TN(1, "Preview")), nil, f.previewPath),
-		nil, nil, nil, f.preview)
+		nil, nil, nil, f.preview))
 	split := container.NewVSplit(container.NewStack(f.valueBox, f.removeBox), previewBox)
 	split.SetOffset(0.5)
-	f.head = container.New(layout.NewFormLayout(),
-		widget.NewLabel(locale.T("Name")), f.name,
-		widget.NewLabel(locale.TN(1, "Target")), container.NewVBox(
-			container.NewBorder(nil, nil, nil, f.hintsBtn, f.target), f.hintsBox, f.status),
-		widget.NewLabel(locale.T("Action")), container.NewBorder(nil, nil, f.op, nil, f.opHint),
+	f.head = fynewidget.NewSettingsBlock("",
+		sourceFieldRow(locale.T("Name"), f.name),
+		fynewidget.NewWideRow(locale.TN(1, "Target"), "", container.NewVBox(
+			container.NewBorder(nil, nil, nil, f.hintsBtn, f.target), f.hintsBox, f.status)),
+		f.opRow,
 	)
 	f.content = container.NewBorder(f.head, nil, nil, nil, split)
 
@@ -209,7 +206,8 @@ func indentJSON(raw []byte) string {
 func (f *mixinForm) byKeys() bool { return f.whole.Selected == f.whole.Options[1] }
 
 func (f *mixinForm) showOp() {
-	f.opHint.SetText(mixinOpHint(f.op.Selected))
+	f.opRow.SetNote(mixinOpHint(f.op.Selected))
+	f.relayout()
 	if f.op.Selected != mixin.OpRemove {
 		f.removeBox.Hide()
 		f.valueBox.Show()

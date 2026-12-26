@@ -40,12 +40,13 @@ type importRuleEditor struct {
 	paths   []string
 	onSave  func(importrules.Rule)
 
-	conds      *fyne.Container
-	replaceBox *fyne.Container
-	findBox    *fyne.Container
-	createBox  *widget.Check
-	saveBtn    *widget.Button
-	problem    *widget.Label
+	conds       *fyne.Container
+	thenBlock   *fynewidget.SettingsBlock
+	replaceRows []*fynewidget.SettingsRow // только у замены поля
+	findRow     *fynewidget.SettingsRow
+	createRow   *fynewidget.SettingsRow
+	saveBtn     *widget.Button
+	problem     *widget.Label
 
 	tabs        *container.AppTabs
 	matchesTab  *container.TabItem
@@ -105,12 +106,12 @@ func openImportRuleEditor(
 	e.matchesTab = container.NewTabItem(locale.T("Matches"),
 		container.NewBorder(e.matchesHead, nil, nil, nil, e.hitsList))
 	e.tabs = container.NewAppTabs(
-		container.NewTabItem(locale.T("Rule"), components.WheelScroll(e.buildForm(), container.NewVScroll)),
+		container.NewTabItem(locale.T("Rule"), components.WheelScroll(container.NewBorder(nil, nil, nil, components.NewScrollGutter(), e.buildForm()), container.NewVScroll)),
 		e.matchesTab)
 
 	bottom := container.NewVBox(e.problem,
 		container.NewHBox(layout.NewSpacer(), cancelBtn, e.saveBtn))
-	fynewidget.SetWindowContent(e.win, container.NewBorder(nil, bottom, nil, nil, e.tabs))
+	fynewidget.SetWindowContent(e.win, container.NewPadded(container.NewBorder(nil, bottom, nil, nil, e.tabs)))
 	e.win.SetCloseIntercept(e.requestClose)
 	e.win.SetOnClosed(func() {
 		e.closed = true
@@ -261,9 +262,7 @@ func (e *importRuleEditor) buildForm() fyne.CanvasObject {
 		e.rebuildConditions()
 		e.changed()
 	})
-	pathsHint := fynewidget.NewLabel(locale.T(importRulePathsHintText))
-	pathsHint.Wrapping = fyne.TextWrapWord
-	pathsHint.Importance = widget.LowImportance
+	pathsHint := fynewidget.NewNote(locale.T(importRulePathsHintText))
 
 	actions := []importrules.Action{importrules.ActionReplace, importrules.ActionDisable, importrules.ActionEnable}
 	action := 0
@@ -292,58 +291,52 @@ func (e *importRuleEditor) buildForm() fyne.CanvasObject {
 	find := e.textEntry(e.rule.Substitute, func(s string) { e.rule.Substitute = s })
 	find.SetPlaceHolder(locale.T("empty — the value of the condition on the same path"))
 	value := e.textEntry(e.rule.Replacement, func(s string) { e.rule.Replacement = s })
-	valueHint := fynewidget.NewLabel(locale.T(importRuleReplaceHint))
-	valueHint.Wrapping = fyne.TextWrapWord
-	valueHint.Importance = widget.LowImportance
 
-	e.createBox = widget.NewCheck(locale.T("Create the field if the node has none"), nil)
-	e.createBox.SetChecked(!e.rule.OnlyExisting)
-	e.createBox.OnChanged = func(on bool) {
+	var create *fynewidget.Switch
+	e.createRow, create = fynewidget.NewSwitchRow(locale.T("Create the field if the node has none"), "", nil)
+	create.SetChecked(!e.rule.OnlyExisting)
+	create.OnChanged = func(on bool) {
 		e.rule.OnlyExisting = !on
 		e.changed()
 	}
 
-	field := func(label string, o fyne.CanvasObject) fyne.CanvasObject {
-		return container.New(layout.NewFormLayout(), widget.NewLabel(label), o)
+	field := func(label, note string, o fyne.CanvasObject) *fynewidget.SettingsRow {
+		return fynewidget.NewSettingsRow(label, note, fynewidget.FixedWidth(importRuleFieldWidth, o))
 	}
-	e.findBox = container.NewVBox(field(locale.T("Find"), find))
-	e.replaceBox = container.NewVBox(
-		field(locale.T("Target path"), target),
-		field(locale.T("Mode"), modeSel),
-		e.findBox,
-		field(locale.T("New value"), value),
-		valueHint,
-		e.createBox,
-	)
+	e.findRow = field(locale.T("Find"), "", find)
+	e.replaceRows = []*fynewidget.SettingsRow{
+		field(locale.T("Target path"), "", target),
+		field(locale.T("Mode"), "", modeSel),
+		field(locale.T("New value"), locale.T(importRuleReplaceHint), value),
+	}
+	e.thenBlock = fynewidget.NewSettingsBlock("",
+		fynewidget.NewSettingsRow(locale.T("Then"), "", fynewidget.FitSelect(actionSel)),
+		e.replaceRows[0], e.replaceRows[1], e.findRow, e.replaceRows[2], e.createRow)
 	e.syncVisible()
 
-	return container.NewVBox(
-		container.NewHBox(widget.NewLabel(locale.T("If")), fynewidget.FitSelect(matchSel)),
-		e.conds,
-		container.NewHBox(addCond, layout.NewSpacer()),
-		pathsHint,
-		widget.NewSeparator(),
-		container.NewHBox(widget.NewLabel(locale.T("Then")), fynewidget.FitSelect(actionSel)),
-		e.replaceBox,
+	return fynewidget.NewCards(
+		fynewidget.NewSettingsBlock("",
+			fynewidget.NewSettingsRow(locale.T("If"), "", fynewidget.FitSelect(matchSel)),
+			fynewidget.SettingsContent(container.NewVBox(e.conds, container.NewHBox(addCond), pathsHint))),
+		e.thenBlock,
 	)
 }
 
+// importRuleFieldWidth — ширина полей формы: в них пути и шаблоны поиска.
+const importRuleFieldWidth = 420
+
 func (e *importRuleEditor) syncVisible() {
-	if e.replaceBox == nil {
+	if e.thenBlock == nil {
 		return
 	}
-	if e.rule.Action == importrules.ActionReplace {
-		e.replaceBox.Show()
-	} else {
-		e.replaceBox.Hide()
+	replace := e.rule.Action == importrules.ActionReplace
+	part := e.rule.ReplaceMode == importrules.ModeSubstitute
+	for _, row := range e.replaceRows {
+		row.Hidden = !replace
 	}
-	if e.rule.ReplaceMode == importrules.ModeSubstitute {
-		e.findBox.Show()
-		e.createBox.Hide()
-	} else {
-		e.findBox.Hide()
-		e.createBox.Show()
-	}
+	e.findRow.Hidden = !replace || !part
+	e.createRow.Hidden = !replace || part
+	e.thenBlock.Refresh()
 }
 
 func (e *importRuleEditor) textEntry(text string, set func(string)) *widget.Entry {
