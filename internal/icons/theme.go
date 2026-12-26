@@ -19,6 +19,12 @@ func (t setTheme) Icon(name fyne.ThemeIconName) fyne.Resource {
 	return t.Theme.Icon(name)
 }
 
+// SelectArrowLight — стрелка списка для светлой темы: тот же рисунок другим
+// объектом. При смене темы Fyne обходит только видимое, а потом widget.Icon с
+// прежним объектом не перерисовывает, и на скрытой вкладке стрелка осталась бы
+// цвета прежней темы, то есть невидимой.
+var SelectArrowLight = themed("chevron-down")
+
 // standard — чем набор отвечает на имена значков Fyne.
 var standard = map[fyne.ThemeIconName]fyne.Resource{
 	theme.IconNameCancel:        Close,
