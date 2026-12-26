@@ -82,11 +82,11 @@ func OpenAddMachineWindow(ac *core.AppController, onAdded func()) {
 
 	// Обычный путь — одно приглашение: в нём уже есть и адрес, и отпечаток
 	// сервера, а мандатом служит клиентский сертификат (mTLS).
-	form := widget.NewForm(
-		widget.NewFormItem(locale.T("Name"), wheel.Wrap(nameEntry)),
-		widget.NewFormItem(locale.T("Invite"), inviteField),
-		widget.NewFormItem(locale.T("Platform"), goosSelect),
-		widget.NewFormItem(locale.T("Architecture"), goarchSelect),
+	form := fynewidget.NewSettingsBlock("",
+		machineFieldRow(locale.T("Name"), wheel.Wrap(nameEntry)),
+		fynewidget.NewWideRow(locale.T("Invite"), "", inviteField),
+		fynewidget.NewSettingsRow(locale.T("Platform"), "", fynewidget.FitSelect(goosSelect)),
+		fynewidget.NewSettingsRow(locale.T("Architecture"), "", fynewidget.FitSelect(goarchSelect)),
 	)
 
 	// Адрес и секрет нужны в двух узких случаях, поэтому спрятаны:
@@ -94,12 +94,9 @@ func OpenAddMachineWindow(ac *core.AppController, onAdded func()) {
 	//   - демон поднят на plain-h2c (dev на loopback) — там мандат Bearer.
 	// Держать их в основной форме значило бы спрашивать при каждом
 	// добавлении то, что почти всегда берётся из приглашения.
-	advancedForm := widget.NewForm(
-		widget.NewFormItem(locale.T("Address"), addrEntry),
-		widget.NewFormItem(locale.T("Secret"), secretEntry),
-	)
-	advanced := widget.NewAccordion(
-		widget.NewAccordionItem(locale.T("Advanced (address, secret)"), wheel.Wrap(advancedForm)),
+	advanced := fynewidget.NewFoldBlock(locale.T("Advanced (address, secret)"),
+		fynewidget.NewWideRow(locale.T("Address"), "", wheel.Wrap(addrEntry)),
+		fynewidget.NewWideRow(locale.T("Secret"), "", wheel.Wrap(secretEntry)),
 	)
 
 	hint := widget.NewLabel(locale.T(addHintText))
@@ -180,11 +177,8 @@ func OpenAddMachineWindow(ac *core.AppController, onAdded func()) {
 	buttons := container.NewBorder(nil, nil, importBtn,
 		container.NewHBox(cancelBtn, addBtn))
 
-	body := container.NewVBox(
-		hint,
-		wheel.Wrap(inviteCmdRow),
-		docsLink,
-		widget.NewSeparator(),
+	body := fynewidget.NewCards(
+		container.NewVBox(hint, wheel.Wrap(inviteCmdRow), docsLink),
 		form,
 		advanced,
 		status,

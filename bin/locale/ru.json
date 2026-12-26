@@ -9557,8 +9557,11 @@
   "no enabled servers": {
     "value": "нет включённых серверов"
   },
-  "from the rule": {
-    "value": "из правила"
+  "From routing rules": {
+    "value": "Из правил маршрутизации"
+  },
+  "Order and switches are on the Rules tab": {
+    "value": "Порядок и включение — на вкладке «Правила»"
   },
   "(empty rule)": {
     "value": "(пустое правило)"

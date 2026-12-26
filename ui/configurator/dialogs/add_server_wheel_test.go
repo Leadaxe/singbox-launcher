@@ -53,10 +53,9 @@ func TestAddServerWheelOverFields(t *testing.T) {
 		w.Resize(fyne.NewSize(640, 300))
 	}
 	openAll := func(form *NodeForm) {
-		for _, o := range form.Object().Objects {
-			if acc, ok := o.(*widget.Accordion); ok {
-				acc.OpenAll()
-			}
+		for _, sec := range form.sections {
+			sec.open = true
+			sec.sync()
 		}
 		relayout()
 	}

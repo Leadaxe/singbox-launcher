@@ -6,9 +6,11 @@
 //     View JSON, 🔒 на required preset)
 //   - DNSSlotKindUser → user DNS rule row (→ prefix, edit/delete, summary)
 //
-// Drag ↑↓ оперирует индексами DNSRuleOrder, не подлежащими списками. Delete
-// для user-rule делает append + CompactDNSRuleOrderIndices; preset-rule
-// удалить нельзя (он живёт пока активен preset-ref в Rules tab).
+// DNS-части правил вкладки Rules стоят одним блоком в порядке самих правил;
+// перетаскивают правила, добавленные здесь, и этот блок целиком
+// (wizardmodels.DNSRuleUnits). Delete для user-rule делает append +
+// CompactDNSRuleOrderIndices; preset-rule удалить нельзя (он живёт, пока активен
+// preset-ref на вкладке Rules).
 package tabs
 
 import (
@@ -19,7 +21,6 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/theme"
-	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core/build"
 	corestate "singbox-launcher/core/state"
@@ -45,34 +46,60 @@ func buildUnifiedDNSRuleRows(
 	// Drag group for this rebuild; discarded together with the rows it tracks
 	// (same lifecycle as the Rules tab group — see CreateRulesTab).
 	dragGroup := fynewidget.NewDragReorderGroup(func(from, to int) {
-		moveDNSSlot(presenter, model, from, to, refreshAll)
+		moveDNSUnit(presenter, model, from, to, refreshAll)
 	})
 	rows := &rowList{selection: selection, group: dragGroup}
 	// DNS-зеркала правил (SPEC 172) — строки только для чтения на том месте,
 	// где их поставит сборка. В перетаскивании не участвуют: группа считает
 	// место по зарегистрированным строкам.
 	mirrors := ruleDNSMirrorRowsByPos(model)
-	for slotIdx, slot := range model.DNSRuleOrder {
-		for _, cr := range mirrors[slotIdx] {
-			buildRuleDNSMirrorRow(model, rows, cr)
-		}
-		switch slot.Kind {
-		case wizardmodels.DNSSlotKindUser:
-			if slot.Index < 0 || slot.Index >= len(model.DNSUserRules) {
-				continue
+	units := wizardmodels.DNSRuleUnits(model)
+	slot := 0
+	hasBlock := false
+	for place, unit := range units {
+		if unit[0].Kind == wizardmodels.DNSSlotKindUser {
+			if i := unit[0].Index; i >= 0 && i < len(model.DNSUserRules) {
+				buildSingleDNSUserRuleRow(presenter, model, parentWindow, rows, i, place, len(units) > 1, refreshAll)
 			}
-			buildSingleDNSUserRuleRow(presenter, model, parentWindow, rows, slot.Index, slotIdx, refreshAll)
-		case wizardmodels.DNSSlotKindPresetRef:
-			if slot.Index < 0 || slot.Index >= len(model.PresetRefs) {
-				continue
-			}
-			buildSingleDNSPresetRuleRow(presenter, model, parentWindow, rows, slot.Index, slotIdx, refreshAll)
+			slot++
+			continue
 		}
+		// Блок правил вкладки Rules: строки внутри стоят в их порядке, ручка
+		// одна на всех.
+		hasBlock = true
+		inner := &rowList{selection: selection}
+		for _, s := range unit {
+			for _, cr := range mirrors[slot] {
+				buildRuleDNSMirrorRow(model, inner, cr)
+			}
+			if s.Index >= 0 && s.Index < len(model.PresetRefs) {
+				buildSingleDNSPresetRuleRow(model, parentWindow, inner, s.Index)
+			}
+			slot++
+		}
+		for _, cr := range mirrors[slot] {
+			buildRuleDNSMirrorRow(model, inner, cr)
+		}
+		rows.addBlock(ruleDNSBlockHead(), inner.rows, place, len(units) > 1)
 	}
-	for _, cr := range mirrors[len(model.DNSRuleOrder)] {
-		buildRuleDNSMirrorRow(model, rows, cr)
+	if !hasBlock { // DNS-частей из библиотеки нет: сборка ставит остальные в конец
+		inner := &rowList{selection: selection}
+		for _, cr := range mirrors[len(model.DNSRuleOrder)] {
+			buildRuleDNSMirrorRow(model, inner, cr)
+		}
+		if len(inner.rows) > 0 {
+			rows.addBlock(ruleDNSBlockHead(), inner.rows, -1, false)
+		}
 	}
 	return rows
+}
+
+// ruleDNSBlockHead — первая строка блока правил вкладки Rules.
+func ruleDNSBlockHead() *fynewidget.ListRow {
+	head := fynewidget.NewListRow()
+	head.SetName(theme.ListIcon(), locale.T("From routing rules"), "")
+	head.SetDetails(fynewidget.RowPart{Text: locale.T("Order and switches are on the Rules tab")})
+	return head
 }
 
 // ruleDNSMirrorRowsByPos — включённые правила с действующим DNS-зеркалом,
@@ -217,17 +244,7 @@ func buildRuleDNSMirrorRow(model *wizardmodels.WizardModel, rows *rowList, cr *w
 	details.Part(part)
 	row.SetDetails(details...)
 
-	row.AddAlways(ruleDNSOrigin())
 	rows.add(row, cr, -1, false)
-}
-
-// ruleDNSOrigin — слова на месте переключателя: у DNS-части правила его нет,
-// её включают в окне самого правила.
-func ruleDNSOrigin() fyne.CanvasObject {
-	l := fynewidget.NewLabel(locale.T("from the rule"))
-	l.Importance = widget.LowImportance
-	l.SizeName = theme.SizeNameCaptionText
-	return l
 }
 
 // dnsUserRuleNote — что ядро 1.15 не возьмёт из DNS-правила человека; пусто — всё.
@@ -243,6 +260,7 @@ func buildSingleDNSUserRuleRow(
 	parentWindow fyne.Window,
 	rows *rowList,
 	userIdx, slotIdx int,
+	movable bool,
 	refreshAll func(),
 ) {
 	ur := &model.DNSUserRules[userIdx]
@@ -304,18 +322,16 @@ func buildSingleDNSUserRuleRow(
 		)
 	})
 	row.AddAlways(enable)
-	rows.add(row, fmt.Sprintf("dns rule:%d", userIdx), slotIdx, true)
+	rows.add(row, fmt.Sprintf("dns rule:%d", userIdx), slotIdx, movable)
 }
 
 // buildSingleDNSPresetRuleRow — один tile для preset-ref DNS rule.
 // Тело только для чтения (окно View).
 func buildSingleDNSPresetRuleRow(
-	presenter *wizardpresentation.WizardPresenter,
 	model *wizardmodels.WizardModel,
 	parentWindow fyne.Window,
 	rows *rowList,
-	refIdx, slotIdx int,
-	refreshAll func(),
+	refIdx int,
 ) {
 	pr := model.PresetRefs[refIdx]
 
@@ -377,15 +393,14 @@ func buildSingleDNSPresetRuleRow(
 		}
 		showBundledDNSRuleDetailsDialog(parentWindow, tplPreset, body)
 	})
-	row.AddAlways(ruleDNSOrigin())
-	rows.add(row, "dns preset:"+pr.Ref, slotIdx, true)
+	rows.add(row, "dns preset:"+pr.Ref, -1, false)
 }
 
-// moveDNSSlot — переносит slot в DNSRuleOrder с позиции from на to
+// moveDNSUnit — переносит правило или блок с места from на to
 // (drag-and-drop). Refresh rebuild'ит весь список — тот же паттерн, что
 // moveSlot в rules_unified_rows.go.
-func moveDNSSlot(presenter *wizardpresentation.WizardPresenter, model *wizardmodels.WizardModel, from, to int, refreshAll func()) {
-	if !wizardmodels.MoveDNSRuleSlot(model, from, to) {
+func moveDNSUnit(presenter *wizardpresentation.WizardPresenter, model *wizardmodels.WizardModel, from, to int, refreshAll func()) {
+	if !wizardmodels.MoveDNSRuleUnit(model, from, to) {
 		return
 	}
 	wizardbusiness.InvalidateNodePool(model) // drop cached preview so Preview tab reflects new order

@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"fyne.io/fyne/v2/test"
-	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core/config/configtypes"
 )
@@ -22,7 +21,7 @@ func newStickyForm(t *testing.T) *Form {
 		Tolerance: VarChoices{LabelToValue: map[string]string{}},
 		URL:       VarChoices{LabelToValue: map[string]string{}},
 	})
-	f.Content(nil, widget.NewLabel("Mode"))
+	f.Content("", "Mode")
 	return f
 }
 
