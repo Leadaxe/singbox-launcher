@@ -280,6 +280,20 @@ all devices would mean that revoking access on one router revokes it everywhere.
 A remote machine is a router, a VPS or another Mac running its core under
 `sing-box lxd`, with the launcher acting as its mTLS client.
 
+**How to connect a machine:**
+
+1. **Install the core with the `lxd` service on the machine.** A router with OpenWrt:
+   the [installer](https://github.com/Leadaxe/sing-box-lx/blob/lx/scripts-lx/openwrt/README.md) does it with one command and adds a
+   separate Wi-Fi network that goes through the VPN; the main network stays as it was. A
+   server with Linux: [the setup by steps](https://github.com/Leadaxe/sing-box-lx/blob/lx/docs-lx/lxd-daemon.md#8-linux--setup-approaches).
+2. **Get an invite**, a line `address#fingerprint#code`. The OpenWrt installer prints it at
+   the end; on another machine run `sudo sing-box lxd client add`.
+3. **Add the machine.** On the **Remote** tab press **Add**, paste the invite, choose
+   the platform and the architecture, press **Add**.
+4. **Send the settings.** Open the Configurator of the machine, add servers and rules. For
+   a router enter the [values the installer printed](https://github.com/Leadaxe/sing-box-lx/blob/lx/scripts-lx/openwrt/README.md#2-upload-the-production-config).
+   Save, then press **Deploy** and **Start** in its row.
+
 ### 4.1 The Remote tab
 
 `Local` and `Remote` are built the same way — servers on the left, management on
