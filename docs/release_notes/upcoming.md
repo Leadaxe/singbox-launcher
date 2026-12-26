@@ -36,7 +36,7 @@
 - **A Direction whose settings do not work now says so.** Two cases: a broken regular expression saved earlier (every server is taken without it), and a server of a folder or a subscription shown as one group — such servers are not offered one by one, so the Direction is left without servers. There is a warning in the row of the Direction, in the report of the build and in the Debug API; the window warns after Save. How traffic goes is unchanged.
 
 ### Technical / Internal
-- Contract 1.1.272.
+- Contract 1.1.273.
 
 ## RU
 ### Основное
@@ -72,4 +72,4 @@
 - **Направление, настройки которого не действуют, теперь говорит об этом.** Случая два: негодное регулярное выражение, сохранённое раньше (без него берутся все серверы), и сервер папки или подписки, показанной одной группой: такие серверы по одному не предлагаются, и Направление остаётся без серверов. Предупреждение стоит в строке Направления, в отчёте сборки и в Debug API; окно предупреждает после сохранения. Как идёт трафик, не изменилось.
 
 ### Техническое / Внутреннее
-- Контракт 1.1.272.
+- Контракт 1.1.273.

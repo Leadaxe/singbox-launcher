@@ -143,7 +143,7 @@ func (st *emitState) checkRefuse() error {
 			continue
 		}
 		if n, counted := lengthOf(v); counted && n > r.LenGt {
-			return fmt.Errorf("linkmap: %s", r.Why)
+			return fmt.Errorf("%s", r.Why)
 		}
 	}
 	return nil
