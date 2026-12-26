@@ -75,6 +75,21 @@ func (t *launcherTheme) Color(name fyne.ThemeColorName, v fyne.ThemeVariant) col
 	return t.Theme.Color(name, v)
 }
 
+func (t *launcherTheme) Icon(name fyne.ThemeIconName) fyne.Resource {
+	if name == theme.IconNameArrowDropDown && t.isLight() {
+		return icons.SelectArrowLight
+	}
+	return t.Theme.Icon(name)
+}
+
+func (t *launcherTheme) isLight() bool {
+	if t.forced {
+		return t.variant == theme.VariantLight
+	}
+	app := fyne.CurrentApp()
+	return app != nil && app.Settings().ThemeVariant() == theme.VariantLight
+}
+
 func (t *launcherTheme) Font(style fyne.TextStyle) fyne.Resource {
 	if style.Bold && !style.Monospace {
 		if style.Italic {
