@@ -21,6 +21,7 @@ package config
 
 import (
 	"fmt"
+	"net/url"
 	"strings"
 
 	"singbox-launcher/core/config/registry"
@@ -172,19 +173,17 @@ func directionOwningTag(directions []Direction, tag string) string {
 }
 
 // sourceDisplayName — как источник зовут в сообщениях (SPEC 112-A, «Понятные
-// ошибки»): сначала подпись, за ней тег узла (server/chain), за ним URL
-// подписки. ULID в текст не выносится — по нему источник не узнать; он идёт в
+// ошибки»): сначала подпись, за ней тег узла (server/chain), за ним хост
+// адреса. ULID в текст не выносится — по нему источник не узнать; он идёт в
 // сообщение, только когда другого имени нет вовсе.
 func sourceDisplayName(ps ProxySource, index int) string {
 	if s := strings.TrimSpace(ps.Label); s != "" {
 		return s
 	}
-	if s := strings.TrimSpace(ps.Source); s != "" {
-		return s
-	}
-	if len(ps.Connections) > 0 {
-		if s := strings.TrimSpace(ps.Connections[0]); s != "" {
-			return s
+	// Полный адрес и ссылка несут ключ, а отчёт пересылают: только хост.
+	for _, raw := range append([]string{ps.Source}, ps.Connections...) {
+		if u, err := url.Parse(strings.TrimSpace(raw)); err == nil && u.Host != "" {
+			return u.Host
 		}
 	}
 	if s := strings.TrimSpace(ps.ID); s != "" {

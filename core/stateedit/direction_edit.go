@@ -27,6 +27,9 @@ var (
 	directionBodyFields  = []string{"addOutbounds", "filters", "preferredDefault", "auto", "options", "type", "comment"}
 	DirectionAddFields   = append([]string{"tag", "enabled"}, directionBodyFields...)
 	DirectionPatchFields = append([]string{"reset"}, DirectionAddFields...)
+	// DirectionReadFields — ключи body из чтения, которых правка не меняет: с нынешним
+	// значением они проходят, с другим — отказ.
+	DirectionReadFields = []string{"required", "ref", "disabled"}
 )
 
 // DirectionForm — что человек видит и меняет на вкладках Settings и Auto-select.
@@ -116,7 +119,7 @@ func CheckAutoFields(f Fields) error {
 	dec := json.NewDecoder(bytes.NewReader(f["auto"]))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&AutoSelectRequest{}); err != nil {
-		return fmt.Errorf("auto: %w", err)
+		return fmt.Errorf("auto: %w", PlainJSON(err))
 	}
 	return nil
 }
@@ -373,6 +376,8 @@ func directionTag(names RootNames, f Fields, except string) (string, error) {
 		return "", err
 	case tag == "":
 		return "", fieldErr("tag", "a Direction needs a name: rules reference it. Nothing was changed")
+	case AutoSelectOf(names.Directions, tag, except) != "":
+		return "", fieldErr("tag", "%s", AutoNameText(names.Directions, tag, except, false))
 	case names.DirectionTagTaken(tag, except):
 		return "", fieldErr("tag", "tag %q is already taken — directions, nodes and service outbounds share one namespace. Nothing was changed", tag)
 	}
@@ -411,6 +416,9 @@ func AddDirection(st *state.State, td *template.TemplateData, f Fields) (Directi
 	if err := edit.apply(&d); err != nil {
 		return fail(err)
 	}
+	if err := autoNameFree(names, d, nil, ""); err != nil {
+		return fail(err)
+	}
 	// Новая запись всегда ставит ссылки: и без опций её отбор набирает серверы.
 	links := WatchLinks(st, td, DetourField)
 	st.Directions = append(st.Directions, d)
@@ -445,6 +453,9 @@ func PatchDirection(st *state.State, td *template.TemplateData, tag string, f Fi
 	if err != nil {
 		return nil, err
 	}
+	if f, err = changedDirectionFields(st, td, i, f); err != nil {
+		return nil, err
+	}
 	names := RootNamesOf(st, td)
 	refuse := watchDirection(st, td, f)
 
@@ -465,6 +476,14 @@ func PatchDirection(st *state.State, td *template.TemplateData, tag string, f Fi
 		if err := refuseFolded(st, td, i, f); err != nil {
 			return nil, err
 		}
+	}
+	target := build.TargetSpecFromState(st)
+	wasBody, body := build.MergeOutboundUpdates(was, td, target), build.MergeOutboundUpdates(st.Directions[i], td, target)
+	if to, err := f.Text("tag"); err == nil && f.has("tag") && to != "" {
+		body.Tag = to // имя автовыбора — от нового тега
+	}
+	if err := autoNameFree(names, body, &wasBody, was.Tag); err != nil {
+		return nil, err
 	}
 	on, err := f.sentFlag("enabled")
 	if err != nil {
@@ -506,6 +525,49 @@ func PatchDirection(st *state.State, td *template.TemplateData, tag string, f Fi
 	res.Changed = string(before) != string(after)
 	res.View, res.Body, err = GetDirection(st, td, st.Directions[i].Tag)
 	return res, err
+}
+
+// changedDirectionFields — присланное без полей, равных тому, что показывает
+// чтение: тело, прочитанное и присланное обратно, — не правка. С reset сравнивать не
+// с чем: он сперва возвращает умолчания.
+func changedDirectionFields(st *state.State, td *template.TemplateData, i int, f Fields) (Fields, error) {
+	_, body := directionView(st, td, i)
+	now := map[string]any{"required": body.Required, "ref": body.Ref, "disabled": st.Directions[i].Disabled}
+	left := f.changedOnly(now)
+	for _, name := range DirectionReadFields {
+		if !left.has(name) {
+			continue
+		}
+		hint := "it comes from the template or from a preset rule"
+		if name == "disabled" {
+			hint = "send enabled"
+		}
+		return nil, fieldErr(name, "%s cannot be changed here: %s. Nothing was changed", name, hint)
+	}
+	if reset, err := f.sentFlag("reset"); err != nil || (reset != nil && *reset) {
+		return left, err
+	}
+	next := left.changedOnly(body, "options", "filters", "preferredDefault", "auto")
+	if next.has("type") && left.has("preferredDefault") {
+		next["preferredDefault"] = left["preferredDefault"] // у другого вида его может не быть
+	}
+	return next, nil
+}
+
+// autoNameFree — отказ, если правка включила автовыбор, а его имя занято: группа не
+// появилась бы. Автовыбор, который уже был, правке не мешает.
+func autoNameFree(names RootNames, d configtypes.Direction, was *configtypes.Direction, tag string) error {
+	if d.Auto == nil || (was != nil && was.Auto != nil && was.Tag == d.Tag) {
+		return nil
+	}
+	if text := names.AutoTakenText(d.Tag, tag, false); text != "" {
+		field := "auto"
+		if was != nil && was.Auto != nil {
+			field = "tag"
+		}
+		return fieldErr(field, "%s", text)
+	}
+	return nil
 }
 
 // refuseFolded — отказ, если присланный отбор или сервер по умолчанию называет

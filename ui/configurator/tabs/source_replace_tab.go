@@ -220,6 +220,8 @@ func (t *replaceTab) updateTakenWarning(tags []string) {
 		}
 		var msg string
 		switch owner {
+		case wizardbusiness.ReservedAutoOwner:
+			msg = wizardbusiness.AutoNameText(t.model, tag, "")
 		case "node":
 			msg = locale.Tf("Tag %q is already used by a node: the node will get a numeric suffix in the config.", tag)
 		case "folder replacement":

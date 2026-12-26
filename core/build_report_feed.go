@@ -195,13 +195,7 @@ func FeedBuildReportFromFetchStatus(gen config.BuildGeneration, sources []state.
 		if src.Kind != state.SourceKindSubscription || !src.Enabled {
 			continue
 		}
-		label := src.Name
-		if label == "" {
-			label = src.Label
-		}
-		if label == "" {
-			label = src.URL
-		}
+		label := src.DisplayName()
 		st := src.UpdateStatus
 
 		// «Никогда не фетчилось» — предупреждение, не отказ: конфиг идёт из

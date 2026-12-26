@@ -3813,8 +3813,14 @@
   "Origin (wg-quick config)": {
     "value": "Происхождение (конфиг wg-quick)"
   },
-  "Nodes moved, so their tags changed. Links to them were updated in: %s": {
-    "value": "Узлы переехали, поэтому их теги изменились. Ссылки на них обновлены в: %s"
+  "Links were updated in: %s": {
+    "value": "Ссылки обновлены в: %s"
+  },
+  "%q is now called %q in the config.": {
+    "value": "%q теперь называется в конфиге %q."
+  },
+  "Outside the folder its tag prefix and postfix are not added: the servers have new names in the config.": {
+    "value": "Вне папки её префикс и постфикс тегов не добавляются: у серверов в конфиге новые имена."
   },
   "Links updated": {
     "value": "Ссылки обновлены"
@@ -7357,6 +7363,15 @@
   },
   "Tailscale documentation on this setting": {
     "value": "Документация Tailscale об этой настройке"
+  },
+  "tag %q belongs to the auto-select of Direction %q, even while that is off: choose another name": {
+    "value": "имя %q занято автовыбором Направления %q, даже пока он выключен: выберите другое имя"
+  },
+  "Auto-select of %[1]q needs the name %[2]q, and it is already taken: rename or delete what is called %[2]q first.": {
+    "value": "Автовыбору Направления %[1]q нужно имя %[2]q, а оно уже занято: сначала переименуйте или удалите то, что называется %[2]q."
+  },
+  "The ping test URL must begin with http:// or https://.": {
+    "value": "Адрес проверки должен начинаться с http:// или https://."
   },
   "%s: this is a circle, the traffic would never get out. Nothing was changed.": {
     "value": "%s: это круг, трафик из него не выйдет. Ничего не изменено."

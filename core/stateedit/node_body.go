@@ -44,7 +44,7 @@ type Editable struct {
 }
 
 func subscriptionNote(src *state.Source) string {
-	return fmt.Sprintf("this server comes from subscription %q: the change lasts until its next update, which replaces it with the provider's version", src.Name)
+	return fmt.Sprintf("this server comes from subscription %q: the change lasts until its next update, which replaces it with the provider's version", src.DisplayName())
 }
 
 func ownsNode(src *state.Source) bool {

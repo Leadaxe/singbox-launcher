@@ -17,6 +17,7 @@ import (
 
 	"singbox-launcher/core/build"
 	"singbox-launcher/core/config"
+	"singbox-launcher/core/services"
 	"singbox-launcher/core/state"
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/locale"
@@ -72,6 +73,10 @@ func TestDaemonCoreChangeBlamesNobody(t *testing.T) {
 	b := &DaemonBackend{ac: ac, admin: lxdclient.New(lxdclient.Config{Addr: strings.TrimPrefix(srv.URL, "http://")}), ctx: ctx, cancel: cancel}
 	ac.backend = b
 	ac.RunningState = &RunningState{controller: ac}
+	var err error // the launcher asks it for the list of nodes seconds after the start
+	if ac.APIService, err = services.NewAPIService(l.configPath, ac.RunningState.IsRunning, nil, nil); err != nil {
+		t.Fatal(err)
+	}
 	probe, target := config.CoreVersionProbe, build.CoreVersionForTarget
 	config.CoreVersionProbe, build.CoreVersionForTarget = ac.coreVersionForBuildGate, ac.coreVersionForTarget
 	defer func() { config.CoreVersionProbe, build.CoreVersionForTarget = probe, target }()

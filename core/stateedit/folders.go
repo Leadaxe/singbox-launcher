@@ -205,7 +205,7 @@ func resolveDetour(st *state.State, known map[string]bool, blockTag string, ref 
 			return &state.NodeLink{FolderID: strings.TrimSpace(c.ID), Tag: tag}, nil
 		}
 	}
-	return nil, fieldErr("detour.tag", "no node %q in %s %q", tag, c.Kind, c.Name)
+	return nil, fieldErr("detour.tag", "no node %q in %s %q", tag, c.Kind, c.DisplayName())
 }
 
 // dropRootName — уход корневого имени tag: NodeLink корня на него снимаются,

@@ -17,6 +17,7 @@ package business
 import (
 	"strings"
 
+	corestate "singbox-launcher/core/state"
 	"singbox-launcher/core/stateedit"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
@@ -26,6 +27,39 @@ import (
 // API: stateedit.RootNames.DirectionTagTaken.
 func DirectionTagTaken(model *wizardmodels.WizardModel, tag, exceptTag string) bool {
 	return model != nil && rootNames(model).DirectionTagTaken(tag, exceptTag)
+}
+
+// AutoNameText — почему имя name занять нельзя: оно принадлежит автовыбору
+// Направления, включённому или нет (stateedit.AutoNameText). Пусто — можно.
+func AutoNameText(model *wizardmodels.WizardModel, name, except string) string {
+	if model == nil {
+		return ""
+	}
+	return stateedit.AutoNameText(model.GlobalOutbounds, name, strings.TrimSpace(except), true)
+}
+
+// AutoTakenText — почему Направлению tag нельзя включить автовыбор: его имя занято
+// (stateedit.RootNames.AutoTakenText). was — прежний тег; пусто — новое.
+func AutoTakenText(model *wizardmodels.WizardModel, tag, was string) string {
+	if model == nil {
+		return ""
+	}
+	return rootNames(model).AutoTakenText(tag, strings.TrimSpace(was), true)
+}
+
+// FoldNameText — почему свёртку источника нельзя сохранить под этими именами: новое
+// имя принадлежит автовыбору Направления. Пусто — можно.
+func FoldNameText(model *wizardmodels.WizardModel, before, after *corestate.FolderReplace) string {
+	had := map[string]bool{}
+	for _, tag := range replaceTagsOf(&corestate.Source{Replace: before}) {
+		had[tag] = true
+	}
+	for _, tag := range replaceTagsOf(&corestate.Source{Replace: after}) {
+		if text := AutoNameText(model, tag, ""); text != "" && !had[tag] {
+			return text
+		}
+	}
+	return ""
 }
 
 // RenameDirection меняет тег Направления с oldTag на newTag и переписывает

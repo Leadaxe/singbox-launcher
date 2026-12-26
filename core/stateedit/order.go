@@ -4,6 +4,7 @@ package stateedit
 // шаблона; маршрут по умолчанию.
 
 import (
+	"errors"
 	"strings"
 
 	"singbox-launcher/core/build"
@@ -142,10 +143,18 @@ func MissingTemplateDirections(have, fromTemplate []configtypes.Direction) []con
 func RestoreDirections(st *state.State, td *template.TemplateData, tag string) ([]string, error) {
 	missing := MissingTemplateDirections(st.Directions, td.GlobalOutbounds())
 	tag = strings.TrimSpace(tag)
+	names := RootNamesOf(st, td)
 	restored := []string{}
 	for _, d := range missing {
 		if tag != "" && d.Tag != tag {
 			continue
+		}
+		if err := autoNameFree(names, build.MergeOutboundUpdates(d, td, build.TargetSpecFromState(st)), nil, ""); err != nil {
+			var fe *FieldError
+			if errors.As(err, &fe) {
+				return nil, fieldErr("tag", "%s", fe.Msg)
+			}
+			return nil, err
 		}
 		restored = append(restored, d.Tag)
 		st.Directions = append(st.Directions, d)
@@ -189,9 +198,13 @@ func DefaultRoute(st *state.State, td *template.TemplateData) string {
 }
 
 // SetDefaultRoute ставит маршрут по умолчанию; allowed — цели, которые предлагает
-// окно. Пустой tag — вернуть умолчание шаблона.
-func SetDefaultRoute(st *state.State, tag string, allowed []string) (bool, error) {
+// окно. Пустой tag — вернуть умолчание шаблона. Тот, что действует и сейчас, ничего не
+// меняет.
+func SetDefaultRoute(st *state.State, td *template.TemplateData, tag string, allowed []string) (bool, error) {
 	tag = strings.TrimSpace(tag)
+	if tag != "" && tag == DefaultRoute(st, td) {
+		return false, nil
+	}
 	known := tag == ""
 	for _, a := range allowed {
 		known = known || a == tag

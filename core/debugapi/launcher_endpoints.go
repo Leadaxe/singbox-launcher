@@ -342,6 +342,9 @@ func (s *Server) readSettings(f stateedit.Fields) (edits []func(*locale.Settings
 		if err != nil {
 			return nil, nil, err
 		}
+		if url != "" && url != api.GetPingTestURL() && !stateedit.ValidCheckURL(url) {
+			return nil, nil, bad(setPingURL, setPingURL+" must be "+stateedit.CheckURLKind+"; null — the built-in one")
+		}
 		set(func(st *locale.Settings) { st.PingTestURL = url })
 	}
 	if has(setPingParallel) {

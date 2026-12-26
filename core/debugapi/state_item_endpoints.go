@@ -550,7 +550,7 @@ func readGroupBody(w http.ResponseWriter, r *http.Request) (stateedit.GroupReque
 		dec := json.NewDecoder(bytes.NewReader(raw))
 		dec.DisallowUnknownFields()
 		if err := dec.Decode(dst); err != nil {
-			return fmt.Errorf("%s: %w", name, err)
+			return fmt.Errorf("%s: %w", name, stateedit.PlainJSON(err))
 		}
 		return nil
 	}

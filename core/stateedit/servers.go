@@ -241,6 +241,9 @@ func AddServers(st *state.State, td *template.TemplateData, req AddServersReques
 	for _, o := range state.OwnServers(st.Sources) {
 		names[o.Tag] = true
 	}
+	for i := range st.Directions {
+		names[st.Directions[i].AutoTag()] = true // и при выключенном автовыборе
+	}
 	if folderIdx >= 0 {
 		folder := &st.Sources[folderIdx]
 		folderID = folder.ID
@@ -844,7 +847,7 @@ func nodeLinkPlaceNames(st *state.State, places []state.LinkPlace) []string {
 		s := &st.Sources[p.Source]
 		name := s.Tag
 		if s.Kind == state.SourceKindFolder || s.Kind == state.SourceKindSubscription {
-			name = s.Name
+			name = s.DisplayName()
 		}
 		if p.Node < 0 {
 			return fmt.Sprintf("source %q", name)
