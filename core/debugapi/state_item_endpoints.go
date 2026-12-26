@@ -67,6 +67,8 @@ func (s *Server) stateItemRows() []struct {
 		{"PATCH", "/groups/enabled", ClassChange, "Switch an auto group on or off (?tag=&folder=)", s.enabledWith(enableNode(state.SourceKindAuto, "group"))},
 
 		{"GET", "/directions", ClassRead, "List Directions; ?tag= — one", s.directionsGet},
+		{"POST", "/directions", ClassChange, "Add a Direction", s.directionAdd},
+		{"PATCH", "/directions", ClassChange, "Change one Direction (?tag=)", s.directionPatch},
 		{"DELETE", "/directions", ClassDangerous, "Delete a Direction (?tag=&target=)", s.directionDelete},
 		{"PATCH", "/directions/enabled", ClassChange, "Switch a Direction on or off (?tag=)", s.enabledWith(s.enableDirection)},
 
@@ -525,7 +527,7 @@ func readGroupBody(w http.ResponseWriter, r *http.Request) (stateedit.GroupReque
 	case string(req.Strategy) == "null":
 		out.Strategy = stateedit.ResetGroupStrategy()
 	default:
-		out.Strategy = &stateedit.GroupStrategyRequest{}
+		out.Strategy = &stateedit.AutoSelectRequest{}
 		err = strict("strategy", req.Strategy, out.Strategy)
 	}
 	if err == nil && out == (stateedit.GroupRequest{}) {

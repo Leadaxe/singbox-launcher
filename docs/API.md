@@ -236,7 +236,9 @@ Switch on or off, read, change, move or delete one record; the others stay as th
 | PATCH | `/state/groups?tag=` | any of the same fields | Changes one group; `members` is replaced as a whole, `strategy` merges field by field. A new `tag` takes the references along: rules, chains, Directions, other groups, DNS servers. A group inside a folder or a subscription → `422`. Reply: `group` |
 | DELETE | `/state/chains?tag=&folder=&target=`, `/state/groups?…` | — | Deletes one; rules, `route_final` and DNS servers that led to it move to `target` |
 | PATCH | `/state/chains/enabled?tag=&folder=`, `/state/groups/enabled?…` | `{"enabled":bool}` | A chain, an auto group |
-| GET | `/state/directions` | — | `{"directions":[{tag, enabled, type, source, preset?, main?, auto, include?, used_by, exit_count, exits_from, exits}], config_stale}`; `?tag=` — `{direction, body}`, the body after the template and presets are merged in |
+| GET | `/state/directions` | — | `{"directions":[{tag, enabled, type, source, preset?, main?, auto, include?, changed_fields?, used_by, exit_count, exits_from, exits}], config_stale}`; `?tag=` — `{direction, body}`, the body after the template and presets are merged in |
+| POST | `/state/directions` | `{"tag"?, "enabled"?, "filters"?, "preferredDefault"?, "addOutbounds"?, "auto"?, "options"?, "type"?, "comment"?}` | Adds a Direction to the end of the list, see [below](#direction-body); without `tag` — the first free `vpn-N`. Reply: `direction`, `body` |
+| PATCH | `/state/directions?tag=` | any of the same fields and `"reset":true` | Changes the fields sent of one Direction. A new `tag` takes the references along: rules, chains, groups, DNS servers, other Directions (`affected`); the name of a Direction of the template or of a preset does not change → `422`. Reply: `direction`, `body` |
 | DELETE | `/state/directions?tag=&target=` | — | Deletes a Direction with its `-auto`; what led to it moves to `target` |
 | PATCH | `/state/directions/enabled?tag=` | `{"enabled":bool}` | A Direction |
 | GET | `/state/mixins` | — | List in the order they are applied; `?id=` — `{mixin}` |
@@ -281,6 +283,23 @@ Only the fields sent are changed, `null` brings back the default; a field the co
 | GET/PATCH | `/state/route` | `{"final":"<tag>"\|null}` | The **Default direction**; `GET` also gives `choices` |
 | POST | `/state/rules/update-sets` | — | Downloads the rule sets of the rules again now. Reply: `total`, `added`, `updated`, `failed:[{url, error}]` |
 | POST | `/state/dns/cache/clear` | — | Drops the DNS cache of the running core; `409` with the reason |
+
+<a id="direction-body"></a>**The body of a Direction** — the same fields in `POST`, `PATCH` and `body` of `GET /state/directions?tag=`:
+
+- `filters` — which servers it takes. `{"tag":"/NL|DE/i"}` — the name fits the regular expression, `"!/NL|DE/i"` — all the others, without slashes — exactly this name. The name is the one in the config, with the prefix of the subscription. Other keys: `label`, `host`, `scheme`, `comment`, `flow`. The object merges key by key; `{"tag":null}` — every server.
+- `preferredDefault` — the default server, in the same form; only for `selector`.
+- `addOutbounds` — what is offered besides servers, the whole list: `direct-out`, `block-out`, Directions above it in the list, the name of a folder shown as one server.
+- `auto` — auto-select, the paired group `<tag>-auto`: `null` — off, `{}` — on with the usual settings. The fields are those of `strategy` of an [auto group](#auto-groups), only a new one has mode `fastest`; they merge one by one.
+- `options` — keys of the group as they are: `interrupt_exist_connections`, `default`; merged, `null` removes a key. `type` — `selector` or `urltest`. `comment`.
+
+`null` in place of a field returns it to the template or the preset, for a Direction of your own — to the value of a new one (`auto: null` switches auto-select off). `reset: true` drops all the changes of a Direction of the template or of a preset, as Reset in the window does, and then applies the other fields of the request. `changed_fields` in `direction` — what is changed over the template.
+
+A taken `tag`, a wrong regular expression, a server or an unknown name in `addOutbounds`, a Direction below in the list, a circle → `422` with `field` and the reason; an unknown field → `400`. The main one and the only one that is on cannot be switched off → `409`.
+
+```bash
+curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  "$API/state/directions?tag=proxy-out" -d '{"filters":{"tag":"!/RU/i"},"auto":{"mode":"hold"}}' | jq .body
+```
 
 <a id="server-state"></a>**The state of a server** — the same fields in `/state/servers`, the nodes of a subscription, chains and auto groups, and for a machine:
 

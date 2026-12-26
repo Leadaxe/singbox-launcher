@@ -129,7 +129,22 @@ const (
 	groupRefusals   = " 422 with field, for example {\"error\": \"members[1]: \\\"NL\\\" is switched off: switch it on first. Nothing was changed\", \"field\": \"members[1]\"}: an empty list, a target that is gone or off, a member twice, a taken tag, a wrong value. 422 with field members — the group would lead back to itself; the reason names every step of the circle. 400 — an unknown field."
 )
 
-var groupStrategyField = may("strategy", "object", "how the server is picked; merged by fields, null — back to the value of a new group. mode: failover — the first live one in the order of members, fastest — the lowest delay, hold — stays until it fails, balancer — connections are spread over the best ones. url, interval (\"3m\"), idle_timeout — of the check; tolerance — ms, only for fastest; interrupt_exist_connections — boolean. Only for balancer: pool — how many of the best, default 3; pool_tolerance — ms; sticky_hash — what keeps a connection on its server: process, domain, base_domain, source_ip, dest_ip, dest_port, several joined with |, [] — off. \"@urltest_interval\" and the like — the value of the common setting.")
+// autoSelectDoc — поля автовыбора: strategy группы и auto Направления.
+const autoSelectDoc = "how the server is picked; merged by fields, null — back to the value of a new group. mode: failover — the first live one in the order of members, fastest — the lowest delay, hold — stays until it fails, balancer — connections are spread over the best ones. url, interval (\"3m\"), idle_timeout — of the check; tolerance — ms, only for fastest; interrupt_exist_connections — boolean. Only for balancer: pool — how many of the best, default 3; pool_tolerance — ms; sticky_hash — what keeps a connection on its server: process, domain, base_domain, source_ip, dest_ip, dest_port, several joined with |, [] — off. \"@urltest_interval\" and the like — the value of the common setting."
+
+var groupStrategyField = may("strategy", "object", autoSelectDoc)
+
+const directionRefusals = " 422 with field and the reason, nothing is saved: a taken tag, a wrong regular expression, an option that is a server, is not known or stands below this Direction in the list, or a circle — the reason names every step of it. 400 — an unknown field."
+
+var directionBodyFields = []helpField{
+	may("filters", "object", "which servers it takes: {\"tag\": \"/NL|DE/i\"} — name fits the regular expression, \"!/NL|DE/i\" — all the others, without slashes — exactly this name. The name is the one in the config, with the prefix of the subscription. {\"tag\": null} — every server. Other keys (label, host, scheme, comment, flow) narrow it further; keys not sent stay"),
+	may("preferredDefault", "object", "the server chosen at the start, the same form as filters; the first that fits. Only for type selector"),
+	may("addOutbounds", "array", "what is offered besides servers, the whole list in its order: direct-out, block-out, Directions above it in the list, the name of a folder shown as one server. [] — nothing. A server is not put here: use filters"),
+	may("auto", "object", "auto-select: a paired group <tag>-auto of the same servers, offered first. null — off; {} — on with the usual settings (mode fastest). Otherwise "+autoSelectDoc),
+	may("options", "object", "keys written to the group as they are, merged by keys, null removes one: interrupt_exist_connections (boolean), default (a name)"),
+	may("type", "string", "selector — chosen by hand (the usual one) or urltest"),
+	may("comment", "string", "note"),
+}
 
 var switchFields = []helpField{
 	must("group", "string", "tag of a selector group (a Direction)"),
@@ -466,8 +481,20 @@ var endpointDocs = map[string]endpointDoc{
 	},
 
 	"GET /state/directions": {
-		Description: "{\"directions\":[{tag, enabled, type, source, preset, main, auto, include, used_by: [{kind, name}], exit_count, exits_from, exits}], config_stale} — source: own, template or preset. include — only what is offered besides servers; exits — the names of all the exits as the config has them, not more than 50, with tag not more than 1000: compare their number with exit_count. With tag — {direction, body}: body is what the config is built from." + exitsNote + " For a machine the exits are always from the config built for it here. What a Direction has selected now: GET /assistant/overview.",
+		Description: "{\"directions\":[{tag, enabled, type, source, preset, main, auto, include, changed_fields, used_by: [{kind, name}], exit_count, exits_from, exits}], config_stale} — source: own, template or preset. include — only what is offered besides servers; exits — the names of all the exits as the config has them, not more than 50, with tag not more than 1000: compare their number with exit_count. With tag — {direction, body}: body is what the config is built from, its fields are the ones PATCH takes. changed_fields — what the person changed over the template or the preset." + exitsNote + " For a machine the exits are always from the config built for it here. What a Direction has selected now: GET /assistant/overview.",
 		Query:       []helpParam{query("tag", false, "one Direction")},
+	},
+	"POST /state/directions": {
+		Description: "Adds a Direction to the end of the list. Answers {ok, changed, direction, body}. Fields that are not sent are those of a new Direction in the Configurator: every server, no extra options, no auto-select." + directionRefusals + rebuiltNote + schemaNote,
+		Body: body(`{"tag":"Streaming","filters":{"tag":"/NL|DE/i"},"addOutbounds":["direct-out"],"auto":{"mode":"fastest","interval":"5m"}}`,
+			append([]helpField{may("tag", "string", "name; without it the first free vpn-N"), may("enabled", "boolean", defaultTrue)}, directionBodyFields...)...),
+	},
+	"PATCH /state/directions": {
+		Description: "Changes one Direction; only the fields sent are changed, a field sent as null goes back to the template or the preset, for a Direction of your own — to the value of a new one (auto: null switches auto-select off). Answers {ok, changed, direction, body, affected}; body has the same fields with their present values, changed_fields of direction — what was changed over the template. A new tag: rules, chains, groups, DNS servers, other Directions follow it, affected names them. 422 also for a new tag of a Direction of the template or of a preset. 409 — the main one or the only one that is on cannot be switched off." + directionRefusals + rebuiltNote + schemaNote,
+		Query:       []helpParam{query("tag", true, "tag of the Direction")},
+		Body: body(`{"filters":{"tag":"!/RU/i"},"auto":{"mode":"balancer","pool":2}}`,
+			append([]helpField{may("tag", "string", "new name, only for a Direction of your own"), may("enabled", "boolean", "switch on or off"),
+				may("reset", "boolean", "true — first drop all the changes made over the template or the preset, as Reset does; the other fields of the same request are applied after")}, directionBodyFields...)...),
 	},
 	"DELETE /state/directions": {
 		Description: "Deletes a Direction and its -auto group. " + movedNote + " 409 — the main one, one required by the template, one that a preset rule brings, or the only one that is on." + rebuiltNote,
