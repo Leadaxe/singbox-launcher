@@ -1,0 +1,27 @@
+name: temp poll terms
+on:
+  push:
+    branches: [ claude/poll-terms-flake ]
+jobs:
+  work:
+    runs-on: ubuntu-24.04
+    env:
+      CGO_ENABLED: 1
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 3
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - run: go vet ./core/aichat
+      - run: go test -race ./core/aichat -run '^TestPollTerms$' -count=50
+      - run: go test -race ./core/aichat -run '^(TestPoll|TestTeam|TestFinish|TestGone|TestLetters|TestAnswers)' -count=20 -timeout 9m
+      - name: a slow goroutine, the new test and the one before
+        run: |
+          sed -i 's/^\tgo c\.askNews(true)$/\tgo func() { time.Sleep(30 * time.Millisecond); c.askNews(true) }()/' core/aichat/poll.go core/aichat/letters.go
+          grep -n "time.Sleep(30" core/aichat/*.go
+          sed -i '0,/^import (/s//import (\n\t"time"/' core/aichat/letters.go
+          go test -race ./core/aichat -run '^TestPollTerms$' -count=10
+          git show HEAD~2:core/aichat/poll_test.go > core/aichat/poll_test.go
+          go test ./core/aichat -run '^TestPollTerms$' -count=10 > old.txt && echo "the old one passes" || grep -E "poll_test.go:|^(FAIL|---)" old.txt | sort | uniq -c
