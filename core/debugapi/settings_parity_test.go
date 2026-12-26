@@ -309,7 +309,7 @@ func newParityBench(t *testing.T, td *template.TemplateData) *parityBench {
 		return debugapi.StateCopies{Rename: business.RenameNodeInState, Move: business.MoveNodeInState}
 	})
 	srv.EnableLauncherActions(debugapi.LauncherActions{HideDockSupported: true, ElevateSupported: true})
-	srv.EnableCoreChoice(debugapi.CoreChoiceAPI{}) // до установки ни один вызов не доходит
+	srv.EnableCoreChoice(debugapi.CoreChoiceAPI{})      // до установки ни один вызов не доходит
 	srv.EnableDaemon(struct{ debugapi.DaemonFacade }{}) // до службы ни один вызов не доходит
 	dir := paths.DataDir(t.TempDir())
 	if err := os.MkdirAll(dir.Bin(), 0o755); err != nil {
