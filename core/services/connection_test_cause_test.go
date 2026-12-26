@@ -67,6 +67,7 @@ func TestCauseIsNotTheSecondQuery(t *testing.T) {
 		noAnswer bool
 	}{
 		{"the server fell", []*daemonpb.ConnectionTestStage{address, https, httpsDial, stage(4, 0, "route", ok), stage(5, 4, "node", failed), stage(6, 5, "tls", failed)}, 3, 0, 6, false},
+		{"only IPv6 has come", []*daemonpb.ConnectionTestStage{stage(1, 0, "app_dns", ok, "AAAA 60 2001:db8::7"), stage(2, 0, "app_dns", failed), stage(5, 0, "dial", failed)}, 2, 0, 5, false},
 		{"nothing else fell", []*daemonpb.ConnectionTestStage{address, https, httpsDial, stage(4, 0, "route", ok)}, 2, 0, 0, true},
 		{"the site has opened", []*daemonpb.ConnectionTestStage{address, https, stage(4, 0, "route", ok)}, 0, 200, 0, false},
 		{"there is no address", []*daemonpb.ConnectionTestStage{stage(1, 0, "app_dns", ok), https, stage(5, 0, "dial", failed)}, 2, 0, 2, false},

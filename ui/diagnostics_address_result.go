@@ -321,7 +321,7 @@ func stepName(step int) string {
 	case stepDNS:
 		return "DNS"
 	case stepConnection:
-		return locale.T("Connection")
+		return locale.TN(1, "Connection")
 	case stepTLS:
 		return "TLS"
 	}
@@ -470,7 +470,7 @@ func stepRows(step int, part map[uint32]services.ConnectionTestStage, s addressS
 	case result == services.StageSkipped:
 		value = diagValue(locale.T("skipped"), widget.LowImportance)
 	}
-	detail := stageTree(part, s.Res, false)
+	detail := stageTree(part, s.Res, step == stepDNS)
 	if step == stepReply && s.Res != nil && s.Res.Status > 0 {
 		reply := container.NewVBox()
 		fillDiagnosticsResponse(reply, connTestReply(*s.Res), true, false)

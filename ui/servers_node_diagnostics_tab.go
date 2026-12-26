@@ -539,11 +539,14 @@ func stageTree(stages map[uint32]services.ConnectionTestStage, res *services.Con
 			indent.SetMinSize(fyne.NewSize(float32(depth)*2*theme.IconInlineSize(), 0))
 			body.Add(container.NewBorder(nil, nil, indent, nil, row))
 			if attrs && len(st.Attrs) > 0 {
-				list := make([]string, 0, len(st.Attrs))
+				list := make([]string, 0, len(st.Attrs)+len(st.Answers))
 				for k, v := range st.Attrs {
-					list = append(list, k+": "+v)
+					if k != "answer" { // их бывает несколько, они в Answers
+						list = append(list, k+": "+v)
+					}
 				}
 				sort.Strings(list)
+				list = append(list, st.Answers...)
 				note := fynewidget.NewNote(strings.Join(list, "\n"))
 				note.SizeName = theme.SizeNameCaptionText
 				note.Selectable = true
