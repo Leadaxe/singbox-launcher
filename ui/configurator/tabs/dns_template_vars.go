@@ -154,12 +154,9 @@ func dnsTemplateVarRows(p *wizardpresentation.WizardPresenter, tag string, wheel
 		rows.Objects = nil
 		var block []fyne.CanvasObject
 		for _, vd := range decls {
-			title := vd.Title
-			if title == "" {
-				title = vd.Name
-			}
+			title := wizardtemplate.VarDisplayTitle(vd)
 			store := dnsServerVarRowStore(p, m, td, tag, decls, rebuild)
-			block = append(block, wheelVarRow(wheel, vd, buildVarRow(p, m, td, vd, title, vd.Tooltip, true, gs, store)))
+			block = append(block, wheelVarRow(wheel, vd, buildVarRow(p, m, td, vd, title, wizardtemplate.VarDisplayTooltip(vd), true, gs, store)))
 		}
 		rows.Add(fynewidget.NewSettingsBlock(locale.T("Parameters"), block...))
 		rows.Refresh()

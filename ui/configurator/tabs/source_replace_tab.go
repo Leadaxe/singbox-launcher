@@ -283,7 +283,7 @@ func templateVarChoicesForReplace(vars []template.TemplateVar, varName string) a
 		for i, opt := range v.Options {
 			label := opt
 			if i < len(v.OptionTitles) && v.OptionTitles[i] != "" {
-				label = v.OptionTitles[i]
+				label = v.OptionTitle(i)
 			}
 			out.Labels = append(out.Labels, label)
 			out.LabelToValue[label] = opt

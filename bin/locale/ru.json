@@ -493,7 +493,7 @@
     "value": "В настройках Windows IPv6 включён, значит, его блокирует что-то другое, например другая сетевая программа."
   },
   "Start without IPv6 turns off Enable IPv6 in the launcher. You can turn it back on in Configurator → Settings.": {
-    "value": "«Запустить без IPv6» снимает в лаунчере галку Enable IPv6. Вернуть её можно в «Конфигуратор» → «Настройки»."
+    "value": "«Запустить без IPv6» снимает в лаунчере галку «Включить IPv6». Вернуть её можно в «Конфигуратор» → «Настройки»."
   },
   "Turn on IPv6 in Windows needs administrator rights and a Windows restart.": {
     "value": "Чтобы включить IPv6 в Windows, нужны права администратора и перезагрузка Windows."
@@ -878,7 +878,12 @@
     "value": "Показать конфиг"
   },
   "Final": {
-    "value": "Итог"
+    "value": "Итог",
+    "special": {
+      "9": {
+        "value": "Финальный DNS (Final)"
+      }
+    }
   },
   "The build passed with no warnings.": {
     "value": "Сборка прошла без предупреждений."
@@ -968,7 +973,7 @@
     "value": "В этом профиле нет переменных шаблона."
   },
   "No inbound is enabled — sing-box will start, but won't accept any traffic. Turn on Enable TUN above, or Enable Proxy-in below.": {
-    "value": "Ни один inbound не включён — sing-box запустится, но не будет принимать трафик. Включите Enable TUN выше или Enable Proxy-in ниже."
+    "value": "Ни один inbound не включён — sing-box запустится, но не будет принимать трафик. Включите TUN выше или proxy-in ниже."
   },
   "Reset": {
     "value": "Сброс",
@@ -3517,7 +3522,12 @@
     "value": "Залить папку из подписки"
   },
   "Fill": {
-    "value": "Залить"
+    "value": "Залить",
+    "special": {
+      "9": {
+        "value": "Fill"
+      }
+    }
   },
   "Nodes of the chosen subscription are merged into this folder by raw tag: your enabled flags, detours and order survive, and a node that disappeared at the provider stays in the folder.": {
     "value": "Узлы выбранной подписки вливаются в папку по сырому тегу: ваши галки, detour'ы и порядок сохраняются, а узел, исчезнувший у провайдера, остаётся в папке."
@@ -5842,7 +5852,12 @@
     "value": "DNS: %s"
   },
   "IPv4 only": {
-    "value": "только IPv4"
+    "value": "только IPv4",
+    "special": {
+      "9": {
+        "value": "Только IPv4"
+      }
+    }
   },
   "This is the DNS part of a rule. Change it or turn it off in the window of the rule, on the Rules tab.": {
     "value": "Это DNS-часть правила. Изменить или выключить её можно в окне самого правила, на вкладке «Правила»."
@@ -8614,7 +8629,7 @@
     "value": "Расход модели"
   },
   "No connection to %s directly, without the VPN. The VPN does not carry the launcher now: turn on “Enable TUN” in the Configurator settings.": {
-    "value": "Нет связи с %s напрямую, без VPN. Сейчас VPN не пропускает через себя лаунчер: включите «Enable TUN» в настройках Конфигуратора."
+    "value": "Нет связи с %s напрямую, без VPN. Сейчас VPN не пропускает через себя лаунчер: включите «Включить TUN» в настройках Конфигуратора."
   },
   "No connection to %s through the VPN. Choose another server.": {
     "value": "Нет связи с %s через VPN. Выберите другой сервер."
@@ -8641,7 +8656,7 @@
     "value": "Сохранённые API-ключи всех ваших моделей тоже удалятся."
   },
   "The VPN does not carry the launcher now: turn on “Enable TUN” in the Configurator settings.": {
-    "value": "Сейчас VPN не пропускает через себя лаунчер: включите «Enable TUN» в настройках Конфигуратора."
+    "value": "Сейчас VPN не пропускает через себя лаунчер: включите «Включить TUN» в настройках Конфигуратора."
   },
   "The chat will go on with the promo code, the conversation stays.": {
     "value": "Чат продолжит работать на промокоде, разговор останется."
@@ -10301,5 +10316,677 @@
   },
   "Not checked by the addresses.": {
     "value": "По адресам не проверено."
+  },
+  "TUN": {
+    "value": "TUN"
+  },
+  "Virtual network interface": {
+    "value": "Виртуальный сетевой интерфейс"
+  },
+  "Enable TUN": {
+    "value": "Включить TUN"
+  },
+  "Route traffic through sing-box TUN inbound. Requires administrator privileges. If you disable TUN, enable Proxy-in below and point your browser/system to that proxy — otherwise no traffic will flow through sing-box.": {
+    "value": "Пускает трафик через TUN-интерфейс sing-box. Нужны права администратора. Если выключить TUN, включите ниже proxy-in и укажите этот прокси в браузере или в системе — иначе через sing-box ничего не пойдёт."
+  },
+  "Gateway mode (share to LAN)": {
+    "value": "Режим шлюза (раздача в LAN)"
+  },
+  "The machine forwards other devices’ traffic (router/gateway), not just its own. Enables LAN interface selection for TUN, makes proxy-in listen on 0.0.0.0 and turns process matching off. Independent of the config target: a gateway can be a remote router or this Mac (Internet Sharing).": {
+    "value": "Машина пропускает через себя трафик других устройств (роутер, шлюз), а не только свой. Включает выбор LAN-интерфейсов для TUN, открывает proxy-in на 0.0.0.0 и отключает сопоставление процессов. От цели конфига не зависит: шлюзом может быть и удалённый роутер, и этот Mac (общий интернет)."
+  },
+  "LAN interfaces (include_interface)": {
+    "value": "LAN-интерфейсы (include_interface)"
+  },
+  "sing-box tun include_interface — which interfaces to route into TUN, one per line (for example br-vpn). Empty means all traffic of the machine — usually NOT what you want on a router with two wifi networks.": {
+    "value": "sing-box tun include_interface — трафик каких интерфейсов направлять в TUN, по одному на строке (например, br-vpn). Пусто — весь трафик машины; на роутере с двумя сетями Wi-Fi это обычно НЕ то, что нужно."
+  },
+  "TUN interface name": {
+    "value": "Имя интерфейса TUN"
+  },
+  "sing-box tun interface_name — explicit TUN device name. Always set: the core default cannot be relied on, and on a router the name is needed for firewall rules and routes. Defaults to lxd-tun0 for a remote target (lxd daemon).": {
+    "value": "sing-box tun interface_name — имя устройства TUN. Задано всегда: на умолчание ядра полагаться нельзя, а на роутере имя нужно для правил файрвола и маршрутов. Для удалённой цели (демон lxd) по умолчанию lxd-tun0."
+  },
+  "TUN interface address": {
+    "value": "Адрес интерфейса TUN"
+  },
+  "CIDR address for the TUN interface (inbounds address). IPv4 is required; the IPv6 address is set separately by the Enable IPv6 switch below.": {
+    "value": "Адрес интерфейса TUN в виде CIDR (address во входящем подключении). IPv4 обязателен; адрес IPv6 задаётся отдельно, переключателем «Включить IPv6» ниже."
+  },
+  "TUN route exclude addresses (route_exclude_address)": {
+    "value": "Адреса мимо TUN (route_exclude_address)"
+  },
+  "sing-box tun route_exclude_address — CIDR prefixes that auto_route leaves out of the tunnel at the OS routing level, one per line (for example 10.0.0.0/8 or fd00::/8). Traffic to these networks never enters the core: no rules, no sniffing, not visible in the profiler. Empty means nothing is excluded — LAN access is normally covered by the Private IPs rule preset inside the core. Use this only when traffic must not touch the tunnel at all: strict_route on Windows, the subnet of a second VPN, management access to a router. Whatever is listed here can no longer be reached through the VPN.": {
+    "value": "sing-box tun route_exclude_address — диапазоны CIDR, которые auto_route оставляет вне туннеля на уровне маршрутов системы, по одному на строке (например, 10.0.0.0/8 или fd00::/8). Трафик к этим сетям в ядро не попадает: на него не действуют правила и сниффинг, в профайлере его не видно. Пусто — ничего не исключено; доступ к локальной сети обычно даёт правило Private IPs внутри ядра. Нужно только тогда, когда трафик вообще не должен касаться туннеля: strict_route в Windows, подсеть второго VPN, управление роутером. До адресов из этого списка через VPN уже не добраться."
+  },
+  "Enable IPv6": {
+    "value": "Включить IPv6"
+  },
+  "Give the tunnel an IPv6 address, so IPv6 traffic can reach an outbound that has IPv6 (WARP, for example) even when your own network has none. Which IP version a domain resolves to is not decided here: see DNS Strategy, Route resolve strategy and the IPv4 only option of the rule presets. Turned off, the tunnel has no IPv6 address: an app may still get an IPv6 answer, but its connection will not go through the tunnel over IPv6.": {
+    "value": "Даёт туннелю адрес IPv6, чтобы трафик IPv6 дошёл до исходящего канала, у которого IPv6 есть (например, WARP), даже если в вашей сети его нет. Какой версии адрес получит домен, решается не здесь: смотрите «Стратегия» в разделе DNS, «Стратегия резолва» и «Только IPv4» в правилах из библиотеки. Выключено — у туннеля нет адреса IPv6: приложение может получить ответ с IPv6, но его соединение по IPv6 через туннель не пойдёт."
+  },
+  "TUN IPv6 address": {
+    "value": "IPv6-адрес TUN"
+  },
+  "CIDR IPv6 address for the TUN interface. Applied only when Enable IPv6 is on.": {
+    "value": "IPv6-адрес интерфейса TUN в виде CIDR. Применяется, только когда включён IPv6."
+  },
+  "TUN MTU": {
+    "value": "MTU интерфейса TUN"
+  },
+  "Maximum transmission unit for the TUN interface (numeric value in JSON). Default 9000 matches sing-box.": {
+    "value": "Наибольший размер пакета на интерфейсе TUN (в JSON — число). По умолчанию 9000, как в sing-box."
+  },
+  "Auto-route system traffic": {
+    "value": "Автомаршрут для трафика системы"
+  },
+  "Adds routes so the system sends traffic through the tunnel. Turning this off leaves the tunnel up but routes nothing into it — you then route traffic yourself (custom routes, another gateway). Almost always should stay on.": {
+    "value": "Добавляет маршруты, по которым система отправляет трафик в туннель. Если выключить, туннель поднимется, но в него ничего не пойдёт: трафик вы направляете сами (свои маршруты, другой шлюз). Почти всегда должно быть включено."
+  },
+  "TUN strict route": {
+    "value": "Строгий маршрут TUN"
+  },
+  "sing-box tun strict_route: stricter routing (fewer leaks); may break some LAN or split setups. Keep it off in gateway mode — otherwise the local network is cut off.": {
+    "value": "sing-box tun strict_route — более строгая маршрутизация: меньше утечек, но может сломаться доступ к локальной сети или раздельные маршруты. В режиме шлюза не включайте: локальная сеть окажется отрезана."
+  },
+  "TUN auto redirect (Linux)": {
+    "value": "Перехват TCP через nftables (Linux)"
+  },
+  "sing-box tun auto_redirect, Linux only: TCP is redirected into the core with nftables (or iptables) rules instead of the system stack's local forwarder, which host firewalls such as firewalld silently drop (issue #129). Recommended by sing-box on Linux; needs auto_route and nftables or iptables on the machine. On by default for this computer, off for remote machines (routers).": {
+    "value": "sing-box tun auto_redirect, только Linux: TCP попадает в ядро по правилам nftables (или iptables), а не через локальную пересылку системного стека, которую файрволы вроде firewalld молча обрывают (issue #129). На Linux sing-box советует включать; нужны auto_route и nftables или iptables на машине. На этом компьютере по умолчанию включено, на удалённых машинах (роутерах) — выключено."
+  },
+  "TUN stack": {
+    "value": "Стек TUN"
+  },
+  "sing-box inbound tun stack (system, gvisor, mixed). Mixed uses system TCP stack and gvisor UDP stack.": {
+    "value": "Стек входящего TUN в sing-box (system, gvisor, mixed). mixed — TCP через системный стек, UDP через gvisor."
+  },
+  "Local proxy": {
+    "value": "Локальный прокси"
+  },
+  "Local proxy inbound for apps that connect through a proxy": {
+    "value": "Локальный прокси для приложений, которые подключаются через прокси"
+  },
+  "Enable proxy-in": {
+    "value": "Включить proxy-in"
+  },
+  "Adds mixed inbound proxy-in and route.rules for proxy-in. Can be enabled on any platform for experiments.": {
+    "value": "Добавляет входящее подключение proxy-in (mixed) и правила маршрутизации для него. Можно включить на любой системе."
+  },
+  "Proxy-in listen address": {
+    "value": "Адрес proxy-in"
+  },
+  "Listen address for mixed inbound proxy-in. Defaults to 0.0.0.0 only in gateway mode (clients from the LAN); otherwise 127.0.0.1 — on a server an unauthenticated proxy on 0.0.0.0 would be wide open.": {
+    "value": "Адрес, на котором слушает proxy-in. 0.0.0.0 по умолчанию — только в режиме шлюза (для клиентов из LAN), иначе 127.0.0.1: на сервере прокси без пароля на 0.0.0.0 был бы открыт всем."
+  },
+  "Proxy-in listen port": {
+    "value": "Порт proxy-in"
+  },
+  "Listen port for mixed inbound proxy-in.": {
+    "value": "Порт, на котором слушает proxy-in."
+  },
+  "Proxy-in set system proxy": {
+    "value": "Прописать proxy-in системным прокси"
+  },
+  "Set the system proxy through mixed inbound proxy-in. Local target only: a remote machine has no user session whose proxy settings we could change.": {
+    "value": "Делает proxy-in системным прокси. Только для этого компьютера: на удалённой машине нет сеанса пользователя, которому можно менять прокси."
+  },
+  "Proxy-in require authentication": {
+    "value": "Пароль для proxy-in"
+  },
+  "When enabled, clients connecting to mixed inbound proxy-in must provide a username and password.": {
+    "value": "Включено — клиенты, которые подключаются к proxy-in, должны указать имя пользователя и пароль."
+  },
+  "Proxy-in username": {
+    "value": "Имя пользователя proxy-in"
+  },
+  "Username for mixed inbound proxy-in authentication.": {
+    "value": "Имя пользователя для входа на proxy-in."
+  },
+  "Proxy-in password": {
+    "value": "Пароль proxy-in"
+  },
+  "Password for mixed inbound proxy-in authentication.": {
+    "value": "Пароль для входа на proxy-in."
+  },
+  "Connection and routing behavior": {
+    "value": "Поведение подключений и маршрутизации"
+  },
+  "Auto-detect outbound interface": {
+    "value": "Определять исходящий интерфейс автоматически"
+  },
+  "sing-box route.auto_detect_interface: detect default interface for outbound; turn off if routing is wrong with multiple uplinks. While auto-detect is on, the chosen outbound network interface is ignored (core 1.14.7+).": {
+    "value": "sing-box route.auto_detect_interface — ядро само находит интерфейс для исходящего трафика. Выключите, если при нескольких подключениях к интернету трафик идёт не туда. Пока включено, выбранный ниже сетевой интерфейс не действует (ядро 1.14.7 и новее)."
+  },
+  "Outbound network interface": {
+    "value": "Исходящий сетевой интерфейс"
+  },
+  "sing-box route.default_interface: force all outbound traffic through this interface. Leave empty to follow the system default route. Set it when the machine has several uplinks (Wi-Fi plus a LAN cable) and only one of them actually reaches the internet. While auto-detect is on, the chosen interface is ignored (core 1.14.7+).": {
+    "value": "sing-box route.default_interface — весь исходящий трафик идёт через этот интерфейс. Пусто — по маршруту системы по умолчанию. Нужно, когда подключений несколько (Wi-Fi и кабель), а интернет есть только в одном. Пока включено автоопределение, выбранный интерфейс не действует (ядро 1.14.7 и новее)."
+  },
+  "Tunnel MTU alignment": {
+    "value": "Выравнивание MTU туннелей"
+  },
+  "sing-box-lx lx.detour.mtu_align (lx.mtu_align before core 1.14.4-lx.37-rc.2) — how a node riding inside another tunnel (chain, detour, WARP) fits its packets into the outer path MTU. Clamp (default) fills in an MTU the node does not set and lowers one that does not fit; fill only fills in a missing MTU and keeps an explicit one, warning if it does not fit; off changes nothing. MTU is never raised.": {
+    "value": "sing-box-lx lx.detour.mtu_align (до ядра 1.14.4-lx.37-rc.2 — lx.mtu_align) — как узел, идущий внутри другого туннеля (цепочка, detour, WARP), укладывает пакеты в MTU внешнего пути. Clamp (по умолчанию) подставляет MTU, если у узла он не задан, и уменьшает слишком большой; Fill только подставляет недостающий, а заданный не трогает и предупреждает, если он не помещается; «Выкл.» ничего не меняет. Увеличивать MTU ядро никогда не станет."
+  },
+  "Clamp (default)": {
+    "value": "Clamp (по умолчанию)"
+  },
+  "Final outbound": {
+    "value": "Исходящий канал по умолчанию"
+  },
+  "sing-box config.route.final — the outbound used for any traffic that didn't match any rule. Edited via Configurator → Rules tab → 'Final outbound' dropdown (UI surface lives there because the available choices depend on the current outbound list, which is dynamic).": {
+    "value": "sing-box route.final — канал для трафика, который не подошёл ни под одно правило. Меняется в Конфигураторе, на вкладке «Правила», в списке «Направление по умолчанию»."
+  },
+  "TLS Fragmentation": {
+    "value": "Фрагментация TLS"
+  },
+  "Splits the TLS handshake so it carries no single-packet signature.": {
+    "value": "Делит рукопожатие TLS на части, чтобы его нельзя было узнать по одному пакету."
+  },
+  "TLS fragment (anti-DPI)": {
+    "value": "Фрагментация TLS (против DPI)"
+  },
+  "Split the TLS ClientHello across packets so a DPI cannot match the SNI in one read. Applied to first-hop TLS proxy outbounds. Helps against RU/TSPU SNI blocking. sing-box tls.fragment.": {
+    "value": "Делит TLS ClientHello на несколько пакетов, чтобы DPI не прочитал SNI за один раз. Применяется к TLS-прокси первого хопа. Помогает от блокировок по SNI (ТСПУ). sing-box tls.fragment."
+  },
+  "TLS record fragment": {
+    "value": "Фрагментация записей TLS"
+  },
+  "Split the TLS ClientHello into several TLS records. sing-box tls.record_fragment. A 1.14 core applies it together with TLS fragment; a core from 1.15 accepts only one of the two, so there it replaces TLS fragment.": {
+    "value": "Делит TLS ClientHello на несколько записей TLS. sing-box tls.record_fragment. Ядро 1.14 применяет её вместе с фрагментацией TLS; ядро 1.15 и новее принимает только одно из двух, поэтому там она заменяет фрагментацию TLS."
+  },
+  "Fragment fallback delay": {
+    "value": "Задержка отката фрагментации"
+  },
+  "sing-box tls.fragment_fallback_delay — delay before falling back if fragmentation stalls (e.g. 500ms). Leave empty for the core default.": {
+    "value": "sing-box tls.fragment_fallback_delay — сколько ждать, прежде чем отказаться от фрагментации, если она застопорилась (например, 500ms). Пусто — как в ядре."
+  },
+  "Mixed-case SNI": {
+    "value": "SNI в смешанном регистре"
+  },
+  "Randomize the letter case of the SNI hostname. TLS SNI is case-insensitive (RFC 6066) so servers accept it, but a case-sensitive DPI blocklist match is defeated. Punycode labels are left intact.": {
+    "value": "Случайно меняет регистр букв в имени хоста SNI. По RFC 6066 регистр в SNI не важен, серверы такое имя принимают, а DPI, который сверяет список с учётом регистра, его не узнаёт. Части в Punycode не меняются."
+  },
+  "Sniff guard": {
+    "value": "Защита от сниффинга"
+  },
+  "Keeps a relay or router that reads the server name from the first handshake packet from redirecting the connection by that name. The core learns from connection outcomes which paths need it.": {
+    "value": "Не даёт релею или роутеру, который читает имя сервера из первого пакета рукопожатия, перенаправить соединение по этому имени. Ядро само учится по исходам подключений, каким путям защита нужна."
+  },
+  "TLS method": {
+    "value": "Метод для TLS"
+  },
+  "Keeps a relay or a router that sniffs the first handshake packet (Xray sniffing with destOverride and no routeOnly) from redirecting a TLS node by its SNI. The core learns per path whether the guard is needed: it starts on through an encrypted relay, off on a direct path and through SSH or SOCKS. Record fragment (default): the ClientHello is split into several TLS records, no delay. Fragment: split by TCP segments, a pause through a relay. Delay: two pieces with a 300 ms pause. Off: no guard for TLS. A node with its own TLS fragment setting keeps it. Needs core 1.14.4-lx.34 or newer.": {
+    "value": "Не даёт релею или роутеру, который читает первый пакет рукопожатия (сниффинг Xray с destOverride без routeOnly), перенаправить узел с TLS по его SNI. Нужна ли защита, ядро узнаёт для каждого пути: через шифрованный релей она сначала включена, на прямом пути и через SSH или SOCKS — выключена. Record fragment (по умолчанию): ClientHello делится на несколько записей TLS, без задержки. Fragment: деление на сегменты TCP, через релей — с паузой. Delay: две части с паузой 300 мс. «Выкл.»: для TLS защиты нет. Узел со своей настройкой фрагментации TLS сохраняет её. Нужно ядро 1.14.4-lx.34 или новее."
+  },
+  "Record fragment (default)": {
+    "value": "Record fragment (по умолчанию)"
+  },
+  "Fragment": {
+    "value": "Fragment"
+  },
+  "Delay": {
+    "value": "Delay"
+  },
+  "QUIC method": {
+    "value": "Метод для QUIC"
+  },
+  "The same guard for nodes that open QUIC (MASQUE, Hysteria2, TUIC, TrustTunnel, XHTTP over HTTP/3, AmneziaWG with a QUIC masquerade). Decoy byte (default): one junk byte goes before the handshake, the server drops it, no delay. Delay: the second handshake packet is held for 300 ms; does nothing for AmneziaWG. Off: no guard for QUIC. Never applied through a SOCKS relay. Needs core 1.14.4-lx.34 or newer.": {
+    "value": "Та же защита для узлов, которые открывают QUIC (MASQUE, Hysteria2, TUIC, TrustTunnel, XHTTP поверх HTTP/3, AmneziaWG с маскировкой под QUIC). Байт-обманка (по умолчанию): перед рукопожатием уходит один мусорный байт, сервер его отбрасывает, задержки нет. Delay: второй пакет рукопожатия задерживается на 300 мс; для AmneziaWG ничего не делает. «Выкл.»: для QUIC защиты нет. Через релей SOCKS не применяется никогда. Нужно ядро 1.14.4-lx.34 или новее."
+  },
+  "Decoy byte (default)": {
+    "value": "Байт-обманка (по умолчанию)"
+  },
+  "Only nodes with a masked SNI": {
+    "value": "Только узлы с маскировочным SNI"
+  },
+  "On (default): the guard covers only nodes whose SNI differs from the server address (REALITY, WARP, a decoy SNI, an IP server with a name) — the ones a sniffing relay actually breaks. A node whose SNI is its own server name passes such a relay anyway and is left untouched. Off: the guard covers every node that supports it.": {
+    "value": "Включено (по умолчанию): защита действует только на узлы, у которых SNI не совпадает с адресом сервера (REALITY, WARP, SNI-обманка, сервер по IP с именем) — именно их ломает релей со сниффингом. Узел, у которого SNI — имя его же сервера, проходит такой релей и так, его не трогают. Выключено: защита действует на все узлы, которые её поддерживают."
+  },
+  "Remember relays across restarts": {
+    "value": "Помнить релеи между перезапусками"
+  },
+  "Keep what the core has learned about encrypted relays in its cache file, so it survives a restart and a config change. Off (default): every start begins from the starting states. Direct paths and SOCKS relays are never remembered.": {
+    "value": "Хранить в файле кэша то, что ядро узнало о шифрованных релеях: оно переживёт перезапуск и смену конфига. Выключено (по умолчанию): каждый запуск начинается с исходных состояний. Прямые пути и релеи SOCKS не запоминаются никогда."
+  },
+  "MASQUE (HTTP/3), Hysteria2, TUIC and AWG with QUIC masquerade (ip=quic).": {
+    "value": "MASQUE (HTTP/3), Hysteria2, TUIC и AWG с маскировкой под QUIC (ip=quic)."
+  },
+  "MASQUE idle timeout": {
+    "value": "Таймаут простоя MASQUE"
+  },
+  "sing-box-lx lx.masque.idle_timeout — close the tunnel of a MASQUE node (WARP) after this long without traffic and reopen it on the next connection. On core 1.14 a node's own idle timeout wins, and Off keeps the other tunnels up. Core 1.15 has one timeout for all nodes: with Off it is the longest of their own, or none if a node has none.": {
+    "value": "sing-box-lx lx.masque.idle_timeout — закрыть туннель узла MASQUE (WARP) после такого времени без трафика и открыть заново при следующем соединении. На ядре 1.14 важнее таймаут самого узла, а «Выкл.» оставляет остальные туннели открытыми. У ядра 1.15 таймаут один на все узлы: при «Выкл.» это наибольший из их собственных или никакого, если у какого-то узла он не задан."
+  },
+  "Off (default)": {
+    "value": "Выкл. (по умолчанию)"
+  },
+  "2m": {
+    "value": "2 мин"
+  },
+  "5m": {
+    "value": "5 мин"
+  },
+  "15m": {
+    "value": "15 мин"
+  },
+  "30m": {
+    "value": "30 мин"
+  },
+  "Buffers and sockets of WireGuard and AmneziaWG tunnels without a detour. Applies to all such tunnels of the config. Takes effect on Linux (routers and remote Linux machines); on macOS and Windows the core needs none of it.": {
+    "value": "Буферы и сокеты туннелей WireGuard и AmneziaWG без detour. Действует на все такие туннели конфига. Нужно на Linux (роутеры и удалённые машины); на macOS и Windows ядру это не требуется."
+  },
+  "Datagrams per read": {
+    "value": "Датаграмм за одно чтение"
+  },
+  "sing-box-lx lx.wg.buffers.read_datagram_count — how many datagrams a tunnel without a detour reads at once. Every one keeps a 64 KiB buffer for as long as the tunnel is up, twice (IPv4 and IPv6): 128 (default) is 16.4 MiB per tunnel, 8 is about 1 MiB, 1 is 0.13 MiB. Below 128 the kernel's receive coalescing (UDP GRO) is off for the tunnel. 8 suits weak machines and routers and is the default for a remote Linux machine; 1–2 suit tens and hundreds of tunnels. Linux only: macOS and Windows accept the key and ignore it. Needs core 1.14.4-lx.36 or newer.": {
+    "value": "sing-box-lx lx.wg.buffers.read_datagram_count — сколько датаграмм туннель без detour читает за раз. На каждую держится буфер 64 КиБ, пока туннель поднят, и дважды (IPv4 и IPv6): 128 (по умолчанию) — 16,4 МиБ на туннель, 8 — около 1 МиБ, 1 — 0,13 МиБ. Меньше 128 — для туннеля отключается склейка приёма в ядре системы (UDP GRO). 8 подходит слабым машинам и роутерам и стоит по умолчанию для удалённой машины с Linux; 1–2 — для десятков и сотен туннелей. Только Linux: macOS и Windows ключ принимают и не учитывают. Нужно ядро 1.14.4-lx.36 или новее."
+  },
+  "128 (core default)": {
+    "value": "128 (как в ядре)"
+  },
+  "32": {
+    "value": "32"
+  },
+  "8 (weak machines, routers)": {
+    "value": "8 (слабые машины, роутеры)"
+  },
+  "2 (many tunnels)": {
+    "value": "2 (много туннелей)"
+  },
+  "1 (hundreds of tunnels)": {
+    "value": "1 (сотни туннелей)"
+  },
+  "Connected socket": {
+    "value": "Сокет, привязанный к серверу"
+  },
+  "sing-box-lx lx.wg.connected_socket — a tunnel with one peer, a fixed server address, no listen port and no detour connects its socket to the server, so the system keeps the route instead of looking it up for every datagram: more upload, no change on download. The price: a server that answers from a new address is heard after the next handshake retry, not at once. Off by default. Linux only; macOS connects such a socket anyway. Needs core 1.14.4-lx.36 or newer.": {
+    "value": "sing-box-lx lx.wg.connected_socket — туннель с одним пиром, постоянным адресом сервера, без порта для входящих и без detour привязывает сокет к серверу: система держит маршрут, а не ищет его для каждой датаграммы. Отдача быстрее, загрузка не меняется. Цена: сервер, который ответил с нового адреса, будет услышан после следующего повтора рукопожатия, а не сразу. По умолчанию выключено. Только Linux; macOS привязывает такой сокет и сама. Нужно ядро 1.14.4-lx.36 или новее."
+  },
+  "Send buffers by MTU (diagnostics)": {
+    "value": "Буферы отправки по MTU (диагностика)"
+  },
+  "sing-box-lx lx.wg.buffers.send_by_mtu — on (default): a packet read from the tunnel stack takes a buffer by the tunnel MTU, about 2 KiB. Off puts it back at 64 KiB, as in cores before 1.14.4-lx.36. A diagnostic switch: turn it off only to rule this change out when chasing a WireGuard problem.": {
+    "value": "sing-box-lx lx.wg.buffers.send_by_mtu — включено (по умолчанию): пакет из стека туннеля берёт буфер по MTU туннеля, около 2 КиБ. Выключено — снова 64 КиБ, как в ядрах до 1.14.4-lx.36. Переключатель для диагностики: выключайте, только чтобы исключить это изменение при поиске проблемы с WireGuard."
+  },
+  "Auto Proxy": {
+    "value": "Автопрокси"
+  },
+  "URLTest tuning for the auto groups": {
+    "value": "Настройка URLTest для автогрупп"
+  },
+  "URLTest URL": {
+    "value": "Адрес URLTest"
+  },
+  "sing-box urltest.url — endpoint to probe for latency when selecting the fastest node in auto-proxy-out. Pick a preset or type any HTTP(S) URL that returns a quick response.": {
+    "value": "sing-box urltest.url — адрес, по которому измеряется задержка при выборе самого быстрого узла в auto-proxy-out. Выберите готовый вариант или введите любой URL, который быстро отвечает."
+  },
+  "URLTest interval": {
+    "value": "Интервал URLTest"
+  },
+  "sing-box urltest.interval — how often to re-probe all nodes in auto-proxy-out. Pick a preset.": {
+    "value": "sing-box urltest.interval — как часто заново проверять все узлы в auto-proxy-out. Выберите готовый вариант."
+  },
+  "1m (aggressive)": {
+    "value": "1 мин (часто)"
+  },
+  "5m (default)": {
+    "value": "5 мин (по умолчанию)"
+  },
+  "10m": {
+    "value": "10 мин"
+  },
+  "30m (battery-sparing)": {
+    "value": "30 мин (бережёт батарею)"
+  },
+  "1h": {
+    "value": "1 ч"
+  },
+  "URLTest tolerance (ms)": {
+    "value": "Допуск URLTest (мс)"
+  },
+  "sing-box urltest.tolerance — don't switch node unless the new fastest one beats the current by this many milliseconds. Higher = less flap.": {
+    "value": "sing-box urltest.tolerance — переключаться, только если новый узел быстрее текущего на столько миллисекунд. Чем больше, тем реже переключения."
+  },
+  "50 ms (twitchy)": {
+    "value": "50 мс (частые переключения)"
+  },
+  "100 ms (default)": {
+    "value": "100 мс (по умолчанию)"
+  },
+  "200 ms": {
+    "value": "200 мс"
+  },
+  "500 ms (stable)": {
+    "value": "500 мс (стабильно)"
+  },
+  "Logging and core settings": {
+    "value": "Логирование и настройки ядра"
+  },
+  "Log level": {
+    "value": "Уровень логирования"
+  },
+  "Sing-box log.level (trace, debug, info, warn, error, fatal, panic).": {
+    "value": "sing-box log.level (trace, debug, info, warn, error, fatal, panic)."
+  },
+  "TLS root certificate store": {
+    "value": "Хранилище корневых сертификатов TLS"
+  },
+  "sing-box certificate.store — which CA bundle to trust for outbound TLS validation. 'system' uses your OS cert store. 'mozilla' / 'chrome' use built-in bundles, useful when the OS store is broken (e.g. Windows updates not applied, or x509 'unknown authority' errors). 'none' disables CA validation entirely — only for testing. https://sing-box.sagernet.org/configuration/certificate/": {
+    "value": "sing-box certificate.store — каким корневым сертификатам верить при исходящих соединениях TLS. system — хранилище системы. mozilla и chrome — встроенные наборы: помогают, когда хранилище системы сломано (нет обновлений Windows, ошибки x509 «unknown authority»). none отключает проверку сертификатов целиком — только для опытов. https://sing-box.sagernet.org/configuration/certificate/"
+  },
+  "System (default — OS trust store)": {
+    "value": "Система (по умолчанию — хранилище ОС)"
+  },
+  "Mozilla CA bundle (built-in)": {
+    "value": "Набор Mozilla (встроенный)"
+  },
+  "Chrome Root Store (built-in)": {
+    "value": "Набор Chrome (встроенный)"
+  },
+  "Rule-sets": {
+    "value": "Наборы правил"
+  },
+  "Updates of rule-set (.srs) files; a rule can override these": {
+    "value": "Обновление файлов наборов правил (.srs); правило может задать своё"
+  },
+  "Rule-set mode": {
+    "value": "Режим наборов правил"
+  },
+  "Who downloads rule-sets. Local: the launcher downloads the file and refreshes it on the interval below; the core only reads it. Remote: the core downloads the rule-set itself — if the first download fails and there is no cached copy, the core will not start.": {
+    "value": "Кто скачивает наборы правил. Локально: файл скачивает лаунчер и обновляет с интервалом ниже, ядро его только читает. Удалённо: набор скачивает само ядро; если первая загрузка не удалась, а копии в кэше нет, ядро не запустится."
+  },
+  "Local (default — the launcher downloads)": {
+    "value": "Локально (по умолчанию — скачивает лаунчер)"
+  },
+  "Remote (the core downloads)": {
+    "value": "Удалённо (скачивает ядро)"
+  },
+  "Rule-set update interval, hours": {
+    "value": "Интервал обновления наборов, часов"
+  },
+  "How often rule-sets are refreshed. 0 — never (only the srs button in Rules).": {
+    "value": "Как часто обновлять наборы правил. 0 — никогда (только кнопкой srs на вкладке «Правила»)."
+  },
+  "24 (daily)": {
+    "value": "24 (раз в день)"
+  },
+  "168 (weekly, default)": {
+    "value": "168 (раз в неделю, по умолчанию)"
+  },
+  "720 (monthly)": {
+    "value": "720 (раз в месяц)"
+  },
+  "0 (never)": {
+    "value": "0 (никогда)"
+  },
+  "Rule-set download via": {
+    "value": "Скачивать наборы через"
+  },
+  "Remote mode only: the outbound the core downloads rule-sets through. Empty — the default outbound of the core.": {
+    "value": "Только для режима «Удалённо»: через какой исходящий канал ядро скачивает наборы правил. Пусто — канал ядра по умолчанию."
+  },
+  "Clash API": {
+    "value": "Clash API"
+  },
+  "Local control API of the core": {
+    "value": "Локальный API управления ядром"
+  },
+  "Clash API address": {
+    "value": "Адрес Clash API"
+  },
+  "Host:port for external_controller (Clash-compatible REST API).": {
+    "value": "Хост:порт для external_controller (REST API, совместимый с Clash)."
+  },
+  "Clash API secret": {
+    "value": "Секрет Clash API"
+  },
+  "Secret for the Clash API. Use the refresh button to generate a random value.": {
+    "value": "Секрет Clash API. Кнопка обновления создаёт случайный."
+  },
+  "Domain name resolution": {
+    "value": "Разрешение доменных имён"
+  },
+  "Strategy": {
+    "value": "Стратегия"
+  },
+  "IP version of DNS answers (sing-box dns.strategy). Not set: an app gets the address type it asked for, and when the core looks up a name itself it takes both IPv4 and IPv6, IPv4 first. A value set here applies to every domain at once; to limit one group of sites, use the IPv4 only option of a rule preset or a rule of your own instead.": {
+    "value": "Версия IP в ответах DNS (sing-box dns.strategy). Не задано: приложение получает тот тип адреса, который запросило, а когда ядро само ищет имя, оно берёт и IPv4, и IPv6, сначала IPv4. Заданное здесь значение действует сразу на все домены; чтобы ограничить одну группу сайтов, используйте опцию «Только IPv4» пресета правила или своё правило."
+  },
+  "prefer_ipv4": {
+    "value": "prefer_ipv4"
+  },
+  "prefer_ipv6": {
+    "value": "prefer_ipv6"
+  },
+  "ipv4_only": {
+    "value": "ipv4_only"
+  },
+  "ipv6_only": {
+    "value": "ipv6_only"
+  },
+  "Default DNS domain resolver": {
+    "value": "DNS-сервер для доменов по умолчанию"
+  },
+  "sing-box config.route.default_domain_resolver (server tag).": {
+    "value": "sing-box route.default_domain_resolver (тег сервера)."
+  },
+  "sing-box config.dns.final (server tag).": {
+    "value": "sing-box dns.final (тег сервера)."
+  },
+  "Protocol and domain detection": {
+    "value": "Определение протокола и домена"
+  },
+  "Extracts the protocol and domain from packets for accurate routing.\nTurning this off stops protocol matching (BitTorrent, TLS, QUIC) and domain matching — domain rules will no longer fire.": {
+    "value": "Достаёт из пакетов протокол и домен, чтобы точнее выбирать маршрут.\nЕсли выключить, перестанут работать правила по протоколу (BitTorrent, TLS, QUIC) и по доменам."
+  },
+  "Detection timeout": {
+    "value": "Время на определение"
+  },
+  "How long to wait for the domain to appear in the packet before continuing without it.": {
+    "value": "Сколько ждать появления домена в пакете, прежде чем продолжить без него."
+  },
+  "Fast fail for unsupported traffic": {
+    "value": "Быстрый отказ, если туннель не может передать трафик"
+  },
+  "Refuse a connection at once when the selected tunnel cannot carry it, for example IPv6 through a tunnel without an IPv6 address. Apps can then switch to IPv4 without waiting. Off: such connections are accepted and then dropped.": {
+    "value": "Сразу отказывать в соединении, которое выбранный туннель передать не может, например IPv6 через туннель без IPv6-адреса. Тогда приложение без ожидания перейдёт на IPv4. Выключено: такие соединения принимаются, а потом обрываются."
+  },
+  "DNS hijack": {
+    "value": "Перехват DNS"
+  },
+  "Sends every DNS query to the tunnel's DNS engine.\nTurning this off gives up control over DNS: apps will query their own DNS directly, bypassing the tunnel.": {
+    "value": "Отправляет все DNS-запросы в DNS туннеля.\nЕсли выключить, контроля над DNS не будет: приложения обратятся к своим DNS-серверам напрямую, мимо туннеля."
+  },
+  "Destination address resolution": {
+    "value": "Определение адреса назначения"
+  },
+  "Resolves the domain to an IP before matching, so IP-based rules work on domain traffic too.\nTurning this off makes ip_cidr and geoip rules miss connections that arrive as a domain.": {
+    "value": "Находит IP домена до проверки правил, чтобы правила по IP работали и для трафика к доменам.\nЕсли выключить, правила ip_cidr и geoip пропустят соединения, которые приходят с доменом."
+  },
+  "Resolve strategy": {
+    "value": "Стратегия резолва"
+  },
+  "IP version for destination address resolution, applied to connections from every inbound and endpoint. Not set: the core looks up both IPv4 and IPv6 addresses and tries IPv4 first. A value set here applies to every destination at once; to limit one group of sites, use the IPv4 only option of a rule preset or a rule of your own instead.": {
+    "value": "Версия IP при определении адреса назначения; действует на соединения со всех входящих подключений и эндпоинтов. Не задано: ядро ищет адреса IPv4 и IPv6 и сначала пробует IPv4. Значение, заданное здесь, действует сразу на все адреса; чтобы ограничить одну группу сайтов, включите «Только IPv4» в правиле из библиотеки или добавьте своё правило."
+  },
+  "Allow moving this rule": {
+    "value": "Разрешить перемещение правила"
+  },
+  "For advanced users: drag Traffic Processing in the rules list like any other rule. Rules placed above it run before sniffing and DNS hijacking: they do not see the domain or the protocol, and DNS queries they match do not reach the tunnel's DNS engine. Off: the rule returns to the top.": {
+    "value": "Для опытных пользователей: правило можно перетаскивать в списке, как любое другое. Правила выше него выполняются до анализа трафика и перехвата DNS: они не видят домен и протокол, а подходящие под них DNS-запросы не попадают в DNS туннеля. Выключено: правило возвращается наверх."
+  },
+  "Resolve tailnet names with the node's own DNS.": {
+    "value": "Разрешать имена tailnet через DNS самого узла."
+  },
+  "Incoming from tunnels": {
+    "value": "Неразрешённые входящие"
+  },
+  "What happens to connections arriving from a tunnel that the node's switches did not allow. reject (default) and drop close them; an outbound forwards them.": {
+    "value": "Что делать с соединениями из туннеля, которые не разрешили переключатели узла: reject (по умолчанию) и drop их закрывают, исходящий канал пропускает их туда."
+  },
+  "Device and local network go to": {
+    "value": "Доступ к устройству и сети идёт в"
+  },
+  "Outbound for peers allowed to reach this device or the local network.": {
+    "value": "Исходящий канал для пиров, которым разрешён доступ к устройству или локальной сети."
+  },
+  "Gateway traffic goes to": {
+    "value": "Трафик шлюза идёт в"
+  },
+  "Outbound for peers allowed to use this device as a gateway.": {
+    "value": "Исходящий канал для пиров, которым разрешено ходить через устройство как через шлюз."
+  },
+  "Resolve the names a tunnel announces with the tunnel's own DNS.": {
+    "value": "Разрешать имена, которые объявляет туннель, через DNS самого туннеля."
+  },
+  "Where to send Telegram's IPv6 traffic. The direction must carry IPv6; plain WARP does.": {
+    "value": "Куда направлять IPv6-трафик Telegram. Направление должно пропускать IPv6; обычный WARP подходит."
+  },
+  "Where to route traffic for Russian domains and IPs.": {
+    "value": "Куда направлять трафик российских доменов и IP."
+  },
+  "Use Yandex DNS for these domains": {
+    "value": "Яндекс DNS для этих доменов"
+  },
+  "Override DNS for matched domains. Disable to resolve via global DNS.": {
+    "value": "Искать адреса этих доменов через свой DNS. Выключено — через общий DNS."
+  },
+  "Recommended: UDP — most stable. DoH/DoT may be filtered by ISPs.": {
+    "value": "Советуем UDP — самый стабильный. DoH и DoT провайдер может фильтровать."
+  },
+  "UDP server IP": {
+    "value": "IP-адрес UDP-сервера"
+  },
+  "Applies to UDP only. DoH and DoT are pinned to 77.88.8.88 with SNI safe.dot.dns.yandex.net.": {
+    "value": "Действует только для UDP. DoH и DoT закреплены за 77.88.8.88 с SNI safe.dot.dns.yandex.net."
+  },
+  "77.88.8.8 · Base": {
+    "value": "77.88.8.8 · Базовый"
+  },
+  "77.88.8.1 · Base alt": {
+    "value": "77.88.8.1 · Базовый альт."
+  },
+  "2a02:6b8::feed:0ff · Base v6": {
+    "value": "2a02:6b8::feed:0ff · Базовый v6"
+  },
+  "77.88.8.88 · Safe": {
+    "value": "77.88.8.88 · Безопасный"
+  },
+  "77.88.8.2 · Safe alt": {
+    "value": "77.88.8.2 · Безопасный альт."
+  },
+  "2a02:6b8::feed:bad · Safe v6": {
+    "value": "2a02:6b8::feed:bad · Безопасный v6"
+  },
+  "2a02:6b8:0:1::feed:bad · Safe v6 alt": {
+    "value": "2a02:6b8:0:1::feed:bad · Безопасный v6 альт."
+  },
+  "77.88.8.7 · Family": {
+    "value": "77.88.8.7 · Семейный"
+  },
+  "77.88.8.3 · Family alt": {
+    "value": "77.88.8.3 · Семейный альт."
+  },
+  "2a02:6b8::feed:a11 · Family v6": {
+    "value": "2a02:6b8::feed:a11 · Семейный v6"
+  },
+  "GeoIP IP-range fallback": {
+    "value": "GeoIP-диапазоны (резерв)"
+  },
+  "Match Russian-AS IPs as well as domains — catches CDN/QUIC/ECH cases where domain detection fails. Requires downloading geoip-ru.srs (~150 KB) via the cloud icon next to the rule.": {
+    "value": "Отбирать не только по доменам, но и по IP российских сетей: так ловятся CDN, QUIC и ECH, где домен определить не удалось. Нужен файл geoip-ru.srs (около 150 КБ): скачайте его значком у правила."
+  },
+  "Resolve these domains to IPv4 only. Keeps them working on networks without working IPv6. Turn off if your network has working IPv6.": {
+    "value": "Определять адреса этих доменов только как IPv4. Так они работают в сетях без рабочего IPv6. Выключите, если в вашей сети IPv6 работает."
+  },
+  "FakeIP server": {
+    "value": "Сервер FakeIP"
+  },
+  "DNS server that returns synthetic IPs. Leave as the bundled fakeip server.": {
+    "value": "DNS-сервер, который отвечает подставными IP. Оставьте встроенный сервер fakeip."
+  },
+  "IPv4 fake range": {
+    "value": "Диапазон подставных IPv4"
+  },
+  "CIDR pool for synthetic IPv4 answers (sing-box dns fakeip inet4_range).": {
+    "value": "Диапазон CIDR для подставных ответов IPv4 (sing-box dns fakeip inet4_range)."
+  },
+  "IPv6 fake range": {
+    "value": "Диапазон подставных IPv6"
+  },
+  "CIDR pool for synthetic IPv6 answers (sing-box dns fakeip inet6_range).": {
+    "value": "Диапазон CIDR для подставных ответов IPv6 (sing-box dns fakeip inet6_range)."
+  },
+  "Block HTTPS/SVCB records": {
+    "value": "Блокировать записи HTTPS/SVCB"
+  },
+  "Answer HTTPS/SVCB (HTTP/3 & ECH hint) queries as empty so browsers fall back to A/AAAA and cannot bypass FakeIP via an ipv4hint. Recommended on.": {
+    "value": "Отвечать пустым на запросы HTTPS/SVCB (подсказки HTTP/3 и ECH), чтобы браузеры вернулись к A/AAAA и не обошли FakeIP через ipv4hint. Советуем оставить включённым."
+  },
+  "1.0.0.1 · Secondary v4": {
+    "value": "1.0.0.1 · Резервный v4"
+  },
+  "1.1.1.1 · Primary v4": {
+    "value": "1.1.1.1 · Основной v4"
+  },
+  "2001:4860:4860::8844 · Secondary v6": {
+    "value": "2001:4860:4860::8844 · Резервный v6"
+  },
+  "2001:4860:4860::8888 · Primary v6": {
+    "value": "2001:4860:4860::8888 · Основной v6"
+  },
+  "2606:4700:4700::1001 · Secondary v6": {
+    "value": "2606:4700:4700::1001 · Резервный v6"
+  },
+  "2606:4700:4700::1111 · Primary v6": {
+    "value": "2606:4700:4700::1111 · Основной v6"
+  },
+  "8.8.4.4 · Secondary v4": {
+    "value": "8.8.4.4 · Резервный v4"
+  },
+  "8.8.8.8 · Primary v4": {
+    "value": "8.8.8.8 · Основной v4"
+  },
+  "AdGuard Family · ad + adult": {
+    "value": "AdGuard Family · реклама + 18+"
+  },
+  "AdGuard · ad block": {
+    "value": "AdGuard · блокировка рекламы"
+  },
+  "Cloudflare Public DNS address for DNS-over-TLS (port 853).": {
+    "value": "Адрес Cloudflare Public DNS для DNS-over-TLS (порт 853)."
+  },
+  "Cloudflare Public DNS address. IPv4 — universal; IPv6 — if your network supports it.": {
+    "value": "Адрес Cloudflare Public DNS. IPv4 — универсально; IPv6 — если ваша сеть его поддерживает."
+  },
+  "DNS server used to resolve the Safe DNS hostname itself (AdGuard profiles use a domain address).": {
+    "value": "DNS-сервер, который резолвит сам домен безопасного DNS (профили AdGuard используют доменный адрес)."
+  },
+  "DNS-over-TLS with built-in blocking: malware (Quad9), ads (AdGuard), or ads + adult (AdGuard Family).": {
+    "value": "DNS-over-TLS со встроенной блокировкой: вредоносное ПО (Quad9), реклама (AdGuard) или реклама и контент 18+ (AdGuard Family)."
+  },
+  "DoT server IP": {
+    "value": "IP-адрес DoT-сервера"
+  },
+  "Domain resolver": {
+    "value": "Резолвер домена"
+  },
+  "Google Public DNS address for DNS-over-TLS (port 853).": {
+    "value": "Адрес Google Public DNS для DNS-over-TLS (порт 853)."
+  },
+  "Google Public DNS address. IPv4 — universal; IPv6 — if your network supports it.": {
+    "value": "Адрес Google Public DNS. IPv4 — универсально; IPv6 — если ваша сеть его поддерживает."
+  },
+  "Quad9 · anti-malware": {
+    "value": "Quad9 · защита от вредоносного ПО"
+  },
+  "Safe profile": {
+    "value": "Профиль защиты"
+  },
+  "Which channel carries DNS queries to this server": {
+    "value": "Через какой канал идут DNS-запросы к этому серверу"
   }
 }

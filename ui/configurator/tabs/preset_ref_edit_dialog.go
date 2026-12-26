@@ -199,7 +199,7 @@ func showEditPresetRefDialog(
 		if v.IsInternal() || (v.Name == build.FastFailVar && !build.FastFailAvailable(model.Target)) {
 			continue
 		}
-		title := v.Title
+		title := wizardtemplate.DisplayText(v.Title)
 		if title == "" {
 			title = v.Name
 		}
@@ -225,10 +225,11 @@ func showEditPresetRefDialog(
 			titleToValue := make(map[string]string, len(enum))
 			selectedTitle := ""
 			for _, e := range enum {
-				titles = append(titles, e.Title)
-				titleToValue[e.Title] = e.Value
+				title := wizardtemplate.DisplayText(e.Title)
+				titles = append(titles, title)
+				titleToValue[title] = e.Value
 				if e.Value == curVal {
-					selectedTitle = e.Title
+					selectedTitle = title
 				}
 			}
 			sel := widget.NewSelect(titles, func(picked string) {
@@ -315,7 +316,7 @@ func showEditPresetRefDialog(
 			wid = entry
 		}
 
-		row := fynewidget.NewSettingsRow(title, v.Tooltip, nil)
+		row := fynewidget.NewSettingsRow(title, wizardtemplate.DisplayText(v.Tooltip), nil)
 		switch e := wid.(type) {
 		case *fynewidget.Switch:
 			row.SetControl(e)

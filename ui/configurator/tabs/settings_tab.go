@@ -522,7 +522,7 @@ func CreateSettingsTab(presenter *wizardpresentation.WizardPresenter) fyne.Canva
 				return
 			}
 			sec := sectionByID[drawnSection]
-			box.Add(fynewidget.NewSettingsBlock(sec.Name, rows...).WithNote(strings.TrimSpace(sec.Description)))
+			box.Add(fynewidget.NewSettingsBlock(wizardtemplate.DisplayText(sec.Name), rows...).WithNote(wizardtemplate.DisplayText(sec.Description)))
 			rows = nil
 		}
 		for _, vd := range td.Vars {

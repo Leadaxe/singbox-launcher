@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/locale"
 )
 
 // SecretReader — источник энтропии для GenerateSecret / MaybeGenerateSecrets.
@@ -198,7 +199,7 @@ func (v TemplateVar) OptionTitle(i int) string {
 		return ""
 	}
 	if i < len(v.OptionTitles) && strings.TrimSpace(v.OptionTitles[i]) != "" {
-		return v.OptionTitles[i]
+		return DisplayText(v.OptionTitles[i])
 	}
 	return v.Options[i]
 }
@@ -207,14 +208,28 @@ func (v TemplateVar) OptionTitle(i int) string {
 func VarDisplayTitle(v TemplateVar) string {
 	s := strings.TrimSpace(v.Title)
 	if s != "" {
-		return s
+		return DisplayText(s)
 	}
 	return strings.TrimSpace(v.Name)
 }
 
 // VarDisplayTooltip текст подсказки; пустой — не показывать.
 func VarDisplayTooltip(v TemplateVar) string {
-	return strings.TrimSpace(v.Tooltip)
+	return DisplayText(v.Tooltip)
+}
+
+// displayTextForm — форма перевода (special в bin/locale) для текстов шаблона:
+// «Final» в шаблоне — сервер DNS, а в интерфейсе — вкладка «Итог».
+const displayTextForm = 9
+
+// DisplayText — текст шаблона (название или пояснение настройки, раздела,
+// варианта выбора) на языке лаунчера. Чего в каталоге нет, показывается как в
+// шаблоне. Только для показа: в данные и в сравнение значений перевод не идёт.
+func DisplayText(s string) string {
+	if s = strings.TrimSpace(s); s == "" {
+		return ""
+	}
+	return locale.TN(displayTextForm, s)
 }
 
 // VarByName finds a non-separator var by name.
