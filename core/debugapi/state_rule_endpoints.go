@@ -164,7 +164,7 @@ func readRulePatch(w http.ResponseWriter, r *http.Request) (stateedit.RulePatch,
 			p.IPStrategy = &resolve.Strategy
 		}
 		if p.Enabled == nil && p.Name == nil && p.Body == nil && p.Parts == nil && p.Vars == nil && p.SrsMode == nil &&
-			p.UpdateIntervalHours == nil && p.DownloadDetour == nil && p.DNS == nil && p.IPStrategy == nil {
+			p.UpdateIntervalHours == nil && p.DownloadDetour == nil && p.DNS == nil && p.IPStrategy == nil && p.Same == (stateedit.RuleSameFields{}) {
 			return p, errors.New("nothing to change: send enabled, name, body, vars, dns, resolve, srs_mode, update_interval_hours or download_detour")
 		}
 		return p, nil

@@ -141,8 +141,9 @@ func TestStateRuleChangeAndMove(t *testing.T) {
 	change := func(key, selector, body string, want map[string]any, mark string) {
 		t.Helper()
 		expected := full()
+		r := ruleIn(expected, key)
 		for name, value := range want {
-			if r := ruleIn(expected, key); value == nil {
+			if value == nil {
 				delete(r, name)
 			} else {
 				r[name] = value
@@ -168,7 +169,7 @@ func TestStateRuleChangeAndMove(t *testing.T) {
 	if text, _ := json.Marshal(call(200, "GET", "/state/rule?ref=private-ips", "")); !strings.Contains(string(text), `"value":"proxy-out"`) {
 		t.Errorf("window fields of private-ips: %s", text)
 	}
-	change("private-ips", "ref=private-ips", `{"vars":{"outbound":null}}`, map[string]any{"vars": nil}, private)
+	change("private-ips", "ref=private-ips", `{"vars":{"outbound":null}}`, map[string]any{"vars": nil}, "ip_is_private")
 	change("D", "name=D", `{"dns":{"fixedIps":["192.0.2.77"]}}`, map[string]any{"dns": map[string]any{"enabled": false, "serverTag": "", "fixedIps": []any{"192.0.2.77"}}}, "192.0.2.77")
 	change("D", "name=D", `{"dns":null,"resolve":{"strategy":"ipv6_only"}}`, map[string]any{"dns": nil, "resolve": map[string]any{"strategy": "ipv6_only"}}, "ipv6_only")
 	change("S", "name=S", `{"srs_mode":"remote","update_interval_hours":24}`, map[string]any{"srs_mode": "remote", "update_interval_hours": 24.0}, setURL)
