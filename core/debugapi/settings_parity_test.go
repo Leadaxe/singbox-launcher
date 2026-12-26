@@ -131,6 +131,7 @@ var parityCalls = []struct {
 	{"state", "Comment", apiCall{"POST /state/saved", "comment"}, ""},
 	{"settings", "subscription_user_agent", apiCall{"PATCH /settings/user-agent", "user_agent"}, ""},
 	{"settings", "core_backend_mode", apiCall{"POST /daemon/engine", "mode"}, ""},
+	{"settings", "core_choice", apiCall{"PATCH /settings/core", "version"}, ""},
 	{"settings", "daemon_address", apiCall{"PATCH /daemon/settings", "addr"}, ""},
 	{"settings", "daemon_secret", apiCall{"PATCH /daemon/settings", "secret"}, ""},
 	{"machine", "order", apiCall{"POST /remote/machines/reorder", "order"}, `["m1"]`},
