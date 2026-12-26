@@ -345,10 +345,20 @@ func (s *Server) stateRulesWith(w http.ResponseWriter, r *http.Request, acc stat
 //
 // PATCH replaces the entire `dns` section (state v8: records are
 // metadata + `body`; до v8 секция называлась dns_options и тела были плоскими).
-// We don't merge — mirrors PUT /state/dns/servers semantics from SPEC 050.
+// Final, strategy и default_domain_resolver не потерять молчанием: не присланы —
+// остаются. We don't merge the lists — mirrors PUT /state/dns/servers semantics from SPEC 050.
 // Callers wanting field-level edits should GET → mutate → PATCH.
 func (s *Server) handleStateDNS(w http.ResponseWriter, r *http.Request) {
 	s.stateDNSWith(w, r, s.localStateAccess())
+}
+
+// dnsSection — секция DNS в ответе: final, strategy и default_domain_resolver —
+// те, с которыми собирается конфиг, где бы они ни хранились.
+type dnsSection struct {
+	state.DNSOptions
+	Final                 string `json:"final"`
+	Strategy              string `json:"strategy"`
+	DefaultDomainResolver string `json:"default_domain_resolver"`
 }
 
 func (s *Server) stateDNSWith(w http.ResponseWriter, r *http.Request, acc stateAccess) {
@@ -359,7 +369,10 @@ func (s *Server) stateDNSWith(w http.ResponseWriter, r *http.Request, acc stateA
 			writeJSON(w, stateErrStatus(err), map[string]any{"error": err.Error()})
 			return
 		}
-		writeJSON(w, http.StatusOK, st.DNS)
+		scalars := stateedit.DNSScalars(st, s.editTemplate())
+		writeJSON(w, http.StatusOK, dnsSection{
+			DNSOptions: st.DNS, Final: scalars.Final, Strategy: scalars.Strategy, DefaultDomainResolver: scalars.DefaultDomainResolver,
+		})
 
 	case http.MethodPatch:
 		if !guardStateSchema(w, acc) {
@@ -430,8 +443,17 @@ func (s *Server) stateDNSWith(w http.ResponseWriter, r *http.Request, acc stateA
 				return
 			}
 		}
+		sent := func(key, value string) *string {
+			if _, ok := probe[key]; !ok {
+				return nil
+			}
+			return &value
+		}
 		if !s.editState(w, acc, func(st *state.State) error {
-			st.DNS = req
+			stateedit.ReplaceDNS(st, req, stateedit.DNSScalarsPatch{
+				Final: sent("final", req.Final), Strategy: sent("strategy", req.Strategy),
+				DefaultDomainResolver: sent("default_domain_resolver", req.DefaultDomainResolver),
+			})
 			return nil
 		}) {
 			return
