@@ -324,9 +324,9 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 		errorLine.Hide()
 
 		adoptGroupList(group, proxies)
-		// Keep "direct-out" and active proxy at the top regardless of sort.
-		ac.APIService.SetProxiesListIn(scope, reorderWithPinned(ac, scope, proxies))
+		// Сначала — кто используется: по нему и встаёт первая строка.
 		ac.APIService.SetActiveProxyNameIn(scope, now)
+		ac.APIService.SetProxiesListIn(scope, reorderWithPinned(ac, scope, proxies))
 
 		// Сводка фильтра — по СВЕЖЕМУ составу: чипы перечисляют то,
 		// что реально есть в списке, и на прежнем составе предлагали
@@ -1519,8 +1519,12 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 					showGroupList(group, fresh, now)
 					return
 				}
-				ac.APIService.SetProxiesListIn(scope, mergePreservingOrder(ac.APIService.ProxiesListIn(scope), fresh))
-				ac.APIService.SetActiveProxyNameIn(scope, now)
+				merged := mergePreservingOrder(ac.APIService.ProxiesListIn(scope), fresh)
+				if ac.APIService.ActiveProxyNameIn(scope) != now { // переключили мимо списка: из трея, с другого компьютера
+					ac.APIService.SetActiveProxyNameIn(scope, now)
+					merged = reorderWithPinned(ac, scope, merged)
+				}
+				ac.APIService.SetProxiesListIn(scope, merged)
 				// Выбор внутри группы (Now) в ключ среза не входит.
 				serversViewCacheValid = false
 				panel.refreshChangedRows()
