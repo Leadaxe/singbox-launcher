@@ -239,6 +239,8 @@ curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application
 | GET | `/state/directions` | — | `{"directions":[{tag, enabled, type, source, preset?, main?, auto, include?, used_by, exit_count, exits_from, exits}], config_stale}`; `?tag=` — `{direction, body}`, тело после слияния с шаблоном и пресетами |
 | DELETE | `/state/directions?tag=&target=` | — | Удаляет Направление вместе с его `-auto`; всё, что на него вело, переходит на `target` |
 | PATCH | `/state/directions/enabled?tag=` | `{"enabled":bool}` | Направление |
+| GET | `/state/vars` | — | Поля вкладок **Settings**, **Target** и **DNS**, см. [ниже](#settings-vars): `{"vars":[…], "warning"?}`; `?name=` — `{var}` |
+| PATCH | `/state/vars` | `{"vars":{"tun_mtu":"1400","strict_route":null}}` | Меняет несколько полей сразу, всё или ничего; `null` — умолчание |
 | GET | `/state/mixins` | — | Список в порядке применения; `?id=` — `{mixin}` |
 | POST | `/state/mixins` | `{name?, enabled?, target, op, value}` | Добавляет в конец; 422 — синтаксис пути, `op` или `value` |
 | PATCH | `/state/mixins?id=` | любые из тех же полей | Меняет один миксин |

@@ -114,6 +114,12 @@ type ControllerFacade interface {
 	LoadState() (*state.State, error)
 	UpdateState(create bool, mutate func(*state.State) error) error
 	LoadTemplate() (*template.TemplateData, error)
+	// TunOffRefusal — почему TUN на этом компьютере сейчас не выключить, теми же
+	// словами, что в Конфигураторе; пусто — можно. RemoveTunLeftovers убирает
+	// после выключения то, что ядро оставило под root; experimental — секция
+	// конфига, с которой оно работало. Оба — только macOS.
+	TunOffRefusal() string
+	RemoveTunLeftovers(experimental json.RawMessage) error
 	ApplyLogLevelAndReload(level string) error
 	ReadCurrentLogLevel() (string, bool, error)
 	// NotifyStateChanged — announce a successful state write made through
