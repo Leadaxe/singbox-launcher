@@ -259,6 +259,25 @@ curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application
 | PATCH | `/state/dns/rules/enabled?key=\|index=` | `{"enabled":bool}` | DNS-правило, пресетное тоже |
 | POST | `/state/dns/rules/move` | `{"rule":"<key>", "after":"<key>"\|null}` | Ставит правило сразу после другого; `null` — первым. Ответ: `order:[key]` |
 
+После переименования и переноса `affected` называет, где переписаны ссылки, а `dangling` — ссылки по имени, оставшиеся на прежнем: `route_final`, Направления и `download_detour` сервер папки назвать не могут. `warnings` говорит, что путь сменился вместе с detour папки. Занятое имя, нет папки, узел подписки, круг → `422` с `field`; ничего не меняется.
+
+#### Изменить источник, порядок, маршрут по умолчанию
+
+Меняются только присланные поля, `null` возвращает умолчание; поле, которого команда не знает, → `400` с его именем. Происходит то же, что по **Save** в окне Конфигуратора: правила, цепочки, detour и DNS-серверы идут за переименованной группой или сервером, `affected` называет, где переписаны ссылки.
+
+| Метод | Путь | Тело | Что делает |
+|---|---|---|---|
+| PATCH | `/state/subscriptions?subscription=` | `{"url"?, "name"?, "update_interval_hours"?, "tag_prefix"?, "tag_postfix"?, "replace"?, "detour"?, "identity"?, "relays_in_directions"?, "import_rules"?, "import_rules_enabled"?}` | Меняет подписку; узлы остаются, и при новом адресе тоже. `identity` — `{user_agent, hwid, send_hwid, hash_device_model}`, `replace` — `{mode, tag, auto}`: оба сливаются по ключам. `import_rules` заменяет список; `warnings` называет правила, которые ничего не делают |
+| PATCH | `/state/folders?folder=` | `{"name"?, "tag_prefix"?, "tag_postfix"?, "replace"?, "detour"?}` | Меняет папку. Тег группы занят → `422`, `field: replace.tag` |
+| PATCH | `/state/servers?tag=&folder=` | `{"allow_local"?, "allow_lan"?, "allow_gateway"?, "own_routes"?, "skip_tailscale_presets"?, "disable_taildrop_commands"?, "disable_taildrop_autosave"?, "taildrop_double_copy"?, "exit_node"?}` | Настройки своего сервера, в обе стороны. Настройка, которой у сервера этого вида нет, → `422`. `detour` и `handshake_detour` шлются отдельно, и для них `folder` может быть подпиской |
+| PATCH | `/state/servers/certificate?tag=&folder=` | одно из `{"trust_pem"}`, `{"pin"}`, `{"server_name"}`, `{"insecure":true}` | Исправляет сертификат сервера OpenConnect |
+| GET | `/state/sources` | — | `{"sources":[{id, kind, name, enabled}]}` — вкладка Sources в её порядке |
+| POST | `/state/sources/reorder`, `/state/folders/reorder?folder=`, `/state/directions/reorder` | `{"order":[…]}` | Порядок источников (id), членов папки (теги), Направлений (теги); каждый ровно один раз |
+| POST | `/state/directions/restore?tag=` | — | Возвращает удалённые Направления шаблона: одно или, без `tag`, все. Ответ: `restored:[tag]` |
+| GET/PATCH | `/state/route` | `{"final":"<тег>"\|null}` | **Default direction**; `GET` отдаёт ещё `choices` |
+| POST | `/state/rules/update-sets` | — | Качает наборы правил заново сейчас. Ответ: `total`, `added`, `updated`, `failed:[{url, error}]` |
+| POST | `/state/dns/cache/clear` | — | Сбрасывает кэш DNS работающего ядра; `409` с причиной |
+
 <a id="auto-groups"></a>**Тело авто-группы** — поля одни у `GET`, `POST` и `PATCH`:
 
 - `members` — весь список; порядок значим в режиме `failover`. `{"type":"node","tag"}` — отдельный сервер, цепочка, другая группа или `direct-out`; с `folder_id` — сервер папки или подписки; `{"type":"direction","tag"}`; `{"type":"folder"|"subscription","folder_id","filter"?,"invert"?}` — все её серверы или те, чьё имя подходит под регулярное выражение.
@@ -283,25 +302,6 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/
 curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   "$API/state/chains" -d '{"tag":"Two hops","hops":[{"tag":"NL"},{"tag":"DE"}]}' | jq .chain
 ```
-
-После переименования и переноса `affected` называет, где переписаны ссылки, а `dangling` — ссылки по имени, оставшиеся на прежнем: `route_final`, Направления и `download_detour` сервер папки назвать не могут. `warnings` говорит, что путь сменился вместе с detour папки. Занятое имя, нет папки, узел подписки, круг → `422` с `field`; ничего не меняется.
-
-#### Изменить источник, порядок, маршрут по умолчанию
-
-Меняются только присланные поля, `null` возвращает умолчание; поле, которого команда не знает, → `400` с его именем. Происходит то же, что по **Save** в окне Конфигуратора: правила, цепочки, detour и DNS-серверы идут за переименованной группой или сервером, `affected` называет, где переписаны ссылки.
-
-| Метод | Путь | Тело | Что делает |
-|---|---|---|---|
-| PATCH | `/state/subscriptions?subscription=` | `{"url"?, "name"?, "update_interval_hours"?, "tag_prefix"?, "tag_postfix"?, "replace"?, "detour"?, "identity"?, "relays_in_directions"?, "import_rules"?, "import_rules_enabled"?}` | Меняет подписку; узлы остаются, и при новом адресе тоже. `identity` — `{user_agent, hwid, send_hwid, hash_device_model}`, `replace` — `{mode, tag, auto}`: оба сливаются по ключам. `import_rules` заменяет список; `warnings` называет правила, которые ничего не делают |
-| PATCH | `/state/folders?folder=` | `{"name"?, "tag_prefix"?, "tag_postfix"?, "replace"?, "detour"?}` | Меняет папку. Тег группы занят → `422`, `field: replace.tag` |
-| PATCH | `/state/servers?tag=&folder=` | `{"allow_local"?, "allow_lan"?, "allow_gateway"?, "own_routes"?, "skip_tailscale_presets"?, "disable_taildrop_commands"?, "disable_taildrop_autosave"?, "taildrop_double_copy"?, "exit_node"?}` | Настройки своего сервера, в обе стороны. Настройка, которой у сервера этого вида нет, → `422`. `detour` и `handshake_detour` шлются отдельно, и для них `folder` может быть подпиской |
-| PATCH | `/state/servers/certificate?tag=&folder=` | одно из `{"trust_pem"}`, `{"pin"}`, `{"server_name"}`, `{"insecure":true}` | Исправляет сертификат сервера OpenConnect |
-| GET | `/state/sources` | — | `{"sources":[{id, kind, name, enabled}]}` — вкладка Sources в её порядке |
-| POST | `/state/sources/reorder`, `/state/folders/reorder?folder=`, `/state/directions/reorder` | `{"order":[…]}` | Порядок источников (id), членов папки (теги), Направлений (теги); каждый ровно один раз |
-| POST | `/state/directions/restore?tag=` | — | Возвращает удалённые Направления шаблона: одно или, без `tag`, все. Ответ: `restored:[tag]` |
-| GET/PATCH | `/state/route` | `{"final":"<тег>"\|null}` | **Default direction**; `GET` отдаёт ещё `choices` |
-| POST | `/state/rules/update-sets` | — | Качает наборы правил заново сейчас. Ответ: `total`, `added`, `updated`, `failed:[{url, error}]` |
-| POST | `/state/dns/cache/clear` | — | Сбрасывает кэш DNS работающего ядра; `409` с причиной |
 
 <a id="состояние-сервера"></a>**Состояние сервера** — одни поля у `/state/servers`, узлов подписки, цепочек и авто-групп, и те же у машины:
 

@@ -259,6 +259,25 @@ Switch on or off, read, change, move or delete one record; the others stay as th
 | PATCH | `/state/dns/rules/enabled?key=\|index=` | `{"enabled":bool}` | A DNS rule, a preset one too |
 | POST | `/state/dns/rules/move` | `{"rule":"<key>", "after":"<key>"\|null}` | Puts the rule right after another; `null` — first. Reply: `order:[key]` |
 
+After a rename and a move, `affected` lists where links were changed and `dangling` those by name that still hold the old one: `route_final`, Directions and `download_detour` cannot name a server of a folder. `warnings` says when the path changed with the detour of the folder. A taken name, a missing folder, a node of a subscription, a circle → `422` with `field`; nothing is changed.
+
+#### Change a source, the order, the default Direction
+
+Only the fields sent are changed, `null` brings back the default; a field the command does not know → `400` with its name. What the Configurator window does on **Save** happens here too: rules, chains, detours and DNS servers follow a renamed group or server, `affected` lists where links were changed.
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| PATCH | `/state/subscriptions?subscription=` | `{"url"?, "name"?, "update_interval_hours"?, "tag_prefix"?, "tag_postfix"?, "replace"?, "detour"?, "identity"?, "relays_in_directions"?, "import_rules"?, "import_rules_enabled"?}` | Changes a subscription; its nodes stay, a new address too. `identity` — `{user_agent, hwid, send_hwid, hash_device_model}`, `replace` — `{mode, tag, auto}`: both merge key by key. `import_rules` replaces the list; `warnings` names the rules that do nothing |
+| PATCH | `/state/folders?folder=` | `{"name"?, "tag_prefix"?, "tag_postfix"?, "replace"?, "detour"?}` | Changes a folder. A group tag used by something else → `422`, `field: replace.tag` |
+| PATCH | `/state/servers?tag=&folder=` | `{"allow_local"?, "allow_lan"?, "allow_gateway"?, "own_routes"?, "skip_tailscale_presets"?, "disable_taildrop_commands"?, "disable_taildrop_autosave"?, "taildrop_double_copy"?, "exit_node"?}` | Settings of a server of yours, on and off. A setting this kind of server does not have → `422`. `detour` and `handshake_detour` are sent alone, and for them `folder` may be a subscription |
+| PATCH | `/state/servers/certificate?tag=&folder=` | one of `{"trust_pem"}`, `{"pin"}`, `{"server_name"}`, `{"insecure":true}` | Fixes the certificate of an OpenConnect server |
+| GET | `/state/sources` | — | `{"sources":[{id, kind, name, enabled}]}` — the Sources tab in its order |
+| POST | `/state/sources/reorder`, `/state/folders/reorder?folder=`, `/state/directions/reorder` | `{"order":[…]}` | Order of the sources (ids), of the members of a folder (tags), of Directions (tags); every one exactly once |
+| POST | `/state/directions/restore?tag=` | — | Brings back deleted Directions of the template: one or, without `tag`, all. Reply: `restored:[tag]` |
+| GET/PATCH | `/state/route` | `{"final":"<tag>"\|null}` | The **Default direction**; `GET` also gives `choices` |
+| POST | `/state/rules/update-sets` | — | Downloads the rule sets of the rules again now. Reply: `total`, `added`, `updated`, `failed:[{url, error}]` |
+| POST | `/state/dns/cache/clear` | — | Drops the DNS cache of the running core; `409` with the reason |
+
 <a id="auto-groups"></a>**The body of an auto group** — the same fields in `GET`, `POST` and `PATCH`:
 
 - `members` — the whole list; the order counts in mode `failover`. `{"type":"node","tag"}` — a separate server, a chain, another group or `direct-out`; with `folder_id` — a server of a folder or a subscription; `{"type":"direction","tag"}`; `{"type":"folder"|"subscription","folder_id","filter"?,"invert"?}` — all its servers or those whose name fits the regular expression.
@@ -283,25 +302,6 @@ Fewer than two hops, a hop twice, the chain itself, a target that is gone or off
 curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   "$API/state/chains" -d '{"tag":"Two hops","hops":[{"tag":"NL"},{"tag":"DE"}]}' | jq .chain
 ```
-
-After a rename and a move, `affected` lists where links were changed and `dangling` those by name that still hold the old one: `route_final`, Directions and `download_detour` cannot name a server of a folder. `warnings` says when the path changed with the detour of the folder. A taken name, a missing folder, a node of a subscription, a circle → `422` with `field`; nothing is changed.
-
-#### Change a source, the order, the default Direction
-
-Only the fields sent are changed, `null` brings back the default; a field the command does not know → `400` with its name. What the Configurator window does on **Save** happens here too: rules, chains, detours and DNS servers follow a renamed group or server, `affected` lists where links were changed.
-
-| Method | Path | Body | What it does |
-|---|---|---|---|
-| PATCH | `/state/subscriptions?subscription=` | `{"url"?, "name"?, "update_interval_hours"?, "tag_prefix"?, "tag_postfix"?, "replace"?, "detour"?, "identity"?, "relays_in_directions"?, "import_rules"?, "import_rules_enabled"?}` | Changes a subscription; its nodes stay, a new address too. `identity` — `{user_agent, hwid, send_hwid, hash_device_model}`, `replace` — `{mode, tag, auto}`: both merge key by key. `import_rules` replaces the list; `warnings` names the rules that do nothing |
-| PATCH | `/state/folders?folder=` | `{"name"?, "tag_prefix"?, "tag_postfix"?, "replace"?, "detour"?}` | Changes a folder. A group tag used by something else → `422`, `field: replace.tag` |
-| PATCH | `/state/servers?tag=&folder=` | `{"allow_local"?, "allow_lan"?, "allow_gateway"?, "own_routes"?, "skip_tailscale_presets"?, "disable_taildrop_commands"?, "disable_taildrop_autosave"?, "taildrop_double_copy"?, "exit_node"?}` | Settings of a server of yours, on and off. A setting this kind of server does not have → `422`. `detour` and `handshake_detour` are sent alone, and for them `folder` may be a subscription |
-| PATCH | `/state/servers/certificate?tag=&folder=` | one of `{"trust_pem"}`, `{"pin"}`, `{"server_name"}`, `{"insecure":true}` | Fixes the certificate of an OpenConnect server |
-| GET | `/state/sources` | — | `{"sources":[{id, kind, name, enabled}]}` — the Sources tab in its order |
-| POST | `/state/sources/reorder`, `/state/folders/reorder?folder=`, `/state/directions/reorder` | `{"order":[…]}` | Order of the sources (ids), of the members of a folder (tags), of Directions (tags); every one exactly once |
-| POST | `/state/directions/restore?tag=` | — | Brings back deleted Directions of the template: one or, without `tag`, all. Reply: `restored:[tag]` |
-| GET/PATCH | `/state/route` | `{"final":"<tag>"\|null}` | The **Default direction**; `GET` also gives `choices` |
-| POST | `/state/rules/update-sets` | — | Downloads the rule sets of the rules again now. Reply: `total`, `added`, `updated`, `failed:[{url, error}]` |
-| POST | `/state/dns/cache/clear` | — | Drops the DNS cache of the running core; `409` with the reason |
 
 <a id="server-state"></a>**The state of a server** — the same fields in `/state/servers`, the nodes of a subscription, chains and auto groups, and for a machine:
 
