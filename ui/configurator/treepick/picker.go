@@ -17,7 +17,6 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"fyne.io/fyne/v2/layout"
-	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
@@ -171,8 +170,8 @@ var (
 )
 
 // SmallIcon — иконка фиксированного размера, по центру по вертикали.
-func SmallIcon(res fyne.Resource) (*widget.Icon, fyne.CanvasObject) {
-	icon := widget.NewIcon(res)
+func SmallIcon(res fyne.Resource) (*fynewidget.Icon, fyne.CanvasObject) {
+	icon := fynewidget.NewIcon(res)
 	return icon, container.NewCenter(container.NewGridWrap(fyne.NewSquareSize(IconSize), icon))
 }
 
@@ -469,7 +468,7 @@ func (p *Picker) show() {
 			left := container.NewHBox(Spacer(indentW), iconBox)
 			detail := fynewidget.NewLabel("")
 			detail.Importance = widget.LowImportance
-			mode := ttwidget.NewIcon(nil)
+			mode := fynewidget.NewTipIcon(nil)
 			modeBox := container.NewCenter(container.NewGridWrap(fyne.NewSquareSize(IconSize), mode))
 			return container.NewBorder(nil, nil, left, container.New(layout.NewCustomPaddedHBoxLayout(-theme.Padding()), modeBox, detail), label)
 		},
@@ -484,7 +483,7 @@ func (p *Picker) show() {
 			right := c.Objects[2].(*fyne.Container)
 			right.Hide()
 			indent := left.Objects[0]
-			icon := left.Objects[1].(*fyne.Container).Objects[0].(*fyne.Container).Objects[0].(*widget.Icon)
+			icon := left.Objects[1].(*fyne.Container).Objects[0].(*fyne.Container).Objects[0].(*fynewidget.Icon)
 			if row.branch != "" {
 				indent.Hide()
 				switch {
@@ -516,7 +515,7 @@ func (p *Picker) show() {
 			label.Set(p.mark(row.opt), p.rowText(row.opt))
 			if d := p.choices[row.opt].Detail; d != "" && p.rowText(row.opt) != p.display(row.opt) {
 				modeBox := right.Objects[0].(*fyne.Container)
-				mode := modeBox.Objects[0].(*fyne.Container).Objects[0].(*ttwidget.Icon)
+				mode := modeBox.Objects[0].(*fyne.Container).Objects[0].(*fynewidget.TipIcon)
 				icon, text := icons.SplitMark(d)
 				mode.SetResource(icon)
 				mode.SetToolTip(icons.MarkTip(d))

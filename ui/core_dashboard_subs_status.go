@@ -65,9 +65,9 @@ func (tab *CoreDashboardTab) setSubsToastResult(message string, success bool) {
 
 	var icon fyne.CanvasObject
 	if success {
-		icon = widget.NewIcon(icons.OK)
+		icon = fynewidget.NewIcon(icons.OK)
 	} else {
-		icon = widget.NewIcon(icons.Error)
+		icon = fynewidget.NewIcon(icons.Error)
 	}
 
 	msg := widget.NewLabel(message)

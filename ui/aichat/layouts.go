@@ -9,8 +9,8 @@ import (
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
-	"fyne.io/fyne/v2/widget"
 
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/uitheme"
 )
 
@@ -179,7 +179,7 @@ func (l overlayLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
 
 // iconBeside — an icon at the first line of the text to its right.
 func iconBeside(icon fyne.Resource, top, side float32) fyne.CanvasObject {
-	return beside(widget.NewIcon(icon), top, side)
+	return beside(fynewidget.NewIcon(icon), top, side)
 }
 
 func beside(o fyne.CanvasObject, top, side float32) fyne.CanvasObject {

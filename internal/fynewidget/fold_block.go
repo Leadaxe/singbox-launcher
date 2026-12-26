@@ -2,7 +2,6 @@ package fynewidget
 
 import (
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/internal/icons"
 )
@@ -14,14 +13,14 @@ type FoldBlock struct {
 	OnOpen func()
 
 	head  *SettingsRow
-	arrow *widget.Icon
+	arrow *Icon
 	rows  []fyne.CanvasObject
 	open  bool
 }
 
 // NewFoldBlock собирает закрытый блок.
 func NewFoldBlock(title string, rows ...fyne.CanvasObject) *FoldBlock {
-	b := &FoldBlock{arrow: widget.NewIcon(icons.ChevronDown), rows: rows}
+	b := &FoldBlock{arrow: NewIcon(icons.ChevronDown), rows: rows}
 	b.head = NewSettingsRow(title, "", b.arrow)
 	b.head.OnTapped = func() {
 		b.SetOpen(!b.open)

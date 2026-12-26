@@ -713,7 +713,7 @@ func (f *groupForm) pickMember() {
 			label := c.Objects[0].(*fynewidget.IconLabel)
 			left := c.Objects[1].(*fyne.Container)
 			indent := left.Objects[0]
-			icon := left.Objects[1].(*fyne.Container).Objects[0].(*fyne.Container).Objects[0].(*widget.Icon)
+			icon := left.Objects[1].(*fyne.Container).Objects[0].(*fyne.Container).Objects[0].(*fynewidget.Icon)
 			if row.branch != "" {
 				indent.Hide()
 				if open[row.branch] || query != "" {

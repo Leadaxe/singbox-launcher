@@ -4,7 +4,6 @@ package dialogs
 
 import (
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
@@ -26,13 +25,13 @@ type nodeFormSection struct {
 	// header — строка-заголовок раскрывающегося раздела, nil — раздел открыт
 	// всегда.
 	header *fynewidget.SettingsRow
-	arrow  *widget.Icon
+	arrow  *fynewidget.Icon
 	open   bool
 }
 
 func (s *nodeFormSection) addHeader(title string, open bool) {
 	s.open = open
-	s.arrow = widget.NewIcon(icons.ChevronDown)
+	s.arrow = fynewidget.NewIcon(icons.ChevronDown)
 	s.header = fynewidget.NewSettingsRow(title, "", s.arrow)
 	s.header.OnTapped = func() {
 		s.open = !s.open

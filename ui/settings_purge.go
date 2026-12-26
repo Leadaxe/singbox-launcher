@@ -162,7 +162,7 @@ func showPurgeDialog(ac *core.AppController, plan paths.PurgePlan, daemonHint st
 		// (connection_local_daemon.go).
 		row := daemonPurgeRow(ac, win, daemonSurvives, command)
 		bottom = container.NewVBox(widget.NewSeparator(),
-			container.NewBorder(nil, nil, container.NewVBox(widget.NewIcon(theme.WarningIcon())), nil, row))
+			container.NewBorder(nil, nil, container.NewVBox(fynewidget.NewIcon(theme.WarningIcon())), nil, row))
 	}
 	content := container.NewBorder(intro, bottom, nil, nil, scroll)
 

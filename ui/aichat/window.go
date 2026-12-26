@@ -261,11 +261,11 @@ func (w *chatWindow) showBack() {
 type listButton struct {
 	*fyne.Container
 	button *ttwidget.Button
-	dot    *ttwidget.Icon
+	dot    *fynewidget.TipIcon
 }
 
 func (w *chatWindow) backToList() *listButton {
-	b := &listButton{button: fynewidget.NewIconButton(theme.NavigateBackIcon(), locale.T("Chats"), w.openList), dot: ttwidget.NewIcon(icons.DotWarning)}
+	b := &listButton{button: fynewidget.NewIconButton(theme.NavigateBackIcon(), locale.T("Chats"), w.openList), dot: fynewidget.NewTipIcon(icons.DotWarning)}
 	b.button.Importance = widget.LowImportance
 	b.dot.SetToolTip(locale.T("There are new answers"))
 	b.dot.Hide()

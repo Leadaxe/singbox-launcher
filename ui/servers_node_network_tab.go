@@ -327,7 +327,7 @@ func buildTailscaleNetwork(cmd tailscaleCommands, win fyne.Window, box *fyne.Con
 
 	// --- Status: заголовок, состояние и кнопки входа одной строкой ---
 	word, _ := networksRowState(true, st, true)
-	stateMark := widget.NewIcon(icons.DotOff)
+	stateMark := fynewidget.NewIcon(icons.DotOff)
 	if st.BackendState == services.TailscaleStateRunning {
 		stateMark.SetResource(icons.DotOK)
 	}
@@ -397,7 +397,7 @@ func buildTailscaleNetwork(cmd tailscaleCommands, win fyne.Window, box *fyne.Con
 	diff := services.CompareExitNode(written, st.ExitNode)
 	exitKey := container.NewHBox(sectionHeader(locale.T("Exit node")))
 	if diff != services.ExitNodeSame {
-		exitKey.Add(widget.NewIcon(theme.WarningIcon()))
+		exitKey.Add(fynewidget.NewIcon(theme.WarningIcon()))
 	}
 	options := services.ExitNodeOptions(st)
 	none := locale.T("None")

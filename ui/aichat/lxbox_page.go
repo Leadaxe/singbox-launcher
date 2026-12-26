@@ -17,6 +17,7 @@ import (
 
 	chatcore "singbox-launcher/core/aichat"
 	"singbox-launcher/core/lxboxlink"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 )
@@ -163,7 +164,7 @@ func headLine(title string, isNew bool, right fyne.CanvasObject) fyne.CanvasObje
 	if !isNew {
 		return container.NewBorder(nil, nil, nil, right, bold(title))
 	}
-	return container.NewBorder(nil, nil, nil, right, container.NewHBox(unwrappedBold(title), container.NewCenter(widget.NewIcon(icons.DotWarning))))
+	return container.NewBorder(nil, nil, nil, right, container.NewHBox(unwrappedBold(title), container.NewCenter(fynewidget.NewIcon(icons.DotWarning))))
 }
 
 func (p *lxBoxPage) newsRow(l chatcore.LxBoxLine) fyne.CanvasObject {

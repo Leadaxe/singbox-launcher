@@ -6,7 +6,6 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/theme"
-	"fyne.io/fyne/v2/widget"
 
 	chatcore "singbox-launcher/core/aichat"
 	"singbox-launcher/internal/fynewidget"
@@ -83,7 +82,7 @@ func (p *talkPage) arrowed(text string, pad float32, ref callRef) fyne.CanvasObj
 	if pad == tightPadding {
 		shown = tight(label)
 	}
-	return container.New(&arrowLayout{label: label, pad: pad}, shown, widget.NewIcon(icon))
+	return container.New(&arrowLayout{label: label, pad: pad}, shown, fynewidget.NewIcon(icon))
 }
 
 const arrowSize = 20

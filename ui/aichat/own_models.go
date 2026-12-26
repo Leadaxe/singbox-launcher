@@ -56,7 +56,7 @@ func newModelsView(edited, relayout func()) *modelsView {
 		}
 		v.queues[l] = newColumn(-theme.InnerPadding())
 		v.fields[l] = newModelField(v, func(model string) { v.add(level, model) })
-		figure := container.New(iconSize{}, widget.NewIcon(levelIcons[l]))
+		figure := container.New(iconSize{}, fynewidget.NewIcon(levelIcons[l]))
 		v.box.Add(newColumn(0, container.NewBorder(nil, nil, figure, nil, bold(name)), v.queues[l], v.fields[l].content))
 	}
 	v.restore = widget.NewButton(locale.T("Restore defaults"), func() {
@@ -195,10 +195,10 @@ func (v *modelsView) row(n int, name string, remove func()) fyne.CanvasObject {
 	m, known := v.checks[name]
 	switch {
 	case !known && v.checking:
-		right.Add(container.NewCenter(widget.NewIcon(waitIcon())))
+		right.Add(container.NewCenter(fynewidget.NewIcon(waitIcon())))
 	case !known:
 	case m.State == chatcore.ModelAnswers && m.Tools:
-		right.Add(container.NewCenter(widget.NewIcon(resultIcon(true))))
+		right.Add(container.NewCenter(fynewidget.NewIcon(resultIcon(true))))
 		short(hint(locale.T("Fits")))
 	case m.State == chatcore.ModelAnswers:
 		short(red(locale.T("Cannot call functions")))

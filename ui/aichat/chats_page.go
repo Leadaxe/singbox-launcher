@@ -15,6 +15,7 @@ import (
 	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
 	chatcore "singbox-launcher/core/aichat"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/uitheme"
@@ -121,7 +122,7 @@ type chatRow struct {
 	bg     *canvas.Rectangle
 	name   *widget.Label
 	under  *grayText
-	mark   *widget.Icon
+	mark   *fynewidget.Icon
 	object fyne.CanvasObject
 }
 
@@ -144,14 +145,14 @@ func newRow(p *chatsPage, pin fyne.Resource, open func(), menu func() []*fyne.Me
 	r := &chatRow{p: p, open: open, menu: menu, bg: canvas.NewRectangle(color.Transparent), name: widget.NewLabel(""), under: hint("")}
 	r.name.Truncation = fyne.TextTruncateEllipsis
 	r.under.Wrapping, r.under.Truncation = fyne.TextWrapOff, fyne.TextTruncateEllipsis
-	r.mark = widget.NewIcon(icons.DotWarning)
+	r.mark = fynewidget.NewIcon(icons.DotWarning)
 	r.mark.Hide()
 	column := container.New(layout.NewCustomPaddedVBoxLayout(-theme.InnerPadding()*1.6), r.name, r.under)
 	left := sideGap - theme.InnerPadding()
 	var icon fyne.CanvasObject
 	if pin != nil {
 		left = sideGap - theme.Padding()
-		icon = container.NewCenter(widget.NewIcon(pin))
+		icon = container.NewCenter(fynewidget.NewIcon(pin))
 	}
 	r.object = container.NewStack(r.bg, container.New(layout.NewCustomPaddedLayout(0, 0, left, theme.Padding()),
 		container.NewBorder(nil, nil, icon, container.NewCenter(r.mark), column)))

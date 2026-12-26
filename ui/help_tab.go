@@ -106,9 +106,9 @@ func CreateHelpTab(ac *core.AppController) fyne.CanvasObject {
 		widget.NewSeparator(),
 		container.NewHBox(
 			layout.NewSpacer(),
-			widget.NewIcon(icons.Send), telegramLink,
+			fynewidget.NewIcon(icons.Send), telegramLink,
 			widget.NewLabel(" | "),
-			widget.NewIcon(icons.Link), githubLink,
+			fynewidget.NewIcon(icons.Link), githubLink,
 			layout.NewSpacer(),
 		),
 	)

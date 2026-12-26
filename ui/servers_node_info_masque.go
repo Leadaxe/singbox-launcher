@@ -16,6 +16,7 @@ import (
 	"singbox-launcher/core"
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 )
@@ -115,7 +116,7 @@ func addMasqueSection(ac *core.AppController, target core.CoreTarget, body *fyne
 }
 
 func buildMasqueSection(read func() (services.MasqueStatus, bool), box *fyne.Container, win fyne.Window, initial services.MasqueStatus) {
-	mark, state := widget.NewIcon(nil), widget.NewLabel("")
+	mark, state := fynewidget.NewIcon(nil), widget.NewLabel("")
 	state.Truncation = fyne.TextTruncateEllipsis
 	rows := container.NewVBox()
 	shown := ""
