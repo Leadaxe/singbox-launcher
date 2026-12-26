@@ -315,7 +315,7 @@ func (p *addressPage) resetRoute() {
 
 func (p *addressPage) routeButton() fyne.CanvasObject {
 	return fynewidget.SettingsContent(container.NewVBox(
-		diagLeft(widget.NewButton(locale.T("Show the way"), p.askRoute)),
+		widget.NewButton(locale.T("Show the way"), p.askRoute),
 		diagnosticsCaption(locale.T("The site is not opened, only a DNS query goes out"))))
 }
 
@@ -448,15 +448,28 @@ func (p *addressPage) showRoute(r nettools.RouteReport, owners map[string]core.R
 	}
 	rows := []fyne.CanvasObject{way, diagHalfRow(locale.T("Rule"), value, rule), diagHalfRow(locale.T("Address from DNS"), address, server)}
 	key := []string{name, note, value, rule, address, server}
-	if len(r.RuleSets) > 0 {
-		var names []string
-		for _, tag := range r.RuleSets {
-			if set := owners[tag].Set; set != "" {
-				tag = set
-			}
-			names = append(names, tag)
+	setName := func(tag string) string {
+		if name := owners[tag].Set; name != "" {
+			return name
 		}
-		sets := strings.Join(names, ", ")
+		return tag
+	}
+	var others []string
+	for _, tag := range r.RuleSets {
+		if r.RuleSet == nil || tag != *r.RuleSet {
+			others = append(others, setName(tag))
+		}
+	}
+	sets := strings.Join(others, ", ")
+	switch {
+	case r.RuleSet != nil:
+		set, also := setName(*r.RuleSet), ""
+		if sets != "" {
+			also = locale.Tf("Also in the sets: %s", sets)
+		}
+		rows = append(rows, diagHalfRow(locale.T("Rule set"), set, also))
+		key = append(key, set, also)
+	case sets != "":
 		rows = append(rows, fynewidget.NewSettingsRow(locale.T("In the rule sets"), sets, nil))
 		key = append(key, sets)
 	}

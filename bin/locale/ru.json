@@ -10187,5 +10187,11 @@
   },
   "The site is not opened, only a DNS query goes out": {
     "value": "Сайт не откроется, уйдёт только DNS-запрос"
+  },
+  "Also in the sets: %s": {
+    "value": "Есть и в наборах: %s"
+  },
+  "Rule set": {
+    "value": "Набор правил"
   }
 }
