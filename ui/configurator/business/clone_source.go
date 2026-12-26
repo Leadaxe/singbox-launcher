@@ -35,6 +35,7 @@ import (
 	"sort"
 	"strings"
 
+	"singbox-launcher/core/debugapi"
 	corestate "singbox-launcher/core/state"
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
@@ -196,6 +197,49 @@ func LoadCloneState(dataDir paths.DataDir, src CloneSource) (*corestate.State, C
 		path, src.Name, len(st.Sources), len(st.Rules), len(st.Vars), len(summary.SkippedVars))
 
 	return st, summary, nil
+}
+
+// KeepOwnMachineVars дописывает в копию st значения приёмника, привязанные к его
+// машине: LoadCloneState донорские убрал, а окно обещает, что эти остаются
+// своими. own — значение приёмника; false — своего нет, действует умолчание.
+func KeepOwnMachineVars(st *corestate.State, own func(name string) (string, bool)) {
+	names := make([]string, 0, len(machineBoundVars))
+	for name := range machineBoundVars {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		if v, ok := own(name); ok {
+			st.Vars = append(st.Vars, corestate.SettingVar{Name: name, Value: v})
+		}
+	}
+}
+
+// CloneForProfile — Clone from без окна (Debug API): настройки донора from (id
+// машины, "" — этот компьютер) для профиля own. Чья это машина и её платформа —
+// от own.
+func CloneForProfile(dataDir paths.DataDir, from string, own *corestate.State) (debugapi.CloneResult, error) {
+	src := CloneSource{Kind: CloneSourceLocal, Name: "this computer"}
+	if from != "" {
+		src = CloneSource{Kind: CloneSourceRemote, MachineID: from, Name: from}
+	}
+	st, sum, err := LoadCloneState(dataDir, src)
+	if err != nil {
+		return debugapi.CloneResult{}, err
+	}
+	KeepOwnMachineVars(st, func(name string) (string, bool) {
+		for _, v := range own.Vars {
+			if v.Name == name {
+				return v.Value, true
+			}
+		}
+		return "", false
+	})
+	st.Target, st.TargetPlatform, st.TargetArch = own.Target, own.TargetPlatform, own.TargetArch
+	return debugapi.CloneResult{State: st, NotCopied: sum.SkippedVars, Copied: map[string]int{
+		"subscriptions": sum.Subscriptions, "servers": sum.Servers, "chains": sum.Chains,
+		"directions": sum.Directions, "rules": sum.Rules, "vars": sum.Vars,
+	}}, nil
 }
 
 // scrubMachineBound удаляет machine-bound переменные и считает сводку.

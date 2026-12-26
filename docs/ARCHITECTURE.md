@@ -304,7 +304,7 @@ file. Fresh nodes, statuses and core verdicts come from the file, the user's edi
 from the window. After "Keep mine" on a switched state or a copied profile there is
 no base, and the window is written as is.
 
-Named states are copied, switched and saved by `core/saved_states.go`.
+Named states are copied, switched and saved by `core/saved_states.go`; the Debug API does it for a machine too (`core/debugapi/saved_states_endpoints.go`), the list and the reserved names are in `core/state/saved.go`.
 
 ### 5.4 `settings.json`
 

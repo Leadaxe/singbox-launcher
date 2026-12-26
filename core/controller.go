@@ -136,6 +136,9 @@ type AppController struct {
 	// чтобы ничего не писалось в каталог, который копируется. При успехе не
 	// снимается — процесс уходит в перезапуск.
 	storageSwitching atomic.Bool
+	// portableSwitchFailure — почему не удалась смена режима, о которой попросили
+	// через Debug API (string).
+	portableSwitchFailure atomic.Value
 
 	// --- Update popup state ---
 	updatePopupShown bool         // Флаг, что попап обновления уже был показан в этой сессии

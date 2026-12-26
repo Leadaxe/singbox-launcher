@@ -8,29 +8,15 @@ import (
 	"path/filepath"
 	"strings"
 
+	"singbox-launcher/core/services"
 	"singbox-launcher/core/state"
-	"singbox-launcher/internal/constants"
 )
 
 // setProfilePlatform пишет платформу в профиль машины: сборка берёт её оттуда и
 // лишь без профиля — из списка машин.
 func (s *Server) setProfilePlatform(id string, goos, goarch *string) error {
 	err := s.machineStateAccess(id).update(false, func(st *state.State) error {
-		if st.Target != constants.ConfigTargetRemote {
-			return state.ErrUnchanged // платформы в профиле нет: действует список
-		}
-		next := *st
-		if goos != nil {
-			next.TargetPlatform = strings.TrimSpace(*goos)
-		}
-		if goarch != nil {
-			next.TargetArch = strings.TrimSpace(*goarch)
-		}
-		if next.TargetPlatform == st.TargetPlatform && next.TargetArch == st.TargetArch {
-			return state.ErrUnchanged
-		}
-		st.TargetPlatform, st.TargetArch = next.TargetPlatform, next.TargetArch
-		return nil
+		return services.SetProfilePlatform(st, goos, goarch)
 	})
 	if errors.Is(err, state.ErrNotFound) {
 		return nil // машину ещё не настраивали

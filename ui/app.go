@@ -17,6 +17,7 @@ import (
 	"singbox-launcher/ui/aichat"
 	"singbox-launcher/ui/components"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
+	wizardpresentation "singbox-launcher/ui/configurator/presentation"
 )
 
 // App manages the UI structure and tabs.
@@ -80,6 +81,8 @@ func NewApp(window fyne.Window, controller *core.AppController) *App {
 	controller.StateEdits = debugapi.StateEdits{
 		Container:    wizardbusiness.PatchContainerInState,
 		FinalTargets: wizardbusiness.FinalTargetsInState,
+		Fresh:        wizardpresentation.FreshState,
+		Clone:        wizardbusiness.CloneForProfile,
 	}
 	// SPEC 167 §2.5: диалоги второго фактора и SSO openconnect по стриму
 	// статуса (только daemon-режим и удалённые машины).

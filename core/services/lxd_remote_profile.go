@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 
 	"singbox-launcher/core/state"
 	"singbox-launcher/internal/constants"
@@ -82,6 +83,27 @@ func (r *RemoteRegistry) CopyProfileFrom(srcID, dstID string) error {
 	}
 	debuglog.InfoLog("remote profile copy: %q → %q (%d bytes, retargeted to %s/%s)",
 		srcID, dstID, len(patched), dst.Target().GOOS, dst.Target().GOARCH)
+	return nil
+}
+
+// SetProfilePlatform ставит системе и архитектуре профиля машины то же, что в
+// списке машин: сборка берёт их из профиля. nil — не менять. Правка для
+// state.Update; менять нечего — state.ErrUnchanged.
+func SetProfilePlatform(st *state.State, goos, goarch *string) error {
+	if st.Target != constants.ConfigTargetRemote {
+		return state.ErrUnchanged // платформы в профиле нет: действует список
+	}
+	platform, arch := st.TargetPlatform, st.TargetArch
+	if goos != nil {
+		platform = strings.TrimSpace(*goos)
+	}
+	if goarch != nil {
+		arch = strings.TrimSpace(*goarch)
+	}
+	if platform == st.TargetPlatform && arch == st.TargetArch {
+		return state.ErrUnchanged
+	}
+	st.TargetPlatform, st.TargetArch = platform, arch
 	return nil
 }
 

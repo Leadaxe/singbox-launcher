@@ -147,17 +147,11 @@ func (ac *AppController) TaildropDoubleCopyChoices(tag string) []state.TaildropP
 
 // TaildropSendText отправляет устройству служебный файл с одной командой.
 func (ac *AppController) TaildropSendText(ctx context.Context, t TailscaleTarget, tag, peerStableID string, cmd services.TaildropServiceCommand) error {
-	rules, err := services.TaildropServiceRulesFromRegistry()
+	file, err := services.TaildropServiceFile(cmd)
 	if err != nil {
 		return err
 	}
-	name, body, err := rules.BuildTaildropService(cmd, time.Now())
-	if err != nil {
-		return err
-	}
-	err = ac.TaildropSend(ctx, t, tag, peerStableID,
-		[]services.TaildropOutgoing{{Name: name, Size: int64(len(body)), Body: bytes.NewReader(body)}}, nil)
-	if err != nil {
+	if err = ac.TaildropSend(ctx, t, tag, peerStableID, []services.TaildropOutgoing{file}, nil); err != nil {
 		debuglog.WarnLog("taildrop %s: service file not sent", tag)
 		return err
 	}

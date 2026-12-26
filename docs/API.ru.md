@@ -70,7 +70,7 @@ API **самоописываемый** ([SPEC 078](../SPECS/078-F-C-API_SELF_DES
 |---|---|
 | `read` | Каждый `GET` и замеры, которые ничего не сохраняют: `/action/ping-all`, `/proxies/delay`, `/chains/{tag}/probe`, `/assistant/check-url`, `/assistant/check-exit`, `/diagnostics/*` и те же вызовы машины под `/remote/machines/{id}/…` |
 | `change` | Пишет на этом компьютере: добавить сервер, правило, папку, подписку, запись DNS, включить или выключить одну вещь (`PATCH …/enabled`), изменить или передвинуть одну запись DNS, переключить выход, запустить и перезапустить ядро, пересобрать конфиг, снять снимок настроек; сюда же `/remote/machines/{id}/ui/connect` (переводит вкладку Servers на машину) и `/remote/machines/{id}/resources/{name}/download` (копирует с неё файл) |
-| `dangerous` | Каждый `DELETE` и `/traffic/clear`; замена списка целиком (`PATCH /state/rules`, `/state/dns`, `/state/dns/rules`) и `/backup/import`; `/snapshots/{name}/restore`; `/action/stop`; любое изменение удалённой машины и сопряжение с ней; произвольные вызовы; сопряжение с локальной службой, его разрыв и её настройки; `/impair/*` |
+| `dangerous` | Каждый `DELETE` и `/traffic/clear`; замена списка целиком (`PATCH /state/rules`, `/state/dns`, `/state/dns/rules`) и `/backup/import`; `/snapshots/{name}/restore`; `/state/saved/load`, `/state/new`, `/state/copy-from`; `/settings/storage`; `/taildrop/send`; `/action/stop`; любое изменение удалённой машины и сопряжение с ней; произвольные вызовы; сопряжение с локальной службой, его разрыв и её настройки; `/impair/*` |
 
 Того, у кого есть токен, класс не ограничивает: он нужен вызывающему, который решает, спросить ли сначала человека. Команда, добавленная без класса, показывается как `dangerous`.
 
@@ -239,7 +239,8 @@ curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application
 | DELETE | `/state/folders?folder=&keep_servers=1` | — | Удаляет папку, а её серверы оставляет в корне, как **Move nodes to root**. Ответ: `deleted`, `moved:[{from, tag}]`, `affected`, `warnings?` |
 | POST | `/state/folders/fill?folder=` | `{"subscription":"<id или имя>"}` | Как **Fill from subscription…**: кладёт узлы подписки в папку; повтор обновляет их. Ответ: `folder`, `added`, `warnings?` |
 | GET | `/state/subscriptions` | — | `{"subscriptions":[{id, name, url, enabled, nodes, nodes_enabled, tag_prefix?, tag_postfix?, replace?, update_interval_hours?, detour?, identity?, relays_in_directions, import_rules?, import_rules_enabled, last_status?, last_success_at?, last_error?}]}`; `?subscription=<id или имя>` — `{subscription, nodes:[{tag, kind, type?, enabled, off_by?, off_reason?, in_config, config_tag?, not_in_config_because?}], record, config_stale}` |
-| POST | `/state/subscriptions` | `{"url":"…", "name"?, "tag_prefix"?, "update_interval_hours"?, "enabled"?}` | Добавляет подписку в конец списка. Узлы приходят с `POST /action/update-subs`. Не http(s)-адрес, адрес или имя уже есть в списке → `422` |
+| POST | `/state/subscriptions` | `{"url":"…", "name"?, "tag_prefix"?, "update_interval_hours"?, "enabled"?}` | Добавляет подписку в конец списка. Узлы приходят с `POST /state/subscriptions/refresh`. Не http(s)-адрес, адрес или имя уже есть в списке → `422` |
+| POST | `/state/subscriptions/refresh?subscription=&wait=` | — | Загружает одну подписку заново, как кнопка обновления в её строке; выключенную тоже. Остальные не трогает. Ответ: `{ok, changed, subscription, added:[…], removed:[…], config_rebuilt}` — теги узлов, которые появились и пропали; `changed:false` — провайдер прислал то же самое. Не загрузилась → `502` `{error, subscription}`, прежние узлы остаются. `wait` — секунды, 1..60: дольше → `504` `{"error":{"code":"still_loading","message"}}`, загрузка идёт дальше; без `wait` ответ приходит, когда она кончилась |
 | DELETE | `/state/subscriptions?subscription=` | — | Удаляет подписку вместе с узлами; ссылки на них снимаются, как в `DELETE /state/folders` |
 | PATCH | `/state/subscriptions/enabled?subscription=` | `{"enabled":bool}` | Подписка целиком |
 | GET | `/state/chains`, `/state/groups` | — | Сохранённые цепочки `{"chains":[{tag, enabled, folder_id?, folder?, hops, interrupt_exist_connections, rewrite?, warnings?, used_by}]}` и авто-группы `{"groups":[{…, group_type, members, strategy, broken_members?, used_by}]}`; `?tag=&folder=` — одна, с её `record`. `broken_members` — члены, которых не будет в конфиге, с причиной `reason` |
@@ -407,6 +408,8 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/
 | GET | `/settings` | `{"settings":{…}}` — общие настройки, как они действуют сейчас, и `languages`; настройки, которой в этой системе нет, нет и в ответе |
 | PATCH | `/settings` | Любые из `subscription_auto_update_disabled`, `default_subscription_reload`, `default_subscription_max_nodes`, `auto_ping_after_connect_disabled`, `subscription_send_hwid`, `hwid`, `subscription_device_model_hashed`, `ping_test_url`, `ping_test_all_concurrency`, `ping_test_timeout_ms`, `daemon_stop_vpn_on_exit`, `lang`, `hide_app_from_dock` (macOS), `elevate_on_start_for_tun`, `autostart`, `autostart_connect` (64-битная Windows). Одно не принято — не меняется ничего, `422` называет поле |
 | POST | `/settings/translations/download` | Качает переводы; ответ: `downloaded`, `languages` |
+| GET | `/settings/storage` | `{"storage":{portable, can_change, reason?, data, move_to?, leftover?, last_error?}}` — где лежат данные и можно ли сейчас сменить переносимый режим; `last_error` — почему не удалась смена, о которой попросили здесь |
+| PATCH | `/settings/storage` | `{"portable":true\|false}` — переносимый режим, как **Portable** на вкладке Settings. Данные переезжают, и **лаунчер перезапускается**: `202` `{ok, changed, restarting:true, from, to}` приходит до этого, затем API какое-то время не отвечает. После `GET /settings/storage` покажет новый режим или `last_error`. Сейчас нельзя (macOS, VPN включён, папка программы только для чтения, права администратора) → `409` с причиной |
 | POST | `/action/download-template` | Качает шаблон конфига; действует со следующей сборки |
 
 ```bash
@@ -438,7 +441,7 @@ curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application
 |---|---|---|
 | GET | `/backup/formats` | `{"reads":[1,2],"writes":["1.0"],"default":"1.0"}` — `reads` это маркеры `lx_backup`, которые понимает импорт, `writes` — имена форматов, которые принимает `?format=` |
 | GET | `/backup/export` | Файл бэкапа (формат 1.0) телом ответа. Направления едут телом после слияния — шаблон или пресет плюс патчи, как в `/state/outbounds/resolved`. `?format=` можно не указывать или указать `1.0`; `?format=0.12` отвечает `400` (`format 0.12 is no longer written; import still reads it`). `?envelope=1` заворачивает файл в `{format, file_name, file, warnings}` |
-| POST | `/backup/import` | Тело — файл бэкапа формата 1.0 или 0.x. Слияние в состояние, `Save`, затем пересборка `config.json`. Работающее ядро не перезапускается и остаётся на прежнем конфиге: вызовите `/action/reconnect` |
+| POST | `/backup/import` | Тело — файл бэкапа формата 1.0 или 0.x. Слияние в состояние, `Save`, затем пересборка `config.json`. Работающее ядро не перезапускается и остаётся на прежнем конфиге: вызовите `/action/reconnect`. Ответ: `{ok, format, warnings, applied, config_rebuilt}`; `applied` считает взятое по видам, `vars` — записанные настройки, в том числе Default direction |
 
 Потери экспорта не молчаливы: без конверта коды едут заголовком `X-Backup-Warnings` JSON-массивом, с `?envelope=1` — полем `warnings`. У простого ответа есть и `Content-Disposition` с тем же предлагаемым именем файла, что показывает UI.
 
@@ -547,6 +550,28 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 - Файлы — `bin/snapshots/<имя>.json` в каталоге данных, с ключами, как и `state.json`. Через сутки после снятия снимок
   удаляет сам лаунчер: по таймеру, а если был закрыт — при следующем запуске.
 - `ai_step` и `ai_start` ведёт AI-чат: их видно и можно вернуть, создать и удалить нельзя (`409`).
+
+<a id="saved-states"></a>
+## Сохранённые состояния, New и Clone from `/state/saved`
+
+**Save State**, **Load State**, **New** и **Clone from** Конфигуратора. Каждый вызов есть и у машины, под
+`/remote/machines/{id}/state/…`; сохранённые состояния у машины свои.
+
+| Метод | Путь | Тело | Что делает |
+|---|---|---|---|
+| GET | `/state/saved` | — | `{"saved":[{name, comment?, created_at, updated_at}], "current":{comment?, created_at, updated_at}\|null}`, новые первыми |
+| POST | `/state/saved` | `{"name":"…", "comment"?, "overwrite"?}` | Сохраняет текущие настройки под именем, `201` со списком. Занятое имя без `overwrite:true` → `409` |
+| DELETE | `/state/saved?name=` | — | Удаляет сохранённое состояние, в ответ — список |
+| POST | `/state/saved/load` | `{"name":"…", "save_current_as"?}` | Заменяет **все** настройки сохранённым состоянием. Ответ: `loaded`, `saved_as?` |
+| POST | `/state/new` | необязательное `{"save_current_as":"…"}` | Заменяет **все** настройки начальными из шаблона: без серверов, подписок и регистраций WARP. Ответ: `saved_as?` |
+| POST | `/state/copy-from` | `{"from":"local"\|"<id машины>", "save_current_as"?}` | Заменяет **все** настройки копией настроек этого компьютера или машины. Привязанное к железу остаётся своим: исходящий интерфейс, режим шлюза и его LAN-интерфейсы, адрес и секрет Clash API. Ответ: `copied:{subscriptions, servers, chains, directions, rules, vars}`, `not_copied:[…]`, `saved_as` |
+
+- `save_current_as` сначала сохраняет прежние настройки; занятое имя → `409`, ничего не меняется. Без него загрузка
+  состояния и **New** их теряют. Копирование сохраняет их всегда, само — под именем `before-clone-<дата>`.
+- Сохранённое состояние и [снимок](#снимки-настроек-snapshots) — разные вещи. Состояние лежит, пока его не удалят, есть и
+  у машины и хранит только настройки Конфигуратора. Снимок живёт сутки, бывает только у этого компьютера и возвращает
+  ещё VPN, выбранные узлы и User-Agent.
+- Открытый Конфигуратор того же компьютера или машины предложит перечитать настройки.
 
 ---
 
@@ -733,7 +758,7 @@ Linux и Win7 — без `/daemon/*`).
 | POST | `/remote/machines/import` | `{"path":"…/bin/remote-daemons.json"}` — машины другой копии лаунчера с их ключами и настройками; адрес, который уже есть, пропускается. Ответ: `added`, `machines` |
 | GET/PATCH/DELETE | `/remote/machines/{id}` | Запись / правка `{name?,addr?,goos?,goarch?,ssh?,init_system?,secret?,auto_deploy_subscriptions?}` / удаление (ответ предупреждает: доступ на стороне демона не отозван). `ssh` — `user@host[:port]` для команд окна Service, `""` — сброс к `root@<хост addr>`; `init_system` — `""` (дефолт по архитектуре) \| `systemd` \| `procd`; неразборчивое значение → `400` |
 | POST | `/remote/machines/{id}/repair` | Пере-сопряжение `{invite, addr?, secret?}` с перевыпуском ключа; профиль машины сохраняется |
-| POST | `/remote/machines/{id}/profile/copy-from` | Копия настроек `{source_id, overwrite?}`; существующий state без `overwrite=true` → `409` |
+| POST | `/remote/machines/{id}/profile/copy-from` | Копия настроек `{source_id, overwrite?}`; существующий state без `overwrite=true` → `409`. Копирует и привязанное к железу; копия, которая его не трогает, в том числе с этого компьютера, — [`…/state/copy-from`](#saved-states) |
 
 Запись машины (список, `GET`, `PATCH`, сопряжение) несёт и поля окна Service ([SPEC 161](../SPECS/161-F-C-MACHINE_SERVICE_WINDOW/SPEC.md)), каждое опускается, пока пустое: `ssh`, `init_system`, `core_warn_ack` (версия ядра, для которой Deploy больше не предупреждает, что ядро старее требуемого) и `passport` — последний паспорт демона из кэша реестра (`version`, `executable`, `log_path`, `listen`, `tls`, `seen_at`), чтобы пути были известны и когда демон лёг. State dir — по-прежнему в `state_dir`.
 Запись машины несёт и поля автодеплоя: `auto_deploy_subscriptions` (bool, есть всегда)
@@ -771,6 +796,7 @@ Save визарда), доставляет `POST …/deploy`; оба сразу 
 `POST …/proxies/switch {group,name}`, `POST …/proxies/delay {name, url?, timeout_ms?}`,
 `GET …/pool?group=`, `GET …/rules`, `GET …/outbounds`, `GET …/status`,
 `GET/DELETE …/connections`, `DELETE …/connections/{conn_id}`,
+`GET …/taildrop/devices?tag=`, `POST …/taildrop/send` ([Taildrop](#taildrop)),
 `GET …/dns/queries?duration=5s&max=200`, `GET …/logs?duration=&max=&level=&q=&tail=`,
 `GET …/host`, `GET …/host/interfaces`, `GET …/clients`,
 `PUT/DELETE …/clients/{key}/label`. Стримовые источники отдаются окнами
@@ -910,6 +936,18 @@ DeadlineExceeded, `422` FailedPrecondition / InvalidArgument.
 
 Ошибки ядра → HTTP: нет такого outbound — 404, не impair или неверный JSON —
 400, ядро не запущено — 409, ядро без управления impair — 501.
+
+<a id="taildrop"></a>
+## Taildrop `/taildrop/*`
+
+Файлы и текст устройствам tailnet, как **Send file…** и **Send text…** в окне сервера Tailscale. Режим службы этого компьютера; для машины — `/remote/machines/{id}/taildrop/…`, файл и тогда берётся с этого компьютера.
+
+| Метод | Путь | Что делает |
+|---|---|---|
+| GET | `/taildrop/devices?tag=` | `{tag, can_share_files, devices:[{id, name, os?, user?, online, can_send}]}`; `tag` — `config_tag` работающего сервера Tailscale |
+| POST | `/taildrop/send` | `{"tag":"…", "to":"<id или имя>", …}` и ровно одно из: `path` — полный путь файла, `text` — в буфер обмена устройства, `url` — ссылка, которая там откроется. Ответ приходит, когда доставлено: `{ok, to:{id, name}, name?, size?}` |
+
+Класс `dangerous`: посланное не вернуть. Тексту и ссылке на той стороне нужен этот лаунчер или L×Box. `422` называет поле: устройство не в сети или не принимает файлы, путь неполный или ведёт к папке, текст пустой или слишком большой. Несколько устройств с одним именем → `409`, повторите с `id`. Не доставлено → `502`.
 
 ### Замеры своего ядра и сценарий теста
 
@@ -1053,6 +1091,8 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 | `core/debugapi/aichat_endpoints.go` | `/aichat/*` |
 | `core/debugapi/core_wait.go`, `core/core_run.go` | `/action/start`, `/action/reconnect`, `/action/stop` |
 | `core/debugapi/snapshots_endpoints.go`, `core/settings_snapshots.go` | `/snapshots` |
+| `core/debugapi/saved_states_endpoints.go`, `core/state/saved.go` | `/state/saved`, `/state/new`, `/state/copy-from` |
+| `core/debugapi/storage_endpoints.go`, `taildrop_endpoints.go` | `/settings/storage`, `/taildrop/*` |
 | `core/debugapi/settings_endpoints.go` | `/settings/*` |
 | `core/debugapi/remote_endpoints.go` | `/remote/machines`, сопряжение, деплой, команды машины |
 | `core/debugapi/remote_assistant_endpoints.go` | `/remote/machines/{id}/assistant/*`, `chains`, `impair`, `outbounds/{node}/config`, `state/log-level` |

@@ -23,6 +23,11 @@ func body(example string, fields ...helpField) *helpBody {
 	return &helpBody{Fields: fields, Example: json.RawMessage(example)}
 }
 
+// savedNote — чем сохранённые состояния отличаются от снимков.
+const savedNote = " Saved states are not the snapshots of /snapshots: they stay until deleted, a machine has its own, and they hold only the settings of the Configurator; a snapshot lives 24 hours, only on this computer, and returns the VPN, the chosen nodes and the User-Agent too."
+
+var saveCurrentField = may("save_current_as", "string", "save the current settings under this name first; a taken name — 409 and nothing is changed")
+
 // Поля записи правила — общие у добавления одного и замены списка.
 var ruleRecordFields = []helpField{
 	must("kind", "string", "inline — conditions written in body; srs — rule sets by URL in body.refs; preset — a ready preset of the template by ref"),
@@ -262,6 +267,37 @@ var endpointDocs = map[string]endpointDoc{
 		Description: "Deletes a snapshot; answers with the list. 409 for ai_step and ai_start.",
 	},
 
+	"GET /state/saved": {
+		Description: "Saved states: the settings kept under a name, as in Save State and Load State of the Configurator. {\"saved\": [{name, comment, created_at, updated_at}], \"current\": {comment, created_at, updated_at} or null}, newest first." + savedNote,
+	},
+	"POST /state/saved": {
+		Description: "Saves the current settings under a name; they stay as they are. 201 with the list. 409 — the name is taken; 404 — there are no settings yet." + savedNote + schemaNote,
+		Body: body(`{"name":"home","comment":"before the move"}`,
+			must("name", "string", "up to 50 characters: A-Z, a-z, 0-9, - and _"),
+			may("comment", "string", "shown in the list"),
+			may("overwrite", "boolean", "true — replace the state saved under this name; it is lost")),
+	},
+	"DELETE /state/saved": {
+		Description: "Deletes a saved state for good; the current settings stay. Answers with the list.",
+		Query:       []helpParam{query("name", true, "name from GET /state/saved")},
+	},
+	"POST /state/saved/load": {
+		Description: "Replaces ALL the settings — servers, subscriptions, Directions, rules, DNS, fields of the tabs — with a saved state. The current ones are lost unless save_current_as is sent. Answers {ok, loaded, saved_as?, config_rebuilt}." + savedNote + rebuiltNote + schemaNote,
+		Body: body(`{"name":"home","save_current_as":"before_home"}`,
+			must("name", "string", "name from GET /state/saved"),
+			saveCurrentField),
+	},
+	"POST /state/new": {
+		Description: "Replaces ALL the settings with the ones a new Configurator starts with: Directions, rules and DNS of the template, no servers, no subscriptions, no WARP registrations. The current ones are lost unless save_current_as is sent. Answers {ok, saved_as?, config_rebuilt}; until a server is added the config is not built, config_rebuild_error says so." + rebuiltNote + schemaNote,
+		Body:        body(`{"save_current_as":"before_new"}`, saveCurrentField),
+	},
+	"POST /state/copy-from": {
+		Description: "Clone from: replaces ALL the settings with a copy of the ones of a machine or of this computer. What belongs to the hardware stays its own: the outbound interface, gateway mode and its LAN interfaces, address and secret of the Clash API. The settings that were here are saved first, their name is in saved_as; POST /state/saved/load brings them back. Answers {ok, copied: {subscriptions, servers, chains, directions, rules, vars}, not_copied: [what the other side had of its hardware], saved_as?, config_rebuilt}. 404 — nothing is saved there yet." + rebuiltNote + schemaNote,
+		Body: body(`{"from":"local"}`,
+			must("from", "string", "local — this computer, or the id of a machine from GET /remote/machines"),
+			may("save_current_as", "string", "name for the settings that were here; omitted — before-clone-<date>")),
+	},
+
 	"GET /state/full": {
 		Description: "The whole saved state: sources (servers, folders, subscriptions, chains with their nodes), directions, rules, dns, vars. Large and contains keys: prefer the reads of one kind: /state/servers, /state/folders, /state/subscriptions, /state/chains, /state/groups, /state/directions, /state/rules, /state/dns/servers, /state/dns/rules.",
 	},
@@ -489,7 +525,7 @@ var endpointDocs = map[string]endpointDoc{
 		Query:       []helpParam{query("subscription", false, "id or name of one subscription")},
 	},
 	"POST /state/subscriptions": {
-		Description: "Adds a subscription. Answers {ok, subscription}. It has no nodes yet: download them with POST /action/update-subs (for a remote machine — POST /remote/machines/{id}/auto-deploy/run). 422: not an http(s) address, the address is already there, the name is taken." + rebuiltNote + schemaNote,
+		Description: "Adds a subscription. Answers {ok, subscription}. It has no nodes yet: download them with POST /state/subscriptions/refresh. 422: not an http(s) address, the address is already there, the name is taken." + rebuiltNote + schemaNote,
 		Body: body(`{"url":"https://provider.example/sub/abc","name":"Provider"}`,
 			must("url", "string", "address of the subscription"),
 			may("name", "string", "own name; omitted — the one the provider sends"),
@@ -498,7 +534,7 @@ var endpointDocs = map[string]endpointDoc{
 			may("enabled", "boolean", defaultTrue)),
 	},
 	"PATCH /state/subscriptions": {
-		Description: "Changes a subscription, a new address too: its nodes and the other settings stay. Answers {ok, changed, subscription, affected, warnings?}. A new address, interval, identity and import rules act from the next update: POST /action/update-subs." + containerNote + circleNote + rebuiltNote + schemaNote,
+		Description: "Changes a subscription, a new address too: its nodes and the other settings stay. Answers {ok, changed, subscription, affected, warnings?}. A new address, interval, identity and import rules act from the next update: POST /state/subscriptions/refresh." + containerNote + circleNote + rebuiltNote + schemaNote,
 		Query:       []helpParam{query("subscription", true, "id or name of the subscription")},
 		Body: body(`{"update_interval_hours":6}`, append([]helpField{
 			may("url", "string", "new address, http or https"),
@@ -508,6 +544,13 @@ var endpointDocs = map[string]endpointDoc{
 			may("import_rules", "array or null", "replaces the list of import rules, the records are as in GET /state/subscriptions; warnings names those that do nothing"),
 			may("import_rules_enabled", "boolean", "are the import rules applied"),
 		}, containerFields...)...),
+	},
+	"POST /state/subscriptions/refresh": {
+		Description: "Downloads one subscription again, a switched off one too, and takes its nodes into the settings; the others are not touched. Answers {ok, changed, subscription, added, removed, config_rebuilt}: added and removed — tags of the nodes that came and went, changed false — the provider sent the same. Without wait it answers when the download is over. 502 {error, subscription} — not downloaded, with the reason; the previous nodes stay. 504 {error: {code: \"still_loading\", message}} — the time of wait is over, the download goes on: read GET /state/subscriptions?subscription= later. 409 — the subscription was deleted, switched off or got another address meanwhile." + rebuiltNote + schemaNote,
+		Query: []helpParam{
+			query("subscription", true, "id or name of the subscription"),
+			query("wait", false, "seconds, 1..60: answer not later than that"),
+		},
 	},
 	"DELETE /state/subscriptions": {
 		Description: "Deletes a subscription with all its nodes and the links to them. Answers {ok, deleted: {id, name, nodes_removed, links_removed, directions_updated, dangling}}; dangling lists what still names it and needs fixing. Its address is lost. To keep it, switch it off instead." + rebuiltNote,
@@ -772,7 +815,7 @@ var endpointDocs = map[string]endpointDoc{
 		Description: "{\"settings\":{…}} — the common settings as they act now, under the names of PATCH /settings, and languages — the languages of the interface that are here. A setting this system does not have is absent. User-Agent — GET /settings/user-agent.",
 	},
 	"PATCH /settings": {
-		Description: "Changes the common settings of the launcher; only the fields sent, nothing is changed when one of them is refused (422 names it). Answers {ok, settings}. They act at once; the language — fully after the launcher is started again; an open Settings tab shows the old values until then too. null brings back the built-in value.",
+		Description: "Changes the common settings of the launcher; only the fields sent, nothing is changed when one of them is refused (422 names it). Answers {ok, settings}. They act at once; the language — fully after the launcher is started again; the Settings tab shows the new values when it is selected. null brings back the built-in value.",
 		Body: body(`{"default_subscription_reload":"4h","ping_test_timeout_ms":3000}`,
 			may("subscription_auto_update_disabled", "boolean", "true — subscriptions are not updated by themselves"),
 			may("default_subscription_reload", "string", "update period of subscriptions without their own: 4h, 30m"),
@@ -791,6 +834,29 @@ var endpointDocs = map[string]endpointDoc{
 			may("autostart", "boolean", "Windows: start the launcher at sign-in"),
 			may("autostart_connect", "boolean", "Windows: and connect the VPN; needs autostart")),
 	},
+	"GET /settings/storage": {
+		Description: "{\"storage\": {portable, can_change, reason, data, move_to, leftover, last_error}}: portable — the data lies beside the program; reason — why the mode cannot be changed now; data — where it is, move_to — where it moves when the mode is changed; leftover — what an earlier move left in the old place; last_error — why the change asked for here failed. All the folders — GET /debug/paths.",
+	},
+	"PATCH /settings/storage": {
+		Description: "Switches portable mode, like Portable on the Settings tab: the data moves to the other place and THE LAUNCHER RESTARTS. 202 {ok, changed, restarting: true, from, to} comes before the move; then the API and this chat are gone for some seconds, up to a minute with much data. Afterwards read GET /settings/storage: portable is the new mode, or last_error says why the data stayed. The mode is already the one asked for — 200 with restarting false. 409 — it cannot be changed now: not on a Mac, the VPN is on (POST /action/stop), the program folder is read-only, the launcher runs as administrator.",
+		Body: body(`{"portable":true}`,
+			must("portable", "boolean", "true — keep the data beside the program; false — in the folder of the system")),
+	},
+
+	"GET /taildrop/devices": {
+		Description: "{tag, can_share_files, devices: [{id, name, os, user, online, can_send}]} — devices of the tailnet of a running Tailscale server. can_send — a file can be sent to it now; can_share_files false — Taildrop is off for this server or for the tailnet. 404 — no such Tailscale server in the running core.",
+		Query:       []helpParam{query("tag", true, "config_tag of the Tailscale server from GET /state/servers")},
+	},
+	"POST /taildrop/send": {
+		Description: "Sends to a device of the tailnet, like Send file… and Send text… : a file of this computer by its full path, a text into the clipboard of the device, or a link that opens there. It cannot be taken back. Text and links work on devices with this launcher or L×Box; others get a small service file. Answers {ok, to: {id, name}, name, size} when it is delivered; a large file takes its time. 422 names the field: the device is offline or does not take files, no such file, a folder, an empty or too large text, not an http(s) link. 502 — not delivered, with the reason.",
+		Body: body(`{"tag":"home-tailnet","to":"phone","path":"/Users/me/Documents/plan.pdf"}`,
+			must("tag", "string", "config_tag of the Tailscale server it is sent through"),
+			must("to", "string", "id or name of the device from GET /taildrop/devices"),
+			may("path", "string", "full path of a file on this computer; exactly one of path, text, url"),
+			may("text", "string", "text for the clipboard of the device"),
+			may("url", "string", "http(s) link to open on the device")),
+	},
+
 	"POST /settings/translations/download": {
 		Description: "Downloads the translations of the interface. Answers {ok, downloaded, languages}. A new one is chosen with PATCH /settings; started again, the launcher shows the updated texts.",
 	},
@@ -881,7 +947,7 @@ var endpointDocs = map[string]endpointDoc{
 		},
 	},
 	"POST /backup/import": {
-		Description: "Merges an LX Backup file into the settings: subscriptions match by URL, servers by what they connect to, folders by name, chains and Directions by tag. A subscription or a folder that is already here takes ALL its settings from its record in the file: what the record leaves out — tag_policy (prefix, postfix), update (interval), replace (group), detour, identity (User-Agent, HWID) — is erased, the nodes stay. So never write a record of an existing one by hand: take it from GET /backup/export, change what is needed and send that record back whole. Records that are not in the file are not touched. A file with the rules key replaces all routing rules, even with an empty list; without the key the rules stay. Answers {ok, format, warnings, applied, config_rebuilt}. To change a subscription or a folder use PATCH /state/subscriptions and PATCH /state/folders: they touch only the fields sent. To add one server or rule use POST /state/servers or POST /state/rules." + rebuiltNote + schemaNote,
+		Description: "Merges an LX Backup file into the settings: subscriptions match by URL, servers by what they connect to, folders by name, chains and Directions by tag. A subscription or a folder that is already here takes ALL its settings from its record in the file: what the record leaves out — tag_policy (prefix, postfix), update (interval), replace (group), detour, identity (User-Agent, HWID) — is erased, the nodes stay. So never write a record of an existing one by hand: take it from GET /backup/export, change what is needed and send that record back whole. Records that are not in the file are not touched. A file with the rules key replaces all routing rules, even with an empty list; without the key the rules stay. Answers {ok, format, warnings, applied, config_rebuilt}; applied counts what was taken: rules, sources, directions, the added and updated records by kind, vars — the settings written, the default Direction among them. To change a subscription or a folder use PATCH /state/subscriptions and PATCH /state/folders: they touch only the fields sent. To add one server or rule use POST /state/servers or POST /state/rules." + rebuiltNote + schemaNote,
 		Body: &helpBody{
 			Description: "The backup file itself, as GET /backup/export returns it; not the envelope.",
 			Fields: []helpField{
@@ -1065,7 +1131,7 @@ var endpointDocs = map[string]endpointDoc{
 			append([]helpField{may("addr", "string", "host:port to use instead of the one in the invite")}, pairFields...)...),
 	},
 	"POST /remote/machines/{id}/profile/copy-from": {
-		Description: "Replaces the whole profile of the machine with the profile of another one. 409 — it already has a profile and overwrite is not true.",
+		Description: "Replaces the whole profile of the machine with the profile of another one. 409 — it already has a profile and overwrite is not true. It copies the network interfaces and the gateway mode too; POST /remote/machines/{id}/state/copy-from leaves those of the machine and takes the settings of this computer as well.",
 		Body: body(`{"source_id":"other-machine","overwrite":true}`,
 			must("source_id", "string", "id of the machine to copy from"),
 			may("overwrite", "boolean", "true — replace the existing profile")),

@@ -405,6 +405,7 @@ func (s *Server) apiEndpoints() []apiEndpoint {
 	eps = append(eps, s.diagnosticsEndpoints()...)
 	eps = append(eps, s.snapshotEndpoints()...)
 	eps = append(eps, s.launcherEndpoints()...)
+	eps = append(eps, s.storageEndpoints()...)
 	eps = append(eps, s.warpEndpoints()...)
 	// SPEC 100: optional groups — registered (and therefore documented in
 	// / and /help) only when the wiring enabled them.
@@ -415,6 +416,7 @@ func (s *Server) apiEndpoints() []apiEndpoint {
 		eps = append(eps, s.remoteAssistantEndpoints()...)
 		eps = append(eps, s.remoteDiagnosticsEndpoints()...)
 		eps = append(eps, s.remoteWarpEndpoints()...)
+		eps = append(eps, s.remoteTaildropEndpoints()...)
 	}
 	if s.daemon != nil {
 		eps = append(eps, s.daemonEndpoints()...)
@@ -428,6 +430,7 @@ func (s *Server) apiEndpoints() []apiEndpoint {
 		// Замеры у своего ядра (URL-тест узла, пул, узел в ядре) — пара к
 		// /remote/machines/{id}/… удалённой машины.
 		eps = append(eps, s.daemonObserveEndpoints()...)
+		eps = append(eps, s.taildropEndpoints()...)
 	}
 	// Инспектор окон Fyne — подключается из wiring (core), без него группы нет.
 	if s.ui != nil {

@@ -70,14 +70,14 @@ func beyondUndo(method, path string) bool {
 		return false
 	}
 	switch s[0] {
-	case "remote", "daemon":
+	case "remote", "daemon", "taildrop":
 		return true
 	case "snapshots":
 		return method == http.MethodDelete
 	case "traffic":
 		return method == http.MethodDelete || path == "/traffic/clear"
 	}
-	return path == "/debug/notify"
+	return path == "/debug/notify" || path == "/settings/storage" || path == "/state/saved"
 }
 
 func (c Call) undoReturns() bool { return c.class == ClassRead || !beyondUndo(c.Method, c.path()) }

@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"errors"
 	"runtime"
 
 	"fyne.io/fyne/v2"
@@ -17,7 +18,18 @@ import (
 func (ac *AppController) debugAPILauncherActions() debugapi.LauncherActions {
 	return debugapi.LauncherActions{
 		UpdateRuleSets: ac.UpdateRuleSetsNow,
-		ClearDNSCache:  ac.ClearDNSCacheNow,
+		RefreshSubscription: func(machineID, id string) (debugapi.SubscriptionRefresh, error) {
+			if ac.ConfigService == nil {
+				return debugapi.SubscriptionRefresh{}, errors.New("config service not initialized")
+			}
+			got, reason, err := ac.ConfigService.refreshSubscriptionNow(machineID, id)
+			if errors.Is(err, errSubscriptionSkipped) {
+				err = debugapi.ErrSubscriptionGone
+			}
+			return debugapi.SubscriptionRefresh{Changed: got.nodesChanged, Added: got.added, Removed: got.removed, Failure: reason}, err
+		},
+		StateReplaced: ac.publishStateReplaced,
+		ClearDNSCache: ac.ClearDNSCacheNow,
 		DownloadTemplate: func() (string, error) {
 			ctx, cancel := context.WithTimeout(context.Background(), template.DownloadTimeout)
 			defer cancel()
@@ -26,6 +38,8 @@ func (ac *AppController) debugAPILauncherActions() debugapi.LauncherActions {
 		DownloadLocales: func() (int, error) {
 			return locale.DownloadAllRemoteLocales(locale.GetLocaleDir(ac.FileService.Layout.Data.Bin()))
 		},
+		Storage:         ac.storageForAPI,
+		SwitchPortable:  ac.switchPortableSoon,
 		SettingsChanged: ac.applyLauncherSettings,
 		Autostart: func() debugapi.Autostart {
 			st := ac.AutostartState()

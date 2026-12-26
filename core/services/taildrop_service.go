@@ -179,6 +179,19 @@ var (
 	ErrTaildropServiceNotUTF8 = errors.New("the text is not valid UTF-8")
 )
 
+// TaildropServiceFile — служебный файл с командой cmd, готовый к отправке.
+func TaildropServiceFile(cmd TaildropServiceCommand) (TaildropOutgoing, error) {
+	rules, err := TaildropServiceRulesFromRegistry()
+	if err != nil {
+		return TaildropOutgoing{}, err
+	}
+	name, body, err := rules.BuildTaildropService(cmd, time.Now())
+	if err != nil {
+		return TaildropOutgoing{}, err
+	}
+	return TaildropOutgoing{Name: name, Size: int64(len(body)), Body: bytes.NewReader(body)}, nil
+}
+
 // BuildTaildropService — имя и тело служебного файла с одной командой.
 // now — часы отправителя (время в имени — UTC).
 func (r TaildropServiceRules) BuildTaildropService(cmd TaildropServiceCommand, now time.Time) (string, []byte, error) {

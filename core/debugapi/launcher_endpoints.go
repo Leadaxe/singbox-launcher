@@ -41,15 +41,24 @@ type Autostart struct {
 
 // LauncherActions — действия лаунчера, которых нет у состояния; их даёт core.
 type LauncherActions struct {
-	UpdateRuleSets   func(machineID string) (RuleSetsUpdate, error)
+	UpdateRuleSets func(machineID string) (RuleSetsUpdate, error)
+	// RefreshSubscription загружает одну сохранённую подписку и заносит ответ в
+	// состояние; ErrSubscriptionGone — за время загрузки она стала другой.
+	RefreshSubscription func(machineID, id string) (SubscriptionRefresh, error)
+	// StateReplaced извещает открытый Конфигуратор: все настройки цели заменены.
+	StateReplaced    func(target, machineID string)
 	ClearDNSCache    func(machineID string) error
 	DownloadTemplate func() (path string, err error)
 	DownloadLocales  func() (count int, err error)
 	// SettingsChanged — записанные настройки начинают действовать, как после
 	// переключателя окна.
 	SettingsChanged func(before, after locale.Settings)
-	Autostart       func() Autostart
-	SetAutostart    func(enabled, connect bool) error
+	// Storage и SwitchPortable — раздел Storage; второй возвращается сразу, данные
+	// переезжают и лаунчер перезапускается после ответа.
+	Storage        func() Storage
+	SwitchPortable func(on bool)
+	Autostart      func() Autostart
+	SetAutostart   func(enabled, connect bool) error
 	// HideDockSupported, ElevateSupported — есть ли переключатель в этой сборке.
 	HideDockSupported bool
 	ElevateSupported  bool

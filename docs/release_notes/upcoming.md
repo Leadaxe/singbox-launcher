@@ -36,6 +36,15 @@
 - **A chain with a damaged table of option overrides no longer keeps the whole config from starting.** Such a chain, for example from an import, is left out with the reason, and the rest work; the JSON tab of the chain window refuses such a record.
 - **The chain window no longer says that a rename breaks the positions of other chains**: they follow the new name.
 - **A Direction whose settings do not work now says so.** Two cases: a broken regular expression saved earlier (every server is taken without it), and a server of a folder or a subscription shown as one group — such servers are not offered one by one, so the Direction is left without servers. There is a warning in the row of the Direction, in the report of the build and in the Debug API; the window warns after Save. How traffic goes is unchanged.
+- **The AI chat and the Debug API can update one subscription** instead of all of them, on this computer and on a connected machine. The answer names the servers that came and went, or says why the subscription was not loaded.
+- **The answer to an import through the Debug API counts the settings too** (`applied.vars`). Before, a file with settings only was answered with zeros, although they were saved.
+- **The AI chat and the Debug API can save the settings under a name, load them, delete them and start anew** — like **Save State**, **Load State** and **New** of the Configurator — and copy the settings of this computer to a machine and back, like **Clone from**. See the [Debug API](../API.md#saved-states).
+- **Clone from no longer resets the machine it copies to.** Its own outbound interface, gateway mode with the LAN interfaces and Clash API address stay, as the window says. Before, they went back to the defaults.
+- **The built config of a machine is no longer listed among its saved states**, where it could be loaded or deleted by mistake.
+- **The AI chat and the Debug API can send a file, a text or a link to a device of your tailnet**, like **Send file…** and **Send text…** — through this computer (service mode) or a connected machine. See the [Debug API](../API.md#taildrop).
+- **Portable mode can be switched through the Debug API** (Windows x64/ARM64, Linux). The data moves and the launcher restarts, as after the switch on the Settings tab.
+- **The Edit window of a machine changes the system and architecture its config is built for.** Before, the build kept the ones saved in the settings of the machine.
+- **The Settings tab shows the values changed through the AI chat or the Debug API** as soon as you open it. Before, it showed the old ones until the launcher was restarted.
 
 ### Technical / Internal
 - Contract 1.1.273.
@@ -74,6 +83,15 @@
 - **Цепочка с испорченной таблицей переопределений больше не мешает запустить весь конфиг.** Такая цепочка, например из импорта, не попадает в конфиг с названной причиной, а остальное работает; вкладка JSON окна цепочки такую запись не принимает.
 - **Окно цепочки больше не пишет, что переименование ломает позиции других цепочек**: они идут за новым именем.
 - **Направление, настройки которого не действуют, теперь говорит об этом.** Случая два: негодное регулярное выражение, сохранённое раньше (без него берутся все серверы), и сервер папки или подписки, показанной одной группой: такие серверы по одному не предлагаются, и Направление остаётся без серверов. Предупреждение стоит в строке Направления, в отчёте сборки и в Debug API; окно предупреждает после сохранения. Как идёт трафик, не изменилось.
+- **AI-чат и Debug API умеют обновить одну подписку**, а не все сразу, — на этом компьютере и на подключённой машине. Ответ называет серверы, которые появились и пропали, или причину, по которой подписка не загрузилась.
+- **Ответ на импорт через Debug API считает и настройки** (`applied.vars`). Раньше на файл с одними настройками приходили нули, хотя они записывались.
+- **AI-чат и Debug API умеют сохранять настройки под именем, загружать их, удалять и начинать заново** — как **Save State**, **Load State** и **New** Конфигуратора, — а ещё копировать настройки этого компьютера на машину и обратно, как **Clone from**. Подробнее — [Debug API](../API.ru.md#saved-states).
+- **Clone from больше не сбрасывает настройки самой машины.** Её исходящий интерфейс, режим шлюза с LAN-интерфейсами и адрес Clash API остаются, как и обещает окно. Раньше они возвращались к умолчаниям.
+- **Собранный конфиг машины больше не стоит в списке её сохранённых состояний**: оттуда его можно было по ошибке загрузить или удалить.
+- **AI-чат и Debug API умеют послать файл, текст или ссылку устройству вашей tailnet**, как **Send file…** и **Send text…**, — через этот компьютер (режим службы) или подключённую машину. Подробнее — [Debug API](../API.ru.md#taildrop).
+- **Переносимый режим можно переключить через Debug API** (Windows x64/ARM64, Linux). Данные переезжают, и лаунчер перезапускается, как после переключателя на вкладке Settings.
+- **Окно Edit машины меняет систему и архитектуру, под которые собирается её конфиг.** Раньше сборка брала прежние — из настроек машины.
+- **Вкладка Settings показывает значения, изменённые через AI-чат или Debug API**, как только вы её откроете. Раньше до перезапуска лаунчера на ней стояли старые.
 
 ### Техническое / Внутреннее
 - Контракт 1.1.273.

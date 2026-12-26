@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 
 	"singbox-launcher/core/events"
 	"singbox-launcher/core/services"
@@ -31,6 +30,19 @@ func (ac *AppController) publishStateWritten(source string, changed []string, ta
 	})
 }
 
+// publishStateReplaced — через Debug API заменили все настройки цели.
+func (ac *AppController) publishStateReplaced(target, machineID string) {
+	if ac.EventBus == nil {
+		return
+	}
+	ac.EventBus.Publish(events.Event{
+		Kind: events.StateChanged,
+		Payload: events.StateChangedPayload{
+			Changed: []string{"external"}, Source: events.StateSourceDebugAPI, Target: target, MachineID: machineID, Replaced: true,
+		},
+	})
+}
+
 // CopyMachineProfile заменяет настройки машины dstID копией с srcID и извещает
 // её открытый Конфигуратор.
 func (ac *AppController) CopyMachineProfile(srcID, dstID string) error {
@@ -44,6 +56,34 @@ func (ac *AppController) CopyMachineProfile(srcID, dstID string) error {
 	return nil
 }
 
+// SetMachinePlatform меняет систему и архитектуру машины в списке машин и в её
+// профиле и извещает открытый Конфигуратор: без второго сборка брала бы прежние.
+func (ac *AppController) SetMachinePlatform(id, goos, goarch string) error {
+	if ac == nil || ac.FileService == nil {
+		return errors.New("file service not initialized")
+	}
+	path := platform.GetWizardStatePathFor(ac.FileService.Layout.Data, constants.ConfigTargetRemote, id)
+	if err := state.CheckSchemaCompatible(path); err != nil && !errors.Is(err, state.ErrSchemaFileMissing) {
+		return err
+	}
+	if err := services.NewRemoteRegistry(ac.FileService.Layout.Data).SetPlatform(id, goos, goarch); err != nil {
+		return err
+	}
+	written := false
+	err := state.Update(path, func(st *state.State) error {
+		err := services.SetProfilePlatform(st, &goos, &goarch)
+		written = err == nil
+		return err
+	})
+	if errors.Is(err, state.ErrNotFound) {
+		return nil // машину ещё не настраивали
+	}
+	if err == nil && written {
+		ac.publishStateWritten(events.StateSourceAppSetting, []string{"external"}, constants.ConfigTargetRemote, id)
+	}
+	return err
+}
+
 // savedStatePath — файл именованного состояния. Имя берётся из списка файлов
 // каталога и может не проходить ValidateStateID (файл положили руками), но
 // увести за пределы каталога не должно.
@@ -51,10 +91,7 @@ func (ac *AppController) savedStatePath(id string) (string, error) {
 	if ac == nil || ac.FileService == nil {
 		return "", errors.New("file service not initialized")
 	}
-	if id == "" || filepath.Base(id) != id {
-		return "", fmt.Errorf("invalid state name %q", id)
-	}
-	return filepath.Join(platform.GetWizardStatesDir(ac.FileService.Layout.Data), id+".json"), nil
+	return state.SavedPath(platform.GetWizardStatesDir(ac.FileService.Layout.Data), id)
 }
 
 // SavedStateExists — есть ли состояние с таким именем.

@@ -202,6 +202,11 @@ func TestAPIEditsReachConfig(t *testing.T) {
 	want("route.final", built().Route.Final, "mine")
 	call("PATCH", "/state/route", `{"final":null}`)
 	want("route.final after null", built().Route.Final, td.DefaultFinal)
+	// Импорт одних настроек: ответ их считает, непереносимую — нет.
+	applied, _ := call("POST", "/backup/import", `{"lx_backup":4,"vars":{"tun_mtu":"1380","log_level":"trace","bind_interface":"en7"},"route":{"final":"mine"}}`)["applied"].(map[string]any)
+	want("settings written by an import", applied["vars"], 3)
+	want("route.final after an import", built().Route.Final, "mine")
+	call("PATCH", "/state/route", `{"final":null}`)
 	restored, _ := call("POST", "/state/directions/restore", "")["restored"].([]any)
 	cfg = built()
 	for _, tag := range restored {

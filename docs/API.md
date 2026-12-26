@@ -70,7 +70,7 @@ The API is **self-describing** ([SPEC 078](../SPECS/078-F-C-API_SELF_DESCRIBE/SP
 |---|---|
 | `read` | Every `GET`, and the measurements that store nothing: `/action/ping-all`, `/proxies/delay`, `/chains/{tag}/probe`, `/assistant/check-url`, `/assistant/check-exit`, `/diagnostics/*`, and the same calls of a machine under `/remote/machines/{id}/…` |
 | `change` | Writes something on this computer: adding a server, a rule, a folder, a subscription, a DNS entry, switching one thing on or off (`PATCH …/enabled`), changing or moving one DNS record, switching the exit, starting and restarting the core, rebuilding the config, taking a snapshot; also `/remote/machines/{id}/ui/connect` (points the Servers tab at a machine) and `/remote/machines/{id}/resources/{name}/download` (copies a file from it) |
-| `dangerous` | Every `DELETE` and `/traffic/clear`; replacing a whole list (`PATCH /state/rules`, `/state/dns`, `/state/dns/rules`) and `/backup/import`; `/snapshots/{name}/restore`; `/action/stop`; every change of a remote machine and pairing with one; raw calls; pairing, unpairing and settings of the local service; `/impair/*` |
+| `dangerous` | Every `DELETE` and `/traffic/clear`; replacing a whole list (`PATCH /state/rules`, `/state/dns`, `/state/dns/rules`) and `/backup/import`; `/snapshots/{name}/restore`; `/state/saved/load`, `/state/new`, `/state/copy-from`; `/settings/storage`; `/taildrop/send`; `/action/stop`; every change of a remote machine and pairing with one; raw calls; pairing, unpairing and settings of the local service; `/impair/*` |
 
 The class does not limit anyone who has the token: it is for a caller that decides whether to ask a person first. An endpoint added without a class is reported as `dangerous`.
 
@@ -239,7 +239,8 @@ Switch on or off, read, change, move or delete one record; the others stay as th
 | DELETE | `/state/folders?folder=&keep_servers=1` | — | Deletes a folder and leaves its servers in the root, like **Move nodes to root**. Reply: `deleted`, `moved:[{from, tag}]`, `affected`, `warnings?` |
 | POST | `/state/folders/fill?folder=` | `{"subscription":"<id or name>"}` | Like **Fill from subscription…**: puts the nodes of the subscription into the folder; repeated, it refreshes them. Reply: `folder`, `added`, `warnings?` |
 | GET | `/state/subscriptions` | — | `{"subscriptions":[{id, name, url, enabled, nodes, nodes_enabled, tag_prefix?, tag_postfix?, replace?, update_interval_hours?, detour?, identity?, relays_in_directions, import_rules?, import_rules_enabled, last_status?, last_success_at?, last_error?}]}`; `?subscription=<id or name>` — `{subscription, nodes:[{tag, kind, type?, enabled, off_by?, off_reason?, in_config, config_tag?, not_in_config_because?}], record, config_stale}` |
-| POST | `/state/subscriptions` | `{"url":"…", "name"?, "tag_prefix"?, "update_interval_hours"?, "enabled"?}` | Adds a subscription at the end of the list. Its nodes come with `POST /action/update-subs`. Not an http(s) address, an address or a name already in the list → `422` |
+| POST | `/state/subscriptions` | `{"url":"…", "name"?, "tag_prefix"?, "update_interval_hours"?, "enabled"?}` | Adds a subscription at the end of the list. Its nodes come with `POST /state/subscriptions/refresh`. Not an http(s) address, an address or a name already in the list → `422` |
+| POST | `/state/subscriptions/refresh?subscription=&wait=` | — | Downloads one subscription again, like the refresh button of its row; a switched off one too. The others are not touched. Reply: `{ok, changed, subscription, added:[…], removed:[…], config_rebuilt}` — tags of the nodes that came and went; `changed:false` — the provider sent the same. Not downloaded → `502` `{error, subscription}`, the previous nodes stay. `wait` — seconds, 1..60: later than that → `504` `{"error":{"code":"still_loading","message"}}`, the download goes on; without `wait` the reply comes when it is over |
 | DELETE | `/state/subscriptions?subscription=` | — | Deletes a subscription with its nodes; links to them are removed as in `DELETE /state/folders` |
 | PATCH | `/state/subscriptions/enabled?subscription=` | `{"enabled":bool}` | A whole subscription |
 | GET | `/state/chains`, `/state/groups` | — | Saved chains `{"chains":[{tag, enabled, folder_id?, folder?, hops, interrupt_exist_connections, rewrite?, warnings?, used_by}]}` and auto groups `{"groups":[{…, group_type, members, strategy, broken_members?, used_by}]}`; `?tag=&folder=` — one, with its `record`. `broken_members` — members that will not get into the config, with `reason` |
@@ -407,6 +408,8 @@ Every change answers `{ok, changed, diff_summary?, config_rebuilt}` and the reco
 | GET | `/settings` | `{"settings":{…}}` — the common settings as they act now, and `languages`; a setting this system does not have is absent |
 | PATCH | `/settings` | Any of `subscription_auto_update_disabled`, `default_subscription_reload`, `default_subscription_max_nodes`, `auto_ping_after_connect_disabled`, `subscription_send_hwid`, `hwid`, `subscription_device_model_hashed`, `ping_test_url`, `ping_test_all_concurrency`, `ping_test_timeout_ms`, `daemon_stop_vpn_on_exit`, `lang`, `hide_app_from_dock` (macOS), `elevate_on_start_for_tun`, `autostart`, `autostart_connect` (64-bit Windows). One refused — nothing is changed, `422` names the field |
 | POST | `/settings/translations/download` | Downloads the translations; reply: `downloaded`, `languages` |
+| GET | `/settings/storage` | `{"storage":{portable, can_change, reason?, data, move_to?, leftover?, last_error?}}` — where the data is and whether portable mode can be changed now; `last_error` — why the change asked for here failed |
+| PATCH | `/settings/storage` | `{"portable":true\|false}` — portable mode, like **Portable** on the Settings tab. The data moves and **the launcher restarts**: `202` `{ok, changed, restarting:true, from, to}` comes before that, then the API does not answer for a while. Afterwards `GET /settings/storage` shows the new mode or `last_error`. Not possible now (macOS, the VPN is on, the program folder is read-only, administrator rights) → `409` with the reason |
 | POST | `/action/download-template` | Downloads the config template; it acts from the next build |
 
 ```bash
@@ -438,7 +441,7 @@ Export writes **format 1.0** only: the file is the launcher state, so per-node r
 |---|---|---|
 | GET | `/backup/formats` | `{"reads":[1,2],"writes":["1.0"],"default":"1.0"}` — `reads` are the `lx_backup` markers import understands, `writes` the format names `?format=` accepts |
 | GET | `/backup/export` | The backup file (format 1.0) as the response body. Directions carry their merged body — template or preset plus patches, the same as `/state/outbounds/resolved`. `?format=` may be omitted or `1.0`; `?format=0.12` answers `400` (`format 0.12 is no longer written; import still reads it`). `?envelope=1` wraps the file as `{format, file_name, file, warnings}` |
-| POST | `/backup/import` | Body = a backup file of format 1.0 or 0.x. Merges it into the state, saves, then rebuilds `config.json`. A running core is not restarted and keeps the previous config: call `/action/reconnect` |
+| POST | `/backup/import` | Body = a backup file of format 1.0 or 0.x. Merges it into the state, saves, then rebuilds `config.json`. A running core is not restarted and keeps the previous config: call `/action/reconnect`. Reply: `{ok, format, warnings, applied, config_rebuilt}`; `applied` counts what was taken by kind, `vars` — the settings written, the default Direction among them |
 
 Export losses are never silent: without the envelope the codes travel in the `X-Backup-Warnings` header as a JSON array; with `?envelope=1` they are the `warnings` field. The plain response also carries `Content-Disposition` with the same suggested filename the UI offers.
 
@@ -547,6 +550,28 @@ The settings of this computer under a name and the way back to them without rest
 - Files: `bin/snapshots/<name>.json` in the data folder, with the keys, like `state.json`. The launcher deletes a
   snapshot a day after it was taken: by a timer, and at the next start if it was closed.
 - `ai_step` and `ai_start` belong to the AI chat: they are listed and restored, not made or deleted (`409`).
+
+<a id="saved-states"></a>
+## Saved states, New and Clone from `/state/saved`
+
+**Save State**, **Load State**, **New** and **Clone from** of the Configurator. Every call also works for a machine, under
+`/remote/machines/{id}/state/…`; a machine has its own saved states.
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| GET | `/state/saved` | — | `{"saved":[{name, comment?, created_at, updated_at}], "current":{comment?, created_at, updated_at}\|null}`, newest first |
+| POST | `/state/saved` | `{"name":"…", "comment"?, "overwrite"?}` | Saves the current settings under a name, `201` with the list. A taken name without `overwrite:true` → `409` |
+| DELETE | `/state/saved?name=` | — | Deletes a saved state, answers with the list |
+| POST | `/state/saved/load` | `{"name":"…", "save_current_as"?}` | Replaces **all** the settings with a saved state. Reply: `loaded`, `saved_as?` |
+| POST | `/state/new` | optional `{"save_current_as":"…"}` | Replaces **all** the settings with the ones of the template: no servers, no subscriptions, no WARP registrations. Reply: `saved_as?` |
+| POST | `/state/copy-from` | `{"from":"local"\|"<machine id>", "save_current_as"?}` | Replaces **all** the settings with a copy of the ones of this computer or of a machine. What belongs to the hardware stays its own: the outbound interface, gateway mode and its LAN interfaces, the Clash API address and secret. Reply: `copied:{subscriptions, servers, chains, directions, rules, vars}`, `not_copied:[…]`, `saved_as` |
+
+- `save_current_as` saves the settings that were here first; a taken name → `409`, nothing is changed. Loading a state and
+  **New** lose them without it. A copy always saves them, by itself under `before-clone-<date>`.
+- A saved state and a [snapshot](#snapshots-snapshots) are different things. A saved state stays until it is deleted, a
+  machine can have it too, and it holds only the settings of the Configurator. A snapshot lives a day, only on this
+  computer, and also returns the VPN, the chosen nodes and the User-Agent.
+- An open Configurator of the same computer or machine offers to read the new settings.
 
 ---
 
@@ -734,7 +759,7 @@ Linux and Win7 without `/daemon/*`).
 | POST | `/remote/machines/import` | `{"path":"…/bin/remote-daemons.json"}` — the machines of another copy of the launcher with their keys and settings; an address already here is passed over. Reply: `added`, `machines` |
 | GET/PATCH/DELETE | `/remote/machines/{id}` | Get / update `{name?,addr?,goos?,goarch?,ssh?,init_system?,secret?,auto_deploy_subscriptions?}` / remove (response warns: access is NOT revoked on the daemon side). `ssh` — `user@host[:port]` for the Service window's commands, `""` resets to `root@<host of addr>`; `init_system` — `""` (default by architecture) \| `systemd` \| `procd`; a value that does not parse → `400` |
 | POST | `/remote/machines/{id}/repair` | Re-pair `{invite, addr?, secret?}` with a fresh client key; the machine's profile is kept |
-| POST | `/remote/machines/{id}/profile/copy-from` | Copy wizard profile `{source_id, overwrite?}`; existing state without `overwrite=true` → `409` |
+| POST | `/remote/machines/{id}/profile/copy-from` | Copy wizard profile `{source_id, overwrite?}`; existing state without `overwrite=true` → `409`. Copies what belongs to the hardware too; a copy that leaves it, also from this computer — [`…/state/copy-from`](#saved-states) |
 
 A machine entry (list, `GET`, `PATCH`, pairing) also carries the Service window fields ([SPEC 161](../SPECS/161-F-C-MACHINE_SERVICE_WINDOW/SPEC.md)), each omitted while empty: `ssh`, `init_system`, `core_warn_ack` (the core version for which Deploy no longer warns that the core is older than required) and `passport` — the last daemon passport cached in the registry (`version`, `executable`, `log_path`, `listen`, `tls`, `seen_at`), so the paths are known while the daemon is down. The state dir stays in `state_dir`.
 [SPEC 164](../SPECS/164-F-C-MACHINE_SUBSCRIPTION_AUTO_DEPLOY/SPEC.md) adds `auto_deploy_subscriptions` (bool, always present) and `last_auto_deploy`
@@ -773,6 +798,7 @@ import answers `config_rebuilt:false`; follow it with `…/config/rebuild`.
 `POST …/proxies/switch {group,name}`, `POST …/proxies/delay {name, url?, timeout_ms?}`,
 `GET …/pool?group=`, `GET …/rules`, `GET …/outbounds`, `GET …/status`,
 `GET/DELETE …/connections`, `DELETE …/connections/{conn_id}`,
+`GET …/taildrop/devices?tag=`, `POST …/taildrop/send` ([Taildrop](#taildrop)),
 `GET …/dns/queries?duration=5s&max=200`, `GET …/logs?duration=&max=&level=&q=&tail=`,
 `GET …/host`, `GET …/host/interfaces`, `GET …/clients`,
 `PUT/DELETE …/clients/{key}/label`. Stream sources are served as windows
@@ -912,6 +938,18 @@ and the status are JSON in the core's config schema (sing-box-lx
 
 Core errors map to HTTP: no such outbound — 404, not an impair outbound or
 invalid JSON — 400, core not running — 409, core without impair control — 501.
+
+<a id="taildrop"></a>
+## Taildrop `/taildrop/*`
+
+Files and text for the devices of a tailnet, like **Send file…** and **Send text…** in the window of a Tailscale server. Daemon mode of this computer; for a machine — `/remote/machines/{id}/taildrop/…`, the file is still the one of this computer.
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/taildrop/devices?tag=` | `{tag, can_share_files, devices:[{id, name, os?, user?, online, can_send}]}`; `tag` — `config_tag` of a running Tailscale server |
+| POST | `/taildrop/send` | `{"tag":"…", "to":"<id or name>", …}` and exactly one of `path` — the full path of a file, `text` — for the clipboard of the device, `url` — a link to open there. Reply when it is delivered: `{ok, to:{id, name}, name?, size?}` |
+
+Class `dangerous`: what is sent cannot be taken back. Text and links need this launcher or L×Box on the other side. `422` names the field: the device is offline or does not take files, the path is not full or leads to a folder, the text is empty or too large. Several devices with one name → `409`, repeat with the `id`. Not delivered → `502`.
 
 ### Measurements of the local core and the test scenario
 
@@ -1061,6 +1099,8 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 | `core/debugapi/aichat_endpoints.go` | `/aichat/*` |
 | `core/debugapi/core_wait.go`, `core/core_run.go` | `/action/start`, `/action/reconnect`, `/action/stop` |
 | `core/debugapi/snapshots_endpoints.go`, `core/settings_snapshots.go` | `/snapshots` |
+| `core/debugapi/saved_states_endpoints.go`, `core/state/saved.go` | `/state/saved`, `/state/new`, `/state/copy-from` |
+| `core/debugapi/storage_endpoints.go`, `taildrop_endpoints.go` | `/settings/storage`, `/taildrop/*` |
 | `core/debugapi/settings_endpoints.go` | `/settings/*` |
 | `core/debugapi/remote_endpoints.go` | `/remote/machines`, pairing, deploy, commands of a machine |
 | `core/debugapi/remote_assistant_endpoints.go` | `/remote/machines/{id}/assistant/*`, `chains`, `impair`, `outbounds/{node}/config`, `state/log-level` |
