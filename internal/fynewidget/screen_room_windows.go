@@ -24,6 +24,7 @@ func screenRoom() (fyne.Size, bool) {
 	const (
 		spiGetWorkArea = 0x30
 		logPixelsX     = 88
+		smScreenHeight = 1
 		smCaption      = 4
 		smSizeFrame    = 33
 		smPaddedBorder = 92
@@ -52,8 +53,16 @@ func screenRoom() (fyne.Size, bool) {
 	// Fyne округляет масштаб до десятых.
 	scale := float32(math.Round(float64(float32(dpi)/96*user*10)) / 10)
 
+	// Fyne центрирует содержимое по всему экрану, а не по рабочей области:
+	// половина высоты не должна доставать ни до панели задач, ни заголовком до
+	// верхнего края.
+	middle := metric(smScreenHeight) / 2
+	above := middle - float32(area.top) - metric(smCaption) - frame/2
+	below := float32(area.bottom) - middle
+	height := 2 * fyne.Min(above, below)
+
 	return fyne.NewSize(
 		(float32(area.right-area.left)-frame)/scale,
-		(float32(area.bottom-area.top)-metric(smCaption)-frame)/scale,
+		height/scale,
 	), true
 }
