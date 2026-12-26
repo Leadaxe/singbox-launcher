@@ -28,7 +28,7 @@ func (ac *AppController) GroupNowDirect(machineID, group string) bool {
 	if err != nil {
 		return false
 	}
-	defer t.Close()
+	defer func() { _ = t.Close() }()
 	return groupNowDirect(services.GroupLookup(t), group)
 }
 
