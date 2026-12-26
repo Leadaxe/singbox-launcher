@@ -66,6 +66,7 @@ var (
 	Refresh       = themed("refresh")
 	Saved         = themed("saved")
 	Switch        = themed("switch")
+	Order         = themed("order")
 	SortName      = themed("sort-name")
 	SortNameDesc  = themed("sort-name-desc")
 	SortDelay     = themed("sort-ping")
