@@ -238,7 +238,8 @@ type enableOp func(st *state.State, q url.Values, on bool) (change, error)
 
 // enabledWith — PATCH <вещь>/enabled с телом {"enabled": bool}. С ?dry_run=1
 // ничего не пишется: ответ говорит, изменится ли вещь, а отказ — тот же, что у
-// настоящего вызова. Так карточка AI-чата узнаёт, предлагать ли «Выключить».
+// настоящего вызова, кроме слов ядра: его спрашивает только настоящий. Так
+// карточка AI-чата узнаёт, предлагать ли «Выключить».
 func (s *Server) enabledWith(op enableOp) stateHandler {
 	return func(w http.ResponseWriter, r *http.Request, acc stateAccess) {
 		if !methodAllowed(w, r, http.MethodPatch) {
@@ -256,7 +257,33 @@ func (s *Server) enabledWith(op enableOp) stateHandler {
 			s.tryItem(w, acc, func(st *state.State) (change, error) { return op(st, q, *req.Enabled) })
 			return
 		}
-		s.changeItem(w, acc, func(st *state.State) (change, error) { return op(st, q, *req.Enabled) })
+		// Негодный сервер включаемой папки или подписки выключит сборка, остальные
+		// работают; ответ его называет.
+		container, out := "", map[string]any(nil)
+		if *req.Enabled {
+			acc = s.coreCheckedNodes(acc, enabledField, ownNodes{
+				has: func(l state.NodeLink) bool { return container != "" && l.FolderID == container },
+				rejected: func(_ *state.State, list []RejectedNode) error {
+					rows := make([]map[string]string, len(list))
+					for i, n := range list {
+						rows[i] = map[string]string{"tag": n.Link.Tag, "reason": n.Reason}
+					}
+					out["core_rejected"] = rows
+					return nil
+				},
+			})
+		}
+		s.changeItem(w, acc, func(st *state.State) (change, error) {
+			c, err := op(st, q, *req.Enabled)
+			out = c.out
+			if v, ok := c.out["folder"].(stateedit.FolderView); ok {
+				container = v.ID
+			}
+			if v, ok := c.out["subscription"].(stateedit.SubscriptionView); ok {
+				container = v.ID
+			}
+			return c, err
+		})
 	}
 }
 
@@ -684,6 +711,8 @@ func decodeBodyPatch(raw json.RawMessage) (map[string]interface{}, error) {
 
 func (s *Server) dnsServerPatch(w http.ResponseWriter, r *http.Request, acc stateAccess) {
 	var req struct {
+		Kind    *string            `json:"kind"`
+		Ref     *string            `json:"ref"`
 		Enabled *bool              `json:"enabled"`
 		Tag     *string            `json:"tag"`
 		Body    json.RawMessage    `json:"body"`
@@ -694,7 +723,7 @@ func (s *Server) dnsServerPatch(w http.ResponseWriter, r *http.Request, acc stat
 	if err == nil {
 		body, err = decodeBodyPatch(req.Body)
 	}
-	if err == nil && req.Enabled == nil && req.Tag == nil && body == nil && req.Vars == nil {
+	if err == nil && req.Kind == nil && req.Ref == nil && req.Enabled == nil && req.Tag == nil && body == nil && req.Vars == nil {
 		err = errors.New("nothing to change: send enabled, tag, body or vars")
 	}
 	if err != nil {
@@ -702,14 +731,19 @@ func (s *Server) dnsServerPatch(w http.ResponseWriter, r *http.Request, acc stat
 		return
 	}
 	q := r.URL.Query()
-	s.changeItem(w, acc, func(st *state.State) (change, error) {
+	field := "body"
+	if body == nil && req.Vars != nil {
+		field = "vars"
+	}
+	s.changeItem(w, s.coreChecked(acc, field), func(st *state.State) (change, error) {
 		res, err := s.dnsEditor(st).PatchServer(q.Get("tag"), stateedit.DNSServerPatch{
+			Kind: req.Kind, Ref: req.Ref,
 			Enabled: req.Enabled, Tag: req.Tag, Body: body, Vars: req.Vars, Target: strings.TrimSpace(q.Get("target")),
 		})
 		if err != nil {
 			return change{}, err
 		}
-		c := change{out: map[string]any{"server": res.Server}, summary: fmt.Sprintf("dns.servers: %q changed", res.Server.Tag), changed: true}
+		c := change{out: map[string]any{"server": res.Server}, summary: fmt.Sprintf("dns.servers: %q changed", res.Server.Tag), changed: res.Changed}
 		dnsServerExtras(c.out, res)
 		return c, nil
 	})
@@ -730,6 +764,9 @@ func dnsRuleGet(w http.ResponseWriter, r *http.Request, acc stateAccess) {
 
 func (s *Server) dnsRulePatch(w http.ResponseWriter, r *http.Request, acc stateAccess) {
 	var req struct {
+		Kind    *string         `json:"kind"`
+		ID      *string         `json:"id"`
+		Ref     *string         `json:"ref"`
 		Enabled *bool           `json:"enabled"`
 		Name    *string         `json:"name"`
 		Body    json.RawMessage `json:"body"`
@@ -739,19 +776,21 @@ func (s *Server) dnsRulePatch(w http.ResponseWriter, r *http.Request, acc stateA
 	if err == nil {
 		body, err = decodeBodyPatch(req.Body)
 	}
-	if err == nil && req.Enabled == nil && req.Name == nil && body == nil {
+	if err == nil && req.Kind == nil && req.ID == nil && req.Ref == nil && req.Enabled == nil && req.Name == nil && body == nil {
 		err = errors.New("nothing to change: send enabled, name or body")
 	}
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid body: " + err.Error()})
 		return
 	}
-	s.changeItem(w, acc, func(st *state.State) (change, error) {
-		rule, err := s.dnsEditor(st).PatchRule(r.URL.Query().Get("key"), stateedit.DNSRulePatch{Enabled: req.Enabled, Name: req.Name, Body: body})
+	s.changeItem(w, s.coreChecked(acc, "body"), func(st *state.State) (change, error) {
+		rule, changed, err := s.dnsEditor(st).PatchRule(r.URL.Query().Get("key"), stateedit.DNSRulePatch{
+			Kind: req.Kind, ID: req.ID, Ref: req.Ref, Enabled: req.Enabled, Name: req.Name, Body: body,
+		})
 		if err != nil {
 			return change{}, err
 		}
-		return change{out: map[string]any{"rule": rule}, summary: fmt.Sprintf("dns.rules: #%d changed", rule.Index), changed: true}, nil
+		return change{out: map[string]any{"rule": rule}, summary: fmt.Sprintf("dns.rules: #%d changed", rule.Index), changed: changed}, nil
 	})
 }
 

@@ -115,12 +115,44 @@ type AddedServer struct {
 	Warnings []string `json:"warnings"`
 	// Detour — цель дозвона узла; nil — без detour.
 	Detour *state.NodeLink `json:"detour,omitempty"`
+	// line — место во вводе, как у SkippedInput.
+	line int
 }
 
 // AddServersResult — исход добавления: легшие узлы и пропущенные части ввода.
 type AddServersResult struct {
 	Added   []AddedServer
 	Skipped []SkippedInput
+}
+
+// Refuse убирает только что добавленный узел l и переносит его в пропущенные. Ссылка
+// соседа по вставке на него остаётся: снятая молча, она не оставила бы следа, а
+// недоступную сборка называет.
+func (r *AddServersResult) Refuse(st *state.State, l state.NodeLink, reason string) {
+	for i, a := range r.Added {
+		if a.Tag != l.Tag || a.FolderID != l.FolderID {
+			continue
+		}
+		r.Added = append(r.Added[:i:i], r.Added[i+1:]...)
+		r.Skipped = append(r.Skipped, SkippedInput{Line: a.line, Tag: a.Tag, Reason: reason})
+		break
+	}
+	src, node := state.FindNodeByLink(st.Sources, l)
+	for i := range st.Sources {
+		if &st.Sources[i] != src {
+			continue
+		}
+		if l.FolderID == "" {
+			st.Sources = append(st.Sources[:i:i], st.Sources[i+1:]...)
+			return
+		}
+		for k := range src.Nodes {
+			if &src.Nodes[k] == node {
+				src.Nodes = append(src.Nodes[:k:k], src.Nodes[k+1:]...)
+				return
+			}
+		}
+	}
 }
 
 // parsedServer — узел, разобранный из ввода, с местом во вводе.
@@ -264,7 +296,9 @@ func AddServers(st *state.State, td *template.TemplateData, req AddServersReques
 		if pl.p.detour != "" {
 			n.Detour = config.PastedDetourLink(pl.p.detour, final, folderID)
 		}
-		res.Added = append(res.Added, addedView(*n, folderID))
+		view := addedView(*n, folderID)
+		view.line = pl.p.line
+		res.Added = append(res.Added, view)
 	}
 	return res, nil
 }

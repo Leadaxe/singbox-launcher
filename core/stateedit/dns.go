@@ -32,6 +32,7 @@ func AddDNSServer(st *state.State, td *template.TemplateData, srv state.DNSServe
 	if len(srv.Vars) > 0 {
 		return fieldErr("vars", "vars are allowed only on kind=template")
 	}
+	srv.Body = mergeBody(srv.Body, nil) // тело запроса не правится
 	tag := strings.TrimSpace(srv.Tag)
 	if bodyTag, ok := srv.Body["tag"].(string); ok {
 		bodyTag = strings.TrimSpace(bodyTag)

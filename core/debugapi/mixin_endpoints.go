@@ -104,7 +104,7 @@ func (s *Server) mixinAdd(w http.ResponseWriter, r *http.Request, acc stateAcces
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "body must contain target and op"})
 		return
 	}
-	s.changeItem(w, acc, func(st *state.State) (change, error) {
+	s.changeItem(w, s.coreChecked(acc, "value"), func(st *state.State) (change, error) {
 		m, err := req.apply(mixin.Mixin{ID: state.MakeULID(), Enabled: true, Value: json.RawMessage("null")})
 		if err != nil {
 			return change{}, err
@@ -119,7 +119,7 @@ func (s *Server) mixinPatch(w http.ResponseWriter, r *http.Request, acc stateAcc
 	if !ok {
 		return
 	}
-	s.changeItem(w, acc, func(st *state.State) (change, error) {
+	s.changeItem(w, s.coreChecked(acc, "value"), func(st *state.State) (change, error) {
 		at, err := findMixin(st, r.URL.Query().Get("id"))
 		if err != nil {
 			return change{}, err

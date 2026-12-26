@@ -85,6 +85,8 @@ type AppController struct {
 	// Ожидание в ней долгое, поэтому из UI-потока её не проходят и CmdMutex
 	// при этом не держат (ProcessService.Start).
 	rebuildGate rebuildGate
+	// verdicts — ответы ядра при проверке правки до записи (edit_check.go).
+	verdicts editVerdicts
 
 	// --- Process State ---
 	SingboxCmd                  *exec.Cmd

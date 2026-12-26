@@ -253,12 +253,12 @@ func TestStateDNSPatchValid(t *testing.T) {
 	base, _ := newTestServer(t, ff)
 	// SPEC 160: PATCH замещает секцию целиком и требует ОБА ключа —
 	// пустой `rules` здесь явный сброс, а не забытый список.
-	body := []byte(`{"final":"cloudflare_doh","servers":[{"kind":"template","tag":"cloudflare_doh","enabled":true}],"rules":[]}`)
+	body := []byte(`{"final":"cf","servers":[{"kind":"user","tag":"cf","enabled":true,"body":{"type":"udp","server":"1.1.1.1"}}],"rules":[]}`)
 	status, raw := doJSON(t, authedReq(t, "PATCH", base+"/state/dns", body), nil)
 	if status != 200 {
 		t.Fatalf("status: %d body=%s", status, raw)
 	}
-	if ff.savedState == nil || ff.savedState.DNS.Final != "cloudflare_doh" {
+	if ff.savedState == nil || ff.savedState.DNS.Final != "cf" {
 		t.Errorf("save: %+v", ff.savedState)
 	}
 }

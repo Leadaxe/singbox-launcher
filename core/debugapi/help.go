@@ -118,6 +118,7 @@ func docOf(e apiEndpoint) endpointDoc {
 		return endpointDoc{}
 	}
 	text := strings.Replace(doc.Description, rebuiltNote, "", 1)
+	text = strings.Replace(strings.Replace(text, coreNote, "", 1), coreOnNote, "", 1) // ядра машины рядом нет
 	text = strings.Replace(text, noRebuild, "", 1) + remoteMirrorNote
 	if e.Method != http.MethodGet {
 		text += remoteMirrorBuild

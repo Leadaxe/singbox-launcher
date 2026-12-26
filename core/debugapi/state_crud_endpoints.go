@@ -148,34 +148,46 @@ func (s *Server) stateServersWith(w http.ResponseWriter, r *http.Request, acc st
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid body: " + err.Error()})
 			return
 		}
-		added := 0
-		var out map[string]any
-		if !s.editStateField(w, acc, stateedit.DetourField, func(st *state.State) error {
+		var res *stateedit.AddServersResult
+		checked := s.coreCheckedNodes(acc, "input", ownNodes{
+			has: func(l state.NodeLink) bool {
+				for _, a := range res.Added {
+					if a.Tag == l.Tag && a.FolderID == l.FolderID {
+						return true
+					}
+				}
+				return false
+			},
+			rejected: func(st *state.State, list []RejectedNode) error {
+				for _, n := range list {
+					res.Refuse(st, n.Link, "the core does not accept it: "+n.Reason)
+				}
+				return unlessChanged(len(res.Added) > 0, nil)
+			},
+		})
+		if !s.editStateField(w, checked, stateedit.DetourField, func(st *state.State) error {
 			addReq := stateedit.AddServersRequest{Input: req.Input, Folder: req.Folder, Tag: req.Tag}
 			if req.Detour != nil {
 				addReq.Detour = &stateedit.DetourRef{Tag: req.Detour.Tag, Folder: req.Detour.Folder}
 			}
-			res, err := stateedit.AddServers(st, s.editTemplate(), addReq)
-			if err != nil {
+			var err error
+			if res, err = stateedit.AddServers(st, s.editTemplate(), addReq); err != nil {
 				return err
 			}
-			where := "root"
-			if len(res.Added) > 0 && res.Added[0].FolderID != "" {
-				where = "folder " + res.Added[0].FolderID
-			}
-			out = map[string]any{
-				"diff_summary": []string{fmt.Sprintf("servers: +%d (%s), %d skipped", len(res.Added), where, len(res.Skipped))},
-				"added":        res.Added,
-				"skipped":      res.Skipped,
-			}
-			if added = len(res.Added); added == 0 {
-				return state.ErrUnchanged
-			}
-			return nil
+			return unlessChanged(len(res.Added) > 0, nil)
 		}) {
 			return
 		}
-		if added == 0 {
+		where := "root"
+		if len(res.Added) > 0 && res.Added[0].FolderID != "" {
+			where = "folder " + res.Added[0].FolderID
+		}
+		out := map[string]any{
+			"diff_summary": []string{fmt.Sprintf("servers: +%d (%s), %d skipped", len(res.Added), where, len(res.Skipped))},
+			"added":        res.Added,
+			"skipped":      res.Skipped,
+		}
+		if len(res.Added) == 0 {
 			// Состояние не тронуто, конфиг пересобирать незачем.
 			out["ok"] = true
 			out["config_rebuilt"] = false
@@ -464,7 +476,7 @@ func (s *Server) stateRuleAddWith(w http.ResponseWriter, r *http.Request, acc st
 	rule := req.Rule
 	rule.Enabled = req.Enabled == nil || *req.Enabled
 	var out map[string]any
-	if !s.editState(w, acc, func(st *state.State) error {
+	if !s.editState(w, s.coreChecked(acc, "body"), func(st *state.State) error {
 		num, err := stateedit.AddRule(st, s.editTemplate(), s.recordVarDeclsFor(st), rule)
 		if err != nil {
 			return err
@@ -563,7 +575,7 @@ func (s *Server) stateDNSServersWith(w http.ResponseWriter, r *http.Request, acc
 		srv := req.DNSServer
 		srv.Enabled = req.Enabled == nil || *req.Enabled
 		var out map[string]any
-		if !s.editState(w, acc, func(st *state.State) error {
+		if !s.editState(w, s.coreChecked(acc, "body"), func(st *state.State) error {
 			if err := stateedit.AddDNSServer(st, s.editTemplate(), srv); err != nil {
 				return err
 			}
@@ -627,7 +639,7 @@ func (s *Server) stateDNSRuleAddWith(w http.ResponseWriter, r *http.Request, acc
 		return
 	}
 	var out map[string]any
-	if !s.editState(w, acc, func(st *state.State) error {
+	if !s.editState(w, s.coreChecked(acc, "rule"), func(st *state.State) error {
 		idx, err := stateedit.AddDNSRule(st, req.Rule)
 		if err != nil {
 			return err

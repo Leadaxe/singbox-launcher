@@ -375,7 +375,7 @@ func (l *coreRejectLoop) run(first buildRound, rebuild func() (buildRound, error
 
 		// Отправленный конфиг — тот, что видело ядро: для формы
 		// декодирования индекс сопоставляется по его массивам (§9.3).
-		rej, named2, stop := l.nextVictim(checkErr, round.NodeLinks, corereject.SentConfigFromJSON(checkJSON), named)
+		rej, named2, stop := l.nextVictim(checkErr, round.NodeLinks, checkJSON, named)
 		if stop {
 			return out, nil
 		}
@@ -438,26 +438,27 @@ type coreRejectVictim struct {
 func (l *coreRejectLoop) nextVictim(
 	checkErr error,
 	links map[string]state.NodeLink,
-	sent corereject.SentConfig,
+	sent []byte,
 	named map[string]bool,
 ) (coreRejectVictim, map[string]bool, bool) {
 	tags := make(map[string]bool, len(links))
 	for tag := range links {
 		tags[tag] = true
 	}
-	rej, ok := corereject.ParseSent(checkErr.Error(), corereject.TagsOf(tags), sent)
+	rej, ok := corereject.ParseSent(checkErr.Error(), corereject.TagsOf(tags), corereject.SentConfigFromJSON(sent))
 	if !ok {
 		debuglog.InfoLog("corereject: the core error does not name a node of ours — no automatic action")
 		return coreRejectVictim{}, named, true
 	}
+	rej = blameChain(func(cfg []byte) error { return checkConfigBytes(l.check, l.singbox, l.configPath, cfg) },
+		sent, rej, corereject.TagsOf(tags), true)
 	if named[rej.Tag] {
 		debuglog.WarnLog("corereject: tag %q named twice — stopping (PARSING_PRINCIPLES §9.5)", rej.Tag)
 		return coreRejectVictim{}, named, true
 	}
 	link, has := links[rej.Tag]
 	if !has || link.Tag == "" {
-		// Невозможно после Parse (он сопоставляет по тем же тегам), но
-		// полагаться на это молча нельзя.
+		// Цепочку, которая испортила сервер, изменил миксин: выключать нечего.
 		return coreRejectVictim{}, named, true
 	}
 	named[rej.Tag] = true
@@ -468,7 +469,7 @@ func (l *coreRejectLoop) nextVictim(
 // цикл держал её переменной поля и тест подставлял сценарий вместо запуска
 // ядра.
 func coreRejectCheck(singboxPath, configPath string) error {
-	return validateConfigViaSingBox(singboxPath, configPath)
+	return coreCheckRun(singboxPath, configPath)
 }
 
 // stateNodeLinks — карта «финальный тег → узел состояния» из результата
@@ -743,6 +744,9 @@ func (ac *AppController) disableNodeNamedByCoreAt(errText string, sentConfig []b
 	if !ok {
 		return false
 	}
+	rej = blameChain(func(cfg []byte) error {
+		return checkConfigBytes(coreRejectCheck, ac.FileService.SingboxPath, ac.FileService.ConfigPath, cfg)
+	}, sentConfig, rej, corereject.TagsOf(tags), false)
 	link, has := links[rej.Tag]
 	if !has || link.Tag == "" {
 		return false

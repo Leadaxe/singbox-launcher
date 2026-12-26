@@ -33,6 +33,8 @@ import (
 type SentConfig struct {
 	Outbounds []string
 	Endpoints []string
+	// Chains — теги цепочек: четвёртая форма называет только их.
+	Chains map[string]bool
 }
 
 // SentConfigFromJSON снимает теги outbounds[] и endpoints[] с собранного
@@ -41,7 +43,8 @@ type SentConfig struct {
 func SentConfigFromJSON(data []byte) SentConfig {
 	var raw struct {
 		Outbounds []struct {
-			Tag string `json:"tag"`
+			Tag  string `json:"tag"`
+			Type string `json:"type"`
 		} `json:"outbounds"`
 		Endpoints []struct {
 			Tag string `json:"tag"`
@@ -53,9 +56,13 @@ func SentConfigFromJSON(data []byte) SentConfig {
 	out := SentConfig{
 		Outbounds: make([]string, 0, len(raw.Outbounds)),
 		Endpoints: make([]string, 0, len(raw.Endpoints)),
+		Chains:    map[string]bool{},
 	}
 	for _, o := range raw.Outbounds {
 		out.Outbounds = append(out.Outbounds, o.Tag)
+		if o.Type == "chain" {
+			out.Chains[o.Tag] = true
+		}
 	}
 	for _, e := range raw.Endpoints {
 		out.Endpoints = append(out.Endpoints, e.Tag)
@@ -63,9 +70,10 @@ func SentConfigFromJSON(data []byte) SentConfig {
 	return out
 }
 
-// ParseSent — разбор отказа ядра по трём нормативным формам §9.1: форма без
-// `initialize` (tagged.go), затем initialize (сопоставление по тегу), при «не
-// назван» — форма декодирования (индекс → тег по отправленному конфигу).
+// ParseSent — разбор отказа ядра по четырём нормативным формам §9.1: форма без
+// `initialize` (tagged.go) и отказ цепочки (chain.go), затем initialize
+// (сопоставление по тегу), при «не назван» — форма декодирования (индекс → тег по
+// отправленному конфигу).
 //
 // Во всех формах узел считается названным только когда финальный тег есть в
 // tags (§9.3: тег без узла сопоставленным не считается).
@@ -73,10 +81,13 @@ func ParseSent(out string, tags TagSet, sent SentConfig) (Rejection, bool) {
 	if strings.TrimSpace(out) == "" || tags == nil {
 		return Rejection{}, false
 	}
-	// Третья форма первой: она узнаётся только в начале отказа, а внутри её тега и
-	// текста может стоять что угодно, похожее на две другие.
+	// Третья и четвёртая формы первыми: они узнаются только в начале отказа, а
+	// внутри их тега и текста может стоять что угодно, похожее на две другие.
 	for _, line := range strings.Split(out, "\n") {
 		if r, found := parseTaggedLine(strings.TrimRight(line, "\r \t"), tags); found {
+			return r, r.Tag != ""
+		}
+		if r, found := parseChainLine(strings.TrimRight(line, "\r \t"), tags, sent.Chains); found {
 			return r, r.Tag != ""
 		}
 	}

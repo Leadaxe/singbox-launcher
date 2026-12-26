@@ -568,6 +568,9 @@ type varRowStore struct {
 	// первым вариантом при построении строки, а дописывается в список:
 	// значение записи могло приехать из чужого шаблона (Л4).
 	keepForeignEnum bool
+	// noRuleActions — `reject` и `drop` не предлагаются: это действия правила, а
+	// не выходы.
+	noRuleActions bool
 }
 
 // settingsVarRowStore — хранилище вкладки Settings: model.SettingsVars.
@@ -822,6 +825,9 @@ func buildVarRow(presenter *wizardpresentation.WizardPresenter, model *wizardmod
 				opts = wizardbusiness.GetRootTargetOptions(model)
 			}
 			picks = wizardbusiness.EnsureDefaultAvailableOutbounds(opts)
+			if store.noRuleActions {
+				picks = wizardbusiness.WithoutRuleActions(picks)
+			}
 		} else {
 			picks = wizardbusiness.DNSEnabledTagOptions(model)
 		}

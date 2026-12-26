@@ -104,12 +104,20 @@ func (s *Server) changeChain(w http.ResponseWriter, acc stateAccess, edit func(s
 	s.changeItemBy(w, acc, edit, func(run func(st *state.State) error) bool { return s.editStateChecked(w, acc, run) })
 }
 
+// chainField — чему в запросе приписать отказ ядра.
+func chainField(req stateedit.ChainRequest) string {
+	if req.Rewrite == nil && req.Hops != nil {
+		return stateedit.HopsField
+	}
+	return stateedit.RewriteField
+}
+
 func (s *Server) chainAdd(w http.ResponseWriter, r *http.Request, acc stateAccess) {
 	req, ok := readChainBody(w, r)
 	if !ok {
 		return
 	}
-	s.changeChain(w, acc, func(st *state.State) (change, error) {
+	s.changeChain(w, s.coreChecked(acc, chainField(req)), func(st *state.State) (change, error) {
 		chain, err := stateedit.AddChain(st, s.editTemplate(), req)
 		if err != nil {
 			return change{}, err
@@ -124,7 +132,7 @@ func (s *Server) chainPatch(w http.ResponseWriter, r *http.Request, acc stateAcc
 		return
 	}
 	q := r.URL.Query()
-	s.changeChain(w, acc, func(st *state.State) (change, error) {
+	s.changeChain(w, s.coreChecked(acc, chainField(req)), func(st *state.State) (change, error) {
 		chain, changed, err := stateedit.PatchChain(st, s.editTemplate(), q.Get("tag"), q.Get("folder"), req)
 		if err != nil {
 			return change{}, err

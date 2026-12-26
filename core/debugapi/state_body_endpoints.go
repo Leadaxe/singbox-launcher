@@ -62,7 +62,7 @@ func (s *Server) serverBodyPatch(w http.ResponseWriter, r *http.Request, acc sta
 		patch.Body = body
 	}
 	q := r.URL.Query()
-	s.changeItemField(w, acc, field, func(st *state.State) (change, error) {
+	s.changeItemField(w, s.coreChecked(acc, field), field, func(st *state.State) (change, error) {
 		res, err := stateedit.PatchServerBody(st, q.Get("tag"), q.Get("folder"), patch)
 		if err != nil {
 			return change{}, err
