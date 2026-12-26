@@ -52,7 +52,11 @@ func (s *Server) serverGet(w http.ResponseWriter, r *http.Request, st *state.Sta
 		writeStateEditError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"server": placedNode{view, takePlace(rows, view.ServerView)}, "record": record, "config_stale": stale})
+	out := map[string]any{"server": placedNode{view, takePlace(rows, view.ServerView)}, "record": record, "config_stale": stale}
+	if editable := stateedit.NodeEditable(st, q.Get("tag"), q.Get("folder")); editable != nil {
+		out["editable"] = editable
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func fieldNames(fields stateedit.Fields, allowed []string) string {

@@ -232,6 +232,7 @@ curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application
 | PATCH | `/state/servers/enabled?tag=&folder=` | `{"enabled":bool}` | Корневой сервер, член папки или узел подписки (`folder` — id или имя папки либо подписки) |
 | POST | `/state/servers/copy?tag=&folder=` | необязательное `{"name":"…", "to":"<папка>"\|null}` | Копирует один сервер, как **Duplicate** в Конфигураторе; ни ссылки, ни ключа нет ни в запросе, ни в ответе. Копия — следующая строка, выключена, имя `X #2` или заданное; узел подписки копируется одиночным корневым сервером. `201`: `{ok, from, tag, folder?, enabled:false}` — `tag` — имя копии, `folder` — id папки, в которой она лежит. С `to` копия ложится в другую папку или, с `null`, вне папок: она включена, если включён оригинал, и сохраняет имя, если оно свободно |
 | PATCH | `/state/servers?tag=&folder=` | `{"tag":"…"}` | Переименовывает сервер, корневой или в папке; шлётся отдельно. Ответ: `server`, `previous`, `affected`, `dangling` |
+| PATCH | `/state/servers?tag=&folder=` | `{"body":{…}, "replace_body"?:bool, "force"?:bool}` или `{"raw":"…", "force"?:bool}` | Меняет [содержимое сервера](#server-body), не удаляя его. Ответ: `server`, `warnings?`, `removed?`, `raw_extras_dropped?` |
 | POST | `/state/servers/move?tag=&folder=` | `{"to":"<папка>"\|null}` | Переносит ваш сервер, цепочку или группу в папку (`folder` в адресе — где он сейчас) или, с `null`, из папки в корень. Ответ: `from`, `tag` — имя на новом месте, `folder?`, `affected`, `dangling`, `warnings?` |
 | PATCH | `/state/folders/enabled?folder=` | `{"enabled":bool}` | Папка целиком |
 | POST | `/state/folders/copy?folder=` | необязательное `{"name":"…", "tag_prefix":"…"}` | Копирует папку с её серверами, как **Duplicate…**: следующая строка, выключена; имя и префикс с `#2` или заданные. Ссылки между её серверами ведут на копии; цепочки и свёртка не копируются. `201`: `{ok, from, folder, name, tag_prefix, servers, enabled:false}` — `folder` — id копии, `servers` — сколько серверов скопировано. Подписка → `422` |
@@ -286,6 +287,20 @@ curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application
 ```bash
 curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   "$API/state/rule?name=Work" -d '{"body":{"outbound":"direct-out"}}' | jq .rule
+```
+
+<a id="server-body"></a>**Содержимое сервера** — `body` или `raw` у `PATCH /state/servers`, без других настроек в том же запросе. Имя, место, detour, флаги и ссылки остаются; имя после `#` в ссылке не берётся. Это то, что делает окно сервера: поля формы, **Apply JSON**, **Origin** с кнопкой **Regen**, AmneziaWG и роль в Tailscale.
+
+- Сначала чтение: `GET /state/servers?tag=&folder=` → `record.body` — содержимое, `record.origin.raw` — ссылка, `.conf` или JSON, из которых оно собрано, `editable.fields` — `[{path, type, values?, required?, min?, max?, when?}]`, `editable.note` — у узла подписки: правка живёт до её обновления.
+- `{"body":{…}}` — поля, которые меняются: объект сливается, список (`peers`) заменяется целиком, `null` убирает поле. Другой `transport.type` начинает транспорт заново. Обфускация AmneziaWG снимается `null` у каждого её поля. `advertise_exit_node: true` у сервера Tailscale убирает его `exit_node`.
+- `{"body":{…}, "replace_body":true}` — тело целиком как прислано; незнакомый приложению ключ остаётся и назван в `warnings`.
+- `{"raw":"…"}` — новая ссылка, `.conf`, `.ovpn` или JSON; тело собирается из неё. Тот же `raw` ещё раз сбрасывает сделанные с тех пор правки.
+
+После правки `body` ваш сервер больше не хранит ссылку или `.conf`, как и в окне. `warnings` — что приложение думает о новом теле; `removed` — другие поля, которые правила сняли вместе с этой правкой; `raw_extras_dropped` — части документа, которые к серверу не относятся, не сохранены. Негодное значение → `422` с причиной, ничего не меняется; другой тип сервера → `409`, если нет `"force":true`.
+
+```bash
+curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  "$API/state/servers?tag=NL" -d '{"body":{"server":"new.example.com","tls":{"server_name":"www.example.com"}}}' | jq .server
 ```
 
 #### Изменить источник, порядок, маршрут по умолчанию
@@ -1013,6 +1028,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 | `core/debugapi/state_crud_endpoints.go` | [SPEC 160](../SPECS/160-F-C-STATE_API_CRUD/SPEC.md): `GET/POST/DELETE /state/servers` и `/state/folders`, `POST/DELETE` на `/state/rules`, `/state/dns/servers`, `/state/dns/rules` (общий хвост: гейт схемы → мьютекс → load → правка → save → пересборка) |
 | `core/debugapi/state_item_endpoints.go` | Одна запись `/state/*`: `…/enabled`, подписки, цепочки, группы, Направления, один DNS-сервер или правило; каждая строка есть и под `/remote/machines/{id}` |
 | `core/debugapi/state_vars_endpoints.go` | `/state/vars`; правила, общие с Конфигуратором, — `core/stateedit/vars.go` и `core/template/settings_rows.go` |
+| `core/debugapi/state_body_endpoints.go` | `PATCH /state/servers` с `body` или `raw`; правка — `core/stateedit/node_body.go`, запись тела, общая с окном сервера, — `core/stateedit/body_write.go` |
 | `core/debugapi/state_copy_endpoints.go` | `POST /state/servers/copy`, `/state/folders/copy`; копирует код Конфигуратора (`ui/configurator/business/state_copy.go`), который UI ставит через `AppController.StateCopies` |
 | `core/debugapi/state_move_endpoints.go` | Имя и место сервера, удаление папки с сохранением серверов, `/state/folders/fill`; код — `ui/configurator/business/state_node_move.go` через `AppController.StateCopies` |
 | `core/debugapi/state_direction_endpoints.go` | `POST` и `PATCH /state/directions`. Правила — `core/stateedit/direction_edit.go` и `direction_names.go`, их же зовёт окно Направления |
