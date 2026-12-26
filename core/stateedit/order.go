@@ -20,15 +20,6 @@ type SourceView struct {
 	Enabled bool             `json:"enabled"`
 }
 
-// sourceKey — адрес источника в порядке: id, а у записи без него (сервер старого
-// состояния) — тег: в корне он один.
-func sourceKey(src *state.Source) string {
-	if src.ID != "" {
-		return src.ID
-	}
-	return src.NodeTagOrLabel()
-}
-
 // ListSources — все записи верхнего уровня по порядку.
 func ListSources(st *state.State) []SourceView {
 	out := make([]SourceView, 0, len(st.Sources))
@@ -41,7 +32,7 @@ func ListSources(st *state.State) []SourceView {
 		case state.SourceKindSubscription:
 			name = SubscriptionName(src)
 		}
-		out = append(out, SourceView{ID: sourceKey(src), Kind: src.Kind, Name: name, Enabled: src.Enabled})
+		out = append(out, SourceView{ID: src.ID, Kind: src.Kind, Name: name, Enabled: src.Enabled})
 	}
 	return out
 }
@@ -72,7 +63,7 @@ func permutation(have, order []string, what string) (from []int, changed bool, e
 func ReorderSources(st *state.State, ids []string) (bool, error) {
 	have := make([]string, len(st.Sources))
 	for i := range st.Sources {
-		have[i] = sourceKey(&st.Sources[i])
+		have[i] = st.Sources[i].ID
 	}
 	from, changed, err := permutation(have, ids, "the ids of all the sources of GET /state/sources")
 	if err != nil {

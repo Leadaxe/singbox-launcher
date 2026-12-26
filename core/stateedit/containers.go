@@ -28,8 +28,6 @@ var (
 // Fields — присланные поля правки как есть.
 type Fields map[string]json.RawMessage
 
-func isNull(raw json.RawMessage) bool { return string(bytes.TrimSpace(raw)) == "null" }
-
 // has — поле прислано.
 func (f Fields) has(name string) bool {
 	_, ok := f[name]

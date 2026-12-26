@@ -231,7 +231,9 @@ curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application
 | POST | `/state/subscriptions` | `{"url":"…", "name"?, "tag_prefix"?, "update_interval_hours"?, "enabled"?}` | Добавляет подписку в конец списка. Узлы приходят с `POST /action/update-subs`. Не http(s)-адрес, адрес или имя уже есть в списке → `422` |
 | DELETE | `/state/subscriptions?subscription=` | — | Удаляет подписку вместе с узлами; ссылки на них снимаются, как в `DELETE /state/folders` |
 | PATCH | `/state/subscriptions/enabled?subscription=` | `{"enabled":bool}` | Подписка целиком |
-| GET | `/state/chains`, `/state/groups` | — | Сохранённые цепочки `{"chains":[{tag, enabled, folder_id?, folder?, hops, used_by}]}` и авто-группы `{"groups":[{…, group_type, members, used_by}]}`; `?tag=&folder=` — одна, с её `record` |
+| GET | `/state/chains`, `/state/groups` | — | Сохранённые цепочки `{"chains":[{tag, enabled, folder_id?, folder?, hops, used_by}]}` и авто-группы `{"groups":[{…, group_type, members, strategy, broken_members?, used_by}]}`; `?tag=&folder=` — одна, с её `record`. `broken_members` — члены, которых не будет в конфиге, с причиной `reason` |
+| POST | `/state/groups` | `{"tag":"…", "members":[…], "enabled"?, "strategy"?}` | Добавляет свою авто-группу в конец списка, см. [ниже](#auto-groups). Ответ: `group` |
+| PATCH | `/state/groups?tag=` | любые из тех же полей | Меняет одну группу; `members` заменяется целиком, `strategy` сливается по полям. За новым `tag` идут ссылки: правила, цепочки, Направления, другие группы, DNS-серверы. Группа внутри папки или подписки → `422`. Ответ: `group` |
 | DELETE | `/state/chains?tag=&folder=&target=`, `/state/groups?…` | — | Удаляет одну; правила, `route_final` и DNS-серверы, которые на неё вели, переходят на `target` |
 | PATCH | `/state/chains/enabled?tag=&folder=`, `/state/groups/enabled?…` | `{"enabled":bool}` | Цепочка, авто-группа |
 | GET | `/state/directions` | — | `{"directions":[{tag, enabled, type, source, preset?, main?, auto, include?, used_by, exit_count, exits_from, exits}], config_stale}`; `?tag=` — `{direction, body}`, тело после слияния с шаблоном и пресетами |
@@ -267,6 +269,18 @@ curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application
 | GET/PATCH | `/state/route` | `{"final":"<тег>"\|null}` | **Default direction**; `GET` отдаёт ещё `choices` |
 | POST | `/state/rules/update-sets` | — | Качает наборы правил заново сейчас. Ответ: `total`, `added`, `updated`, `failed:[{url, error}]` |
 | POST | `/state/dns/cache/clear` | — | Сбрасывает кэш DNS работающего ядра; `409` с причиной |
+
+<a id="auto-groups"></a>**Тело авто-группы** — поля одни у `GET`, `POST` и `PATCH`:
+
+- `members` — весь список; порядок значим в режиме `failover`. `{"type":"node","tag"}` — отдельный сервер, цепочка, другая группа или `direct-out`; с `folder_id` — сервер папки или подписки; `{"type":"direction","tag"}`; `{"type":"folder"|"subscription","folder_id","filter"?,"invert"?}` — все её серверы или те, чьё имя подходит под регулярное выражение.
+- `strategy` — `mode` (`failover`, `fastest`, `hold`, `balancer`), `url`, `interval`, `tolerance`, `idle_timeout`, `interrupt_exist_connections`; только у `balancer` — `pool`, `pool_tolerance`, `sticky_hash` (`[]` — выключено). `null` возвращает поле к значению новой группы в Конфигураторе: режим `failover`, проверка из общих настроек.
+
+Цели нет или она выключена, член повторяется, список пуст, `tag` занят, группа привела бы обратно к себе → `422` с `field` и причиной; незнакомое поле → `400`.
+
+```bash
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  "$API/state/groups" -d '{"tag":"Backup path","members":[{"type":"node","tag":"NL"},{"type":"node","tag":"DE"}]}' | jq .group
+```
 
 <a id="состояние-сервера"></a>**Состояние сервера** — одни поля у `/state/servers`, узлов подписки, цепочек и авто-групп, и те же у машины:
 

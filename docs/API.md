@@ -231,7 +231,9 @@ Switch on or off, read, change, move or delete one record; the others stay as th
 | POST | `/state/subscriptions` | `{"url":"…", "name"?, "tag_prefix"?, "update_interval_hours"?, "enabled"?}` | Adds a subscription at the end of the list. Its nodes come with `POST /action/update-subs`. Not an http(s) address, an address or a name already in the list → `422` |
 | DELETE | `/state/subscriptions?subscription=` | — | Deletes a subscription with its nodes; links to them are removed as in `DELETE /state/folders` |
 | PATCH | `/state/subscriptions/enabled?subscription=` | `{"enabled":bool}` | A whole subscription |
-| GET | `/state/chains`, `/state/groups` | — | Saved chains `{"chains":[{tag, enabled, folder_id?, folder?, hops, used_by}]}` and auto groups `{"groups":[{…, group_type, members, used_by}]}`; `?tag=&folder=` — one, with its `record` |
+| GET | `/state/chains`, `/state/groups` | — | Saved chains `{"chains":[{tag, enabled, folder_id?, folder?, hops, used_by}]}` and auto groups `{"groups":[{…, group_type, members, strategy, broken_members?, used_by}]}`; `?tag=&folder=` — one, with its `record`. `broken_members` — members that will not get into the config, with `reason` |
+| POST | `/state/groups` | `{"tag":"…", "members":[…], "enabled"?, "strategy"?}` | Adds an auto group of your own to the end of the list, see [below](#auto-groups). Reply: `group` |
+| PATCH | `/state/groups?tag=` | any of the same fields | Changes one group; `members` is replaced as a whole, `strategy` merges field by field. A new `tag` takes the references along: rules, chains, Directions, other groups, DNS servers. A group inside a folder or a subscription → `422`. Reply: `group` |
 | DELETE | `/state/chains?tag=&folder=&target=`, `/state/groups?…` | — | Deletes one; rules, `route_final` and DNS servers that led to it move to `target` |
 | PATCH | `/state/chains/enabled?tag=&folder=`, `/state/groups/enabled?…` | `{"enabled":bool}` | A chain, an auto group |
 | GET | `/state/directions` | — | `{"directions":[{tag, enabled, type, source, preset?, main?, auto, include?, used_by, exit_count, exits_from, exits}], config_stale}`; `?tag=` — `{direction, body}`, the body after the template and presets are merged in |
@@ -267,6 +269,18 @@ Only the fields sent are changed, `null` brings back the default; a field the co
 | GET/PATCH | `/state/route` | `{"final":"<tag>"\|null}` | The **Default direction**; `GET` also gives `choices` |
 | POST | `/state/rules/update-sets` | — | Downloads the rule sets of the rules again now. Reply: `total`, `added`, `updated`, `failed:[{url, error}]` |
 | POST | `/state/dns/cache/clear` | — | Drops the DNS cache of the running core; `409` with the reason |
+
+<a id="auto-groups"></a>**The body of an auto group** — the same fields in `GET`, `POST` and `PATCH`:
+
+- `members` — the whole list; the order counts in mode `failover`. `{"type":"node","tag"}` — a separate server, a chain, another group or `direct-out`; with `folder_id` — a server of a folder or a subscription; `{"type":"direction","tag"}`; `{"type":"folder"|"subscription","folder_id","filter"?,"invert"?}` — all its servers or those whose name fits the regular expression.
+- `strategy` — `mode` (`failover`, `fastest`, `hold`, `balancer`), `url`, `interval`, `tolerance`, `idle_timeout`, `interrupt_exist_connections`; only for `balancer` — `pool`, `pool_tolerance`, `sticky_hash` (`[]` — off). `null` returns a field to the value of a new group in the Configurator: mode `failover`, the check from the common settings.
+
+A target that is gone or off, a repeated member, an empty list, a taken `tag`, a group that would lead back to itself → `422` with `field` and the reason; an unknown field → `400`.
+
+```bash
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  "$API/state/groups" -d '{"tag":"Backup path","members":[{"type":"node","tag":"NL"},{"type":"node","tag":"DE"}]}' | jq .group
+```
 
 <a id="server-state"></a>**The state of a server** — the same fields in `/state/servers`, the nodes of a subscription, chains and auto groups, and for a machine:
 

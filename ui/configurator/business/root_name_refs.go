@@ -100,22 +100,8 @@ func editRootNameRefs(model *wizardmodels.WizardModel, decide rootRefDecide) ([]
 		note(holder)
 	}
 
-	// 1. NodeLink корневого пространства — реестром узловых ссылок. Член
-	// группы ВНУТРИ контейнера без folder_id адресует свой контейнер, а не
-	// корень (NODE_LINK.md §5.1 № 8), и корневое имя его не касается.
-	sources, linked := editNodeLinks(model, func(link corestate.NodeLink, space string) (corestate.NodeLink, corestate.LinkAction) {
-		if strings.TrimSpace(link.FolderID) != "" || space != "" {
-			return link, corestate.LinkKeep
-		}
-		next, act := decide(link.Tag)
-		switch act {
-		case rootRefRename:
-			return corestate.NodeLink{Tag: next}, corestate.LinkReplace
-		case rootRefClear:
-			return corestate.NodeLink{}, corestate.LinkDrop
-		}
-		return link, corestate.LinkKeep
-	})
+	// 1. NodeLink корневого пространства — реестром узловых ссылок.
+	sources, linked := editNodeLinks(model, corestate.RootLinkEdit(decide))
 	count += linked
 	for _, name := range sources {
 		note(name)
@@ -388,23 +374,7 @@ func ClearRootNodeRefs(model *wizardmodels.WizardModel, tag string) []string {
 // задеть ссылки ЧУЖОЙ цели (NODE_LINK.md §6 правило 3), поэтому операция их не
 // трогает.
 func rootNameOwnedElsewhere(model *wizardmodels.WizardModel, name string) bool {
-	for _, tag := range ModelRootNodeTags(model) {
-		if tag == name {
-			return true
-		}
-	}
-	for _, tag := range ModelReplaceTags(model) {
-		if tag == name {
-			return true
-		}
-	}
-	for i := range model.GlobalOutbounds {
-		d := &model.GlobalOutbounds[i]
-		if d.Tag == name || (d.Auto != nil && d.Tag != "" && d.AutoTag() == name) {
-			return true
-		}
-	}
-	return false
+	return corestate.RootNameOwned(model.Sources, model.GlobalOutbounds, name)
 }
 
 // RenameFoldRefs переписывает ссылки на свёртку папки (`replace.tag`), чей

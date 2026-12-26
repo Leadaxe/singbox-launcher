@@ -124,6 +124,13 @@ func nodeQuery(what string, required bool) []helpParam {
 	}
 }
 
+const (
+	groupMembersDoc = "the whole list in order: {\"type\":\"node\",\"tag\":\"…\"} — a separate server, a chain, another group or direct-out; {\"type\":\"node\",\"folder_id\":\"…\",\"tag\":\"…\"} — a server of a folder or a subscription, its own tag without the prefix; {\"type\":\"direction\",\"tag\":\"…\"} — a Direction or its -auto; {\"type\":\"folder\" or \"subscription\",\"folder_id\":\"…\",\"filter\":\"NL|DE\",\"invert\":false} — all its servers, or those whose name fits the regular expression (invert — does not fit); no tag here. The same folder may stand twice with different filters."
+	groupRefusals   = " 422 with field, for example {\"error\": \"members[1]: \\\"NL\\\" is switched off: switch it on first. Nothing was changed\", \"field\": \"members[1]\"}: an empty list, a target that is gone or off, a member twice, a taken tag, a wrong value. 422 with field members — the group would lead back to itself; the reason names every step of the circle. 400 — an unknown field."
+)
+
+var groupStrategyField = may("strategy", "object", "how the server is picked; merged by fields, null — back to the value of a new group. mode: failover — the first live one in the order of members, fastest — the lowest delay, hold — stays until it fails, balancer — connections are spread over the best ones. url, interval (\"3m\"), idle_timeout — of the check; tolerance — ms, only for fastest; interrupt_exist_connections — boolean. Only for balancer: pool — how many of the best, default 3; pool_tolerance — ms; sticky_hash — what keeps a connection on its server: process, domain, base_domain, source_ip, dest_ip, dest_port, several joined with |, [] — off. \"@urltest_interval\" and the like — the value of the common setting.")
+
 var switchFields = []helpField{
 	must("group", "string", "tag of a selector group (a Direction)"),
 	must("name", "string", "tag of the member to select, exactly as listed"),
@@ -434,8 +441,19 @@ var endpointDocs = map[string]endpointDoc{
 		Body:        enabledBody,
 	},
 	"GET /state/groups": {
-		Description: "{\"groups\":[{tag, enabled, folder_id, folder, group_type, members: [{tag, folder_id, type}], used_by: [{kind, name}], in_config}], config_stale} — groups that pick one of their servers; not Directions and not DNS groups. With tag — {group, record}." + nodeStateNote,
+		Description: "{\"groups\":[{tag, enabled, folder_id, folder, group_type, members: [{type, folder_id, tag, filter, invert}], strategy, broken_members, used_by: [{kind, name}], in_config}], config_stale} — groups that pick one of their servers; not Directions and not DNS groups. members and strategy have the form that POST and PATCH take; the order of members counts in mode failover. No sticky_hash in mode balancer — it is off. broken_members: [{…the member, reason}] — members that will not get into the config: the target is gone, switched off, or the filter cannot be read. With tag — {group, record}." + nodeStateNote,
 		Query:       nodeQuery("group", false),
+	},
+	"POST /state/groups": {
+		Description: "Adds an auto group: one name in place of several servers, the core picks a server by itself. Answers {ok, changed, group}. It is offered in Directions like a separate server; a rule reaches it through a Direction. Fields of strategy that are not sent are those of a new group in the Configurator: mode failover, the rest from the common settings." + groupRefusals + rebuiltNote + schemaNote,
+		Body: body(`{"tag":"Backup path","members":[{"type":"node","tag":"NL"},{"type":"node","folder_id":"01J…","tag":"de-1"},{"type":"subscription","folder_id":"01K…","filter":"DE|NL"}],"strategy":{"mode":"failover","interval":"3m"}}`,
+			append([]helpField{must("tag", "string", "name of the group"), must("members", "array", groupMembersDoc), may("enabled", "boolean", defaultTrue)}, groupStrategyField)...),
+	},
+	"PATCH /state/groups": {
+		Description: "Changes one auto group; only the fields sent are changed. Answers {ok, changed, group}. A new tag: rules, chains, Directions, other groups and everything else that led to the group follow it. A group of a folder or of a subscription is not changed here (422)." + groupRefusals + rebuiltNote + schemaNote,
+		Query:       nodeQuery("group", true),
+		Body: body(`{"strategy":{"mode":"balancer","pool":2,"interval":null}}`,
+			append([]helpField{may("tag", "string", "new name"), may("members", "array", groupMembersDoc+" Replaces the whole list: read it first"), may("enabled", "boolean", "switch on or off")}, groupStrategyField)...),
 	},
 	"DELETE /state/groups": {
 		Description: "Deletes an auto group and the links to it; its servers stay. " + movedNote + rebuiltNote,

@@ -12,6 +12,7 @@
 package debugapi
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -60,6 +61,8 @@ func (s *Server) stateItemRows() []struct {
 		{"PATCH", "/chains/enabled", ClassChange, "Switch a chain on or off (?tag=&folder=)", s.enabledWith(enableNode(state.SourceKindChain, "chain"))},
 
 		{"GET", "/groups", ClassRead, "List auto groups made by hand; ?tag=&folder= — one", s.nodesGet(state.SourceKindAuto, "group")},
+		{"POST", "/groups", ClassChange, "Add an auto group", s.groupAdd},
+		{"PATCH", "/groups", ClassChange, "Change one auto group (?tag=)", s.groupPatch},
 		{"DELETE", "/groups", ClassDangerous, "Delete an auto group (?tag=&folder=&target=)", s.nodeDelete(state.SourceKindAuto, "group")},
 		{"PATCH", "/groups/enabled", ClassChange, "Switch an auto group on or off (?tag=&folder=)", s.enabledWith(enableNode(state.SourceKindAuto, "group"))},
 
@@ -163,11 +166,18 @@ func (s *Server) changeItem(w http.ResponseWriter, acc stateAccess, edit func(st
 // changeItemField — changeItem; field — поле запроса, к которому относится отказ
 // из-за круга (stateedit.WatchLinks).
 func (s *Server) changeItemField(w http.ResponseWriter, acc stateAccess, field string, edit func(st *state.State) (change, error)) bool {
+	return s.changeItemBy(w, acc, edit, func(run func(st *state.State) error) bool {
+		return s.editStateField(w, acc, field, run)
+	})
+}
+
+// changeItemBy — changeItem, где правку под блокировкой выполняет apply.
+func (s *Server) changeItemBy(w http.ResponseWriter, acc stateAccess, edit func(st *state.State) (change, error), apply func(run func(st *state.State) error) bool) bool {
 	if !guardStateSchema(w, acc) {
 		return false
 	}
 	var res change
-	if !s.editStateField(w, acc, field, func(st *state.State) error {
+	if !apply(func(st *state.State) error {
 		var err error
 		if res, err = edit(st); err != nil {
 			return err
@@ -434,6 +444,9 @@ func (s *Server) nodesGet(kind state.SourceKind, key string) stateHandler {
 		q := r.URL.Query()
 		if q.Get("tag") == "" {
 			list := stateedit.ListNodes(st, kind)
+			if kind == state.SourceKindAuto {
+				stateedit.FillBrokenMembers(st, s.editTemplate(), list)
+			}
 			out := make([]placedNode, len(list))
 			rows, stale := s.nodeStates(acc, st)
 			for i, v := range list {
@@ -446,6 +459,11 @@ func (s *Server) nodesGet(kind state.SourceKind, key string) stateHandler {
 		if err != nil {
 			writeStateEditError(w, err)
 			return
+		}
+		if kind == state.SourceKindAuto {
+			one := []stateedit.NodeDetail{view}
+			stateedit.FillBrokenMembers(st, s.editTemplate(), one)
+			view = one[0]
 		}
 		rows, stale := s.nodeStates(acc, st)
 		writeJSON(w, http.StatusOK, map[string]any{key: placedNode{view, takePlace(rows, view.ServerView)}, "record": record, "config_stale": stale})
@@ -474,6 +492,89 @@ func (s *Server) nodeDelete(kind state.SourceKind, key string) stateHandler {
 			return change{out: map[string]any{"deleted": res}, summary: fmt.Sprintf("%ss: -1 %q", key, res.Tag), changed: true}, nil
 		})
 	}
+}
+
+// readGroupBody — тело POST и PATCH /state/groups. false — ответ 400 уже написан.
+func readGroupBody(w http.ResponseWriter, r *http.Request) (stateedit.GroupRequest, bool) {
+	var req struct {
+		Tag      *string         `json:"tag"`
+		Enabled  *bool           `json:"enabled"`
+		Members  json.RawMessage `json:"members"`
+		Strategy json.RawMessage `json:"strategy"`
+	}
+	out := stateedit.GroupRequest{}
+	strict := func(name string, raw json.RawMessage, dst any) error {
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(dst); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		return nil
+	}
+	err := decodeJSONBody(r, &req)
+	out.Tag, out.Enabled = req.Tag, req.Enabled
+	if err == nil && len(req.Members) > 0 {
+		list := []state.NodeLink(nil)
+		if err = strict("members", req.Members, &list); err == nil && list == nil {
+			err = errors.New("members must be a list")
+		}
+		out.Members = &list
+	}
+	switch {
+	case err != nil || len(req.Strategy) == 0:
+	case string(req.Strategy) == "null":
+		out.Strategy = stateedit.ResetGroupStrategy()
+	default:
+		out.Strategy = &stateedit.GroupStrategyRequest{}
+		err = strict("strategy", req.Strategy, out.Strategy)
+	}
+	if err == nil && out == (stateedit.GroupRequest{}) {
+		err = errors.New("send at least one of tag, enabled, members, strategy")
+	}
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid body: " + err.Error()})
+		return out, false
+	}
+	return out, true
+}
+
+// changeGroup — changeItem для правки группы: круги она проверяет сама, потому что
+// переименованный круг читался бы новым.
+func (s *Server) changeGroup(w http.ResponseWriter, acc stateAccess, edit func(st *state.State) (change, error)) {
+	s.changeItemBy(w, acc, edit, func(run func(st *state.State) error) bool { return s.editStateChecked(w, acc, run) })
+}
+
+func (s *Server) groupAdd(w http.ResponseWriter, r *http.Request, acc stateAccess) {
+	req, ok := readGroupBody(w, r)
+	if !ok {
+		return
+	}
+	s.changeGroup(w, acc, func(st *state.State) (change, error) {
+		group, err := stateedit.AddGroup(st, s.editTemplate(), req)
+		if err != nil {
+			return change{}, err
+		}
+		return change{out: map[string]any{"group": group}, summary: fmt.Sprintf("groups: +1 %q", group.Tag), changed: true}, nil
+	})
+}
+
+func (s *Server) groupPatch(w http.ResponseWriter, r *http.Request, acc stateAccess) {
+	req, ok := readGroupBody(w, r)
+	if !ok {
+		return
+	}
+	q := r.URL.Query()
+	s.changeGroup(w, acc, func(st *state.State) (change, error) {
+		group, changed, err := stateedit.PatchGroup(st, s.editTemplate(), q.Get("tag"), q.Get("folder"), req)
+		if err != nil {
+			return change{}, err
+		}
+		summary := fmt.Sprintf("groups: %q changed", group.Tag)
+		if old := strings.TrimSpace(q.Get("tag")); old != group.Tag {
+			summary = fmt.Sprintf("groups: %q changed, now %q", old, group.Tag)
+		}
+		return change{out: map[string]any{"group": group}, summary: summary, changed: changed}, nil
+	})
 }
 
 // ── Направления ──────────────────────────────────────────────────

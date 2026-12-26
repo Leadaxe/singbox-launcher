@@ -5,7 +5,8 @@
 // ссылки переписывает и гасит. Здесь — правка имён в Направлениях, общая с ним,
 // и чтение всех ссылок состояния (RootNameRefs) для тех, кому нужно знать, ведёт
 // ли кто-то на имя: синхронизация групп пресетов (окно и Debug API) и списки
-// `dangling` Debug API. Новое место ссылки добавляется в оба обхода.
+// `dangling` Debug API. Переименование узла в самом состоянии — RenameRootName
+// (root_name_targets.go). Новое место ссылки добавляется во все эти обходы.
 package state
 
 import (
@@ -40,6 +41,25 @@ const (
 // RootRefDecide — решение операции по одному имени: действие и замена (для
 // RootRefRename).
 type RootRefDecide func(name string) (string, RootRefAction)
+
+// RootLinkEdit — решение decide над ссылками EditNodeLinks: корневое
+// пространство. Член группы ВНУТРИ контейнера без folder_id адресует свой
+// контейнер, а не корень (NODE_LINK.md §5.1 № 8), и корневое имя его не касается.
+func RootLinkEdit(decide RootRefDecide) func(link NodeLink, space string) (NodeLink, LinkAction) {
+	return func(link NodeLink, space string) (NodeLink, LinkAction) {
+		if strings.TrimSpace(link.FolderID) != "" || space != "" {
+			return link, LinkKeep
+		}
+		next, act := decide(link.Tag)
+		switch act {
+		case RootRefRename:
+			return NodeLink{Tag: next}, LinkReplace
+		case RootRefClear:
+			return NodeLink{}, LinkDrop
+		}
+		return link, LinkKeep
+	}
+}
 
 // EditNameList — список имён (addOutbounds): переименование на месте,
 // гашение выносит элемент, называние оставляет как есть. Возвращает список и

@@ -104,11 +104,12 @@ type LinkGuard struct {
 }
 
 // WatchLinks запоминает st до правки; саму st правка потом может менять. field —
-// поле запроса, к которому относится отказ (пусто — без поля); DetourField —
-// правка ставит ссылку, а не только включает запись.
+// поле запроса, к которому относится отказ (пусто — без поля); DetourField,
+// HandshakeDetourField и MembersField — правка ставит ссылку, а не только включает
+// запись.
 func WatchLinks(st *state.State, td *template.TemplateData, field string) *LinkGuard {
 	g := &LinkGuard{td: td, field: field, st: linkSnapshot(st), before: build.NewLinkGraph(st, td, false)}
-	if field == DetourField || field == HandshakeDetourField {
+	if field == DetourField || field == HandshakeDetourField || field == MembersField {
 		// Ссылку на круг не принимаем и у выключенного сервера: включить его
 		// потом было бы нельзя.
 		g.all = build.NewLinkGraph(st, td, true)
