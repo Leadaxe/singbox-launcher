@@ -12,6 +12,7 @@ import (
 	"singbox-launcher/core/state"
 	"singbox-launcher/core/stateedit"
 	"singbox-launcher/core/template"
+	"singbox-launcher/internal/paths"
 )
 
 // StateEdits — правки, за которыми идут ссылки и имена: их код живёт в
@@ -22,6 +23,10 @@ type StateEdits struct {
 	Container func(st *state.State, td *template.TemplateData, at int, fields stateedit.Fields) (affected, warnings []string, err error)
 	// FinalTargets — цели, которые окно предлагает маршрутом по умолчанию.
 	FinalTargets func(st *state.State, td *template.TemplateData) []string
+	// Fresh — настройки, с которых начинает Конфигуратор без сохранённых:
+	// machineID "" — этот компьютер; empty — пустой профиль этой цели.
+	Fresh func(td *template.TemplateData, dataDir paths.DataDir, machineID string, empty *state.State) (*state.State, error)
+	Clone CloneFunc
 }
 
 // EnableStateEdits подключает правки. get читается на каждый вызов: UI ставит

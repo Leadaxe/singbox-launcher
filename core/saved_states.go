@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 
 	"singbox-launcher/core/events"
 	"singbox-launcher/core/services"
@@ -31,6 +30,19 @@ func (ac *AppController) publishStateWritten(source string, changed []string, ta
 	})
 }
 
+// publishStateReplaced — через Debug API заменили все настройки цели.
+func (ac *AppController) publishStateReplaced(target, machineID string) {
+	if ac.EventBus == nil {
+		return
+	}
+	ac.EventBus.Publish(events.Event{
+		Kind: events.StateChanged,
+		Payload: events.StateChangedPayload{
+			Changed: []string{"external"}, Source: events.StateSourceDebugAPI, Target: target, MachineID: machineID, Replaced: true,
+		},
+	})
+}
+
 // CopyMachineProfile заменяет настройки машины dstID копией с srcID и извещает
 // её открытый Конфигуратор.
 func (ac *AppController) CopyMachineProfile(srcID, dstID string) error {
@@ -51,10 +63,7 @@ func (ac *AppController) savedStatePath(id string) (string, error) {
 	if ac == nil || ac.FileService == nil {
 		return "", errors.New("file service not initialized")
 	}
-	if id == "" || filepath.Base(id) != id {
-		return "", fmt.Errorf("invalid state name %q", id)
-	}
-	return filepath.Join(platform.GetWizardStatesDir(ac.FileService.Layout.Data), id+".json"), nil
+	return state.SavedPath(platform.GetWizardStatesDir(ac.FileService.Layout.Data), id)
 }
 
 // SavedStateExists — есть ли состояние с таким именем.

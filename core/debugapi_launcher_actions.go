@@ -28,6 +28,7 @@ func (ac *AppController) debugAPILauncherActions() debugapi.LauncherActions {
 			}
 			return debugapi.SubscriptionRefresh{Changed: got.nodesChanged, Added: got.added, Removed: got.removed, Failure: reason}, err
 		},
+		StateReplaced: ac.publishStateReplaced,
 		ClearDNSCache: ac.ClearDNSCacheNow,
 		DownloadTemplate: func() (string, error) {
 			ctx, cancel := context.WithTimeout(context.Background(), template.DownloadTimeout)

@@ -70,7 +70,7 @@ The API is **self-describing** ([SPEC 078](../SPECS/078-F-C-API_SELF_DESCRIBE/SP
 |---|---|
 | `read` | Every `GET`, and the measurements that store nothing: `/action/ping-all`, `/proxies/delay`, `/chains/{tag}/probe`, `/assistant/check-url`, `/assistant/check-exit`, `/diagnostics/*`, and the same calls of a machine under `/remote/machines/{id}/…` |
 | `change` | Writes something on this computer: adding a server, a rule, a folder, a subscription, a DNS entry, switching one thing on or off (`PATCH …/enabled`), changing or moving one DNS record, switching the exit, starting and restarting the core, rebuilding the config, taking a snapshot; also `/remote/machines/{id}/ui/connect` (points the Servers tab at a machine) and `/remote/machines/{id}/resources/{name}/download` (copies a file from it) |
-| `dangerous` | Every `DELETE` and `/traffic/clear`; replacing a whole list (`PATCH /state/rules`, `/state/dns`, `/state/dns/rules`) and `/backup/import`; `/snapshots/{name}/restore`; `/action/stop`; every change of a remote machine and pairing with one; raw calls; pairing, unpairing and settings of the local service; `/impair/*` |
+| `dangerous` | Every `DELETE` and `/traffic/clear`; replacing a whole list (`PATCH /state/rules`, `/state/dns`, `/state/dns/rules`) and `/backup/import`; `/snapshots/{name}/restore`; `/state/saved/load`, `/state/new`, `/state/copy-from`; `/action/stop`; every change of a remote machine and pairing with one; raw calls; pairing, unpairing and settings of the local service; `/impair/*` |
 
 The class does not limit anyone who has the token: it is for a caller that decides whether to ask a person first. An endpoint added without a class is reported as `dangerous`.
 
@@ -527,6 +527,28 @@ The settings of this computer under a name and the way back to them without rest
   snapshot a day after it was taken: by a timer, and at the next start if it was closed.
 - `ai_step` and `ai_start` belong to the AI chat: they are listed and restored, not made or deleted (`409`).
 
+<a id="saved-states"></a>
+## Saved states, New and Clone from `/state/saved`
+
+**Save State**, **Load State**, **New** and **Clone from** of the Configurator. Every call also works for a machine, under
+`/remote/machines/{id}/state/…`; a machine has its own saved states.
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| GET | `/state/saved` | — | `{"saved":[{name, comment?, created_at, updated_at}], "current":{comment?, created_at, updated_at}\|null}`, newest first |
+| POST | `/state/saved` | `{"name":"…", "comment"?, "overwrite"?}` | Saves the current settings under a name, `201` with the list. A taken name without `overwrite:true` → `409` |
+| DELETE | `/state/saved?name=` | — | Deletes a saved state, answers with the list |
+| POST | `/state/saved/load` | `{"name":"…", "save_current_as"?}` | Replaces **all** the settings with a saved state. Reply: `loaded`, `saved_as?` |
+| POST | `/state/new` | optional `{"save_current_as":"…"}` | Replaces **all** the settings with the ones of the template: no servers, no subscriptions, no WARP registrations. Reply: `saved_as?` |
+| POST | `/state/copy-from` | `{"from":"local"\|"<machine id>", "save_current_as"?}` | Replaces **all** the settings with a copy of the ones of this computer or of a machine. What belongs to the hardware stays its own: the outbound interface, gateway mode and its LAN interfaces, the Clash API address and secret. Reply: `copied:{subscriptions, servers, chains, directions, rules, vars}`, `not_copied:[…]`, `saved_as` |
+
+- `save_current_as` saves the settings that were here first; a taken name → `409`, nothing is changed. Loading a state and
+  **New** lose them without it. A copy always saves them, by itself under `before-clone-<date>`.
+- A saved state and a [snapshot](#snapshots-snapshots) are different things. A saved state stays until it is deleted, a
+  machine can have it too, and it holds only the settings of the Configurator. A snapshot lives a day, only on this
+  computer, and also returns the VPN, the chosen nodes and the User-Agent.
+- An open Configurator of the same computer or machine offers to read the new settings.
+
 ---
 
 ## Logs, exits and checks
@@ -713,7 +735,7 @@ Linux and Win7 without `/daemon/*`).
 | POST | `/remote/machines/import` | `{"path":"…/bin/remote-daemons.json"}` — the machines of another copy of the launcher with their keys and settings; an address already here is passed over. Reply: `added`, `machines` |
 | GET/PATCH/DELETE | `/remote/machines/{id}` | Get / update `{name?,addr?,goos?,goarch?,ssh?,init_system?,secret?,auto_deploy_subscriptions?}` / remove (response warns: access is NOT revoked on the daemon side). `ssh` — `user@host[:port]` for the Service window's commands, `""` resets to `root@<host of addr>`; `init_system` — `""` (default by architecture) \| `systemd` \| `procd`; a value that does not parse → `400` |
 | POST | `/remote/machines/{id}/repair` | Re-pair `{invite, addr?, secret?}` with a fresh client key; the machine's profile is kept |
-| POST | `/remote/machines/{id}/profile/copy-from` | Copy wizard profile `{source_id, overwrite?}`; existing state without `overwrite=true` → `409` |
+| POST | `/remote/machines/{id}/profile/copy-from` | Copy wizard profile `{source_id, overwrite?}`; existing state without `overwrite=true` → `409`. Copies what belongs to the hardware too; a copy that leaves it, also from this computer — [`…/state/copy-from`](#saved-states) |
 
 A machine entry (list, `GET`, `PATCH`, pairing) also carries the Service window fields ([SPEC 161](../SPECS/161-F-C-MACHINE_SERVICE_WINDOW/SPEC.md)), each omitted while empty: `ssh`, `init_system`, `core_warn_ack` (the core version for which Deploy no longer warns that the core is older than required) and `passport` — the last daemon passport cached in the registry (`version`, `executable`, `log_path`, `listen`, `tls`, `seen_at`), so the paths are known while the daemon is down. The state dir stays in `state_dir`.
 [SPEC 164](../SPECS/164-F-C-MACHINE_SUBSCRIPTION_AUTO_DEPLOY/SPEC.md) adds `auto_deploy_subscriptions` (bool, always present) and `last_auto_deploy`
@@ -1039,6 +1061,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 | `core/debugapi/aichat_endpoints.go` | `/aichat/*` |
 | `core/debugapi/core_wait.go`, `core/core_run.go` | `/action/start`, `/action/reconnect`, `/action/stop` |
 | `core/debugapi/snapshots_endpoints.go`, `core/settings_snapshots.go` | `/snapshots` |
+| `core/debugapi/saved_states_endpoints.go`, `core/state/saved.go` | `/state/saved`, `/state/new`, `/state/copy-from` |
 | `core/debugapi/settings_endpoints.go` | `/settings/*` |
 | `core/debugapi/remote_endpoints.go` | `/remote/machines`, pairing, deploy, commands of a machine |
 | `core/debugapi/remote_assistant_endpoints.go` | `/remote/machines/{id}/assistant/*`, `chains`, `impair`, `outbounds/{node}/config`, `state/log-level` |

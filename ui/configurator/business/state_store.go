@@ -7,7 +7,6 @@
 package business
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -35,6 +34,8 @@ const (
 type StateStore struct {
 	fileService FileServiceInterface
 	statesDir   string
+	// machine — профиль машины: рядом с состояниями лежит её config.json.
+	machine bool
 	// onCurrent (nil — не нужен) получает состояние, которое сейчас лежит в
 	// state.json: его прочитали или записали.
 	onCurrent func(*wizardmodels.WizardStateFile)
@@ -60,6 +61,7 @@ func NewStateStoreFor(fileService FileServiceInterface, target, machineID string
 	return &StateStore{
 		fileService: fileService,
 		statesDir:   platform.GetWizardStatesDirFor(fileService.Layout().Data, target, machineID),
+		machine:     strings.EqualFold(strings.TrimSpace(target), constants.ConfigTargetRemote),
 	}
 }
 
@@ -92,6 +94,9 @@ func (ss *StateStore) SaveWizardState(state *wizardmodels.WizardStateFile, id st
 	if id != "" {
 		if err := corestate.ValidateStateID(id); err != nil {
 			return fmt.Errorf("invalid state ID: %w", err)
+		}
+		if corestate.SavedNameTaken(id, ss.machine) {
+			return fmt.Errorf("the name %q is used by the launcher itself, take another one", id)
 		}
 		if state.ID == "" {
 			state.ID = id
@@ -183,58 +188,6 @@ func (ss *StateStore) loadStateFromFile(filePath string, expectedID string) (*wi
 	return state, nil
 }
 
-// ListWizardStates возвращает список всех состояний с метаданными.
-//
-// Метаданные парсятся «cheap-way»: open-read-decode top-level fields из v5-формата
-// (meta.created_at, meta.updated_at, meta.comment). Для legacy v4-файлов читаем
-// старые top-level поля (created_at, updated_at, comment).
-func (ss *StateStore) ListWizardStates() ([]wizardmodels.WizardStateMetadata, error) {
-	if err := ss.ensureStatesDir(); err != nil {
-		return nil, err
-	}
-
-	entries, err := os.ReadDir(ss.statesDir)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read wizard states directory: %w", err)
-	}
-
-	var states []wizardmodels.WizardStateMetadata
-	for _, entry := range entries {
-		if entry.IsDir() {
-			continue
-		}
-		fileName := entry.Name()
-		if !strings.HasSuffix(fileName, ".json") {
-			continue
-		}
-
-		id, isCurrent := extractStateIDFromFileName(fileName)
-		filePath := filepath.Join(ss.statesDir, fileName)
-
-		fileInfo, _ := entry.Info()
-		var modTime time.Time
-		if fileInfo != nil {
-			modTime = fileInfo.ModTime()
-		}
-
-		data, err := os.ReadFile(filePath)
-		if err != nil {
-			debuglog.WarnLog("ListWizardStates: read %s: %v", filePath, err)
-			continue
-		}
-		md := parseMetadataAny(data, modTime)
-		if md.ID == "" && !isCurrent {
-			md.ID = id
-		}
-		md.ID = id
-		md.IsCurrent = isCurrent
-		states = append(states, md)
-	}
-
-	debuglog.DebugLog("ListWizardStates: found %d states", len(states))
-	return states, nil
-}
-
 // ListWizardStateNames возвращает только имена файлов без чтения содержимого.
 func (ss *StateStore) ListWizardStateNames() ([]wizardmodels.WizardStateMetadata, error) {
 	if err := ss.ensureStatesDir(); err != nil {
@@ -255,6 +208,9 @@ func (ss *StateStore) ListWizardStateNames() ([]wizardmodels.WizardStateMetadata
 			continue
 		}
 		id, isCurrent := extractStateIDFromFileName(fileName)
+		if !isCurrent && corestate.SavedNameTaken(id, ss.machine) {
+			continue
+		}
 		var modTime time.Time
 		if fi, err := entry.Info(); err == nil {
 			modTime = fi.ModTime()
@@ -299,48 +255,4 @@ func extractStateIDFromFileName(fileName string) (string, bool) {
 		return "", true
 	}
 	return strings.TrimSuffix(fileName, ".json"), false
-}
-
-// parseMetadataAny извлекает базовые поля state-файла, поддерживает оба
-// layout'а: v5 (meta.{...}) и legacy v2-v4 (top-level).
-func parseMetadataAny(data []byte, modTime time.Time) wizardmodels.WizardStateMetadata {
-	var probe struct {
-		ID        string `json:"id,omitempty"`
-		Comment   string `json:"comment,omitempty"`
-		CreatedAt string `json:"created_at"`
-		UpdatedAt string `json:"updated_at"`
-		Meta      struct {
-			Comment   string `json:"comment,omitempty"`
-			CreatedAt string `json:"created_at"`
-			UpdatedAt string `json:"updated_at"`
-		} `json:"meta"`
-	}
-	_ = json.Unmarshal(data, &probe)
-
-	md := wizardmodels.WizardStateMetadata{
-		ID:      probe.ID,
-		Comment: firstNonEmpty(probe.Meta.Comment, probe.Comment),
-	}
-	md.CreatedAt = parseTimeOr(firstNonEmpty(probe.Meta.CreatedAt, probe.CreatedAt), modTime)
-	md.UpdatedAt = parseTimeOr(firstNonEmpty(probe.Meta.UpdatedAt, probe.UpdatedAt), modTime)
-	return md
-}
-
-func firstNonEmpty(s ...string) string {
-	for _, v := range s {
-		if v != "" {
-			return v
-		}
-	}
-	return ""
-}
-
-func parseTimeOr(rfc3339 string, fallback time.Time) time.Time {
-	if rfc3339 == "" {
-		return fallback
-	}
-	if t, err := time.Parse(time.RFC3339, rfc3339); err == nil {
-		return t
-	}
-	return fallback
 }

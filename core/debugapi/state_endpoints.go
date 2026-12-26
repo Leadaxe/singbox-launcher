@@ -52,6 +52,9 @@ type stateAccess struct {
 	// update правит файл и извещает открытое окно Конфигуратора. create —
 	// при отсутствии файла начать с чистого состояния.
 	update func(create bool, mutate func(*state.State) error) error
+	// write — update без извещения окна: о замене всех настроек оно узнаёт
+	// отдельно (replaceSettings).
+	write stateUpdateFunc
 	// path — файл, за которым стоит этот доступ. Нужен ТОЛЬКО гейту мажора
 	// схемы (SPEC 118 Т10): Load мигрирует и потому наблюдать версию через
 	// него нельзя — вопрос «какой схемой файл написан» задаётся файлу.
@@ -77,6 +80,7 @@ func (s *Server) localStateAccess() stateAccess {
 	return stateAccess{
 		load:   s.facade.LoadState,
 		update: s.notifyingUpdate(s.facade.UpdateState, constants.ConfigTargetLocal, ""),
+		write:  s.facade.UpdateState,
 		path:   platform.GetWizardStatePath(s.facade.GetLayout().Data),
 		local:  true,
 

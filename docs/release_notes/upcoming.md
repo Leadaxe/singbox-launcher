@@ -31,6 +31,9 @@
 - **The chain window no longer says that a rename breaks the positions of other chains**: they follow the new name.
 - **The AI chat and the Debug API can update one subscription** instead of all of them, on this computer and on a connected machine. The answer names the servers that came and went, or says why the subscription was not loaded.
 - **The answer to an import through the Debug API counts the settings too** (`applied.vars`). Before, a file with settings only was answered with zeros, although they were saved.
+- **The AI chat and the Debug API can save the settings under a name, load them, delete them and start anew** — like **Save State**, **Load State** and **New** of the Configurator — and copy the settings of this computer to a machine and back, like **Clone from**. See the [Debug API](../API.md#saved-states).
+- **Clone from no longer resets the machine it copies to.** Its own outbound interface, gateway mode with the LAN interfaces and Clash API address stay, as the window says. Before, they went back to the defaults.
+- **The built config of a machine is no longer listed among its saved states**, where it could be loaded or deleted by mistake.
 
 ### Technical / Internal
 - Contract 1.1.272.
@@ -64,6 +67,9 @@
 - **Окно цепочки больше не пишет, что переименование ломает позиции других цепочек**: они идут за новым именем.
 - **AI-чат и Debug API умеют обновить одну подписку**, а не все сразу, — на этом компьютере и на подключённой машине. Ответ называет серверы, которые появились и пропали, или причину, по которой подписка не загрузилась.
 - **Ответ на импорт через Debug API считает и настройки** (`applied.vars`). Раньше на файл с одними настройками приходили нули, хотя они записывались.
+- **AI-чат и Debug API умеют сохранять настройки под именем, загружать их, удалять и начинать заново** — как **Save State**, **Load State** и **New** Конфигуратора, — а ещё копировать настройки этого компьютера на машину и обратно, как **Clone from**. Подробнее — [Debug API](../API.ru.md#saved-states).
+- **Clone from больше не сбрасывает настройки самой машины.** Её исходящий интерфейс, режим шлюза с LAN-интерфейсами и адрес Clash API остаются, как и обещает окно. Раньше они возвращались к умолчаниям.
+- **Собранный конфиг машины больше не стоит в списке её сохранённых состояний**: оттуда его можно было по ошибке загрузить или удалить.
 
 ### Техническое / Внутреннее
 - Контракт 1.1.272.

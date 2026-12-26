@@ -23,6 +23,11 @@ func body(example string, fields ...helpField) *helpBody {
 	return &helpBody{Fields: fields, Example: json.RawMessage(example)}
 }
 
+// savedNote — чем сохранённые состояния отличаются от снимков.
+const savedNote = " Saved states are not the snapshots of /snapshots: they stay until deleted, a machine has its own, and they hold only the settings of the Configurator; a snapshot lives 24 hours, only on this computer, and returns the VPN, the chosen nodes and the User-Agent too."
+
+var saveCurrentField = may("save_current_as", "string", "save the current settings under this name first; a taken name — 409 and nothing is changed")
+
 // Поля записи правила — общие у добавления одного и замены списка.
 var ruleRecordFields = []helpField{
 	must("kind", "string", "inline — conditions written in body; srs — rule sets by URL in body.refs; preset — a ready preset of the template by ref"),
@@ -260,6 +265,37 @@ var endpointDocs = map[string]endpointDoc{
 	},
 	"DELETE /snapshots/{snapshot}": {
 		Description: "Deletes a snapshot; answers with the list. 409 for ai_step and ai_start.",
+	},
+
+	"GET /state/saved": {
+		Description: "Saved states: the settings kept under a name, as in Save State and Load State of the Configurator. {\"saved\": [{name, comment, created_at, updated_at}], \"current\": {comment, created_at, updated_at} or null}, newest first." + savedNote,
+	},
+	"POST /state/saved": {
+		Description: "Saves the current settings under a name; they stay as they are. 201 with the list. 409 — the name is taken; 404 — there are no settings yet." + savedNote + schemaNote,
+		Body: body(`{"name":"home","comment":"before the move"}`,
+			must("name", "string", "up to 50 characters: A-Z, a-z, 0-9, - and _"),
+			may("comment", "string", "shown in the list"),
+			may("overwrite", "boolean", "true — replace the state saved under this name; it is lost")),
+	},
+	"DELETE /state/saved": {
+		Description: "Deletes a saved state for good; the current settings stay. Answers with the list.",
+		Query:       []helpParam{query("name", true, "name from GET /state/saved")},
+	},
+	"POST /state/saved/load": {
+		Description: "Replaces ALL the settings — servers, subscriptions, Directions, rules, DNS, fields of the tabs — with a saved state. The current ones are lost unless save_current_as is sent. Answers {ok, loaded, saved_as?, config_rebuilt}." + savedNote + rebuiltNote + schemaNote,
+		Body: body(`{"name":"home","save_current_as":"before_home"}`,
+			must("name", "string", "name from GET /state/saved"),
+			saveCurrentField),
+	},
+	"POST /state/new": {
+		Description: "Replaces ALL the settings with the ones a new Configurator starts with: Directions, rules and DNS of the template, no servers, no subscriptions, no WARP registrations. The current ones are lost unless save_current_as is sent. Answers {ok, saved_as?, config_rebuilt}; until a server is added the config is not built, config_rebuild_error says so." + rebuiltNote + schemaNote,
+		Body:        body(`{"save_current_as":"before_new"}`, saveCurrentField),
+	},
+	"POST /state/copy-from": {
+		Description: "Clone from: replaces ALL the settings with a copy of the ones of a machine or of this computer. What belongs to the hardware stays its own: the outbound interface, gateway mode and its LAN interfaces, address and secret of the Clash API. The settings that were here are saved first, their name is in saved_as; POST /state/saved/load brings them back. Answers {ok, copied: {subscriptions, servers, chains, directions, rules, vars}, not_copied: [what the other side had of its hardware], saved_as?, config_rebuilt}. 404 — nothing is saved there yet." + rebuiltNote + schemaNote,
+		Body: body(`{"from":"local"}`,
+			must("from", "string", "local — this computer, or the id of a machine from GET /remote/machines"),
+			may("save_current_as", "string", "name for the settings that were here; omitted — before-clone-<date>")),
 	},
 
 	"GET /state/full": {
@@ -1042,7 +1078,7 @@ var endpointDocs = map[string]endpointDoc{
 			append([]helpField{may("addr", "string", "host:port to use instead of the one in the invite")}, pairFields...)...),
 	},
 	"POST /remote/machines/{id}/profile/copy-from": {
-		Description: "Replaces the whole profile of the machine with the profile of another one. 409 — it already has a profile and overwrite is not true.",
+		Description: "Replaces the whole profile of the machine with the profile of another one. 409 — it already has a profile and overwrite is not true. It copies the network interfaces and the gateway mode too; POST /remote/machines/{id}/state/copy-from leaves those of the machine and takes the settings of this computer as well.",
 		Body: body(`{"source_id":"other-machine","overwrite":true}`,
 			must("source_id", "string", "id of the machine to copy from"),
 			may("overwrite", "boolean", "true — replace the existing profile")),

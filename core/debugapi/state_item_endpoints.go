@@ -91,6 +91,13 @@ func (s *Server) stateItemRows() []struct {
 		{"GET", "/vars", ClassRead, "Fields of the Settings, Target and DNS tabs with their values; ?name= — one", s.varsGet},
 		{"PATCH", "/vars", ClassChange, "Change fields of the Settings, Target and DNS tabs, several at once", s.varsPatch},
 
+		{"GET", "/saved", ClassRead, "Saved states of the Configurator and the current one", s.savedStatesGet},
+		{"POST", "/saved", ClassChange, "Save the current settings under a name", s.savedStateAdd},
+		{"DELETE", "/saved", ClassDangerous, "Delete a saved state (?name=)", s.savedStateDelete},
+		{"POST", "/saved/load", ClassDangerous, "Replace all settings with a saved state", s.savedStateLoad},
+		{"POST", "/new", ClassDangerous, "Replace all settings with the ones of the template, without servers", s.stateNew},
+		{"POST", "/copy-from", ClassDangerous, "Replace all settings with the ones of a machine or of this computer", s.stateCopyFrom},
+
 		{"GET", "/mixins", ClassRead, "List mixins in the order they are applied; ?id= — one", mixinsGet},
 		{"POST", "/mixins", ClassChange, "Add a mixin to the end of the list", s.mixinAdd},
 		{"PATCH", "/mixins", ClassChange, "Change one mixin (?id=)", s.mixinPatch},

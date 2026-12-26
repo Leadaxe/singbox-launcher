@@ -70,7 +70,7 @@ API **самоописываемый** ([SPEC 078](../SPECS/078-F-C-API_SELF_DES
 |---|---|
 | `read` | Каждый `GET` и замеры, которые ничего не сохраняют: `/action/ping-all`, `/proxies/delay`, `/chains/{tag}/probe`, `/assistant/check-url`, `/assistant/check-exit`, `/diagnostics/*` и те же вызовы машины под `/remote/machines/{id}/…` |
 | `change` | Пишет на этом компьютере: добавить сервер, правило, папку, подписку, запись DNS, включить или выключить одну вещь (`PATCH …/enabled`), изменить или передвинуть одну запись DNS, переключить выход, запустить и перезапустить ядро, пересобрать конфиг, снять снимок настроек; сюда же `/remote/machines/{id}/ui/connect` (переводит вкладку Servers на машину) и `/remote/machines/{id}/resources/{name}/download` (копирует с неё файл) |
-| `dangerous` | Каждый `DELETE` и `/traffic/clear`; замена списка целиком (`PATCH /state/rules`, `/state/dns`, `/state/dns/rules`) и `/backup/import`; `/snapshots/{name}/restore`; `/action/stop`; любое изменение удалённой машины и сопряжение с ней; произвольные вызовы; сопряжение с локальной службой, его разрыв и её настройки; `/impair/*` |
+| `dangerous` | Каждый `DELETE` и `/traffic/clear`; замена списка целиком (`PATCH /state/rules`, `/state/dns`, `/state/dns/rules`) и `/backup/import`; `/snapshots/{name}/restore`; `/state/saved/load`, `/state/new`, `/state/copy-from`; `/action/stop`; любое изменение удалённой машины и сопряжение с ней; произвольные вызовы; сопряжение с локальной службой, его разрыв и её настройки; `/impair/*` |
 
 Того, у кого есть токен, класс не ограничивает: он нужен вызывающему, который решает, спросить ли сначала человека. Команда, добавленная без класса, показывается как `dangerous`.
 
@@ -527,6 +527,28 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
   удаляет сам лаунчер: по таймеру, а если был закрыт — при следующем запуске.
 - `ai_step` и `ai_start` ведёт AI-чат: их видно и можно вернуть, создать и удалить нельзя (`409`).
 
+<a id="saved-states"></a>
+## Сохранённые состояния, New и Clone from `/state/saved`
+
+**Save State**, **Load State**, **New** и **Clone from** Конфигуратора. Каждый вызов есть и у машины, под
+`/remote/machines/{id}/state/…`; сохранённые состояния у машины свои.
+
+| Метод | Путь | Тело | Что делает |
+|---|---|---|---|
+| GET | `/state/saved` | — | `{"saved":[{name, comment?, created_at, updated_at}], "current":{comment?, created_at, updated_at}\|null}`, новые первыми |
+| POST | `/state/saved` | `{"name":"…", "comment"?, "overwrite"?}` | Сохраняет текущие настройки под именем, `201` со списком. Занятое имя без `overwrite:true` → `409` |
+| DELETE | `/state/saved?name=` | — | Удаляет сохранённое состояние, в ответ — список |
+| POST | `/state/saved/load` | `{"name":"…", "save_current_as"?}` | Заменяет **все** настройки сохранённым состоянием. Ответ: `loaded`, `saved_as?` |
+| POST | `/state/new` | необязательное `{"save_current_as":"…"}` | Заменяет **все** настройки начальными из шаблона: без серверов, подписок и регистраций WARP. Ответ: `saved_as?` |
+| POST | `/state/copy-from` | `{"from":"local"\|"<id машины>", "save_current_as"?}` | Заменяет **все** настройки копией настроек этого компьютера или машины. Привязанное к железу остаётся своим: исходящий интерфейс, режим шлюза и его LAN-интерфейсы, адрес и секрет Clash API. Ответ: `copied:{subscriptions, servers, chains, directions, rules, vars}`, `not_copied:[…]`, `saved_as` |
+
+- `save_current_as` сначала сохраняет прежние настройки; занятое имя → `409`, ничего не меняется. Без него загрузка
+  состояния и **New** их теряют. Копирование сохраняет их всегда, само — под именем `before-clone-<дата>`.
+- Сохранённое состояние и [снимок](#снимки-настроек-snapshots) — разные вещи. Состояние лежит, пока его не удалят, есть и
+  у машины и хранит только настройки Конфигуратора. Снимок живёт сутки, бывает только у этого компьютера и возвращает
+  ещё VPN, выбранные узлы и User-Agent.
+- Открытый Конфигуратор того же компьютера или машины предложит перечитать настройки.
+
 ---
 
 ## Журналы, выходы и проверки
@@ -712,7 +734,7 @@ Linux и Win7 — без `/daemon/*`).
 | POST | `/remote/machines/import` | `{"path":"…/bin/remote-daemons.json"}` — машины другой копии лаунчера с их ключами и настройками; адрес, который уже есть, пропускается. Ответ: `added`, `machines` |
 | GET/PATCH/DELETE | `/remote/machines/{id}` | Запись / правка `{name?,addr?,goos?,goarch?,ssh?,init_system?,secret?,auto_deploy_subscriptions?}` / удаление (ответ предупреждает: доступ на стороне демона не отозван). `ssh` — `user@host[:port]` для команд окна Service, `""` — сброс к `root@<хост addr>`; `init_system` — `""` (дефолт по архитектуре) \| `systemd` \| `procd`; неразборчивое значение → `400` |
 | POST | `/remote/machines/{id}/repair` | Пере-сопряжение `{invite, addr?, secret?}` с перевыпуском ключа; профиль машины сохраняется |
-| POST | `/remote/machines/{id}/profile/copy-from` | Копия настроек `{source_id, overwrite?}`; существующий state без `overwrite=true` → `409` |
+| POST | `/remote/machines/{id}/profile/copy-from` | Копия настроек `{source_id, overwrite?}`; существующий state без `overwrite=true` → `409`. Копирует и привязанное к железу; копия, которая его не трогает, в том числе с этого компьютера, — [`…/state/copy-from`](#saved-states) |
 
 Запись машины (список, `GET`, `PATCH`, сопряжение) несёт и поля окна Service ([SPEC 161](../SPECS/161-F-C-MACHINE_SERVICE_WINDOW/SPEC.md)), каждое опускается, пока пустое: `ssh`, `init_system`, `core_warn_ack` (версия ядра, для которой Deploy больше не предупреждает, что ядро старее требуемого) и `passport` — последний паспорт демона из кэша реестра (`version`, `executable`, `log_path`, `listen`, `tls`, `seen_at`), чтобы пути были известны и когда демон лёг. State dir — по-прежнему в `state_dir`.
 Запись машины несёт и поля автодеплоя: `auto_deploy_subscriptions` (bool, есть всегда)
@@ -1031,6 +1053,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 | `core/debugapi/aichat_endpoints.go` | `/aichat/*` |
 | `core/debugapi/core_wait.go`, `core/core_run.go` | `/action/start`, `/action/reconnect`, `/action/stop` |
 | `core/debugapi/snapshots_endpoints.go`, `core/settings_snapshots.go` | `/snapshots` |
+| `core/debugapi/saved_states_endpoints.go`, `core/state/saved.go` | `/state/saved`, `/state/new`, `/state/copy-from` |
 | `core/debugapi/settings_endpoints.go` | `/settings/*` |
 | `core/debugapi/remote_endpoints.go` | `/remote/machines`, сопряжение, деплой, команды машины |
 | `core/debugapi/remote_assistant_endpoints.go` | `/remote/machines/{id}/assistant/*`, `chains`, `impair`, `outbounds/{node}/config`, `state/log-level` |

@@ -45,9 +45,11 @@ type LauncherActions struct {
 	// RefreshSubscription загружает одну сохранённую подписку и заносит ответ в
 	// состояние; ErrSubscriptionGone — за время загрузки она стала другой.
 	RefreshSubscription func(machineID, id string) (SubscriptionRefresh, error)
-	ClearDNSCache       func(machineID string) error
-	DownloadTemplate    func() (path string, err error)
-	DownloadLocales     func() (count int, err error)
+	// StateReplaced извещает открытый Конфигуратор: все настройки цели заменены.
+	StateReplaced    func(target, machineID string)
+	ClearDNSCache    func(machineID string) error
+	DownloadTemplate func() (path string, err error)
+	DownloadLocales  func() (count int, err error)
 	// SettingsChanged — записанные настройки начинают действовать, как после
 	// переключателя окна.
 	SettingsChanged func(before, after locale.Settings)
