@@ -163,7 +163,6 @@ var chainOptionFields = []helpField{
 	may("rewrite", "object", "options of servers changed inside the chain, from the second hop on: {\"<sing-box type>\": {\"<option>\": value}}; null as a value removes the option. Replaces the whole object; null — no changes. detour cannot be changed."),
 }
 
-
 var switchFields = []helpField{
 	must("group", "string", "tag of a selector group (a Direction)"),
 	must("name", "string", "tag of the member to select, exactly as listed"),
