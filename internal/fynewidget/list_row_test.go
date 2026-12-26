@@ -67,8 +67,8 @@ func TestStopWaitBarBeforeItIsDrawn(t *testing.T) {
 	bar := widget.NewProgressBarInfinite()
 	bar.Hide()
 	bar.Show()
-	StopWaitBar(bar)
-	if bar.Running() || bar.Visible() {
-		t.Errorf("движется %v, видна %v", bar.Running(), bar.Visible())
+	haltWaitBar(bar) // Hide сбросил бы признак движения, не остановив его
+	if bar.Running() {
+		t.Error("остановленная полоса движется")
 	}
 }
