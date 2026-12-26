@@ -46,6 +46,9 @@ func TestFailedStageIsNotGreen(t *testing.T) {
 	if got := importance(services.ConnectionTestResult{Status: 200}); got == widget.DangerImportance {
 		t.Error("the site has opened, and the second query is shown as a refusal")
 	}
+	if _, level := urlCheckResultText(&services.ConnectionTestResult{}, nil, ""); level != diagLevelSuccess {
+		t.Errorf("a check that ends before the answer of the site: level %d", level)
+	}
 	if _, level := urlCheckResultText(&services.ConnectionTestResult{NoAnswer: true}, stages, ""); level != diagLevelError {
 		t.Errorf("no answer of the site: level %d", level)
 	}

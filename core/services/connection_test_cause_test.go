@@ -33,6 +33,18 @@ func (c checkClient) StartConnectionTest(context.Context, *daemonpb.ConnectionTe
 	return &checkStream{events: c.events}, nil
 }
 
+// TestNoAnswerOnlyWhenAsked — an answer of the site is expected only by the full
+// check: the others end before it, and that is not a failure.
+func TestNoAnswerOnlyWhenAsked(t *testing.T) {
+	for depth, want := range map[string]bool{DepthHTTP: true, DepthConnect: false, DepthRoute: false, DepthDNS: false} {
+		events := []*daemonpb.ConnectionTestProgress{{Event: &daemonpb.ConnectionTestProgress_Result{Result: &daemonpb.ConnectionTestResult{}}}}
+		got, err := ConnectionProbeRPC(context.Background(), checkClient{events: events}, ConnectionProbe{URL: "https://site.example", Depth: depth}, nil)
+		if err != nil || got.NoAnswer != want {
+			t.Errorf("depth %q: no answer %v, %v", depth, got.NoAnswer, err)
+		}
+	}
+}
+
 // TestCauseIsNotTheSecondQuery — the core names the HTTPS query of DNS the cause,
 // while the address came by A and the server is what fell.
 func TestCauseIsNotTheSecondQuery(t *testing.T) {

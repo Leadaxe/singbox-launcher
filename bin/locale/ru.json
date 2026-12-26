@@ -10178,5 +10178,8 @@
   },
   "The core learns the client (Chrome, Safari) from the first packets, here it is not known. The rule may fire or may not.": {
     "value": "Клиента (Chrome, Safari) ядро узнаёт из первых пакетов, здесь он неизвестен. Это правило может сработать, а может и нет."
+  },
+  "Done · %s": {
+    "value": "Готово · %s"
   }
 }
