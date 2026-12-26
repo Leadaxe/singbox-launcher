@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -135,6 +136,10 @@ type ConnPoller struct {
 	prev   map[string]ClashConn
 
 	out chan ConnDelta
+
+	// idle — нечего и некому сверять (SetWatching); wake будит спящий Run.
+	idle atomic.Bool
+	wake chan struct{}
 }
 
 // NewConnPoller creates a poller. `cfg` is called every poll. Pass a shared
@@ -150,6 +155,7 @@ func NewConnPoller(cfg ClashConfigProvider, httpc *http.Client) *ConnPoller {
 		interval: time.Second,
 		prev:     make(map[string]ClashConn),
 		out:      make(chan ConnDelta, 16),
+		wake:     make(chan struct{}, 1),
 	}
 }
 
@@ -166,6 +172,18 @@ func (p *ConnPoller) currentSnapshotFn() SnapshotFunc {
 	p.srcMu.Lock()
 	defer p.srcMu.Unlock()
 	return p.snapshotFn
+}
+
+// SetWatching(false) lets Run sleep once no connection is left; SetWatching(true)
+// wakes it, and the first poll goes at once.
+func (p *ConnPoller) SetWatching(on bool) {
+	if p.idle.Swap(!on) == !on || !on {
+		return
+	}
+	select {
+	case p.wake <- struct{}{}:
+	default:
+	}
 }
 
 // Out returns the channel that emits one ConnDelta per poll. Buffered so a
@@ -198,10 +216,18 @@ func (p *ConnPoller) Run(ctx context.Context) {
 	p.pollOnce(ctx)
 
 	for {
+		ticks := tick.C
+		if p.idle.Load() && p.snapshotLen() == 0 {
+			tick.Stop()
+			ticks = nil
+		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-tick.C:
+		case <-p.wake:
+			tick.Reset(p.interval)
+			p.pollOnce(ctx)
+		case <-ticks:
 			p.pollOnce(ctx)
 		}
 	}

@@ -1609,7 +1609,7 @@ func CreateProxyListPanel(ac *core.AppController, scope services.ProxyScope) *Pr
 	}
 	// Обе панели: у Remote — узлы NETWORKS выбранной машины по её
 	// собранному конфигу и статус её ядра (SPEC 148 §2).
-	go watchNetworksDirection(ac, scope, func(tags []string) {
+	panel.networksPoll = networksPoll(ac, scope, func(tags []string) {
 		fyne.Do(func() {
 			if !sameStrings(tags, networksTags) {
 				networksTags = tags

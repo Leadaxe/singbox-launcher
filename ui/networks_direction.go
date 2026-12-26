@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -112,29 +113,31 @@ func sameStrings(a, b []string) bool {
 // состояний (поток ядра чаще раза в секунду экран не перерисовывает).
 const networksPollInterval = time.Second
 
-// watchNetworksDirection раз в секунду отдаёт состав NETWORKS области scope:
+// networksPoll раз в секунду отдаёт в onTick состав NETWORKS области scope:
 // пусто, когда ядро области не работает. Конфиг — тот, по которому работает
 // ядро области (effectiveNodeConfigPath: у Remote собранный конфиг
 // выбранной машины); перечитывается только при смене пути, размера или
-// времени изменения. Живёт всё время работы приложения, как и панель.
+// времени изменения. Идёт, пока вкладка панели на экране; при входе на неё
+// спрашивает сразу.
 //
 // Состояние ядра спрашивается ПОСЛЕ отбора: у Remote оно поднимает ленивый
 // стрим статуса машины, и без узлов Tailscale в её конфиге открывать его
 // незачем.
-func watchNetworksDirection(ac *core.AppController, scope services.ProxyScope, onTick func(tags []string)) {
+func networksPoll(ac *core.AppController, scope services.ProxyScope, onTick func(tags []string)) *proxyAutoRefresh {
 	var (
+		mu       sync.Mutex // тик прошлого захода мог ещё не кончиться
 		lastPath string
 		lastMod  time.Time
 		lastSize int64
 		cached   []string
 		lastWhy  string
 	)
-	ticker := time.NewTicker(networksPollInterval)
-	defer ticker.Stop()
-	for range ticker.C {
+	return &proxyAutoRefresh{interval: networksPollInterval, atOnce: true, tick: func() {
 		if platform.IsSleeping() || ac == nil || ac.FileService == nil {
-			continue
+			return
 		}
+		mu.Lock()
+		defer mu.Unlock()
 		tags, why := networksTagsNow(ac, scope, &lastPath, &lastMod, &lastSize, &cached)
 		// Причина пишется при смене, а не каждый тик: по журналу видно,
 		// какое условие держит пункт NETWORKS скрытым.
@@ -147,10 +150,10 @@ func watchNetworksDirection(ac *core.AppController, scope services.ProxyScope, o
 			debuglog.DebugLog("networks (%s): %s", name, why)
 		}
 		onTick(tags)
-	}
+	}}
 }
 
-// networksTagsNow — один тик watchNetworksDirection: состав и причина, по
+// networksTagsNow — один тик networksPoll: состав и причина, по
 // которой он таков (для журнала).
 func networksTagsNow(ac *core.AppController, scope services.ProxyScope, lastPath *string, lastMod *time.Time, lastSize *int64, cached *[]string) ([]string, string) {
 	// Без статуса tailnet (legacy-движок, машина не выбрана) состояние узла
