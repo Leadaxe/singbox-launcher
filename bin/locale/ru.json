@@ -6127,8 +6127,11 @@
   "Mode:": {
     "value": "Режим:"
   },
-  "Update interval, hours (empty — default, 0 — never):": {
-    "value": "Период обновления, часы (пусто — по умолчанию, 0 — никогда):"
+  "Update interval, hours": {
+    "value": "Интервал обновления, часов"
+  },
+  "Empty: the default. 0: never.": {
+    "value": "Пусто — по умолчанию, 0 — никогда."
   },
   "Last updated: %s": {
     "value": "Обновлено: %s"

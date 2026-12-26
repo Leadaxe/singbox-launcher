@@ -148,9 +148,7 @@ func buildWarpManualTab(presenter *wizardpresentation.WizardPresenter, win fyne.
 	// регистрацией и перезаписать кеш. Показываем её только когда кеш реально
 	// есть — иначе она обещает выбор, которого нет.
 	newKeys := widget.NewCheck(locale.T("Create new keys (fresh Cloudflare registration)"), nil)
-	newKeysNote := widget.NewLabel(locale.T(warpNewKeysNoteText))
-	newKeysNote.Wrapping = fyne.TextWrapWord
-	newKeysNote.TextStyle = fyne.TextStyle{Italic: true}
+	newKeysNote := fynewidget.NewNote(locale.T(warpNewKeysNoteText))
 	newKeysRow := container.NewVBox(newKeys, newKeysNote)
 	if presenter.Model() == nil || presenter.Model().WarpAccounts == nil {
 		newKeysRow.Hide()
@@ -262,8 +260,7 @@ func newWarpWGSection() *warpWGSection {
 		}
 	}
 
-	junkNote := widget.NewLabelWithStyle(locale.T(warpJunkNoteText), fyne.TextAlignLeading, fyne.TextStyle{Italic: true})
-	junkNote.Wrapping = fyne.TextWrapWord // 224-симв подсказка — без wrap задаёт огромный min-width
+	junkNote := fynewidget.NewNote(locale.T(warpJunkNoteText)) // 224-симв подсказка — без wrap задаёт огромный min-width
 
 	advanced := container.NewVBox(
 		labeledRow(locale.T("WARP+ license"), license),

@@ -309,17 +309,7 @@ func (r *SettingsRow) Tapped(*fyne.PointEvent) {
 
 // CreateRenderer implements fyne.Widget.
 func (r *SettingsRow) CreateRenderer() fyne.WidgetRenderer {
-	objects := []fyne.CanvasObject{r.Name, r.Note}
-	if r.control != nil {
-		objects = append(objects, r.control)
-	}
-	if r.wide != nil {
-		objects = append(objects, r.wide)
-	}
-	if r.reset != nil {
-		objects = append(objects, r.reset)
-	}
-	l := &settingsRowRenderer{r, objects}
+	l := &settingsRowRenderer{r: r}
 	l.showReset()
 	return l
 }
@@ -327,6 +317,7 @@ func (r *SettingsRow) CreateRenderer() fyne.WidgetRenderer {
 type settingsRowRenderer struct {
 	r       *SettingsRow
 	objects []fyne.CanvasObject
+	parts   [3]fyne.CanvasObject // управление, поле и сброс, из которых собран objects
 }
 
 func (l *settingsRowRenderer) showReset() {
@@ -455,12 +446,31 @@ func (l *settingsRowRenderer) Layout(size fyne.Size) {
 func (l *settingsRowRenderer) Refresh() {
 	l.showReset()
 	l.Layout(l.r.Size())
-	for _, o := range l.objects {
+	for _, o := range l.Objects() {
 		o.Refresh()
 	}
 }
 
-func (l *settingsRowRenderer) Objects() []fyne.CanvasObject { return l.objects }
+// Objects — состав строки на сейчас: управление могли поставить уже после
+// первого Refresh (SetChanged, SetNote), и запомненный раньше состав его не
+// нарисовал бы.
+func (l *settingsRowRenderer) Objects() []fyne.CanvasObject {
+	parts := [3]fyne.CanvasObject{l.r.control, l.r.wide}
+	if l.r.reset != nil {
+		parts[2] = l.r.reset
+	}
+	if l.objects != nil && parts == l.parts {
+		return l.objects
+	}
+	l.parts = parts
+	l.objects = []fyne.CanvasObject{l.r.Name, l.r.Note}
+	for _, o := range parts {
+		if o != nil {
+			l.objects = append(l.objects, o)
+		}
+	}
+	return l.objects
+}
 
 func (l *settingsRowRenderer) Destroy() {}
 

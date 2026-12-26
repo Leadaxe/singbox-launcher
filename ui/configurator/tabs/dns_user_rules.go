@@ -646,11 +646,7 @@ func showViewAllDNSRulesDialog(presenter *wizardpresentation.WizardPresenter, pa
 		locale.Tf("All DNS rules (%d total)", len(allRules)),
 		fyne.TextAlignLeading, uitheme.Heading,
 	)
-	help := widget.NewLabelWithStyle(
-		locale.T("Read-only preview of final config.json::dns.rules in user order (preset and user rules interleaved per DNSRuleOrder)."),
-		fyne.TextAlignLeading, fyne.TextStyle{Italic: true},
-	)
-	help.Wrapping = fyne.TextWrapWord
+	help := fynewidget.NewNote(locale.T("Read-only preview of final config.json::dns.rules in user order (preset and user rules interleaved per DNSRuleOrder)."))
 
 	// fynewidget.NewJSONView — общий просмотр JSON: своя прокрутка, выделение
 	// мышью и копирование. RichText с переносом строк внутри Scroll длинный

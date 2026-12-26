@@ -39,20 +39,12 @@ func CreateTargetTab(presenter *wizardpresentation.WizardPresenter) fyne.CanvasO
 
 		// Вкладка существует только в удалённом режиме (см. createWizardTabs),
 		// поэтому ветвления по цели здесь больше нет.
-		intro := widget.NewLabel(locale.T(targetIntroRemoteText))
-		intro.Wrapping = fyne.TextWrapWord
-		box.Add(intro)
-
-		hint := fynewidget.NewLabel(locale.T(targetHintRemoteText))
-		hint.Wrapping = fyne.TextWrapWord
-		hint.Importance = widget.LowImportance
-		box.Add(hint)
+		box.Add(fynewidget.NewNote(locale.T(targetIntroRemoteText)))
+		box.Add(fynewidget.NewNote(locale.T(targetHintRemoteText)))
 
 		// --- Платформа целевой машины: только для remote.
 		// Для local платформа всегда runtime'а — выбирать нечего.
 		if tgt.IsRemote() {
-			box.Add(widget.NewSeparator())
-
 			platformSelect := widget.NewSelect([]string{"linux", "darwin", "windows"}, nil)
 			platformSelect.SetSelected(tgt.GOOS)
 			platformSelect.OnChanged = func(goos string) {
@@ -75,9 +67,9 @@ func CreateTargetTab(presenter *wizardpresentation.WizardPresenter) fyne.CanvasO
 				presenter.SetTargetPlatform(model.Target.Normalized().GOOS, goarch)
 			}
 
-			box.Add(widget.NewForm(
-				widget.NewFormItem(locale.T("Target OS"), platformSelect),
-				widget.NewFormItem(locale.T("Target architecture"), archSelect),
+			box.Add(fynewidget.NewSettingsBlock("",
+				fynewidget.NewSettingsRow(locale.T("Target OS"), "", fynewidget.FitSelect(platformSelect)),
+				fynewidget.NewSettingsRow(locale.T("Target architecture"), "", fynewidget.FitSelect(archSelect)),
 			))
 
 			note := widget.NewLabel(locale.T(targetRemoteNoteText))

@@ -199,7 +199,6 @@ func New(choices Choices) *Form {
 	f.modeHint = fynewidget.NewLabel("")
 	f.modeHint.Wrapping = fyne.TextWrapWord
 	f.modeHint.Importance = widget.LowImportance
-	f.modeHint.TextStyle = fyne.TextStyle{Italic: true}
 
 	f.balancerBlock = container.NewVBox(
 		TextRow("Pool size", f.PoolEntry),

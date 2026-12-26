@@ -24,3 +24,24 @@ func TestListRowGetsPartsBeforeItsRefresh(t *testing.T) {
 	row.SetDetails(RowPart{Text: "1.14.11"})
 	block.Refresh()
 }
+
+// Настройка, изменённая до постройки строки: SetChanged перерисовывал строку
+// раньше, чем у неё появлялось управление, и переключателя на экране не было.
+func TestSettingsRowDrawsControlSetAfterRefresh(t *testing.T) {
+	test.NewTempApp(t)
+	row := NewSettingsRow("Enable IPv6", "", nil)
+	row.SetReset(nil, "", nil)
+	row.SetChanged(true)
+	sw := NewSwitch(nil)
+	row.SetControl(sw)
+	wide := NewNote("field")
+	row.SetWide(wide)
+
+	drawn := map[fyne.CanvasObject]bool{}
+	for _, o := range test.TempWidgetRenderer(t, row).Objects() {
+		drawn[o] = true
+	}
+	if !drawn[sw] || !drawn[wide] {
+		t.Errorf("управление не рисуется: %v", drawn)
+	}
+}

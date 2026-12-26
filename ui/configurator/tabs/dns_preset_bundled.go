@@ -90,11 +90,7 @@ func renderPresetBundledDNSRows(m *wizardmodels.WizardModel, parentWindow fyne.W
 		onView := func() {
 			body, _ := jsonPrettyMarshal(srvCopy.Body)
 			header := presetHeader(tplCopy.DisplayLabel())
-			helpLabel := widget.NewLabelWithStyle(
-				locale.T("Read-only preset DNS server. Turn it on or off with the switch in the list."),
-				fyne.TextAlignLeading, fyne.TextStyle{Italic: true},
-			)
-			helpLabel.Wrapping = fyne.TextWrapWord
+			helpLabel := fynewidget.NewNote(locale.T("Read-only preset DNS server. Turn it on or off with the switch in the list."))
 			showJSONReadOnlyDialog(parentWindow, "DNS server details", header, helpLabel, body)
 		}
 		// Сервер пресета с for_each_node выключателя не имеет: сборка читает его
@@ -186,11 +182,7 @@ func showBundledReadOnlyDetails(parent fyne.Window, tpl *wizardtemplate.Preset, 
 		desc = tpl.ID
 	}
 	header := presetHeader(desc)
-	helpLabel := widget.NewLabelWithStyle(
-		locale.T("Read-only. Edit via preset variables (Rules tab → Edit). For custom DNS rules use the Extra rules editor below."),
-		fyne.TextAlignLeading, fyne.TextStyle{Italic: true},
-	)
-	helpLabel.Wrapping = fyne.TextWrapWord
+	helpLabel := fynewidget.NewNote(locale.T("Read-only. Edit via preset variables (Rules tab → Edit). For custom DNS rules use the Extra rules editor below."))
 	showJSONReadOnlyDialog(parent, title, header, helpLabel, jsonBody)
 }
 

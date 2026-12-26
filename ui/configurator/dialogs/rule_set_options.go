@@ -13,8 +13,8 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	corestate "singbox-launcher/core/state"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
-	"singbox-launcher/internal/uitheme"
 )
 
 const ruleSetRemoteWarningText = "Remote: the core downloads the rule-set itself. If the first download fails and there is no cached copy, the core will not start."
@@ -29,6 +29,8 @@ type RuleSetOptionsForm struct {
 	detour   *widget.Select
 	initial  corestate.RuleSetOptions
 }
+
+const ruleSetChoiceWidth float32 = 230
 
 func ruleSetModeDefault() string { return locale.T("Default (from Settings)") }
 func ruleSetModeLocal() string   { return locale.T("Local — the launcher downloads") }
@@ -48,7 +50,6 @@ func NewRuleSetOptionsForm(initial corestate.RuleSetOptions, outbounds []string,
 	warning.Wrapping = fyne.TextWrapWord
 	warning.Importance = widget.WarningImportance
 
-	detourLabel := widget.NewLabel(locale.T("Download via (remote only):"))
 	detourOptions := append([]string{ruleSetModeDefault()}, outbounds...)
 	// Сохранённая цель, которой уже нет среди выходов, остаётся в списке —
 	// молча подменить её значит незаметно сменить маршрут загрузки.
@@ -62,18 +63,14 @@ func NewRuleSetOptionsForm(initial corestate.RuleSetOptions, outbounds []string,
 		f.detour.SetSelected(ruleSetModeDefault())
 	}
 
+	detourRow := fynewidget.NewSettingsRow(locale.T("Download via (remote only):"), "", fynewidget.FixedWidth(ruleSetChoiceWidth, f.detour))
+	warningRow := fynewidget.SettingsContent(warning)
+	var block *fynewidget.SettingsBlock
 	syncRemote := func(sel string) {
-		if sel == ruleSetModeLocal() {
-			detourLabel.Hide()
-			f.detour.Hide()
-		} else {
-			detourLabel.Show()
-			f.detour.Show()
-		}
-		if sel == ruleSetModeRemote() {
-			warning.Show()
-		} else {
-			warning.Hide()
+		detourRow.Hidden = sel == ruleSetModeLocal()
+		warningRow.Hidden = sel != ruleSetModeRemote()
+		if block != nil {
+			block.Refresh()
 		}
 	}
 
@@ -97,20 +94,13 @@ func NewRuleSetOptionsForm(initial corestate.RuleSetOptions, outbounds []string,
 	}
 	f.interval.OnChanged = func(string) { changed() }
 
-	title := widget.NewLabel(locale.T("Rule-set updates"))
-	title.TextStyle = uitheme.Heading
-
-	f.Box = container.NewVBox(
-		widget.NewSeparator(),
-		title,
-		widget.NewLabel(locale.T("Mode:")),
-		f.mode,
-		warning,
-		widget.NewLabel(locale.T("Update interval, hours (empty — default, 0 — never):")),
-		f.interval,
-		detourLabel,
-		f.detour,
+	block = fynewidget.NewSettingsBlock(locale.T("Rule-set updates"),
+		fynewidget.NewSettingsRow(locale.T("Mode:"), "", fynewidget.FixedWidth(ruleSetChoiceWidth, f.mode)),
+		warningRow,
+		fynewidget.NewSettingsRow(locale.T("Update interval, hours"), locale.T("Empty: the default. 0: never."), fynewidget.FixedWidth(110, f.interval)),
+		detourRow,
 	)
+	f.Box = container.NewVBox(block)
 	syncRemote(f.mode.Selected)
 	return f
 }
