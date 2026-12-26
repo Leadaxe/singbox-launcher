@@ -194,13 +194,24 @@ func (c *classifier) newCall(v any) Call {
 	out := Call{
 		Label:  strings.TrimSpace(label),
 		Method: strings.ToUpper(strings.TrimSpace(method)),
-		API:    strings.TrimSpace(api),
+		API:    plusInNames(strings.TrimSpace(api)),
 		Body:   m["body"],
 	}
 	if out.Method == "" || out.API == "" {
 		out.Method, out.API = "?", "/"
 	}
 	return c.classified(out)
+}
+
+// plusInNames — a query where spaces are written as spaces or %20 has "+" as a
+// character of a name ("Alpha + Beta"), and a server would read it as a space.
+// With no such space in the query "+" stays: there it may be the space itself.
+func plusInNames(api string) string {
+	i := strings.IndexByte(api, '?')
+	if i < 0 || !(strings.Contains(api[i:], " ") || strings.Contains(api[i:], "%20")) {
+		return api
+	}
+	return api[:i] + strings.ReplaceAll(api[i:], "+", "%2B")
 }
 
 func (c *classifier) classified(call Call) Call {

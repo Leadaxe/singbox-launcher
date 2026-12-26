@@ -52,7 +52,7 @@ func got(err error) string {
 }
 
 func jsonKind(t reflect.Type) string {
-	for t.Kind() == reflect.Ptr {
+	for t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
 	switch t.Kind() {
