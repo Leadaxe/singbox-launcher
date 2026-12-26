@@ -105,7 +105,7 @@ func (p *WizardPresenter) ValidateSaveInput() bool {
 func (p *WizardPresenter) validateSaveInput() bool {
 	if err := wizardbusiness.ValidateDNSModel(p.model); err != nil {
 		debuglog.WarnLog("SaveConfig: DNS validation failed: %v", err)
-		dialog.ShowError(fmt.Errorf("%s: %w", locale.T("DNS settings are invalid"), err), p.guiState.Window)
+		dialog.ShowError(fmt.Errorf("%s: %w", locale.T("DNS settings are invalid"), locale.LocalErr(err)), p.guiState.Window)
 		return false
 	}
 	if len(p.model.Sources) == 0 {

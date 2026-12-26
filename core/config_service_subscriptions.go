@@ -19,7 +19,6 @@ import (
 	"fmt"
 	"net/url"
 	"reflect"
-	"regexp"
 	"strings"
 	"time"
 
@@ -57,11 +56,19 @@ func (r subscriptionsRefresh) NoneRefreshed() bool { return r.OK == 0 && r.Faile
 
 // Err — ошибка для итога NoneRefreshed.
 func (r subscriptionsRefresh) Err() error {
-	reason := r.LastError
+	return &SubscriptionsNotRefreshedError{Failed: r.Failed, Reason: r.lastReason()}
+}
+
+func (r subscriptionsRefresh) lastReason() string {
 	if n := len(r.Failures); n > 0 {
-		reason = r.Failures[n-1].Error
+		return r.Failures[n-1].Error
 	}
-	return &SubscriptionsNotRefreshedError{Failed: r.Failed, Reason: reason}
+	return r.LastError
+}
+
+// lastReasonText — причина последней неудачи на языке окна.
+func (r subscriptionsRefresh) lastReasonText() string {
+	return subscription.FetchReasonText(r.lastReason(), "")
 }
 
 // subscriptionFetchFailed — последняя загрузка подписки не удалась. Ошибка
@@ -70,33 +77,16 @@ func subscriptionFetchFailed(src *state.Source) bool {
 	return src != nil && src.UpdateStatus != nil && src.UpdateStatus.LastStatus == "err"
 }
 
-var addressInText = regexp.MustCompile(`(?i)[a-z][a-z0-9+.\-]*://[^\s"']+`)
-
-// shortAddress — адрес без логина, пути и параметров: в них ключ подписки.
-func shortAddress(address string) string {
-	scheme, rest, _ := strings.Cut(address, "://")
-	end := strings.IndexAny(rest, "/?#")
-	if end < 0 {
-		end = len(rest)
-	}
-	host, tail := rest[:end], rest[end:]
-	host = host[strings.LastIndex(host, "@")+1:]
-	if len(tail) > 1 {
-		tail = "/…"
-	}
-	return scheme + "://" + host + tail
-}
-
 // fetchErrorText — причина неудачной загрузки для ответа API: ошибка HTTP
 // называет адрес целиком, а при редиректе — и адрес, куда он ведёт. Ссылки из
 // сообщения провайдера (бот, сайт) остаются.
 func fetchErrorText(src *state.Source, fetchErr error) string {
-	text := strings.ReplaceAll(src.UpdateStatus.LastErrorMsg, src.URL, shortAddress(src.URL))
+	text := strings.ReplaceAll(src.UpdateStatus.LastErrorMsg, src.URL, subscription.ShortAddress(src.URL))
 	_, answered := subscription.IsHTTPError(fetchErr)
 	if _, announced := subscription.IsAnnounceError(fetchErr); answered || announced {
 		return text
 	}
-	return addressInText.ReplaceAllStringFunc(text, shortAddress)
+	return subscription.ShortAddresses(text)
 }
 
 // refreshSubscriptionsMetaAndCache качает все включённые подписки снимка s и

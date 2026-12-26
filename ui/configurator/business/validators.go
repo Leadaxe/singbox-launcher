@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"singbox-launcher/core/build"
+	"singbox-launcher/internal/usererr"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
@@ -41,7 +42,7 @@ func ValidateDNSModel(model *wizardmodels.WizardModel) error {
 		return fmt.Errorf("model is nil")
 	}
 	if len(model.DNSServers) == 0 {
-		return fmt.Errorf("at least one DNS server is required")
+		return usererr.Userf("at least one DNS server is required")
 	}
 	tags := make(map[string]struct{})
 	enabledTags := make(map[string]struct{})
@@ -49,15 +50,15 @@ func ValidateDNSModel(model *wizardmodels.WizardModel) error {
 	for i, raw := range model.DNSServers {
 		var m map[string]interface{}
 		if err := json.Unmarshal(raw, &m); err != nil {
-			return fmt.Errorf("DNS server %d: invalid JSON: %w", i+1, err)
+			return usererr.Userf("DNS server %d: invalid JSON: %s", i+1, err)
 		}
 		tag, _ := m["tag"].(string)
 		tag = strings.TrimSpace(tag)
 		if tag == "" {
-			return fmt.Errorf("DNS server %d: missing tag", i+1)
+			return usererr.Userf("DNS server %d: missing tag", i+1)
 		}
 		if _, dup := tags[tag]; dup {
-			return fmt.Errorf("duplicate DNS tag: %s", tag)
+			return usererr.Userf("duplicate DNS tag: %s", tag)
 		}
 		tags[tag] = struct{}{}
 		if dnsServerEnabledInWizard(m) {
@@ -66,7 +67,7 @@ func ValidateDNSModel(model *wizardmodels.WizardModel) error {
 		}
 	}
 	if enabledCount == 0 {
-		return fmt.Errorf("at least one enabled DNS server is required")
+		return usererr.Userf("at least one enabled DNS server is required")
 	}
 	// Серверы включённых пресетов — такие же допустимые цели, как свои: их
 	// предлагают выпадающие списки (DNSEnabledTagOptions), и сборка кладёт их
@@ -76,12 +77,12 @@ func ValidateDNSModel(model *wizardmodels.WizardModel) error {
 	}
 	if model.DNSFinal != "" {
 		if _, ok := enabledTags[model.DNSFinal]; !ok {
-			return fmt.Errorf("dns.final %q must be an enabled server tag", model.DNSFinal)
+			return usererr.Userf("dns.final %q must be an enabled server tag", model.DNSFinal)
 		}
 	}
 	if model.DefaultDomainResolver != "" {
 		if _, ok := enabledTags[model.DefaultDomainResolver]; !ok {
-			return fmt.Errorf("default domain resolver %q must be an enabled server tag", model.DefaultDomainResolver)
+			return usererr.Userf("default domain resolver %q must be an enabled server tag", model.DefaultDomainResolver)
 		}
 	}
 	rules, err := build.ParseDNSRulesText(model.DNSRulesText)
@@ -102,7 +103,7 @@ func ValidateDNSModel(model *wizardmodels.WizardModel) error {
 			continue
 		}
 		if _, ok := enabledTags[srv]; !ok {
-			return fmt.Errorf("dns rule %d: server %q is missing or disabled", i+1, srv)
+			return usererr.Userf("dns rule %d: server %q is missing or disabled", i+1, srv)
 		}
 	}
 	return nil

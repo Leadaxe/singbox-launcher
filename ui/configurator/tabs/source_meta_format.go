@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"singbox-launcher/core/config/registry"
+	"singbox-launcher/core/config/subscription"
 	corestate "singbox-launcher/core/state"
 	"singbox-launcher/internal/locale"
 )
@@ -47,11 +48,12 @@ func (d *sourceDiag) errorCount() int {
 	return d.status.ErrorCount
 }
 
+// lastErrorMsg — причина неудачи на языке окна.
 func (d *sourceDiag) lastErrorMsg() string {
 	if d == nil || d.status == nil {
 		return ""
 	}
-	return d.status.LastErrorMsg
+	return subscription.FetchReasonText(d.status.LastErrorMsg, d.status.URLAtFetch)
 }
 
 func (d *sourceDiag) lastAttemptAt() string {
@@ -272,7 +274,7 @@ func metaTooltip(meta *sourceDiag) string {
 		lines = append(lines, "Support: "+u)
 	}
 	if meta.lastStatus() == "err" && meta.lastErrorMsg() != "" {
-		lines = append(lines, "⚠ Last error: "+locale.T(meta.lastErrorMsg()))
+		lines = append(lines, "⚠ Last error: "+meta.lastErrorMsg())
 		if c := meta.errorCount(); c > 0 {
 			lines = append(lines, fmt.Sprintf("Error count: %d", c))
 		}

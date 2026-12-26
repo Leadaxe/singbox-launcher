@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"singbox-launcher/internal/usererr"
 )
 
 // DNSConfig — clean-input для MergeDNSSection без зависимостей от UI-слоя.
@@ -206,7 +208,7 @@ func ParseDNSRulesText(text string) ([]interface{}, error) {
 			if rulesVal, ok := v["rules"]; ok {
 				arr, ok := rulesVal.([]interface{})
 				if !ok {
-					return nil, fmt.Errorf(`field "rules": expected JSON array`)
+					return nil, usererr.Userf("field \"rules\": expected JSON array")
 				}
 				return parseDNSRulesArray(arr)
 			}
@@ -215,7 +217,7 @@ func ParseDNSRulesText(text string) ([]interface{}, error) {
 		case []interface{}:
 			return parseDNSRulesArray(v)
 		default:
-			return nil, fmt.Errorf("expected JSON object or array")
+			return nil, usererr.Userf("expected JSON object or array")
 		}
 	}
 
@@ -229,11 +231,11 @@ func ParseDNSRulesText(text string) ([]interface{}, error) {
 		}
 		var obj interface{}
 		if err := json.Unmarshal([]byte(s), &obj); err != nil {
-			return nil, fmt.Errorf("line %d: %w", lineNum+1, err)
+			return nil, usererr.Userf("line %d: %s", lineNum+1, err)
 		}
 		m, isObj := obj.(map[string]interface{})
 		if !isObj {
-			return nil, fmt.Errorf("line %d: expected JSON object", lineNum+1)
+			return nil, usererr.Userf("line %d: expected JSON object", lineNum+1)
 		}
 		rules = append(rules, m)
 	}
@@ -262,7 +264,7 @@ func parseDNSRulesArray(arr []interface{}) ([]interface{}, error) {
 	rules := make([]interface{}, 0, len(arr))
 	for i, item := range arr {
 		if _, ok := item.(map[string]interface{}); !ok {
-			return nil, fmt.Errorf("rules[%d]: expected JSON object", i+1)
+			return nil, usererr.Userf("rules[%d]: expected JSON object", i+1)
 		}
 		rules = append(rules, item)
 	}
