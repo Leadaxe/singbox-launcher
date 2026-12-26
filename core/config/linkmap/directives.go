@@ -44,7 +44,7 @@ type directiveSyntaxError struct {
 }
 
 func (e *directiveSyntaxError) Error() string {
-	return fmt.Sprintf("linkmap: directives: строка %d: %s", e.line, e.what)
+	return fmt.Sprintf("line %d: %s", e.line, e.what)
 }
 
 // parseDirectives разбирает текст по диалекту секции.
@@ -63,7 +63,7 @@ func parseDirectives(text string, d *registry.DirectiveDialect) (*directiveDoc, 
 		return nil, err
 	}
 	if len(doc.tree) == 0 {
-		return nil, fmt.Errorf("linkmap: directives: директив нет")
+		return nil, fmt.Errorf("the profile has no directives")
 	}
 	return doc, nil
 }
@@ -85,7 +85,7 @@ func parseDirectiveLines(lines []string, base int, d *registry.DirectiveDialect)
 				}
 			}
 			if end < 0 {
-				return nil, &directiveSyntaxError{line: base + i + 1, what: "блок <" + name + "> не закрыт"}
+				return nil, &directiveSyntaxError{line: base + i + 1, what: "block <" + name + "> is not closed"}
 			}
 			inner := lines[i+1 : end]
 			node := directiveNode(doc.tree, name)
@@ -223,7 +223,7 @@ func splitDirective(line string, comments []string) ([]string, error) {
 		}
 	}
 	if quote != 0 {
-		return nil, fmt.Errorf("кавычка не закрыта")
+		return nil, fmt.Errorf("a quotation mark is not closed")
 	}
 	if open {
 		words = append(words, cur.String())

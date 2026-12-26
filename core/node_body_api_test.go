@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"unicode"
 
 	"singbox-launcher/core"
 	"singbox-launcher/core/config"
@@ -232,7 +233,7 @@ func TestServerBodyThroughTheAPI(t *testing.T) {
 		{422, "tag=V", `{"body":{"server":"x"},"replace_body":true}`, "body", "body rejected: "},
 		{409, "tag=V", `{"body":{"type":"trojan","password":"p"}}`, "", `body changes the node type from vless to trojan, the current node is kept; send "force": true to replace it`},
 		{409, "tag=V", `{"raw":"` + trojan + `"}`, "", `raw changes the node type from vless to trojan`},
-		{422, "tag=V", `{"raw":"vless://nothing"}`, "raw", "raw rejected: "},
+		{422, "tag=V", `{"raw":"vless://nothing"}`, "raw", "raw rejected: invalid vless URI: the link has no user part (the text before @)"},
 		{422, "tag=V", `{"raw":" "}`, "raw", "raw is empty"},
 		{422, "tag=V", `{"raw":"{\"type\":"}`, "raw", "raw rejected: "},
 		{422, "tag=V", `{"raw":"` + trojan + `\n` + trojan + `"}`, "raw", "raw rejected: 2 lines, expected one link"},
@@ -252,6 +253,9 @@ func TestServerBodyThroughTheAPI(t *testing.T) {
 	} {
 		out := call(tc.status, "PATCH", "/state/servers?"+tc.path, tc.body)
 		t.Log(tc.body, "→", tc.status, out["error"])
+		if msg, _ := out["error"].(string); strings.IndexFunc(msg, func(r rune) bool { return unicode.Is(unicode.Cyrillic, r) }) >= 0 {
+			t.Errorf("%s: the reason is not in English: %s", tc.body, msg)
+		}
 		field, _ := out["field"].(string)
 		if msg, _ := out["error"].(string); !strings.HasPrefix(msg, tc.want) || field != tc.field {
 			t.Errorf("%s: field %q, %q; want %q, %q", tc.body, field, msg, tc.field, tc.want)

@@ -111,7 +111,7 @@ func gateBodyForCore(scheme, tag string, body []byte, target *configtypes.BuildT
 	core := coreInfoFor(target)
 	out, dropped, err := nodeflow.GateForCore(scheme, body, core)
 	if err != nil {
-		debuglog.WarnLog("Build gate: узел %q (%s): тело не разобралось (%v) — пропускаем как есть", tag, scheme, err)
+		debuglog.WarnLog("Build gate: node %q (%s): the body is not readable (%v), left as is", tag, scheme, err)
 		return body, false
 	}
 	if len(dropped) == 0 {
@@ -123,7 +123,7 @@ func gateBodyForCore(scheme, tag string, body []byte, target *configtypes.BuildT
 			continue
 		}
 		debuglog.WarnLog(
-			"Build gate: %s.%s снято — ядро %s его не знает (min_core/platform реестра); узел остаётся, ограничен рантайм",
+			"Build gate: %s.%s removed: core %s does not know it (min_core/platform of the registry); the node stays",
 			scheme, path, coreVersionLabel(core.Version))
 	}
 	return out, true
@@ -388,7 +388,7 @@ func downgradeGroupModesInRoot(root map[string]json.RawMessage, version string) 
 
 func coreVersionLabel(v string) string {
 	if v == "" {
-		return "неизвестной версии"
+		return "of an unknown version"
 	}
 	return v
 }
