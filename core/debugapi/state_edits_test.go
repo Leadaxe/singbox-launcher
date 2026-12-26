@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -213,13 +214,13 @@ func TestFolderPatchMovesTargets(t *testing.T) {
 func TestReorderAndDefaultRoute(t *testing.T) {
 	folder := state.NewFolderSource("Work")
 	folder.Nodes = []state.Node{editServer("DE"), editServer("NL"), editServer("FR")}
-	root := state.NewServerSource("root", editServer("root").Body)
+	root := state.NewServerSource("root", editServer("root").Body) // без id: адресуется тегом
 	b := newEditBench(t, func(st *state.State) {
 		st.Sources = []state.Source{folder, root}
 		st.Directions = []configtypes.Direction{{Tag: "proxy-out", Ref: configtypes.RefTemplate}, {Tag: "mine", Type: "selector", AddOutbounds: []string{"direct-out"}}}
 	})
 	before := b.state()
-	if out := b.call(200, "POST", "/state/sources/reorder", `{"order":["`+root.ID+`","`+folder.ID+`"]}`); out["changed"] != true {
+	if out := b.call(200, "POST", "/state/sources/reorder", `{"order":["root","`+folder.ID+`"]}`); out["changed"] != true {
 		t.Errorf("sources: %v", out)
 	}
 	b.call(200, "POST", "/state/folders/reorder?folder=Work", `{"order":["FR","DE","NL"]}`)
@@ -233,7 +234,7 @@ func TestReorderAndDefaultRoute(t *testing.T) {
 	if st.Directions[0].Tag != "mine" || st.Directions[1].Tag != "proxy-out" {
 		t.Errorf("order of Directions: %+v", st.Directions)
 	}
-	for _, body := range []string{`{"order":["` + root.ID + `"]}`, `{"order":["` + root.ID + `","` + root.ID + `"]}`} {
+	for _, body := range []string{`{"order":["root"]}`, `{"order":["root","root"]}`} {
 		if out := b.call(422, "POST", "/state/sources/reorder", body); out["field"] != "order" {
 			t.Errorf("%s: %v", body, out)
 		}
@@ -255,6 +256,9 @@ func TestReorderAndDefaultRoute(t *testing.T) {
 func TestSettingsPatchIsAllOrNothing(t *testing.T) {
 	b := newEditBench(t, func(*state.State) {})
 	bin := paths.DataDir(b.f.data).Bin()
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if err := locale.UpdateSettings(bin, func(s *locale.Settings) { s.SubscriptionUserAgent, s.DebugAPIToken = "Agent/1", "tok" }); err != nil {
 		t.Fatal(err)
 	}
