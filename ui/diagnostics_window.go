@@ -107,7 +107,7 @@ const (
 	diagNavWidth     float32 = 232
 	diagWindowWidth  float32 = 980
 	diagWindowHeight float32 = 700
-	diagMinWidth     float32 = 700
+	diagMinWidth     float32 = 780
 	diagMinHeight    float32 = 440
 )
 

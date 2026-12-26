@@ -64,9 +64,13 @@ func TestZZKey(t *testing.T) {
 		w := newWindow(a, c)
 		w.win.Resize(fyne.NewSize(900, 640))
 		w.win.Show()
+		test.Pump(300 * time.Millisecond)
 		c.NewConversation()
-		c.Send("Создай ключи WireGuard для нового устройства")
+		go c.Send("Создай ключи WireGuard для нового устройства")
 		test.Pump(1500 * time.Millisecond)
+		for _, e := range c.View().Entries {
+			t.Logf("entry %s %.40q", e.ID, e.Text)
+		}
 		f, err := os.Create(filepath.Join(os.Getenv("ZZ"), "ru-"+mode+"-60-chat-key.png"))
 		if err != nil {
 			t.Fatal(err)
