@@ -1,8 +1,16 @@
 # Release Notes
 
-Полный черновик следующего релиза: [docs/release_notes/upcoming.md](docs/release_notes/upcoming.md) · последний релиз — [v2.5.0](docs/release_notes/2-5-0.md)
+Полный черновик следующего релиза: [docs/release_notes/upcoming.md](docs/release_notes/upcoming.md) · последний релиз — [v2.5.1](docs/release_notes/2-5-1.md)
 
 ---
+
+### Выжимка (RU) — v2.5.1
+
+Выпуск после v2.5.0, **ядро `sing-box-lx 1.14.11-lx.61`** (было lx.60), контракт 1.1.271 (был 1.1.265). **Новый вид:** главный экран, настройки блоками, одинаковые строки списков, линейные значки; окна помещаются на небольшой экран. **Чаты** — своя вкладка: чат «L×Box», где отвечает человек, и несколько разговоров с AI сразу. **Диагностика** — одно окно со списком инструментов: «Проверка адреса», «Через какой сервер открывается» и другие. **Настройки Конфигуратора** в русском интерфейсе переведены. **Запуск:** сервер, который не принимает ядро, больше не мешает включить VPN, а настройки, сохранённые перед закрытием, применяются при следующем запуске. **Процессор:** вкладка «Удалённые» и закрытый Конфигуратор его больше не занимают. **HTTPS-прокси** добавляется ссылкой `https://адрес:порт`, а `.conf` с несколькими строками `Address` читается целиком. Полный список — [2-5-1.md](docs/release_notes/2-5-1.md).
+
+### Highlights (EN) — v2.5.1
+
+A release after v2.5.0, **core `sing-box-lx 1.14.11-lx.61`** (was lx.60), contract 1.1.271 (was 1.1.265). **A new look:** the main screen, settings in blocks, one kind of row in all lists, line icons; windows fit a small screen. **Chats** is a tab of its own: the L×Box chat, where a person answers, and several AI conversations at once. **Diagnostics** is one window with a list of tools: **Address check**, **Which server opens it** and others. **Settings of the Configurator** are translated in the Russian interface. **Start:** a server the core rejects no longer blocks the VPN, and settings saved before the launcher was closed are applied at the next start. **Processor:** the Remote tab and a closed Configurator no longer keep it busy. **An HTTPS proxy** is added by a link `https://host:port`, and a `.conf` with several `Address` lines is read in full. Full list: [2-5-1.md](docs/release_notes/2-5-1.md).
 
 ### Выжимка (RU) — v2.5.0
 

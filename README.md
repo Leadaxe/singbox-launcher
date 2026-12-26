@@ -405,7 +405,7 @@ Pre-built binaries are not distributed. Build from source — see [Building from
 
 1. Download `singbox-launcher-<version>-win64-setup.exe` from [Releases](https://github.com/Leadaxe/singbox-launcher/releases) and run it — one administrator prompt. The program goes to `C:\Program Files\singbox-launcher`, your data to `%LOCALAPPDATA%\singbox-launcher`; the core, `wintun.dll`, the template and Mesa3D are inside, nothing is downloaded on first launch.
 2. Optional tasks: desktop shortcut, Start with Windows, software OpenGL (Mesa3D) for RDP / VMs without a GPU.
-3. Open **Wizard** → paste subscription URL → walk through tabs → **Save** → **Start**.
+3. Open **Configurator** → paste your subscription URL → look through the tabs → **Save** → **Start**.
 
 Installing a newer version over it keeps your data; Setup closes a running launcher by itself (the VPN is stopped cleanly). **Settings → Apps** uninstalls it and asks whether to remove your data as well. The installer is not code-signed yet: SmartScreen may show "Windows protected your PC" — **More info → Run anyway**.
 
@@ -415,7 +415,7 @@ Installing a newer version over it keeps your data; Setup closes a running launc
 2. Extract to a folder your account can write to (e.g. `D:\Tools\singbox-launcher` or a folder in your profile): the zip ships `portable.txt`, so settings stay next to the program. `C:\Program Files\…` works too, but only administrators can write there, so the marker is ignored and data lives in `%LOCALAPPDATA%\singbox-launcher` (see [Where data lives](#where-data-lives)).
 3. Run `singbox-launcher.exe`. It starts **without administrator rights**, with no UAC prompt.
 4. **Local** tab → **Download** to fetch `sing-box.exe`, then **Download wintun.dll** if needed.
-5. Open **Wizard** → paste subscription URL → walk through tabs → **Save** → **Start**.
+5. Open **Configurator** → paste your subscription URL → look through the tabs → **Save** → **Start**.
 
 **TUN and administrator rights.** Proxy mode (`proxy-in` with the system proxy) needs no rights. TUN (the default) creates a network adapter and changes routes, which Windows allows only to administrators: **Start** without rights shows a dialog — **Restart as administrator** (one UAC prompt; the launcher restarts elevated, with the same data, and starts the VPN) or **Switch to proxy mode** (turns TUN off and the system proxy on). An elevated window has `(Administrator)` in its title. With TUN on, the launcher asks for these rights right at start (one UAC prompt, it keeps `-tray`/`-start`); turn this off in Settings → Connection → **Ask for administrator rights at start when TUN is enabled**.
 
