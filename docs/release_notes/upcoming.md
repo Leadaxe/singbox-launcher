@@ -63,6 +63,7 @@
 - **Portable mode can be switched through the Debug API** (Windows x64/ARM64, Linux). The data moves and the launcher restarts, as after the switch on the Settings tab.
 - **The Edit window of a machine changes the system and architecture its config is built for.** Before, the build kept the ones saved in the settings of the machine.
 - **The Settings tab shows the values changed through the AI chat or the Debug API** as soon as you open it. Before, it showed the old ones until the launcher was restarted.
+- **AI chat: a name with “+” is read as it is.** Before, the first request about “Alpha + Beta” said there was no such record.
 
 ### Technical / Internal
 - Contract 1.1.274.
@@ -128,6 +129,7 @@
 - **Переносимый режим можно переключить через Debug API** (Windows x64/ARM64, Linux). Данные переезжают, и лаунчер перезапускается, как после переключателя на вкладке Settings.
 - **Окно Edit машины меняет систему и архитектуру, под которые собирается её конфиг.** Раньше сборка брала прежние — из настроек машины.
 - **Вкладка Settings показывает значения, изменённые через AI-чат или Debug API**, как только вы её откроете. Раньше до перезапуска лаунчера на ней стояли старые.
+- **AI-чат: имя с «+» читается как есть.** Раньше первый запрос про «Alpha + Beta» отвечал, что такой записи нет.
 
 ### Техническое / Внутреннее
 - Контракт 1.1.274.
