@@ -198,8 +198,8 @@ func newAddServerForm(tailnetRoot string) *addServerForm {
 	}
 
 	f.container = container.NewBorder(
-		fynewidget.NewSettingsBlock("",
-			fynewidget.NewSettingsRow(locale.T("Tag"), locale.T(addServerTagNoteText), fynewidget.FixedWidth(nodeFormFieldWidth, f.tag))),
+		aboveScroll(fynewidget.NewSettingsBlock("",
+			fynewidget.NewSettingsRow(locale.T("Tag"), locale.T(addServerTagNoteText), fynewidget.FixedWidth(nodeFormFieldWidth, f.tag)))),
 		nil, nil, nil,
 		tabs,
 	)
@@ -338,6 +338,11 @@ func (f *addServerForm) applyModeVisibility() {
 	}
 }
 
+// aboveScroll — правый край блока над прокруткой там же, где у блоков в ней.
+func aboveScroll(o fyne.CanvasObject) fyne.CanvasObject {
+	return container.NewBorder(nil, nil, nil, components.NewScrollGutter(), o)
+}
+
 func (f *addServerForm) paramsContent() fyne.CanvasObject {
 	// Селектор закреплён сверху, всё остальное — внутри скролла.
 	//
@@ -350,8 +355,8 @@ func (f *addServerForm) paramsContent() fyne.CanvasObject {
 	// поверх первого дал бы вложенную прокрутку с непредсказуемым захватом
 	// колеса. Поэтому многострочник растягивается на центр напрямую.
 	return container.NewBorder(
-		fynewidget.NewCards(fynewidget.NewSettingsBlock("",
-			fynewidget.NewSettingsRow(locale.T("Server type"), "", fynewidget.FixedWidth(nodeFormFieldWidth, f.proto))), layout.NewSpacer()),
+		aboveScroll(fynewidget.NewCards(fynewidget.NewSettingsBlock("",
+			fynewidget.NewSettingsRow(locale.T("Server type"), "", fynewidget.FixedWidth(nodeFormFieldWidth, f.proto))), layout.NewSpacer())),
 		nil, nil, nil,
 		container.NewStack(f.formsScroll, f.sourceBox),
 	)

@@ -83,7 +83,7 @@ func OpenAddMachineWindow(ac *core.AppController, onAdded func()) {
 	// Обычный путь — одно приглашение: в нём уже есть и адрес, и отпечаток
 	// сервера, а мандатом служит клиентский сертификат (mTLS).
 	form := fynewidget.NewSettingsBlock("",
-		machineFieldRow(locale.T("Name"), wheel.Wrap(nameEntry)),
+		fynewidget.NewWideRow(locale.T("Name"), "", wheel.Wrap(nameEntry)),
 		fynewidget.NewWideRow(locale.T("Invite"), "", inviteField),
 		fynewidget.NewSettingsRow(locale.T("Platform"), "", fynewidget.FitSelect(goosSelect)),
 		fynewidget.NewSettingsRow(locale.T("Architecture"), "", fynewidget.FitSelect(goarchSelect)),
