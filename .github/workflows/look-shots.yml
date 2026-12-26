@@ -277,7 +277,7 @@ jobs:
           sed -i 's/if d.r.stale {/if false {/' internal/fynewidget/list_row.go
           sed -i 's/i < 2 \&\& bar.Running()/i < 1/' internal/fynewidget/wait_bar.go
           git diff --stat
-          check() { go test "$1" -run "^$2$" -count=1 > "$2.txt" 2>&1; if grep -qE "^(--- FAIL|panic)" "$2.txt"; then echo "$2 fails as it should: $(grep -m1 -E 'panic:|_test.go' "$2.txt")"; else echo "$2 DOES NOT CATCH"; tail -3 "$2.txt"; echo > bad; fi; }
+          check() { go test "$1" -run "^$2$" -count=1 > "$2.txt" 2>&1 || true; if grep -qE "^(--- FAIL|panic)" "$2.txt"; then echo "$2 fails as it should: $(grep -m1 -E 'panic:|_test.go' "$2.txt")"; else echo "$2 DOES NOT CATCH"; tail -3 "$2.txt"; echo > bad; fi; }
           check ./internal/fynewidget TestHiddenListRowIsFilledAndShown
           check ./internal/fynewidget TestStopWaitBarBeforeItIsDrawn
           check ./ui TestMachineRowConnectsOnScreen

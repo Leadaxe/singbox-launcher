@@ -128,6 +128,7 @@ var dark = map[fyne.ThemeColorName]color.Color{
 	theme.ColorNameSuccess:             rgb(0x45d16f),
 	theme.ColorNameWarning:             rgb(0xf5a524),
 	ColorSlow:                          rgb(0xf0803c),
+	icons.ColorDotWarning:              rgb(0xf5a524),
 }
 
 var light = map[fyne.ThemeColorName]color.Color{
@@ -148,4 +149,5 @@ var light = map[fyne.ThemeColorName]color.Color{
 	theme.ColorNameSuccess:             rgb(0x1a7f37),
 	theme.ColorNameWarning:             rgb(0x965f00),
 	ColorSlow:                          rgb(0xb04a00),
+	icons.ColorDotWarning:              rgb(0xdc6c00),
 }

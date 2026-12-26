@@ -19,6 +19,10 @@ import (
 	"fyne.io/fyne/v2/theme"
 )
 
+// ColorDotWarning — цвет жёлтой точки. Точка — не текст, ей хватает контраста
+// 3:1: в светлой теме она оранжевая, а не коричневая, как предупреждения словами.
+const ColorDotWarning fyne.ThemeColorName = "launcherDotWarning"
+
 //go:embed svg/*.svg
 var files embed.FS
 
@@ -122,7 +126,7 @@ var (
 	Included   = theme.NewSuccessThemedResource(source("check"))
 	Excluded   = theme.NewErrorThemedResource(source("close"))
 	DotOK      = theme.NewSuccessThemedResource(source("dot"))
-	DotWarning = theme.NewWarningThemedResource(source("dot"))
+	DotWarning = Colored(source("dot"), ColorDotWarning)
 	DotError   = theme.NewErrorThemedResource(source("dot"))
 	Recording  = theme.NewErrorThemedResource(source("record"))
 	DotOff     = themedDim("circle-small")
