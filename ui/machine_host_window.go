@@ -93,7 +93,7 @@ const (
 
 	// hostWindowChrome — отступы между ячейками, поля Padded-контейнера и
 	// полоса прокрутки справа.
-	hostWindowChrome = 64
+	hostWindowChrome = 80
 
 	// hostIfaceIndent — отступ продолжающих строк карточки интерфейса.
 	//
@@ -222,6 +222,9 @@ func CloseMachineHostWindow(id string) {
 // тике сбрасывала бы позицию скролла — раз в две секунды это делает список
 // интерфейсов нечитаемым.
 type hostView struct {
+	// sections — всё под шапкой; до первого ответа машины скрыто.
+	sections []fyne.CanvasObject
+
 	// Шапка машины — две строки: чем машина является (модель, арх, аптайм по
 	// правому краю) и что на ней стоит (прошивка, ядро).
 	machine   *widget.Label
@@ -600,10 +603,10 @@ func (v *hostView) content() fyne.CanvasObject {
 	)
 
 	body, root := fynewidget.NewSections()
-	for _, o := range []fyne.CanvasObject{
-		machineHead,
-		v.errBar,
-		widget.NewSeparator(),
+	body.Add(machineHead)
+	body.Add(v.errBar)
+	body.Add(widget.NewSeparator())
+	v.sections = []fyne.CanvasObject{
 		top,
 		thermalRow,
 		widget.NewSeparator(),
@@ -616,7 +619,9 @@ func (v *hostView) content() fyne.CanvasObject {
 		ifacesHead,
 		v.ifaces,
 		v.ifacesHint,
-	} {
+	}
+	for _, o := range v.sections {
+		o.Hide()
 		body.Add(o)
 	}
 	return components.WrapInScrollWithGutter(root)
@@ -669,9 +674,17 @@ func (v *hostView) update(h lxdclient.HostInfo, hErr error,
 			v.errBar.SetText(locale.Tf("Could not read host telemetry: %v", hErr))
 		}
 		v.errBar.Show()
+		if v.sections != nil {
+			v.machine.Hide() // «Reading…» рядом с ошибкой неверно
+		}
 		return
 	}
 	v.errBar.Hide()
+	for _, o := range v.sections {
+		o.Show()
+	}
+	v.sections = nil
+	v.machine.Show()
 
 	v.machine.SetText(hostMachineTitle(h))
 	v.machineUp.SetText(hostMachineUptime(h))

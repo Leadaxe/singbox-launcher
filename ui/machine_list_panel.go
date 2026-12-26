@@ -279,7 +279,7 @@ type machineRow struct {
 	power              *widget.Button
 	restart            *ttwidget.Button
 	configure, deploy  *dottedButton
-	resources          *widget.Button
+	resources          *ttwidget.Button
 	more               *ttwidget.Button
 }
 
@@ -334,7 +334,8 @@ func newMachineRow(p *machineListPanel) *machineRow {
 	r.deploy = newDottedButton(ttwidget.NewButtonWithIcon(locale.T("Deploy"), icons.Upload, func() { p.deployTo(r.d) }))
 	// RES — файлы, на которые ссылается конфиг машины (SPEC 063). Рядом с
 	// Deploy: тот заливает недостающее молча, а здесь видно, что лежит там.
-	r.resources = widget.NewButtonWithIcon(locale.T("RES"), icons.Storage, func() { OpenMachineResourcesWindow(p.ac, r.d) })
+	// Со словом колонка машин стала бы шире, и окно раздвигалось бы при Connect.
+	r.resources = fynewidget.NewIconButton(icons.Storage, locale.T("Resources"), func() { OpenMachineResourcesWindow(p.ac, r.d) })
 	// Стрелка прижата к правому краю: она про раскрытие, а не продолжение
 	// ряда действий.
 	r.more = icon(icons.ChevronDown, locale.T("More tools"), r.toggleTools)
