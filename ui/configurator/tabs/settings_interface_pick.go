@@ -3,21 +3,24 @@ package tabs
 import (
 	"strings"
 	"sync"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core/netiface"
 	wizardtemplate "singbox-launcher/core/template"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
-// newInterfaceHintLabel — строка-расшифровка под полем интерфейса. Курсив, как
-// у прочих пояснений в конфигураторе; текст переписывается на каждый ввод.
-func newInterfaceHintLabel() *widget.Label {
-	l := widget.NewLabelWithStyle("", fyne.TextAlignLeading, fyne.TextStyle{Italic: true})
-	l.Wrapping = fyne.TextWrapWord
+// newInterfaceHintLabel — строка-расшифровка под полем интерфейса. Приглушена, как
+// прочие пояснения; текст переписывается на каждый ввод.
+func newInterfaceHintLabel() *fynewidget.IconLabel {
+	l := fynewidget.NewIconLabel(nil, "")
+	l.Label.Importance = widget.LowImportance
+	l.Label.Wrapping = fyne.TextWrapWord
 	return l
 }
 
@@ -94,8 +97,15 @@ type remoteIfaceEntry struct {
 	// демон старый, таймаут). Отдельно от loaded, потому что известное при
 	// отказе НЕ затирается: с прежним кэшем поле продолжает жить как жило, а
 	// без него подпись обязана перестать обещать загрузку.
-	failed bool
+	failed   bool
+	failedAt time.Time
 }
+
+// remoteIfaceRetryPause — раньше этого срока после отказа машину не спрашивают
+// снова. Отказ будит строку поля, она пересобирает подсказки и опять зовёт
+// ensureRemoteInterfaces: без паузы это тысячи запросов в минуту, а у
+// неподключённой машины — занятый процессор, пока открыт её Конфигуратор.
+const remoteIfaceRetryPause = 5 * time.Second
 
 var (
 	remoteIfaceCacheMu sync.Mutex
@@ -227,12 +237,12 @@ func ensureRemoteInterfaces(machineID string) {
 		e = &remoteIfaceEntry{}
 		remoteIfaceCache[machineID] = e
 	}
-	if e.inWork || e.loaded {
+	if e.inWork || e.loaded || e.failed && time.Since(e.failedAt) < remoteIfaceRetryPause {
 		// Single-flight + кэш: второй REST к той же машине ничего нового не
 		// узнает — и уже полученный ответ повторно не спрашиваем (оба
 		// фильтра, аплинковый и LAN, живут на одном ответе демона; смена
 		// машины забывает его через InvalidateRemoteInterfaceCache).
-		// Провал (failed) кэшем не считается: следующий ensure — retry.
+		// Провал (failed) кэшем не считается: ensure после паузы — retry.
 		remoteIfaceCacheMu.Unlock()
 		return
 	}
@@ -255,7 +265,7 @@ func ensureRemoteInterfaces(machineID string) {
 				// показывать пусто там, где секунду назад были имена, значит
 				// сделать поле хуже, чем оно было. Но отметку о провале
 				// ставим — иначе подпись под полем так и обещала бы загрузку.
-				entry.failed = true
+				entry.failed, entry.failedAt = true, time.Now()
 			}
 		}
 		remoteIfaceCacheMu.Unlock()

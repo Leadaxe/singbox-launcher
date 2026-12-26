@@ -33,6 +33,7 @@ import (
 	"fmt"
 	"strings"
 
+	"singbox-launcher/core/config/subscription"
 	corestate "singbox-launcher/core/state"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
@@ -69,7 +70,7 @@ func AppendNodesToFolder(m *wizardmodels.WizardModel, folderID, input string, de
 	}
 	folder := &m.Sources[idx]
 
-	parsed, err := parseSourceInput(strings.TrimSpace(input), len(folder.Nodes))
+	parsed, err := parseSourceInput(subscription.BareProxiesAsLinks(strings.TrimSpace(input)), len(folder.Nodes))
 	if err != nil {
 		return res, err
 	}

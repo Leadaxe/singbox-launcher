@@ -28,10 +28,13 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
+	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 	"singbox-launcher/core"
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
+	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
@@ -116,7 +119,7 @@ func writtenTaildropOwnDir(cfgPath, tag string, remote bool) bool {
 // — транспорта этой больше нет: вкладка гаснет до вида без данных, команды
 // отвечают «not available» и в другую машину не уходят.
 func tailscaleNetworkTab(ac *core.AppController, win fyne.Window, tag, cfgPath string, scope services.ProxyScope) fyne.CanvasObject {
-	box := container.NewVBox()
+	box, root := fynewidget.NewSections()
 	// Ядро окна — то же, что у остальных секций окна узла (nodeWindowTarget).
 	target, bound := nodeWindowTarget(scope)
 	canSave := bound && ac.CanSaveTailscaleExitNode(target.MachineID, tag)
@@ -204,7 +207,7 @@ func tailscaleNetworkTab(ac *core.AppController, win fyne.Window, tag, cfgPath s
 		fyne.Do(func() {
 			var draw func()
 			draw = func() {
-				box.RemoveAll()
+				fynewidget.ClearBox(box)
 				buildTailscaleNetwork(cmd, win, box, tag, key.view, st, written, canSave, key.haveCtrl,
 					deviceExpand{open: expanded, redraw: draw}, files)
 				box.Refresh()
@@ -224,7 +227,7 @@ func tailscaleNetworkTab(ac *core.AppController, win fyne.Window, tag, cfgPath s
 			refresh()
 		}
 	}()
-	return withScrollGutter(box)
+	return withScrollGutter(root)
 }
 
 // tailscaleNetworkKey — показываемое содержимое статуса строкой: ключ
@@ -305,7 +308,7 @@ func buildTailscaleNetwork(cmd tailscaleCommands, win fyne.Window, box *fyne.Con
 	view tailscaleNetworkView, st services.TailscaleStatus, written string, canSave, haveCtrl bool, expand deviceExpand, files taildropView) {
 	ac := cmd.ac
 	note := func(text string) {
-		l := widget.NewLabel(text)
+		l := fynewidget.NewLabel(text)
 		l.Wrapping = fyne.TextWrapWord
 		l.Importance = widget.LowImportance
 		box.Add(l)
@@ -324,11 +327,9 @@ func buildTailscaleNetwork(cmd tailscaleCommands, win fyne.Window, box *fyne.Con
 
 	// --- Status: заголовок, состояние и кнопки входа одной строкой ---
 	word, _ := networksRowState(true, st, true)
-	stateMark := widget.NewLabel("○")
-	stateMark.Importance = widget.LowImportance
+	stateMark := fynewidget.NewIcon(icons.DotOff)
 	if st.BackendState == services.TailscaleStateRunning {
-		stateMark.SetText("●")
-		stateMark.Importance = widget.SuccessImportance
+		stateMark.SetResource(icons.DotOK)
 	}
 	stateText := widget.NewLabel(word)
 	stateText.Truncation = fyne.TextTruncateEllipsis
@@ -340,7 +341,6 @@ func buildTailscaleNetwork(cmd tailscaleCommands, win fyne.Window, box *fyne.Con
 				debuglog.WarnLog("tailscale %s: sign-in page not opened", tag)
 			}
 		})
-		b.Importance = widget.HighImportance
 		buttons.Add(b)
 	}
 	if st.BackendState == services.TailscaleStateRunning && haveCtrl {
@@ -397,7 +397,7 @@ func buildTailscaleNetwork(cmd tailscaleCommands, win fyne.Window, box *fyne.Con
 	diff := services.CompareExitNode(written, st.ExitNode)
 	exitKey := container.NewHBox(sectionHeader(locale.T("Exit node")))
 	if diff != services.ExitNodeSame {
-		exitKey.Add(widget.NewIcon(theme.WarningIcon()))
+		exitKey.Add(fynewidget.NewIcon(theme.WarningIcon()))
 	}
 	options := services.ExitNodeOptions(st)
 	none := locale.T("None")
@@ -565,8 +565,8 @@ func tailscaleDeviceRow(cmd tailscaleCommands, win fyne.Window, tag string, p se
 	}
 	dns := strings.TrimSuffix(p.DNSName, ".")
 
-	var more *widget.Button
-	more = widget.NewButtonWithIcon("", theme.MoreHorizontalIcon(), func() {
+	var more *ttwidget.Button
+	more = fynewidget.NewIconButton(theme.MoreHorizontalIcon(), locale.T("More actions"), func() {
 		items := []*fyne.MenuItem{
 			fyne.NewMenuItem(locale.T("Copy name"), func() { setClipboard(p.HostName) }),
 		}
@@ -658,7 +658,7 @@ func showTailscalePing(cmd tailscaleCommands, win fyne.Window, tag, name, addr s
 			line := tailscalePingLine(r)
 			fyne.Do(func() {
 				if first {
-					lines.RemoveAll()
+					fynewidget.ClearBox(lines)
 					first = false
 				}
 				lines.Add(widget.NewLabel(line))
@@ -667,7 +667,7 @@ func showTailscalePing(cmd tailscaleCommands, win fyne.Window, tag, name, addr s
 		})
 		fyne.Do(func() {
 			if first {
-				lines.RemoveAll()
+				fynewidget.ClearBox(lines)
 			}
 			if err != nil && ctx.Err() == nil {
 				lines.Add(widget.NewLabel(err.Error()))

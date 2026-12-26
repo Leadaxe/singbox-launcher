@@ -1,0 +1,10 @@
+# Две строки Address (IPv4 и IPv6 отдельно) — законная форма wg-quick: строки
+# складываются в порядке файла, а не «последняя побеждает» (контракт 1.1.266).
+[Interface]
+PrivateKey = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaA=
+Address = 10.0.0.2/32
+Address = fd00::2/128
+
+[Peer]
+PublicKey = bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbA=
+Endpoint = first.example.com:51820

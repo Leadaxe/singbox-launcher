@@ -66,13 +66,18 @@
 | `vhttp: h2` | `version: 2` | |
 | `mtu` | то же | |
 | `keep_alive_period` больше нуля | то же | |
-| `tls.server_name` | то же | |
+| `keep_alive_period` меньше нуля («не слать»), `network_list` с одной сетью, `private_key` у `profile: standard` | не пишутся, с кодом | замены нет; новый клиент понял бы отрицательный срок как «слать постоянно» |
+| `tls.server_name`, прежнее имя `sni` | `tls.server_name` | заданы оба — решает `tls.server_name`; пустое не пишется |
 | нет | `on_demand` не пишется | одна строка таблицы, `successor.set`; §4 |
 | `profile: standard` | ключа `profile` нет, `tls.enabled: true` | это не WARP: `public_key` не пишется, у сервера обычный сертификат |
-| свой `uri` | `headers.Host` и `path` | адрес WARP по умолчанию не пишется |
-| `tls.insecure: true` | то же | сверка с `public_key` остаётся |
+| свой `uri` | `headers.Host` и `path` вместе с запросом | адрес WARP по умолчанию не пишется |
+| `tls.insecure: true`, прежнее имя `skip_cert_verify` | `tls.insecure: true` | сверка с `public_key` остаётся |
 | `tls.disable_sni: true` | `disable_sni: true` и `insecure: true` | без `insecure` новый клиент проверяет цепочку сертификата и WARP её не проходит; ключ сервера сверяется с `public_key` в обоих случаях (прочитано по коду) |
 | `tls.fragment`, `tls.record_fragment`, `tls.fragment_fallback_delay` и их плоские синонимы | ключи блока `tls` | при обоих способах остаётся `record_fragment` (контракт 1.1.238) |
+| `tls.min_version`, `cipher_suites`, `curve_preferences`, `handshake_timeout`, `spoof`, `spoof_method` | те же | |
+| `tls.max_version` | то же на `vhttp: h2` | HTTP/3 ходит по TLS 1.3, старый узел там её не применял; иначе снимается с кодом |
+| `tls.certificate*`, `tls.client_certificate*`, `tls.client_key*` | у `profile: standard` те же | у WARP старый узел их не применял, а новый отвергает рядом с ключами профиля: снимаются с кодом |
+| `tls.engine` | не пишется | старый узел знал только `go` |
 | `tls.alpn`, `ech`, `utls`, `reality`, `kernel_*` | не пишутся | их и сейчас снимает реестр: старый узел их не исполнял, а новый мог бы |
 | поля дозвона (`bind_interface`, `udp_fragment`, `domain_resolver` и другие) и `detour` | те же | |
 | `idle_timeout` | общий `lx.masque.idle_timeout` | §4; одноимённый ключ `masque-client` — срок простоя QUIC, переносить в него нельзя |
@@ -84,12 +89,13 @@
 
 | Значение | Почему не переводится |
 |---|---|
-| `network_list` с одной сетью | такого ключа нет: `unknown field` |
-| `keep_alive_period` меньше нуля («не слать») | новый клиент понял бы это как «слать постоянно» |
-| `profile: standard` с `private_key` или с `tls.disable_sni: true` | ключ клиента вне профиля ядро отвергает; без SNI пришлось бы выключить проверку сертификата |
-| `uri` не https, с логином, запросом или фрагментом | места для них нет |
+| `uri` не https, с логином или фрагментом | запрос ушёл бы не туда |
 | нет адреса или адрес чужого семейства | ядро отвергает узел |
-| незнакомый ключ | неизвестно, что он значил |
+| ключ, которого ядро 1.14 не знало | оно такой узел тоже отвергало |
+
+Поле без замены узел не выбивает (контракт 1.1.269, решение владельца 25.12.2026): оно не
+пишется, в логе сборки остаётся строка с кодом `masque_field_not_carried` или
+`masque_tls_field_ignored`. Список полей сверен со структурами ядра v1.14.11-lx.61.
 
 `reserved` нет ни в одной из двух форм: это поле WireGuard.
 

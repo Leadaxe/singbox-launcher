@@ -12,11 +12,11 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/app"
 	"fyne.io/fyne/v2/driver/desktop"
-	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/uitheme"
 )
 
 // UIService manages UI-related state, callbacks, and tray menu logic.
@@ -58,13 +58,13 @@ type UIService struct {
 	HideAppFromDock bool
 
 	// Callbacks for UI logic
-	RefreshAPIFunc           func()
-	ResetAPIStateFunc        func()
-	UpdateCoreStatusFunc     func()
-	UpdateConfigStatusFunc   func()
+	RefreshAPIFunc         func()
+	ResetAPIStateFunc      func()
+	UpdateCoreStatusFunc   func()
+	UpdateConfigStatusFunc func()
 	// ShowServersListFunc — показать главное окно на вкладке со списком
 	// узлов (Local). Ставит ui/app.go; пункт трея «Ещё N…» (SPEC 197).
-	ShowServersListFunc func()
+	ShowServersListFunc      func()
 	UpdateTrayMenuFunc       func()
 	UpdateParserProgressFunc func(progress float64, status string)
 
@@ -168,15 +168,7 @@ func NewUIService(appIconData, greyIconData, greenIconData, redIconData []byte,
 	ui.Application = app.NewWithID("com.singbox.launcher")
 	ui.Application.SetIcon(ui.AppIconData)
 
-	// Set theme based on constants
-	switch constants.AppTheme {
-	case "dark":
-		ui.Application.Settings().SetTheme(theme.DarkTheme())
-	case "light":
-		ui.Application.Settings().SetTheme(theme.LightTheme())
-	default:
-		ui.Application.Settings().SetTheme(theme.DefaultTheme())
-	}
+	ui.Application.Settings().SetTheme(uitheme.New(constants.AppTheme))
 
 	// Initialize callbacks with default no-op handlers
 	ui.RefreshAPIFunc = func() { debuglog.DebugLog("RefreshAPIFunc handler is not set yet.") }

@@ -1,0 +1,12 @@
+# Обычные http(s):// в теле: прокси — строка с портом или логином без пути и
+# параметров, кроме единственного sni у https. Путь или параметры — другой протокол, без порта и логина — сайт.
+http://203.0.113.10:3128#Plain
+https://alice:p%40ss@proxy.example.com:8443/#Tls
+https://proxy.example.com:443?sni=cdn.example.com#Sni
+https://proxy2.example.com:443?sni=#EmptySni
+https://proxy3.example.com:443?sni=a.example.com&sni=b.example.com#TwoSni
+http://proxy4.example.com:8080?sni=a.example.com#PlainSni
+https://t.me/example
+https://example.com
+https://user:pass@tt.example.com/path
+https://user:pass@naive.example.com:443?padding=true#N

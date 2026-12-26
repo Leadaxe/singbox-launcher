@@ -3,7 +3,10 @@ package config
 import (
 	"encoding/json"
 	"fmt"
+	"net"
+	"net/url"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/muhammadmuzzammil1998/jsonc"
@@ -96,6 +99,49 @@ func getConfigJSON(configPath string) ([]byte, error) {
 	return jsonc.ToJSON(data), nil
 }
 
+// BuiltTags — что есть в собранном конфиге: теги всех outbounds и endpoints и
+// состав групп (selector, urltest).
+type BuiltTags struct {
+	Tags   map[string]bool
+	Groups map[string][]string
+}
+
+// ReadBuiltTags читает собранный конфиг один раз на весь ответ: у человека
+// бывают тысячи узлов. Файла нет — ошибка os.ErrNotExist.
+func ReadBuiltTags(configPath string) (*BuiltTags, error) {
+	data, err := getConfigJSON(configPath)
+	if err != nil {
+		return nil, err
+	}
+	type entry struct {
+		Tag       string          `json:"tag"`
+		Type      string          `json:"type"`
+		Outbounds json.RawMessage `json:"outbounds"`
+	}
+	var doc struct {
+		Outbounds []entry `json:"outbounds"`
+		Endpoints []entry `json:"endpoints"`
+	}
+	if err := json.Unmarshal(data, &doc); err != nil {
+		return nil, fmt.Errorf("failed to parse config: %w", err)
+	}
+	out := &BuiltTags{Tags: map[string]bool{}, Groups: map[string][]string{}}
+	for _, e := range append(doc.Outbounds, doc.Endpoints...) {
+		if e.Tag == "" {
+			continue
+		}
+		out.Tags[e.Tag] = true
+		if e.Type == "selector" || e.Type == "urltest" {
+			members := []string{}
+			if err := json.Unmarshal(e.Outbounds, &members); err != nil && len(e.Outbounds) > 0 {
+				continue // состав не прочитан — не «ноль выходов»
+			}
+			out.Groups[e.Tag] = members
+		}
+	}
+	return out, nil
+}
+
 // ConfigHasTun returns true if config has any TUN inbound (used to decide if privilege escalation is needed on macOS).
 func ConfigHasTun(configPath string) (bool, error) {
 	cleanData, err := getConfigJSON(configPath)
@@ -120,6 +166,103 @@ func ConfigHasTun(configPath string) (bool, error) {
 		}
 	}
 	return false, nil
+}
+
+// TunTakesTraffic — the config has a TUN that takes the traffic of all programs:
+// without auto_route it only stands ready.
+func TunTakesTraffic(configPath string) (bool, error) {
+	data, err := getConfigJSON(configPath)
+	if err != nil {
+		return false, err
+	}
+	var config struct {
+		Inbounds []struct {
+			Type      string `json:"type"`
+			AutoRoute bool   `json:"auto_route"`
+		} `json:"inbounds"`
+	}
+	if err := json.Unmarshal(data, &config); err != nil {
+		return false, fmt.Errorf("failed to parse config: %w", err)
+	}
+	for _, in := range config.Inbounds {
+		if in.Type == "tun" && in.AutoRoute {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// OutboundTypes — the type of every outbound and endpoint of the config by its tag.
+func OutboundTypes(configPath string) (map[string]string, error) {
+	data, err := getConfigJSON(configPath)
+	if err != nil {
+		return nil, err
+	}
+	type entry struct {
+		Tag  string `json:"tag"`
+		Type string `json:"type"`
+	}
+	var cfg struct {
+		Outbounds []entry `json:"outbounds"`
+		Endpoints []entry `json:"endpoints"`
+	}
+	if err := json.Unmarshal(data, &cfg); err != nil {
+		return nil, fmt.Errorf("failed to parse config: %w", err)
+	}
+	out := make(map[string]string, len(cfg.Outbounds)+len(cfg.Endpoints))
+	for _, e := range append(cfg.Outbounds, cfg.Endpoints...) {
+		out[e.Tag] = e.Type
+	}
+	return out, nil
+}
+
+// LocalHTTPProxy — the address of the local proxy of the core (a mixed or http
+// inbound) with its user, for the programs of this computer; nil — there is none.
+// The one set as the system proxy comes first. An inbound with TLS is skipped.
+func LocalHTTPProxy(configPath string) (*url.URL, error) {
+	data, err := getConfigJSON(configPath)
+	if err != nil {
+		return nil, err
+	}
+	var cfg struct {
+		Inbounds []struct {
+			Type   string `json:"type"`
+			Listen string `json:"listen"`
+			Port   int    `json:"listen_port"`
+			System bool   `json:"set_system_proxy"`
+			Users  []struct {
+				Username string `json:"username"`
+				Password string `json:"password"`
+			} `json:"users"`
+			TLS *struct {
+				Enabled bool `json:"enabled"`
+			} `json:"tls"`
+		} `json:"inbounds"`
+	}
+	if err := json.Unmarshal(data, &cfg); err != nil {
+		return nil, fmt.Errorf("failed to parse config: %w", err)
+	}
+	var found *url.URL
+	for _, in := range cfg.Inbounds {
+		if in.Type != "mixed" && in.Type != "http" || in.Port <= 0 || in.TLS != nil && in.TLS.Enabled {
+			continue
+		}
+		if found != nil && !in.System {
+			continue
+		}
+		host := in.Listen
+		if ip := net.ParseIP(host); host == "" || ip != nil && ip.IsUnspecified() {
+			host = "127.0.0.1"
+		}
+		found = &url.URL{Scheme: "http", Host: net.JoinHostPort(host, strconv.Itoa(in.Port))}
+		if len(in.Users) > 0 {
+			found.User = url.UserPassword(in.Users[0].Username, in.Users[0].Password)
+		}
+		if in.System {
+			break
+		}
+	}
+	return found, nil
 }
 
 // TunInterfaceNames returns tun.interface_name of every TUN inbound in the

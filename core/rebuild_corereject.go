@@ -168,24 +168,30 @@ func SaveCoreRejections(path string, list []CoreRejection) error {
 		return nil
 	}
 	return state.Update(path, func(cur *state.State) error {
-		changed := false
-		for _, n := range list {
-			_, node := state.FindNodeByLink(cur.Sources, n.Link)
-			// Узел удалили или правили, пока шла проверка: ядро отвергло не
-			// то тело, что лежит в состоянии сейчас.
-			if node == nil || !state.BodiesEquivalent(node.Body, n.Body) {
-				debuglog.InfoLog("corereject: %q changed during the check, left as is", n.Link.Tag)
-				continue
-			}
-			if node.SetCoreRejected(n.Reason) {
-				changed = true
-			}
-		}
-		if !changed {
+		if !ApplyCoreRejections(cur, list) {
 			return state.ErrUnchanged
 		}
 		return nil
 	})
+}
+
+// ApplyCoreRejections выключает отвергнутые узлы в cur. true — что-то
+// изменилось.
+func ApplyCoreRejections(cur *state.State, list []CoreRejection) bool {
+	changed := false
+	for _, n := range list {
+		_, node := state.FindNodeByLink(cur.Sources, n.Link)
+		// Узел удалили или правили, пока шла проверка: ядро отвергло не
+		// то тело, что лежит в состоянии сейчас.
+		if node == nil || !state.BodiesEquivalent(node.Body, n.Body) {
+			debuglog.InfoLog("corereject: %q changed during the check, left as is", n.Link.Tag)
+			continue
+		}
+		if node.SetCoreRejected(n.Reason) {
+			changed = true
+		}
+	}
+	return changed
 }
 
 func (d *savedStateDisabler) Label(link state.NodeLink) string {
@@ -679,14 +685,17 @@ func (ac *AppController) CoreRejectProgressFn() func(int) {
 // назвала ошибка реального старта демона. false = тег не сопоставлен,
 // ошибка не про узел, или записать не удалось — вызывающий ведёт себя как
 // раньше (лог, сообщение).
-func (ac *AppController) DisableNodeNamedByCore(errText string) bool {
+//
+// sent — конфиг, который получил демон: он может отличаться от config.json
+// порядком узлов (форма под ядро службы), а ошибка называет узел номером.
+func (ac *AppController) DisableNodeNamedByCore(errText string, sent []byte) bool {
 	if ac == nil || ac.FileService == nil {
 		return false
 	}
-	return ac.disableNodeNamedByCoreAt(errText, platform.GetWizardStatePath(ac.FileService.Layout.Data))
+	return ac.disableNodeNamedByCoreAt(errText, sent, platform.GetWizardStatePath(ac.FileService.Layout.Data))
 }
 
-func (ac *AppController) disableNodeNamedByCoreAt(errText, statePath string) bool {
+func (ac *AppController) disableNodeNamedByCoreAt(errText string, sentConfig []byte, statePath string) bool {
 	if ac == nil || ac.FileService == nil || strings.TrimSpace(errText) == "" || statePath == "" {
 		return false
 	}
@@ -720,11 +729,15 @@ func (ac *AppController) disableNodeNamedByCoreAt(errText, statePath string) boo
 	for tag := range links {
 		tags[tag] = true
 	}
-	// Отправленный демону конфиг — config.json: подготовка для демона
-	// массивы outbounds/endpoints не трогает, порядок совпадает (§9.3).
+	// Отправленного на руках нет (лаунчер перезапущен) — судим по config.json.
 	var sent corereject.SentConfig
-	if data, rerr := os.ReadFile(ac.FileService.ConfigPath); rerr == nil {
-		sent = corereject.SentConfigFromJSON(data)
+	if len(sentConfig) == 0 {
+		if data, rerr := os.ReadFile(ac.FileService.ConfigPath); rerr == nil {
+			sentConfig = data
+		}
+	}
+	if len(sentConfig) > 0 {
+		sent = corereject.SentConfigFromJSON(sentConfig)
 	}
 	rej, ok := corereject.ParseSent(errText, corereject.TagsOf(tags), sent)
 	if !ok {

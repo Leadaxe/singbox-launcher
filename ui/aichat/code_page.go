@@ -18,19 +18,25 @@ import (
 
 // startPage — the chat is not on yet: two ways to turn it on. Nothing leaves the
 // computer from here.
-type startPage struct{ content fyne.CanvasObject }
+type startPage struct {
+	content fyne.CanvasObject
+	back    *listButton
+}
 
 func newStartPage(w *chatWindow) *startPage {
 	way := func(icon fyne.Resource, title, text string, page pageKind) fyne.CanvasObject {
-		row := container.NewBorder(nil, nil, iconBeside(icon, 7, 8), container.NewCenter(widget.NewIcon(theme.NavigateNextIcon())),
+		row := container.NewBorder(nil, nil, iconBeside(icon, 7, 8), container.NewCenter(fynewidget.NewIcon(theme.NavigateNextIcon())),
 			newColumn(-theme.InnerPadding(), bold(title), hint(text)))
 		return fynewidget.NewTapWrap(newPanel(cardStyle, cardPad, row), func() { w.open(page) })
 	}
-	return &startPage{pageScroll(newColumn(2*theme.Padding(),
+	p := &startPage{back: w.backToList()}
+	scroll := pageScroll(newColumn(2*theme.Padding(),
 		wrapped(locale.T(introText)),
 		way(theme.MailComposeIcon(), locale.T("Enter promo code"), locale.T("The code comes from the L×Box developer."), pageCode),
 		way(theme.LoginIcon(), locale.T("Connect your own model"), locale.T("Your key of Google or another service, no promo code."), pageOwn),
-	))}
+	))
+	p.content = container.NewBorder(pageHead(container.NewHBox(p.back.Container, unwrappedBold(locale.T("AI chat")))), nil, nil, nil, scroll)
+	return p
 }
 
 // codePage — the promo code. Nothing leaves the computer before Activate.
@@ -134,9 +140,10 @@ func policyURL() string {
 	return constants.LauncherDocsBaseURL + name
 }
 
-// pageScroll — a page with paddings that scrolls down.
+// pageScroll — a page with paddings that scrolls down, also when the wheel is
+// turned over a field.
 func pageScroll(column fyne.CanvasObject) *container.Scroll {
-	scroll := components.WrapInScrollWithGutter(container.NewPadded(column))
+	scroll := components.WheelScroll(container.NewPadded(column), components.WrapInScrollWithGutter)
 	scroll.SetMinSize(fyne.NewSize(minPageWidth, 0))
 	return scroll
 }

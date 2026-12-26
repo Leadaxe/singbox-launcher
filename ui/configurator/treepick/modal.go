@@ -7,8 +7,11 @@ import (
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
+	fynetooltip "github.com/dweymouth/fyne-tooltip"
 
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 )
 
 // Окно выбора — модальное, по центру холста, а не попап под кнопкой.
@@ -35,6 +38,7 @@ type Modal struct {
 func (m *Modal) Hide() {
 	if m != nil && m.pop != nil {
 		m.pop.Hide()
+		fynetooltip.DestroyPopUpToolTipLayer(m.pop)
 		m.pop = nil
 		if m.OnHide != nil {
 			m.OnHide()
@@ -106,9 +110,9 @@ func ShowPanel(cnv fyne.Canvas, title string, content fyne.CanvasObject, w, h fl
 // кнопкой Cancel внизу).
 func Header(title string, onClose func()) fyne.CanvasObject {
 	head := widget.NewLabel(title)
-	head.TextStyle = fyne.TextStyle{Bold: true}
+	head.TextStyle = uitheme.Heading
 	head.Truncation = fyne.TextTruncateEllipsis
-	closeBtn := widget.NewButtonWithIcon("", theme.CancelIcon(), onClose)
+	closeBtn := fynewidget.NewIconButton(theme.CancelIcon(), locale.T("Close"), onClose)
 	closeBtn.Importance = widget.LowImportance
 	return container.NewBorder(nil, nil, nil, closeBtn, head)
 }
@@ -128,6 +132,7 @@ func (m *Modal) show(cnv fyne.Canvas, title string, content fyne.CanvasObject, s
 		h = lim
 	}
 	m.pop.Resize(fyne.NewSize(w, h))
+	fynewidget.AddPopUpToolTipLayer(m.pop)
 	m.pop.Show()
 }
 

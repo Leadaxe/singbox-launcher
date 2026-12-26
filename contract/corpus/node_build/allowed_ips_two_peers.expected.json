@@ -1,0 +1,28 @@
+{
+  "nodes": {
+    "wg": {
+      "type": "wireguard",
+      "peers": [
+        {
+          "address": "198.51.100.1",
+          "port": 51820,
+          "public_key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+          "allowed_ips": [
+            "0.0.0.0/0",
+            "::/0"
+          ]
+        },
+        {
+          "address": "198.51.100.2",
+          "port": 51820,
+          "public_key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+          "allowed_ips": [
+            "10.0.0.0/24"
+          ]
+        }
+      ]
+    }
+  },
+  "left_out": [],
+  "report": []
+}

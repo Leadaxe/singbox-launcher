@@ -14,6 +14,7 @@ import (
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/textnorm"
 	"singbox-launcher/ui/components"
@@ -106,13 +107,13 @@ func showSourcePreviewAllWindow(presenter *wizardpresentation.WizardPresenter) {
 			sourcesCount := len(m.Sources)
 			status := locale.Tf("%d server(s) from %d source(s)", len(previewNodes), sourcesCount)
 			if errorCount > 0 {
-				status += locale.Tf("  ⚠️ %d error(s)", errorCount)
+				status += "  ·  " + locale.Tf("%d error(s)", errorCount)
 			}
 			previewStatusLabel.SetText(status)
 		})
 	}
 
-	refreshBtn := widget.NewButton(locale.T("🔄 Refresh from sources"), refreshPreview)
+	refreshBtn := widget.NewButtonWithIcon(locale.T("Refresh from sources"), icons.Refresh, refreshPreview)
 	closeBtn := widget.NewButton(locale.T("Close"), func() { win.Close() })
 	topRow := container.NewBorder(nil, nil, nil, refreshBtn, previewStatusScroll)
 	listStrip := components.NewScrollGutter()

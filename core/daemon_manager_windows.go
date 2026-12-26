@@ -322,13 +322,12 @@ func daemonServiceStatusCode(binary string) (int, error) {
 // классификатора.
 func (ac *AppController) DaemonInstallOrUpdate() DaemonRunResult {
 	r := DaemonRunResult{Op: DaemonOpInstall}
-	version := ac.launcherCoreVersion()
+	core, version := ac.serviceInstallSource()
 	if err := serviceCoreGate(version); err != nil {
 		r.CoreHint = DaemonServiceCoreHint(version)
 		debuglog.WarnLog("daemon service: install: %v", err)
 		return r
 	}
-	core := ac.FileService.SingboxPath
 	r.Command = DaemonCommand{Binary: core, Args: daemonInstallArgs()}
 	invite, err := ac.daemonInvitePath()
 	if err != nil {
@@ -478,13 +477,13 @@ func (ac *AppController) DaemonUninstallService(keepCopy, purge bool) DaemonRunR
 // runas (classic с правами, службы нет, SPEC 141 §8), warnings сайдкара.
 func (ac *AppController) DaemonCopyOnly() DaemonRunResult {
 	r := DaemonRunResult{Op: DaemonOpCopy}
-	version := ac.launcherCoreVersion()
+	source, version := ac.serviceInstallSource()
 	if err := serviceCoreGate(version); err != nil {
 		r.CoreHint = DaemonServiceCoreHint(version)
 		debuglog.WarnLog("daemon service: copy: %v", err)
 		return r
 	}
-	r.Command = DaemonCommand{Binary: ac.FileService.SingboxPath, Args: []string{"lxd", "--service=copy"}}
+	r.Command = DaemonCommand{Binary: source, Args: []string{"lxd", "--service=copy"}}
 	code, err := runDaemonCommandElevated(r.Command)
 	if applyElevatedOutcome(&r, code, err) {
 		addSidecarWarnings(&r)

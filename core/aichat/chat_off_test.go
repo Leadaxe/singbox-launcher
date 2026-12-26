@@ -5,7 +5,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -220,7 +219,7 @@ func TestChatOffKeepsTheStep(t *testing.T) {
 
 	// A file of an earlier version has neither the words nor the mark.
 	c.Close()
-	path := filepath.Join(c.store.dir, conversationFileName)
+	path := chatPath(c)
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -341,7 +340,7 @@ func TestChatOffKeepsTheStep(t *testing.T) {
 	const placeText = "Google says its API is not available in your location."
 	place := `{"v":1,"error":{"code":"own_model_failed","message":"` + placeText + `","model_status":400}}`
 	server.set(nil)
-	server.script(modelAsk("m1"), place, modelAsk("m2"), place)
+	server.script(modelAsk("m1"), place, modelAsk("m2"), place, modelAsk("m3"), place, modelAsk("m4"), place)
 	if m := c.CheckLink(&in, func(LinkCheck) {}).Model; m == nil || m.State != ModelRefused || m.Message != placeText {
 		t.Errorf("the check of a refused place: %+v", m)
 	}
@@ -349,7 +348,7 @@ func TestChatOffKeepsTheStep(t *testing.T) {
 		t.Fatalf("connecting: %+v", r)
 	}
 	v, _, _ = say(c, "hello")
-	if last := v.Entries[len(v.Entries)-1]; last.Notice != NoticeOwnModel || last.Text != placeText || last.Path != "" {
+	if last := v.Entries[len(v.Entries)-1]; last.Notice != NoticeOwnModel || last.Text != placeText || !last.Answered || last.AskServer != "Google" {
 		t.Errorf("a refused place: %+v", last)
 	}
 }

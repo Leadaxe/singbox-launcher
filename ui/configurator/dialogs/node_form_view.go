@@ -14,13 +14,16 @@ package dialogs
 
 import (
 	"fmt"
+	"strings"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/layout"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core/config"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/ui/components"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
@@ -39,22 +42,24 @@ type NodeForm struct {
 
 	// Контролы по ключу поля модели.
 	entries map[string]*widget.Entry
-	checks  map[string]*widget.Check
+	checks  map[string]*fynewidget.Switch
 	selects map[string]*widget.Select
 	// selectValues — подпись пункта выпадающего списка → значение.
 	selectValues map[string]map[string]string
-	// cells — ячейки строк поля (подпись, контрол, подсказки): прячутся
-	// вместе по видимости модели.
-	cells map[string][]fyne.CanvasObject
+	// rows — строка поля: прячется по видимости модели и вместе с закрытым
+	// разделом.
+	rows map[string]*nodeFormRow
 	// advisory — строка предупреждения advisory под полем.
 	advisory map[string]*widget.Label
 
-	radios map[string]*widget.RadioGroup
+	// choices — выбор варианта (Security, Certificate check).
+	choices map[string]*widget.Select
 	// optionByLabel — группа → подпись варианта → вариант.
 	optionByLabel map[string]map[string]wizardbusiness.NodeFormChoiceOption
-	// optionCells — ячейки поля варианта (отпечаток): видны, когда вариант
+	// optionRows — строка поля варианта (отпечаток): видна, когда вариант
 	// выбран.
-	optionCells map[string][]fyne.CanvasObject
+	optionRows map[string]*nodeFormRow
+	sections   []*nodeFormSection
 	// optionAdvisory — предупреждение выбранного варианта (Do not verify).
 	optionAdvisory map[string]*widget.Label
 
@@ -80,14 +85,14 @@ func NewNodeForm(scheme string, opts wizardbusiness.NodeFormOptions, onChange fu
 		model:          model,
 		base:           map[string]interface{}{},
 		entries:        map[string]*widget.Entry{},
-		checks:         map[string]*widget.Check{},
+		checks:         map[string]*fynewidget.Switch{},
 		selects:        map[string]*widget.Select{},
 		selectValues:   map[string]map[string]string{},
-		cells:          map[string][]fyne.CanvasObject{},
+		rows:           map[string]*nodeFormRow{},
 		advisory:       map[string]*widget.Label{},
-		radios:         map[string]*widget.RadioGroup{},
+		choices:        map[string]*widget.Select{},
 		optionByLabel:  map[string]map[string]wizardbusiness.NodeFormChoiceOption{},
-		optionCells:    map[string][]fyne.CanvasObject{},
+		optionRows:     map[string]*nodeFormRow{},
 		optionAdvisory: map[string]*widget.Label{},
 		onChange:       onChange,
 		scheme:         scheme,
@@ -95,36 +100,22 @@ func NewNodeForm(scheme string, opts wizardbusiness.NodeFormOptions, onChange fu
 	}
 	classic := wizardbusiness.NodeFormClassicBackend()
 
-	var top []fyne.CanvasObject
-	var items []*widget.AccordionItem
-	openIdx := []int{}
+	o.box = container.New(layout.NewCustomPaddedVBoxLayout(theme.InnerPadding()))
 	for _, blk := range model.Blocks {
-		grid := container.New(layout.NewFormLayout())
+		sec := &nodeFormSection{open: true}
+		if blk.Collapsible {
+			sec.addHeader(locale.T(blk.Title), blk.Expanded)
+		}
 		for _, c := range blk.Choices {
-			o.addChoice(grid, c)
+			o.addChoice(sec, c)
 		}
 		for _, f := range blk.Fields {
-			o.addField(grid, f, classic && f.ClassicNote)
+			o.addField(sec, f, classic && f.ClassicNote)
 		}
-		if !blk.Collapsible {
-			top = append(top, grid)
-			continue
-		}
-		if blk.Expanded {
-			openIdx = append(openIdx, len(items))
-		}
-		items = append(items, widget.NewAccordionItem(locale.T(blk.Title), grid))
+		sec.build()
+		o.sections = append(o.sections, sec)
+		o.box.Add(sec.block)
 	}
-	objs := top
-	if len(items) > 0 {
-		acc := widget.NewAccordion(items...)
-		acc.MultiOpen = true
-		for _, i := range openIdx {
-			acc.Open(i)
-		}
-		objs = append(objs, acc)
-	}
-	o.box = container.NewVBox(objs...)
 
 	o.Load(nil)
 	return o, nil
@@ -161,8 +152,8 @@ func (o *NodeForm) changed() {
 }
 
 // hintLabel — пояснение под строкой.
-func hintLabel(text string) *widget.Label {
-	l := widget.NewLabel(text)
+func hintLabel(text string) *fynewidget.Label {
+	l := fynewidget.NewLabel(text)
 	l.Wrapping = fyne.TextWrapWord
 	l.Importance = widget.LowImportance
 	return l
@@ -233,48 +224,58 @@ func (o *NodeForm) newEntry(f *wizardbusiness.NodeFormField) *widget.Entry {
 	return e
 }
 
-// addField добавляет строки поля в сетку блока.
-func (o *NodeForm) addField(grid *fyne.Container, f *wizardbusiness.NodeFormField, classicNote bool) {
-	var cells []fyne.CanvasObject
-	add := func(left, right fyne.CanvasObject) {
-		grid.Add(left)
-		grid.Add(right)
-		cells = append(cells, left, right)
-	}
-	switch {
-	case f.Kind == wizardbusiness.NodeFormKindBool:
-		ch := widget.NewCheck(locale.T(f.Label), func(bool) { o.changed() })
-		o.checks[f.Key] = ch
-		add(widget.NewLabel(""), ch)
-	case f.Kind == wizardbusiness.NodeFormKindEnum:
-		add(widget.NewLabel(locale.T(f.Label)), o.newSelect(f))
-	default:
-		e := o.newEntry(f)
-		ctl, act := o.withFieldAction(f, e)
-		if f.Kind == wizardbusiness.NodeFormKindLines {
-			ctl = withFileButton(ctl, e)
-		}
-		add(widget.NewLabel(locale.T(f.Label)), o.wheelRow(ctl, e))
-		defer act.addErrorRow(grid)
-	}
+// addField добавляет строку поля в раздел.
+func (o *NodeForm) addField(sec *nodeFormSection, f *wizardbusiness.NodeFormField, classicNote bool) {
+	var notes []string
 	if f.Hint != "" {
-		add(widget.NewLabel(""), hintLabel(locale.T(f.Hint)))
+		notes = append(notes, locale.T(f.Hint))
 	}
 	if classicNote {
-		add(widget.NewLabel(""), hintLabel(locale.T(nodeFormClassicNoteText)))
+		notes = append(notes, locale.T(nodeFormClassicNoteText))
 	}
-	adv := warnLabel()
-	o.advisory[f.Key] = adv
-	spacer := widget.NewLabel("")
-	spacer.Hide()
-	grid.Add(spacer)
-	grid.Add(adv)
-	// Строку advisory прячет refresh по значению, а не по видимости поля.
-	o.cells[f.Key] = cells
+	row := fynewidget.NewSettingsRow(locale.T(f.Label), strings.Join(notes, "\n"), nil)
+	o.rows[f.Key] = sec.add(row)
+	switch {
+	case f.Kind == wizardbusiness.NodeFormKindBool:
+		sw := fynewidget.NewSwitch(func(bool) { o.changed() })
+		o.checks[f.Key] = sw
+		row.SetControl(sw)
+	case f.Kind == wizardbusiness.NodeFormKindEnum:
+		row.SetControl(fynewidget.FixedWidth(nodeFormFieldWidth, o.newSelect(f)))
+	default:
+		o.addEntry(sec, row, f)
+	}
+	o.addAdvisory(sec, o.advisory, f.Key)
 }
 
-// addChoice добавляет группу выбора: радиокнопки и поля вариантов под ними.
-func (o *NodeForm) addChoice(grid *fyne.Container, c *wizardbusiness.NodeFormChoice) {
+// addEntry — поле ввода строки. Многострочное и поле с кнопкой стоят под
+// именем во всю ширину.
+func (o *NodeForm) addEntry(sec *nodeFormSection, row *fynewidget.SettingsRow, f *wizardbusiness.NodeFormField) {
+	e := o.newEntry(f)
+	ctl, act := o.withFieldAction(f, e)
+	if f.Kind == wizardbusiness.NodeFormKindLines {
+		ctl = withFileButton(ctl, e)
+	}
+	if e.MultiLine || act != nil {
+		row.SetWide(o.wheelRow(ctl, e))
+	} else {
+		row.SetControl(fynewidget.FixedWidth(nodeFormFieldWidth, o.wheelRow(ctl, e)))
+	}
+	if act != nil {
+		act.section = sec
+		sec.add(fynewidget.SettingsContent(act.errl)).shown = true
+	}
+}
+
+// addAdvisory — строка предупреждения под полем; прячется сама по тексту.
+func (o *NodeForm) addAdvisory(sec *nodeFormSection, to map[string]*widget.Label, key string) {
+	adv := warnLabel()
+	to[key] = adv
+	sec.add(fynewidget.SettingsContent(adv)).shown = true
+}
+
+// addChoice добавляет группу выбора: список вариантов и поля вариантов под ним.
+func (o *NodeForm) addChoice(sec *nodeFormSection, c *wizardbusiness.NodeFormChoice) {
 	labels := make([]string, 0, len(c.Options))
 	byLabel := map[string]wizardbusiness.NodeFormChoiceOption{}
 	for _, opt := range c.Options {
@@ -283,46 +284,25 @@ func (o *NodeForm) addChoice(grid *fyne.Container, c *wizardbusiness.NodeFormCho
 		byLabel[l] = opt
 	}
 	o.optionByLabel[c.ID] = byLabel
-	radio := widget.NewRadioGroup(labels, func(string) { o.changed() })
-	radio.Required = true
-	o.radios[c.ID] = radio
-	grid.Add(widget.NewLabel(locale.T(c.Label)))
-	grid.Add(radio)
+	pick := widget.NewSelect(labels, func(string) { o.changed() })
+	o.choices[c.ID] = pick
+	sec.add(fynewidget.NewSettingsRow(locale.T(c.Label), "", fynewidget.FixedWidth(nodeFormFieldWidth, pick))).shown = true
 
 	for _, opt := range c.Options {
 		f := o.model.ChoiceField(c.ID, opt.ID)
 		if f == nil {
 			continue
 		}
-		e := o.newEntry(f)
-		key := c.ID + "/" + opt.ID
-		left := widget.NewLabel("")
-		grid.Add(left)
-		ctl, act := o.withFieldAction(f, e)
-		ctl = o.wheelRow(ctl, e)
-		grid.Add(ctl)
-		cells := []fyne.CanvasObject{left, ctl}
+		hint := ""
 		if f.Hint != "" {
-			hl, hr := widget.NewLabel(""), hintLabel(locale.T(f.Hint))
-			grid.Add(hl)
-			grid.Add(hr)
-			cells = append(cells, hl, hr)
+			hint = locale.T(f.Hint)
 		}
-		act.addErrorRow(grid)
-		o.optionCells[key] = cells
-		adv := warnLabel()
-		o.advisory[f.Key] = adv
-		spacer := widget.NewLabel("")
-		spacer.Hide()
-		grid.Add(spacer)
-		grid.Add(adv)
+		row := fynewidget.NewSettingsRow(locale.T(opt.Label), hint, nil)
+		o.optionRows[c.ID+"/"+opt.ID] = sec.add(row)
+		o.addEntry(sec, row, f)
+		o.addAdvisory(sec, o.advisory, f.Key)
 	}
-	adv := warnLabel()
-	o.optionAdvisory[c.ID] = adv
-	spacer := widget.NewLabel("")
-	spacer.Hide()
-	grid.Add(spacer)
-	grid.Add(adv)
+	o.addAdvisory(sec, o.optionAdvisory, c.ID)
 }
 
 // Load заполняет форму телом узла; nil — новый узел.
@@ -363,8 +343,8 @@ func (o *NodeForm) Load(body map[string]interface{}) {
 		}
 		sel.SetSelected(label)
 	}
-	for id, radio := range o.radios {
-		radio.SetSelected(o.optionLabel(id, vals.Choices[id]))
+	for id, pick := range o.choices {
+		pick.SetSelected(o.optionLabel(id, vals.Choices[id]))
 	}
 	o.syncing = false
 	o.refresh()
@@ -422,8 +402,8 @@ func (o *NodeForm) Values() wizardbusiness.NodeFormValues {
 		}
 		v.Fields[key] = sel.Selected
 	}
-	for id, radio := range o.radios {
-		if opt, ok := o.optionByLabel[id][radio.Selected]; ok {
+	for id, pick := range o.choices {
+		if opt, ok := o.optionByLabel[id][pick.Selected]; ok {
 			v.Choices[id] = opt.ID
 		}
 	}
@@ -447,15 +427,8 @@ func (o *NodeForm) Verdict(body map[string]interface{}) error {
 func (o *NodeForm) refresh() {
 	body, _ := o.Body()
 	visible := o.model.Visible(body)
-	for key, cells := range o.cells {
-		show := visible[key]
-		for _, c := range cells {
-			if show {
-				c.Show()
-			} else {
-				c.Hide()
-			}
-		}
+	for key, row := range o.rows {
+		row.shown = visible[key]
 	}
 	vals := o.Values()
 	for key, adv := range o.advisory {
@@ -469,12 +442,8 @@ func (o *NodeForm) refresh() {
 		sel := vals.Choices[id]
 		for _, opt := range byLabel {
 			key := id + "/" + opt.ID
-			for _, c := range o.optionCells[key] {
-				if opt.ID == sel {
-					c.Show()
-				} else {
-					c.Hide()
-				}
+			if row := o.optionRows[key]; row != nil {
+				row.shown = opt.ID == sel
 			}
 			if opt.ID == sel {
 				setWarn(o.optionAdvisory[id], o.model.OptionAdvisoryText(opt))
@@ -483,6 +452,9 @@ func (o *NodeForm) refresh() {
 		if sel == "" {
 			setWarn(o.optionAdvisory[id], "")
 		}
+	}
+	for _, sec := range o.sections {
+		sec.sync()
 	}
 	o.box.Refresh()
 }

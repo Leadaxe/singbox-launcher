@@ -10,6 +10,7 @@ import (
 
 	"singbox-launcher/core/services"
 	daemonpb "singbox-launcher/internal/daemonpb"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 )
 
@@ -153,8 +154,8 @@ type groupCheckWidgets struct {
 	// паритет с L×Box). nil — строка без индикатора.
 	nextSpin  *widget.Activity
 	rows      map[string]*widget.Label // строка участника (имя)
-	delays    map[string]*widget.Label
-	penalties map[string]*widget.Label
+	delays    map[string]*fynewidget.Label
+	penalties map[string]*fynewidget.IconLabel
 }
 
 // nextCheckRowWithSpinner — строка «Next check»: ключ, текст и за ним
@@ -272,11 +273,11 @@ func (w groupCheckWidgets) apply(now int64, g *daemonpb.Group) {
 		bad := item.GetPenalties() >= badNodePenalties
 		if p, ok := w.penalties[tag]; ok {
 			if text := penaltiesText(item.GetPenalties()); text != "" {
-				p.SetText(text)
+				p.SetMarked(text)
 				if bad {
-					p.Importance = widget.DangerImportance
+					p.Label.Importance = widget.DangerImportance
 				} else {
-					p.Importance = widget.LowImportance
+					p.Label.Importance = widget.LowImportance
 				}
 				p.Show()
 				p.Refresh()

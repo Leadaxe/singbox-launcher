@@ -29,6 +29,7 @@ import (
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/paths"
 	"singbox-launcher/internal/platform"
+	"singbox-launcher/internal/uitheme"
 	"singbox-launcher/ui"
 	"singbox-launcher/ui/aichat"
 )
@@ -538,6 +539,7 @@ func main() {
 	locale.ResetDamagedSettings(binDir)
 	settings := locale.LoadSettings(binDir)
 	locale.SetLang(settings.Lang)
+	uitheme.AddFyneWords()
 	// Самолечение каталога после апдейта (SPEC 111): апдейт меняет только
 	// бинарь, bin/locale/ остаётся старым — для не-английского языка после
 	// смены версии докачиваем каталоги в фоне один раз. Non-fatal и не
@@ -856,14 +858,14 @@ func main() {
 	app := ui.NewApp(controller.UIService.MainWindow, controller)
 	controller.UIService.MainWindow.SetContent(fynetooltip.AddWindowToolTipLayer(
 		ui.WithMinWindowSize(app.GetContent()), controller.UIService.MainWindow.Canvas()))
-	// SPEC 098 §3.2: 1000×700 — и стартовый размер, и минимум. Растянуть
-	// можно, сжать ниже нельзя: на вкладках Local и Remote две колонки, и
+	// SPEC 098 §3.2: стартует окно с ui.StartWindowSize, наименьший размер —
+	// ui.MinWindowSize. Сжать ниже нельзя: на вкладках Local и Remote две колонки, и
 	// ниже этого они не деградируют, а превращаются в кашу из обрезанных
 	// подписей. Прежние 350×450 остались от одноколоночной эпохи.
 	//
 	// SetFixedSize здесь неприменим (он запрещает и растягивание); нижнюю
 	// границу держит MinSize контента — Fyne не даёт окну стать меньше него.
-	controller.UIService.MainWindow.Resize(ui.MinWindowSize)
+	controller.UIService.MainWindow.Resize(ui.StartWindowSize)
 	fynewidget.CenterOnScreen(controller.UIService.MainWindow) // Center the window on the screen
 
 	core.CheckIfLauncherAlreadyRunningUtil()

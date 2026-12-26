@@ -225,6 +225,10 @@ type Field struct {
 	// RangeForm — свои требования ФОРМЫ-ДИАПАЗОНА значения типа awg_range
 	// («N-M»), когда они отличаются от числовой формы (контракт 1.1.60).
 	RangeForm *RangeForm `json:"range_form"`
+	// LineTags — значение есть строка из тегов `<имя аргумент>` (контракт
+	// 1.1.271): какие теги какому ядру знакомы. Строку, которую ядро не
+	// прочтёт, сборка не пишет; запись узла не меняется.
+	LineTags *LineTags `json:"line_tags"`
 	// Level — уровень расширения протокола, о котором говорит наличие поля
 	// (подпись узла); словарь и порядок — `levels` тела схемы. LevelMark —
 	// суффикс подписи, который поле добавляет к итоговому уровню.
@@ -257,6 +261,29 @@ type Field struct {
 	// поле: неописанные ключи ЭТОГО объекта проходят насквозь. Ставится при
 	// загрузке по имени ключа; все обходы полей такую запись пропускают.
 	Wildcard bool `json:"-"`
+}
+
+// LineTags — словарь тегов строки и коды о строке, которую сборка не пишет:
+// InvalidCode — на узле, когда её не примет ни одно ядро, RemovedCode — в отчёте
+// сборки под ядро, которое её не примет.
+type LineTags struct {
+	Tags      map[string]LineTag `json:"tags"`
+	MaxLength int                `json:"max_length"`
+	// OldCores — у ядер младше Below предел длины ниже: ОС → предел.
+	OldCores struct {
+		Below     string         `json:"below"`
+		MaxLength map[string]int `json:"max_length"`
+	} `json:"old_cores"`
+	InvalidCode string `json:"invalid_code"`
+	RemovedCode string `json:"removed_code"`
+}
+
+// LineTag — аргумент тега: "hex" (байты, `0x` по желанию), "length" (число от 0 до
+// предела), "none" (не бывает), пусто — ядро его не читает. Since — линия ядра
+// («1.15») → первая версия, которая тег знает; пусто — знает любая.
+type LineTag struct {
+	Arg   string            `json:"arg"`
+	Since map[string]string `json:"since"`
 }
 
 // WildcardKey — имя записи wildcard в fields и её слот в order.
@@ -450,6 +477,14 @@ type DefaultWhen struct {
 	Code        string      `json:"code"`
 	When        *Condition  `json:"when"`
 	CoreRejects bool        `json:"core_rejects"`
+	// Omit — ядру не младше MinCore дефолт не пишется (nodeflow.OmitDefaults,
+	// контракт 1.1.268); запись узла хранит его по-прежнему.
+	Omit *OmitDefault `json:"omit"`
+}
+
+// OmitDefault — порог, с которого ядро само берёт дефолт поля.
+type OmitDefault struct {
+	MinCore string `json:"min_core"`
 }
 
 // MaxWhen — условный потолок значения (см. Field.MaxWhen).
@@ -817,6 +852,8 @@ type SuccessorField struct {
 	Positive bool                              `json:"positive"`
 	Values   map[string]map[string]interface{} `json:"values"`
 	Drop     bool                              `json:"drop"`
+	Code     string                            `json:"code"`
+	AliasOf  string                            `json:"alias_of"`
 	Config   string                            `json:"config"`
 	URI      *SuccessorURI                     `json:"uri"`
 	Unless   *SuccessorUnless                  `json:"unless"`
@@ -831,7 +868,8 @@ type SuccessorURI struct {
 }
 
 // SuccessorUnless — при значении Value поля Path правило не действует: поле
-// снимается (Action "drop") либо узел не переводится ("refuse").
+// снимается (Action "drop"), узел не переводится ("refuse") либо поле переходит
+// под тем же именем ("keep").
 type SuccessorUnless struct {
 	Path   string `json:"path"`
 	Value  string `json:"value"`
@@ -877,5 +915,9 @@ type CoreConfigField struct {
 	MinCore   string `json:"min_core"`
 	MaxCore   string `json:"max_core"`
 	Forbidden bool   `json:"forbidden"`
-	Note      string `json:"note"`
+	// NoEffectSince — с этой версии ядро ключ принимает, но не исполняет и
+	// предупреждает (контракт 1.1.268). Снимается у ядра этой версии и новее;
+	// при неизвестной версии остаётся: старому ядру он нужен, новому не вредит.
+	NoEffectSince string `json:"no_effect_since"`
+	Note          string `json:"note"`
 }

@@ -15,6 +15,7 @@ import (
 	"singbox-launcher/core"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 )
 
@@ -116,8 +117,13 @@ func newErrorJournalButton(ac *core.AppController) *widget.Button {
 	btn := widget.NewButtonWithIcon("", theme.ErrorIcon(), func() {
 		openErrorJournalWindow(ac, errorTopicAll)
 	})
+	shown := -1
 	refresh := func() {
 		n := len(errorJournalSnapshot())
+		if n == shown {
+			return // повтор той же ошибки: число на кнопке прежнее
+		}
+		shown = n
 		if n == 0 {
 			btn.SetText(locale.T("Errors"))
 			btn.Importance = widget.MediumImportance
@@ -220,17 +226,19 @@ func openErrorJournalWindow(ac *core.AppController, topic string) {
 	win.Show()
 }
 
-// errorStatusLine — строка под списком узлов: последняя фоновая ошибка темы
-// панели. Видна только пока ошибка актуальна; клик открывает журнал с
-// фильтром по этой теме.
+// errorStatusLine — последняя фоновая ошибка темы панели, пока она актуальна.
+// На Remote это строка под списком узлов, нажатие открывает журнал с фильтром по
+// теме; на Local её показывает блок сообщений (sink).
 type errorStatusLine struct {
 	btn   *ttwidget.Button
-	topic string
+	topic string // errorTopicAll — ошибки нет
+	// sink — кому показывать вместо строки; "" — ошибка снята.
+	sink func(topic, text string)
 }
 
 func newErrorStatusLine(ac *core.AppController) *errorStatusLine {
 	l := &errorStatusLine{}
-	l.btn = ttwidget.NewButton("", func() {
+	l.btn = ttwidget.NewButtonWithIcon("", icons.Error, func() {
 		openErrorJournalWindow(ac, l.topic)
 	})
 	l.btn.Alignment = widget.ButtonAlignLeading
@@ -244,30 +252,40 @@ func newErrorStatusLine(ac *core.AppController) *errorStatusLine {
 // Show показывает строку по теме (вызов в UI-потоке).
 func (l *errorStatusLine) Show(topic string) {
 	l.topic = topic
-	l.btn.Show()
 	l.refresh()
 }
 
 // Hide прячет строку: проверка прошла или состояние сброшено.
 func (l *errorStatusLine) Hide() {
+	if l.topic == errorTopicAll {
+		return
+	}
 	l.topic = errorTopicAll
 	l.btn.Hide()
+	if l.sink != nil {
+		l.sink(errorTopicAll, "")
+	}
 }
 
 func (l *errorStatusLine) refresh() {
-	if !l.btn.Visible() {
+	if l.topic == errorTopicAll {
 		return
 	}
 	entries := errorJournalByTopic(l.topic)
 	if len(entries) == 0 {
-		l.btn.Hide()
+		l.Hide()
 		return
 	}
 	e := entries[len(entries)-1]
-	text := "❌ " + locale.Tf("%s: no connection", e.source)
+	text := locale.Tf("%s: no connection", e.source)
 	if e.count > 1 {
 		text += fmt.Sprintf(" ×%d", e.count)
 	}
-	text += " · " + e.last.Format("15:04") + "  ›"
-	l.btn.SetText(text)
+	text += " · " + e.last.Format("15:04")
+	if l.sink != nil {
+		l.sink(l.topic, text)
+		return
+	}
+	l.btn.SetText(text + "  ›")
+	l.btn.Show()
 }

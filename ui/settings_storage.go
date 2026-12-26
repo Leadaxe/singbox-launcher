@@ -10,7 +10,6 @@ import (
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
-	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
@@ -19,6 +18,7 @@ import (
 	"singbox-launcher/core"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/paths"
 	"singbox-launcher/internal/platform"
@@ -27,32 +27,13 @@ import (
 // buildStorageSection — раздел Storage вкладки Settings (SPEC 135 §4.1): где
 // лежат программа, данные, логи, какое ядро и какой шаблон выбраны.
 //
-// Таблица — FormLayout: колонка ключей выравнивается по самому длинному,
-// значения тянутся. Пути длинные, поэтому каждое значение — Label с
-// TextWrapBreak: Label без Wrapping держит минимальную ширину по всей строке
-// и раздувает окно. Значения Selectable — путь можно выделить и скопировать
-// по частям; целиком блок копирует Copy paths.
+// Значение стоит под именем: пути длинные и переносятся где угодно. Их можно
+// выделить и скопировать по частям; целиком блок копирует Copy paths.
 //
 // Второе значение — refresh: перечитывает блок (ядро меняется после
 // скачивания, версия ядра становится известна после первой проверки).
 // Зовётся при выборе вкладки Settings, фоновых опросов нет.
 func buildStorageSection(ac *core.AppController) (fyne.CanvasObject, func()) {
-	title := widget.NewLabelWithStyle(locale.T("Storage"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
-	hint := widget.NewLabel(locale.T("Where the launcher keeps its files. Attach “Copy paths” to bug reports."))
-	hint.Wrapping = fyne.TextWrapWord
-	hint.Importance = widget.LowImportance
-
-	value := func() *widget.Label {
-		l := widget.NewLabel("")
-		l.Wrapping = fyne.TextWrapBreak
-		l.Selectable = true
-		return l
-	}
-	modeVal, appVal, dataVal, logsVal := value(), value(), value(), value()
-	coreVal, coreMeta, tmplVal, tmplMeta := value(), value(), value(), value()
-	coreMeta.Importance = widget.LowImportance
-	tmplMeta.Importance = widget.LowImportance
-
 	// Текущий блок — открывающие кнопки читают пути отсюда, а не из
 	// замыкания на момент постройки.
 	var info paths.PathsInfo
@@ -69,34 +50,31 @@ func buildStorageSection(ac *core.AppController) (fyne.CanvasObject, func()) {
 			}
 		})
 		btn.SetToolTip(locale.T("Open folder"))
-		// VBox держит кнопку в её высоте у верхнего края строки: Border
-		// растянул бы её на все строки перенесённого пути.
-		return container.NewVBox(btn)
+		return btn
 	}
-	cell := func(v fyne.CanvasObject, btn fyne.CanvasObject) fyne.CanvasObject {
-		return container.NewBorder(nil, nil, nil, btn, v)
+	row := func(name string, btn fyne.CanvasObject) *fynewidget.SettingsRow {
+		r := fynewidget.NewSettingsRow(name, "", btn)
+		r.Note.Wrapping = fyne.TextWrapBreak
+		r.Note.Selectable = true
+		return r
 	}
-	key := func(text string) fyne.CanvasObject { return widget.NewLabel(text) }
-
-	rows := []fyne.CanvasObject{
-		key(locale.T("Mode")), modeVal,
-		key(locale.T("Program")), cell(appVal, openBtn(func() string { return string(info.Layout.App) })),
-		key(locale.T("Data")), cell(dataVal, openBtn(func() string { return string(info.Layout.Data) })),
-		key(locale.T("Logs")), cell(logsVal, openBtn(func() string { return string(info.Layout.Logs) })),
-		key(locale.T("Core")), cell(container.NewVBox(coreVal, coreMeta), openBtn(func() string {
-			if info.CorePath == "" {
-				return ""
-			}
-			return filepath.Dir(info.CorePath)
-		})),
-		key(locale.T("Template")), container.NewVBox(tmplVal, tmplMeta),
-	}
-	var wintunVal *widget.Label
+	modeRow := row(locale.T("Mode"), nil)
+	appRow := row(locale.T("Program"), openBtn(func() string { return string(info.Layout.App) }))
+	dataRow := row(locale.T("Data"), openBtn(func() string { return string(info.Layout.Data) }))
+	logsRow := row(locale.T("Logs"), openBtn(func() string { return string(info.Layout.Logs) }))
+	coreRow := row(locale.T("Core"), openBtn(func() string {
+		if info.CorePath == "" {
+			return ""
+		}
+		return filepath.Dir(info.CorePath)
+	}))
+	tmplRow := row(locale.T("Template"), nil)
+	rows := []fyne.CanvasObject{modeRow, appRow, dataRow, logsRow, coreRow, tmplRow}
+	var wintunRow *fynewidget.SettingsRow
 	if runtime.GOOS == "windows" {
-		wintunVal = value()
-		rows = append(rows, widget.NewLabel("wintun"), wintunVal) // l10n-exempt: product name
+		wintunRow = row("wintun", nil) // l10n-exempt: product name
+		rows = append(rows, wintunRow)
 	}
-	table := container.New(layout.NewFormLayout(), rows...)
 
 	orUnknown := func(s string) string {
 		if s == "" {
@@ -105,12 +83,13 @@ func buildStorageSection(ac *core.AppController) (fyne.CanvasObject, func()) {
 		return s
 	}
 	render := func() {
-		modeVal.SetText(storageModeText(info.Layout))
-		appVal.SetText(string(info.Layout.App))
-		dataVal.SetText(string(info.Layout.Data))
-		logsVal.SetText(string(info.Layout.Logs))
+		mode := storageModeText(info.Layout)
+		modeRow.SetNote(mode)
+		modeRow.Hidden = mode == ""
+		appRow.SetNote(string(info.Layout.App))
+		dataRow.SetNote(string(info.Layout.Data))
+		logsRow.SetNote(string(info.Layout.Logs))
 
-		coreVal.SetText(info.CorePath)
 		meta := locale.Tf("Version: %s, source: %s", orUnknown(info.CoreVersion), orUnknown(info.CoreSource))
 		if info.CoreSource == "" {
 			meta = locale.T("Not found: the core will be downloaded to this path")
@@ -118,21 +97,20 @@ func buildStorageSection(ac *core.AppController) (fyne.CanvasObject, func()) {
 		if info.ShadowedCore != "" {
 			meta += "\n" + locale.Tf("Shadows: %s", info.ShadowedCore)
 		}
-		coreMeta.SetText(meta)
+		coreRow.SetNote(info.CorePath + "\n" + meta)
 
-		tmplVal.SetText(info.TemplatePath)
+		source := locale.Tf("Source: %s", info.TemplateSource)
 		if info.TemplateSource == "" {
-			tmplMeta.SetText(locale.T("Not found: the template will be downloaded to this path"))
-		} else {
-			tmplMeta.SetText(locale.Tf("Source: %s", info.TemplateSource))
+			source = locale.T("Not found: the template will be downloaded to this path")
 		}
+		tmplRow.SetNote(info.TemplatePath + "\n" + source)
 
-		if wintunVal != nil {
+		if wintunRow != nil {
 			state := locale.T("not found")
 			if info.WintunFound {
 				state = locale.T("found")
 			}
-			wintunVal.SetText(info.WintunPath + " (" + state + ")")
+			wintunRow.SetNote(info.WintunPath + " (" + state + ")")
 		}
 	}
 
@@ -141,27 +119,28 @@ func buildStorageSection(ac *core.AppController) (fyne.CanvasObject, func()) {
 	leftoverVal := widget.NewLabel("")
 	leftoverVal.Wrapping = fyne.TextWrapBreak
 	leftoverVal.Importance = widget.WarningImportance
-	leftoverVal.Hide()
+	leftover := fynewidget.SettingsContent(leftoverVal)
+	leftover.Hide()
 	renderLeftover := func() {
 		p := ac.StorageLeftover()
 		if p == "" {
-			leftoverVal.Hide()
+			leftover.Hide()
 			return
 		}
 		leftoverVal.SetText(locale.Tf("Left over from the move: %s", p))
-		leftoverVal.Show()
+		leftover.Show()
 	}
 
 	// Место этапов 8–9 SPEC 135 под таблицей путей: чекбокс Portable (§4.2)
 	// и кнопка «Remove all data…» (§4.3).
-	extra := container.NewVBox(leftoverVal)
+	extra := []fyne.CanvasObject{leftover}
 	refreshPortable := func() {}
 	if core.PortableToggleAvailable() {
 		var portable fyne.CanvasObject
 		portable, refreshPortable = buildPortableToggle(ac)
-		extra.Add(portable)
+		extra = append(extra, portable)
 	}
-	extra.Add(buildPurgeButton(ac))
+	extra = append(extra, fynewidget.SettingsContent(buildPurgeButton(ac)))
 
 	// Версия ядра — только из сессионного кэша контроллера. Если её ещё
 	// никто не спрашивал, спрашиваем один раз в фоне: результат кэшируется,
@@ -192,13 +171,9 @@ func buildStorageSection(ac *core.AppController) (fyne.CanvasObject, func()) {
 			locale.T("Paths copied"), locale.T("Data, logs, core and template paths copied. Paste them into the bug report."))
 	})
 
-	return container.NewVBox(
-		title,
-		hint,
-		table,
-		container.NewHBox(copyBtn),
-		extra,
-	), refresh
+	rows = append(rows, fynewidget.SettingsContent(container.NewHBox(copyBtn)))
+	return fynewidget.NewSettingsBlock(locale.T("Storage"), append(rows, extra...)...).
+		WithNote(locale.T("Where the launcher keeps its files. Attach “Copy paths” to bug reports.")), refresh
 }
 
 // storageModeText — строка Mode: режим раскладки, для Env — какие
@@ -237,10 +212,9 @@ func storageModeText(l paths.Layout) string {
 // раскладка считается один раз при старте. Второе значение — refresh,
 // зовётся вместе с остальными строками Storage при выборе вкладки.
 func buildPortableToggle(ac *core.AppController) (fyne.CanvasObject, func()) {
-	check := ttwidget.NewCheck(locale.T("Portable mode (keep data next to the program)"), nil)
-	note := widget.NewLabel("")
-	note.Wrapping = fyne.TextWrapBreak
-	note.Importance = widget.LowImportance
+	check := fynewidget.NewSwitch(nil)
+	row := fynewidget.NewSettingsRow(locale.T("Portable mode (keep data next to the program)"), "", check)
+	row.Note.Wrapping = fyne.TextWrapBreak
 
 	var onChanged func(bool)
 	setChecked := func(v bool) {
@@ -254,19 +228,17 @@ func buildPortableToggle(ac *core.AppController) (fyne.CanvasObject, func()) {
 		setChecked(checked)
 		if !enabled {
 			check.Disable()
-			check.SetToolTip(reason)
-			note.SetText(reason)
+			row.SetNote(reason)
 			return
 		}
 		check.Enable()
-		check.SetToolTip("")
 		to, err := ac.PortableSwitchTarget(!checked)
 		if err != nil {
 			debuglog.WarnLog("settings.storage: portable target: %v", err)
-			note.SetText(err.Error())
+			row.SetNote(err.Error())
 			return
 		}
-		note.SetText(locale.Tf("Switching moves the data to: %s", to))
+		row.SetNote(locale.Tf("Switching moves the data to: %s", to))
 	}
 
 	onChanged = func(on bool) {
@@ -276,7 +248,7 @@ func buildPortableToggle(ac *core.AppController) (fyne.CanvasObject, func()) {
 	check.OnChanged = onChanged
 	refresh()
 
-	return container.NewVBox(check, note), refresh
+	return row, refresh
 }
 
 // confirmPortableSwitch — подтверждение «откуда → куда» и переезд в фоне под

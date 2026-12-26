@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"sync"
@@ -151,7 +150,9 @@ func TestWayToServer(t *testing.T) {
 		if !c.Send(what) {
 			t.Fatalf("%s: the message was not taken", what)
 		}
-		v := waitFor(t, c, what, func(v View) bool { return idle(v) && len(server.ways()) > 0 })
+		// The view is taken after the request is seen: one from before it is idle too.
+		waitFor(t, c, what, func(View) bool { return len(server.ways()) > 0 && idle(c.View()) })
+		v := c.View()
 		if got := server.ways(); !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: went %q, want %q", what, got, want)
 		}
@@ -174,7 +175,7 @@ func TestWayToServer(t *testing.T) {
 		if err := c.store.flush(); err != nil {
 			t.Fatal(err)
 		}
-		data, err := os.ReadFile(filepath.Join(layout.Data.Bin(), dirName, conversationFileName))
+		data, err := os.ReadFile(chatPath(c))
 		if err != nil {
 			t.Fatal(err)
 		}

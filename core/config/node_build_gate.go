@@ -136,6 +136,7 @@ func gateBodyForCore(scheme, tag string, body []byte, target *configtypes.BuildT
 // конфиг не разобрался — возвращается как есть; при неизвестной версии
 // снимаются запрещённые ключи и ключи мгновенного отказа.
 func GateConfigJSONForCore(config []byte, version string) []byte {
+	version = nodeflow.KnownVersion(version)
 	// Пустая версия не выход: запрещённые ключи (forbidden) снимаются и при
 	// неизвестной версии ядра.
 	var root map[string]json.RawMessage
@@ -148,6 +149,11 @@ func GateConfigJSONForCore(config []byte, version string) []byte {
 	}
 	// SPEC 195: режимы urltest — старыми именами для ядра старше lx.40.
 	lowered := downgradeGroupModesInRoot(root, version)
+	blocked := blockUnsupportedInRoot(root, version)
+	lines := nodeflow.StripLinesForCore(root, version)
+	if len(lines) > 0 {
+		debuglog.WarnLog("Config gate: lines the core %s cannot read are not sent: %s", coreVersionLabel(version), strings.Join(lines, "; "))
+	}
 	// Ключи мгновенного отказа — парой и только ядру, которое их знает; при
 	// неизвестной версии снимаются.
 	if !nodeflow.FastFailSupported(version) && nodeflow.StripFastFail(root) {
@@ -155,7 +161,12 @@ func GateConfigJSONForCore(config []byte, version string) []byte {
 	}
 	// Узлы новой формы — обратно в старую, если ядро её не знает.
 	demoted := nodeflow.DemoteNodes(root, version)
-	adapted := adaptSectionsInRoot(root, version) || demoted
+	// Дефолты, без которых это ядро конфиг не загрузит.
+	restored := nodeflow.RestoreDefaults(root, version)
+	restored = nodeflow.LowerTunStack(root, version) || restored
+	raised := raiseRoot(root, version)
+	adapted := adaptSectionsInRoot(root, version) || demoted || restored || raised || blocked || len(lines) > 0
+	adapted = dnsByDomainsInRoot(root, version) || adapted
 	if len(dropped) == 0 && !lowered && !adapted {
 		return config
 	}
@@ -180,6 +191,12 @@ func StubNodesForCheck(config []byte, version string) []byte {
 	var root map[string]json.RawMessage
 	if err != nil || json.Unmarshal(jsonc.ToJSON(config), &root) != nil {
 		return config
+	}
+	// Строку, незнакомую своему ядру, чужое может знать: для проверки её нет.
+	if len(nodeflow.StripLinesForCore(root, version)) > 0 {
+		if out, err := json.Marshal(root); err == nil {
+			config = out
+		}
 	}
 	core := nodeflow.CoreInfo{Version: strings.TrimSpace(version)}
 	sections := map[string][]json.RawMessage{}
@@ -241,6 +258,32 @@ func StubNodesForCheck(config []byte, version string) []byte {
 	return out
 }
 
+// blockUnsupportedInRoot — узлы, которые ядру версии version не по силам и без
+// своего поля работать не должны, заблокированы (nodeflow.BlockUnsupported).
+func blockUnsupportedInRoot(root map[string]json.RawMessage, version string) bool {
+	blocked := nodeflow.BlockUnsupported(root, version)
+	for _, d := range blocked {
+		debuglog.WarnLog("Config gate: node %q is blocked: %s, the core is %s", d.Tag, d.Reason, coreVersionLabel(version))
+	}
+	return len(blocked) > 0
+}
+
+// raiseRoot — готовый конфиг, собранный под ядро старше, в форме для ядра
+// версии version (nodeflow.RaiseForCore); true — что-то изменено.
+func raiseRoot(root map[string]json.RawMessage, version string) bool {
+	raised, kept, notes := nodeflow.RaiseForCore(root, version)
+	if raised {
+		debuglog.WarnLog("Config gate: config built for another core is written in the form of core %q", version)
+	}
+	for _, d := range kept {
+		debuglog.WarnLog("Config gate: node %q has no form for core %q: %s", d.Tag, version, d.Reason)
+	}
+	for _, n := range notes {
+		debuglog.WarnLog("Config gate: node %q goes to core %q without %s (%s): the core has no such setting", n.Tag, version, n.Path, n.Code)
+	}
+	return raised
+}
+
 // adaptSectionsInRoot — секции готового конфига под ядро версии version
 // (nodeflow.AdaptSectionForCore); true — что-то изменено.
 func adaptSectionsInRoot(root map[string]json.RawMessage, version string) bool {
@@ -257,22 +300,42 @@ func adaptSectionsInRoot(root map[string]json.RawMessage, version string) bool {
 	return changed
 }
 
+// dnsByDomainsInRoot — DNS-правила без IP-адресов, если этого требует ядро версии
+// version (nodeflow.DNSRulesByDomains); true — секция изменена.
+func dnsByDomainsInRoot(root map[string]json.RawMessage, version string) bool {
+	out, changes := nodeflow.DNSRulesByDomains(root["dns"], root["route"], version)
+	for _, c := range changes {
+		debuglog.WarnLog("Config gate: DNS rule %d for core %q: %s", c.Index, version, c.What)
+	}
+	if bytes.Equal(out, root["dns"]) {
+		return false
+	}
+	root["dns"] = out
+	return true
+}
+
 // ConfirmConfigForCore — последняя сверка config.json перед отправкой
-// исполнителю: между сборкой и отправкой ядро на той стороне могли откатить.
-// Ядру, которое их не знает или чья версия неизвестна (пустая), не уходят
-// ключи мгновенного отказа и узлы новой формы: первые снимаются, вторые
-// пишутся старой. true — конфиг изменён. Остальное не меняется.
+// исполнителю: между сборкой и отправкой ядро на той стороне могли обновить
+// или откатить. Известной версии конфиг приводится целиком, вверх или вниз
+// (GateConfigJSONForCore). Неизвестной (пустой) не уходит только то, чего старое
+// ядро не загрузит: ключи мгновенного отказа снимаются, узлы новой формы
+// пишутся старой, снятые дефолты возвращаются. true — конфиг изменён.
 func ConfirmConfigForCore(config []byte, version string) ([]byte, bool) {
-	if !NeedsCoreConfirm(config) {
-		return config, false
+	version = nodeflow.KnownVersion(version)
+	if version != "" {
+		out := GateConfigJSONForCore(config, version)
+		return out, !bytes.Equal(out, config)
 	}
 	var root map[string]json.RawMessage
 	if json.Unmarshal(jsonc.ToJSON(config), &root) != nil {
 		return config, false
 	}
 	stripped := !nodeflow.FastFailSupported(version) && nodeflow.StripFastFail(root)
+	blocked := blockUnsupportedInRoot(root, version)
 	demoted := nodeflow.DemoteNodes(root, version)
-	if !stripped && !demoted {
+	restored := nodeflow.RestoreDefaults(root, version)
+	restored = nodeflow.LowerTunStack(root, version) || restored
+	if !stripped && !demoted && !restored && !blocked {
 		return config, false
 	}
 	out, err := json.Marshal(root)
@@ -286,22 +349,10 @@ func ConfirmConfigForCore(config []byte, version string) ([]byte, bool) {
 	if demoted {
 		debuglog.WarnLog("Config gate: nodes written back in the old form — core %q is not known to accept the new one", version)
 	}
+	if restored {
+		debuglog.WarnLog("Config gate: default node fields written back — core %q is not known to load without them", version)
+	}
 	return out, true
-}
-
-// NeedsCoreConfirm — в тексте конфига встречается то, что сверяет
-// ConfirmConfigForCore: дешёвый ответ «версию спрашивать незачем».
-func NeedsCoreConfirm(config []byte) bool {
-	if bytes.Contains(config, []byte(`"`+nodeflow.FastFailKey+`"`)) ||
-		bytes.Contains(config, []byte(`"`+nodeflow.TCPLookaheadKey+`"`)) {
-		return true
-	}
-	for _, t := range nodeflow.SuccessorTypes() {
-		if bytes.Contains(config, []byte(`"`+t+`"`)) {
-			return true
-		}
-	}
-	return false
 }
 
 // downgradeGroupModesInRoot переписывает режимы групп urltest в секции

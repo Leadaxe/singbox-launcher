@@ -16,6 +16,8 @@ import (
 
 	"image/color"
 
+	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/process"
 )
@@ -75,7 +77,7 @@ func (f *processListField) refresh() {
 		idx := i
 		lbl := widget.NewLabel(f.selected[i])
 		lbl.Truncation = fyne.TextTruncateEllipsis
-		remove := widget.NewButton(locale.T("−"), func() {
+		remove := fynewidget.NewIconButton(icons.Close, locale.T("Delete"), func() {
 			f.selected = append(f.selected[:idx], f.selected[idx+1:]...)
 			f.changed()
 		})
@@ -129,7 +131,7 @@ func (f *processListField) openPicker() {
 	)
 	procList.OnSelected = func(id widget.ListItemID) { selectedIdx = id }
 
-	addBtn := widget.NewButton(locale.T("+ Add"), func() {
+	addBtn := widget.NewButtonWithIcon(locale.T("Add"), icons.Add, func() {
 		if selectedIdx >= 0 && selectedIdx < len(listData) {
 			f.add(listData[selectedIdx])
 		}

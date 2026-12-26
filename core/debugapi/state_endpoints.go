@@ -62,6 +62,10 @@ type stateAccess struct {
 	// её визард (SPEC 100 §3.3), и локальная пересборка была бы пересборкой
 	// не той машины.
 	local bool
+	// configPath — собранный из этого состояния конфиг; owner — чей отчёт
+	// сборки к нему относится: "" или id машины.
+	configPath string
+	owner      string
 }
 
 // localStateAccess — доступ к state.json локального визарда через facade
@@ -75,6 +79,8 @@ func (s *Server) localStateAccess() stateAccess {
 		update: s.notifyingUpdate(s.facade.UpdateState, constants.ConfigTargetLocal, ""),
 		path:   platform.GetWizardStatePath(s.facade.GetLayout().Data),
 		local:  true,
+
+		configPath: s.facade.GetConfigPath(),
 	}
 }
 

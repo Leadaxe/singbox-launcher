@@ -5,14 +5,16 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
 	"singbox-launcher/core"
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/dialogs"
+	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 	"singbox-launcher/ui/components"
 )
 
@@ -96,7 +98,7 @@ func serviceStepRow(r *serviceRunner, title, hint string, step core.ServiceStep,
 		if r.remote && !step.RunsLocally {
 			tip = locale.T(serviceRunOverSSHTip)
 		}
-		runBtn := ttwidget.NewButtonWithIcon("", theme.ComputerIcon(), func() {
+		runBtn := ttwidget.NewButtonWithIcon("", icons.Terminal, func() {
 			run := func() {
 				if err := openTerminal(cmd); err != nil {
 					dialogs.ShowError(r.win, err)
@@ -138,15 +140,15 @@ func serviceStepRow(r *serviceRunner, title, hint string, step core.ServiceStep,
 
 // serviceStepTitle — жирный заголовок шага с переносом.
 func serviceStepTitle(text string) *widget.Label {
-	l := widget.NewLabelWithStyle(text, fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+	l := widget.NewLabelWithStyle(text, fyne.TextAlignLeading, uitheme.Heading)
 	l.Wrapping = fyne.TextWrapWord
 	return l
 }
 
 // serviceNoteLabel — строка пояснения с переносом (без Wrapping длинный
 // текст раздувал бы минимальную ширину окна).
-func serviceNoteLabel(text string, importance widget.Importance) *widget.Label {
-	l := widget.NewLabel(text)
+func serviceNoteLabel(text string, importance widget.Importance) *fynewidget.Label {
+	l := fynewidget.NewLabel(text)
 	l.Wrapping = fyne.TextWrapWord
 	l.Importance = importance
 	return l

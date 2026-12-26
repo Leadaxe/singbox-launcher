@@ -52,15 +52,9 @@ func TestCollectRows(t *testing.T) {
 				if req.IsPreset {
 					t.Errorf("tmpl-req should not be IsPreset: %+v", req)
 				}
-				if req.SourceLabel != "🔒" {
-					t.Errorf("required template SourceLabel = %q, want lock emoji", req.SourceLabel)
-				}
 				opt := rows[1]
 				if !opt.IsTemplate || opt.IsRequired {
 					t.Errorf("tmpl-opt row = %+v, want IsTemplate && !IsRequired", opt)
-				}
-				if opt.SourceLabel != "" {
-					t.Errorf("non-required template SourceLabel = %q, want empty", opt.SourceLabel)
 				}
 			},
 		},
@@ -77,9 +71,6 @@ func TestCollectRows(t *testing.T) {
 				}
 				if rows[0].IsRequired {
 					t.Errorf("row should not be required when requiredTags is nil: %+v", rows[0])
-				}
-				if rows[0].SourceLabel != "" {
-					t.Errorf("SourceLabel = %q, want empty", rows[0].SourceLabel)
 				}
 			},
 		},
@@ -101,9 +92,6 @@ func TestCollectRows(t *testing.T) {
 				if r.PresetLabel != "Preset One" {
 					t.Errorf("PresetLabel = %q, want %q", r.PresetLabel, "Preset One")
 				}
-				if r.SourceLabel != "🔒 Preset One" {
-					t.Errorf("SourceLabel = %q, want %q", r.SourceLabel, "🔒 Preset One")
-				}
 			},
 		},
 		{
@@ -120,9 +108,6 @@ func TestCollectRows(t *testing.T) {
 				}
 				if r.PresetLabel != "ghost-preset" {
 					t.Errorf("PresetLabel = %q, want fallback %q", r.PresetLabel, "ghost-preset")
-				}
-				if r.SourceLabel != "🔒 ghost-preset" {
-					t.Errorf("SourceLabel = %q, want %q", r.SourceLabel, "🔒 ghost-preset")
 				}
 			},
 		},
@@ -157,10 +142,6 @@ func TestCollectRows(t *testing.T) {
 				if !r.HasUserPatch {
 					t.Errorf("row should have HasUserPatch=true: %+v", r)
 				}
-				// Required template => base label "🔒", then " ✏" appended.
-				if r.SourceLabel != "🔒 ✏" {
-					t.Errorf("SourceLabel = %q, want %q", r.SourceLabel, "🔒 ✏")
-				}
 			},
 		},
 		{
@@ -179,9 +160,6 @@ func TestCollectRows(t *testing.T) {
 				r := rows[0]
 				if !r.HasUserPatch {
 					t.Errorf("row should have HasUserPatch=true: %+v", r)
-				}
-				if r.SourceLabel != "🔒 Preset One ✏" {
-					t.Errorf("SourceLabel = %q, want %q", r.SourceLabel, "🔒 Preset One ✏")
 				}
 			},
 		},
@@ -205,9 +183,6 @@ func TestCollectRows(t *testing.T) {
 				}
 				if r.IsTemplate || r.IsPreset {
 					t.Errorf("direct row should not be template/preset: %+v", r)
-				}
-				if r.SourceLabel != "" {
-					t.Errorf("direct row SourceLabel = %q, want empty (no badge)", r.SourceLabel)
 				}
 			},
 		},
@@ -452,5 +427,51 @@ func TestPresetLabelsByID(t *testing.T) {
 				t.Errorf("presetLabelsByID = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+// Сброс необязательного Направления шаблона снимает только его правку: другие
+// Направления, поправка пресета, правила и выбор в других местах — прежние.
+func TestResetTouchesOnlyTheDirection(t *testing.T) {
+	user := func(def string) config.OutboundUpdate {
+		return config.OutboundUpdate{Ref: config.RefUser, Patch: map[string]interface{}{"options": map[string]interface{}{"default": def}}}
+	}
+	preset := config.OutboundUpdate{Ref: "russian", Patch: map[string]interface{}{"addOutbounds": []interface{}{"ru-out"}}}
+	m := &wizardmodels.WizardModel{
+		GlobalOutbounds: []config.Direction{
+			{Tag: "main", Ref: config.RefTemplate, Updates: []config.OutboundUpdate{user("a")}},
+			{Tag: "video", Ref: config.RefTemplate, Disabled: true, Updates: []config.OutboundUpdate{preset, user("b")}},
+			{Tag: "own", Type: "selector"},
+		},
+		CustomRules:           []*wizardmodels.RuleState{{SelectedOutbound: "video"}},
+		PresetRefs:            []*wizardmodels.PresetRefState{{Ref: "russian", Enabled: true, Vars: map[string]string{"out": "video"}}},
+		SelectedFinalOutbound: "video",
+		SettingsVars:          map[string]string{"route_final": "video"},
+	}
+	rows := collectRows(m.GlobalOutbounds, nil, map[string]bool{"main": true})
+	if !canReset(rows[1]) || rows[1].IsRequired {
+		t.Fatalf("у необязательного Направления шаблона с правкой нет сброса: %+v", rows[1])
+	}
+	if resetUserPatch(m, rows[2]) {
+		t.Error("сброшено Направление, у которого нет исходного вида")
+	}
+	if !resetUserPatch(m, rows[1]) {
+		t.Fatal("сброс не выполнен")
+	}
+
+	want := []config.Direction{
+		{Tag: "main", Ref: config.RefTemplate, Updates: []config.OutboundUpdate{user("a")}},
+		{Tag: "video", Ref: config.RefTemplate, Disabled: true, Updates: []config.OutboundUpdate{preset}},
+		{Tag: "own", Type: "selector"},
+	}
+	if !reflect.DeepEqual(m.GlobalOutbounds, want) {
+		t.Errorf("Направления после сброса: %+v", m.GlobalOutbounds)
+	}
+	if m.CustomRules[0].SelectedOutbound != "video" || m.PresetRefs[0].Vars["out"] != "video" ||
+		m.SelectedFinalOutbound != "video" || m.SettingsVars["route_final"] != "video" {
+		t.Error("сброс задел правило или выбор в другом месте")
+	}
+	if canReset(collectRows(m.GlobalOutbounds, nil, nil)[1]) {
+		t.Error("после сброса кнопка осталась")
 	}
 }

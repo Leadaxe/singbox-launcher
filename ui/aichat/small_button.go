@@ -6,11 +6,13 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
+	chatcore "singbox-launcher/core/aichat"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 )
@@ -32,7 +34,7 @@ type smallButton struct {
 	text     string
 	onTapped func() // nil — nothing to press
 
-	image *widget.Icon
+	image *fynewidget.Icon
 	label *canvas.Text
 	back  *canvas.Rectangle
 
@@ -49,7 +51,7 @@ func newSmallButton(icon fyne.Resource, text, tooltip string, tapped func()) *sm
 
 func (b *smallButton) CreateRenderer() fyne.WidgetRenderer {
 	b.back = canvas.NewRectangle(color.Transparent)
-	b.image = widget.NewIcon(b.icon)
+	b.image = fynewidget.NewIcon(b.icon)
 	b.label = canvas.NewText(b.text, color.Transparent)
 	b.label.TextStyle.Bold = true
 	r := &smallButtonRenderer{b}
@@ -155,8 +157,29 @@ func (p *talkPage) copyButton(text string) *smallButton {
 	return b
 }
 
+// createdKeys — a button for every key made in this conversation that the text
+// names: to take the key alone; nil — there are none.
+func (p *talkPage) createdKeys(keys []chatcore.CreatedKey) fyne.CanvasObject {
+	if len(keys) == 0 {
+		return nil
+	}
+	row := container.NewHBox()
+	for _, k := range keys {
+		name := locale.T("Copy the private key")
+		if k.Field == "uuid" {
+			name = locale.T("Copy the UUID")
+		}
+		value := k.Value
+		row.Add(newSmallButton(theme.ContentCopyIcon(), name, "", func() {
+			fynewidget.SetClipboard(value)
+			p.w.tell(locale.T("Copied"))
+		}))
+	}
+	return row
+}
+
 func (p *talkPage) quoteButton(t *selectText) *smallButton {
-	if p.view.Closed { // there is no field any more
+	if p.view.Closed || p.view.ReadOnly != "" { // there is no field any more
 		return newSmallButton(theme.NewDisabledResource(iconQuote), "", locale.T("Quote"), nil)
 	}
 	return newSmallButton(iconQuote, "", locale.T("Quote"), func() { p.quote(t) })

@@ -158,6 +158,40 @@ type OutboundGenerationResult struct {
 	// `direct`/`block` и хопы, собранные не из канона, узлами не являются:
 	// их тег не сопоставляется, и страховка на них не действует.
 	NodeLinks map[string]configtypes.NodeLink
+
+	// DroppedNodes — узлы, которые эмиссия не выпустила: финальный тег → почему.
+	// Записи отчёта адресованы источнику, а вопрос «почему этого сервера нет в
+	// конфиге» — об одном узле.
+	DroppedNodes map[string]string
+}
+
+// droppedNodes добавляет в out узлы before, которых нет в after. Причина — из
+// записей warnings с параметром tag; последняя: пустой группе предшествуют
+// записи о её членах.
+func droppedNodes(out map[string]string, before, after []*ParsedNode, warnings []EmissionWarning) {
+	alive := make(map[string]bool, len(after))
+	for _, n := range after {
+		if n != nil {
+			alive[n.Tag] = true
+		}
+	}
+	reasons := map[string]string{}
+	for _, w := range warnings {
+		if tag := w.Params["tag"]; tag != "" && w.Text != "" {
+			reasons[tag] = w.Text
+		}
+	}
+	for _, n := range before {
+		if n == nil || n.Tag == "" || alive[n.Tag] {
+			continue
+		}
+		if why, ok := reasons[n.Tag]; ok {
+			out[n.Tag] = why
+		} else if _, known := out[n.Tag]; !known {
+			// Без записи узлы снимает только проверка колец detour.
+			out[n.Tag] = locale.Tf(emitDetourCycleText, n.Tag)
+		}
+	}
 }
 
 // NodeOrigin — чей это узел: ULID источника и его человеческая подпись.
@@ -695,6 +729,9 @@ func GenerateOutboundsFromParserConfig(
 	// прогон.
 	buildCore := coreCapabilitiesFor(parserConfig.BuildTarget)
 	var coreSkips coreSkipTally
+	var removedLines removedLineTally
+	var buildWarnings []EmissionWarning
+	dropped := map[string]string{}
 
 	// SPEC 118 W4: эмиссионные деградации канонического пути (битое тело,
 	// пустая группа, снятое умолчание) — тот же адресат, что у причин
@@ -733,7 +770,11 @@ func GenerateOutboundsFromParserConfig(
 			for _, n := range nodesFromSource {
 				if refusal := nodeflow.NodeCoreRefusal(n.Scheme, n.Outbound, buildCore); refusal != nil {
 					skippedCoreHere++
-					if !coreSkips.addNamed(n, proxySource, i, refusal) {
+					dropped[n.Tag] = refusal.Reason
+					if refusal.Params != nil {
+						buildWarnings = append(buildWarnings, EmissionWarning{Code: refusal.Code, Params: refusal.Params,
+							Text: refusal.Reason, SourceID: strings.TrimSpace(proxySource.ID), SourceLabel: n.Tag})
+					} else if !coreSkips.addNamed(n, proxySource, i, refusal) {
 						coreSkips.add(n.Scheme, refusal)
 					}
 					// Код деградации — из реестра (warnings.json): узел
@@ -743,9 +784,11 @@ func GenerateOutboundsFromParserConfig(
 						refusal.Code, n.Scheme, n.Tag, refusal.Reason)
 					continue
 				}
+				removedLines.add(n, buildCore)
 				kept = append(kept, n)
 			}
 			nodesFromSource = kept
+			buildWarnings = append(buildWarnings, removedLines.take(proxySource, i)...)
 		}
 
 		// A source whose every node was dropped by the core gate still
@@ -850,6 +893,9 @@ func GenerateOutboundsFromParserConfig(
 		if len(coreSkips.list) > 0 {
 			return diag, fmt.Errorf("no usable nodes: %s", coreSkips.list[0].Summary())
 		}
+		if len(buildWarnings) > 0 {
+			return diag, fmt.Errorf("no usable nodes: %s — %s", buildWarnings[0].SourceLabel, buildWarnings[0].Text)
+		}
 		return diag, fmt.Errorf("no nodes parsed from any source")
 	}
 
@@ -882,6 +928,7 @@ func GenerateOutboundsFromParserConfig(
 	emissionWarnings := ResolveCanonicalChainHops(parserConfig, linkTargets)
 	emissionWarnings = append(emissionWarnings, replaceWarnings...)
 	emissionWarnings = append(emissionWarnings, settingWarnings...)
+	emissionWarnings = append(emissionWarnings, buildWarnings...)
 
 	allNodes, brokenChains, chainNotes := ResolveChainSources(parserConfig, allNodes, nodesBySource, directionTagsForChains)
 	emissionWarnings = append(emissionWarnings, chainNotes...)
@@ -926,7 +973,12 @@ func GenerateOutboundsFromParserConfig(
 	// снимается с detour_unavailable (1.1.171), detour на себя и кольца —
 	// fail-closed, prune по членам.
 	var linkWarnings []EmissionWarning
+	for _, b := range brokenChains {
+		dropped[b.Tag] = b.Reason
+	}
+	linked := allNodes
 	allNodes, linkWarnings = ApplyCanonicalNodeLinks(parserConfig.ParserConfig.Proxies, nodesBySource, allNodes, linkTargets)
+	droppedNodes(dropped, linked, allNodes, linkWarnings)
 	emissionWarnings = append(emissionWarnings, linkWarnings...)
 	emissionWarnings = append(emissionWarnings,
 		directionOptionWarnings(parserConfig.ParserConfig.Outbounds, declaredOptionNames, optionNodeTags)...)
@@ -969,7 +1021,9 @@ func GenerateOutboundsFromParserConfig(
 	// detour (на теги шаблонных/preset-групп и на выброшенных здесь) не
 	// трогаются: их снимает с detour_unavailable граф-санитайзер (core/build),
 	// которому виден полный набор тегов.
+	linked = allNodes
 	allNodes = sanitizeNodeDetours(allNodes)
+	droppedNodes(dropped, linked, allNodes, nil)
 	// Локальные селекторы собираются по nodesBySource — выброшенный узел не
 	// должен остаться в составе группы призраком.
 	pruneNodesBySource(nodesBySource, allNodes)
@@ -1028,6 +1082,7 @@ func GenerateOutboundsFromParserConfig(
 		outJSONs, epJSON, err := EmitNodeJSONsFor(node, parserConfig.TailscaleRemoteStateDirRoot)
 		if err != nil {
 			debuglog.WarnLog("GenerateOutboundsFromParserConfig: Failed to generate JSON for node %s: %v", node.Tag, err)
+			dropped[node.Tag] = err.Error()
 			continue
 		}
 		if epJSON != "" {
@@ -1141,6 +1196,7 @@ func GenerateOutboundsFromParserConfig(
 		NodeOrigins:          nodeOrigins,
 		RecordFlags:          recordFlags,
 		NodeLinks:            nodeLinks,
+		DroppedNodes:         dropped,
 	}, nil
 }
 

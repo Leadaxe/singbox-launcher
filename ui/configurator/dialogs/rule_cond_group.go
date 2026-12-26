@@ -13,7 +13,9 @@ import (
 
 	"singbox-launcher/core/config/registry"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
@@ -57,21 +59,21 @@ func newGroupEditor(ctx *ruleFormCtx, g wizardmodels.RuleGroup, onRemove func())
 	}
 
 	title := widget.NewLabel(locale.T("Rule group"))
-	title.TextStyle = fyne.TextStyle{Bold: true}
-	remove := widget.NewButtonWithIcon("", theme.CancelIcon(), onRemove)
+	title.TextStyle = uitheme.Heading
+	remove := fynewidget.NewIconButton(theme.CancelIcon(), locale.T("Delete"), onRemove)
 	remove.Importance = widget.LowImportance
-	addRule := widget.NewButton(locale.T("+ Rule"), func() {
+	addRule := widget.NewButtonWithIcon(locale.T("Rule"), icons.Add, func() {
 		ge.rules = append(ge.rules, newCondStackEditor(ctx, wizardmodels.RuleCondStack{}))
 		ge.relayout()
 		ctx.changed()
 	})
-	// Шапка — одна строка в разрыве верхней линии рамки: название, режим,
+	// Шапка — одна строка: название, режим,
 	// «Not», справа крестик.
 	body := container.NewVBox(
 		ge.rulesBox,
 		container.NewHBox(addRule),
 	)
-	ge.obj = fynewidget.NewLegendPanel(container.NewHBox(title, ge.mode, ge.not), nil, remove, body)
+	ge.obj = fynewidget.NewTitledPanel(container.NewHBox(title, ge.mode, ge.not), nil, remove, body)
 	ge.relayout()
 	return ge
 }
@@ -90,14 +92,14 @@ func (ge *groupEditor) relayout() {
 			ge.rulesBox.Add(ruleJoinLabel(join))
 		}
 		rule := r
-		remove := widget.NewButtonWithIcon("", theme.CancelIcon(), func() {
+		remove := fynewidget.NewIconButton(theme.CancelIcon(), locale.T("Delete"), func() {
 			st, err := rule.read(false)
 			ge.ctx.confirmRemove(st, err, locale.T("Remove this rule?"), func() { ge.removeRule(rule) })
 		})
 		remove.Importance = widget.LowImportance
-		title := widget.NewLabel(locale.T("Rule"))
+		title := fynewidget.NewLabel(locale.T("Rule"))
 		title.Importance = widget.LowImportance
-		ge.rulesBox.Add(fynewidget.NewLegendPanel(title, nil, remove, rule.object()))
+		ge.rulesBox.Add(fynewidget.NewTitledPanel(title, nil, remove, rule.object()))
 	}
 	ge.rulesBox.Refresh()
 }

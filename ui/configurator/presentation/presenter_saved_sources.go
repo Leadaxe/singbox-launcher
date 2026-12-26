@@ -40,6 +40,9 @@ type pendingSave struct {
 	sent []wizardmodels.Source
 	// machine — та же модель для сборки конфига машины; nil — цель local.
 	machine *wizardmodels.WizardModel
+	// written — записанное в файл своей копией (модель окна правит общие с state
+	// срезы); только для цели-машины.
+	written *corestate.State
 	// overdue — закрытие окна уже ждало эту запись и не дождалось.
 	overdue bool
 }
@@ -82,6 +85,15 @@ func (s *pendingSave) write() error {
 		return fmt.Errorf("failed to save current state: %w", err)
 	}
 	debuglog.InfoLog("Save: state.json saved to %s", s.path)
+	if s.machine != nil {
+		raw, err := s.state.MarshalV8()
+		if err == nil {
+			s.written, err = corestate.Parse(raw)
+		}
+		if err != nil {
+			debuglog.WarnLog("Save: settings of the build are not recorded: %v", err)
+		}
+	}
 	return nil
 }
 

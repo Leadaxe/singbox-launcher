@@ -48,6 +48,10 @@ func (f *debugAPIFacade) GetSelectedClashGroup() string {
 	return f.ac.APIService.SelectedClashGroupIn(services.ScopeLocal)
 }
 
+func (f *debugAPIFacade) ConfigStale() bool {
+	return f.ac.StateService != nil && f.ac.StateService.IsConfigStale()
+}
+
 func (f *debugAPIFacade) GetSingboxVersion() string {
 	v, err := f.ac.GetInstalledCoreVersion()
 	if err != nil {
@@ -361,6 +365,7 @@ func (ac *AppController) enableDebugAPIGroups(s *debugapi.Server) {
 	}
 	s.EnableStateCopies(func() debugapi.StateCopies { return ac.StateCopies })
 	s.EnableMixinPreview(ac.configBeforeMixins)
+	s.EnableRuleSets(ac.FindInRuleSets)
 	// Инспектор окон Fyne: стек overlay-ев и фокус, аварийная очистка
 	// overlay-ев — разбор «UI завис при живом процессе» без перезапуска.
 	s.EnableUI(fyneUIInspector{})

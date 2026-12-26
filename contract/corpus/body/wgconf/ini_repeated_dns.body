@@ -1,0 +1,10 @@
+# Две строки DNS складываются; узел DNS не несёт, предупреждение называет оба.
+[Interface]
+PrivateKey = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaA=
+Address = 10.0.0.2/32
+DNS = 1.1.1.1
+DNS = 2606:4700:4700::1111
+
+[Peer]
+PublicKey = bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbA=
+Endpoint = first.example.com:51820

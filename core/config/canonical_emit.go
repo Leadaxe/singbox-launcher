@@ -51,6 +51,9 @@ type CanonicalEmitResult struct {
 	// Warnings — эмиссионные деградации (битое тело, пустая Auto-группа,
 	// снятый default). Текут в отчёт сборки.
 	Warnings []string
+	// Broken — включённые узлы, из записи которых outbound не собрать: сырой
+	// тег → почему.
+	Broken map[string]string
 }
 
 // EmitCanonicalSource строит узлы источника из канона v7.
@@ -112,6 +115,10 @@ func emitCanonicalSource(ps ProxySource, sourceIndex int, slots tagSlots) *Canon
 			// Битая запись — деградация записи, не источника (SPEC Т3).
 			// Про выключенный узел молчим: он не «сломался», его выключили.
 			if cn.Enabled {
+				if res.Broken == nil {
+					res.Broken = map[string]string{}
+				}
+				res.Broken[cn.Tag] = err.Error()
 				res.Warnings = append(res.Warnings,
 					locale.Tf(emitNodeNotEmittableText, cn.Tag, err))
 				if slots.log {

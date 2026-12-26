@@ -13,9 +13,10 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core"
+	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 )
 
@@ -97,7 +98,6 @@ type diagHistoryBlock struct {
 	store   *diagHistory
 	onPick  func(*diagHistoryEntry)
 	enabled bool
-	buttons []*widget.Button
 }
 
 func newDiagHistoryBlock(store *diagHistory, onPick func(*diagHistoryEntry)) *diagHistoryBlock {
@@ -113,49 +113,23 @@ func (b *diagHistoryBlock) add(e *diagHistoryEntry) {
 }
 
 // setEnabled — во время проверки строки не нажимаются.
-func (b *diagHistoryBlock) setEnabled(on bool) {
-	b.enabled = on
-	for _, btn := range b.buttons {
-		if on {
-			btn.Enable()
-		} else {
-			btn.Disable()
-		}
-	}
-}
+func (b *diagHistoryBlock) setEnabled(on bool) { b.enabled = on }
 
 func (b *diagHistoryBlock) refresh() {
 	b.box.Objects = nil
-	b.buttons = nil
-	entries := b.store.list()
-	if len(entries) == 0 {
-		b.box.Refresh()
-		return
-	}
-	b.box.Add(widget.NewSeparator())
-	b.box.Add(diagnosticsHeader(locale.T("History"), ""))
-	for _, e := range entries {
+	var rows []fyne.CanvasObject
+	for _, e := range b.store.list() {
 		e := e
-		mark := widget.NewLabel(diagLevelMark(e.Level))
-		mark.Importance = diagLevelImportance(e.Level)
-		mark.TextStyle = fyne.TextStyle{Bold: true}
-		title := widget.NewLabel(e.Title)
-		title.Truncation = fyne.TextTruncateEllipsis
-		sub := widget.NewLabel(e.At.Format("15:04") + " · " + e.Result)
-		sub.Importance = widget.LowImportance
-		sub.Truncation = fyne.TextTruncateEllipsis
-		btn := widget.NewButton("", func() {
+		row := fynewidget.NewSettingsRow(e.Title, e.At.Format("15:04")+" · "+e.Result, fynewidget.NewIcon(diagLevelIcon(e.Level)))
+		row.OnTapped = func() {
 			if b.enabled && b.onPick != nil {
 				b.onPick(e)
 			}
-		})
-		btn.Importance = widget.LowImportance
-		if !b.enabled {
-			btn.Disable()
 		}
-		b.buttons = append(b.buttons, btn)
-		row := container.NewBorder(nil, nil, mark, nil, container.NewVBox(title, sub))
-		b.box.Add(container.NewStack(btn, row))
+		rows = append(rows, row)
+	}
+	if len(rows) > 0 {
+		b.box.Add(fynewidget.NewSettingsBlock(locale.T("History"), rows...))
 	}
 	b.box.Refresh()
 }
@@ -165,26 +139,14 @@ func diagSavedCaption(e *diagHistoryEntry) string {
 	return locale.Tf("Saved result from %s", e.At.Format("15:04"))
 }
 
-func diagLevelMark(level int) string {
+func diagLevelIcon(level int) fyne.Resource {
 	switch level {
 	case diagLevelSuccess:
-		return "✓"
+		return icons.OK
 	case diagLevelWarning:
-		return "⚠"
+		return icons.Warning
 	case diagLevelStopped:
-		return "■"
+		return icons.Stop
 	}
-	return "✗"
-}
-
-func diagLevelImportance(level int) widget.Importance {
-	switch level {
-	case diagLevelSuccess:
-		return widget.SuccessImportance
-	case diagLevelWarning:
-		return widget.WarningImportance
-	case diagLevelStopped:
-		return widget.LowImportance
-	}
-	return widget.DangerImportance
+	return icons.Error
 }

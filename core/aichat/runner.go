@@ -2,9 +2,11 @@ package aichat
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"runtime/debug"
+	"strings"
 	"time"
 
 	"singbox-launcher/internal/debuglog"
@@ -158,7 +160,7 @@ func (r *batchRunner) refusal(c Call, consent kindSet, approved bool) (CallResul
 	if !approved || c.class == ClassRead {
 		// A read runs without the person seeing it, to an address the model
 		// chose: no key for it, inside a batch of changes either.
-		if r.labels.hasLabel(c.API, c.Body) {
+		if r.labels.hasLabel(c.API, c.Body) && !r.countsPublicKey(c) {
 			return errorResult(http.StatusBadRequest, "secret label in a read"), true
 		}
 		return CallResult{}, false
@@ -167,6 +169,27 @@ func (r *batchRunner) refusal(c Call, consent kindSet, approved bool) (CallResul
 		return errorResult(http.StatusBadRequest, err.Error()), true
 	}
 	return CallResult{}, false
+}
+
+// countsPublicKey — the one read a key may go into: the public key of a private
+// one is counted here, the answer has only the public key. The label is the whole
+// value of private_key and stands nowhere else.
+func (r *batchRunner) countsPublicKey(c Call) bool {
+	body, ok := c.Body.(map[string]any)
+	if text, isText := c.Body.(string); isText {
+		ok = json.Unmarshal([]byte(text), &body) == nil
+	}
+	if !ok || c.Method != http.MethodPost || strings.TrimSuffix(c.path(), "/") != keysPath {
+		return false
+	}
+	rest := map[string]any{}
+	for k, v := range body {
+		if k != "private_key" {
+			rest[k] = v
+		}
+	}
+	key, _ := body["private_key"].(string)
+	return !r.labels.hasLabel(c.API, rest) && r.labels.labelRe.FindString(key) == strings.TrimSpace(key)
 }
 
 // leavesConfig — changes that do not touch what the config is built from: no
@@ -311,7 +334,7 @@ func (r *batchRunner) answer(c Call, approved bool) callAnswer {
 func (r *batchRunner) settle(c Call, a callAnswer) (res CallResult) {
 	defer func() { res.took = a.took }()
 	status, raw := a.status, a.raw
-	debuglog.InfoLog("aichat: %s %s -> %d, %d ms", c.Method, r.labels.maskText(c.path(), false), status, a.took.Milliseconds())
+	debuglog.InfoLog("aichat: %s %s -> %d, %d ms", c.Method, r.labels.maskText(c.path()), status, a.took.Milliseconds())
 	r.collect()
 	tooLarge := func(size int) CallResult {
 		// A change has already happened: its status stays.
@@ -326,8 +349,16 @@ func (r *batchRunner) settle(c Call, a callAnswer) (res CallResult) {
 		return tooLarge(len(raw))
 	}
 	body := textOrBinary(raw)
+	created := strings.TrimSuffix(c.path(), "/") == keysPath && status < 400 && r.labels.markCreated(body)
 	if !isLogPath(c.path()) {
 		body = r.labels.mask(body)
+	}
+	if fields, ok := body.(map[string]any); ok && created {
+		noted := map[string]any{"note": createdNote}
+		for k, v := range fields {
+			noted[k] = v
+		}
+		body = noted
 	}
 	if size := len(marshalText(body)); size > maxResultBytes {
 		return tooLarge(size)
@@ -349,6 +380,13 @@ func (r *batchRunner) call(c Call, approved bool) (status int, resp []byte) {
 		}
 	}()
 	api, body := c.API, c.Body
+	if c.class == ClassRead && r.countsPublicKey(c) {
+		restored, err := r.labels.restoreBody(body)
+		if err != nil {
+			return http.StatusBadRequest, marshalText(map[string]any{"error": err.Error()})
+		}
+		body = restored
+	}
 	if approved && c.class != ClassRead {
 		var err error
 		if api, err = r.labels.restoreAPI(api); err == nil {

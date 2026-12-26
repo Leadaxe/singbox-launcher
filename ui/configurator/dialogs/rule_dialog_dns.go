@@ -17,14 +17,17 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/layout"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core/build"
+	"singbox-launcher/core/config/nodeflow"
 	"singbox-launcher/core/config/registry"
 	corestate "singbox-launcher/core/state"
+	"singbox-launcher/core/template"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
-	"singbox-launcher/internal/nodewarn"
 	"singbox-launcher/ui/components"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
@@ -34,32 +37,64 @@ import (
 // текст в окне правила и в строке правила на вкладке Rules.
 const ruleDNSNoEffectText = "DNS options have no effect: the rule has no condition DNS can see"
 
-// RuleDNSNoEffectMark — подпись ⚠ пустого зеркала для строки правила.
-func RuleDNSNoEffectMark() string {
-	return nodewarn.WarnMark + " " + locale.T(ruleDNSNoEffectText)
+// RuleDNSNoEffect — подпись пустого зеркала для строки правила; рядом с ней
+// строка ставит значок предупреждения.
+func RuleDNSNoEffect() string {
+	return locale.T(ruleDNSNoEffectText)
+}
+
+// Тексты о DNS-правиле, которое ядро 1.15 берёт не целиком (nodeflow.DNSRule…).
+const (
+	dnsOnlyIPText       = "This list has only IP addresses; they do not suit DNS."
+	dnsOnlyIPAdviceText = "This list has only IP addresses; they do not suit DNS. Add it to the routing rules."
+	dnsUnknownSetText   = "Could not check whether this list has domains, so it is not used for DNS yet."
+	dnsIPDroppedText    = "IP addresses do not suit DNS: the rule works by its domains."
+	dnsStrategyGoneText = "Core 1.15 does not take strategy in a DNS rule: the general DNS setting is used."
+)
+
+// DNSRuleFateText — текст рядом с DNS-правилом; пусто — сказать нечего. inRule —
+// DNS-опция правила маршрута: совет перенести список туда же не нужен.
+func DNSRuleFateText(fate string, inRule bool) string {
+	switch fate {
+	case nodeflow.DNSRuleOnlyIP:
+		if inRule {
+			return locale.T(dnsOnlyIPText)
+		}
+		return locale.T(dnsOnlyIPAdviceText)
+	case nodeflow.DNSRuleUnknownSet:
+		return locale.T(dnsUnknownSetText)
+	case nodeflow.DNSRuleIPDropped:
+		return locale.T(dnsIPDroppedText)
+	case nodeflow.DNSRuleStrategyGone:
+		return locale.T(dnsStrategyGoneText)
+	}
+	return ""
 }
 
 // ruleDNSTab — виджеты вкладки DNS.
 type ruleDNSTab struct {
 	box fyne.CanvasObject
 
-	answer        *widget.RadioGroup
+	answer        *widget.Select
 	answerDefault string
 	answerServer  string
 	answerFixed   string
+	// answers — блок с ответом: строки сервера и адресов видны по выбору.
+	answers       *fynewidget.SettingsBlock
 	server        *widget.Select
+	serverRow     *fynewidget.SettingsRow
 	serverOptions []string
 	fixed         *widget.Entry
-	fixedRow      fyne.CanvasObject
-	fixedNote     *widget.Label
-	fixedError    *widget.Label
+	fixedRow      *fynewidget.SettingsRow
+	fixedError    *fynewidget.Label
 	ipVersion     *widget.Select
-	ipVersionRow  fyne.CanvasObject
-	ipVersionNote *widget.Label
-	blockHTTPS    *widget.Check
-	narrowNote    *widget.Label
-	noEffect      *widget.Label
-	hint          *widget.Label
+	blockHTTPS    *fynewidget.Switch
+	narrowNote    *fynewidget.Label
+	noEffect      *fynewidget.IconLabel
+	hint          *fynewidget.Label
+	// fate — список правила для DNS не годится (ядро 1.15).
+	fate   *widget.Label
+	target template.TargetSpec
 
 	// hadDomains — у правила было доменное условие при прошлой проверке:
 	// Block HTTPS ставится сам, когда домены появились из пустого (решение
@@ -81,38 +116,35 @@ func newRuleDNSTab(model *wizardmodels.WizardModel, initial *corestate.RuleDNS, 
 	// DNS Final, свой сервер или локальный ответ адресами fixedIps. Тег
 	// сервера хранится при любом выборе; адреса пишутся только в режиме
 	// Fixed IP.
-	d.answer = widget.NewRadioGroup([]string{d.answerDefault, d.answerServer, d.answerFixed}, nil)
-	d.answer.Required = true
+	d.answer = widget.NewSelect([]string{d.answerDefault, d.answerServer, d.answerFixed}, nil)
 	d.server = widget.NewSelect(d.serverOptions, nil)
 	fixedGrow := newGrowEntry()
 	d.fixed = &fixedGrow.Entry
 	d.fixed.SetPlaceHolder("192.168.1.10")
-	d.fixedNote = widget.NewLabel(locale.T("One address per line, IPv4 or IPv6."))
-	d.fixedNote.Importance = widget.LowImportance
-	d.fixedError = widget.NewLabel("")
+	d.fixedError = fynewidget.NewLabel("")
 	d.fixedError.Wrapping = fyne.TextWrapWord
 	d.fixedError.Importance = widget.DangerImportance
 	d.fixedError.Hide()
 	// IP version of the rule (SPEC 210) — in place of the former
 	// «Force IPv4 (drop AAAA)» checkbox, whose saved state reads as IPv4 only.
 	d.ipVersion = widget.NewSelect(ruleIPVersionTitles(), nil)
-	d.ipVersionRow = container.NewHBox(widget.NewLabel(locale.T("IP version")),
-		fynewidget.FitSelect(d.ipVersion))
-	d.ipVersionNote = widget.NewLabel(locale.T("Resolves this rule's domains to the chosen IP version before routing. IPv4 only and IPv6 only also answer DNS queries for the other version with an empty reply."))
-	d.ipVersionNote.Wrapping = fyne.TextWrapWord
-	d.ipVersionNote.Importance = widget.LowImportance
 	// Block HTTPS (контракт 1.1.173): HTTPS/SVCB под правило — пустым
 	// ответом, чтобы браузер не взял ECH и SNI остался открытым.
-	d.blockHTTPS = widget.NewCheck(locale.T("Block HTTPS/SVCB records (no ECH)"), nil)
-	d.narrowNote = widget.NewLabel(locale.T("DNS options apply to these domains on any port and protocol."))
+	d.blockHTTPS = fynewidget.NewSwitch(nil)
+	d.narrowNote = fynewidget.NewLabel(locale.T("DNS options apply to these domains on any port and protocol."))
 	d.narrowNote.Wrapping = fyne.TextWrapWord
 	d.narrowNote.Importance = widget.LowImportance
 	d.narrowNote.Hide()
-	d.noEffect = widget.NewLabel(RuleDNSNoEffectMark())
-	d.noEffect.Wrapping = fyne.TextWrapWord
-	d.noEffect.Importance = widget.WarningImportance
+	d.noEffect = fynewidget.NewLevelLabel(locale.T(ruleDNSNoEffectText), widget.WarningImportance)
 	d.noEffect.Hide()
-	d.hint = widget.NewLabel("")
+	d.fate = widget.NewLabel("")
+	d.fate.Wrapping = fyne.TextWrapWord
+	d.fate.Importance = widget.WarningImportance
+	d.fate.Hide()
+	if model != nil {
+		d.target = model.Target
+	}
+	d.hint = fynewidget.NewLabel("")
 	d.hint.Wrapping = fyne.TextWrapWord
 	d.hint.Importance = widget.LowImportance
 	d.hint.Hide()
@@ -157,19 +189,24 @@ func newRuleDNSTab(model *wizardmodels.WizardModel, initial *corestate.RuleDNS, 
 	// Поле адресов растёт по содержимому; колесо над ним двигает вкладку
 	// (WheelThrough окна); прячется и показывается строка целиком, со слоем.
 	fixedGrow.watch()
-	d.fixedRow = wheelEntry(wheel, fixedGrow)
-
-	d.box = container.NewVBox(
-		widget.NewLabel(locale.T("Answer")),
-		d.answer,
-		d.server,
+	field := func(o fyne.CanvasObject) fyne.CanvasObject { return fynewidget.FixedWidth(nodeFormFieldWidth, o) }
+	d.fixedRow = fynewidget.NewSettingsRow(d.answerFixed, locale.T("One address per line, IPv4 or IPv6."), nil)
+	d.fixedRow.SetWide(wheelEntry(wheel, fixedGrow))
+	d.serverRow = fynewidget.NewSettingsRow(d.answerServer, "", field(d.server))
+	d.answers = fynewidget.NewSettingsBlock("",
+		fynewidget.NewSettingsRow(locale.T("Answer"), "", field(d.answer)),
+		d.serverRow,
 		d.fixedRow,
-		d.fixedNote,
-		d.fixedError,
-		d.ipVersionRow,
-		d.ipVersionNote,
-		d.blockHTTPS,
+		fynewidget.SettingsContent(d.fixedError),
+	)
+	d.box = container.New(layout.NewCustomPaddedVBoxLayout(theme.InnerPadding()),
+		d.answers,
+		fynewidget.NewSettingsBlock("",
+			fynewidget.NewSettingsRow(locale.T("IP version"), locale.T("Resolves this rule's domains to the chosen IP version before routing. IPv4 only and IPv6 only also answer DNS queries for the other version with an empty reply."), field(d.ipVersion)),
+			fynewidget.NewSettingsRow(locale.T("Block HTTPS/SVCB records (no ECH)"), "", d.blockHTTPS),
+		),
 		d.noEffect,
+		d.fate,
 		d.narrowNote,
 		d.hint,
 	)
@@ -246,21 +283,24 @@ func (d *ruleDNSTab) update(body map[string]interface{}) {
 	} else {
 		d.noEffect.Hide()
 	}
+	fate := ""
+	if v := d.value(); !v.IsZero() {
+		fate = DNSRuleFateText(build.DNSOptionFate(body, d.target), true)
+	}
+	d.fate.SetText(fate)
+	if fate != "" {
+		d.fate.Show()
+	} else {
+		d.fate.Hide()
+	}
 
 	mode := d.answer.Selected
-	if mode == d.answerServer {
-		d.server.Show()
-	} else {
-		d.server.Hide()
-	}
+	d.serverRow.Hidden = mode != d.answerServer
+	d.fixedRow.Hidden = mode != d.answerFixed
 	if mode == d.answerFixed {
-		d.fixedRow.Show()
-		d.fixedNote.Show()
 		// Ответ при Fixed IP даёт само правило: глушилке AAAA нечего глушить.
 		d.ipVersion.Disable()
 	} else {
-		d.fixedRow.Hide()
-		d.fixedNote.Hide()
 		d.ipVersion.Enable()
 	}
 	if msg := d.answerError(); msg != "" {
@@ -269,6 +309,7 @@ func (d *ruleDNSTab) update(body map[string]interface{}) {
 	} else {
 		d.fixedError.Hide()
 	}
+	d.answers.Refresh()
 	if mirror != nil && mode != d.answerDefault && len(corestate.BodyRefs(body)) > 0 {
 		d.hint.SetText(locale.T("Works only if the rule set contains domains."))
 		d.hint.Show()

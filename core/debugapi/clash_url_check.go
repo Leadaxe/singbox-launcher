@@ -9,19 +9,16 @@
 package debugapi
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
-	"net/url"
 	"os"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/muhammadmuzzammil1998/jsonc"
 
+	"singbox-launcher/core/nettools"
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/debuglog"
 )
@@ -32,14 +29,6 @@ const (
 	checkMethodCore = "connection_test"
 	// checkMethodDelay — замер через Clash API.
 	checkMethodDelay = "clash_delay"
-)
-
-// clashCheckTimeout — бюджет замера; у Clash API это миллисекунды в int16.
-const clashCheckTimeout = 15 * time.Second
-
-var (
-	errClashOutboundUnknown = errors.New("no such outbound in the running core")
-	errClashCheckTimeout    = errors.New("no answer in " + strconv.Itoa(int(clashCheckTimeout/time.Second)) + " s")
 )
 
 type delayReportView struct {
@@ -81,14 +70,14 @@ func (s *Server) checkURLByDelay(w http.ResponseWriter, r *http.Request, t servi
 
 	rep := delayReportView{Method: checkMethodDelay, Outcome: outcomeOK}
 	rep.Route.Direction = outbound
-	rep.Route.Exit, _ = exitOf(services.GroupLookup(t), outbound)
+	_, rep.Route.Exit, _ = exitOf(services.GroupLookup(t), outbound)
 
 	// По одной: две проверки одного узла сразу оставили бы ему задержку чужого
 	// адреса или стёрли бы её (см. ниже).
-	s.clashCheckMu.Lock()
-	defer s.clashCheckMu.Unlock()
-	ms, err := clashURLDelay(r.Context(), t, outbound, link)
-	if errors.Is(err, errClashOutboundUnknown) {
+	nettools.ClashDelayMu.Lock()
+	defer nettools.ClashDelayMu.Unlock()
+	ms, err := nettools.ClashDelay(r.Context(), t, outbound, link)
+	if errors.Is(err, nettools.ErrClashOutbound) {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error() + ": " + strconv.Quote(outbound)})
 		return
 	}
@@ -113,52 +102,11 @@ func (s *Server) checkURLByDelay(w http.ResponseWriter, r *http.Request, t servi
 		rep.Outcome, rep.Error = outcomeFailed, err.Error()
 		rep.Advice = "The exit does not respond at all. Switch to another exit."
 	}
-	if errors.Is(err, errClashCheckTimeout) {
+	if errors.Is(err, nettools.ErrClashTimeout) {
 		rep.Outcome = outcomeTimeout
 	}
 	debuglog.DebugLog("debugapi: check-url %s via %q (clash delay): %s %s", link, outbound, rep.Outcome, rep.Error)
 	writeJSON(w, http.StatusOK, rep)
-}
-
-// clashURLDelay — GET /proxies/{tag}/delay со своим адресом: api.GetDelay
-// меряет только адрес пинга из настроек.
-func clashURLDelay(ctx context.Context, t services.ClashTransport, tag, link string) (int64, error) {
-	ctx, cancel := context.WithTimeout(ctx, clashCheckTimeout+5*time.Second)
-	defer cancel()
-	q := url.Values{}
-	q.Set("url", link)
-	q.Set("timeout", strconv.Itoa(int(clashCheckTimeout/time.Millisecond)))
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, t.BaseURL+"/proxies/"+url.PathEscape(tag)+"/delay?"+q.Encode(), nil)
-	if err != nil {
-		return 0, err
-	}
-	req.Header.Set("Authorization", "Bearer "+t.Token)
-	// Своё ядро на loopback: системный прокси тут ни при чём.
-	client := &http.Client{Transport: &http.Transport{Proxy: nil, DisableKeepAlives: true}}
-	resp, err := client.Do(req)
-	if err != nil {
-		return 0, err
-	}
-	defer func() { _ = resp.Body.Close() }()
-	var out struct {
-		Delay   int64  `json:"delay"`
-		Message string `json:"message"`
-	}
-	decodeErr := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&out)
-	switch {
-	case resp.StatusCode == http.StatusNotFound:
-		return 0, errClashOutboundUnknown
-	case resp.StatusCode == http.StatusGatewayTimeout:
-		return 0, errClashCheckTimeout
-	case resp.StatusCode != http.StatusOK:
-		if out.Message == "" {
-			out.Message = "the core answered HTTP " + strconv.Itoa(resp.StatusCode)
-		}
-		return 0, errors.New(out.Message)
-	case decodeErr != nil:
-		return 0, decodeErr
-	}
-	return out.Delay, nil
 }
 
 // configRouteFinal — route.final собранного config.json; "" — не прочитался.

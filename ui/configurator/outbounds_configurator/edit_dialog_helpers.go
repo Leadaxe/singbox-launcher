@@ -32,7 +32,7 @@ func templateVarChoices(editPresenter OutboundEditPresenter, varName, currentVal
 				for i, opt := range v.Options {
 					label := opt
 					if i < len(v.OptionTitles) && v.OptionTitles[i] != "" {
-						label = v.OptionTitles[i]
+						label = v.OptionTitle(i)
 					}
 					labels = append(labels, label)
 					labelToValue[label] = opt

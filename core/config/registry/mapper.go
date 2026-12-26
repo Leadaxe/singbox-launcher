@@ -979,6 +979,12 @@ type IniDialect struct {
 	// "last_wins" (по умолчанию) | "first_wins" | "append".
 	RepeatedKey string `json:"repeated_key"`
 
+	// AppendKeys — ключи-списки, чьи повторы ВНУТРИ секции складываются в
+	// порядке файла, каково бы ни было правило RepeatedKey (контракт 1.1.266):
+	// wg-quick читает две строки `Address` как один список. Элемент, который
+	// в списке уже есть, второй раз не добавляется. Регистр имени не важен.
+	AppendKeys []string `json:"append_keys"`
+
 	// Sections — правила отдельных секций по имени (регистр не важен).
 	Sections map[string]*IniSection `json:"sections"`
 
@@ -1024,6 +1030,19 @@ func (d *IniDialect) Prefixes() []string {
 		}
 	}
 	return []string{"#", ";"}
+}
+
+// Appends — складываются ли повторы ключа key (AppendKeys).
+func (d *IniDialect) Appends(key string) bool {
+	if d == nil {
+		return false
+	}
+	for _, k := range d.AppendKeys {
+		if strings.EqualFold(k, key) {
+			return true
+		}
+	}
+	return false
 }
 
 // Section возвращает правило секции по имени без учёта регистра.

@@ -58,8 +58,11 @@ import (
 
 	"singbox-launcher/core/state"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
+	"singbox-launcher/internal/uitheme"
 	"singbox-launcher/internal/urlsafe"
 )
 
@@ -137,13 +140,13 @@ func Section(in []state.NodeWarning) fyne.CanvasObject {
 
 	// Порядок групп — ТОТ ЖЕ, что в тултипе и в счётчиках шапки: человек,
 	// пришедший сюда по знаку из списка, читает уровни в одном порядке везде.
-	if group := levelGroup(errs, ErrorsGroupTitleText, ErrorMark, widget.DangerImportance); group != nil {
+	if group := levelGroup(errs, ErrorsGroupTitleText, icons.Error, widget.DangerImportance); group != nil {
 		items = append(items, group)
 	}
-	if group := levelGroup(warns, WarningsGroupTitleText, WarnMark, widget.WarningImportance); group != nil {
+	if group := levelGroup(warns, WarningsGroupTitleText, icons.Warning, widget.WarningImportance); group != nil {
 		items = append(items, group)
 	}
-	if group := levelGroup(infos, InfoGroupTitleText, "", widget.MediumImportance); group != nil {
+	if group := levelGroup(infos, InfoGroupTitleText, nil, widget.MediumImportance); group != nil {
 		items = append(items, group)
 	}
 	return container.NewVBox(items...)
@@ -162,16 +165,16 @@ func sectionHeader(errs, warns, infos int) fyne.CanvasObject {
 	// обрезалось до «Ув…». Truncation держит ловушку min-width закрытой на
 	// случай длинного перевода.
 	head := widget.NewLabel(locale.T(SectionTitleText))
-	head.TextStyle.Bold = true
+	head.TextStyle = uitheme.Heading
 	head.Wrapping = fyne.TextWrapOff
 	head.Truncation = fyne.TextTruncateEllipsis
 
 	counters := make([]fyne.CanvasObject, 0, 3)
 	if errs > 0 {
-		counters = append(counters, levelCounter(ErrorMark, errs, widget.DangerImportance))
+		counters = append(counters, levelCounter(icons.Error, errs, widget.DangerImportance))
 	}
 	if warns > 0 {
-		counters = append(counters, levelCounter(WarnMark, warns, widget.WarningImportance))
+		counters = append(counters, levelCounter(icons.Warning, warns, widget.WarningImportance))
 	}
 	if infos > 0 {
 		// У info знака-глифа нет (ⓘ U+24D8 нет во встроенных шрифтах Fyne,
@@ -179,7 +182,7 @@ func sectionHeader(errs, warns, infos int) fyne.CanvasObject {
 		// списка: человек обязан узнать знак, по которому сюда пришёл.
 		counters = append(counters,
 			container.NewCenter(InfoIconAccentCell()),
-			levelCounter("", infos, widget.HighImportance))
+			levelCounter(nil, infos, widget.HighImportance))
 	}
 	if len(counters) == 0 {
 		return head
@@ -189,19 +192,13 @@ func sectionHeader(errs, warns, infos int) fyne.CanvasObject {
 	return container.NewBorder(nil, nil, nil, container.NewHBox(counters...), head)
 }
 
-// levelCounter — «❌ 3» одним Label'ом своего цвета.
-//
-// mark пустой у info: его знак рисуется иконкой рядом, и дублировать его
-// текстом значило бы поставить два знака на один уровень.
-func levelCounter(mark string, n int, imp widget.Importance) *widget.Label {
+// levelCounter — число своего цвета со значком уровня; icon nil у info: его
+// значок свой и стоит рядом.
+func levelCounter(icon fyne.Resource, n int, imp widget.Importance) fyne.CanvasObject {
 	// strconv, а не locale.Tf("%d"): голое число переводить нечем, а ключ «%d»
 	// в каталоге был бы записью без смысла, за которой пришлось бы следить.
-	text := strconv.Itoa(n)
-	if mark != "" {
-		text = mark + " " + text
-	}
-	l := widget.NewLabel(text)
-	l.Importance = imp
+	l := fynewidget.NewIconLabel(icon, strconv.Itoa(n))
+	l.Label.Importance = imp
 	return l
 }
 
@@ -209,23 +206,19 @@ func levelCounter(mark string, n int, imp widget.Importance) *widget.Label {
 //
 // nil на пустом списке: пустой подзаголовок обещал бы строки, которых нет.
 //
-// mark пустой у info — его заголовок получает иконку слева, ту же, что в
+// icon nil у info — его заголовок получает иконку слева, ту же, что в
 // подстроке строки узла и в счётчике шапки.
-func levelGroup(texts []Text, titleKey, mark string, imp widget.Importance) fyne.CanvasObject {
+func levelGroup(texts []Text, titleKey string, icon fyne.Resource, imp widget.Importance) fyne.CanvasObject {
 	if len(texts) == 0 {
 		return nil
 	}
-	title := locale.T(titleKey)
-	if mark != "" {
-		title = mark + " " + title
-	}
-	head := widget.NewLabel(title)
-	head.TextStyle.Bold = true
-	head.Wrapping = fyne.TextWrapWord
-	head.Importance = imp
+	head := fynewidget.NewIconLabel(icon, locale.T(titleKey))
+	head.Label.TextStyle = uitheme.Heading
+	head.Label.Wrapping = fyne.TextWrapWord
+	head.Label.Importance = imp
 
 	var headCell fyne.CanvasObject = head
-	if mark == "" {
+	if icon == nil {
 		headCell = container.NewBorder(nil, nil,
 			container.NewCenter(InfoIconAccentCell()), nil, head)
 	}
@@ -360,8 +353,8 @@ func PlainText(t Text) string {
 // Отдельный виджет, а не приписка к тексту: подпись должна отличаться от
 // самого текста, а рисовать её наравне с ним значило бы спорить с ним за
 // внимание.
-func caption(s string) *widget.Label {
-	l := widget.NewLabel(s)
+func caption(s string) *fynewidget.Label {
+	l := fynewidget.NewLabel(s)
 	l.Wrapping = fyne.TextWrapWord
 	l.Importance = widget.LowImportance
 	return l

@@ -13,8 +13,10 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core"
+	"singbox-launcher/core/events"
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	tprof "singbox-launcher/internal/traffic"
 	uitraffic "singbox-launcher/ui/traffic"
@@ -101,6 +103,13 @@ func EnsureTrafficProfilerStarted(ac *core.AppController) {
 	// смене backend (ac.OnBackendModeChanged).
 	applyTrafficSource(ac, p)
 	ac.SetBackendModeChangeHook(func() { applyTrafficSource(ac, p) })
+
+	// Без VPN и без записи сверять соединения незачем.
+	if ac.EventBus != nil && ac.RunningState != nil {
+		watch := func() { p.SetCoreRunning(ac.RunningState.IsRunning()) }
+		ac.EventBus.Subscribe(events.VpnStateChanged, func(events.Event) { watch() })
+		watch()
+	}
 }
 
 // applyTrafficSource ставит профайлеру gRPC-источник соединений в
@@ -184,13 +193,13 @@ func newTrafficProfilerButton(ac *core.AppController) *widget.Button {
 		if btn == nil {
 			return
 		}
-		label := locale.T("Traffic profiler")
+		btn.Icon = icons.Traffic
 		if trafficManager != nil && trafficManager.IsRecording() {
-			label += " ⚡"
+			btn.Icon = icons.Recording
 		}
-		btn.SetText(label)
+		btn.Refresh()
 	}
-	btn = widget.NewButton(locale.T("Traffic profiler"), func() {
+	btn = widget.NewButtonWithIcon(locale.T("Traffic profiler"), icons.Traffic, func() {
 		mgr := trafficWindowManager(ac, func() { fyne.Do(refresh) })
 		mgr.Show()
 		refresh()

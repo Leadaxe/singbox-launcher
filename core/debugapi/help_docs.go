@@ -64,6 +64,35 @@ var (
 	targetQuery     = query("target", false, "where rules, the default route and DNS servers that led to it go: a Direction that is on or direct-out; omitted — the main Direction")
 )
 
+// Инструменты /diagnostics/* — у этого компьютера и у машины одни.
+const (
+	ruleSetsDoc = "Which rule sets of the settings hold a domain or an IP, and whose they are. In a set does not mean that the rule fires: POST /diagnostics/route tells that. {outcome, target, kind: domain | ip, matches: [{rule_set, updated_at, matched_by: domain | ip, ip, conditional (the set also asks for a port, a protocol or an app), rules: [{name, enabled, action, direction}]}], checked, not_checked: [{rule_set, reason: not_downloaded | unreadable, rules}], dns_error (only the name was looked for, the addresses were not checked), error}. Reads the downloaded files; the addresses of a domain are asked only for sets with networks that do not hold the name, and never past a VPN that is on; dns_error — they were not looked for."
+	routeDoc    = "Where an address would go and by which rule, without opening it. First choice for «why does it go past the VPN, through that server»; does it open at all — POST /assistant/check-url. {outcome, dns: {server, rule, addresses, error}, rule: {index (place in the core config, not in the list of rules), text, action, final (no rule fits)}, rule_set (the set the rule fired by), rule_sets (all that hold the address; null — the core does not tell, use rule-sets), route: {direction, exit, direct, blocked}, path: [{tag, type}] down to the server, findings (rule_not_evaluated: reason: rule), error, advice}."
+	exitsDoc    = "Through which servers a site opens: by the servers of a group, 3 at once, and with direct: true or the VPN off also directly. The choice of the group stays. {outcome, url, direction, complete, direct, results: [{exit, outcome, failed_stage, error, http_status, elapsed_ms}] the opened first, summary: {total, checked, opened, refused, failed, not_checked}, not_checked, error, advice}. direct with outcome not_asked — it was not tried, this is not a failure. refused — reached, but the site does not open: http_status 403, 407, 429, 451 (it refuses this address, try another server) or 5xx (its own server fails, another exit does not help); outcome of such a result is ok."
+	machineDiag = "502 — the machine is unreachable."
+)
+
+var (
+	targetBody = body(`{"target":"youtube.com"}`, must("target", "string", "domain, IP or address of a site"))
+	dnsBody    = body(`{"name":"youtube.com"}`,
+		must("name", "string", "domain; an IP — its reverse name"),
+		may("types", "list of strings", "A, AAAA, CNAME, MX, TXT, NS, SOA, HTTPS, CAA; default all"),
+		may("server", "string", "https://…, tls://name, IP or IP:port; default https://1.1.1.1/dns-query"),
+		may("system", "boolean", "ask the DNS of this computer even when that goes past the VPN and the provider sees the name; default false. true — only when the person asks to compare with the network without the VPN"))
+	routeBody = body(`{"url":"youtube.com"}`,
+		must("url", "string", "example.com, example.com:8443 or https://…"),
+		may("app", "string", "path of the program, for rules by program"),
+		may("source_ip", "string", "address of a device behind the router"),
+		may("udp", "boolean", "UDP (calls, games) instead of TCP"))
+	exitsBody = body(`{"url":"chatgpt.com"}`,
+		must("url", "string", "site to open"),
+		may("direction", "string", "tag of the group; default the selected one"),
+		may("exits", "list of strings", "only these servers"),
+		may("limit", "integer", "servers, 1-100, default 20"),
+		may("wait", "integer", "seconds, 1-60, default 25; what is not ready by then is in not_checked"),
+		may("direct", "boolean", "with the VPN on also open the site past it: the provider sees its name; default false. true — only when the person asks to compare with the network without the VPN"))
+)
+
 func nodeQuery(what string, required bool) []helpParam {
 	return []helpParam{
 		query("tag", required, "tag of the "+what),
@@ -105,13 +134,18 @@ var pairFields = []helpField{
 	may("secret", "string", "secret of the service, if it is set"),
 }
 
+// nodeStateNote — поля состояния узла, одни во всех списках.
+const nodeStateNote = " enabled — is it really on: the thing itself and its folder or subscription; off_by — what is off: server (itself), source (the folder or the subscription), both; off_reason — why it was switched off not by the person: the words of the core that rejected it or of the parser. in_config — is it in the last built config: true, false, null (there is no built config); config_tag — its name in the config and in the lists of exits, when it differs from tag; not_in_config_because — why one that is on is not there. config_stale true — the settings were changed after that build, so in_config is about the settings before the change; false — the config is built from the present settings; null — there is no built config."
+
+const exitsNote = " exit_count and exits_from: how many exits it offers and who said so — core (the running core) or config (the last built config, when the core does not run or did not answer); null and an empty exits_from — not known: there is no built config or the Direction is not in it. 0 is only a real zero."
+
 var endpointDocs = map[string]endpointDoc{
 	"GET /help": {
 		Query: []helpParam{query("format", false, "json — full reference; absent — the short list")},
 	},
 	"GET /version": {Description: "Versions: launcher, singbox (core), api."},
 	"GET /state": {
-		Description: "Is the core of this computer running, and through what: running, active_proxy, selected_group, singbox_version, subs_last_updated_unix.",
+		Description: "Is the core of this computer running, and through what: running, active_proxy (empty — the VPN is off or the list is not loaded yet, see GET /assistant/overview), selected_group, singbox_version, subs_last_updated_unix.",
 	},
 	"GET /proxies": {
 		Description: "Members of the group selected on the Servers tab (selected_group in GET /state) of this computer's core: Name (tag to use in other calls), DisplayName, ClashType, Delay (ms, 0 — not measured, -1 — failed), Now (what a nested group has selected). For other Directions see GET /assistant/overview.",
@@ -144,7 +178,7 @@ var endpointDocs = map[string]endpointDoc{
 		Query:       []helpParam{query("wait", false, "seconds, 1..60, instead of 10")},
 	},
 	"POST /action/ping-all": {
-		Description: "Measures the delay of every node of the group shown on the Servers tab, like its test button. Results appear in GET /proxies (Delay).",
+		Description: "Measures the delay of every node of the group shown above the servers, like the Test button there. Results appear in GET /proxies (Delay).",
 	},
 	"POST /action/rebuild-config": {
 		Description: "Builds config.json from the saved state if it changed; does not restart the core. {\"ok\":true} — built or nothing to do; 500 with config_rebuilt false — the build failed or the core rejected the new config, the previous file stays.",
@@ -277,7 +311,7 @@ var endpointDocs = map[string]endpointDoc{
 		Body: enabledBody,
 	},
 	"GET /state/dns/servers": {
-		Description: "{\"servers\":[{tag, index, kind, enabled, required, used_by: [{kind, name}], turn_off_needs_target, record}]} in the order of the list; with tag — {\"server\": {…}}. used_by — what needs the server: final, default_domain_resolver, dns_rule (key), rule, group, server, preset. turn_off_needs_target true — switching it off needs ?target=.",
+		Description: "{\"servers\":[{tag, index, kind, enabled, required, off_by, used_by: [{kind, name}], turn_off_needs_target, record}]} in the order of the list; with tag — {\"server\": {…}}. enabled — is it really on; off_by: server (itself), source (the preset rule that brings it is off), both. used_by — what needs the server: final, default_domain_resolver, dns_rule (key), rule, group, server, preset. turn_off_needs_target true — switching it off needs ?target=.",
 		Query:       []helpParam{query("tag", false, "one server; a preset server is <preset>:<tag>")},
 	},
 	"PATCH /state/dns/servers": {
@@ -328,7 +362,7 @@ var endpointDocs = map[string]endpointDoc{
 	},
 
 	"GET /state/subscriptions": {
-		Description: "{\"subscriptions\":[{id, name, url, enabled, nodes, nodes_enabled, tag_prefix, replace, update_interval_hours, last_status, last_success_at, last_error}]}. With subscription — {subscription, nodes: [{tag, kind, type, enabled}], record}. One node is switched off with PATCH /state/servers/enabled?tag=<tag>&folder=<id of the subscription>.",
+		Description: "{\"subscriptions\":[{id, name, url, enabled, nodes, nodes_enabled, tag_prefix, replace, update_interval_hours, last_status, last_success_at, last_error}]}. With subscription — {subscription, nodes: [{tag, kind, type, enabled, off_by, off_reason, in_config, config_tag, not_in_config_because}], record, config_stale}. nodes_enabled counts the nodes switched on themselves, also when the whole subscription is off." + nodeStateNote + " One node is switched off with PATCH /state/servers/enabled?tag=<tag>&folder=<id of the subscription>.",
 		Query:       []helpParam{query("subscription", false, "id or name of one subscription")},
 	},
 	"POST /state/subscriptions": {
@@ -351,7 +385,7 @@ var endpointDocs = map[string]endpointDoc{
 	},
 
 	"GET /state/chains": {
-		Description: "{\"chains\":[{tag, enabled, folder_id, folder, hops: [{tag, folder_id}], used_by: [{kind, name}]}]} — saved chains, the hop nearest to this computer first. With tag — {chain, record}. How a chain works in the running core: GET /chains.",
+		Description: "{\"chains\":[{tag, enabled, folder_id, folder, hops: [{tag, folder_id}], used_by: [{kind, name}], in_config}], config_stale} — saved chains, the hop nearest to this computer first. With tag — {chain, record}. How a chain works in the running core: GET /chains." + nodeStateNote,
 		Query:       nodeQuery("chain", false),
 	},
 	"DELETE /state/chains": {
@@ -364,7 +398,7 @@ var endpointDocs = map[string]endpointDoc{
 		Body:        enabledBody,
 	},
 	"GET /state/groups": {
-		Description: "{\"groups\":[{tag, enabled, folder_id, folder, group_type, members: [{tag, folder_id, type}], used_by: [{kind, name}]}]} — groups that pick one of their servers; not Directions and not DNS groups. With tag — {group, record}.",
+		Description: "{\"groups\":[{tag, enabled, folder_id, folder, group_type, members: [{tag, folder_id, type}], used_by: [{kind, name}], in_config}], config_stale} — groups that pick one of their servers; not Directions and not DNS groups. With tag — {group, record}." + nodeStateNote,
 		Query:       nodeQuery("group", false),
 	},
 	"DELETE /state/groups": {
@@ -378,7 +412,7 @@ var endpointDocs = map[string]endpointDoc{
 	},
 
 	"GET /state/directions": {
-		Description: "{\"directions\":[{tag, enabled, type, source, preset, main, auto, include, used_by: [{kind, name}]}]} — source: own, template or preset. With tag — {direction, body}: body is what the config is built from. What a Direction has selected now: GET /assistant/overview.",
+		Description: "{\"directions\":[{tag, enabled, type, source, preset, main, auto, include, used_by: [{kind, name}], exit_count, exits_from, exits}], config_stale} — source: own, template or preset. include — only what is offered besides servers; exits — the names of all the exits as the config has them, not more than 50, with tag not more than 1000: compare their number with exit_count. With tag — {direction, body}: body is what the config is built from." + exitsNote + " For a machine the exits are always from the config built for it here. What a Direction has selected now: GET /assistant/overview.",
 		Query:       []helpParam{query("tag", false, "one Direction")},
 	},
 	"DELETE /state/directions": {
@@ -420,10 +454,11 @@ var endpointDocs = map[string]endpointDoc{
 		Body:        enabledBody,
 	},
 	"GET /state/servers": {
-		Description: "{\"servers\":[{tag, kind, type, enabled, folder_id, folder}]} — servers added one by one and members of folders. Nodes of a subscription: GET /state/subscriptions?subscription=<id>.",
+		Description: "{\"servers\":[{tag, kind, type, enabled, off_by, off_reason, folder_id, folder, in_config, config_tag, not_in_config_because}], config_stale} — servers added one by one and members of folders; with all=1 also the nodes of subscriptions and separate chains and groups." + nodeStateNote,
+		Query:       []helpParam{query("all", false, "1 — with the nodes of subscriptions, chains and groups")},
 	},
 	"POST /state/servers": {
-		Description: "Adds servers from text. Answers {ok, added: [{tag, folder_id, type, warnings, detour}], skipped: [{line, tag, reason}]}; nothing added is 200 with an empty added. A subscription URL is not added here (reason subscription_url): POST /state/subscriptions." + circleNote + detourNote + rebuiltNote + schemaNote,
+		Description: "Adds servers from text. Answers {ok, added: [{tag, folder_id, type, warnings, detour}], skipped: [{line, tag, reason}]}; nothing added is 200 with an empty added. A subscription URL is not added here (reason subscription_url): POST /state/subscriptions. A plain http(s)://host:port or with a login is a proxy when it goes to a folder or when every one of several lines is such; for a single one in the root write proxy-http:// or proxy-https://." + circleNote + detourNote + rebuiltNote + schemaNote,
 		Body: body(`{"input":"vless://UUID@host.example:443?security=reality&sni=example.com&pbk=KEY&sid=ab#My%20node"}`,
 			must("input", "string", "share links one per line; or the text of a WireGuard/AmneziaWG .conf, one OpenVPN .ovpn, vpn://, or sing-box JSON (an outbound, an array, a document with outbounds)"),
 			may("folder", "string", "id or name of an existing folder; omitted — the root"),
@@ -431,13 +466,14 @@ var endpointDocs = map[string]endpointDoc{
 			may("detour", "object", "connect to the added servers through another one: {\"tag\": \"…\", \"folder\": \"…\"}; folder — id or name of the folder or subscription the target is in, omitted — a root name")),
 	},
 	"PATCH /state/servers": {
-		Description: "Sets or clears the server that this one is connected through. Answers {ok, server: {tag, folder_id, detour, previous}}." + circleNote + detourNote + rebuiltNote + schemaNote,
+		Description: "Sets or clears the server that this one is connected through (detour) or the jump server a WARP server over MASQUE is opened through (handshake_detour); one of the two per request, and a server has only one of them. handshake_detour: the tunnel is opened through the jump server, then the traffic goes directly, and websites see the country of the jump server; needs core 1.15.0-lx.1-rc.10 or newer where the config runs. Answers {ok, server: {tag, folder_id, detour or handshake_detour, previous, warning}}; warning — it is saved, but the tunnel will not open until this is fixed. 422 for handshake_detour also: not a WARP server, an older or unknown core, HTTP/2, an IPv6 address, a target that is off, a chain, or one whose traffic can go directly or be blocked." + circleNote + detourNote + rebuiltNote + schemaNote,
 		Query: []helpParam{
 			query("tag", true, "tag of the server"),
 			query("folder", false, "id or name of its folder; omitted — a root server"),
 		},
 		Body: body(`{"detour":{"tag":"hop"}}`,
-			must("detour", "object or null", "{\"tag\": \"…\", \"folder\": \"…\"} sets (folder is optional), null clears")),
+			may("detour", "object or null", "{\"tag\": \"…\", \"folder\": \"…\"} sets (folder is optional), null clears"),
+			may("handshake_detour", "object or null", "the jump server, the same form as detour")),
 	},
 	"DELETE /state/servers": {
 		Description: "Deletes one server and the links to it. Answers {ok, deleted: {tag, folder_id, links_removed, directions_updated, dangling}}; dangling lists rules and settings that still name it and need fixing. Its keys are lost: keep the link if it may be needed." + rebuiltNote,
@@ -560,11 +596,11 @@ var endpointDocs = map[string]endpointDoc{
 		},
 	},
 	"POST /proxies/switch": {
-		Description: "Selects the exit of a Direction in the running core of this computer, like a click on the Servers tab; the choice is kept until the launcher exits. Answers {ok, group, name, previous, changed}. 409 — the core is not running, 404 — the group has no such member, 502 — the core refused (a group that picks its exit itself cannot be switched). Groups and current exits: GET /assistant/overview.",
+		Description: "Selects the exit of a Direction in the running core of this computer, like Use on a server of the Local tab; the choice is kept until the launcher exits. Answers {ok, group, name, previous, changed}. 409 — the core is not running, 404 — the group has no such member, 502 — the core refused (a group that picks its exit itself cannot be switched). Groups and current exits: GET /assistant/overview.",
 		Body:        body(`{"group":"proxy-out","name":"JP-01"}`, switchFields...),
 	},
 	"POST /assistant/check-url": {
-		Description: "Does an address open right now. method in the answer says how it was checked; it depends on engine in GET /assistant/overview. connection_test (the core run as a service): the core makes the request the way ordinary traffic goes, by the routing rules, or through outbound; up to 20 s; {method, outcome: ok | failed | timeout | busy | vpn_off, failed_stage: dns | route | tunnel | connect | tls | http, error, http_status, elapsed_ms, route: {direction, exit, direct, blocked}, findings, advice}. clash_delay (the classic engine): the core only measures how long the server takes to answer through outbound; the routing rules are not applied and the HTTP status is unknown, so the answer is shorter: {method, outcome: ok | failed | timeout, error, elapsed_ms, route: {direction, exit}, rules_applied: false, exit_works (does the exit answer at all), advice}; this measurement is written to the node as its delay, so an auto group may switch nodes for a moment — do not repeat it in a loop; only https addresses (http → 501); an unknown outbound → 404. ok there means that the server answered, not that the page is right.",
+		Description: "Does an address open right now; why it goes this way — POST /diagnostics/route. method in the answer says how it was checked; it depends on engine in GET /assistant/overview. connection_test (the core run as a service): the core makes the request the way ordinary traffic goes, by the routing rules, or through outbound; up to 20 s; {method, outcome: ok | failed | timeout | busy | vpn_off, failed_stage: dns | route | tunnel | connect | tls | http, error, http_status, elapsed_ms, route: {direction, exit, direct, blocked}, findings, advice}. clash_delay (the classic engine): the core only measures how long the server takes to answer through outbound; the routing rules are not applied and the HTTP status is unknown, so the answer is shorter: {method, outcome: ok | failed | timeout, error, elapsed_ms, route: {direction, exit}, rules_applied: false, exit_works (does the exit answer at all), advice}; this measurement is written to the node as its delay, so an auto group may switch nodes for a moment — do not repeat it in a loop; only https addresses (http → 501); an unknown outbound → 404. ok there means that the server answered, not that the page is right.",
 		Body: body(`{"url":"https://youtube.com"}`,
 			must("url", "string", "http or https address; without a scheme — https"),
 			may("outbound", "string", "tag of a Direction, a group or a node to go through; omitted — by the routing rules; in the classic engine — the default Direction of the config")),
@@ -574,8 +610,56 @@ var endpointDocs = map[string]endpointDoc{
 		Body: body(`{"outbound":"proxy-out"}`,
 			must("outbound", "string", "tag of a Direction, a group or a node; direct-out — without the VPN. direction is accepted as another name of this field")),
 	},
+	"GET /diagnostics/time": {
+		Description: "Is the clock of this computer right. The clock is not changed. {outcome, device_time, exact_time, offset_ms (device minus exact: below zero the clock is slow), precision_ms, source: ntp | https, server, zone, zone_offset_s, limit_ms, within_limit, advice, error}; over 30 s a part of the servers does not connect. Asks Cloudflare, Google and pool.ntp.org by NTP, then the sites of Cloudflare, Google and Yandex; up to 9 s.",
+		Query:       []helpParam{query("server", false, "own NTP server to ask instead")},
+	},
+	"POST /diagnostics/keys": {
+		Description: "Makes keys on this computer. They are not saved in the settings; in the AI chat they stay in the conversation. wireguard → {private_key, public_key}, base64; with private_key (its label too) → {public_key} of it; uuid → {uuid}, version 4. In the AI chat private_key and uuid come to the assistant as labels: a label put into the answer word for word is shown to the person as the real key with a Copy button, so do show it; the same label is the value of the key when a server is added.",
+		Body: body(`{"kind":"wireguard"}`,
+			must("kind", "string", "wireguard | uuid"),
+			may("private_key", "string", "wireguard: count the public key of this one, make no new pair")),
+	},
+
+	"POST /diagnostics/rule-sets": {
+		Description: ruleSetsDoc,
+		Body:        targetBody,
+	},
+	"POST /diagnostics/dns": {
+		Description: "What a name resolves to, three answers side by side: system — the DNS of this computer, core — what a program gets through the VPN (A, AAAA, HTTPS only), server — the chosen one. {outcome, name, verdict: same | different | suspicious | incomplete, signs: [{code, source, address}], answers: [{source, server, outcome, elapsed_ms, intercepted (the core takes over port 53, it could answer instead), records: [{type, name, value, ttl}], empty, failed: [{type, error}], error}], error}. different is usual for big sites and proves nothing. With the VPN on the system is asked only if that goes through the VPN too, else its outcome is not_asked: not a failure, see system. The name goes to all who are asked; the chosen server is Cloudflare by default.",
+		Body:        dnsBody,
+	},
+	"POST /diagnostics/whois": {
+		Description: "Who owns a domain or an IP. Domain: {outcome, kind, target (the registered name), source: rdap | whois, server, owner (null — hidden), registered, registrar, created, updated, expires, name_servers, status, error}. IP: owner, network, range, country. The domain or the IP goes to the registry named in server.",
+		Body:        targetBody,
+	},
+	"POST /diagnostics/route": {
+		Description: routeDoc + " vpn_off and unsupported (the classic engine) — only dns by the system.",
+		Body:        routeBody,
+	},
+	"POST /diagnostics/exits": {
+		Description: exitsDoc + " vpn_off — only direct. The classic engine: https only, no failed_stage and http_status.",
+		Body:        exitsBody,
+	},
+	"POST /remote/machines/{id}/diagnostics/rule-sets": {
+		Description: "POST /diagnostics/rule-sets by the settings of the machine. " + machineDiag,
+		Body:        targetBody,
+	},
+	"POST /remote/machines/{id}/diagnostics/dns": {
+		Description: "POST /diagnostics/dns from the machine: core — its core, server — asked by its core, only https://…; system is unsupported. " + machineDiag,
+		Body:        dnsBody,
+	},
+	"POST /remote/machines/{id}/diagnostics/route": {
+		Description: "POST /diagnostics/route by the rules of the machine; source_ip — a device behind it. " + machineDiag,
+		Body:        routeBody,
+	},
+	"POST /remote/machines/{id}/diagnostics/exits": {
+		Description: "POST /diagnostics/exits through the servers of the machine. " + machineDiag,
+		Body:        exitsBody,
+	},
+
 	"GET /assistant/overview": {
-		Description: "Start here. launcher and core versions, engine (classic — a process of the launcher, daemon — a service), vpn_status (started | stopped), selected_group, active_proxy, default_route (where traffic without a rule goes), directions [{tag, name, enabled, exit_count, current_exit}], counts (subscriptions, folders, servers, chains, nodes, rules, rules_enabled, dns_servers, dns_rules), build_checked (was the config built since the launcher started), build_errors [{kind, subject, reason, code, node_count}] of the last build, subs_last_updated_unix.",
+		Description: "Start here. launcher and core versions, engine (classic — a process of the launcher, daemon — a service), vpn_status (started | stopped), selected_group, active_proxy, default_route (where traffic without a rule goes), directions [{tag, name, enabled, exit_count, exits_from, current_exit}], counts (subscriptions, folders, servers, servers_enabled, chains, nodes, nodes_enabled, rules, rules_enabled, dns_servers, dns_rules; …_enabled — with the folder or the subscription on), config_stale (the settings were changed after the last build, the next start of the VPN builds the config again; null — there is no built config), build_checked (was the config built since the launcher started), build_errors [{kind, subject, reason, code, node_count}] of the last build, subs_last_updated_unix. current_exit empty with exits_from config or nothing — what is selected is not known, the core does not say. counts, directions and default_route null — the settings could not be read, see state_error." + exitsNote,
 	},
 
 	"POST /proxies/delay": {
@@ -713,7 +797,7 @@ var endpointDocs = map[string]endpointDoc{
 			must("outbound", "string", "tag of a Direction, a group or a node of the machine; direct-out — without the VPN, the address of the machine itself. direction is accepted as another name of this field")),
 	},
 	"GET /remote/machines/{id}/assistant/overview": {
-		Description: "Start here for a machine. The fields of GET /assistant/overview, about the machine: machine {id, name}, reachable, error (why it did not answer), last_error (the last config the machine rejected or failed to start), launcher, core (version on the machine), engine (always daemon), vpn_status (started | stopped | unknown — the machine did not answer), selected_group (its first group) and active_proxy, default_route, directions [{tag, name, enabled, exit_count, current_exit}], counts, subs_last_updated_unix. default_route, directions and counts come from the profile kept in the launcher, they are there for an unreachable machine too and may differ from what is deployed: compare active_sha in …/health. state_error — the profile is missing or not readable, counts are zeros then. build_checked and build_errors — the last build of the config of this machine.",
+		Description: "Start here for a machine. The fields of GET /assistant/overview, about the machine: machine {id, name}, reachable, error (why it did not answer), last_error (the last config the machine rejected or failed to start), launcher, core (version on the machine), engine (always daemon), vpn_status (started | stopped | unknown — the machine did not answer), selected_group (its first group) and active_proxy, default_route, directions [{tag, name, enabled, exit_count, exits_from, current_exit}], counts, config_stale, subs_last_updated_unix. default_route, directions and counts come from the profile kept in the launcher, they are there for an unreachable machine too and may differ from what is deployed: compare active_sha in …/health. state_error — the profile is missing or not readable, counts, directions and default_route are null then. last_error null — the machine did not answer. build_checked and build_errors — the last build of the config of this machine." + exitsNote,
 	},
 	"GET /remote/machines/{id}/state/log-level": {
 		Description: "Log level of the core saved in the profile of the machine: level (may be empty), is_set, default, effective (what the next build will write), allowed. The machine may still run an older config. 404 — no profile yet.",

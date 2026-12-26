@@ -42,6 +42,9 @@ const (
 	daemonUnsafeNoticeCoreWinText    = "The daemon service runs with SYSTEM rights from a file that is not protected:\n%s\n\nAny program running as you could replace it and take over this computer. %s The VPN keeps working meanwhile; the LOCAL tab of the connection settings shows this until it is fixed."
 )
 
+// classicTunUsesCopy — на Windows решает повышение прав, а не TUN.
+const classicTunUsesCopy = false
+
 // classicElevatedUsesCopy — повышенный classic исполняет только защищённую
 // копию (SPEC 141 §8): гейт по токену, а не по TUN.
 func classicElevatedUsesCopy() bool { return platform.IsElevated() }
@@ -128,8 +131,8 @@ func (ac *AppController) showPrivilegedLogDialog(logErr error) {
 	if !ac.hasUI() {
 		return
 	}
-	version := ac.launcherCoreVersion()
-	command, viaService, cmdErr := privilegedCopyCommandFor(systemDaemonServiceLayout(), ac.FileService.SingboxPath, version)
+	source, version := ac.serviceInstallSource()
+	command, viaService, cmdErr := privilegedCopyCommandFor(systemDaemonServiceLayout(), source, version)
 	r := elevatedRefusal{risk: locale.T(privilegedLogRiskWinText), command: command, viaService: viaService,
 		runAnyway: func() *atomic.Bool { return &ac.ProcessService.runAnywayLog }}
 	if cmdErr != nil {

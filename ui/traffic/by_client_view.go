@@ -12,8 +12,10 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	tprof "singbox-launcher/internal/traffic"
+	"singbox-launcher/internal/uitheme"
 )
 
 // Вкладка «By client» — разбивка трафика удалённой машины по устройствам сети.
@@ -303,7 +305,7 @@ func optionsSignature(o tprof.ClientOptions) string {
 // с запасом, а что он значит, видно по самим числам под ним.
 func (v *byClientView) headerRow() fyne.CanvasObject {
 	cell := func(text string, w float32, align fyne.TextAlign) fyne.CanvasObject {
-		l := widget.NewLabelWithStyle(text, align, fyne.TextStyle{Bold: true})
+		l := widget.NewLabelWithStyle(text, align, uitheme.Heading)
 		l.Truncation = fyne.TextTruncateOff
 		return fixedWidth(l, w)
 	}
@@ -323,15 +325,15 @@ func (v *byClientView) headerRow() fyne.CanvasObject {
 
 func (v *byClientView) clientRow(c tprof.ClientSummary) fyne.CanvasObject {
 	open := v.expanded[c.Addr]
-	arrow := "▸"
+	arrow := icons.ChevronRight
 	if open {
-		arrow = "▾"
+		arrow = icons.ChevronDown
 	}
 
 	// Имя устройства в скобках после адреса. Именно так, а не вместо адреса:
 	// ключ группы, фильтра и правил маршрутизации — всё равно IP, и подменять
 	// его на имя значило бы показывать не то, по чему идёт отбор.
-	title := fmt.Sprintf("%s  %s", arrow, c.Addr)
+	title := c.Addr
 	if dev, ok := v.device(c.Addr); ok && dev.Name != "" {
 		title += "  (" + dev.Name + ")"
 	}
@@ -340,7 +342,7 @@ func (v *byClientView) clientRow(c tprof.ClientSummary) fyne.CanvasObject {
 		// ушло мимо VPN частью трафика, а не целиком.
 		title += "  " + locale.T("⚠ mixed outbounds")
 	}
-	head := widget.NewButton(title, func() {
+	head := widget.NewButtonWithIcon(title, arrow, func() {
 		v.expanded[c.Addr] = !v.expanded[c.Addr]
 		v.refresh()
 	})

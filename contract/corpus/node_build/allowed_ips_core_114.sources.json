@@ -1,0 +1,29 @@
+{
+  "_": "Ядро 1.14 без ключа отвергает конфиг.",
+  "core": "1.14.11-lx.61",
+  "sources": [
+    {
+      "kind": "server",
+      "tag": "wg",
+      "enabled": true,
+      "body": {
+        "type": "wireguard",
+        "address": [
+          "10.0.0.2/32"
+        ],
+        "private_key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+        "peers": [
+          {
+            "address": "198.51.100.1",
+            "port": 51820,
+            "public_key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+            "allowed_ips": [
+              "0.0.0.0/0",
+              "::/0"
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

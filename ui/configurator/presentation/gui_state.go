@@ -31,6 +31,7 @@ import (
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
 	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/ui/configurator/treepick"
 )
 
@@ -41,7 +42,7 @@ type RuleWidget struct {
 	// Select пуст.
 	Picker    *treepick.Picker
 	Checkbox  *widget.Check    // Может быть nil, если правило не имеет чекбокса
-	SRSButton *ttwidget.Button // ⬇/🔄/✔️ для SRS: тот же виджет, что fynewidget.HoverForwardTTButton (см. TTWidget)
+	SRSButton *ttwidget.Button // Download/Update наборов: кнопка строки (fynewidget.RowButton)
 	RuleState interface{}      // *models.RuleState - используется interface{} чтобы избежать циклических зависимостей
 }
 
@@ -76,6 +77,11 @@ type GUIState struct {
 	Tabs              *container.AppTabs
 	RulesScroll       *container.Scroll
 	RulesScrollOffset fyne.Position
+	// RulesSelection — выделенная строка списка правил; RulesShown — правила
+	// прошлой пересборки, по ним видно новое. Вкладка пересоздаётся целиком,
+	// поэтому они живут здесь.
+	RulesSelection fynewidget.RowSelection
+	RulesShown     map[interface{}]bool
 
 	// Optional refresh for Sources list (set by CreateSourcesTab); called from SyncModelToGUI.
 	RefreshSourcesList func()

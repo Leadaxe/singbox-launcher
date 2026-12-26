@@ -22,7 +22,9 @@ import (
 
 	"singbox-launcher/core/config/registry"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 	"singbox-launcher/ui/components"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
@@ -250,7 +252,7 @@ type condFrame struct {
 	rows     map[string]fyne.CanvasObject
 	oneOf    *widget.RadioGroup
 	oneOfKey map[string]string // подпись способа → ключ
-	conflict *widget.Label
+	conflict *fynewidget.Label
 	obj      fyne.CanvasObject
 }
 
@@ -266,22 +268,22 @@ func newCondFrame(ctx *ruleFormCtx, cond registry.RuleCondition, values map[stri
 		ctx.changed()
 	}
 
-	// Шапка — одна строка в разрыве верхней линии рамки: название, «any of»,
+	// Шапка — одна строка: название, «any of»,
 	// пометка платформы (усекается, а не переносится), справа крестик.
 	title := widget.NewLabel(locale.T(cond.Label))
-	title.TextStyle = fyne.TextStyle{Bold: true}
+	title.TextStyle = uitheme.Heading
 	left := container.NewHBox(title)
 	if len(cond.Keys) > 1 && !cond.OneOf {
-		anyOf := widget.NewLabel(locale.T("any of"))
+		anyOf := fynewidget.NewLabel(locale.T("any of"))
 		anyOf.Importance = widget.LowImportance
 		left.Add(anyOf)
 	}
-	remove := widget.NewButtonWithIcon("", theme.CancelIcon(), onRemove)
+	remove := fynewidget.NewIconButton(theme.CancelIcon(), locale.T("Delete"), onRemove)
 	remove.Importance = widget.LowImportance
-	var note *widget.Label
+	var note *fynewidget.IconLabel
 	if len(cond.Platforms) > 0 && !condPlatformHas(cond.Platforms, ctx.goos) {
-		note = widget.NewLabel("⚠ " + locale.T("Has no effect on this machine"))
-		note.Importance = widget.WarningImportance
+		note = fynewidget.NewIconLabel(icons.Warning, locale.T("No effect on this machine"))
+		note.Label.Importance = widget.WarningImportance
 	}
 	body := container.NewVBox()
 
@@ -316,7 +318,7 @@ func newCondFrame(ctx *ruleFormCtx, cond registry.RuleCondition, values map[stri
 		f.rows[k.Key] = row
 		body.Add(row)
 	}
-	f.conflict = widget.NewLabel(locale.T(ruleCondConflictText))
+	f.conflict = fynewidget.NewLabel(locale.T(ruleCondConflictText))
 	f.conflict.Wrapping = fyne.TextWrapWord
 	f.conflict.Importance = widget.LowImportance
 	f.conflict.Hide()
@@ -324,7 +326,7 @@ func newCondFrame(ctx *ruleFormCtx, cond registry.RuleCondition, values map[stri
 
 	f.syncOneOf()
 	f.syncConflicts()
-	f.obj = fynewidget.NewLegendPanel(left, note, remove, body)
+	f.obj = fynewidget.NewTitledPanel(left, note, remove, body)
 	return f
 }
 

@@ -17,6 +17,7 @@ import (
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
 )
@@ -103,7 +104,7 @@ func sourceLinkContent(l lxboxlink.Link, preview wizardbusiness.SourcePreview) f
 		lbl.Selectable = true
 		box.Add(lbl)
 	}
-	bold := fyne.TextStyle{Bold: true}
+	bold := uitheme.Heading
 	if len(preview.Subscriptions) > 0 {
 		line(locale.T("Subscription"), bold)
 		if l.Name != "" {

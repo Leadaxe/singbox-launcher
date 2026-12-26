@@ -60,6 +60,8 @@ type draftRejectResult struct {
 	// Accepted — конфиг последнего круга (принятый либо последний кандидат).
 	Accepted string
 	Disabled []core.CoreRejectedNode
+	// Rejected — они же адресами, для записи о сборке.
+	Rejected []core.CoreRejection
 	// Promoted — цикл сам заменил promotePath принятым конфигом. false = файл
 	// на диске остался прежним (отказ не про узел, Stop, проверять нечем), и
 	// записать последний кандидат должен вызывающий. Судить об этом по
@@ -143,6 +145,9 @@ func (p *WizardPresenter) runDraftRejectLoop(first string, promotePath string, n
 		Progress:    composeRejectProgress(ac, progress),
 		ForCheck:    remoteConfigForLocalCheck(target.Normalized().IsRemote(), resourceDir, target.SrsLocalDir, localCoreVersion(ac)),
 	}
+	if !target.Normalized().IsRemote() {
+		in.ForCheck = ac.LocalCheckView()
+	}
 	out, err := core.RunRejectLoop(in)
 	if err != nil {
 		return res, err
@@ -154,7 +159,7 @@ func (p *WizardPresenter) runDraftRejectLoop(first string, promotePath string, n
 	if len(out.AcceptedJSON) > 0 {
 		res.Accepted = string(out.AcceptedJSON)
 	}
-	res.Disabled = out.Disabled
+	res.Disabled, res.Rejected = out.Disabled, disabler.rejected
 	res.Promoted = out.Promoted
 	res.CheckErr = out.CheckErr
 	res.StoppedByHuman = out.StoppedByHuman

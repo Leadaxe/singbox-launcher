@@ -31,6 +31,10 @@ type OwnView struct {
 	Levels []OwnLevel `json:"levels"`
 	// Models — who is asked, in turn.
 	Models []string `json:"models"`
+	// ViaServer — the L×Box server asks the service; ServerName — see
+	// OwnInput.ServerName.
+	ViaServer  bool   `json:"via_server"`
+	ServerName string `json:"server_name,omitempty"`
 	// Checks — the last outcome of every model since the start of the launcher.
 	Checks map[string]ModelCheck `json:"checks,omitempty"`
 
@@ -50,11 +54,14 @@ type OwnInput struct {
 	Level Level
 	// Models — the queues; nil — those of the service.
 	Models map[Level][]string
+	// ViaServer — "Go through the L×Box server"; without a ServerName it does
+	// nothing.
+	ViaServer bool
 }
 
 func (i OwnInput) model(on bool) *ownModel {
 	s := OwnServiceOf(i.Service)
-	o := &ownModel{Service: s.ID, Key: CleanKey(i.Key), Level: validOwnLevel(i.Level), On: on}
+	o := &ownModel{Service: s.ID, Key: CleanKey(i.Key), Level: validOwnLevel(i.Level), On: on, Via: i.ViaServer}
 	if s.Custom {
 		o.Address = CleanAddress(i.Address)
 	}
@@ -80,10 +87,10 @@ func (i OwnInput) Name() string { return i.model(false).name() }
 func (i OwnInput) Place() string { return i.model(false).place() }
 
 func (o ownModel) input() OwnInput {
-	return OwnInput{Service: o.Service, Address: strings.TrimRight(o.base(), "/"), Key: o.Key, Level: o.nearestLevel(), Models: o.Models}
+	return OwnInput{Service: o.Service, Address: strings.TrimRight(o.base(), "/"), Key: o.Key, Level: o.nearestLevel(), Models: o.Models, ViaServer: o.Via}
 }
 
-func (c *Controller) ownView() *OwnView {
+func (c *talk) ownView() *OwnView {
 	own := c.device.Own
 	if own == nil {
 		return nil
@@ -91,9 +98,10 @@ func (c *Controller) ownView() *OwnView {
 	v := &OwnView{
 		On: c.mode() != nil, Service: own.Service, Address: own.base(), Name: own.name(), Place: own.place(), LimitsPage: own.service().LimitsPage,
 		Level: own.nearestLevel(), Levels: own.levels(), Models: own.queue(), Checks: c.checkedOwn.of(*own),
+		ViaServer: own.serverAsks(), ServerName: own.input().ServerName(),
 	}
 	now, usage := time.Now(), c.usage()
-	v.TodayByModel, v.Conversation = usage.on(now), usage.in(c.id)
+	v.TodayByModel, v.Conversation = usage.on(now), c.used
 	for _, u := range v.TodayByModel {
 		v.Today = v.Today.plus(u)
 	}
@@ -174,6 +182,14 @@ func (c *Controller) mode() *ownModel {
 
 // hideChatKeys — the keys of the chat itself leave as labels too.
 func (c *Controller) hideChatKeys() {
+	for _, t := range c.talks {
+		if !t.asleep {
+			t.hideKeys()
+		}
+	}
+}
+
+func (c *talk) hideKeys() {
 	c.labels.collectValue(c.device.Token, OriginOther, "")
 	c.labels.collectValue(c.device.Code, OriginOther, "")
 	for _, key := range c.device.ownKeys() {
@@ -199,6 +215,7 @@ func (c *Controller) ConnectOwn(in OwnInput) ActivateResult {
 		if _, r := c.register(""); !r.OK {
 			return r
 		}
+		c.newAccount()
 		c.device.Active, c.device.OwnOnly = true, true
 	}
 	// A light model errs more often: every change waits for a card. Once, at
@@ -219,7 +236,7 @@ func (c *Controller) ConnectOwn(in OwnInput) ActivateResult {
 		return ActivateResult{OK: true}
 	}
 	if first && free {
-		c.add(&entry{kind: EntryAsksFirst})
+		c.now.add(&entry{kind: EntryAsksFirst})
 	}
 	c.modeChanged(!was)
 	return ActivateResult{OK: true}
@@ -311,14 +328,12 @@ func (c *Controller) setOwnOn(on bool) bool {
 	return true
 }
 
-// UsePromo — "Use the promo code" of a refusal: the regular mode takes the
-// question that was not answered.
-func (c *Controller) UsePromo() {
+func (c *talk) usePromo() {
 	c.mu.Lock()
-	ok := !c.busy && c.setOwnOn(false)
+	ok := !c.busy && c.readOnly() == "" && c.setOwnOn(false)
 	c.mu.Unlock()
 	if ok {
-		c.Retry()
+		c.retry()
 	}
 }
 
@@ -370,7 +385,7 @@ func (c *Controller) DeleteOwn(in OwnInput) bool {
 		c.checkedOwn = ownChecks{}
 	}
 	c.store.writeDevice(c.device)
-	c.keep() // the place of the key in the table of labels
+	c.keepAll() // the place of the key in the table of labels
 	c.changed()
 	return true
 }
@@ -379,30 +394,32 @@ func (c *Controller) DeleteOwn(in OwnInput) bool {
 func (c *Controller) WithoutOwnKey(text string) string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return string(c.labels.withoutOwnKeys([]byte(text)))
+	return string(c.now.labels.withoutOwnKeys([]byte(text)))
 }
 
-// modeChanged — restart: the step on its way does not wait for the own model.
+// modeChanged — restart: the steps on their way do not wait for the own model.
 func (c *Controller) modeChanged(restart bool) {
 	if restart {
-		c.models.cancel()
+		for _, t := range c.talks {
+			t.models.cancel()
+		}
 	}
 	c.hideChatKeys()
-	c.keep()
+	c.keepAll()
 	c.changed()
+}
+
+func (c *Controller) keepAll() {
+	for _, t := range append([]*talk(nil), c.talks...) {
+		t.keep()
+	}
 }
 
 // countUsage — a request reached the provider.
 func (c *Controller) countUsage(model string, tokens int, conversation string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.device.Token == "" {
-		return // the chat is off already, the usage is erased
-	}
-	u := c.usage().plus(model, tokens, time.Now(), conversation, c.id)
-	c.device.OwnUsage = &u
-	c.store.writeDevice(c.device)
-	c.changed()
+	c.addUsage(model, Used{1, tokens}, conversation)
 }
 
 // ─── the exchange ───
@@ -430,6 +447,8 @@ type exchange struct {
 	// patient — there are answers of the computer in the step: a cut is
 	// repeated. checking — "Check connection": one try.
 	patient, checking bool
+	// long — a summary of the conversation: it takes minutes.
+	long bool
 	// noModel — nobody needs the answer (Stop): the model is not asked.
 	noModel bool
 	// cut — its end drops the request to the chat server.
@@ -440,19 +459,20 @@ type exchange struct {
 	keep bool
 
 	took time.Duration // of the last answer of the provider
+	sent *Sent         // the request of that answer
 }
 
 // newQueue — the next question to the own model begins with the first one.
-func (c *Controller) newQueue() {
+func (c *talk) newQueue() {
 	c.queue, c.queueOwn = &modelQueue{}, ownModel{}
 	if c.device.Own != nil {
 		c.queueOwn = *c.device.Own
 	}
 }
 
-func (c *Controller) post(s *step, quiet bool, current func() bool) *reply {
+func (c *talk) post(s *step, quiet bool, current func() bool) *reply {
 	// A repeat of the same step does not begin the queue again.
-	if s != c.queueStep && (s.only(evStart) || hasEvent(s.events, evMessage)) || c.queue == nil ||
+	if s != c.queueStep && (s.only(evStart) || hasEvent(s.events, evMessage, evCompress)) || c.queue == nil ||
 		// Another service, key or list since: how far the old one went says nothing.
 		c.device.Own != nil && !c.device.Own.sameWay(c.queueOwn) {
 		c.newQueue()
@@ -463,7 +483,7 @@ func (c *Controller) post(s *step, quiet bool, current func() bool) *reply {
 	}
 	return c.exchange(&exchange{
 		body: s.body, conversation: c.id, seq: c.seq, answers: s.answers, models: c.models, queue: c.queue,
-		patient: hasEvent(s.events, evResults, evData, evRunCancelled, evContinue), current: current,
+		patient: hasEvent(s.events, evResults, evData, evRunCancelled, evContinue, evCompress), long: s.only(evCompress), current: current,
 		noModel: s.stopped, cut: c.cut,
 		route: c.route, keep: !quiet,
 		mode: func() *ownModel {
@@ -476,7 +496,7 @@ func (c *Controller) post(s *step, quiet bool, current func() bool) *reply {
 	})
 }
 
-// withOwn — the step marked with the mode; a repeat gives the same bytes.
+// withOwn — the request marked with the mode; a repeat gives the same bytes.
 func withOwn(body []byte, own *ownModel) []byte {
 	if own == nil {
 		return body
@@ -487,28 +507,31 @@ func withOwn(body []byte, own *ownModel) []byte {
 	return append(out, '}')
 }
 
-func (c *Controller) exchange(x *exchange) *reply {
+func (c *talk) exchange(x *exchange) *reply {
 	own := x.mode() // the step is finished by the same model
 	var results []any
 	var prints []string
 	// failed — refusals the server did not wait for: after errModelLost they go
 	// to it at once.
 	failed := map[string]map[string]any{}
-	var lostPath PathKind
-	lost, words := 0, "" // of the last refusal
+	// last — what the launcher asked of the provider last: its refusal or a break.
+	last, lost := reply{}, 0
 	for round := 0; round < maxModelRounds; round++ {
-		if now := x.mode(); (now == nil) != (own == nil) {
-			own, results = now, nil // the step begins again in the other mode
+		if now := x.mode(); (now == nil) != (own == nil) || now != nil && now.serverAsks() != own.serverAsks() {
+			own, results, last = now, nil, reply{} // the step begins again in the other mode
 		}
-		body := withOwn(x.body, own)
+		body := x.body
 		if results != nil {
 			body = marshalText(map[string]any{
 				"v": protocolVersion, "conversation": x.conversation, "seq": x.seq, "app": c.app(),
-				"delimiter": c.labels.delimiter, "own_model": own.forServer(),
-				"events": []any{}, "model_results": results,
+				"delimiter": c.labels.delimiter,
+				"events":    []any{}, "model_results": results,
 			})
 		}
-		r := c.deliver(x, body, x.patient || results != nil)
+		r := c.deliver(x, body, own, x.patient || results != nil)
+		if r != nil {
+			c.countServer(x.conversation, x.seq, r.ownUsed) // of a late answer too
+		}
 		if r == nil || !x.current() {
 			return r
 		}
@@ -526,10 +549,13 @@ func (c *Controller) exchange(x *exchange) *reply {
 		}
 		if len(r.modelRequests) == 0 || x.noModel {
 			if r.modelStatus == 0 {
-				r.lostPath = lostPath
+				r.lostPath, r.lostExit = last.lostPath, last.lostExit
 			}
 			if own != nil {
-				r.provider, r.words = own.name(), words
+				words := last.words
+				r.provider, r.words, r.askedModel = own.name(), words, last.askedModel
+				r.placeRefused, r.placePath, r.placeExit = last.placeRefused, last.placePath, last.placeExit
+				r.detail = hideKey(r.detail, own.Key, true)
 				// The chat server gives no words back when it takes a refusal for a
 				// bad key.
 				byKey := r.modelStatus == http.StatusUnauthorized || r.modelStatus == http.StatusForbidden
@@ -539,7 +565,7 @@ func (c *Controller) exchange(x *exchange) *reply {
 			}
 			return r
 		}
-		if own == nil {
+		if own == nil || own.serverAsks() {
 			break // not asked for
 		}
 		if x.mode() == nil {
@@ -581,10 +607,16 @@ func (c *Controller) exchange(x *exchange) *reply {
 			all.Wait()
 			for n, i := range ask {
 				if n == 0 {
-					lostPath = ""
+					last = reply{}
 				}
+				last.askedModel, last.words = answers[i].model, answers[i].words
+				// Now: later another way may be chosen.
 				if answers[i].noConnection {
-					lostPath = c.opts.Host.path(asked.base()) // now: later another way may be chosen
+					last.lostPath, last.lostExit = c.opts.Host.way(asked.base(), answers[i].sent)
+				}
+				if answers[i].place {
+					last.placeRefused = true
+					last.placePath, last.placeExit = c.opts.Host.way(asked.base(), answers[i].sent)
 				}
 			}
 		})
@@ -593,9 +625,8 @@ func (c *Controller) exchange(x *exchange) *reply {
 		}
 		for _, i := range ask {
 			if answers[i].took > 0 {
-				x.took = answers[i].took
+				x.took, x.sent = answers[i].took, answers[i].sent
 			}
-			words = answers[i].words
 			if answers[i].ok {
 				x.answers[prints[i]] = answers[i].event
 			}
@@ -610,12 +641,19 @@ func (c *Controller) exchange(x *exchange) *reply {
 
 // deliver — one request of a step to the chat server. patient — losing it would
 // be a pity: a cut is repeated by itself. All the tries have one time limit.
-func (c *Controller) deliver(x *exchange, body []byte, patient bool) *reply {
+func (c *talk) deliver(x *exchange, body []byte, own *ownModel, patient bool) *reply {
 	at, token := c.address(), c.device.Token
-	// The journals leave as they are, but the key of the own model never does.
+	// The journals leave as they are, but the key of the own model does not; the
+	// mode is written after it, with the key when the server asks the service.
 	labels := c.labels
-	c.outside(func() { body = labels.withoutOwnKeys(body) })
-	deadline := time.Now().Add(c.client.stepLimit)
+	c.outside(func() { body = withOwn(labels.withoutOwnKeys(body), own) })
+	limit := c.client.stepLimit
+	if own != nil && own.serverAsks() {
+		limit = limit * 8 / 5 // the server tries the models: up to 25 s each, up to 50 the last one
+	} else if x.long {
+		limit = limit * 6 / 5
+	}
+	deadline := time.Now().Add(limit)
 	for i := 0; ; i++ {
 		var r *reply
 		relay, viaRelay := x.route.relay, false
@@ -643,10 +681,17 @@ func (c *Controller) deliver(x *exchange, body []byte, patient bool) *reply {
 }
 
 // addOwnNotice — the provider refused or was not reached.
-func (c *Controller) addOwnNotice(r *reply) {
+func (c *talk) addOwnNotice(r *reply) {
 	e := &entry{
 		kind: EntryNotice, notice: NoticeOwnModel, text: r.errorMessage, detail: r.detail,
-		modelLimit: r.errorCode == errOwnModelLimit, path: r.lostPath, provider: r.provider,
+		modelLimit: r.errorCode == errOwnModelLimit, path: r.lostPath, exit: r.lostExit, provider: r.provider,
+		model: r.askedModel,
+	}
+	if e.path == "" && r.placeRefused {
+		e.path, e.exit, e.answered = r.placePath, r.placeExit, true
+	}
+	if own := c.mode(); own != nil {
+		e.askServer = own.offersServer(r)
 	}
 	if r.retryAfter > 0 {
 		e.retryAt = time.Now().Add(r.retryAfter)
@@ -663,6 +708,7 @@ type ServerCheck struct {
 	Backup bool          `json:"backup,omitempty"`
 	Took   time.Duration `json:"took_ns"`
 	Path   PathKind      `json:"path"`
+	Exit   *PathExit     `json:"exit,omitempty"`
 }
 
 // ModelState — how the check of the model ended.
@@ -683,6 +729,9 @@ type ModelCheck struct {
 	Model string        `json:"model,omitempty"` // which one was asked
 	Took  time.Duration `json:"took_ns,omitempty"`
 	Path  PathKind      `json:"path,omitempty"`
+	Exit  *PathExit     `json:"exit,omitempty"`
+	// AskServer — see Entry.
+	AskServer string `json:"ask_server,omitempty"`
 	// Offline — the chat server was lost meanwhile. Message — its words, Detail
 	// — those of the provider.
 	Offline bool `json:"offline,omitempty"`
@@ -712,11 +761,12 @@ type LinkCheck struct {
 // ownChecks — the outcomes of the models of one key at one address.
 type ownChecks struct {
 	place, key string
+	via        bool // asked by the L×Box server
 	models     map[string]ModelCheck
 }
 
 func (k ownChecks) of(own ownModel) map[string]ModelCheck {
-	if k.place != own.place() || k.key != own.Key {
+	if k.place != own.place() || k.key != own.Key || k.via != own.serverAsks() {
 		return nil
 	}
 	out := map[string]ModelCheck{}
@@ -743,11 +793,7 @@ func (c *Controller) ListModels(ctx context.Context, in OwnInput) ModelList {
 	return c.checks.list(ctx, own)
 }
 
-// CheckLink checks the chat server and, with in, every model of the own service
-// as entered, each in a conversation of its own that does not touch the current
-// one: every model spends a request of the key. show gets every
-// new line. Blocks; a check begun before is dropped.
-func (c *Controller) CheckLink(in *OwnInput, show func(LinkCheck)) LinkCheck {
+func (c *talk) checkLinkOf(in *OwnInput, show func(LinkCheck)) LinkCheck {
 	c.CancelCheck()
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -764,7 +810,8 @@ func (c *Controller) CheckLink(in *OwnInput, show func(LinkCheck)) LinkCheck {
 	at := c.address()
 	c.outside(func() {
 		p := c.client.probe(at)
-		check.Server = &ServerCheck{OK: p.ok, Backup: p.backup, Took: p.took, Path: c.opts.Host.path(p.url)}
+		check.Server = &ServerCheck{OK: p.ok, Backup: p.backup, Took: p.took}
+		check.Server.Path, check.Server.Exit = c.opts.Host.way(p.url, p.sent)
 	})
 	if in == nil || !check.Server.OK || !current() {
 		check.Running = false
@@ -788,7 +835,7 @@ func (c *Controller) CheckLink(in *OwnInput, show func(LinkCheck)) LinkCheck {
 			return check
 		}
 	}
-	outcomes := ownChecks{place: own.place(), key: own.Key, models: map[string]ModelCheck{}}
+	outcomes := ownChecks{place: own.place(), key: own.Key, via: own.serverAsks(), models: map[string]ModelCheck{}}
 	for _, name := range own.all() {
 		one := own
 		one.Level, one.Models = LevelLow, map[Level][]string{LevelLow: {name}}
@@ -804,7 +851,7 @@ func (c *Controller) CheckLink(in *OwnInput, show func(LinkCheck)) LinkCheck {
 			check.Model = &this
 		}
 		outcomes.models[name] = m
-		c.checkedOwn = outcomes.copied()
+		c.Controller.checkedOwn = outcomes.copied()
 		tell()
 		if !more {
 			break
@@ -825,7 +872,7 @@ func (c *Controller) CancelCheck() {
 }
 
 func (k ownChecks) copied() ownChecks {
-	out := ownChecks{place: k.place, key: k.key, models: map[string]ModelCheck{}}
+	out := ownChecks{place: k.place, key: k.key, via: k.via, models: map[string]ModelCheck{}}
 	for name, m := range k.models {
 		out.models[name] = m
 	}
@@ -834,7 +881,7 @@ func (k ownChecks) copied() ownChecks {
 
 // checkOwn — one model. more — it makes sense to check the next one: the key is
 // accepted and there is a connection.
-func (c *Controller) checkOwn(own ownModel, current func() bool) (m ModelCheck, more bool) {
+func (c *talk) checkOwn(own ownModel, current func() bool) (m ModelCheck, more bool) {
 	x := &exchange{
 		conversation: "c_" + randomString(conversationAlphabet, 24), seq: 1,
 		mode:    func() *ownModel { copied := own; return &copied },
@@ -853,9 +900,13 @@ func (c *Controller) checkOwn(own ownModel, current func() bool) (m ModelCheck, 
 	if r.retryAfter > 0 {
 		m.RetryAt = timePtr(time.Now().Add(r.retryAfter))
 	}
-	m.Path = r.lostPath
-	if m.Path == "" {
-		c.outside(func() { m.Path = c.opts.Host.path(own.base()) })
+	m.AskServer = own.offersServer(r)
+	m.Path, m.Exit = r.lostPath, r.lostExit
+	switch {
+	case own.serverAsks():
+		m.Path = PathServer
+	case m.Path == "":
+		c.outside(func() { m.Path, m.Exit = c.opts.Host.way(own.base(), x.sent) })
 	}
 	tools, answered := r.check["tools"].(bool)
 	switch {
@@ -866,7 +917,7 @@ func (c *Controller) checkOwn(own ownModel, current func() bool) (m ModelCheck, 
 	case r.modelStatus >= 0:
 		m.State = ModelRefused
 		// 403 of a custom address may be about this model only.
-		more = !aboutPlaceRe.MatchString(r.words) && (r.errorCode != errOwnModelKey || own.service().Custom && r.modelStatus == http.StatusForbidden)
+		more = r.errorCode != errOwnModelKey || own.service().Custom && r.modelStatus == http.StatusForbidden
 	}
 	return m, more
 }
@@ -874,23 +925,11 @@ func (c *Controller) checkOwn(own ownModel, current func() bool) (m ModelCheck, 
 // register binds this computer to the chat server; no code — for an own model.
 // used — spent of the limit of the code.
 func (c *Controller) register(code string) (used int, result ActivateResult) {
-	if c.device.Token == "" {
-		token, err := newToken()
-		if err != nil {
-			return 0, ActivateResult{Code: "storage", Message: err.Error()}
-		}
-		// The token goes to the disk before the request: the answer may be lost,
-		// and the repeat must go with the same one.
-		c.device.Token = token
-		c.store.writeDevice(c.device)
-		c.outside(func() { err = c.store.flush() })
-		if err != nil {
-			c.device.Token = ""
-			return 0, ActivateResult{Code: "storage", Message: err.Error()}
-		}
+	if err := c.ensureToken(); err != nil {
+		return 0, ActivateResult{Code: "storage", Message: err.Error()}
 	}
 	var r *reply
-	at, token, app, relay := c.address(), c.device.Token, c.app(), c.route.relay
+	at, token, app, relay := c.address(), c.device.Token, c.app(), c.now.route.relay
 	c.outside(func() { r = c.client.activate(at, strings.TrimSpace(code), token, app, relay) })
 	switch {
 	case r == nil:
@@ -906,7 +945,11 @@ func (c *Controller) register(code string) (used int, result ActivateResult) {
 // welcome — the chat has been turned on: a clean conversation, the assistant
 // greets first.
 func (c *Controller) welcome() {
-	c.clear(false)
-	c.next = append(c.next, event{"type": evStart})
-	c.startPump()
+	c.closed = false
+	t := c.fresh()
+	c.show(t)
+	c.hideChatKeys()
+	t.next = append(t.next, event{"type": evStart})
+	t.startPump()
+	c.changed()
 }

@@ -189,6 +189,12 @@ func RebuildMachineConfig(machineID string) (string, error) {
 	if !stateStore.StateExists("") {
 		return "", fmt.Errorf("machine %q has no saved state", machineID)
 	}
+	// Своя копия для записи о сборке: модель правит загруженное. Читается
+	// первой: правка между чтениями оставит конфиг «устаревшим», а не наоборот.
+	builtFrom, err := corestate.Load(platform.GetWizardStatePathFor(ac.FileService.Layout.Data, constants.ConfigTargetRemote, machineID))
+	if err != nil {
+		return "", err
+	}
 	stateFile, err := stateStore.LoadCurrentState()
 	if err != nil {
 		return "", err
@@ -207,7 +213,7 @@ func RebuildMachineConfig(machineID string) (string, error) {
 	// Корень состояния tailnet (путь НА МАШИНЕ, SPEC 122) ставить не нужно:
 	// разбор узлов берёт его из model.Target этой сборки (SPEC 178), и окна
 	// Конфигуратора других целей его не видят.
-	return presenter.WriteRemoteConfig()
+	return presenter.WriteRemoteConfig(builtFrom)
 }
 
 // showConfigWizardFor — общая точка обоих входов Мастера (Local и
@@ -661,7 +667,6 @@ func createNavigationButtons(presenter *wizardpresentation.WizardPresenter, guiS
 	guiState.CloseButton = widget.NewButton(locale.T("Close"), func() {
 		handleCloseButton(presenter, guiState, guiState.Window)
 	})
-	guiState.CloseButton.Importance = widget.HighImportance
 
 	guiState.PrevButton = widget.NewButton(locale.T("Prev"), func() {
 		if *currentTabIndex > 0 {
@@ -669,7 +674,6 @@ func createNavigationButtons(presenter *wizardpresentation.WizardPresenter, guiS
 			tabs.Select(tabs.Items[*currentTabIndex])
 		}
 	})
-	guiState.PrevButton.Importance = widget.HighImportance
 
 	guiState.NextButton = widget.NewButton(locale.T("Next"), func() {
 		if *currentTabIndex < len(tabs.Items)-1 {

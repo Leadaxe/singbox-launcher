@@ -61,6 +61,36 @@ type ProxyListPanel struct {
 	// (servers_node_info_wireguard.go). Кеш трогается только в UI-потоке.
 	endpointPoll   *proxyAutoRefresh
 	endpointStates map[string]services.EndpointStatus
+	// networksPoll — состав NETWORKS (networks_direction.go).
+	networksPoll *proxyAutoRefresh
+
+	// refreshChangedRows перерисовывает список, если видимые строки разошлись
+	// с данными: любой Refresh рисует всё окно, и тикеры зовут его только на
+	// перемену. Только UI-поток.
+	refreshChangedRows func()
+	// onServersChanged — перемена в списке или выборе; тот, кто показывает
+	// используемый сервер вне списка, сверяет своё. Только UI-поток.
+	onServersChanged func()
+	// errorLine — последняя ошибка связи с ядром.
+	errorLine *errorStatusLine
+}
+
+// SetTabActive сообщает опросам панели, на экране ли её вкладка.
+func (p *ProxyListPanel) SetTabActive(on bool) {
+	if p == nil {
+		return
+	}
+	p.endpointPoll.SetTabActive(on)
+	p.networksPoll.SetTabActive(on)
+}
+
+// SetWindowVisible сообщает опросам панели, видно ли окно.
+func (p *ProxyListPanel) SetWindowVisible(on bool) {
+	if p == nil {
+		return
+	}
+	p.endpointPoll.SetWindowVisible(on)
+	p.networksPoll.SetWindowVisible(on)
 }
 
 // AutoRefresh возвращает тикер авто-обновления панели (nil на Local).

@@ -17,6 +17,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core/config/nodeflow"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/nodewarn"
 	"singbox-launcher/ui/configurator/tailscaledoc"
@@ -54,18 +55,19 @@ type tailscaleFields struct {
 	authKey    *widget.Entry
 	controlURL *widget.Entry
 	hostname   *widget.Entry
-	ephemeral  *widget.Check
-	acceptRts  *widget.Check
-	taildrop   *widget.Check
+	ephemeral  *fynewidget.Switch
+	acceptRts  *fynewidget.Switch
+	taildrop   *fynewidget.Switch
 	exitNode   *widget.Entry
-	advExit    *widget.Check
+	advExit    *fynewidget.Switch
 	advRoutes  *widget.Entry
 	advTags    *widget.Entry
 	box        *fyne.Container
 
 	// exitNodeRow держится отдельно от box, чтобы гасить строку целиком
 	// вместе с её подписью (§ «две роли исключают друг друга» ниже).
-	exitNodeRow *fyne.Container
+	exitNodeRow *fynewidget.SettingsRow
+	roles       *fynewidget.SettingsBlock
 }
 
 // buildTailscaleFields собирает блок полей. onChange зовётся на каждую правку
@@ -93,11 +95,11 @@ func buildTailscaleFields(onChange func()) *tailscaleFields {
 	t.advRoutes = mk(locale.T("optional — CIDR list, comma-separated"))
 	t.advTags = mk(locale.T("optional — tag:name list, comma-separated"))
 
-	t.ephemeral = widget.NewCheck(locale.T("Ephemeral node (removed from the tailnet when it goes offline)"), func(bool) { onChange() })
-	t.acceptRts = widget.NewCheck(locale.T("Accept routes advertised by other nodes"), func(bool) { onChange() })
+	t.ephemeral = fynewidget.NewSwitch(func(bool) { onChange() })
+	t.acceptRts = fynewidget.NewSwitch(func(bool) { onChange() })
 	// «Allow Taildrop» по умолчанию выключено (контракт 1.1.150): галка
 	// пишет явное disable_taildrop: false, без неё сборка выключает Taildrop.
-	t.taildrop = widget.NewCheck(locale.T("Allow Taildrop (send and receive files)"), func(bool) { onChange() })
+	t.taildrop = fynewidget.NewSwitch(func(bool) { onChange() })
 
 	// Две роли исключают друг друга: ядро отказывается стартовать с
 	// `advertise_exit_node` и непустым `exit_node` разом (protocol/tailscale
@@ -106,36 +108,39 @@ func buildTailscaleFields(onChange func()) *tailscaleFields {
 	// её не ловит — падает только запуск (ловушка
 	// chain-check-misses-start-errors). Поэтому форма не даёт собрать такую
 	// пару вовсе: галка «быть выходом» гасит строку «пользоваться выходом».
-	t.advExit = widget.NewCheck(locale.T("Advertise this node as an exit node"), func(bool) {
+	t.advExit = fynewidget.NewSwitch(func(bool) {
 		t.syncExitRole()
 		onChange()
 	})
 
-	note := widget.NewLabel(locale.T(addServerTailscaleNoteText))
-	note.Wrapping = fyne.TextWrapWord
-
-	advNote := widget.NewLabel(locale.T(addServerTailscaleAdvertiseNoteText))
-	advNote.Wrapping = fyne.TextWrapWord
-
-	t.exitNodeRow = labeledRow(locale.T("Exit node"), tailscaledoc.With(t.exitNode, tailscaledoc.UseExitNodeURL))
-
-	t.box = container.NewVBox(
-		labeledRow(locale.T("Auth key"), tailscaledoc.With(t.authKey, tailscaledoc.AuthKeyURL)),
-		note,
-		labeledRow(locale.T("Control URL"), tailscaledoc.With(t.controlURL, tailscaledoc.ControlURLURL)),
-		labeledRow(locale.T("Hostname"), tailscaledoc.With(t.hostname, tailscaledoc.HostnameURL)),
-		tailscaledoc.With(t.ephemeral, tailscaledoc.EphemeralURL),
-		tailscaledoc.With(t.acceptRts, tailscaledoc.SubnetRoutesURL),
-		tailscaledoc.With(t.taildrop, tailscaledoc.TaildropURL),
-		widget.NewSeparator(),
-		// Галка-переключатель роли стоит НАД тем, что от неё зависит: скрытые
-		// ею строки лежат ниже, поэтому переключение не двигает саму галку
-		// под курсором — уезжает только хвост формы.
-		tailscaledoc.With(t.advExit, tailscaledoc.AdvertiseExitURL),
-		labeledRow(locale.T("Advertise routes"), tailscaledoc.With(t.advRoutes, tailscaledoc.SubnetRoutesURL)),
-		labeledRow(locale.T("ACL tags"), tailscaledoc.With(t.advTags, tailscaledoc.TagsURL)),
+	field := func(name, note string, e *widget.Entry, url string) *fynewidget.SettingsRow {
+		return fynewidget.NewSettingsRow(name, note, container.NewHBox(
+			container.NewCenter(tailscaledoc.Button(url)), fynewidget.FixedWidth(nodeFormFieldWidth, e)))
+	}
+	toggle := func(name string, sw *fynewidget.Switch, url string) *fynewidget.SettingsRow {
+		row := fynewidget.NewSettingsRow(name, "", container.NewHBox(container.NewCenter(tailscaledoc.Button(url)), sw))
+		row.Switch = sw
+		return row
+	}
+	t.exitNodeRow = field(locale.T("Exit node"), "", t.exitNode, tailscaledoc.UseExitNodeURL)
+	// Переключатель роли стоит НАД тем, что от него зависит: скрытая им строка
+	// лежит ниже, и переключение не двигает его из-под курсора.
+	t.roles = fynewidget.NewSettingsBlock("",
+		toggle(locale.T("Advertise this node as an exit node"), t.advExit, tailscaledoc.AdvertiseExitURL),
+		field(locale.T("Advertise routes"), "", t.advRoutes, tailscaledoc.SubnetRoutesURL),
+		field(locale.T("ACL tags"), "", t.advTags, tailscaledoc.TagsURL),
 		t.exitNodeRow,
-		advNote,
+	).WithNote(locale.T(addServerTailscaleAdvertiseNoteText))
+	t.box = fynewidget.NewCards(
+		fynewidget.NewSettingsBlock("",
+			field(locale.T("Auth key"), locale.T(addServerTailscaleNoteText), t.authKey, tailscaledoc.AuthKeyURL),
+			field(locale.T("Control URL"), "", t.controlURL, tailscaledoc.ControlURLURL),
+			field(locale.T("Hostname"), "", t.hostname, tailscaledoc.HostnameURL),
+			toggle(locale.T("Ephemeral node (removed from the tailnet when it goes offline)"), t.ephemeral, tailscaledoc.EphemeralURL),
+			toggle(locale.T("Accept routes advertised by other nodes"), t.acceptRts, tailscaledoc.SubnetRoutesURL),
+			toggle(locale.T("Allow Taildrop (send and receive files)"), t.taildrop, tailscaledoc.TaildropURL),
+		),
+		t.roles,
 	)
 	t.syncExitRole()
 	t.box.Hide()
@@ -151,11 +156,8 @@ func buildTailscaleFields(onChange func()) *tailscaleFields {
 // и поле на трафик не влияет. Локальную сеть мимо выхода пускает пресет
 // шаблона «Private IPs»; само поле принимается только из JSON.
 func (t *tailscaleFields) syncExitRole() {
-	if t.advExit.Checked {
-		t.exitNodeRow.Hide()
-		return
-	}
-	t.exitNodeRow.Show()
+	t.exitNodeRow.Hidden = t.advExit.Checked
+	t.roles.Refresh()
 }
 
 // tailscaleDocument собирает документ узла: один endpoint.

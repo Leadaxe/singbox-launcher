@@ -103,6 +103,10 @@ type BuildContext struct {
 	// которой нет в конфиге (как в L×Box, задача 784). Заводит
 	// buildOrderedSections, пишут секции dns и route.
 	routeLosses *routeLosses
+
+	// allOutbounds — исходящие и endpoint'ы итогового конфига; ставит
+	// buildOrderedSections перед обходом секций.
+	allOutbounds []json.RawMessage
 }
 
 // TargetSpecFromState (SPEC 097) — TargetSpec из meta-полей state'а.
@@ -151,6 +155,9 @@ type Result struct {
 	// позиций ≥ 1.
 	GraphWarnings []GraphWarning
 
+	// DroppedNodes — записи, снятые последним рубежом: финальный тег → почему.
+	DroppedNodes map[string]string
+
 	// RuleTargetsMissing — правила маршрута, снятые сборкой: их цели нет в
 	// конфиге (контракт 1.1.194, `rule_target_missing`; как в L×Box).
 	RuleTargetsMissing []RuleTargetMissing
@@ -174,6 +181,10 @@ type Result struct {
 	// template_degraded, иначе о мусоре в MTU пользователь узнаёт только из
 	// отказа ядра. Отсортированы, без дублей по паре (код, параметры).
 	TemplateWarnings []template.TemplateWarning
+
+	// DNSRuleChanges — DNS-правила, у которых под ядро 1.15 сняты IP-адреса или
+	// strategy, и снятые целиком (dns_domains.go).
+	DNSRuleChanges []DNSRuleChange
 
 	// MixinChangedTags — узлы, чьё тело добавили или изменили миксины: отказ
 	// ядра на таком узле его не выключает (WithoutMixinChanged).
@@ -220,13 +231,16 @@ func (e *ErrInvalidInputs) Error() string {
 // миксина — *mixin.Error: конфига нет.
 func BuildConfig(ctx BuildContext) (Result, error) {
 	res, mixed, err := buildAndMix(ctx)
-	if err != nil || mixed == nil {
+	if err != nil {
 		return res, err
 	}
-	if len(mixed.Issues) > 0 {
-		return Result{}, &mixin.Error{Issues: mixed.Issues}
+	if mixed != nil {
+		if len(mixed.Issues) > 0 {
+			return Result{}, &mixin.Error{Issues: mixed.Issues}
+		}
+		res.ConfigJSON, res.MixinChangedTags = mixed.JSON, mixed.ChangedTags
 	}
-	res.ConfigJSON, res.MixinChangedTags = mixed.JSON, mixed.ChangedTags
+	dnsRulesByDomains(ctx, &res) // по итогу: DNS-правило мог добавить миксин
 	return res, nil
 }
 
@@ -314,6 +328,7 @@ func buildWithoutMixins(ctx BuildContext) (Result, error) {
 	res.ExcludedSources = losses.excluded
 	res.DetourStripped = losses.stripped
 	res.GraphWarnings = losses.warnings
+	res.DroppedNodes = losses.dropped
 	res.RuleTargetsMissing = losses.route.rules
 	res.RouteFinalLost = losses.route.final
 	res.DNSDetoursMissing = losses.route.dnsDetours
@@ -611,6 +626,7 @@ func buildOrderedSections(ctx BuildContext, cfg map[string]json.RawMessage, orde
 	}
 
 	ctx.Cache, cfg, order = promoteNodesForTarget(nodesForTarget(ctx), cfg, order, ctx.Target)
+	ctx.allOutbounds = allOutboundsOf(cfg, ctx.Cache)
 
 	for _, key := range order {
 		raw, ok := cfg[key]
@@ -872,7 +888,7 @@ func nodesForTarget(ctx BuildContext) *ParsedCache {
 	}
 	if cache != nil {
 		c := *cache
-		c.Endpoints = adaptNodesForTarget(c.Endpoints, ctx.Target)
+		c.Endpoints = nodeflow.OmitDefaults(adaptNodesForTarget(c.Endpoints, ctx.Target), targetCoreVersion(ctx.Target))
 		cache = &c
 	}
 	return cache
@@ -891,9 +907,12 @@ func promoteNodesForTarget(cache *ParsedCache, cfg map[string]json.RawMessage, o
 		root[k] = v
 	}
 	version := targetCoreVersion(target)
-	keep, moved, dropped := nodeflow.PromoteNodes(root, cache.Outbounds, cache.Endpoints, version)
+	keep, moved, dropped, notes := nodeflow.PromoteNodes(root, cache.Outbounds, cache.Endpoints, version)
 	for _, d := range dropped {
 		debuglog.WarnLog("Build gate: node %q left out of the config for core %s: %s", d.Tag, version, d.Reason)
+	}
+	for _, n := range notes {
+		debuglog.WarnLog("Build gate: node %q goes to core %s without %s (%s): the core has no such setting", n.Tag, version, n.Path, n.Code)
 	}
 	if len(moved)+len(dropped) == 0 {
 		return cache, cfg, order
@@ -987,7 +1006,9 @@ func buildSection(ctx BuildContext, key string, raw json.RawMessage, finalOutbou
 		// второй линией, — замена (без резолвера ядро не стартует).
 		merged = ctx.dnsFailClosed.healResolversInSection(merged, "route")
 		merged = ctx.dnsServers.healRouteResolver(merged)
-		return FormatSectionJSON(adaptSectionForTarget("route", merged, ctx.Target), 2)
+		merged = adaptSectionForTarget("route", merged, ctx.Target)
+		merged, _ = nodeflow.AdaptRuleSetsForCore(merged, ctx.allOutbounds, targetCoreVersion(ctx.Target))
+		return FormatSectionJSON(merged, 2)
 	default:
 		formatted, err := FormatSectionJSON(raw, 2)
 		if err != nil {
@@ -996,6 +1017,21 @@ func buildSection(ctx BuildContext, key string, raw json.RawMessage, finalOutbou
 		}
 		return formatted, nil
 	}
+}
+
+// allOutboundsOf — исходящие и endpoint'ы шаблона и собранных узлов.
+func allOutboundsOf(cfg map[string]json.RawMessage, cache *ParsedCache) []json.RawMessage {
+	var out, list []json.RawMessage
+	for _, key := range []string{"outbounds", "endpoints"} {
+		list = nil
+		if json.Unmarshal(cfg[key], &list) == nil {
+			out = append(out, list...)
+		}
+	}
+	if cache != nil {
+		out = append(append(out, cache.Outbounds...), cache.Endpoints...)
+	}
+	return out
 }
 
 // passThroughSection — секция шаблона без своего обработчика в buildSection.

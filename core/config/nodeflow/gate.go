@@ -38,6 +38,9 @@ type CoreRefusal struct {
 	Path string
 	// Reason — причина словами (лог сборки, отчёт, статус обновления).
 	Reason string
+	// Params — подстановки кода, когда о каждом узле говорит своя запись отчёта
+	// (связь набора полей); nil — узлы считаются вместе.
+	Params map[string]string
 }
 
 // NodeCoreRefusal — годится ли узел схемы scheme с телом body ядру core.
@@ -66,6 +69,15 @@ func NodeCoreRefusal(scheme string, body map[string]interface{}, core CoreInfo) 
 	}
 	if refusal := successorRefusal(schema.Successor, body, core.Version); refusal != nil {
 		return refusal
+	}
+	// Связь, которую ядро проверяет при запуске, судится и на сборке (контракт
+	// 1.1.271): тело могло быть записано раньше правила.
+	if w := hardOverlap(reg, schema.Relations, body); w != nil {
+		text := w.Code
+		if _, t, ok := reg.WarningText(w.Code, locale.GetLang(), w.Params); ok {
+			text = t
+		}
+		return &CoreRefusal{Code: w.Code, Path: w.Path, Reason: text, Params: w.Params}
 	}
 	var refusal *CoreRefusal
 	reg.WalkPresent(scheme, body, func(path string, f *registry.Field, v interface{}) {
@@ -225,6 +237,13 @@ func (g *gate) object(prefix string, order []string, fields map[string]*registry
 			delete(m, name)
 			g.dropped = append(g.dropped, path)
 			continue
+		}
+		if f.LineTags != nil {
+			if _, ok := badLineTag(f.LineTags, m[name], &g.core); !ok {
+				delete(m, name)
+				g.dropped = append(g.dropped, path)
+				continue
+			}
 		}
 		inner, ok := m[name].(map[string]interface{})
 		if !ok {

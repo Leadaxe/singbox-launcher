@@ -1,7 +1,7 @@
 // File rules_unified_rows.go — единый renderer строк правил для Rules tab.
 //
 // Обходит model.RuleOrder в порядке слотов; для каждого slot dispatch'ит:
-//   - SlotKindCustom → существующий tile builder из rules_tab.go (rules_box.Add)
+//   - SlotKindCustom → построитель строки из rules_tab.go
 //     для одного CustomRule (legacy inline/srs)
 //   - SlotKindPresetRef → preset-ref tile (см. ниже)
 //
@@ -16,16 +16,14 @@ import (
 	"sort"
 	"strings"
 
-	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
-	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
 	"singbox-launcher/core/services"
 	wizardtemplate "singbox-launcher/core/template"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
@@ -35,7 +33,7 @@ import (
 
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
 const (
-	rulesTooltipSrsMissingEnabledText = "Rule-set file not downloaded — this rule won't work until the SRS is fetched. The launcher is downloading it in the background; you can also click ⬇ upd to retry."
+	rulesTooltipSrsMissingEnabledText = "Rule-set file not downloaded — this rule won't work until the SRS is fetched. The launcher is downloading it in the background; you can also click Download to retry."
 )
 
 // buildUnifiedRuleRows — один обход через RuleOrder, рендерит tile per slot.
@@ -45,8 +43,7 @@ func buildUnifiedRuleRows(
 	guiState *wizardpresentation.GUIState,
 	availableOutbounds []string,
 	showAddRuleDialog ShowAddRuleDialogFunc,
-	rulesBox *fyne.Container,
-	dragGroup *fynewidget.DragReorderGroup,
+	rows *rowList,
 ) {
 	for slotIdx, slot := range model.RuleOrder {
 		switch slot.Kind {
@@ -54,18 +51,17 @@ func buildUnifiedRuleRows(
 			if slot.Index < 0 || slot.Index >= len(model.CustomRules) {
 				continue
 			}
-			buildSingleCustomRuleRow(presenter, model, guiState, availableOutbounds, showAddRuleDialog, rulesBox, slot.Index, slotIdx, dragGroup)
+			buildSingleCustomRuleRow(presenter, model, guiState, availableOutbounds, showAddRuleDialog, rows, slot.Index, slotIdx)
 		case wizardmodels.SlotKindPresetRef:
 			if slot.Index < 0 || slot.Index >= len(model.PresetRefs) {
 				continue
 			}
-			buildSinglePresetRefRow(presenter, model, guiState, availableOutbounds, showAddRuleDialog, rulesBox, slot.Index, slotIdx, dragGroup)
+			buildSinglePresetRefRow(presenter, model, guiState, availableOutbounds, showAddRuleDialog, rows, slot.Index, slotIdx)
 		}
 	}
 }
 
 // buildSinglePresetRefRow рисует tile для одного preset-ref'а (kind=preset).
-// Tile match что у CustomRule tile: drag ↑↓ / enable / label+summary / edit / delete.
 // Drag оперирует индексами model.RuleOrder.
 //
 // availableOutbounds — список outbound tag'ов; если preset имеет **ровно одну**
@@ -78,10 +74,9 @@ func buildSinglePresetRefRow(
 	guiState *wizardpresentation.GUIState,
 	availableOutbounds []string,
 	showAddRuleDialog ShowAddRuleDialogFunc,
-	rulesBox *fyne.Container,
+	rows *rowList,
 	refIdx int,
 	slotIdx int,
-	dragGroup *fynewidget.DragReorderGroup,
 ) {
 	pr := model.PresetRefs[refIdx]
 
@@ -96,11 +91,10 @@ func buildSinglePresetRefRow(
 		}
 	}
 
-	labelText, brokenRef := presetTileLabel(pr, tplPreset)
-	// LxBox §578, SPEC 166: у пресета с обходом узлов (for_each_node /
-	// for_each_node_do) строка называет узлы, прошедшие его #filter.
-	if served := wizardbusiness.PresetServedTags(model, tplPreset, pr.Vars); served != nil {
-		labelText += "  ·  " + wizardbusiness.PresetServedNodesLabel(served)
+	brokenRef := tplPreset == nil
+	name := pr.Ref
+	if !brokenRef {
+		name = tplPreset.DisplayLabel()
 	}
 	srsEntries := presetRefSRSEntries(pr, tplPreset)
 	// SPEC 185: в режиме remote наборы качает ядро — кнопки и гейта нет.
@@ -120,21 +114,10 @@ func buildSinglePresetRefRow(
 	systemRule := tplPreset != nil && !tplPreset.IsSortable()
 	movable := tplPreset == nil || tplPreset.IsSortableWith(pr.Vars)
 
-	// HoverRow + rowGetter — тот же паттерн что в buildSingleCustomRuleRow
-	// (rules_tab.go::247): hover-подсветка всего ряда, label с tooltip,
-	// HoverForwardButton'ы прокидывают hover-event'ы из дочерних виджетов на
-	// HoverRow, чтобы вся строка подсвечивалась при наведении на любую кнопку.
-	var row *fynewidget.HoverRow
-	rowGetter := func() *fynewidget.HoverRow { return row }
-
-	label := ttwidget.NewLabel(labelText)
-	label.Wrapping = fyne.TextWrapOff
-	label.Truncation = fyne.TextTruncateEllipsis
-	if tplPreset != nil {
-		if d := strings.TrimSpace(tplPreset.Description); d != "" {
-			label.SetToolTip(d)
-		}
-	}
+	row := fynewidget.NewListRow()
+	row.SetName(icons.Link, name, "")
+	row.ToolTip = name
+	row.Off = !pr.Enabled
 
 	// Inline outbound selector: показываем если у preset'а **ровно одна** var
 	// типа "outbound" (типичный кейс — `out`). Multi-outbound presets
@@ -182,6 +165,7 @@ func buildSinglePresetRefRow(
 		// Пикер целей правила (SPEC 205): корневые узлы — в ветке Servers.
 		outSel = treepick.NewFit(nil, "")
 		outSel.Title = locale.T("Outbound")
+		outSel.OnHover = row.Hover
 		outSel.SetOptions(options, currentVal,
 			wizardbusiness.MarkLostRuleTarget(model, availableOutbounds, currentVal, false, wizardbusiness.RuleTargetChoices(model)))
 		outSel.OnChanged = func(value string) {
@@ -200,22 +184,50 @@ func buildSinglePresetRefRow(
 		}
 	}
 
-	// SRS download-on-enable flow (тот же паттерн что в rules_tab.go::332-360
-	// для legacy custom rules):
-	//   - srsBtn создаётся ниже (облачко справа), его OnTapped запускает download
-	//   - checkbox callback при click ON + SRS missing: взвести флаг + триггернуть
-	//     srsBtn.OnTapped() + откатить визуально в OFF
-	//   - srsBtn на success колбэке: если флаг взведён → pr.Enabled = true,
-	//     refresh tab (rebuild row уже покажет checkbox ON через SetChecked)
-	var srsBtn *ttwidget.Button
+	// Подробности строки. Узлы — у пресета с обходом узлов (for_each_node /
+	// for_each_node_do, LxBox §578, SPEC 166): те, что прошли его #filter.
+	hasSRS := len(srsEntries) > 0 && model.DataDir != ""
+	showDetails := func() {
+		var details fynewidget.RowDetails
+		if brokenRef {
+			tip := locale.T("The template no longer has this preset: the rule does nothing. Delete it.")
+			details.Part(fynewidget.RowPart{Text: locale.T("broken preset"), Color: theme.ColorNameWarning, ToolTip: tip})
+			row.SetDetails(details...)
+			return
+		}
+		if hasSRS && srsStateOf(model, srsEntries) == srsMissing {
+			tip := locale.T("Rule set not downloaded yet: the rule stays out of the config until it is.")
+			if pr.Enabled {
+				tip = locale.T(rulesTooltipSrsMissingEnabledText)
+			}
+			details.Part(srsMissingPart(tip))
+		}
+		details.Words(locale.T("from the library"))
+		if served := wizardbusiness.PresetServedTags(model, tplPreset, pr.Vars); served != nil {
+			nodes := wizardbusiness.PresetServedNodesLabel(served)
+			details.Part(fynewidget.RowPart{Text: nodes, ToolTip: nodes})
+		}
+		if summary := summarizePresetVarsCompact(pr, tplPreset, soloOutVar); summary != "" {
+			details = append(details, fynewidget.RowPart{Text: summary, ToolTip: summary})
+		}
+		row.SetDetails(details...)
+	}
+	showDetails()
+	if tplPreset != nil {
+		if d := wizardtemplate.DisplayText(tplPreset.Description); d != "" {
+			row.ToolTip += "\n" + d
+		}
+	}
+
+	// Включение при нескачанных наборах: переключатель взводит флаг, жмёт
+	// кнопку наборов и возвращается в «выключено»; когда наборы скачаны,
+	// пресет включается (addPresetSRSButton).
+	var srsBtn *fynewidget.RowButton
 	enableOnSRSSuccess := false
 
-	// Создаём checkbox БЕЗ OnChanged, потом ставим Checked напрямую через
-	// field (не SetChecked — он триггерит OnChanged когда value меняется),
-	// потом назначаем OnChanged. Без этой осторожности initial рендер
-	// enabled-preset'а триггерил бы callback → MarkAsChanged → (для preset'ов
-	// с outbounds) refreshRulesTabFromPresenter → новый checkbox → infinite loop.
-	enableCh := widget.NewCheck("", nil)
+	// Состояние — полем и до обработчика: SetChecked позвал бы OnChanged, тот
+	// пересобрал бы вкладку, и так без конца.
+	enableCh := fynewidget.NewSwitch(nil)
 	enableCh.Checked = pr.Enabled
 	if systemRule {
 		// Состояние показываем (включено), но менять не даём.
@@ -248,6 +260,9 @@ func buildSinglePresetRefRow(
 			return
 		}
 		pr.Enabled = on
+		row.Off = !on
+		showDetails()
+		row.Refresh()
 		presenter.MarkAsChanged()
 		// Единая точка для всех аftermath'ов preset toggle:
 		// DNS UI refresh + outbounds eager sync + outbounds UI + available
@@ -271,19 +286,14 @@ func buildSinglePresetRefRow(
 		outSel.Disable()
 	}
 
-	editBtn := fynewidget.NewHoverForwardButtonWithIcon("", theme.DocumentCreateIcon(), func() {
+	row.AddAction("", theme.DocumentCreateIcon(), locale.T("Edit"), func() {
 		showEditPresetRefDialog(presenter, model, guiState, refIdx, showAddRuleDialog)
-	}, rowGetter)
-	editBtn.Importance = widget.LowImportance
-	setTooltip(editBtn, locale.TN(1, "Edit"))
-	if brokenRef {
-		editBtn.Disable()
-	}
-
-	delBtn := fynewidget.NewHoverForwardButtonWithIcon("", theme.DeleteIcon(), func() {
+	}).Unavailable = brokenRef
+	// Системное правило: удаление откатывается re-seed'ом — кнопки нет.
+	row.AddAction("", theme.DeleteIcon(), locale.T("Delete rule"), func() {
 		dialog.ShowConfirm(
 			locale.T("Confirmation"),
-			locale.Tf("Delete preset '%s'?", labelText),
+			locale.Tf("Delete preset '%s'?", name),
 			func(ok bool) {
 				if !ok {
 					return
@@ -297,134 +307,82 @@ func buildSinglePresetRefRow(
 			},
 			guiState.Window,
 		)
-	}, rowGetter)
-	delBtn.Importance = widget.LowImportance
-	setTooltip(delBtn, locale.T("Delete rule"))
+	}).Unavailable = systemRule
 
-	var dragHandle fyne.CanvasObject
-	if movable {
-		h := fynewidget.NewDragHandle(dragGroup, slotIdx, rowGetter)
-		setTooltip(h, locale.T("Drag to reorder"))
-		dragHandle = h
-	}
-
-	// SRS-облачко: показываем если preset (с учётом текущих vars) содержит
-	// remote rule_set'ы которые ещё не скачаны. На клик — скачивание всех
-	// remote rule_set'ов preset'а через services.DownloadSRSGroupTo.
-	// Когда юзер выключит var управляющий remote rule_set (например geoip_enabled)
-	// → presetRefSRSEntries вернёт пустой list → облачко исчезнет.
-	var srsHF *fynewidget.HoverForwardTTButton
-	var srsWarn *ttwidget.Label
-	srsMissingEnabled := false
-	if len(srsEntries) > 0 && model.DataDir != "" {
-		srsHF = makePresetSRSButton(presenter, model, guiState, srsEntries, showAddRuleDialog, pr, &enableOnSRSSuccess, rowGetter)
-		srsBtn = srsHF.TTWidget()
-		// SRS-warning badge: preset enabled в state но файлы не скачены →
-		// rule фактически не работает (sing-box упадёт на missing .srs).
-		// Visual ⚠ + auto-download silently в фоне ниже. Defensive против
-		// сценариев: (a) файлы потёрли вручную, (b) template добавил srs_url
-		// в уже-enabled preset, (c) load state'а с broken cache.
-		if pr.Enabled && !services.AllSRSDownloadedIn(model.DataDir, model.SrsDir(), srsEntries) {
-			srsMissingEnabled = true
-			srsWarn = ttwidget.NewLabel("⚠")
-			srsWarn.Importance = widget.WarningImportance
-			srsWarn.SetToolTip(locale.T(rulesTooltipSrsMissingEnabledText))
+	// Кнопка наборов — если preset (с учётом текущих vars) содержит remote
+	// rule_set'ы. Когда юзер выключит var, управляющий таким набором (например
+	// geoip_enabled), presetRefSRSEntries вернёт пустой list — кнопки нет.
+	if hasSRS {
+		var showState func(srsState)
+		srsBtn, showState = addPresetSRSButton(presenter, model, guiState, row, srsEntries, showDetails, showAddRuleDialog, pr, &enableOnSRSSuccess)
+		// Файлы включённого пресета пропали (стёрли руками, шаблон добавил
+		// набор, пустой кэш): качаем тихо. Неудача окна не показывает —
+		// остаются предупреждение и Download. После удачи строка строится
+		// заново уже со скачанными, повторного запуска нет.
+		if pr.Enabled && srsStateOf(model, srsEntries) == srsMissing {
+			runSRSDownloadAsync(presenter, model, guiState, srsEntries, showState,
+				func() {
+					// НЕ вызываем MarkAsChanged — это auto-fix, не user action.
+					refreshRulesTabFromPresenter(presenter, showAddRuleDialog)
+				},
+				true, /* silent */
+			)
 		}
 	}
 
-	// Клик по label — тоггл checkbox'а (как в legacy custom rule row).
-	labelTap := newRowLabelToggleTap(label, enableCh)
-
-	// Shared row scaffolding (see row_scaffold.go). The conditional outbound
-	// select (only when the preset has exactly one outbound var) and the srsWarn
-	// badge below are preset-ref-specific and stay here.
-	leftLead := buildRowDragLead(dragHandle, enableCh)
-	// Системное правило: удаление откатывается re-seed'ом — кнопки нет.
-	var editDel *fyne.Container
-	if systemRule {
-		editDel = buildRowEditDelCluster(editBtn, nil)
-	} else {
-		editDel = buildRowEditDelCluster(editBtn, delBtn)
-	}
-	var rightCluster *fyne.Container
 	if outSel != nil {
-		rightCluster = container.NewHBox(editDel, outSel.Widget())
-	} else {
-		rightCluster = container.NewHBox(editDel)
+		row.AddAlways(outSel.Widget())
 	}
-	var center fyne.CanvasObject = labelTap
-	if srsHF != nil {
-		// ⚠ slot — между center label'ом и srs download'ом, если SRS
-		// missing + preset enabled (см. srsMissingEnabled блок выше).
-		var srsCluster fyne.CanvasObject = srsHF
-		if srsWarn != nil {
-			srsCluster = container.NewHBox(srsWarn, srsHF)
-		}
-		center = container.NewBorder(nil, nil, nil, srsCluster, labelTap)
-	}
-	row = finalizeDragRow(rulesBox, dragGroup, slotIdx, leftLead, rightCluster, center, label)
-
-	// Auto-download silent: SRS missing у enabled preset'а — пробуем
-	// тихо скачать сразу. Failure не показывает popup (silent=true) —
-	// юзер увидит остающуюся ⚠ + ⬇ upd кнопку для ручного retry.
-	// Success path: refreshRulesTabFromPresenter пересоберёт row → srsWarn
-	// исчезнет, btn станет "✔️ upd". Cascade safety: success-path не
-	// re-kick'ает (после success !AllSRSDownloaded → false → check fails).
-	if srsMissingEnabled && srsHF != nil {
-		runSRSDownloadAsync(presenter, model, guiState, srsEntries, srsHF.TTWidget(), nil,
-			func() {
-				// НЕ вызываем MarkAsChanged — это auto-fix, не user action.
-				refreshRulesTabFromPresenter(presenter, showAddRuleDialog)
-			},
-			true, /* silent */
-		)
-	}
+	row.AddAlways(enableCh)
+	rows.add(row, pr, slotIdx, movable)
 }
 
-// makePresetSRSButton — облачко скачивания remote rule_set'ов preset'а.
-// Текст кнопки: "Download" если не все скачаны, "Downloaded ✓" если все есть.
-// Download-flow делегирован в общий runSRSDownloadAsync (см. rules_tab.go).
+// addPresetSRSButton — кнопка наборов preset'а: Download, пока скачаны не все,
+// потом Update. Скачивание — общий runSRSDownloadAsync (rules_tab.go). Вторым
+// возвращает, чем показать состояние наборов в строке.
 //
-// enableOnSuccess (nil-safe) — указатель на флаг "если успех, включить preset".
-// Взводится из callback'а enable-checkbox'а (download-on-enable flow). Сбрасывается
-// в onSuccess (одноразовый). На failure runSRSDownloadAsync не вызывает onSuccess —
-// флаг остаётся взведённым (тот же паттерн что в legacy custom rules tile).
-func makePresetSRSButton(
+// enableOnSuccess — флаг «если успех, включить preset»: его взводит
+// переключатель, сбрасывает удача; после неудачи он остаётся взведённым.
+func addPresetSRSButton(
 	presenter *wizardpresentation.WizardPresenter,
 	model *wizardmodels.WizardModel,
 	guiState *wizardpresentation.GUIState,
+	row *fynewidget.ListRow,
 	entries []services.SRSEntry,
+	showDetails func(),
 	showAddRuleDialog ShowAddRuleDialogFunc,
 	pr *wizardmodels.PresetRefState,
 	enableOnSuccess *bool,
-	rowGetter fynewidget.RowHoverGetter,
-) *fynewidget.HoverForwardTTButton {
-	initialText := srsBtnDownload()
-	if services.AllSRSDownloadedIn(model.DataDir, model.SrsDir(), entries) {
-		initialText = srsBtnDone()
-	}
-	btn := fynewidget.NewHoverForwardTTButton(initialText, nil, rowGetter)
+) (*fynewidget.RowButton, func(srsState)) {
+	btn := row.AddAction(locale.T("Download"), icons.Download, "", nil)
 	btn.Importance = widget.LowImportance
 	if tip := srsEntriesTooltip(entries); tip != "" {
 		// К списку URL добавляем КАТАЛОГ, куда файлы лягут: профилей теперь
-		// несколько (свой и по одному на машину), и по одной галочке «скачано»
-		// не понять, чей это набор.
-		btn.TTWidget().SetToolTip(tip + "\n\n" + srsTargetDirHint(model) + srsLastUpdatedHint(model, entries))
+		// несколько (свой и по одному на машину), и по одному «скачано» не
+		// понять, чей это набор.
+		// Подсказка — у строки, а не у кнопки: там она закрывала бы список.
+		row.ToolTip += "\n\n" + tip + "\n\n" + srsTargetDirHint(model) + srsLastUpdatedHint(model, entries)
+	}
+	showSRSState(btn, srsStateOf(model, entries))
+	show := func(state srsState) {
+		showSRSState(btn, state)
+		if state != srsLoading {
+			showDetails()
+		}
+		row.Refresh()
 	}
 	btn.OnTapped = func() {
-		runSRSDownloadAsync(presenter, model, guiState, entries, btn.TTWidget(), nil /* no outboundSelect */, func() {
-			if enableOnSuccess != nil && *enableOnSuccess {
+		runSRSDownloadAsync(presenter, model, guiState, entries, show, func() {
+			if *enableOnSuccess {
 				*enableOnSuccess = false
-				if pr != nil {
-					pr.Enabled = true
-					presenter.RefreshAfterPresetToggle()
-				}
+				pr.Enabled = true
+				presenter.RefreshAfterPresetToggle()
 			}
 			presenter.MarkAsChanged()
 			refreshRulesTabFromPresenter(presenter, showAddRuleDialog)
 		}, false /* manual click — показываем фейл-диалог */)
 	}
-	return btn
+	return btn, show
 }
 
 // presetHasAddOutbounds — true если preset имеет хотя бы один outbounds[]
@@ -451,26 +409,9 @@ func presetHasAddOutbounds(tpl *wizardtemplate.Preset) bool {
 	return false
 }
 
-// presetTileLabel — текст для tile preset-ref'а: 🔗 + label + non-default vars summary.
-// Префикс 🔗 — visual marker «правило из библиотеки пресетов» (kind=preset),
-// отличает от user-добавленных inline/srs (`+Add Rule`). Origin тривиально
-// читается из state: kind=preset → 🔗, остальное — пользовательское.
-// Возвращает (text, brokenRef): brokenRef=true когда preset не найден в template.
-func presetTileLabel(pr *wizardmodels.PresetRefState, tpl *wizardtemplate.Preset) (string, bool) {
-	if tpl == nil {
-		return fmt.Sprintf("🔗 ⚠ Broken preset: %s", pr.Ref), true
-	}
-	labelText := tpl.Label
-	if labelText == "" {
-		labelText = tpl.ID
-	}
-	if summary := summarizePresetVarsCompact(pr, tpl); summary != "" {
-		labelText += "  ·  " + summary
-	}
-	return "🔗 " + labelText, false
-}
-
-func summarizePresetVarsCompact(pr *wizardmodels.PresetRefState, tpl *wizardtemplate.Preset) string {
+// summarizePresetVarsCompact — значения переменных, которые отличаются от
+// умолчаний пресета. shown — переменная, чьё значение и так видно в строке.
+func summarizePresetVarsCompact(pr *wizardmodels.PresetRefState, tpl *wizardtemplate.Preset, shown *wizardtemplate.PresetVar) string {
 	if pr == nil || tpl == nil || len(pr.Vars) == 0 {
 		return ""
 	}
@@ -486,7 +427,7 @@ func summarizePresetVarsCompact(pr *wizardmodels.PresetRefState, tpl *wizardtemp
 	parts := make([]string, 0, len(keys))
 	for _, k := range keys {
 		v := pr.Vars[k]
-		if v == "" || v == defaults[k] {
+		if v == "" || v == defaults[k] || shown != nil && shown.Name == k {
 			continue
 		}
 		parts = append(parts, fmt.Sprintf("%s=%s", k, v))

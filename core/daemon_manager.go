@@ -30,8 +30,8 @@ const (
 	// root-owned копию (serviceCoreGate).
 	// Кнопка ядра на вкладке Local: «Download v…», когда ядра нет, и
 	// «Reinstall v…», когда стоит другая версия (core_dashboard_tab_status.go).
-	daemonServiceCoreTooOldText  = "The launcher core (%s) is older than %s and cannot install a root-owned service. Update the core first: Local tab → Download/Reinstall v%s, then install or update the service."
-	daemonServiceCoreUnknownText = "The launcher core (%s) is not a numbered sing-box-lx release, so the launcher cannot confirm it installs a root-owned service. Update the core first: Local tab → Download/Reinstall v%s, then install or update the service."
+	daemonServiceCoreTooOldText  = "The launcher core (%s) is older than %s and cannot install a root-owned service. Update the core to v%s first: Local tab → Core, then install or update the service."
+	daemonServiceCoreUnknownText = "The launcher core (%s) is not a numbered sing-box-lx release, so the launcher cannot confirm it installs a root-owned service. Update the core to v%s first: Local tab → Core, then install or update the service."
 )
 
 // Менеджер службы демона `sing-box lxd`, общая часть: снимок состояния для
@@ -499,8 +499,8 @@ func (ac *AppController) DaemonUnsafeServiceNotice() (servicePath, command, core
 	if check.State != DaemonServiceUnsafe {
 		return "", "", "", false
 	}
-	version := ac.launcherCoreVersion()
-	command, err := daemonInstallCommandFor(ac.FileService.SingboxPath, version)
+	source, version := ac.serviceInstallSource()
+	command, err := daemonInstallCommandFor(source, version)
 	if err != nil {
 		coreHint = DaemonServiceCoreHint(version)
 		debuglog.WarnLog("daemon service is unsafe: %s — %v", check.Detail, err)
@@ -709,7 +709,11 @@ func daemonCoreUpdatedCommand(check DaemonServiceCheck, launcherCore string) str
 	if !check.NeedsInstall() {
 		return ""
 	}
-	command, err := daemonInstallCommandFor(launcherCore, check.LauncherVersion)
+	version := check.LauncherVersion
+	if check.KeptVersion != "" {
+		launcherCore, version = systemDaemonServiceLayout().CorePath, check.KeptVersion
+	}
+	command, err := daemonInstallCommandFor(launcherCore, version)
 	if err != nil {
 		return ""
 	}
@@ -792,7 +796,7 @@ func (ac *AppController) DaemonServicePaths() ServicePaths {
 // *serviceCoreTooOldError вместо команды: его install записал бы в plist
 // файл пользователя.
 func (ac *AppController) DaemonInstallCommand() (string, error) {
-	return daemonInstallCommandFor(ac.FileService.SingboxPath, ac.launcherCoreVersion())
+	return daemonInstallCommandFor(ac.serviceInstallSource())
 }
 
 // daemonInstallCommandFor — команда install для ядра лаунчера launcherCore

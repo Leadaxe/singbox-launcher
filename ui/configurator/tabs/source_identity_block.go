@@ -29,13 +29,14 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
+	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/core/config/subscription"
 	corestate "singbox-launcher/core/state"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/paths"
 )
@@ -61,14 +62,14 @@ type sourceIdentityBlock struct {
 	uaEntry *widget.SelectEntry
 
 	sendCheck   *widget.Check
-	sendValue   *widget.Check
+	sendValue   *fynewidget.Switch
 	hashCheck   *widget.Check
-	hashValue   *widget.Check
+	hashValue   *fynewidget.Switch
 	hwidCheck   *widget.Check
 	hwidEntry   *widget.Entry
-	hwidRegenBt *widget.Button
+	hwidRegenBt *ttwidget.Button
 
-	relaysCheck *widget.Check
+	relaysCheck *fynewidget.Switch
 	// relaysInfo — сводка «сколько узлов ходят через релеи провайдера».
 	// Detour у BYPASS-узла свой у каждого, списком его в форме подписки не
 	// показать — отсюда счётчик (обкатка: «detour сервера всегда показывать
@@ -109,7 +110,7 @@ func newSourceIdentityBlock(srcRef func() *corestate.Source) *sourceIdentityBloc
 	})
 
 	// --- Send device ID -----------------------------------------------------
-	b.sendValue = widget.NewCheck(locale.T("Send device ID"), func(on bool) {
+	b.sendValue = fynewidget.NewSwitch(func(on bool) {
 		if p := srcRef(); p != nil && !b.sendCheck.Checked {
 			v := on
 			p.SetIdentitySendHWID(&v)
@@ -131,7 +132,7 @@ func newSourceIdentityBlock(srcRef func() *corestate.Source) *sourceIdentityBloc
 	})
 
 	// --- Hash device model --------------------------------------------------
-	b.hashValue = widget.NewCheck(locale.T("Hash device model (privacy)"), func(on bool) {
+	b.hashValue = fynewidget.NewSwitch(func(on bool) {
 		if p := srcRef(); p != nil && !b.hashCheck.Checked {
 			v := on
 			p.SetIdentityHashDeviceModel(&v)
@@ -154,18 +155,20 @@ func newSourceIdentityBlock(srcRef func() *corestate.Source) *sourceIdentityBloc
 
 	// --- Device ID ----------------------------------------------------------
 	b.hwidEntry = widget.NewEntry()
+	// Своё значение генерируется ТЕМ ЖЕ способом, что глобальное — иначе
+	// провайдер увидел бы ID другого формата и мог его отвергнуть.
+	b.hwidRegenBt = fynewidget.NewIconButton(theme.ViewRefreshIcon(), locale.T("Regenerate"), func() {
+		b.hwidEntry.SetText(locale.GenerateUUIDv4())
+	})
+	b.hwidRegenBt.Importance = widget.LowImportance
+	// Сразу: с первой отрисовкой поле запоминает, из чего состоит.
+	b.hwidEntry.ActionItem = b.hwidRegenBt
 	b.hwidEntry.SetPlaceHolder(locale.T("device ID for this subscription"))
 	b.hwidEntry.OnChanged = func(s string) {
 		if p := srcRef(); p != nil && !b.hwidCheck.Checked {
 			p.SetIdentityHWID(strings.TrimSpace(s))
 		}
 	}
-	// Своё значение генерируется ТЕМ ЖЕ способом, что глобальное — иначе
-	// провайдер увидел бы ID другого формата и мог его отвергнуть.
-	b.hwidRegenBt = widget.NewButtonWithIcon("", theme.ViewRefreshIcon(), func() {
-		b.hwidEntry.SetText(locale.GenerateUUIDv4())
-	})
-	b.hwidRegenBt.Importance = widget.LowImportance
 	b.hwidCheck = widget.NewCheck(locale.T(sourceIdentityAsSystemText), func(on bool) {
 		if on {
 			b.hwidEntry.Disable()
@@ -194,7 +197,7 @@ func newSourceIdentityBlock(srcRef func() *corestate.Source) *sourceIdentityBloc
 	// составе подписки шестерёнкой и доступен позицией цепочки. Галка решает
 	// только одно — предлагать ли его в выборе Направлений наравне со
 	// странами.
-	b.relaysCheck = widget.NewCheck(locale.T("Offer provider relays in Directions"), func(on bool) {
+	b.relaysCheck = fynewidget.NewSwitch(func(on bool) {
 		if p := srcRef(); p != nil {
 			p.RelaysInDirections = on
 		}
@@ -202,50 +205,25 @@ func newSourceIdentityBlock(srcRef func() *corestate.Source) *sourceIdentityBloc
 	b.relaysInfo = widget.NewLabel("")
 	b.relaysInfo.Wrapping = fyne.TextWrapWord
 
-	relaysHint := widget.NewLabel(locale.T(sourceRelaysHintText))
-	relaysHint.Wrapping = fyne.TextWrapWord
-	relaysHint.Importance = widget.LowImportance
-
-	hint := widget.NewLabel(locale.T(sourceIdentityHintText))
-	hint.Wrapping = fyne.TextWrapWord
-	hint.Importance = widget.LowImportance
-
-	// Две колонки: слева подпись, справа значение с галкой наследования.
-	// Раньше блок шёл в столбец, и подписи «User-Agent» / «Device ID» стояли
-	// отдельными строками над полями — семь строк высоты там, где хватает
-	// четырёх (обкатка заход 3: «компактизируй, сделай в 2 колонки»).
-	//
-	// Ширину колонки подписей держит самая длинная из них: Border отдаёт
-	// левому элементу его MinSize, поэтому поля начинаются на одной линии
-	// сами, без хардкода ширины.
-	// Подписи — ОДИН экземпляр самой длинной задаёт ширину колонки: у
-	// пустой строки MinSize нулевой, и строки-галки уехали бы левее полей.
-	// Поэтому распорка меряется по фактическому тексту, а не по «».
-	widest := widget.NewLabel(locale.T("Device ID (HWID)"))
-	labelWidth := widest.MinSize().Width
-	labelCol := func(text string) fyne.CanvasObject {
-		l := widget.NewLabel(text)
-		l.Alignment = fyne.TextAlignTrailing
-		return container.New(layout.NewGridWrapLayout(
-			fyne.NewSize(labelWidth, l.MinSize().Height)), l)
+	text := func(name string, field fyne.CanvasObject, asSystem *widget.Check) fyne.CanvasObject {
+		row := fynewidget.NewSettingsRow(name, "", asSystem)
+		row.SetWide(field)
+		return row
 	}
-	row := func(label string, value fyne.CanvasObject, check *widget.Check) fyne.CanvasObject {
-		return container.NewBorder(nil, nil, labelCol(label), check, value)
+	value := func(name string, sw *fynewidget.Switch, asSystem *widget.Check) fyne.CanvasObject {
+		return fynewidget.NewSettingsRow(name, "", container.NewHBox(asSystem, sw))
 	}
-
-	b.content = container.NewVBox(
-		row(locale.T("User-Agent"), b.uaEntry, b.uaCheck),
-		row(locale.T("Device ID (HWID)"),
-			container.NewBorder(nil, nil, nil, b.hwidRegenBt, b.hwidEntry), b.hwidCheck),
-		// Галки значения сами себе подпись — левая колонка у них пустая, но
-		// отступ тот же, иначе они уехали бы под колонку подписей.
-		row("", b.sendValue, b.sendCheck),
-		row("", b.hashValue, b.hashCheck),
-		hint,
-		widget.NewSeparator(),
-		b.relaysInfo,
-		b.relaysCheck,
-		relaysHint,
+	b.content = fynewidget.NewCards(
+		fynewidget.NewSettingsBlock(locale.T("Subscription identification"),
+			text(locale.T("User-Agent"), b.uaEntry, b.uaCheck),
+			text(locale.T("Device ID (HWID)"), b.hwidEntry, b.hwidCheck),
+			value(locale.T("Send device ID"), b.sendValue, b.sendCheck),
+			value(locale.T("Hash device model (privacy)"), b.hashValue, b.hashCheck),
+		).WithNote(locale.T(sourceIdentityHintText)),
+		fynewidget.NewSettingsBlock("",
+			fynewidget.SettingsContent(b.relaysInfo),
+			fynewidget.NewSettingsRow(locale.T("Offer provider relays in Directions"), locale.T(sourceRelaysHintText), b.relaysCheck),
+		),
 	)
 	return b
 }

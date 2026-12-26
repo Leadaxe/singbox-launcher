@@ -165,6 +165,8 @@ var (
 type buildAttempt struct {
 	gen     BuildGeneration
 	entries []BuildReportEntry
+	// dropped — финальный тег узла, которого в конфиге нет, → почему.
+	dropped map[string]string
 	// ready — сборка доведена до конца (FinishBuildReport).
 	ready bool
 }
@@ -293,6 +295,44 @@ func AddBuildReportEntries(gen BuildGeneration, list []BuildReportEntry) {
 	if gen == buildReportGen {
 		buildReport = a.entries
 	}
+}
+
+// AddDroppedNodes запоминает, почему узлы не вошли в конфиг попытки gen; первая
+// причина узла остаётся.
+func AddDroppedNodes(gen BuildGeneration, dropped map[string]string) {
+	if len(dropped) == 0 {
+		return
+	}
+	buildReportMu.Lock()
+	defer buildReportMu.Unlock()
+	a := attemptLocked(gen)
+	if a == nil {
+		return
+	}
+	if a.dropped == nil {
+		a.dropped = make(map[string]string, len(dropped))
+	}
+	for tag, why := range dropped {
+		if _, known := a.dropped[tag]; !known {
+			a.dropped[tag] = why
+		}
+	}
+}
+
+// DroppedNodesFor — узлы, не вошедшие в последний конфиг владельца owner, и
+// причины; false — сборки в этом запуске лаунчера не было.
+func DroppedNodesFor(owner string) (map[string]string, bool) {
+	buildReportMu.RLock()
+	defer buildReportMu.RUnlock()
+	a := buildReportByOwner[owner]
+	if a == nil || !a.ready {
+		return nil, false
+	}
+	out := make(map[string]string, len(a.dropped))
+	for tag, why := range a.dropped {
+		out[tag] = why
+	}
+	return out, true
 }
 
 // hasEntry — есть ли уже такая запись.

@@ -192,7 +192,7 @@ func showDNSServerDialog(
 	hintLabel.Wrapping = fyne.TextWrapWord
 
 	wheel := components.NewWheelThrough()
-	formBody := container.NewVBox(hintLabel)
+	formBody := fynewidget.NewCards(hintLabel)
 	// SPEC 109: у шаблонной записи параметры — ЕДИНСТВЕННОЕ, что можно
 	// менять. Прятать их за кнопку «Params» значит требовать лишний клик
 	// ради того, за чем окно и открывают; тело же, наоборот, только
@@ -201,13 +201,12 @@ func showDNSServerDialog(
 		if tag, _ := body["tag"].(string); tag != "" {
 			if rows := dnsTemplateVarRows(p, tag, wheel); rows != nil {
 				formBody.Add(rows)
-				formBody.Add(widget.NewSeparator())
 			}
 		}
 	}
 	formBody.Add(wheel.Wrap(form.content))
 
-	formScroll := container.NewVScroll(formBody)
+	formScroll := components.WrapInScrollWithGutter(formBody)
 	wheel.SetScroll(formScroll)
 	formTab := container.NewTabItem(locale.T("Settings"), formScroll)
 	jsonHint := widget.NewLabel(locale.T("The same entry as raw JSON, in sing-box dns.servers form. Types without a form are edited here."))
@@ -284,7 +283,7 @@ func showDNSServerDialog(
 		cancel.SetText(locale.T("Close"))
 		buttons = container.NewHBox(layout.NewSpacer(), cancel)
 	}
-	editWin.SetContent(container.NewBorder(nil, buttons, nil, nil, tabs))
+	fynewidget.SetWindowContent(editWin, container.NewPadded(container.NewBorder(nil, buttons, nil, nil, tabs)))
 	editWin.Resize(fyne.NewSize(660, 620))
 	fynewidget.CenterOnScreen(editWin)
 	p.HoldCloseWhileOpen(editWin)

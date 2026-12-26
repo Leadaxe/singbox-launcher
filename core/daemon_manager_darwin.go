@@ -255,8 +255,9 @@ func (ac *AppController) DaemonUninstallService(keepCopy, purge bool) DaemonRunR
 // DaemonCopyOnly — `lxd --service=copy` (копия для старта с TUN, службы
 // нет) в Terminal.
 func (ac *AppController) DaemonCopyOnly() DaemonRunResult {
-	err := serviceCoreGate(ac.launcherCoreVersion())
-	return ac.runDaemonOpInTerminal(DaemonOpCopy, daemonServiceCommand(ac.FileService.SingboxPath, "lxd", "--service=copy"), err)
+	source, version := ac.serviceInstallSource()
+	err := serviceCoreGate(version)
+	return ac.runDaemonOpInTerminal(DaemonOpCopy, daemonServiceCommand(source, "lxd", "--service=copy"), err)
 }
 
 // runDaemonOpInTerminal — общий путь операций macOS: гейт версии ядра →

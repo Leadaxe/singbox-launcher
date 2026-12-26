@@ -21,13 +21,10 @@ import (
 	"singbox-launcher/internal/platform"
 )
 
-// createStateBlock — секция «Saved states» внизу дашборда: dropdown со
-// списком именованных состояний (`bin/wizard_states/<id>.json`). Save-as /
-// rename / delete делаются внутри Configurator (где есть полный workflow);
-// здесь — только быстрое переключение между уже сохранёнными snapshot'ами.
+// createStateBlock — строка «Saved states»: dropdown со
+// списком именованных состояний (`bin/wizard_states/<id>.json`): переключение
+// и сохранение копии текущего. Rename / delete — внутри Configurator.
 func (tab *CoreDashboardTab) createStateBlock() fyne.CanvasObject {
-	label := widget.NewLabelWithStyle(locale.T("Saved states"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
-
 	tab.stateSelect = widget.NewSelect(nil, nil)
 	tab.stateSelect.PlaceHolder = locale.T("Switch state…")
 	tab.stateSelect.OnChanged = func(selectedID string) {
@@ -40,6 +37,12 @@ func (tab *CoreDashboardTab) createStateBlock() fyne.CanvasObject {
 		if tab.controller == nil || tab.controller.FileService == nil {
 			return
 		}
+		if selectedID == locale.T("Save current…") {
+			// Копия под своим именем; живое состояние остаётся прежним.
+			tab.selectCurrentStateSilently()
+			tab.promptSaveCurrentStateAs(func() {})
+			return
+		}
 		// Preserve current state.json before overwriting. If there is no
 		// current state (cold install / freshly cleared) — нечего терять,
 		// просто переключаемся. Иначе показываем 3-кнопочный модал.
@@ -50,9 +53,9 @@ func (tab *CoreDashboardTab) createStateBlock() fyne.CanvasObject {
 		}
 		tab.confirmStateSwitch(selectedID)
 	}
+	tab.stateRow = fynewidget.NewSettingsRow(locale.T("Saved states"), "", fynewidget.FitSelect(tab.stateSelect))
 	tab.refreshStateSelector()
-
-	return container.NewHBox(label, layout.NewSpacer(), fynewidget.FitSelect(tab.stateSelect))
+	return tab.stateRow
 }
 
 // refreshStateSelector перечитывает `bin/wizard_states/` и обновляет options
@@ -89,6 +92,17 @@ func (tab *CoreDashboardTab) refreshStateSelector() {
 			continue
 		}
 		options = append(options, strings.TrimSuffix(name, ".json"))
+	}
+	note := ""
+	if n := len(options) - 1; n > 0 {
+		note = locale.Tf("%d saved", n)
+	}
+	tab.stateRow.SetNote(note)
+	if tab.hasState() {
+		options = append(options, locale.T("Save current…"))
+	}
+	if sameStrings(tab.stateSelect.Options, options) && tab.stateSelect.Selected == currentLabel {
+		return
 	}
 	tab.stateSelect.Options = options
 	// Show "● Current (active)" as the selected value (not the placeholder), so
@@ -267,10 +281,8 @@ func (tab *CoreDashboardTab) promptSaveCurrentStateAs(then func()) {
 	)
 	dlg.SetOnClosed(func() {
 		// Cancel в этом sub-dialog'е = передумали сохранять и передумали
-		// переключаться — сбрасываем dropdown.
-		if tab.stateSelect != nil {
-			tab.stateSelect.ClearSelected()
-		}
+		// переключаться: выбранным остаётся текущее.
+		tab.selectCurrentStateSilently()
 	})
 	dlg.Resize(fyne.NewSize(380, 180))
 	dlg.Show()

@@ -5,7 +5,7 @@ the core, a subscription, Start — is the [README quick start](../README.md#qui
 quick first checks are in the [README troubleshooting table](../README.md#troubleshooting);
 build problems on Linux are in [BUILD_LINUX.md](BUILD_LINUX.md#troubleshooting).
 
-Most answers start with the logs. **🔍 Diagnostics → Log window** shows the launcher's
+Most answers start with the logs. **Diagnostics → Log window** shows the launcher's
 own log (**Internal**), the core's output (**Core**) and the Clash API client (**API**);
 **Logs folder** opens the files themselves (`sing-box.log` is the core).
 
@@ -33,7 +33,7 @@ the cause; the frequent ones:
   against all of these when it builds the config: a group's default
   that is not in its list is dropped, an empty Directions list is refilled from the
   template, a hop through a missing node is removed. So first update the launcher.
-  Then open **⚙️ Configurator**: check on **Sources** that the subscription brings
+  Then open **Configurator**: check on **Sources** that the subscription brings
   nodes, on **Directions** that each group has members, and press **Save** — the
   config is rebuilt from your settings. Editing `config.json` by hand does not help:
   it is regenerated on every build.
@@ -162,7 +162,7 @@ since `lx.34` only this block does, and a config without it leaves the node unpr
 If there is no **Sniff guard** section on **Settings**, the template in use is older than
 the launcher. After an update the template shipped with the launcher replaces the old
 one on the first start; if the section is still missing (a dev build, a template put into
-the data folder by hand), **⚙️ Settings → Storage** shows which file is read: remove
+the data folder by hand), **Settings → Storage** shows which file is read: remove
 `wizard_template.json` from the data folder's `bin/` and restart — the launcher takes
 the shipped template or downloads a fresh one. Then reopen the Configurator and Save.
 
@@ -193,7 +193,7 @@ by hand, on any network where GitHub opens:
 ### The interface is in English
 
 The Russian translation is a separate file downloaded from GitHub; English is built in.
-**⚙️ Settings → Language**: pick **Русский**. If the list has only English, press **⬇**
+**Settings → Language**: pick **Русский**. If the list has only English, press the download button
 next to it (*Download translations*), then pick the language and restart the launcher.
 After a launcher update the translation is refreshed by itself in the background on the
 first start, and new strings appear after the next restart. If GitHub does not open, the
@@ -271,8 +271,9 @@ update and rebuild, so edits made in the file are lost — and the **Final** tab
 result read-only for the same reason. Make the change where it lives: nodes in
 **Sources**, groups in **Directions**, routing in **Rules** (the rule's **JSON** tab
 takes any sing-box rule), DNS in **DNS**, the TUN, the local proxy inbound
-(**Enable proxy-in**) and the ports in **Settings**. What the Configurator cannot
-express is the template's job — see [WIZARD_TEMPLATE.md](WIZARD_TEMPLATE.md).
+(**Enable proxy-in**) and the ports in **Settings**. What the other tabs do
+not offer goes to **Mixins** (since 2.5.0): your own edits of the finished config that
+survive every rebuild — see [MIXINS.md](MIXINS.md).
 
 ## Linux
 
@@ -431,7 +432,7 @@ the launcher vanishes after unpacking, or the core disappears right after
    [core release](https://github.com/Leadaxe/sing-box-lx/releases)).
 2. Restore it from quarantine and add exclusions for the program folder and the data
    folder (`%LOCALAPPDATA%\singbox-launcher`, or the folder of a portable copy —
-   **⚙️ Settings → Storage** shows it). The core lives in that data folder's `bin\`.
+   **Settings → Storage** shows it). The core lives in that data folder's `bin\`.
 3. Report the false positive to the antivirus vendor — that is what removes the
    verdict for everyone.
 
@@ -440,7 +441,7 @@ HTTPS scanning in the same antivirus can also break connections — see
 
 ### Start with Windows and connecting at sign-in
 
-**⚙️ Settings → Connection**:
+**Settings → Connection**:
 
 - **Start with Windows** — the launcher starts minimized to the tray when you sign in.
 - **Connect VPN at sign-in** — it also presses Start.
@@ -712,7 +713,7 @@ router. The example is OpenWrt on `root@192.168.10.1`, `linux/arm64`, from
 6. **Roll back** if the new core misbehaves:
 
    ```sh
-   cp /root/sing-box.1.14.2-lx.11.bak /usr/bin/sing-box && /etc/init.d/sing-box-lxd restart
+   ls -l /root/sing-box.1.14.2-lx.11.bak && /etc/init.d/sing-box-lxd stop && cp /root/sing-box.1.14.2-lx.11.bak /usr/bin/sing-box && /etc/init.d/sing-box-lxd start
    ```
 
 systemd: the binary is `/usr/local/bin/sing-box`, the service commands are

@@ -3,17 +3,11 @@
   "Local": {
     "value": "Локально"
   },
-  "🌐 Remote": {
-    "value": "🌐 Удалённые"
-  },
-  "🖥️ Servers": {
-    "value": "🖥️ Серверы"
+  "Remote": {
+    "value": "Удалённые"
   },
   "MACHINES": {
     "value": "МАШИНЫ"
-  },
-  "+ Add": {
-    "value": "+ Добавить"
   },
   "Add remote machine": {
     "value": "Добавить машину"
@@ -87,13 +81,10 @@
     "value": "Отключиться"
   },
   "No machine connected. Pick one on the right and press Connect.": {
-    "value": "Машина не выбрана. Нажмите Connect в строке нужной машины справа."
+    "value": "Машина не выбрана. Нажмите «Подключиться» в строке нужной машины справа."
   },
   "The core on this machine is not running. Press Start in its row.": {
-    "value": "Ядро на этой машине не запущено. Нажмите Start в её строке."
-  },
-  "reachable": {
-    "value": "доступна"
+    "value": "Ядро на этой машине не запущено. Нажмите «Запустить» в её строке."
   },
   "Edit name, address and platform": {
     "value": "Изменить имя, адрес и платформу"
@@ -174,7 +165,7 @@
     "value": "Взять настройки с другой машины"
   },
   "Copies the wizard setup — sources, rules, DNS and variables — from another machine onto this one, so you don't build the same thing twice. Pairing is NOT copied: each machine keeps its own client key, because one shared key would mean revoking access on one machine revokes it on both. The built config and rule-set files are rebuilt for this machine on the next Save and Deploy.": {
-    "value": "Копирует настройку визарда — источники, правила, DNS и переменные — с другой машины на эту, чтобы не собирать то же самое второй раз. Сопряжение НЕ копируется: у каждой машины свой клиентский ключ, потому что общий означал бы, что отзыв доступа на одной отзывает его на обеих. Собранный конфиг и файлы правил пересоберутся под эту машину при следующих Save и Deploy."
+    "value": "Копирует настройку визарда — источники, правила, DNS и переменные — с другой машины на эту, чтобы не собирать то же самое второй раз. Сопряжение НЕ копируется: у каждой машины свой клиентский ключ, потому что общий означал бы, что отзыв доступа на одной отзывает его на обеих. Собранный конфиг и файлы правил пересоберутся под эту машину при следующих «Сохранить» и «Отправить»."
   },
   "Take settings from…": {
     "value": "Взять настройки с…"
@@ -188,7 +179,7 @@
     }
   },
   "Settings copied from %s. Open Configure to review them and press Save.": {
-    "value": "Настройки скопированы с %s. Откройте «Настроить», проверьте их и нажмите Save."
+    "value": "Настройки скопированы с %s. Откройте «Настроить», проверьте их и нажмите «Сохранить»."
   },
   "Copy failed: %v": {
     "value": "Не удалось скопировать: %v"
@@ -215,16 +206,10 @@
     "value": "Удалить %s? Её конфиг, состояния визарда и клиентские ключи будут удалены из этого лаунчера.\n\nНа самой машине доступ останется зарегистрированным — отзовите его там командой `sing-box lxd client remove`."
   },
   "No config built for %s yet. Press Configure on its row, set it up and press Save — that writes the config this button sends.": {
-    "value": "Для %s ещё не собран конфиг. Нажмите «Настроить» в её строке, настройте и нажмите Save — это запишет тот файл, который отправляет эта кнопка."
+    "value": "Для %s ещё не собран конфиг. Нажмите «Настроить» в её строке, настройте и нажмите «Сохранить» — это запишет тот файл, который отправляет эта кнопка."
   },
-  "🔍 Diagnostics": {
-    "value": "🔍 Диагностика"
-  },
-  "❓ Help": {
-    "value": "❓ Справка"
-  },
-  "⚙️ Settings": {
-    "value": "⚙️ Настройки"
+  "Help": {
+    "value": "Справка"
   },
   "Settings": {
     "value": "Настройки"
@@ -235,8 +220,8 @@
   "User-Agent:": {
     "value": "User-Agent:"
   },
-  "Custom User-Agent sent on subscription fetches. Leave empty to use the default: %s": {
-    "value": "Пользовательский User-Agent для обновлений подписок. Пусто — будет использован стандартный: %s"
+  "Sent when subscriptions are updated. Empty: the default one.": {
+    "value": "Отправляется при обновлении подписок. Пусто — стандартный."
   },
   "Reset to default": {
     "value": "Сбросить на стандартный"
@@ -268,26 +253,16 @@
   "This will generate a new UUID and the next subscription fetch will register a new device with HWID-binding providers — consuming one of your allowed device slots. The previous ID stays counted until you remove it via the provider's management bot. Continue?": {
     "value": "Создастся новый UUID — следующее обновление подписки зарегистрирует новое устройство у HWID-binding провайдеров, заняв один из ваших доступных слотов. Старый ID будет учитываться пока ты не удалишь его через бота управления провайдера. Продолжить?"
   },
-  "Language": {
-    "value": "Язык"
-  },
   "Connection": {
-    "value": "Подключение"
+    "value": "Подключение",
+    "special": {
+      "1": {
+        "value": "Соединение"
+      }
+    }
   },
-  "Core Status Checking...": {
-    "value": "Статус ядра: Проверка..."
-  },
-  "Core Status ❌ Error: sing-box not found": {
-    "value": "Статус ядра ❌ Ошибка: sing-box не найден"
-  },
-  "Core Status 🔄 Restarting...": {
-    "value": "Статус ядра 🔄 Перезапуск..."
-  },
-  "Core Status ✅ Running": {
-    "value": "Статус ядра ✅ Работает"
-  },
-  "Core Status ⏸️ Stopped": {
-    "value": "Статус ядра ⏸️ Остановлен"
+  "Restarting...": {
+    "value": "Перезапуск..."
   },
   "Start": {
     "value": "Запустить",
@@ -314,20 +289,11 @@
   "Checking config...": {
     "value": "Проверка конфига..."
   },
-  "%s ✅ %s": {
-    "value": "%s ✅ %s"
-  },
-  "%s ❌ not found": {
-    "value": "%s ❌ не найден"
-  },
   "Config error: %v": {
     "value": "Ошибка конфига: %v"
   },
   "Starting...": {
     "value": "Запуск..."
-  },
-  "Refreshing subscriptions": {
-    "value": "Обновление подписок"
   },
   "Update subscriptions (%s+U)": {
     "value": "Обновить подписки (%s+U)"
@@ -335,26 +301,11 @@
   "Restart sing-box (%s+R)": {
     "value": "Перезапустить sing-box (%s+R)"
   },
-  "State edited — restart sing-box to apply": {
-    "value": "Состояние изменено — перезапустите sing-box"
-  },
   "Auto-update subscriptions": {
     "value": "Автообновление подписок"
   },
   "Auto-ping on connect": {
     "value": "Автопинг после подключения"
-  },
-  "(subs: just now)": {
-    "value": "(подписки: только что)"
-  },
-  "(subs: %dm ago)": {
-    "value": "(подписки: %d мин назад)"
-  },
-  "(subs: %dh ago)": {
-    "value": "(подписки: %d ч назад)"
-  },
-  "(subs: %dd ago)": {
-    "value": "(подписки: %d д назад)"
   },
   "Debug API (localhost)": {
     "value": "Debug API (локальный)"
@@ -404,11 +355,8 @@
   "A new Debug API token is active. Use “Copy token” to grab it.": {
     "value": "Новый токен Debug API активен. Нажмите «Копировать токен», чтобы скопировать."
   },
-  "⚙️ Configurator": {
-    "value": "⚙️ Конфигуратор"
-  },
-  "Download Config Template": {
-    "value": "Скачать шаблон конфига"
+  "Configurator": {
+    "value": "Конфигуратор"
   },
   "Sing-box": {
     "value": "Sing-box"
@@ -422,14 +370,8 @@
   "Extract the binary into the bin folder.\n\n": {
     "value": "Распакуйте файл в папку bin.\n\n"
   },
-  "You can download with the button above, or manually from:": {
-    "value": "Вы можете скачать кнопкой выше или вручную по ссылке:"
-  },
   "Checking...": {
     "value": "Проверка..."
-  },
-  "❌ not found": {
-    "value": "❌ не найден"
   },
   "Download": {
     "value": "Скачать"
@@ -461,8 +403,8 @@
   "ok": {
     "value": "ok"
   },
-  "❌ Error checking wintun.dll": {
-    "value": "❌ Ошибка проверки wintun.dll"
+  "Error checking wintun.dll": {
+    "value": "Ошибка проверки wintun.dll"
   },
   "Config Template": {
     "value": "Шаблон конфига"
@@ -500,8 +442,8 @@
   "Configuration Not Found": {
     "value": "Конфигурация не найдена"
   },
-  "⚠️ Configuration file not found!\n\nThe file %s is missing from the bin/ folder.\n\nTo get started:\n1. open ⚙️ Configurator\n2. add subscription URLs in the Sources tab and click Save\n3. click 🔄 Update on this dashboard to fetch and build config\n4. press Start\n": {
-    "value": "⚠️ Файл конфигурации не найден!\n\nФайл %s отсутствует в папке bin/.\n\nДля начала работы:\n1. откройте ⚙️ Конфигуратор\n2. добавьте URL подписок на вкладке Sources и нажмите Save\n3. нажмите 🔄 Обновить — будут скачаны подписки и собран config\n4. нажмите Start\n"
+  "Configuration file not found!\n\nThe file %s is missing from the bin/ folder.\n\nTo get started:\n1. open Configurator\n2. add subscription URLs in the Sources tab and click Save\n3. click Update on this dashboard to fetch and build config\n4. press Start\n": {
+    "value": "Файл конфигурации не найден!\n\nФайл %s отсутствует в папке bin/.\n\nДля начала работы:\n1. откройте Конфигуратор\n2. добавьте URL подписок на вкладке «Источники» и нажмите «Сохранить»\n3. нажмите «Обновить» — будут скачаны подписки и собран config\n4. нажмите «Старт»\n"
   },
   "Information": {
     "value": "Информация"
@@ -533,7 +475,7 @@
     "value": "Требуются права Linux capabilities"
   },
   "Could not stop sing-box with administrator rights (dialog cancelled or error). The core may still be running — try Stop again or quit sing-box in Activity Monitor.": {
-    "value": "Не удалось остановить sing-box с правами администратора (отмена диалога или ошибка). Ядро может всё ещё работать — нажмите Stop ещё раз или завершите процесс в «Мониторинг системы»."
+    "value": "Не удалось остановить sing-box с правами администратора (отмена диалога или ошибка). Ядро может всё ещё работать — нажмите «Стоп» ещё раз или завершите процесс в «Мониторинг системы»."
   },
   "IPv6 is turned off in Windows": {
     "value": "IPv6 выключен в Windows"
@@ -551,7 +493,7 @@
     "value": "В настройках Windows IPv6 включён, значит, его блокирует что-то другое, например другая сетевая программа."
   },
   "Start without IPv6 turns off Enable IPv6 in the launcher. You can turn it back on in Configurator → Settings.": {
-    "value": "«Start without IPv6» снимает в лаунчере галку Enable IPv6. Вернуть её можно в Configurator → Settings."
+    "value": "«Запустить без IPv6» снимает в лаунчере галку «Включить IPv6». Вернуть её можно в «Конфигуратор» → «Настройки»."
   },
   "Turn on IPv6 in Windows needs administrator rights and a Windows restart.": {
     "value": "Чтобы включить IPv6 в Windows, нужны права администратора и перезагрузка Windows."
@@ -601,8 +543,8 @@
   "Config folder": {
     "value": "Папка конфига"
   },
-  "🛑 Kill Sing-Box": {
-    "value": "🛑 Завершить Sing-Box"
+  "Kill Sing-Box": {
+    "value": "Завершить Sing-Box"
   },
   "Kill": {
     "value": "Завершение"
@@ -610,8 +552,8 @@
   "Sing-Box killed if running.": {
     "value": "Sing-Box завершён (если был запущен)."
   },
-  "📦 Version: %s": {
-    "value": "📦 Версия: %s"
+  "Version: %s": {
+    "value": "Версия: %s"
   },
   "Checking for updates...": {
     "value": "Проверка обновлений..."
@@ -619,20 +561,20 @@
   "Unable to check for updates": {
     "value": "Не удалось проверить обновления"
   },
-  "🆕 Update available: %s\nCurrent: %s": {
-    "value": "🆕 Доступно обновление: %s\nТекущая: %s"
+  "Update available: %s\nCurrent: %s": {
+    "value": "Доступно обновление: %s\nТекущая: %s"
   },
-  "✅ You are using a development build\nCurrent: %s\nLatest release: %s": {
-    "value": "✅ Вы используете сборку разработчика\nТекущая: %s\nПоследний релиз: %s"
+  "You are using a development build\nCurrent: %s\nLatest release: %s": {
+    "value": "Вы используете сборку разработчика\nТекущая: %s\nПоследний релиз: %s"
   },
-  "✅ You are using the latest version\nCurrent: %s": {
-    "value": "✅ Вы используете последнюю версию\nТекущая: %s"
+  "You are using the latest version\nCurrent: %s": {
+    "value": "Вы используете последнюю версию\nТекущая: %s"
   },
-  "💬 Telegram Channel": {
-    "value": "💬 Telegram-канал"
+  "Telegram Channel": {
+    "value": "Telegram-канал"
   },
-  "🐙 GitHub Repository": {
-    "value": "🐙 Репозиторий GitHub"
+  "GitHub Repository": {
+    "value": "Репозиторий GitHub"
   },
   "Language:": {
     "value": "Язык:"
@@ -640,11 +582,8 @@
   "Language changed. Restart the app to apply fully.": {
     "value": "Язык изменён. Перезапустите приложение для полного применения."
   },
-  "📥 Download translations": {
-    "value": "📥 Скачать переводы"
-  },
-  "⬇": {
-    "value": "⬇"
+  "Download translations": {
+    "value": "Скачать переводы"
   },
   "Translations downloaded (%d). Restart to see new languages.": {
     "value": "Переводы загружены (%d). Перезапустите для отображения новых языков."
@@ -654,9 +593,6 @@
   },
   "Downloading...": {
     "value": "Загрузка..."
-  },
-  "🔄": {
-    "value": "🔄"
   },
   "STUN [UDP]": {
     "value": "STUN [UDP]"
@@ -708,6 +644,15 @@
   },
   "Yes": {
     "value": "Да"
+  },
+  "No": {
+    "value": "Нет"
+  },
+  "DNS part of the rule": {
+    "value": "DNS-часть правила"
+  },
+  "DNS requests that match this rule go the way the rule says. Off: only the traffic follows the rule.": {
+    "value": "DNS-запросы, подходящие под правило, идут так, как оно говорит. Выключено — по правилу идёт только трафик."
   },
   "Later": {
     "value": "Позже"
@@ -786,9 +731,6 @@
   "Status: Not checked": {
     "value": "Статус: Не проверен"
   },
-  "Click 'Load Proxies'": {
-    "value": "Нажмите «Загрузить прокси»"
-  },
   "Loading proxies for '%s'...": {
     "value": "Загрузка прокси для «%s»..."
   },
@@ -798,14 +740,14 @@
   "Clash API disabled due to config error": {
     "value": "Clash API отключён из-за ошибки конфига"
   },
-  "❌ Clash API Off (Error)": {
-    "value": "❌ Clash API выключен (ошибка)"
+  "Clash API Off (Error)": {
+    "value": "Clash API выключен (ошибка)"
   },
-  "❌ Clash API Off (Config Error)": {
-    "value": "❌ Clash API выключен (ошибка конфига)"
+  "Clash API Off (Config Error)": {
+    "value": "Clash API выключен (ошибка конфига)"
   },
-  "✅ Clash API On": {
-    "value": "✅ Clash API включён"
+  "Clash API On": {
+    "value": "Clash API включён"
   },
   "Status: Not running": {
     "value": "Статус: Не запущен"
@@ -819,44 +761,11 @@
   "API is disabled: config error": {
     "value": "API отключён: ошибка конфига"
   },
-  "Delay error: %s": {
-    "value": "Ошибка задержки: %s"
-  },
-  "Delay: %d ms for %s": {
-    "value": "Задержка: %d мс для %s"
-  },
-  "Selected: %s": {
-    "value": "Выбран: %s"
-  },
-  "Selected: %d proxies": {
-    "value": "Выбрано прокси: %d"
-  },
-  "No proxy selected": {
-    "value": "Ничего не выбрано"
-  },
   "Switch error: %s": {
     "value": "Ошибка переключения: %s"
   },
-  "Switched '%s' to %s": {
-    "value": "Переключено «%s» на %s"
-  },
-  "Sorted by name (A-Z)": {
-    "value": "Сортировка по имени (А-Я)"
-  },
-  "Sorted by name (Z-A)": {
-    "value": "Сортировка по имени (Я-А)"
-  },
-  "Sorted by delay (fastest first)": {
-    "value": "Сортировка по задержке (быстрые первыми)"
-  },
-  "Sorted by delay (slowest first)": {
-    "value": "Сортировка по задержке (медленные первыми)"
-  },
   "No proxies to ping": {
     "value": "Нет прокси для пинга"
-  },
-  "Total / Available: %d / %d": {
-    "value": "Всего / доступно: %d / %d"
   },
   "Pinging %d proxies...": {
     "value": "Пинг %d прокси..."
@@ -867,50 +776,14 @@
   "Ping test completed for %d proxies": {
     "value": "Пинг-тест завершён для %d прокси"
   },
-  "Selected group '%s'. Last used proxy: %s": {
-    "value": "Выбрана группа «%s». Последний прокси: %s"
-  },
-  "Selected group '%s'.": {
-    "value": "Выбрана группа «%s»."
-  },
   "Ping test URL updated: %s": {
     "value": "URL пинг-теста обновлён: %s"
   },
   "Ping": {
     "value": "Пинг"
   },
-  "test": {
-    "value": "тест"
-  },
   "Hide servers with ping errors": {
     "value": "Скрыть серверы с ошибкой пинга"
-  },
-  "Show all servers": {
-    "value": "Показать все серверы"
-  },
-  "Sort by name (toggle A–Z / Z–A)": {
-    "value": "Сортировка по имени (↑А…Я / ↓Я…А)"
-  },
-  "Sort by ping delay (toggle fastest first / slowest first)": {
-    "value": "Сортировка по задержке (↑быстрее / ↓медленнее)"
-  },
-  "Ping all proxies in this group": {
-    "value": "Пинг всех прокси в группе"
-  },
-  "Ping test URL and parallel requests": {
-    "value": "URL пинг-теста и число параллельных запросов"
-  },
-  "Copy share links for all rows visible now, in current list order (one URI per line; hidden ping-error rows are skipped; excludes selector, urltest, direct).": {
-    "value": "Share-ссылки для всех сейчас видимых строк, в порядке списка (строка = URI; скрытые из-за ошибки пинга не попадают; без selector, urltest, direct)."
-  },
-  "Copy share links for selected proxies only (multiple selection), in current list order (same URI rules as the default copy).": {
-    "value": "Share-ссылки только для выделенных прокси (несколько выбрано), в порядке списка (те же правила URI, что у обычного копирования)."
-  },
-  "Nothing to export (no rows match the current view).": {
-    "value": "Нечего экспортировать (в текущем виде списка нет строк)."
-  },
-  "Nothing to export (no selected rows in the current view).": {
-    "value": "Нечего экспортировать (нет выделенных строк в текущем виде)."
   },
   "Preparing export…": {
     "value": "Готовим экспорт…"
@@ -924,17 +797,8 @@
   "Config path is not set.": {
     "value": "Путь к конфигу не задан."
   },
-  "A…Z": {
-    "value": "А…Я"
-  },
   "Select selector group": {
     "value": "Выберите группу селектора"
-  },
-  "Selector group:": {
-    "value": "Группа селектора:"
-  },
-  "Reload the selector groups from the core": {
-    "value": "Перечитать selector-группы у ядра"
   },
   "Ping test settings": {
     "value": "Настройки пинг-теста"
@@ -1014,7 +878,12 @@
     "value": "Показать конфиг"
   },
   "Final": {
-    "value": "Итог"
+    "value": "Итог",
+    "special": {
+      "9": {
+        "value": "Финальный DNS (Final)"
+      }
+    }
   },
   "The build passed with no warnings.": {
     "value": "Сборка прошла без предупреждений."
@@ -1076,8 +945,8 @@
   "%s — %d node(s) skipped: %s": {
     "value": "%s — пропущено узлов: %d — %s"
   },
-  "⚠ %d node(s) dropped: %s": {
-    "value": "⚠ снято узлов: %d — %s"
+  "%d node(s) dropped: %s": {
+    "value": "снято узлов: %d — %s"
   },
   "Build OK": {
     "value": "Сборка прошла"
@@ -1103,8 +972,8 @@
   "No template variables in this profile.": {
     "value": "В этом профиле нет переменных шаблона."
   },
-  "⚠ No inbound is enabled — sing-box will start, but won't accept any traffic. Turn on Enable TUN above, or Enable Proxy-in below.": {
-    "value": "⚠ Ни один inbound не включён — sing-box запустится, но не будет принимать трафик. Включите Enable TUN выше или Enable Proxy-in ниже."
+  "No inbound is enabled — sing-box will start, but won't accept any traffic. Turn on Enable TUN above, or Enable Proxy-in below.": {
+    "value": "Ни один inbound не включён — sing-box запустится, но не будет принимать трафик. Включите TUN выше или proxy-in ниже."
   },
   "Reset": {
     "value": "Сброс",
@@ -1124,10 +993,10 @@
     "value": "Сгенерировать новый случайный секрет."
   },
   "Stop the sing-box core first (Core tab -> Stop), then turn off TUN.\n\nAfter TUN ran with administrator rights, the experimental cache under bin/ and core log files (logs/sing-box.log) may be owned by root. They are removed automatically when you turn TUN off, but only while the core is stopped.": {
-    "value": "Сначала остановите ядро sing-box (вкладка Core -> Stop), затем снимите TUN.\n\nПосле работы TUN с правами администратора кеш experimental под bin/ и логи ядра (logs/sing-box.log) могут принадлежать root. Они удаляются при выключении TUN только пока ядро остановлено."
+    "value": "Сначала остановите ядро sing-box (вкладка «Локально» → «Стоп»), затем снимите TUN.\n\nПосле работы TUN с правами администратора кеш experimental под bin/ и логи ядра (logs/sing-box.log) могут принадлежать root. Они удаляются при выключении TUN только пока ядро остановлено."
   },
   "sing-box is still running on the system (detected PID %d). Use Core -> Stop (enter your password if asked) until the process exits, or end it in Activity Monitor, then turn off TUN.\n\nIf Stop was cancelled earlier, the launcher could think the core was stopped while sing-box was still running — that leaves the TUN interface and ports (e.g. mixed proxy) busy.": {
-    "value": "В системе всё ещё запущен sing-box (обнаружен PID %d). Сначала полностью остановите ядро: Core -> Stop (при запросе введите пароль), либо завершите процесс в «Мониторинг системы», затем снимите TUN.\n\nЕсли раньше отменили ввод пароля при Stop, лаунчер мог считать ядро остановленным, хотя sing-box ещё работал — тогда TUN и порты (например mixed) остаются заняты."
+    "value": "В системе всё ещё запущен sing-box (обнаружен PID %d). Сначала полностью остановите ядро: «Локально» → «Стоп» (при запросе введите пароль), либо завершите процесс в «Мониторинг системы», затем снимите TUN.\n\nЕсли раньше отменили ввод пароля при остановке, лаунчер мог считать ядро остановленным, хотя sing-box ещё работал — тогда TUN и порты (например mixed) остаются заняты."
   },
   "Read": {
     "value": "Загрузить"
@@ -1162,12 +1031,7 @@
     "value": "Преобразовать в пользовательское"
   },
   "Edit": {
-    "value": "Изменить",
-    "special": {
-      "1": {
-        "value": "Редакт."
-      }
-    }
+    "value": "Изменить"
   },
   "Del": {
     "value": "Удалить"
@@ -1241,11 +1105,11 @@
   "%d server(s) from %d source(s)": {
     "value": "%d сервер(ов) из %d источник(ов)"
   },
-  "  ⚠️ %d error(s)": {
-    "value": "  ⚠️ %d ошибок"
+  "%d error(s)": {
+    "value": "ошибок: %d"
   },
-  "🔄 Refresh from sources": {
-    "value": "🔄 Обновить подписки"
+  "Refresh from sources": {
+    "value": "Обновить подписки"
   },
   "Fetch this subscription now": {
     "value": "Загрузить эту подписку сейчас"
@@ -1403,7 +1267,7 @@
     "value": "Нод загружено"
   },
   "No meta yet — press Refresh to fetch this subscription.": {
-    "value": "Метаданные ещё не загружены — нажмите Refresh для этой подписки."
+    "value": "Метаданные ещё не загружены — нажмите «Обновить» у этой подписки."
   },
   "Server source — meta is not collected (only fetched per subscription).": {
     "value": "Server-источник — метаданные не собираются (только для подписок)."
@@ -1482,23 +1346,14 @@
   "Chain": {
     "value": "Цепочка"
   },
-  "[chain: %d]": {
-    "value": "[цепочка: %d]"
+  "[chain] core has no chain support": {
+    "value": "[цепочка] ядро не умеет цепочки"
   },
-  "· %d nodes": {
-    "value": "· %d узлов"
+  "No nodes from this source: %s": {
+    "value": "Узлов из этого источника нет: %s"
   },
-  "· %d of %d nodes": {
-    "value": "· %d из %d узлов"
-  },
-  "[chain] ⚠️ core has no chain support": {
-    "value": "[цепочка] ⚠️ ядро не умеет цепочки"
-  },
-  "⚠ No nodes from this source: %s": {
-    "value": "⚠ Узлов из этого источника нет: %s"
-  },
-  "⚠ Excluded from the config: %s": {
-    "value": "⚠ Исключён из конфига: %s"
+  "Excluded from the config: %s": {
+    "value": "Исключён из конфига: %s"
   },
   "Fold into": {
     "value": "Свернуть в"
@@ -1653,23 +1508,14 @@
   "Include this server in the generated sing-box DNS config. Disabled servers stay in the list and in state; rules and Final must use enabled tags only.": {
     "value": "Включить этот сервер в итоговый sing-box DNS. Отключённые остаются в списке и в state; в правилах и Final допускаются только включённые теги."
   },
-  "This row comes from template config.dns: it cannot be edited, removed, or toggled here. The checkbox shows inclusion in the generated DNS config (from saved state / template); when included, dns_options for the same tag can override the skeleton body.": {
-    "value": "Строка из config.dns шаблона: нельзя редактировать, удалить или переключать галочку здесь. Галочка показывает, попадает ли сервер в итоговый DNS (из state/шаблона); при включении для того же тега тело может браться из dns_options шаблона."
+  "This server comes from the template and is always on: it cannot be turned off, edited or deleted.": {
+    "value": "Сервер из шаблона, он всегда включён: выключить, изменить или удалить его нельзя."
   },
   "This DNS server cannot be edited (template config.dns).": {
     "value": "Этот DNS-сервер нельзя редактировать (config.dns шаблона)."
   },
   "No DNS rules.": {
     "value": "Нет DNS-правил."
-  },
-  "⬇ upd": {
-    "value": "⬇ upd"
-  },
-  "🔄 upd": {
-    "value": "🔄 upd"
-  },
-  "✔️ upd": {
-    "value": "✔️ upd"
   },
   "Template file bin/%s not found.": {
     "value": "Файл шаблона bin/%s не найден."
@@ -1689,11 +1535,8 @@
   "Delete custom rule \"%s\"?": {
     "value": "Удалить пользовательское правило «%s»?"
   },
-  "➕ Add Rule": {
-    "value": "➕ Добавить правило"
-  },
-  "📚 Add from library": {
-    "value": "📚 Добавить из библиотеки"
+  "Add from library": {
+    "value": "Добавить из библиотеки"
   },
   "Append copies of template presets to your rules list.": {
     "value": "Добавить в список копии пресетов из шаблона."
@@ -1716,8 +1559,8 @@
   "Drag to reorder": {
     "value": "Перетащите, чтобы изменить порядок"
   },
-  "Rule-set file not downloaded — this rule won't work until the SRS is fetched. The launcher is downloading it in the background; you can also click ⬇ upd to retry.": {
-    "value": "Файл rule-set не скачан — это правило не будет работать пока SRS не загружен. Launcher скачивает в фоне; можно нажать ⬇ upd для ручного retry."
+  "Rule-set file not downloaded — this rule won't work until the SRS is fetched. The launcher is downloading it in the background; you can also click Download to retry.": {
+    "value": "Набор правил не скачан: пока его нет, правило не работает. Лаунчер скачивает его сам; можно нажать «Скачать» и попробовать ещё раз."
   },
   "Default direction": {
     "value": "Направление по умолчанию"
@@ -1738,7 +1581,7 @@
     "value": "Из них не существуют (HTTP 404): %d, подробности в логе."
   },
   "Add at least one source: use the Sources tab (Add) or add proxies in ParserConfig on the Outbounds tab.": {
-    "value": "Добавьте хотя бы один источник: на вкладке «Источники» (Добавить) или в ParserConfig на вкладке «Outbound'ы»."
+    "value": "Добавьте хотя бы один источник: на вкладке «Источники» (Добавить) или в ParserConfig на вкладке «Направления»."
   },
   "Saving": {
     "value": "Сохранение"
@@ -1753,7 +1596,7 @@
     "value": "Готово"
   },
   "State saved to %s\n\nConfiguration will be rebuilt on next Update or Restart.": {
-    "value": "Состояние сохранено в %s\n\nКонфигурация будет пересобрана при следующем Update или Restart."
+    "value": "Состояние сохранено в %s\n\nКонфигурация будет пересобрана при следующем обновлении или перезапуске."
   },
   "State Saved": {
     "value": "Состояние сохранено"
@@ -1805,9 +1648,6 @@
   "Source file not found — the last copy is used": {
     "value": "Исходный файл не найден — используется последняя копия"
   },
-  "−": {
-    "value": "−"
-  },
   "Select Processes": {
     "value": "Выбор процессов"
   },
@@ -1842,13 +1682,13 @@
     "value": "Наборы правил SRS"
   },
   "This rule holds %d core rules: Direction does not apply.": {
-    "value": "Правило состоит из %d правил ядра: Direction к нему не применяется."
+    "value": "Правило состоит из %d правил ядра: Направление к нему не применяется."
   },
   "This rule holds %d core rules: those with \"outbound\": \"@outbound\" go to the Direction.": {
-    "value": "Правило состоит из %d правил ядра: части с \"outbound\": \"@outbound\" ведут в выбранное Direction."
+    "value": "Правило состоит из %d правил ядра: части с \"outbound\": \"@outbound\" ведут в выбранное Направление."
   },
   "Choose a Direction for the parts with \"outbound\": \"@outbound\".": {
-    "value": "Выберите Direction для частей с \"outbound\": \"@outbound\"."
+    "value": "Выберите Направление для частей с \"outbound\": \"@outbound\"."
   },
   "Enter at least one rule object.": {
     "value": "Введите хотя бы один объект правила."
@@ -1937,12 +1777,6 @@
   "A paired urltest group named <tag>-auto with the same nodes as this direction. It is offered as the first option and becomes the default unless a default node is set.": {
     "value": "Парная группа urltest с именем <tag>-auto и тем же составом узлов. Предлагается первой опцией и становится умолчанием, если узел по умолчанию не задан."
   },
-  "· auto": {
-    "value": "· авто"
-  },
-  "(off)": {
-    "value": "(выкл)"
-  },
   "Include this direction in the config. A switched-off direction keeps its settings but is not built and cannot be picked as a rule target.": {
     "value": "Включать направление в конфиг. Выключенное сохраняет настройки, но не собирается и не предлагается целью правил."
   },
@@ -1976,8 +1810,8 @@
   "Raw outbound JSON": {
     "value": "Raw JSON outbound"
   },
-  "📖 Documentation": {
-    "value": "📖 Документация"
+  "Documentation": {
+    "value": "Документация"
   },
   "Switch to Preview to see nodes for this outbound.": {
     "value": "Перейдите на вкладку «Превью», чтобы увидеть узлы для этого outbound."
@@ -1989,7 +1823,7 @@
     "value": "Превью недоступно: модель визарда не инициализирована."
   },
   "Failed to build preview: invalid outbound JSON. Please switch to the \"Raw\" tab and fix JSON first.": {
-    "value": "Не удалось построить превью: некорректный JSON. Переключитесь на вкладку «Raw» и исправьте JSON."
+    "value": "Не удалось построить превью: некорректный JSON. Переключитесь на вкладку «JSON» и исправьте JSON."
   },
   "Failed to build preview cache: %v": {
     "value": "Не удалось построить кэш превью: %v"
@@ -2006,8 +1840,8 @@
   " | Also includes: %s": {
     "value": " | Также включает: %s"
   },
-  " | ⚠️ %d source error(s)": {
-    "value": " | ⚠️ %d ошибок источников"
+  " | %d source error(s)": {
+    "value": " | %d ошибок источников"
   },
   "ParserConfig is not available": {
     "value": "ParserConfig недоступен"
@@ -2020,9 +1854,6 @@
   },
   "failed to open documentation": {
     "value": "не удалось открыть документацию"
-  },
-  "Directions:": {
-    "value": "Направления:"
   },
   "Packets travel top to bottom: the first hop is next to you, the last one is the address the site sees.": {
     "value": "Пакет идёт сверху вниз: первый хоп — от вас, последний — тот, чей адрес видит сайт."
@@ -2133,7 +1964,7 @@
     "value": "Получаю список источников…"
   },
   "These are subscription URLs maintained by the community. Pick one and click Insert — the URL goes into the input field, then click Add to register it.": {
-    "value": "Это URL подписок, поддерживаемые сообществом. Выберите подходящий и нажмите «Вставить» — URL подставится в поле ввода, потом нажмите «Add», чтобы добавить как источник."
+    "value": "Это URL подписок, поддерживаемые сообществом. Выберите подходящий и нажмите «Вставить» — URL подставится в поле ввода, потом нажмите «Добавить», чтобы добавить как источник."
   },
   "Insert": {
     "value": "Вставить"
@@ -2161,9 +1992,6 @@
   },
   "Rebuild & restart sing-box": {
     "value": "Пересобрать и перезапустить sing-box"
-  },
-  "Rebuild & start sing-box": {
-    "value": "Пересобрать и запустить sing-box"
   },
   "Switch state…": {
     "value": "Сменить state…"
@@ -2247,7 +2075,7 @@
     "value": "WARP добавлен"
   },
   "The WARP node was added to Sources. Click Add-list / rebuild to use it.": {
-    "value": "Узел WARP добавлен в Sources. Нажмите добавление в список / пересборку, чтобы использовать."
+    "value": "Узел WARP добавлен в «Источники». Нажмите добавление в список / пересборку, чтобы использовать."
   },
   "WireGuard": {
     "value": "WireGuard"
@@ -2266,9 +2094,6 @@
   },
   "Endpoint": {
     "value": "Endpoint"
-  },
-  "Masquerade": {
-    "value": "Маскировка"
   },
   "Protocol (ip)": {
     "value": "Протокол (ip)"
@@ -2297,7 +2122,7 @@
   "Create new keys (fresh Cloudflare registration)": {
     "value": "Создать новые ключи (новая регистрация в Cloudflare)"
   },
-  "By default the node reuses the registration you already have, so H2 and H3 share one key. Tick this if you need a new account — the old one is replaced.": {
+  "By default the node reuses the registration you already have, so H2 and H3 share one key. Turn this on if you need a new account — the old one is replaced.": {
     "value": "По умолчанию узел собирается на уже выданной регистрации — так H2 и H3 сидят на одном ключе. Включите, если нужен новый аккаунт: старый будет заменён."
   },
   "Node info…": {
@@ -2364,7 +2189,7 @@
     "value": "Копировать тег"
   },
   "fastest": {
-    "value": "быстрейший"
+    "value": "самый быстрый"
   },
   "Selection mode": {
     "value": "Режим отбора"
@@ -2402,8 +2227,8 @@
   "Stop VPN when quitting the launcher": {
     "value": "Останавливать VPN при выходе из лаунчера"
   },
-  "❌ Installed core has no lxd support (a sing-box-lx build with the lxd command is required)": {
-    "value": "❌ Ядро без поддержки lxd (нужна сборка sing-box-lx с командой lxd)"
+  "Installed core has no lxd support (a sing-box-lx build with the lxd command is required)": {
+    "value": "Ядро без поддержки lxd (нужна сборка sing-box-lx с командой lxd)"
   },
   "Stop the VPN before switching the core engine.": {
     "value": "Остановите VPN перед сменой движка ядра."
@@ -2432,11 +2257,11 @@
   "(daemon log buffer is empty — no core output yet)": {
     "value": "(буфер логов демона пуст — ядро ещё ничего не вывело)"
   },
-  "✅ gRPC (daemon)": {
-    "value": "✅ gRPC (демон)"
+  "gRPC (daemon)": {
+    "value": "gRPC (демон)"
   },
-  "❌ gRPC unavailable": {
-    "value": "❌ gRPC недоступен"
+  "gRPC unavailable": {
+    "value": "gRPC недоступен"
   },
   "Live balancer pool (gRPC)": {
     "value": "Живой пул балансировщика (gRPC)"
@@ -2532,7 +2357,7 @@
     "value": "В режиме TUN ядро sing-box запускается от root только из копии, принадлежащей root, а место копии не прошло проверку владельца:\n%s\nЕсли команда ниже сообщит о той же проблеме, исправьте владельца этого пути."
   },
   "The daemon service is installed on this Mac, so the command is its Install or update command: it refreshes the same copy and restarts the service.": {
-    "value": "На этом Mac установлена служба демона, поэтому команда — её «Install or update»: она обновит ту же копию и перезапустит службу."
+    "value": "На этом Mac установлена служба демона, поэтому команда — её «Установить или обновить службу»: она обновит ту же копию и перезапустит службу."
   },
   "Run this command in Terminal (it asks for your sudo password), then click Retry:": {
     "value": "Выполните эту команду в терминале (она спросит ваш sudo-пароль), затем нажмите «Повторить»:"
@@ -2562,7 +2387,7 @@
     "value": "Демон отвечает; ядро запущено. Нажмите для настроек подключения."
   },
   "The daemon is paired and answers; the core is stopped. Press Start to bring the VPN up.": {
-    "value": "Демон сопряжён и отвечает; ядро остановлено. Нажмите Start, чтобы поднять VPN."
+    "value": "Демон сопряжён и отвечает; ядро остановлено. Нажмите «Старт», чтобы поднять VPN."
   },
   "The daemon stopped answering — reconnecting. Click for connection settings.": {
     "value": "Демон перестал отвечать — переподключение. Нажмите для настроек подключения."
@@ -2570,17 +2395,17 @@
   "The core inside the daemon failed: %s. Click for connection settings.": {
     "value": "Ядро внутри демона упало: %s. Нажмите для настроек подключения."
   },
-  "The daemon is not answering. Check that the service is running (⚙).": {
-    "value": "Демон не отвечает. Проверьте, что служба запущена (⚙)."
+  "The daemon is not answering. Check that the service is running (Connection settings).": {
+    "value": "Демон не отвечает. Проверьте, что служба запущена (настройки подключения)."
   },
-  "✅ gRPC (daemon) · core stopped": {
-    "value": "✅ gRPC (демон) · ядро остановлено"
+  "gRPC (daemon) · core stopped": {
+    "value": "gRPC (демон) · ядро остановлено"
   },
   "The core is stopped — press Start to load the node list.": {
-    "value": "Ядро остановлено — нажмите Start, чтобы загрузить список узлов."
+    "value": "Ядро остановлено — нажмите «Старт», чтобы загрузить список узлов."
   },
   "The machine is not answering. Check that it is powered on and reachable on the network, then press Connect again.": {
-    "value": "Машина не отвечает. Проверьте, включена ли она и доступна ли по сети, затем нажмите Connect ещё раз."
+    "value": "Машина не отвечает. Проверьте, включена ли она и доступна ли по сети, затем нажмите «Подключиться» ещё раз."
   },
   "The Bearer secret is only needed for a daemon running WITHOUT TLS (plain mode): there it is the whole authentication, paste it and press Enter. A paired mTLS daemon ignores it — the client certificate is the credential. The daemon owns the secret (daemon.json in its state dir); view it with the command below.": {
     "value": "Bearer-секрет нужен только демону БЕЗ TLS (plain-режим): там он — вся аутентификация, вставьте его и нажмите Enter. Сопряжённый mTLS-демон его игнорирует — мандатом служит клиентский сертификат. Секретом владеет демон (daemon.json в его state-каталоге); посмотреть его можно командой ниже."
@@ -2610,7 +2435,7 @@
     "value": "Ядро отвергло новый конфиг, на машине остаётся прежний."
   },
   "The core rejected this config. The file was written, but the machine will refuse it on Deploy. Fix the problem below and save again.": {
-    "value": "Ядро не приняло этот конфиг. Файл записан, но машина откажет на Deploy. Исправьте проблему ниже и сохраните снова."
+    "value": "Ядро не приняло этот конфиг. Файл записан, но машина откажет при отправке. Исправьте проблему ниже и сохраните снова."
   },
   "Could not read the subscriptions for this target, so the config would contain no proxy nodes. Check the sources on the Sources tab and try again.": {
     "value": "Не удалось прочитать подписки для этого назначения — конфиг ушёл бы без единой прокси-ноды. Проверьте источники на вкладке «Источники» и попробуйте снова."
@@ -2621,11 +2446,8 @@
   "Connect to this machine first: its config points at the machine's own resource store, and that path comes from the daemon when you connect.": {
     "value": "Сначала подключитесь к машине: её конфиг ссылается на собственное хранилище ресурсов, а этот путь приходит от демона при соединении."
   },
-  "Core Status ⏳ Starting...": {
-    "value": "Статус ядра ⏳ Запуск..."
-  },
-  "Core Status ⏳ Stopping...": {
-    "value": "Статус ядра ⏳ Остановка..."
+  "Stopping...": {
+    "value": "Остановка..."
   },
   "Stop the core": {
     "value": "Остановить ядро"
@@ -2647,14 +2469,20 @@
   "Deploy": {
     "value": "Отправить"
   },
+  "The settings of the machine are newer than its config. Press Deploy to build the config and send it.": {
+    "value": "Настройки машины новее её конфига. Нажмите «Отправить», чтобы собрать конфиг и доставить его."
+  },
+  "Building the config…": {
+    "value": "Конфиг собирается…"
+  },
   "The machine runs a different config than the one saved here. Press Deploy to send it.": {
     "value": "На машине работает не тот конфиг, что сохранён здесь. Нажмите «Отправить», чтобы доставить его."
   },
   "The machine runs the config saved here.": {
     "value": "На машине работает конфиг, сохранённый здесь."
   },
-  "The last deploy did not start: the core rolled back to the last-good config. Details under ⓘ.": {
-    "value": "Последняя отправка не завелась: ядро откатилось на прежний удачный конфиг. Подробности под ⓘ."
+  "The last deploy did not start: the core rolled back to the last-good config. Details are in the machine's info.": {
+    "value": "Последняя отправка не завелась: ядро откатилось на прежний удачный конфиг. Подробности — в сведениях о машине."
   },
   "Built config sha256 (local)": {
     "value": "sha256 собранного здесь конфига"
@@ -2675,9 +2503,6 @@
   },
   "Connection settings: core engine and daemon pairing": {
     "value": "Настройки подключения: движок ядра и сопряжение с демоном"
-  },
-  "RES": {
-    "value": "RES"
   },
   "%s — resources": {
     "value": "%s — ресурсы"
@@ -2700,14 +2525,14 @@
   "Upload all missing": {
     "value": "Залить всё недостающее"
   },
-  "✓ match": {
-    "value": "✓ совпадает"
+  "match": {
+    "value": "совпадает"
   },
-  "✗ not on server": {
-    "value": "✗ нет на сервере"
+  "not on server": {
+    "value": "нет на сервере"
   },
-  "≠ content differs": {
-    "value": "≠ содержимое расходится"
+  "content differs": {
+    "value": "содержимое расходится"
   },
   "local copy updated %s": {
     "value": "локальная копия обновлена %s"
@@ -2724,8 +2549,8 @@
   "and %d more": {
     "value": "и ещё %d"
   },
-  "⚠ only on server": {
-    "value": "⚠ только на сервере"
+  "only on server": {
+    "value": "только на сервере"
   },
   "Delete from the machine": {
     "value": "Удалить с машины"
@@ -2865,23 +2690,23 @@
   "swap %s of %s": {
     "value": "swap %s из %s"
   },
-  "⚠ This machine is recorded as %s, but the daemon runs on %s. config.json is built for the recorded platform — fix it in the machine settings.": {
-    "value": "⚠ Машина записана как %s, а демон работает на %s. config.json собирается под записанную платформу — поправьте её в настройках машины."
+  "This machine is recorded as %s, but the daemon runs on %s. config.json is built for the recorded platform — fix it in the machine settings.": {
+    "value": "Машина записана как %s, а демон работает на %s. config.json собирается под записанную платформу — поправьте её в настройках машины."
   },
-  "⚠ This machine is recorded as %s, but the daemon reports %s. config.json is built for the recorded architecture — fix it in the machine settings.": {
-    "value": "⚠ Машина записана как %s, а демон сообщает %s. config.json собирается под записанную архитектуру — поправьте её в настройках машины."
+  "This machine is recorded as %s, but the daemon reports %s. config.json is built for the recorded architecture — fix it in the machine settings.": {
+    "value": "Машина записана как %s, а демон сообщает %s. config.json собирается под записанную архитектуру — поправьте её в настройках машины."
   },
   "by design": {
     "value": "так задумано"
   },
-  "🔒 ro": {
-    "value": "🔒 ro"
+  "ro": {
+    "value": "ro"
   },
-  "★ state": {
-    "value": "★ state"
+  "state": {
+    "value": "state"
   },
-  "🔒 ro · ★ state": {
-    "value": "🔒 ro · ★ state"
+  "ro · state": {
+    "value": "ro · state"
   },
   "%dd %s": {
     "value": "%dд %s"
@@ -2989,7 +2814,7 @@
     "value": "закрыто"
   },
   "This config is for another machine and differs from a local one: no Clash API (the lxd daemon manages the core there) and no system proxy. Gateway-specific behavior — LAN interfaces, wide proxy listen, process matching off — is controlled by Gateway mode on the Settings tab.": {
-    "value": "Этот конфиг — для другой машины, и он отличается от локального: без Clash API (там ядром управляет демон lxd) и без системного прокси. Поведение шлюза — LAN-интерфейсы, широкий listen прокси, отключённое сопоставление процессов — задаётся режимом «Шлюз» на вкладке Settings."
+    "value": "Этот конфиг — для другой машины, и он отличается от локального: без Clash API (там ядром управляет демон lxd) и без системного прокси. Поведение шлюза — LAN-интерфейсы, широкий listen прокси, отключённое сопоставление процессов — задаётся режимом «Шлюз» на вкладке «Настройки»."
   },
   "Backup": {
     "value": "Резервная копия"
@@ -3129,14 +2954,11 @@
   "Search domain / IP / process…": {
     "value": "Поиск домена / IP / процесса…"
   },
-  "⏸ Pause": {
-    "value": "⏸ Пауза"
+  "Pause": {
+    "value": "Пауза"
   },
-  "▶ Resume": {
-    "value": "▶ Продолжить"
-  },
-  "🗑 Clear": {
-    "value": "🗑 Очистить"
+  "Resume": {
+    "value": "Продолжить"
   },
   "Target: (none)": {
     "value": "Цель: (нет)"
@@ -3210,14 +3032,11 @@
   "Restore template-defined outbounds that were deleted (e.g. auto-proxy-out, vpn ①, vpn ②). Existing entries unchanged.": {
     "value": "Восстанавливает удалённые outbound'ы шаблона (например, auto-proxy-out, vpn ①, vpn ②). Остальные записи не меняются."
   },
-  "Read-only preset DNS server. Toggle on/off via checkbox.": {
-    "value": "Пресетный DNS-сервер, только чтение. Включить/выключить — чекбоксом."
+  "Read-only preset DNS server. Turn it on or off with the switch in the list.": {
+    "value": "DNS-сервер из библиотеки, только для чтения. Включить или выключить его можно переключателем в списке."
   },
   "Read-only. Edit via preset variables (Rules tab → Edit). For custom DNS rules use the Extra rules editor below.": {
-    "value": "Только чтение. Правится через переменные пресета (вкладка Rules → Изменить). Для своих DNS-правил используйте редактор ниже."
-  },
-  "+ Add Rule": {
-    "value": "+ Правило"
+    "value": "Только чтение. Правится через переменные пресета (вкладка «Правила» → Изменить). Для своих DNS-правил используйте редактор ниже."
   },
   "View All DNS Rules": {
     "value": "Все DNS-правила"
@@ -3370,7 +3189,7 @@
     "value": "macOS блокирует лаунчеру доступ к локальной сети: система отклоняет соединение мгновенно, ещё до выхода в сеть. Включите лаунчер в Настройки → Конфиденциальность и безопасность → Локальная сеть. Если он там уже включён — у бандла сломана подпись кода (типично после подмены dev-бинаря в установленном приложении), переустановите лаунчер."
   },
   "The machine is answering again — the failure was transient (macOS re-checked its local-network policy or the network blinked). Press Connect again.": {
-    "value": "Машина снова отвечает — отказ был кратковременным (macOS перепроверила политику локальной сети или сеть моргнула). Нажмите Connect ещё раз."
+    "value": "Машина снова отвечает — отказ был кратковременным (macOS перепроверила политику локальной сети или сеть моргнула). Нажмите «Подключиться» ещё раз."
   },
   "Links to the deleted node": {
     "value": "Ссылки на удалённый узел"
@@ -3487,7 +3306,7 @@
     "value": "на этой машине не найден"
   },
   "empty — follow system default route": {
-    "value": "пусто — системный маршрут по умолчанию"
+    "value": "пусто — маршрут по умолчанию"
   },
   "The machine answers. Click to see the exchange log.": {
     "value": "Машина отвечает. Нажмите, чтобы посмотреть журнал обмена."
@@ -3546,11 +3365,11 @@
   "Default max nodes:": {
     "value": "Максимум узлов по умолчанию:"
   },
-  "Used when a subscription has neither its own schedule nor a profile-update-interval header. Go-duration form: 4h, 30m. Empty — built-in default (%s).": {
-    "value": "Применяется, когда у подписки нет ни своего расписания, ни заголовка profile-update-interval. Форма Go-длительности: 4h, 30m. Пусто — встроенное умолчание (%s)."
+  "Used when a subscription has no schedule of its own. For example: 4h, 30m. Empty: %s.": {
+    "value": "Для подписок без своего расписания. Например: 4h, 30m. Пусто — %s."
   },
-  "Used when a subscription has no max_nodes of its own — providers do not send this one in headers. It is a real parse limit, not a badge: nodes past it are not read at all. Empty — the hard ceiling (%d).": {
-    "value": "Применяется, когда у подписки нет своего max_nodes — этот заголовок провайдеры не присылают. Это настоящий предел разбора, а не бейдж: узлы сверх него не читаются вовсе. Пусто — аварийный потолок (%d)."
+  "Used when a subscription has no limit of its own. Servers above this number are not read. Empty: %d.": {
+    "value": "Для подписок без своего предела. Серверы сверх этого числа не читаются. Пусто — %d."
   },
   "Update interval %q is not a duration — use forms like 4h or 30m.": {
     "value": "Интервал обновления %q не длительность — пишите в форме 4h или 30m."
@@ -3703,7 +3522,12 @@
     "value": "Залить папку из подписки"
   },
   "Fill": {
-    "value": "Залить"
+    "value": "Залить",
+    "special": {
+      "9": {
+        "value": "Fill"
+      }
+    }
   },
   "Nodes of the chosen subscription are merged into this folder by raw tag: your enabled flags, detours and order survive, and a node that disappeared at the provider stays in the folder.": {
     "value": "Узлы выбранной подписки вливаются в папку по сырому тегу: ваши галки, detour'ы и порядок сохраняются, а узел, исчезнувший у провайдера, остаётся в папке."
@@ -3835,10 +3659,10 @@
     "value": "Этого источника больше нет в списке Конфигуратора, поэтому сохранить правки здесь нельзя. Закройте это окно и откройте источник заново."
   },
   "This rule has its own action %q: Direction does not apply.": {
-    "value": "У правила своё действие %q: Direction к нему не применяется."
+    "value": "У правила своё действие %q: Направление к нему не применяется."
   },
   "A rule with the action %q has no Direction: remove \"outbound\".": {
-    "value": "У правила с действием %q нет Direction: уберите \"outbound\"."
+    "value": "У правила с действием %q нет Направления: уберите \"outbound\"."
   },
   "The node as you wrote it. Commented-out lines do not reach the config.": {
     "value": "Узел в том виде, как вы его написали. Закомментированные строки в конфиг не попадают."
@@ -3847,7 +3671,7 @@
     "value": "Узел в том виде, как вы его написали. Закомментированные строки в конфиг не попадают; при сборке добавятся поля ниже."
   },
   "The sing-box outbound this node is built from. Edit and press Apply to store it; Regen from raw rebuilds it from the original URI/JSON. Tag and detour are restamped by the launcher at build time.": {
-    "value": "Outbound sing-box, из которого собран этот узел. Правьте и нажмите Apply, чтобы сохранить; «Пересобрать из исходника» вернёт его к исходному URI/JSON. Тег и detour лаунчер проставляет заново на сборке."
+    "value": "Outbound sing-box, из которого собран этот узел. Правьте и нажмите «Применить JSON», чтобы сохранить; «Пересобрать из исходника» вернёт его к исходному URI/JSON. Тег и detour лаунчер проставляет заново на сборке."
   },
   "The source arrives as one entry instead of every node. Its nodes stay in the config as that group's members.": {
     "value": "Источник приезжает одной записью вместо всех узлов. Его узлы остаются в конфиге членами этой группы."
@@ -3864,8 +3688,19 @@
   "no working members": {
     "value": "нет живых членов"
   },
-  "node error(s)": {
-    "value": "ошибок узлов"
+  "%d node(s) with errors": {
+    "value": "узлов с ошибками: %d"
+  },
+  "1 error": {
+    "value": "1 ошибка"
+  },
+  "%d errors": {
+    "value": {
+      "one": "%d ошибка",
+      "few": "%d ошибки",
+      "many": "%d ошибок",
+      "other": "%d ошибки"
+    }
   },
   "Regen": {
     "value": "Пересобрать"
@@ -3877,7 +3712,7 @@
     "value": "Ссылка на подписку, прямые ссылки, JSON, WG/AWG INI, OpenVPN ..."
   },
   "subscription has never been updated — no nodes yet; press Update": {
-    "value": "подписка ещё ни разу не обновлялась — узлов нет; нажмите Update"
+    "value": "подписка ещё ни разу не обновлялась — узлов нет; нажмите «Обновить»"
   },
   "reason was not stored": {
     "value": "причина не сохранена"
@@ -3912,8 +3747,8 @@
   "%d node(s) dial through %d provider relay(s)": {
     "value": "%d узл(ов) ходят через %d релей(ев) провайдера"
   },
-  "The machine did not return its groups — press ↻ to retry": {
-    "value": "Машина не вернула свои группы — нажмите ↻ для повтора"
+  "The machine did not return its groups — press Refresh to retry": {
+    "value": "Машина не вернула свои группы — нажмите «Обновить» для повтора"
   },
   "The input was recognized, but nothing was added.": {
     "value": "Ввод распознан, но добавлять оказалось нечего."
@@ -4054,7 +3889,7 @@
     "value": "Происхождение (Xray JSON)"
   },
   "A manual config_json is set — the origin above is ignored at build time (see the JSON tab). Regen from raw rebuilds the node from it.": {
-    "value": "Задан ручной config_json — происхождение выше при сборке игнорируется (см. вкладку JSON). «Regen from raw» пересобирает узел из него."
+    "value": "Задан ручной config_json — происхождение выше при сборке игнорируется (см. вкладку JSON). «Пересобрать из исходника» пересобирает узел из него."
   },
   "Endpoints": {
     "value": "Endpoints"
@@ -4144,7 +3979,7 @@
     "value": "Ретранслятор (DERP): прямого пути нет, пакеты идут через сервер-ретранслятор Tailscale; код — его регион (ams = Амстердам). Проходит любой NAT и файрвол, но добавляет задержку и ограничивает скорость. Tailscale продолжает пытаться перейти на прямой путь."
   },
   "Nothing has been sent to this device yet: Tailscale opens the tunnel on the first packet. Ping it from the ⋯ menu to see the path.": {
-    "value": "Этому устройству ещё ничего не отправлялось: Tailscale поднимает туннель по первому пакету. Сделайте Ping из меню ⋯, чтобы увидеть путь."
+    "value": "Этому устройству ещё ничего не отправлялось: Tailscale поднимает туннель по первому пакету. Сделайте «Пинг» из меню ⋯, чтобы увидеть путь."
   },
   "%ds": {
     "value": "%d с"
@@ -4179,8 +4014,8 @@
   "⚠ %d warning(s) on %d node(s)": {
     "value": "⚠ предупреждений: %d у %d узл(ов)"
   },
-  "⚠ %d node(s) with warnings": {
-    "value": "⚠ узлов с предупреждениями: %d"
+  "%d node(s) with warnings": {
+    "value": "узлов с предупреждениями: %d"
   },
   " · %d with warnings": {
     "value": " · из них с предупреждениями: %d"
@@ -4194,17 +4029,11 @@
   "For your information: %d node(s)": {
     "value": "К сведению: узлов %d"
   },
-  "Filters…": {
-    "value": "Фильтры…"
-  },
   "Filters": {
     "value": "Фильтры"
   },
   "Filters — %d / %d shown": {
     "value": "Фильтры — показано %d / %d"
-  },
-  "Filter: %d of %d shown": {
-    "value": "Фильтр: показано %d из %d"
   },
   "Emoji": {
     "value": "Эмодзи"
@@ -4339,7 +4168,7 @@
     "value": "Сетевая очистка: призрачные адаптеры wintun и осиротевшие правила файрвола"
   },
   "Settings and subscriptions are kept in the data folder below. If you used an earlier version of the launcher and your subscriptions are missing, restore them from an LX Backup (Settings → Backup). Data folder:": {
-    "value": "Настройки и подписки хранятся в папке данных ниже. Если вы пользовались более ранней версией лаунчера и подписки пропали, восстановите их из LX Backup (Settings → Backup). Папка данных:"
+    "value": "Настройки и подписки хранятся в папке данных ниже. Если вы пользовались более ранней версией лаунчера и подписки пропали, восстановите их из LX Backup («Настройки» → «Резервная копия»). Папка данных:"
   },
   "Welcome": {
     "value": "Добро пожаловать"
@@ -4464,11 +4293,11 @@
   "The service runs a different core (%s) than the launcher (%s). Install or update the service to switch it to the launcher core.": {
     "value": "Служба запускает другое ядро (%s), не ядро лаунчера (%s). Установите или обновите службу, чтобы перевести её на ядро лаунчера."
   },
-  "The launcher core (%s) is older than %s and cannot install a root-owned service. Update the core first: Local tab → Download/Reinstall v%s, then install or update the service.": {
-    "value": "Версия ядра лаунчера (%s) ниже %s: оно не умеет ставить службу на копию, принадлежащую root. Сначала обновите ядро: вкладка «Локально» → «Скачать/Переустановить v%s», затем установите или обновите службу."
+  "The launcher core (%s) is older than %s and cannot install a root-owned service. Update the core to v%s first: Local tab → Core, then install or update the service.": {
+    "value": "Версия ядра лаунчера (%s) ниже %s: оно не умеет ставить службу на копию, принадлежащую root. Сначала обновите ядро до v%s: вкладка «Локально» → «Ядро», затем установите или обновите службу."
   },
-  "The launcher core (%s) is not a numbered sing-box-lx release, so the launcher cannot confirm it installs a root-owned service. Update the core first: Local tab → Download/Reinstall v%s, then install or update the service.": {
-    "value": "Ядро лаунчера (%s) — не нумерованный релиз sing-box-lx, и лаунчер не может убедиться, что оно ставит службу на копию, принадлежащую root. Сначала обновите ядро: вкладка «Локально» → «Скачать/Переустановить v%s», затем установите или обновите службу."
+  "The launcher core (%s) is not a numbered sing-box-lx release, so the launcher cannot confirm it installs a root-owned service. Update the core to v%s first: Local tab → Core, then install or update the service.": {
+    "value": "Ядро лаунчера (%s) — не нумерованный релиз sing-box-lx, и лаунчер не может убедиться, что оно ставит службу на копию, принадлежащую root. Сначала обновите ядро до v%s: вкладка «Локально» → «Ядро», затем установите или обновите службу."
   },
   "The service has no core binary to run. Install or update the service to restore it.": {
     "value": "У службы нет бинаря ядра для запуска. Установите или обновите службу, чтобы восстановить его."
@@ -4612,7 +4441,7 @@
     "value": "Запрашивать права администратора при старте, если включён TUN"
   },
   "Off: the launcher starts without rights and asks when you press Start": {
-    "value": "Выкл: лаунчер стартует без прав и спросит при нажатии Start"
+    "value": "Выкл: лаунчер стартует без прав и спросит при нажатии «Старт»"
   },
   "portable.txt ignored": {
     "value": "portable.txt не учитывается"
@@ -4633,7 +4462,7 @@
     "value": "С правами администратора лаунчер запускает ядро sing-box из защищённой копии, а расположение копии не прошло проверку защиты:\n%s"
   },
   "The daemon service is installed on this computer, so the command is its Install or update command: it refreshes the same copy and restarts the service.": {
-    "value": "На этом компьютере установлена служба демона, поэтому команда — её «Установить или обновить»: она обновит ту же копию и перезапустит службу."
+    "value": "На этом компьютере установлена служба демона, поэтому команда — её «Установить или обновить службу»: она обновит ту же копию и перезапустит службу."
   },
   "Click Run as administrator (or run this command in PowerShell as administrator), then click Retry:": {
     "value": "Нажмите «Выполнить от имени администратора» (или выполните эту команду в PowerShell от имени администратора), затем — «Повторить»:"
@@ -4851,9 +4680,6 @@
   "MagicDNS name": {
     "value": "Имя MagicDNS"
   },
-  "NETWORKS: %d nodes": {
-    "value": "NETWORKS: узлов %d"
-  },
   "No devices in this network.": {
     "value": "В этой сети нет устройств."
   },
@@ -4891,7 +4717,7 @@
     "value": "Это устройство"
   },
   "This node has no exit. Check devices on the Network tab.": {
-    "value": "У узла нет выхода. Устройства сети проверяются на вкладке Network."
+    "value": "У узла нет выхода. Устройства сети проверяются на вкладке «Сеть»."
   },
   "direct": {
     "value": "напрямую"
@@ -4921,7 +4747,7 @@
     "value": "имя машины или tailnet-IP выходного узла — пусто: без выхода"
   },
   "Using an exit node sends this node's traffic through another machine of the tailnet; advertising makes this node the exit for others. The two roles exclude each other. Advertising stays pending until it is approved in the tailnet admin console. The Network tab of the node window lists the exit nodes that are online now.": {
-    "value": "Выходной узел отправляет трафик этого узла через другую машину tailnet; анонс делает выходом сам этот узел. Две роли исключают друг друга. Анонс ждёт одобрения в админке tailnet. Вкладка Network окна узла показывает, какие выходы сейчас в сети."
+    "value": "Выходной узел отправляет трафик этого узла через другую машину tailnet; анонс делает выходом сам этот узел. Две роли исключают друг друга. Анонс ждёт одобрения в админке tailnet. Вкладка «Сеть» окна узла показывает, какие выходы сейчас в сети."
   },
   "Peers": {
     "value": "Пиры"
@@ -5040,8 +4866,8 @@
   "Keep mine": {
     "value": "Оставить своё"
   },
-  "%s  ✓ sha256 matches SHA256SUMS": {
-    "value": "%s  ✓ sha256 совпадает с SHA256SUMS"
+  "%s  sha256 matches SHA256SUMS": {
+    "value": "%s  sha256 совпадает с SHA256SUMS"
   },
   "%s · %s/%s · service %s (%s)": {
     "value": "%s · %s/%s · служба %s (%s)"
@@ -5088,9 +4914,6 @@
   "Core %s (required %s — cannot compare)": {
     "value": "Ядро %s (требуется %s — сравнить нельзя)"
   },
-  "Core %s (required %s ⚠)": {
-    "value": "Ядро %s (требуется %s ⚠)"
-  },
   "Core %s (required %s)": {
     "value": "Ядро %s (требуется %s)"
   },
@@ -5101,7 +4924,7 @@
     "value": "Бинарь ядра"
   },
   "Core is older than required — open Service": {
-    "value": "Ядро старее требуемого — откройте Service"
+    "value": "Ядро старее требуемого — откройте «Служба»"
   },
   "Core version unknown (required %s)": {
     "value": "Версия ядра неизвестна (требуется %s)"
@@ -5110,7 +4933,7 @@
     "value": "Адрес демона"
   },
   "Daemon does not answer — open Service": {
-    "value": "Демон не отвечает — откройте Service"
+    "value": "Демон не отвечает — откройте «Служба»"
   },
   "Deploy anyway": {
     "value": "Всё равно отправить"
@@ -5184,8 +5007,8 @@
   "Last-good": {
     "value": "Last-good"
   },
-  "Launcher core %s (required %s). The service runs its own copy of it; download a newer core on the Core tab of the dashboard, then install or update the service.": {
-    "value": "Ядро лаунчера %s (требуется %s). Служба запускает собственную его копию: скачайте новое ядро на вкладке «Ядро» дашборда, затем установите или обновите службу."
+  "Launcher core %s (required %s). The service runs its own copy of it; download a newer core on the Local tab, then install or update the service.": {
+    "value": "Ядро лаунчера %s (требуется %s). Служба запускает собственную его копию: скачайте новое ядро на вкладке «Локально», затем установите или обновите службу."
   },
   "Likely: a pairing problem, not the service — the daemon answers but refuses this launcher.": {
     "value": "Похоже, дело в сопряжении, а не в службе: демон отвечает, но отказывает этому лаунчеру."
@@ -5212,7 +5035,7 @@
     "value": "Выпустить приглашение"
   },
   "Not connected — press Connect on the machine's row to check the daemon. The commands below use the last known paths.": {
-    "value": "Нет подключения — нажмите Connect в строке машины, чтобы проверить демон. Команды ниже используют последние известные пути."
+    "value": "Нет подключения — нажмите «Подключиться» в строке машины, чтобы проверить демон. Команды ниже используют последние известные пути."
   },
   "Not running": {
     "value": "Не запущен"
@@ -5325,7 +5148,7 @@
     }
   },
   "Service: restart, update the core, pairing, paths and logs": {
-    "value": "Service: перезапуск, обновление ядра, сопряжение, пути и логи"
+    "value": "Служба: перезапуск, обновление ядра, сопряжение, пути и логи"
   },
   "Show it": {
     "value": "Показать"
@@ -5366,8 +5189,8 @@
   "The old core did not close within %d s (%s); the daemon restarted with the last working config. The new config was not applied.": {
     "value": "Старое ядро не закрылось за %d с (%s); демон перезапустился с последним рабочим конфигом. Новый конфиг не применён."
   },
-  "The old core did not close within %d s (%s); the daemon restarted with the last working config. The new config was not applied. Details under ⓘ.": {
-    "value": "Старое ядро не закрылось за %d с (%s); демон перезапустился с последним рабочим конфигом. Новый конфиг не применён. Подробности под ⓘ."
+  "The old core did not close within %d s (%s); the daemon restarted with the last working config. The new config was not applied. Details are in the machine's info.": {
+    "value": "Старое ядро не закрылось за %d с (%s); демон перезапустился с последним рабочим конфигом. Новый конфиг не применён. Подробности — в сведениях о машине."
   },
   "The last deploy did not start: the core rolled back to the last-good config.": {
     "value": "Последний деплой не запустился: ядро откатилось на последний рабочий конфиг (last-good)."
@@ -5435,9 +5258,6 @@
   "the daemon does not answer": {
     "value": "демон не отвечает"
   },
-  "unreachable": {
-    "value": "недоступен"
-  },
   "uptime %s": {
     "value": "работает %s"
   },
@@ -5447,50 +5267,86 @@
   "— the core restarted —": {
     "value": "— ядро перезапустилось —"
   },
-  "⚠ %s runs core %s; this launcher builds configs for %s. The old core may reject them — it will then roll back to the last working config.": {
-    "value": "⚠ На %s работает ядро %s, а этот лаунчер собирает конфиги под %s. Старое ядро может их отвергнуть — тогда оно откатится на последний рабочий конфиг."
+  "%s runs core %s; this launcher builds configs for %s. The old core may reject them — it will then roll back to the last working config.": {
+    "value": "На %s работает ядро %s, а этот лаунчер собирает конфиги под %s. Старое ядро может их отвергнуть — тогда оно откатится на последний рабочий конфиг."
   },
-  "⚠ Core %s is older than required (%s)": {
-    "value": "⚠ Ядро %s старее требуемого (%s)"
+  "Core %s is older than required (%s)": {
+    "value": "Ядро %s старее требуемого (%s)"
   },
-  "✅ Answers": {
-    "value": "✅ Отвечает"
+  "Answers": {
+    "value": "Отвечает"
   },
-  "✅ Core %s is current": {
-    "value": "✅ Ядро %s актуально"
+  "Core %s is current": {
+    "value": "Ядро %s актуально"
   },
-  "✅ Core %s is newer than required (%s)": {
-    "value": "✅ Ядро %s новее требуемого (%s)"
+  "%s (newer than v%s, kept)": {
+    "value": "%s (новее v%s, остаётся)"
   },
-  "✅ Paired · certificate ok": {
-    "value": "✅ Сопряжено · сертификат в порядке"
+  "This core stays: the launcher does not replace it with an older one.": {
+    "value": "Это ядро остаётся: лаунчер не заменяет его более старым."
   },
-  "✅ The daemon answers — nothing to fix here.": {
-    "value": "✅ Демон отвечает — здесь чинить нечего."
+  "The service core %s is newer than the launcher core %s: it stays, Install or update the service does not replace it.": {
+    "value": "Ядро службы %s новее ядра лаунчера %s: оно остаётся, «Установить или обновить службу» его не заменит."
   },
-  "✅ The daemon answers, uptime %s — nothing to fix here.": {
-    "value": "✅ Демон отвечает, работает %s — здесь чинить нечего."
+  "This list has only IP addresses; they do not suit DNS.": {
+    "value": "В этом списке только IP-адреса, для DNS они не подходят."
   },
-  "✖ Not answering for %s: %s": {
-    "value": "✖ Не отвечает уже %s: %s"
+  "This list has only IP addresses; they do not suit DNS. Add it to the routing rules.": {
+    "value": "В этом списке только IP-адреса, для DNS они не подходят. Добавьте его в правила маршрутизации."
   },
-  "✖ Not answering: %s": {
-    "value": "✖ Не отвечает: %s"
+  "Could not check whether this list has domains, so it is not used for DNS yet.": {
+    "value": "Не удалось проверить, есть ли в этом списке домены, поэтому для DNS он пока не используется."
   },
-  "✖ Not paired yet": {
-    "value": "✖ Ещё не сопряжено"
+  "IP addresses do not suit DNS: the rule works by its domains.": {
+    "value": "IP-адреса для DNS не подходят: правило работает по доменам."
   },
-  "✖ The TLS mode does not match the daemon's: %s": {
-    "value": "✖ Режим TLS не совпадает с режимом демона: %s"
+  "Core 1.15 does not take strategy in a DNS rule: the general DNS setting is used.": {
+    "value": "Ядро 1.15 не принимает strategy в DNS-правиле: действует общая настройка DNS."
   },
-  "✖ The daemon does not trust this launcher: %s": {
-    "value": "✖ Демон не доверяет этому лаунчеру: %s"
+  "DNS rule \"%s\": IP addresses do not suit DNS, the rule works by its domains.": {
+    "value": "DNS-правило «%s»: IP-адреса для DNS не подходят, правило работает по доменам."
   },
-  "✖ The daemon refuses this launcher: %s": {
-    "value": "✖ Демон отказывает этому лаунчеру: %s"
+  "DNS rule \"%s\" was left out: this list has only IP addresses; they do not suit DNS. Add it to the routing rules.": {
+    "value": "DNS-правило «%s» не попало в конфиг: в этом списке только IP-адреса, для DNS они не подходят. Добавьте его в правила маршрутизации."
   },
-  "✖ The daemon's certificate changed: %s": {
-    "value": "✖ Сертификат демона сменился: %s"
+  "DNS rule \"%s\" was left out: could not check whether its list has domains.": {
+    "value": "DNS-правило «%s» не попало в конфиг: не удалось проверить, есть ли в его списке домены."
+  },
+  "DNS rule \"%s\": core 1.15 does not take strategy in a DNS rule, the general DNS setting is used.": {
+    "value": "DNS-правило «%s»: ядро 1.15 не принимает strategy в DNS-правиле, действует общая настройка DNS."
+  },
+  "Core %s is newer than required (%s)": {
+    "value": "Ядро %s новее требуемого (%s)"
+  },
+  "Paired · certificate ok": {
+    "value": "Сопряжено · сертификат в порядке"
+  },
+  "The daemon answers — nothing to fix here.": {
+    "value": "Демон отвечает — здесь чинить нечего."
+  },
+  "The daemon answers, uptime %s — nothing to fix here.": {
+    "value": "Демон отвечает, работает %s — здесь чинить нечего."
+  },
+  "Not answering for %s: %s": {
+    "value": "Не отвечает уже %s: %s"
+  },
+  "Not answering: %s": {
+    "value": "Не отвечает: %s"
+  },
+  "Not paired yet": {
+    "value": "Ещё не сопряжено"
+  },
+  "The TLS mode does not match the daemon's: %s": {
+    "value": "Режим TLS не совпадает с режимом демона: %s"
+  },
+  "The daemon does not trust this launcher: %s": {
+    "value": "Демон не доверяет этому лаунчеру: %s"
+  },
+  "The daemon refuses this launcher: %s": {
+    "value": "Демон отказывает этому лаунчеру: %s"
+  },
+  "The daemon's certificate changed: %s": {
+    "value": "Сертификат демона сменился: %s"
   },
   "The daemon engine is not active yet: it switches on by itself once the service answers and the launcher is paired (stop the VPN first if it is running).": {
     "value": "Daemon-движок ещё не активен: он включится сам, когда служба ответит и лаунчер будет сопряжён (если VPN запущен — сначала остановите его)."
@@ -5520,16 +5376,16 @@
     "value": "Ничего не изменилось"
   },
   "Nothing helps? Reinstall the core (Core section).": {
-    "value": "Ничего не помогает? Переустановите ядро (раздел Core)."
+    "value": "Ничего не помогает? Переустановите ядро (раздел «Ядро»)."
   },
   "Open Core": {
-    "value": "Открыть Core"
+    "value": "Открыть «Ядро»"
   },
   "Open Pairing": {
-    "value": "Открыть Pairing"
+    "value": "Открыть «Сопряжение»"
   },
   "Open Uninstall": {
-    "value": "Открыть Uninstall"
+    "value": "Открыть «Удаление»"
   },
   "Paste at the top level of daemon.json, not inside a section. The daemon validates names on start: a bad name keeps it from starting.": {
     "value": "Вставьте на верхний уровень daemon.json, не внутрь секции. Демон проверяет имена при старте: неверное имя не даст ему запуститься."
@@ -5550,7 +5406,7 @@
     "value": "Путь к бинарю ядра — по умолчанию: демон его ещё не сообщил."
   },
   "The daemon can update itself: choose update above and press Run. The steps below are the manual way.": {
-    "value": "Демон может обновиться сам: выберите update выше и нажмите Run. Шаги ниже — ручной способ."
+    "value": "Демон может обновиться сам: выберите update выше и нажмите «Запустить». Шаги ниже — ручной способ."
   },
   "The daemon is back — checking the update…": {
     "value": "Демон вернулся — проверяю обновление…"
@@ -5562,7 +5418,7 @@
     "value": "Демон скачает последнее ядро (~60 МБ) и перезапустится. Соединения через него оборвутся на несколько секунд. Продолжить?"
   },
   "The system service is not installed yet — install it in the Core section, then pair in the Pairing section.": {
-    "value": "Системная служба ещё не установлена — установите её в разделе Core, затем сопрягите в разделе Pairing."
+    "value": "Системная служба ещё не установлена — установите её в разделе «Ядро», затем сопрягите в разделе «Сопряжение»."
   },
   "Troubleshooting · commands run on this computer": {
     "value": "Troubleshooting · команды выполняются на этом компьютере"
@@ -5574,7 +5430,7 @@
     "value": "Обновить ядро"
   },
   "\"refusing to run\" → Core · \"bind: address in use\" → Reference": {
-    "value": "«refusing to run» → Core · «bind: address in use» → Reference"
+    "value": "«refusing to run» → «Ядро» · «bind: address in use» → «Справка»"
   },
   "add \"commands\" to daemon.json → Troubleshooting → Suggested commands": {
     "value": "добавьте \"commands\" в daemon.json → Troubleshooting → Рецепт команд"
@@ -5630,35 +5486,35 @@
   "updating…": {
     "value": "обновление…"
   },
-  "✔ Already up to date (%s)": {
-    "value": "✔ Уже актуально (%s)"
+  "Already up to date (%s)": {
+    "value": "Уже актуально (%s)"
   },
-  "✔ Updated %s → %s": {
-    "value": "✔ Обновлено %s → %s"
+  "Updated %s → %s": {
+    "value": "Обновлено %s → %s"
   },
-  "✔ Updated to %s. Commands are not available in this core version": {
-    "value": "✔ Обновлено до %s. Команды недоступны в этой версии ядра"
+  "Updated to %s. Commands are not available in this core version": {
+    "value": "Обновлено до %s. Команды недоступны в этой версии ядра"
   },
-  "✖ %s did not come up, rolled back to %s": {
-    "value": "✖ %s не поднялось, откат на %s"
+  "%s did not come up, rolled back to %s": {
+    "value": "%s не поднялось, откат на %s"
   },
-  "✖ The command is no longer in daemon.json": {
-    "value": "✖ Команды больше нет в daemon.json"
+  "The command is no longer in daemon.json": {
+    "value": "Команды больше нет в daemon.json"
   },
-  "✖ The daemon did not come back": {
-    "value": "✖ Демон не вернулся"
+  "The daemon did not come back": {
+    "value": "Демон не вернулся"
   },
   "Paste the invite printed by the daemon and click Pair. Installing or updating the service pairs the launcher automatically, so an invite is only needed when that did not happen:\n\n- \"Mint an invite\" in the Pairing section issues a new invite and pairs with it (Windows asks for administrator rights).\n- Or run the command below in a terminal opened as administrator, then paste the printed invite into the pairing field.\n\nThe code is one-time: it burns after a successful pairing. The secret field is only for daemons running without TLS.": {
-    "value": "Вставьте приглашение, которое печатает демон, и нажмите «Сопрячь». Установка или обновление службы сопрягает лаунчер автоматически, поэтому приглашение нужно, только если этого не произошло:\n\n- «Выпустить приглашение» в разделе Pairing выпускает новое приглашение и сопрягается по нему (Windows запросит права администратора).\n- Или выполните команду ниже в консоли, открытой от имени администратора, затем вставьте напечатанное приглашение в поле сопряжения.\n\nКод одноразовый — сгорает после успешного сопряжения. Поле секрета нужно только для демонов без TLS."
+    "value": "Вставьте приглашение, которое печатает демон, и нажмите «Сопрячь». Установка или обновление службы сопрягает лаунчер автоматически, поэтому приглашение нужно, только если этого не произошло:\n\n- «Выпустить приглашение» в разделе «Сопряжение» выпускает новое приглашение и сопрягается по нему (Windows запросит права администратора).\n- Или выполните команду ниже в консоли, открытой от имени администратора, затем вставьте напечатанное приглашение в поле сопряжения.\n\nКод одноразовый — сгорает после успешного сопряжения. Поле секрета нужно только для демонов без TLS."
   },
   "Paste the invite printed by the daemon and click Pair. Where to get one:\n\n- Installing the service prints an invite at the end of its Terminal output (Core section).\n- For a fresh invite run the command below (copy or open in Terminal), then paste the printed invite into the pairing field.\n\nThe code is one-time: it burns after a successful pairing. The secret field is only for daemons running without TLS.": {
-    "value": "Вставьте приглашение, которое печатает демон, и нажмите «Сопрячь». Где его взять:\n\n- Установка службы печатает приглашение в конце вывода в терминале (раздел Core).\n- Свежее приглашение — команда ниже (скопируйте или откройте в терминале), затем вставьте напечатанное приглашение в поле сопряжения.\n\nКод одноразовый — сгорает после успешного сопряжения. Поле секрета нужно только для демонов без TLS."
+    "value": "Вставьте приглашение, которое печатает демон, и нажмите «Сопрячь». Где его взять:\n\n- Установка службы печатает приглашение в конце вывода в терминале (раздел «Ядро»).\n- Свежее приглашение — команда ниже (скопируйте или откройте в терминале), затем вставьте напечатанное приглашение в поле сопряжения.\n\nКод одноразовый — сгорает после успешного сопряжения. Поле секрета нужно только для демонов без TLS."
   },
   "Open Not running": {
-    "value": "Открыть Not running"
+    "value": "Открыть «Не запущен»"
   },
-  "⚠ Updated to %s, but the core did not start: %s — restart the service": {
-    "value": "⚠ Обновлено до %s, но ядро не запустилось: %s — перезапустите службу"
+  "Updated to %s, but the core did not start: %s — restart the service": {
+    "value": "Обновлено до %s, но ядро не запустилось: %s — перезапустите службу"
   },
   "Auto-deploy subscription updates": {
     "value": "Авто-деплой обновлений подписок"
@@ -5943,7 +5799,12 @@
     "value": "Обфускация"
   },
   "Off": {
-    "value": "Выкл."
+    "value": "Выкл.",
+    "special": {
+      "1": {
+        "value": "Выключено"
+      }
+    }
   },
   "Obfuscation password": {
     "value": "Пароль обфускации"
@@ -5991,10 +5852,15 @@
     "value": "DNS: %s"
   },
   "IPv4 only": {
-    "value": "только IPv4"
+    "value": "только IPv4",
+    "special": {
+      "9": {
+        "value": "Только IPv4"
+      }
+    }
   },
-  "From the rule's DNS options. Edit the rule on the Rules tab.": {
-    "value": "Из DNS-настроек правила. Правится в окне правила на вкладке Rules."
+  "This is the DNS part of a rule. Change it or turn it off in the window of the rule, on the Rules tab.": {
+    "value": "Это DNS-часть правила. Изменить или выключить её можно в окне самого правила, на вкладке «Правила»."
   },
   "Used by rule %s: kept in the config while the rule needs it.": {
     "value": "Нужен правилу %s: остаётся в конфиге, пока правило на него ссылается."
@@ -6147,7 +6013,7 @@
     "value": "Разрешить Taildrop (отправка и приём файлов)"
   },
   "Taildrop is off for this node. Turn on \"Allow Taildrop\" in the node settings.": {
-    "value": "Taildrop у этого узла выключен. Включите «Allow Taildrop» в настройках узла."
+    "value": "Taildrop у этого узла выключен. Включите «Разрешить Taildrop» в настройках узла."
   },
   "unknown device": {
     "value": "неизвестное устройство"
@@ -6264,16 +6130,16 @@
     "value": "Этот туннель объявляет маршрут по умолчанию и заберёт весь трафик."
   },
   "Remote: the core downloads the rule-set itself. If the first download fails and there is no cached copy, the core will not start.": {
-    "value": "Remote: набор скачивает само ядро. Если первая загрузка не удалась, а сохранённой копии нет, ядро не запустится."
+    "value": "Удалённо: набор скачивает само ядро. Если первая загрузка не удалась, а сохранённой копии нет, ядро не запустится."
   },
   "Default (from Settings)": {
-    "value": "По умолчанию (из Settings)"
+    "value": "По умолчанию (из настроек)"
   },
   "Local — the launcher downloads": {
-    "value": "Local — скачивает лаунчер"
+    "value": "Локально — скачивает лаунчер"
   },
   "Remote — the core downloads": {
-    "value": "Remote — скачивает ядро"
+    "value": "Удалённо — скачивает ядро"
   },
   "Download via (remote only):": {
     "value": "Скачивать через (только remote):"
@@ -6284,23 +6150,23 @@
   "Mode:": {
     "value": "Режим:"
   },
-  "Update interval, hours (empty — default, 0 — never):": {
-    "value": "Период обновления, часы (пусто — по умолчанию, 0 — никогда):"
+  "Update interval, hours": {
+    "value": "Интервал обновления, часов"
+  },
+  "Empty: the default. 0: never.": {
+    "value": "Пусто — по умолчанию, 0 — никогда."
   },
   "Last updated: %s": {
     "value": "Обновлено: %s"
   },
   "For your own SRS rules, set DNS in the rule itself: Rules → edit the rule → DNS tab.": {
-    "value": "Для своих SRS-правил DNS задаётся в самом правиле: Rules → изменить правило → вкладка DNS."
+    "value": "Для своих SRS-правил DNS задаётся в самом правиле: «Правила» → изменить правило → вкладка DNS."
   },
   "The name conflicts with the rule %q — choose another one.": {
     "value": "Имя конфликтует с правилом %q — выберите другое."
   },
-  "+ Condition": {
-    "value": "+ Условие"
-  },
-  "+ Rule": {
-    "value": "+ Правило"
+  "Condition": {
+    "value": "Условие"
   },
   "A rule set may also contain ports and processes. For “or” with other conditions, use a Rule group.": {
     "value": "Набор может содержать и порты, и процессы. Для «или» с другими условиями — группа правил."
@@ -6317,7 +6183,7 @@
   "DNS options have no effect: the rule has no condition DNS can see": {
     "value": "DNS-опции не действуют: у правила нет условия, которое видит DNS"
   },
-  "Has no effect on this machine": {
+  "No effect on this machine": {
     "value": "На этой машине не действует"
   },
   "Not a port number (0–65535): %s": {
@@ -6536,12 +6402,6 @@
   "The chain is not in the config: open it to see what to fix.": {
     "value": "Цепочки нет в конфиге: откройте её, чтобы увидеть, что исправить."
   },
-  "Open chain": {
-    "value": "Открыть цепочку"
-  },
-  "Hide until the config changes": {
-    "value": "Скрыть до изменения конфига"
-  },
   "Enter an http or https address.": {
     "value": "Введите адрес http или https."
   },
@@ -6630,7 +6490,12 @@
     "value": "Добавление серверов"
   },
   "Try again": {
-    "value": "Попробовать снова"
+    "value": "Попробовать снова",
+    "special": {
+      "1": {
+        "value": "Повторить"
+      }
+    }
   },
   "(saved account)": {
     "value": "(сохранённый аккаунт)"
@@ -6764,9 +6629,6 @@
   "Open NAT: peer-to-peer calls and games work.": {
     "value": "Открытый NAT: прямые звонки и игры работают."
   },
-  "Request goes by the routing rules of the running core": {
-    "value": "Запрос идёт по правилам маршрутизации работающего ядра"
-  },
   "Restricted NAT: calls and games usually work.": {
     "value": "Ограниченный NAT: звонки и игры обычно работают."
   },
@@ -6775,12 +6637,6 @@
   },
   "Through": {
     "value": "Через"
-  },
-  "URL check needs the daemon mode.": {
-    "value": "Для URL check нужен режим демона."
-  },
-  "URL check": {
-    "value": "URL check"
   },
   "address and port dependent": {
     "value": "зависит от адреса и порта"
@@ -6857,9 +6713,6 @@
   "Connected · since %s": {
     "value": "Подключено · с %s"
   },
-  "How the paired auto group picks a node. The line under the mode says how the selected mode works.": {
-    "value": "Как парная автогруппа выбирает узел. Строка под режимом говорит, как работает выбранный."
-  },
   "load balance pool": {
     "value": "пул балансировки"
   },
@@ -6876,10 +6729,10 @@
     "value": "balancer"
   },
   "hold": {
-    "value": "hold"
+    "value": "держать до отказа"
   },
   "failover": {
-    "value": "failover"
+    "value": "приоритетный failover"
   },
   "Lowest URL-test delay. Switches when another node is faster by more than tolerance.": {
     "value": "Наименьшая задержка URL-теста. Переключается, когда другой узел быстрее больше чем на допуск."
@@ -6891,7 +6744,7 @@
     "value": "Держит выбранный узел, пока его проверка не провалится, потом берёт самый быстрый."
   },
   "A node's certificate settings were just changed from its Info window while this window is open.\n\nReload settings — read the saved settings into this window (unsaved edits made here are lost).\nKeep mine — leave this window as it is; the next Save will overwrite the change.": {
-    "value": "Настройки сертификата узла только что изменены из его окна Info, пока это окно открыто.\n\nПеречитать — загрузить сохранённые настройки в это окно (несохранённые правки здесь пропадут).\nОставить своё — оставить окно как есть; следующее сохранение перезапишет эту правку."
+    "value": "Настройки сертификата узла только что изменены из его окна «Инфо», пока это окно открыто.\n\nПеречитать — загрузить сохранённые настройки в это окно (несохранённые правки здесь пропадут).\nОставить своё — оставить окно как есть; следующее сохранение перезапишет эту правку."
   },
   "Applied. Waiting for the core…": {
     "value": "Применено. Ждём ядро…"
@@ -7026,7 +6879,7 @@
     "value": "Использовать имя %s?"
   },
   "%d more — in the Servers window…": {
-    "value": "Ещё %d — в окне Servers…"
+    "value": "Ещё %d — в окне «Серверы»…"
   },
   "Config check timed out": {
     "value": "Проверка конфига не уложилась во время"
@@ -7188,7 +7041,7 @@
     "value": "Ядру не удалось провести тест качества сети через %s: %v"
   },
   "Network quality test needs the daemon mode.": {
-    "value": "Тесту качества сети нужен daemon-режим."
+    "value": "Тесту качества сети нужен режим демона."
   },
   "Network Quality": {
     "value": "Качество сети"
@@ -7322,6 +7175,12 @@
   "Default direction \"%s\" is not available, and \"%s\" is switched off or missing. Choose another Default direction on the Rules tab.": {
     "value": "Направление по умолчанию «%s» недоступно, а «%s» выключено или его нет. Выберите другое направление по умолчанию на вкладке «Правила»."
   },
+  "The core could not start because of the server \"%s\": %s\n\nTurn this server off or take its settings from the provider again, then start the VPN.": {
+    "value": "Ядро не запустилось из-за сервера «%s»: %s\n\nВыключите этот сервер или возьмите его настройки у провайдера заново и запустите VPN."
+  },
+  "The previous config is running again.": {
+    "value": "Снова работает прежний конфиг."
+  },
   "The config was not built": {
     "value": "Конфиг не собран"
   },
@@ -7359,7 +7218,7 @@
     "value": "Эта служба пока не умеет обновляться сама (её ядро старше 1.14.8-lx.52 или её поставили без команды update): один раз установите или обновите её ниже ядром 1.14.8-lx.52 или новее, после этого «Обновить» работает отсюда."
   },
   "The daemon core is older than required — open Connection settings → Core to update it": {
-    "value": "Ядро демона старее требуемого — откройте Connection settings → Core, чтобы обновить"
+    "value": "Ядро демона старее требуемого — откройте «Настройки подключения» → «Ядро», чтобы обновить"
   },
   "Last check": {
     "value": "Последняя проверка"
@@ -7413,7 +7272,7 @@
     "value": "В JSON есть изменения, которые не применены."
   },
   "Origin has changes that were not applied.": {
-    "value": "В поле Origin есть изменения, которые не применены."
+    "value": "В поле «Исходник» есть изменения, которые не применены."
   },
   "Apply and save": {
     "value": "Применить и сохранить"
@@ -7438,9 +7297,6 @@
   },
   "Order": {
     "value": "Порядок"
-  },
-  "Change the order of machines": {
-    "value": "Изменить порядок машин"
   },
   "Machine order": {
     "value": "Порядок машин"
@@ -7697,11 +7553,11 @@
   "Rejected connections need the daemon mode.": {
     "value": "Отклонённым соединениям нужен режим демона."
   },
-  "📋 Paste rules": {
-    "value": "📋 Вставить правила"
+  "Paste rules": {
+    "value": "Вставить правила"
   },
-  "🔗 Copy as link": {
-    "value": "🔗 Копировать ссылкой"
+  "Copy as link": {
+    "value": "Копировать ссылкой"
   },
   "Import rules from a link or the https address of a rules file.": {
     "value": "Импорт правил по ссылке или по https-адресу файла правил."
@@ -8024,9 +7880,6 @@
   "Verbose logs (debug) fills the DNS tab: without it you still\nsee connections and their hosts, but no DNS queries, CNAME chains\nor failures. Toggling restarts sing-box, so active connections\nreset — use it while diagnosing, then turn it back off.": {
     "value": "«Подробные логи (debug)» наполняет вкладку DNS: без этой галки видны\nсоединения и их хосты, но не запросы DNS, цепочки CNAME\nи ошибки. Переключение перезапускает sing-box, и активные соединения\nсбрасываются — включайте на время диагностики, потом выключайте."
   },
-  "[restart %d/%d]": {
-    "value": "[перезапуск %d/%d]"
-  },
   "already added": {
     "value": "уже добавлен"
   },
@@ -8042,14 +7895,11 @@
   "wintun.dll download failed": {
     "value": "Не удалось скачать wintun.dll"
   },
-  "⏺ Recording · %s · %d domains · %d IPs · %d ev%s": {
-    "value": "⏺ Запись · %s · доменов: %d · IP: %d · событий: %d%s"
+  "Recording · %s · %d domains · %d IPs · %d ev%s": {
+    "value": "Запись · %s · доменов: %d · IP: %d · событий: %d%s"
   },
-  "🔒  From preset: %s": {
-    "value": "🔒  Из пресета: %s"
-  },
-  "🔗 Open %s": {
-    "value": "🔗 Открыть %s"
+  "From preset: %s": {
+    "value": "Из пресета: %s"
   },
   "%s: line %d is not readable": {
     "value": "%s: строка %d не читается"
@@ -8210,8 +8060,8 @@
   "May contain addresses of sites and servers.": {
     "value": "Может содержать адреса сайтов и серверов."
   },
-  "Servers, rules, subscriptions. Keys, passwords and the secret part of subscription links are cut out.": {
-    "value": "Серверы, правила, подписки. Ключи, пароли и секретная часть ссылок на подписки вырезаются."
+  "Servers, rules, subscriptions. Keys, passwords and the secret part of subscription links are cut out; a list of more than 500 servers goes with an open link.": {
+    "value": "Серверы, правила, подписки. Ключи, пароли и секретная часть ссылок на подписки вырезаются; у списков больше 500 серверов ссылка уходит открытой."
   },
   "Servers, rules, Directions, DNS, settings and VPN restart.": {
     "value": "Серверы, правила, направления, DNS, настройки и перезапуск VPN."
@@ -8228,9 +8078,6 @@
   "A text file: the messages and what the assistant did.": {
     "value": "Текстовый файл: сообщения и что сделала AI-помощь."
   },
-  "The conversation is removed from this device, the code can be used again.": {
-    "value": "Разговор удаляется с этого устройства, код можно ввести снова."
-  },
   "Turn off the AI chat?": {
     "value": "Выключить AI-чат?"
   },
@@ -8242,9 +8089,6 @@
   },
   "The conversation is saved": {
     "value": "Разговор сохранён"
-  },
-  "New conversation": {
-    "value": "Новый разговор"
   },
   "Message": {
     "value": "Сообщение"
@@ -8263,9 +8107,6 @@
   },
   "The assistant asks before what is not allowed in the settings": {
     "value": "AI-помощь спрашивает обо всём, что не разрешено в настройках"
-  },
-  "Start a new conversation?": {
-    "value": "Начать новый разговор?"
   },
   "Report this answer?": {
     "value": "Пожаловаться на ответ?"
@@ -8393,6 +8234,31 @@
   "The changes made by the AI chat were just undone while this window is open.\n\nReload settings — read the restored settings into this window (unsaved edits made here are lost).\nKeep mine — leave this window as it is; the next Save will overwrite the restored settings.": {
     "value": "Изменения AI-чата только что отменены, пока это окно открыто.\n\nПеречитать — загрузить возвращённые настройки в это окно (несохранённые правки здесь пропадут).\nОставить своё — оставить окно как есть; следующее сохранение перезапишет возвращённые настройки."
   },
+  "Folder “%[2]s” and %[1]d servers in it": {
+    "value": {
+      "one": "Папка «%[2]s» и %[1]d сервер в ней",
+      "few": "Папка «%[2]s» и %[1]d сервера в ней",
+      "many": "Папка «%[2]s» и %[1]d серверов в ней",
+      "other": "Папка «%[2]s» и %[1]d сервера в ней"
+    }
+  },
+  "Subscription “%[2]s” and its %[1]d servers": {
+    "value": {
+      "one": "Подписка «%[2]s» и %[1]d её сервер",
+      "few": "Подписка «%[2]s» и %[1]d её сервера",
+      "many": "Подписка «%[2]s» и %[1]d её серверов",
+      "other": "Подписка «%[2]s» и %[1]d её сервера"
+    }
+  },
+  "Folder “%s” and 1 server in it": {
+    "value": "Папка «%s» и 1 сервер в ней"
+  },
+  "Subscription “%s” and its 1 server": {
+    "value": "Подписка «%s» и 1 её сервер"
+  },
+  "Reading was interrupted when the app closed. It goes on now.": {
+    "value": "Чтение прервалось, когда приложение закрылось. Сейчас оно продолжено."
+  },
   "What will be lost": {
     "value": "Что будет потеряно"
   },
@@ -8432,9 +8298,6 @@
   "Thank you, the rating is sent": {
     "value": "Спасибо, оценка отправлена"
   },
-  "What went wrong? (optional)": {
-    "value": "Что было не так? (необязательно)"
-  },
   "The rating was not sent. Try again later.": {
     "value": "Оценка не отправлена. Повторите позже."
   },
@@ -8447,8 +8310,8 @@
   "How was the conversation?": {
     "value": "Как вам разговор?"
   },
-  "Describe a problem or what you want to set up. The assistant reads the app settings and logs and makes the changes itself. Keys, passwords and the secret part of subscription links are cut out of the settings. What it does without asking is set in the chat settings.": {
-    "value": "Опишите проблему или что хотите настроить. AI-помощь сама читает настройки и журнал приложения и вносит изменения. Ключи, пароли и секретная часть ссылок на подписки из настроек вырезаются. Что она делает без вопросов, задаётся в настройках чата."
+  "Describe a problem or what you want to set up. The assistant reads the app settings and logs and makes the changes itself. Keys, passwords and the secret part of subscription links are cut out of the settings; a list of more than 500 servers goes with an open link. What it does without asking is set in the chat settings.": {
+    "value": "Опишите проблему или что хотите настроить. AI-помощь сама читает настройки и журнал приложения и вносит изменения. Ключи, пароли и секретная часть ссылок на подписки из настроек вырезаются; у списков больше 500 серверов ссылка уходит открытой. Что она делает без вопросов, задаётся в настройках чата."
   },
   "By activating I agree that this data is sent to and processed on the servers of L×Box and AI services.": {
     "value": "Активируя, даю согласие на передачу и обработку этих данных на серверах L×Box и AI-сервисов."
@@ -8456,20 +8319,14 @@
   "I agree that this data is sent to and processed on the servers of L×Box and AI services.": {
     "value": "Даю согласие на передачу и обработку этих данных на серверах L×Box и AI-сервисов."
   },
-  "Servers with addresses, rules, subscriptions. Keys, passwords and the secret part of subscription links are cut out.": {
-    "value": "Серверы с адресами, правила, подписки. Ключи, пароли и секретная часть ссылок на подписки вырезаются."
+  "Servers with addresses, rules, subscriptions. Keys, passwords and the secret part of subscription links are cut out; a list of more than 500 servers goes with an open link.": {
+    "value": "Серверы с адресами, правила, подписки. Ключи, пароли и секретная часть ссылок на подписки вырезаются; у списков больше 500 серверов ссылка уходит открытой."
   },
   "Operating system and its version, launcher and core versions, how the core is started.": {
     "value": "Операционная система и её версия, версии лаунчера и ядра, способ запуска ядра."
   },
   "Network interfaces with addresses, default routes, DNS, VPN on or off. Of a public address only the beginning is sent.": {
     "value": "Сетевые интерфейсы с адресами, маршруты по умолчанию, DNS, включён ли VPN. От внешнего адреса уходит только начало."
-  },
-  "This one will be removed from the computer. On the server it stays for up to 30 days together with the assistant's short note about it. The changes already made stay.": {
-    "value": "Этот удалится с компьютера. На сервере он останется до 30 дней вместе с краткой заметкой AI-помощи о нём. Уже внесённые изменения останутся."
-  },
-  "The conversation is removed from this device. On the server the conversation and the assistant's short notes about it are kept for up to 30 days. Your promo code can be entered again on any device, but the assistant will not remember past conversations.": {
-    "value": "Разговор удалится с этого устройства. На сервере разговор и краткие заметки AI-помощи о нём хранятся до 30 дней. Промокод можно ввести снова на любом устройстве, но прошлых разговоров AI-помощь помнить не будет."
   },
   "The assistant does everything below without asking. It still asks before deleting data, stopping the VPN or changing a remote machine.": {
     "value": "AI-помощь делает всё перечисленное ниже без вопросов. Перед удалением данных, остановкой VPN и изменением на подключённой машине она всё же спросит."
@@ -8564,8 +8421,8 @@
   "asked later": {
     "value": "спросила позже"
   },
-  "🤖 AI assistant": {
-    "value": "🤖 AI-помощница"
+  "AI assistant": {
+    "value": "AI-помощница"
   },
   "Ask in plain words: it finds why a site does not open and changes the settings for you.": {
     "value": "Спросите своими словами: найдёт, почему не открывается сайт, и поменяет настройки за вас."
@@ -8606,9 +8463,6 @@
   "Disabled": {
     "value": "Выключено"
   },
-  "What did you like? (optional)": {
-    "value": "Что понравилось? (необязательно)"
-  },
   "The answer was not saved.": {
     "value": "Ответ не сохранён."
   },
@@ -8637,6 +8491,30 @@
       "many": "Потом — ещё %d действий.",
       "other": "Потом — ещё %d действия."
     }
+  },
+  "Your message has a link": {
+    "value": "В вашем сообщении есть ссылка"
+  },
+  "Your message has links": {
+    "value": "В вашем сообщении есть ссылки"
+  },
+  "Always trust": {
+    "value": "Всегда доверять"
+  },
+  "Cut out": {
+    "value": "Вырезать"
+  },
+  "Send with it": {
+    "value": "Отправить с ней"
+  },
+  "Send with them": {
+    "value": "Отправить с ними"
+  },
+  "Send links from messages": {
+    "value": "Отправлять ссылки из сообщений"
+  },
+  "Without asking. The keys the app already has are always hidden.": {
+    "value": "Без вопроса. Ключи, которые уже есть в приложении, скрыты всегда."
   },
   "Send keys to new addresses": {
     "value": "Отправлять ключ на новый адрес"
@@ -8748,7 +8626,7 @@
     "value": "Расход модели"
   },
   "No connection to %s directly, without the VPN. The VPN does not carry the launcher now: turn on “Enable TUN” in the Configurator settings.": {
-    "value": "Нет связи с %s напрямую, без VPN. Сейчас VPN не пропускает через себя лаунчер: включите «Enable TUN» в настройках Конфигуратора."
+    "value": "Нет связи с %s напрямую, без VPN. Сейчас VPN не пропускает через себя лаунчер: включите «Включить TUN» в настройках Конфигуратора."
   },
   "No connection to %s through the VPN. Choose another server.": {
     "value": "Нет связи с %s через VPN. Выберите другой сервер."
@@ -8775,19 +8653,13 @@
     "value": "Сохранённые API-ключи всех ваших моделей тоже удалятся."
   },
   "The VPN does not carry the launcher now: turn on “Enable TUN” in the Configurator settings.": {
-    "value": "Сейчас VPN не пропускает через себя лаунчер: включите «Enable TUN» в настройках Конфигуратора."
+    "value": "Сейчас VPN не пропускает через себя лаунчер: включите «Включить TUN» в настройках Конфигуратора."
   },
   "The chat will go on with the promo code, the conversation stays.": {
     "value": "Чат продолжит работать на промокоде, разговор останется."
   },
   "The code comes from the L×Box developer.": {
     "value": "Код выдаёт разработчик L×Box."
-  },
-  "The conversation and the saved API keys of all your models are removed from this device.": {
-    "value": "Разговор и сохранённые API-ключи всех ваших моделей удаляются с этого устройства."
-  },
-  "The key stays on this device. The conversation is kept on our server for 30 days.": {
-    "value": "Ключ остаётся на устройстве. Переписка хранится на нашем сервере 30 дней."
   },
   "The model could not be checked. Try again later.": {
     "value": "Не удалось проверить модель. Попробуйте позже."
@@ -8812,9 +8684,6 @@
   },
   "Use the promo code": {
     "value": "Перейти на промокод"
-  },
-  "Without the key the AI chat turns off and the conversation is erased from this device. On the server the conversation is kept for up to 30 days.": {
-    "value": "Без ключа AI-чат выключится, а разговор сотрётся с этого устройства. На сервере разговор хранится до 30 дней."
   },
   "You can try again at %s.": {
     "value": "Повторить можно в %s."
@@ -8848,9 +8717,6 @@
   },
   "without VPN": {
     "value": "без VPN"
-  },
-  "The conversation is removed from this device. On the server the conversation and the assistant's short notes about it are kept for up to 30 days.": {
-    "value": "Разговор удалится с этого устройства. На сервере разговор и краткие заметки AI-помощи о нём хранятся до 30 дней."
   },
   "node %q is left out: it is opened through %q, which is not available": {
     "value": "узел %q исключён: он открывается через %q, а этот сервер недоступен"
@@ -8961,10 +8827,10 @@
     "value": "серверов пока нет"
   },
   "The core rejected this config. Save keeps your settings, but the VPN goes on using the previous config until you fix this:\n%v": {
-    "value": "Ядро отвергло этот конфиг. Save сохранит настройки, но VPN будет работать на прежнем конфиге, пока вы не исправите ошибку:\n%v"
+    "value": "Ядро отвергло этот конфиг. «Сохранить» запишет настройки, но VPN будет работать на прежнем конфиге, пока вы не исправите ошибку:\n%v"
   },
   "Entering this tab runs a full build in memory: sources are parsed, references and chains are resolved, the outbound graph is checked. Nothing is written and the core is not restarted — the build only produces the report below. Save writes the state and rebuilds the working config.json.": {
-    "value": "При входе на вкладку конфиг собирается целиком в памяти: разбираются источники, проверяются ссылки, цепочки и группы. Файлы не меняются, ядро не перезапускается, итог виден в отчёте ниже. Save записывает настройки и пересобирает рабочий config.json."
+    "value": "При входе на вкладку конфиг собирается целиком в памяти: разбираются источники, проверяются ссылки, цепочки и группы. Файлы не меняются, ядро не перезапускается, итог виден в отчёте ниже. «Сохранить» записывает настройки и пересобирает рабочий config.json."
   },
   "Custom address": {
     "value": "Свой адрес"
@@ -9057,5 +8923,2127 @@
   },
   "An http:// address: the key goes unencrypted": {
     "value": "Адрес http:// — ключ идёт без шифрования"
+  },
+  "WARP opens through a jump server and keeps its country. Traffic then goes directly.": {
+    "value": "Туннель WARP открывается через jump-сервер, страна выхода остаётся его. Дальше трафик идёт напрямую."
+  },
+  "WARP opens through %s, then traffic goes directly. Websites see that server's country.": {
+    "value": "WARP открывается через %s, дальше трафик идёт напрямую. Сайты видят страну этого сервера."
+  },
+  "Handshake detour": {
+    "value": "Handshake detour"
+  },
+  "Not available with a handshake detour.": {
+    "value": "Недоступно вместе с Handshake detour."
+  },
+  "Not available with a detour server.": {
+    "value": "Недоступно вместе с detour-сервером."
+  },
+  "Not available: %s.": {
+    "value": "Недоступно: %s."
+  },
+  "%s is not available, so this server is left out of the VPN. Pick another jump server or none.": {
+    "value": "%s недоступен, поэтому этого сервера нет в VPN. Выберите другой jump-сервер или «нет»."
+  },
+  "This server is left out of the VPN: %s.": {
+    "value": "Этого сервера нет в VPN: %s."
+  },
+  "This server is left out of the VPN: it has both a detour server and a jump server. Keep one of them.": {
+    "value": "Этого сервера нет в VPN: у него выбраны и detour-сервер, и jump-сервер. Оставьте что-то одно."
+  },
+  "Needs core %s or newer. Installed: %s.": {
+    "value": "Нужно ядро %s или новее. Стоит %s."
+  },
+  "Needs core %s or newer. The version of the core is unknown.": {
+    "value": "Нужно ядро %s или новее. Версия стоящего ядра неизвестна."
+  },
+  "Until then this server is left out of the VPN.": {
+    "value": "До обновления этого сервера нет в VPN."
+  },
+  "Tunnel": {
+    "value": "Туннель"
+  },
+  "connected": {
+    "value": "подключён"
+  },
+  "connecting…": {
+    "value": "подключается…"
+  },
+  "not connected, trying again": {
+    "value": "не подключён, пробует снова"
+  },
+  "asleep, wakes up on use": {
+    "value": "спит, проснётся при обращении"
+  },
+  "Connected at": {
+    "value": "Подключён с"
+  },
+  "Opened through": {
+    "value": "Открыт через"
+  },
+  "%s does not answer from this country": {
+    "value": "%s не отвечает из этой страны"
+  },
+  "Requests can be sent through the L×Box server. Your key will pass through it.": {
+    "value": "Можно отправлять запросы через сервер L×Box. Ваш ключ будет проходить через него."
+  },
+  "through the L×Box server": {
+    "value": "через сервер L×Box"
+  },
+  "Through the L×Box server": {
+    "value": "Через сервер L×Box"
+  },
+  "Go through the L×Box server": {
+    "value": "Ходить через сервер L×Box"
+  },
+  "Turn on if the service does not answer from your country. The key passes through the server.": {
+    "value": "Включите, если сервис не отвечает из вашей страны. Ключ проходит через сервер."
+  },
+  "The key stays on this device unless “Go through the L×Box server” is on. The conversation is kept on our server for 30 days.": {
+    "value": "Ключ остаётся на устройстве, если не включено «Ходить через сервер L×Box». Переписка хранится на нашем сервере 30 дней."
+  },
+  "pool of %d servers": {
+    "value": {
+      "one": "пул из %d сервера",
+      "few": "пул из %d серверов",
+      "many": "пул из %d серверов",
+      "other": "пул из %d серверов"
+    }
+  },
+  "Request path: %s": {
+    "value": "Путь запроса: %s"
+  },
+  "Connect anyway": {
+    "value": "Всё равно подключить"
+  },
+  "Did not pass the check:": {
+    "value": "Не прошли проверку:"
+  },
+  "The service did not send a list of models. The ones below are already chosen.": {
+    "value": "Сервис не прислал список моделей. Ниже уже выбраны готовые."
+  },
+  "No connection to the service": {
+    "value": "Нет связи с сервисом"
+  },
+  "No connection to %s through “%s” (Direction %s). Choose another server.": {
+    "value": "Нет связи с %s через «%s» (направление %s). Выберите другой сервер."
+  },
+  "No connection to %s through “%s”. Choose another server.": {
+    "value": "Нет связи с %s через «%s». Выберите другой сервер."
+  },
+  "No connection to %s directly, without the VPN. A routing rule says so: choose a Direction in it.": {
+    "value": "Нет связи с %s напрямую, без VPN. Так велит правило маршрутизации: выберите в нём направление."
+  },
+  "A routing rule sends it past the VPN: choose a Direction in it.": {
+    "value": "Правило маршрутизации ведёт мимо VPN: выберите в нём направление."
+  },
+  "Choose another server in the Direction %s.": {
+    "value": "Выберите другой сервер в направлении %s."
+  },
+  "Is this a proxy, not a subscription?": {
+    "value": "Это прокси, а не подписка?"
+  },
+  "Add as HTTPS proxy": {
+    "value": "Добавить как HTTPS-прокси"
+  },
+  "Add as HTTP proxy": {
+    "value": "Добавить как HTTP-прокси"
+  },
+  "Username: %s": {
+    "value": "Имя пользователя: %s"
+  },
+  "Replaces the subscription entry in the list.": {
+    "value": "Заменит запись подписки в списке."
+  },
+  "The server certificate did not pass verification. While verification is on, this proxy will not connect.": {
+    "value": "Сертификат сервера не прошёл проверку. Пока проверка включена, этот прокси не подключится."
+  },
+  "Do not verify the certificate": {
+    "value": "Не проверять сертификат"
+  },
+  "If turned on, someone on the network could pose as this proxy and see your username, password and unencrypted traffic.": {
+    "value": "Если включить, кто-то в сети сможет выдать себя за этот прокси и увидеть имя пользователя, пароль и незашифрованный трафик."
+  },
+  "Random value": {
+    "value": "Случайное значение"
+  },
+  "Pick by country": {
+    "value": "Выбрать по стране"
+  },
+  "Back": {
+    "value": "Назад"
+  },
+  "More actions": {
+    "value": "Другие действия"
+  },
+  "More tools": {
+    "value": "Другие инструменты"
+  },
+  "Show or hide the log": {
+    "value": "Показать или скрыть журнал"
+  },
+  "Use this server": {
+    "value": "Включить этот сервер"
+  },
+  "manual choice": {
+    "value": "ручной выбор"
+  },
+  "Chats": {
+    "value": "Чаты"
+  },
+  "Ask AI": {
+    "value": "Спросить AI"
+  },
+  "Your conversations with the assistant will be here.": {
+    "value": "Здесь появятся ваши разговоры с AI-помощью."
+  },
+  "waiting for you": {
+    "value": "ждёт вас"
+  },
+  "there is an answer": {
+    "value": "есть ответ"
+  },
+  "the L×Box team wrote": {
+    "value": "написала команда L×Box"
+  },
+  "finished": {
+    "value": "закончен"
+  },
+  "Finish the conversation": {
+    "value": "Закончить разговор"
+  },
+  "The conversation is finished": {
+    "value": "Разговор закончен"
+  },
+  "Write and open again": {
+    "value": "Написать и открыть снова"
+  },
+  "L×Box team": {
+    "value": "Команда L×Box"
+  },
+  "Compress the conversation": {
+    "value": "Сжать разговор"
+  },
+  "Compress the conversation?": {
+    "value": "Сжать разговор?"
+  },
+  "Compress": {
+    "value": "Сжать"
+  },
+  "The assistant will remember the main things: your task, the settings and the changes made. It will forget the details of earlier messages and may ask again.": {
+    "value": "AI-помощь запомнит главное: вашу задачу, настройки и сделанные изменения. Подробности прежних сообщений она забудет и может переспросить."
+  },
+  "On the screen the conversation stays whole.": {
+    "value": "На экране переписка останется целиком."
+  },
+  "With your own model it is one request of your key.": {
+    "value": "Со своей моделью это один запрос с вашего ключа."
+  },
+  "Compressing the conversation…": {
+    "value": "Сжимаю разговор…"
+  },
+  "The conversation is compressed": {
+    "value": "Разговор сжат"
+  },
+  "compressing…": {
+    "value": "сжимается…"
+  },
+  "The conversation was not compressed.": {
+    "value": "Не получилось сжать разговор."
+  },
+  "No connection to the chat server. The conversation was not compressed.": {
+    "value": "Нет связи с сервером чата. Не получилось сжать разговор."
+  },
+  "the assistant is busy": {
+    "value": "AI-помощь занята"
+  },
+  "a card is waiting": {
+    "value": "карточка ждёт ответа"
+  },
+  "a message was not sent": {
+    "value": "сообщение не отправлено"
+  },
+  "too short yet": {
+    "value": "пока короткий"
+  },
+  "Delete this conversation": {
+    "value": "Удалить этот разговор"
+  },
+  "The conversation is short as it is": {
+    "value": "Разговор и так короткий"
+  },
+  "Already compressed": {
+    "value": "Уже сжат"
+  },
+  "Not now: the previous step is not finished": {
+    "value": "Не сейчас: прежний шаг не закончен"
+  },
+  "Compressing, please wait": {
+    "value": "Подождите, идёт сжатие"
+  },
+  "About an earlier conversation of yours": {
+    "value": "Об одном из ваших прежних разговоров"
+  },
+  "About your conversation of %s": {
+    "value": "О вашем разговоре от %s"
+  },
+  "About your conversation of %s: “%s”": {
+    "value": "О вашем разговоре от %s: «%s»"
+  },
+  "read only": {
+    "value": "только чтение"
+  },
+  "today, %s": {
+    "value": "сегодня, %s"
+  },
+  "today": {
+    "value": "сегодня"
+  },
+  "yesterday": {
+    "value": "вчера"
+  },
+  "Delete this conversation?": {
+    "value": "Удалить разговор?"
+  },
+  "It will disappear from this computer. On the server the conversation is kept for up to 30 days after the last message.": {
+    "value": "Он исчезнет с этого компьютера. На сервере переписка хранится до 30 дней после последнего сообщения."
+  },
+  "The conversation is deleted": {
+    "value": "Разговор удалён"
+  },
+  "Start a new one": {
+    "value": "Начать новый"
+  },
+  "The last message is more than 30 days old. This conversation can only be read.": {
+    "value": "Последнему сообщению больше 30 дней. Этот разговор можно только читать."
+  },
+  "The server no longer keeps this conversation. It can only be read.": {
+    "value": "На сервере этого разговора больше нет. Его можно только читать."
+  },
+  "This conversation was held with another promo code or key. It can only be read.": {
+    "value": "Этот разговор шёл с другим промокодом или ключом. Его можно только читать."
+  },
+  "The file of this conversation is damaged and cannot be read.": {
+    "value": "Файл этого разговора повреждён, прочитать его нельзя."
+  },
+  "Waiting until another conversation finishes changing the settings…": {
+    "value": "Жду, пока другой разговор закончит менять настройки…"
+  },
+  "Another conversation has changed the settings since. “Undo all” is there now.": {
+    "value": "Позже настройки менял другой разговор. «Откатить всё» теперь там."
+  },
+  "All conversations are removed from this device, the code can be used again.": {
+    "value": "Все разговоры удаляются с этого устройства, код можно ввести снова."
+  },
+  "All conversations and the saved API keys of all your models are removed from this device.": {
+    "value": "Все разговоры и сохранённые API-ключи всех ваших моделей удаляются с этого устройства."
+  },
+  "All conversations are removed from this device. On the server the conversations and the assistant's short notes about them are kept for up to 30 days. Your promo code can be entered again on any device, but the assistant will not remember past conversations.": {
+    "value": "Все разговоры удаляются с этого устройства. На сервере разговоры и краткие заметки AI-помощи о них хранятся до 30 дней. Промокод можно ввести снова на любом устройстве, но прошлых разговоров AI-помощь помнить не будет."
+  },
+  "All conversations are removed from this device. On the server the conversations and the assistant's short notes about them are kept for up to 30 days.": {
+    "value": "Все разговоры удаляются с этого устройства. На сервере разговоры и краткие заметки AI-помощи о них хранятся до 30 дней."
+  },
+  "Without the key the AI chat turns off and all conversations are erased from this device. On the server they are kept for up to 30 days.": {
+    "value": "Без ключа AI-чат выключается, и все разговоры стираются с этого устройства. На сервере они хранятся до 30 дней."
+  },
+  "January %d": {
+    "value": "%d января"
+  },
+  "February %d": {
+    "value": "%d февраля"
+  },
+  "March %d": {
+    "value": "%d марта"
+  },
+  "April %d": {
+    "value": "%d апреля"
+  },
+  "May %d": {
+    "value": "%d мая"
+  },
+  "June %d": {
+    "value": "%d июня"
+  },
+  "July %d": {
+    "value": "%d июля"
+  },
+  "August %d": {
+    "value": "%d августа"
+  },
+  "September %d": {
+    "value": "%d сентября"
+  },
+  "October %d": {
+    "value": "%d октября"
+  },
+  "November %d": {
+    "value": "%d ноября"
+  },
+  "December %d": {
+    "value": "%d декабря"
+  },
+  "There are new answers": {
+    "value": "Есть новые ответы"
+  },
+  "Conversation": {
+    "value": "Разговор"
+  },
+  "answering…": {
+    "value": "отвечает…"
+  },
+  "%[2]d of %[1]d servers": {
+    "value": {
+      "one": "%[2]d из %[1]d сервера",
+      "few": "%[2]d из %[1]d серверов",
+      "many": "%[2]d из %[1]d серверов",
+      "other": "%[2]d из %[1]d серверов"
+    }
+  },
+  "%d servers": {
+    "value": {
+      "one": "%d сервер",
+      "few": "%d сервера",
+      "many": "%d серверов",
+      "other": "%d сервера"
+    }
+  },
+  "1 server": {
+    "value": "1 сервер"
+  },
+  "%d warnings": {
+    "value": {
+      "one": "%d предупреждение",
+      "few": "%d предупреждения",
+      "many": "%d предупреждений",
+      "other": "%d предупреждения"
+    }
+  },
+  "1 warning": {
+    "value": "1 предупреждение"
+  },
+  "Back to the sources": {
+    "value": "Назад к источникам"
+  },
+  "Confirm": {
+    "value": "Подтвердить"
+  },
+  "Cut": {
+    "value": "Вырезать"
+  },
+  "Paste": {
+    "value": "Вставить"
+  },
+  "Select all": {
+    "value": "Выбрать всё"
+  },
+  "Undo": {
+    "value": "Отменить"
+  },
+  "Redo": {
+    "value": "Повторить"
+  },
+  "Did not start": {
+    "value": "Не запустилось"
+  },
+  "Running": {
+    "value": "Работает"
+  },
+
+  "Exchange log": {
+    "value": "Журнал обмена"
+  },
+  "Machine answers": {
+    "value": "Машина отвечает"
+  },
+  "Support page": {
+    "value": "Поддержка провайдера"
+  },
+  "Update error": {
+    "value": "Ошибка обновления"
+  },
+  "config build: %s": {
+    "value": "сборка конфига: %s"
+  },
+  "gave no servers": {
+    "value": "не дал серверов"
+  },
+  "has a note": {
+    "value": "есть пояснение"
+  },
+  "left out: %d": {
+    "value": "не вошло: %d"
+  },
+  "not in the config": {
+    "value": "не в конфиге"
+  },
+  "older than required": {
+    "value": "старее требуемого"
+  },
+  "servers in the chain: %d": {
+    "value": "серверов в цепочке: %d"
+  },
+  "this core cannot build chains": {
+    "value": "это ядро не умеет цепочки"
+  },
+  "update failed ×%d": {
+    "value": "не обновилась ×%d"
+  },
+  "update failed": {
+    "value": "не обновилась"
+  },
+  "updates every %s": {
+    "value": "обновляется каждые %s"
+  },
+  "%d d %d h": {
+    "value": "%d д %d ч"
+  },
+  "%d h %d min": {
+    "value": "%d ч %d мин"
+  },
+  "%d min": {
+    "value": "%d мин"
+  },
+  "%d saved": {
+    "value": "Сохранено: %d"
+  },
+  "%s · %s is available": {
+    "value": "%s · есть %s"
+  },
+  "Balancer over %d": {
+    "value": "Balancer на %d"
+  },
+  "By name, A to Z": {
+    "value": "По имени, А–Я"
+  },
+  "By name, Z to A": {
+    "value": "По имени, Я–А"
+  },
+  "By ping, fastest first": {
+    "value": "По пингу, быстрые первыми"
+  },
+  "By ping, slowest first": {
+    "value": "По пингу, медленные первыми"
+  },
+  "Changes are not applied yet": {
+    "value": "Изменения ещё не применены"
+  },
+  "Config is up to date · %s": {
+    "value": "Конфиг собран · %s"
+  },
+  "Copy links of %d selected": {
+    "value": "Копировать ссылки выделенных: %d"
+  },
+  "Copy server links": {
+    "value": "Копировать ссылки серверов"
+  },
+  "Core is not installed": {
+    "value": "Ядро не установлено"
+  },
+  "Core runtime…": {
+    "value": "Состояние ядра…"
+  },
+  "Download template": {
+    "value": "Скачать шаблон"
+  },
+  "Failover, one of %d": {
+    "value": "Приоритетный failover, один из %d"
+  },
+  "Fastest of %d": {
+    "value": "Самый быстрый из %d"
+  },
+  "Hide": {
+    "value": "Скрыть"
+  },
+  "Hold, one of %d": {
+    "value": "Держать до отказа, один из %d"
+  },
+  "In use": {
+    "value": "Используется"
+  },
+  "Last used server: %s": {
+    "value": "Последний выбранный сервер: %s"
+  },
+  "Manual choice, one of %d": {
+    "value": "Ручной выбор, один из %d"
+  },
+  "No config yet": {
+    "value": "Конфига ещё нет"
+  },
+  "No config yet: add a subscription or a server": {
+    "value": "Конфига ещё нет: добавьте подписку или сервер"
+  },
+  "Not installed": {
+    "value": "Не установлено"
+  },
+  "Open settings": {
+    "value": "Открыть настройки"
+  },
+  "Ping all servers of this group (%s+P)": {
+    "value": "Замерить все серверы группы (%s+P)"
+  },
+  "Reload groups": {
+    "value": "Перечитать группы"
+  },
+  "Restart to apply the changes": {
+    "value": "Перезапустите, чтобы применить изменения"
+  },
+  "Restart": {
+    "value": "Перезапуск"
+  },
+  "Search and filters…": {
+    "value": "Поиск и фильтры…"
+  },
+  "Selector group": {
+    "value": "Группа выбора"
+  },
+  "Showing %d of %d": {
+    "value": "Показано %d из %d"
+  },
+  "Sort": {
+    "value": "Сортировка"
+  },
+  "Subscriptions updated at %s": {
+    "value": "Подписки обновлены %s"
+  },
+  "Test settings…": {
+    "value": "Настройки замера…"
+  },
+  "The VPN still works on the previous settings.": {
+    "value": "VPN пока работает на прежних настройках."
+  },
+  "The button in the Core row downloads it. To do it by hand, take it from:": {
+    "value": "Его скачает кнопка в строке «Ядро». Вручную — отсюда:"
+  },
+  "The button in the Wintun row downloads it. To do it by hand, take it from:": {
+    "value": "Его скачает кнопка в строке Wintun. Вручную — отсюда:"
+  },
+  "The core has failed": {
+    "value": "Ядро остановилось с ошибкой"
+  },
+  "The service core is old": {
+    "value": "Ядро службы устарело"
+  },
+  "The service is not answering": {
+    "value": "Служба не отвечает"
+  },
+  "There are no servers to copy in this list.": {
+    "value": "В этом списке нет серверов для копирования."
+  },
+  "Wintun is missing": {
+    "value": "Нет Wintun"
+  },
+  "just started": {
+    "value": "только что"
+  },
+  "restarted after a crash": {
+    "value": "перезапущено после сбоя"
+  },
+  "from the template": {
+    "value": "из шаблона"
+  },
+  "from the library": {
+    "value": "из библиотеки"
+  },
+  "changed by you": {
+    "value": "изменено вами"
+  },
+  "through %s": {
+    "value": "через %s"
+  },
+  "server %s": {
+    "value": "сервер %s"
+  },
+  "broken preset": {
+    "value": "пресет не найден"
+  },
+  "The template no longer has this preset: the rule does nothing. Delete it.": {
+    "value": "Этого пресета больше нет в шаблоне: правило ничего не делает. Удалите его."
+  },
+  "The core reports no nodes: it is stopped or has no groups.": {
+    "value": "Ядро не сообщает узлов: оно остановлено или групп в нём нет."
+  },
+  "not loaded": {
+    "value": "не скачаны"
+  },
+  "choose a Direction": {
+    "value": "выберите Направление"
+  },
+  "has settings": {
+    "value": "есть настройки"
+  },
+  "a rule needs it": {
+    "value": "нужен правилу"
+  },
+  "no enabled servers": {
+    "value": "нет включённых серверов"
+  },
+  "Checks and tools": {
+    "value": "Проверки и инструменты"
+  },
+  "Where a site goes, which server opens it, DNS, network quality, exact time, keys.": {
+    "value": "Куда идёт сайт, через какой сервер он открывается, DNS, качество сети, точное время, ключи."
+  },
+  "From routing rules": {
+    "value": "Из правил маршрутизации"
+  },
+  "Show on the Rules tab": {
+    "value": "Показать на вкладке «Правила»"
+  },
+  "Order and switches are on the Rules tab": {
+    "value": "Порядок и включение — на вкладке «Правила»"
+  },
+  "(empty rule)": {
+    "value": "(пустое правило)"
+  },
+  "%d more": {
+    "value": "Ещё %d"
+  },
+  "Show less": {
+    "value": "Свернуть"
+  },
+  "1 day": {
+    "value": "1 день"
+  },
+  "%d days": {
+    "value": {
+      "one": "%d день",
+      "few": "%d дня",
+      "many": "%d дней",
+      "other": "%d дня"
+    }
+  },
+  "%d years": {
+    "value": {
+      "one": "%d год",
+      "few": "%d года",
+      "many": "%d лет",
+      "other": "%d года"
+    }
+  },
+  "%d Jan": {
+    "value": "%d янв"
+  },
+  "%d Feb": {
+    "value": "%d фев"
+  },
+  "%d Mar": {
+    "value": "%d мар"
+  },
+  "%d Apr": {
+    "value": "%d апр"
+  },
+  "%d May": {
+    "value": "%d мая"
+  },
+  "%d Jun": {
+    "value": "%d июн"
+  },
+  "%d Jul": {
+    "value": "%d июл"
+  },
+  "%d Aug": {
+    "value": "%d авг"
+  },
+  "%d Sep": {
+    "value": "%d сен"
+  },
+  "%d Oct": {
+    "value": "%d окт"
+  },
+  "%d Nov": {
+    "value": "%d ноя"
+  },
+  "%d Dec": {
+    "value": "%d дек"
+  },
+  "The L×Box chat stays.": {
+    "value": "Чат «L×Box» останется."
+  },
+  "Your messages will be sent to the L×Box server.": {
+    "value": "Ваши сообщения будут уходить на сервер L×Box."
+  },
+  "An AI checks the message: it rewrites a rude one.": {
+    "value": "Сообщение проверит ИИ: грубое он перепишет."
+  },
+  "A person answers, not an AI, so not at once.": {
+    "value": "Отвечает человек, не ИИ, поэтому не сразу."
+  },
+  "Write to L×Box?": {
+    "value": "Написать в L×Box?"
+  },
+  "I agree": {
+    "value": "Согласен"
+  },
+  "Write": {
+    "value": "Написать"
+  },
+  "A person answers here, not an AI": {
+    "value": "Здесь отвечает человек, не ИИ"
+  },
+  "Messages are not accepted right now.": {
+    "value": "Сейчас сообщения не принимаются."
+  },
+  "You can't write from this device.": {
+    "value": "Писать с этого устройства нельзя."
+  },
+  "Sending…": {
+    "value": "Отправляется…"
+  },
+  "Sent. A person will answer, not at once": {
+    "value": "Отправлено. Ответит человек, не сразу"
+  },
+  "%d of %d characters": {
+    "value": "%d из %d знаков"
+  },
+  "Stop the correspondence": {
+    "value": "Прекратить переписку"
+  },
+  "Stop the correspondence?": {
+    "value": "Прекратить переписку?"
+  },
+  "No more answers will come. The messages stay on this computer; on the server they are kept for up to 30 days. To write again, you will need to agree once more.": {
+    "value": "Ответы больше не придут. Сообщения останутся на этом компьютере, а на сервере они хранятся до 30 дней. Чтобы написать снова, нужно будет ещё раз согласиться."
+  },
+  "No connection to the server. Nothing has changed.": {
+    "value": "Нет связи с сервером. Ничего не изменилось."
+  },
+  "News come here. Write if you have a question, an idea or something does not work.": {
+    "value": "Сюда приходят новости. Напишите, если есть вопрос, идея или что-то не работает."
+  },
+  "the UUID made in this chat": {
+    "value": "UUID, созданный в этом чате"
+  },
+  "the key made in this chat": {
+    "value": "ключ, созданный в этом чате"
+  },
+  "Copy the private key": {
+    "value": "Копировать приватный ключ"
+  },
+  "Copy the UUID": {
+    "value": "Копировать UUID"
+  },
+  "Full": {
+    "value": "Полностью"
+  },
+  "Connection only": {
+    "value": "Только соединение"
+  },
+  "Depth": {
+    "value": "Глубина"
+  },
+  "“Connection only” sends no data, so rules by domain are not matched. Take “Full” to see the route of a rule by domain.": {
+    "value": "«Только соединение» не отправляет данных, поэтому правила по домену не срабатывают. Чтобы увидеть маршрут правила по домену, выберите «Полностью»."
+  },
+  "Rules may depend on the program": {
+    "value": "Правила могут зависеть от программы"
+  },
+  "Device in its network": {
+    "value": "Устройство в её сети"
+  },
+  "Rules may depend on the device. Empty — any.": {
+    "value": "Правила могут зависеть от устройства. Пусто — любое."
+  },
+  "Headers": {
+    "value": "Заголовки"
+  },
+  "From scratch": {
+    "value": "С нуля"
+  },
+  "Bypass the DNS cache and open new connections": {
+    "value": "Мимо кэша DNS, с новыми соединениями"
+  },
+  "Site": {
+    "value": "Сайт"
+  },
+  "Any program": {
+    "value": "Любая программа"
+  },
+  "Where it goes": {
+    "value": "Куда пойдёт"
+  },
+  "Too many checks at once, try again": {
+    "value": "Слишком много проверок сразу, повторите позже"
+  },
+  "The way is not known": {
+    "value": "Путь узнать не удалось"
+  },
+  "Through the VPN": {
+    "value": "Через VPN"
+  },
+  "Blocked": {
+    "value": "Заблокировано"
+  },
+  "Directly, without the VPN": {
+    "value": "Напрямую, без VPN"
+  },
+  "By default": {
+    "value": "По умолчанию"
+  },
+  "No rule matched": {
+    "value": "Ни одно правило не совпало"
+  },
+  "Answered by %s": {
+    "value": "Ответил %s"
+  },
+  "Address from DNS": {
+    "value": "Адрес от DNS"
+  },
+  "In the rule sets": {
+    "value": "Есть в наборах правил"
+  },
+  "Rule not checked": {
+    "value": "Правило не проверено"
+  },
+  "Rules by IP were not checked: the address is not known": {
+    "value": "Правила по IP не проверены: адрес неизвестен"
+  },
+  "This program does not go through the VPN. The way shown is conditional": {
+    "value": "Эта программа не идёт через VPN. Показанный путь условный"
+  },
+  "Resolve cycle: the address of a server is resolved through itself": {
+    "value": "Цикл резолва: адрес сервера резолвится через него же"
+  },
+  "UDP 443 is rejected: browsers go over to TCP": {
+    "value": "UDP 443 отклоняется: браузеры переходят на TCP"
+  },
+  "Check now": {
+    "value": "Проверить"
+  },
+  "Name or path of a program": {
+    "value": "Имя или путь программы"
+  },
+  "The DNS server is https://…, tls://name, an IP or IP:port": {
+    "value": "DNS-сервер — это https://…, tls://имя, IP или IP:порт"
+  },
+  "A machine asks only DNS servers of the form https://…": {
+    "value": "Машина спрашивает только DNS-серверы вида https://…"
+  },
+  "Asking…": {
+    "value": "Спрашиваем…"
+  },
+  "Asking DNS…": {
+    "value": "Спрашиваем DNS…"
+  },
+  "Who owns it": {
+    "value": "Кому принадлежит"
+  },
+  "Asking the registry…": {
+    "value": "Спрашиваем реестр…"
+  },
+  "Look up": {
+    "value": "Узнать"
+  },
+  "The name goes to the DNS of the machine's core, to the chosen server and, from this computer, to the registry of its zone.": {
+    "value": "Имя получают DNS ядра машины, выбранный сервер и, с этого компьютера, реестр зоны."
+  },
+  "Site or IP": {
+    "value": "Сайт или IP"
+  },
+  "DNS server to compare with": {
+    "value": "DNS-сервер для сравнения"
+  },
+  "The system of another machine cannot be asked": {
+    "value": "Систему другой машины спросить нельзя"
+  },
+  "The answers are the same": {
+    "value": "Ответы одинаковые"
+  },
+  "The answers differ": {
+    "value": "Ответы разные"
+  },
+  "Usual for big sites: their addresses change. This is not a sign of a replaced answer.": {
+    "value": "У больших сайтов это обычно: адреса меняются. Подмены это не означает."
+  },
+  "Looks like a replaced answer": {
+    "value": "Похоже на подмену"
+  },
+  "Nothing to compare": {
+    "value": "Сравнить не с чем"
+  },
+  "%s is an address of a private network, a site cannot be there": {
+    "value": "%s — адрес частной сети, сайта там быть не может"
+  },
+  "%s is a stub, a site cannot be there": {
+    "value": "%s — заглушка, сайта там быть не может"
+  },
+  "%s answers with a certificate of another site": {
+    "value": "%s отвечает с сертификатом другого сайта"
+  },
+  "%s is given to programs by the core (FakeIP), this is not a replaced answer": {
+    "value": "%s выдаёт программам ядро (FakeIP), это не подмена"
+  },
+  "Chosen server": {
+    "value": "Выбранный сервер"
+  },
+  "Network of the computer, without the VPN": {
+    "value": "Сеть компьютера, без VPN"
+  },
+  "What the system gets": {
+    "value": "Что получает система"
+  },
+  "What programs get through the VPN": {
+    "value": "Что получают программы через VPN"
+  },
+  "No records": {
+    "value": "Записей нет"
+  },
+  "%d s": {
+    "value": "%d с"
+  },
+  "No records: %s": {
+    "value": "Записей нет: %s"
+  },
+  "With the VPN on, the core takes over requests to port 53: the answer may be its own.": {
+    "value": "При включённом VPN запросы на порт 53 перехватывает ядро: ответ мог дать не сервер, а оно."
+  },
+  "Start the VPN to see it": {
+    "value": "Запустите VPN, чтобы увидеть ответ"
+  },
+  "In the classic mode the core does not tell its answer": {
+    "value": "В классическом режиме ядро свой ответ не называет"
+  },
+  "No answer in time": {
+    "value": "Нет ответа в срок"
+  },
+  "No answer": {
+    "value": "Нет ответа"
+  },
+  "The registry did not answer": {
+    "value": "Реестр не ответил"
+  },
+  "Not registered: nobody owns it": {
+    "value": "Не зарегистрирован, владельца нет"
+  },
+  "Hidden by the registry": {
+    "value": "Реестр не показывает"
+  },
+  "Domain": {
+    "value": "Домен"
+  },
+  "Owner": {
+    "value": "Владелец"
+  },
+  "Registrar": {
+    "value": "Регистратор"
+  },
+  "Created on": {
+    "value": "Создан"
+  },
+  "Updated on": {
+    "value": "Обновлён"
+  },
+  "Expires on": {
+    "value": "Истекает"
+  },
+  "Name servers": {
+    "value": "Серверы имён"
+  },
+  "Range": {
+    "value": "Диапазон"
+  },
+  "Country": {
+    "value": "Страна"
+  },
+  "Up to %d: the selected one, then the fastest": {
+    "value": "До %d: выбранный, затем самые быстрые"
+  },
+  "The selected server does not change. A check takes a few kilobytes per server.": {
+    "value": "Выбранный сервер не меняется. Проверка тратит несколько килобайт на сервер."
+  },
+  "The VPN is off: only the direct way is checked. Start the VPN to try the servers.": {
+    "value": "VPN выключен: проверится только прямой путь. Чтобы проверить серверы, запустите VPN."
+  },
+  "In the classic mode the core tells only whether an https site answers and how fast. An Auto group may change the server by itself for a moment after the check.": {
+    "value": "В классическом режиме ядро говорит только, отвечает ли сайт https и за сколько. Автогруппа после проверки может на время сама сменить сервер."
+  },
+  "In the classic mode only https sites can be checked.": {
+    "value": "В классическом режиме проверяются только сайты https."
+  },
+  "Update the core to check sites through servers.": {
+    "value": "Чтобы проверять сайты через серверы, обновите ядро."
+  },
+  "Opens through %d of %d": {
+    "value": "Открывается через %d из %d"
+  },
+  "Does not open through any server": {
+    "value": "Не открывается ни через один сервер"
+  },
+  "Checked %d of %d": {
+    "value": "Проверено %d из %d"
+  },
+  "Directly, without a server": {
+    "value": "Напрямую, без сервера"
+  },
+  "Servers not checked: %d.": {
+    "value": "Не проверено серверов: %d."
+  },
+  "no": {
+    "value": "нет"
+  },
+  "yes": {
+    "value": "да"
+  },
+  "Answer %d": {
+    "value": "Ответ %d"
+  },
+  "The site refused: %d": {
+    "value": "Сайт отказал: %d"
+  },
+  "The name was not found": {
+    "value": "Имя не найдено"
+  },
+  "No way out": {
+    "value": "Нет выхода"
+  },
+  "The server did not answer": {
+    "value": "Сервер не ответил"
+  },
+  "No connection": {
+    "value": "Нет соединения"
+  },
+  "The site broke off TLS": {
+    "value": "Сайт оборвал TLS"
+  },
+  "The site sent no answer": {
+    "value": "Сайт не прислал ответ"
+  },
+  "Searching…": {
+    "value": "Ищем…"
+  },
+  "“In the set” does not mean that the rule fires: the order of the rules and their other conditions decide too. The way of a site is on the “Address check” page.": {
+    "value": "«Есть» не означает, что правило сработает: решают ещё порядок правил и их другие условия. Путь сайта показывает «Проверка адреса»."
+  },
+  "In none of the sets": {
+    "value": "Ни в одном наборе"
+  },
+  "Found in sets: %d": {
+    "value": "Найден в наборах: %d"
+  },
+  "By the address %s": {
+    "value": "По адресу %s"
+  },
+  "The address is in the set": {
+    "value": "Адрес есть в наборе"
+  },
+  "The name is in the set": {
+    "value": "Имя есть в наборе"
+  },
+  "In the set": {
+    "value": "Есть"
+  },
+  "Partly": {
+    "value": "Частично"
+  },
+  "The set also asks for something else: a port, a program or a network": {
+    "value": "У набора есть и другие условия: порт, программа или сеть"
+  },
+  "Sets checked: %d.": {
+    "value": "Проверено наборов: %d."
+  },
+  "DNS did not answer: only the name was checked, not its addresses.": {
+    "value": "DNS не ответил: проверено только имя, без адресов."
+  },
+  "Not downloaded": {
+    "value": "Не скачан"
+  },
+  "The file cannot be read": {
+    "value": "Файл не читается"
+  },
+  "Not checked: %s": {
+    "value": "Не проверены: %s"
+  },
+  "blocked": {
+    "value": "блокировка"
+  },
+  "rule is off": {
+    "value": "правило выключено"
+  },
+  "The core of a machine does not tell its clock. The clock of this computer is checked in the Diagnostics window of the Local tab.": {
+    "value": "Ядро машины свои часы не показывает. Часы этого компьютера проверяет окно «Диагностика» на вкладке «Локально»."
+  },
+  "Asking for the exact time…": {
+    "value": "Узнаём точное время…"
+  },
+  "Check again": {
+    "value": "Проверить ещё раз"
+  },
+  "The time is asked from time.cloudflare.com, time.google.com and pool.ntp.org; if they are silent, from the sites of Cloudflare, Google and Yandex.": {
+    "value": "Время спрашивается у time.cloudflare.com, time.google.com и pool.ntp.org, а если они молчат — у сайтов Cloudflare, Google и Яндекса."
+  },
+  "The exact time is not known": {
+    "value": "Точное время узнать не удалось"
+  },
+  "No time server answered. Check the network and repeat the check.": {
+    "value": "Ни один сервер времени не ответил. Проверьте сеть и повторите."
+  },
+  "The clock is right": {
+    "value": "Часы идут верно"
+  },
+  "From %s": {
+    "value": "По %s"
+  },
+  "From the site %s, accurate to a second": {
+    "value": "С сайта %s, точность до секунды"
+  },
+  "A part of the servers will not connect: Shadowsocks 2022 allows 30 seconds.": {
+    "value": "Часть серверов не подключится: Shadowsocks 2022 допускает 30 секунд."
+  },
+  "On the computer": {
+    "value": "На компьютере"
+  },
+  "Exact time": {
+    "value": "Точное время"
+  },
+  "Difference": {
+    "value": "Разница"
+  },
+  "Open System Settings → General → Date & Time and turn on “Set time and date automatically”.": {
+    "value": "Откройте Системные настройки → Основные → Дата и время и включите автоматическую установку даты и времени."
+  },
+  "Open Settings → Time & language → Date & time, turn on “Set time automatically” and press “Sync now”.": {
+    "value": "Откройте Параметры → Время и язык → Дата и время, включите автоматическую установку времени и нажмите «Синхронизировать»."
+  },
+  "Turn on time synchronization: timedatectl set-ntp true": {
+    "value": "Включите синхронизацию времени: timedatectl set-ntp true"
+  },
+  "under a second": {
+    "value": "меньше секунды"
+  },
+  "%d min %d s": {
+    "value": "%d мин %d с"
+  },
+  "behind by %s": {
+    "value": "отстают на %s"
+  },
+  "ahead by %s": {
+    "value": "спешат на %s"
+  },
+  "A private key is 32 bytes in base64, 44 characters.": {
+    "value": "Приватный ключ — 32 байта в base64, 44 знака."
+  },
+  "New pair": {
+    "value": "Новая пара"
+  },
+  "This computer makes the keys and saves them nowhere: copy them before you close the window.": {
+    "value": "Ключи создаёт этот компьютер и нигде не сохраняет: скопируйте их, прежде чем закрыть окно."
+  },
+  "Public key from a private one": {
+    "value": "Публичный ключ по приватному"
+  },
+  "New UUID": {
+    "value": "Новый UUID"
+  },
+  "It serves as the key of a VLESS, VMess or TUIC server. It is saved nowhere.": {
+    "value": "Служит ключом сервера VLESS, VMess или TUIC. Нигде не сохраняется."
+  },
+  "Enter a site or an IP address": {
+    "value": "Введите сайт или IP-адрес"
+  },
+  "Address check": {
+    "value": "Проверка адреса"
+  },
+  "Which server opens it": {
+    "value": "Через какой сервер открывается"
+  },
+  "Which rule set holds it": {
+    "value": "В каком наборе правил"
+  },
+  "DNS and WHOIS": {
+    "value": "DNS и WHOIS"
+  },
+  "NAT and UDP": {
+    "value": "NAT и UDP"
+  },
+  "Keys and time": {
+    "value": "Ключи и время"
+  },
+  "WireGuard keys": {
+    "value": "Ключи WireGuard"
+  },
+  "The core learns the name of the site from the first packets, here it is not known. The rule may fire or may not.": {
+    "value": "Имя сайта ядро узнаёт из первых пакетов, здесь оно неизвестно. Это правило может сработать, а может и нет."
+  },
+  "The core does not know the address of the site here. The rule may fire or may not.": {
+    "value": "Адрес сайта ядру здесь неизвестен. Это правило может сработать, а может и нет."
+  },
+  "Rules not checked: %d": {
+    "value": "Правила не проверены: %d"
+  },
+  "Opens through %d of %d, refused: %d": {
+    "value": "Открывается через %d из %d, отказов: %d"
+  },
+  "Does not open through any server, refused: %d": {
+    "value": "Не открывается ни через один сервер, отказов: %d"
+  },
+  "keep for %d s": {
+    "value": "хранить %d с"
+  },
+  "The clock is ahead by %s": {
+    "value": "Часы спешат на %s"
+  },
+  "The clock is behind by %s": {
+    "value": "Часы отстают на %s"
+  },
+  "The core learns the protocol from the first packets, here it is not known. The rule may fire or may not.": {
+    "value": "Протокол ядро узнаёт из первых пакетов, здесь он неизвестен. Это правило может сработать, а может и нет."
+  },
+  "The core learns the client (Chrome, Safari) from the first packets, here it is not known. The rule may fire or may not.": {
+    "value": "Клиента (Chrome, Safari) ядро узнаёт из первых пакетов, здесь он неизвестен. Это правило может сработать, а может и нет."
+  },
+  "Done · %s": {
+    "value": "Готово · %s"
+  },
+  "Also in the sets: %s": {
+    "value": "Есть и в наборах: %s"
+  },
+  "Rule set": {
+    "value": "Набор правил"
+  },
+  "The site is not opened: only a connection to the server": {
+    "value": "Сайт не открывается: только соединение с сервером"
+  },
+  "The site is not opened: only the rule and the server": {
+    "value": "Сайт не открывается: только правило и сервер"
+  },
+  "The site is not opened: only the DNS answer": {
+    "value": "Сайт не открывается: только ответ DNS"
+  },
+  "Opens the site and shows its answer": {
+    "value": "Открывает сайт и показывает его ответ"
+  },
+  "Start the VPN to check": {
+    "value": "Запустите VPN, чтобы проверить"
+  },
+  "In the classic mode the core does not check addresses. Switch to the daemon mode.": {
+    "value": "В классическом режиме ядро адреса не проверяет. Включите режим демона."
+  },
+  "This is an IP address, DNS is not asked": {
+    "value": "Это IP-адрес, DNS не спрашивается"
+  },
+  "Failed": {
+    "value": "Сбой"
+  },
+  "DNS server": {
+    "value": "DNS-сервер"
+  },
+  "%d B": {
+    "value": "%d Б"
+  },
+  "%.1f KB": {
+    "value": "%.1f КБ"
+  },
+  "Error of the site: %d": {
+    "value": "Ошибка сайта: %d"
+  },
+  "Opens · HTTP %d · %s": {
+    "value": "Открывается · HTTP %d · %s"
+  },
+  "Blocked by the rule “%s”": {
+    "value": "Заблокировано правилом «%s»"
+  },
+  "name not found": {
+    "value": "имя не найдено"
+  },
+  "refused": {
+    "value": "отказано"
+  },
+  "connection reset": {
+    "value": "соединение сброшено"
+  },
+  "no answer in time": {
+    "value": "нет ответа вовремя"
+  },
+  "Cloudflare trace (hostname)": {
+    "value": "Cloudflare trace (по имени)"
+  },
+  "IP & location": {
+    "value": "IP и место"
+  },
+  "IP info": {
+    "value": "Сведения об IP"
+  },
+  "IP & provider (ip.wtf)": {
+    "value": "IP и провайдер (ip.wtf)"
+  },
+  "stunprotocol.org (NAT type)": {
+    "value": "stunprotocol.org (тип NAT)"
+  },
+  "VoIPgate (NAT type)": {
+    "value": "VoIPgate (тип NAT)"
+  },
+  "Stopped, checked %d of %d": {
+    "value": "Остановлено, проверено %d из %d"
+  },
+  "No server found this name": {
+    "value": "Имя не найдено ни одним сервером"
+  },
+  "No server has records of this name": {
+    "value": "Записей этого имени нет ни у одного сервера"
+  },
+  "connection refused": {
+    "value": "в соединении отказано"
+  },
+  "Failed at “%s”: %s": {
+    "value": "Сбой на этапе «%s»: %s"
+  },
+  "Failed at “%s”": {
+    "value": "Сбой на этапе «%s»"
+  },
+  "The request also goes past the VPN: your provider will see the site name": {
+    "value": "Запрос уйдёт и мимо VPN: имя сайта увидит ваш провайдер"
+  },
+  "The request also goes past the VPN: the provider of the machine will see the site name": {
+    "value": "Запрос уйдёт и мимо VPN: имя сайта увидит провайдер машины"
+  },
+  "The name goes to the DNS of the machine's core, to the chosen server and, from this computer past the VPN, to the registry of its zone: your provider may see it.": {
+    "value": "Имя получают DNS ядра машины, выбранный сервер и, с этого компьютера мимо VPN, реестр зоны: имя может увидеть ваш провайдер."
+  },
+  "The name also goes past the VPN, to the DNS of your network: your provider will see it. The DNS of the VPN, the chosen server and the registry of its zone get it too.": {
+    "value": "Имя уйдёт и мимо VPN, в DNS вашей сети: его увидит ваш провайдер. Ещё его получат DNS в VPN, выбранный сервер и реестр зоны."
+  },
+  "The name goes past the VPN to the DNS of your network: your provider will see it. The chosen server and the registry of its zone get it too.": {
+    "value": "Имя уйдёт мимо VPN в DNS вашей сети: его увидит ваш провайдер. Ещё его получат выбранный сервер и реестр зоны."
+  },
+  "The name goes to the DNS of your network, to the chosen server and to the registry of its zone.": {
+    "value": "Имя получают DNS вашей сети, выбранный сервер и реестр зоны."
+  },
+  "The name goes to the DNS of the VPN, to the chosen server and to the registry of its zone.": {
+    "value": "Имя получают DNS в VPN, выбранный сервер и реестр зоны."
+  },
+  "Not checked by the addresses.": {
+    "value": "По адресам не проверено."
+  },
+  "TUN": {
+    "value": "TUN"
+  },
+  "Virtual network interface": {
+    "value": "Виртуальный сетевой интерфейс"
+  },
+  "Enable TUN": {
+    "value": "Включить TUN"
+  },
+  "Route traffic through sing-box TUN inbound. Requires administrator privileges. If you disable TUN, enable Proxy-in below and point your browser/system to that proxy — otherwise no traffic will flow through sing-box.": {
+    "value": "Пускает трафик через TUN-интерфейс sing-box. Нужны права администратора. Если выключить TUN, включите ниже proxy-in и укажите этот прокси в браузере или в системе — иначе через sing-box ничего не пойдёт."
+  },
+  "Gateway mode (share to LAN)": {
+    "value": "Режим шлюза (раздача в LAN)"
+  },
+  "The machine forwards other devices’ traffic (router/gateway), not just its own. Enables LAN interface selection for TUN, makes proxy-in listen on 0.0.0.0 and turns process matching off. Independent of the config target: a gateway can be a remote router or this Mac (Internet Sharing).": {
+    "value": "Машина пропускает через себя трафик других устройств (роутер, шлюз), а не только свой. Включает выбор LAN-интерфейсов для TUN, открывает proxy-in на 0.0.0.0 и отключает сопоставление процессов. От цели конфига не зависит: шлюзом может быть и удалённый роутер, и этот Mac (общий интернет)."
+  },
+  "LAN interfaces (include_interface)": {
+    "value": "LAN-интерфейсы (include_interface)"
+  },
+  "sing-box tun include_interface — which interfaces to route into TUN, one per line (for example br-vpn). Empty means all traffic of the machine — usually NOT what you want on a router with two wifi networks.": {
+    "value": "sing-box tun include_interface — трафик каких интерфейсов направлять в TUN, по одному на строке (например, br-vpn). Пусто — весь трафик машины; на роутере с двумя сетями Wi-Fi это обычно НЕ то, что нужно."
+  },
+  "TUN interface name": {
+    "value": "Имя интерфейса TUN"
+  },
+  "sing-box tun interface_name — explicit TUN device name. Always set: the core default cannot be relied on, and on a router the name is needed for firewall rules and routes. Defaults to lxd-tun0 for a remote target (lxd daemon).": {
+    "value": "sing-box tun interface_name — имя устройства TUN. Задано всегда: на умолчание ядра полагаться нельзя, а на роутере имя нужно для правил файрвола и маршрутов. Для удалённой цели (демон lxd) по умолчанию lxd-tun0."
+  },
+  "TUN interface address": {
+    "value": "Адрес интерфейса TUN"
+  },
+  "CIDR address for the TUN interface (inbounds address). IPv4 is required; the IPv6 address is set separately by the Enable IPv6 switch below.": {
+    "value": "Адрес интерфейса TUN в виде CIDR (address во входящем подключении). IPv4 обязателен; адрес IPv6 задаётся отдельно, переключателем «Включить IPv6» ниже."
+  },
+  "TUN route exclude addresses (route_exclude_address)": {
+    "value": "Адреса мимо TUN (route_exclude_address)"
+  },
+  "sing-box tun route_exclude_address — CIDR prefixes that auto_route leaves out of the tunnel at the OS routing level, one per line (for example 10.0.0.0/8 or fd00::/8). Traffic to these networks never enters the core: no rules, no sniffing, not visible in the profiler. Empty means nothing is excluded — LAN access is normally covered by the Private IPs rule preset inside the core. Use this only when traffic must not touch the tunnel at all: strict_route on Windows, the subnet of a second VPN, management access to a router. Whatever is listed here can no longer be reached through the VPN.": {
+    "value": "sing-box tun route_exclude_address — диапазоны CIDR, которые auto_route оставляет вне туннеля на уровне маршрутов системы, по одному на строке (например, 10.0.0.0/8 или fd00::/8). Трафик к этим сетям в ядро не попадает: на него не действуют правила и сниффинг, в профайлере его не видно. Пусто — ничего не исключено; доступ к локальной сети обычно даёт правило Private IPs внутри ядра. Нужно только тогда, когда трафик вообще не должен касаться туннеля: strict_route в Windows, подсеть второго VPN, управление роутером. До адресов из этого списка через VPN уже не добраться."
+  },
+  "Enable IPv6": {
+    "value": "Включить IPv6"
+  },
+  "Give the tunnel an IPv6 address, so IPv6 traffic can reach an outbound that has IPv6 (WARP, for example) even when your own network has none. Which IP version a domain resolves to is not decided here: see DNS Strategy, Route resolve strategy and the IPv4 only option of the rule presets. Turned off, the tunnel has no IPv6 address: an app may still get an IPv6 answer, but its connection will not go through the tunnel over IPv6.": {
+    "value": "Даёт туннелю адрес IPv6, чтобы трафик IPv6 дошёл до исходящего канала, у которого IPv6 есть (например, WARP), даже если в вашей сети его нет. Какой версии адрес получит домен, решается не здесь: смотрите «Стратегия» в разделе DNS, «Стратегия резолва» и «Только IPv4» в правилах из библиотеки. Выключено — у туннеля нет адреса IPv6: приложение может получить ответ с IPv6, но его соединение по IPv6 через туннель не пойдёт."
+  },
+  "TUN IPv6 address": {
+    "value": "IPv6-адрес TUN"
+  },
+  "CIDR IPv6 address for the TUN interface. Applied only when Enable IPv6 is on.": {
+    "value": "IPv6-адрес интерфейса TUN в виде CIDR. Применяется, только когда включён IPv6."
+  },
+  "TUN MTU": {
+    "value": "MTU интерфейса TUN"
+  },
+  "Maximum transmission unit for the TUN interface (numeric value in JSON). Default 9000 matches sing-box.": {
+    "value": "Наибольший размер пакета на интерфейсе TUN (в JSON — число). По умолчанию 9000, как в sing-box."
+  },
+  "Auto-route system traffic": {
+    "value": "Автомаршрут для трафика системы"
+  },
+  "Adds routes so the system sends traffic through the tunnel. Turning this off leaves the tunnel up but routes nothing into it — you then route traffic yourself (custom routes, another gateway). Almost always should stay on.": {
+    "value": "Добавляет маршруты, по которым система отправляет трафик в туннель. Если выключить, туннель поднимется, но в него ничего не пойдёт: трафик вы направляете сами (свои маршруты, другой шлюз). Почти всегда должно быть включено."
+  },
+  "TUN strict route": {
+    "value": "Строгий маршрут TUN"
+  },
+  "sing-box tun strict_route: stricter routing (fewer leaks); may break some LAN or split setups. Keep it off in gateway mode — otherwise the local network is cut off.": {
+    "value": "sing-box tun strict_route — более строгая маршрутизация: меньше утечек, но может сломаться доступ к локальной сети или раздельные маршруты. В режиме шлюза не включайте: локальная сеть окажется отрезана."
+  },
+  "TUN auto redirect (Linux)": {
+    "value": "Перехват TCP через nftables (Linux)"
+  },
+  "sing-box tun auto_redirect, Linux only: TCP is redirected into the core with nftables (or iptables) rules instead of the system stack's local forwarder, which host firewalls such as firewalld silently drop (issue #129). Recommended by sing-box on Linux; needs auto_route and nftables or iptables on the machine. On by default for this computer, off for remote machines (routers).": {
+    "value": "sing-box tun auto_redirect, только Linux: TCP попадает в ядро по правилам nftables (или iptables), а не через локальную пересылку системного стека, которую файрволы вроде firewalld молча обрывают (issue #129). На Linux sing-box советует включать; нужны auto_route и nftables или iptables на машине. На этом компьютере по умолчанию включено, на удалённых машинах (роутерах) — выключено."
+  },
+  "TUN stack": {
+    "value": "Стек TUN"
+  },
+  "sing-box inbound tun stack (system, gvisor, mixed). Mixed uses system TCP stack and gvisor UDP stack.": {
+    "value": "Стек входящего TUN в sing-box (system, gvisor, mixed). mixed — TCP через системный стек, UDP через gvisor."
+  },
+  "Local proxy": {
+    "value": "Локальный прокси"
+  },
+  "Local proxy inbound for apps that connect through a proxy": {
+    "value": "Локальный прокси для приложений, которые подключаются через прокси"
+  },
+  "Enable proxy-in": {
+    "value": "Включить proxy-in"
+  },
+  "Adds mixed inbound proxy-in and route.rules for proxy-in. Can be enabled on any platform for experiments.": {
+    "value": "Добавляет входящее подключение proxy-in (mixed) и правила маршрутизации для него. Можно включить на любой системе."
+  },
+  "Proxy-in listen address": {
+    "value": "Адрес proxy-in"
+  },
+  "Listen address for mixed inbound proxy-in. Defaults to 0.0.0.0 only in gateway mode (clients from the LAN); otherwise 127.0.0.1 — on a server an unauthenticated proxy on 0.0.0.0 would be wide open.": {
+    "value": "Адрес, на котором слушает proxy-in. 0.0.0.0 по умолчанию — только в режиме шлюза (для клиентов из LAN), иначе 127.0.0.1: на сервере прокси без пароля на 0.0.0.0 был бы открыт всем."
+  },
+  "Proxy-in listen port": {
+    "value": "Порт proxy-in"
+  },
+  "Listen port for mixed inbound proxy-in.": {
+    "value": "Порт, на котором слушает proxy-in."
+  },
+  "Proxy-in set system proxy": {
+    "value": "Прописать proxy-in системным прокси"
+  },
+  "Set the system proxy through mixed inbound proxy-in. Local target only: a remote machine has no user session whose proxy settings we could change.": {
+    "value": "Делает proxy-in системным прокси. Только для этого компьютера: на удалённой машине нет сеанса пользователя, которому можно менять прокси."
+  },
+  "Proxy-in require authentication": {
+    "value": "Пароль для proxy-in"
+  },
+  "When enabled, clients connecting to mixed inbound proxy-in must provide a username and password.": {
+    "value": "Включено — клиенты, которые подключаются к proxy-in, должны указать имя пользователя и пароль."
+  },
+  "Proxy-in username": {
+    "value": "Имя пользователя proxy-in"
+  },
+  "Username for mixed inbound proxy-in authentication.": {
+    "value": "Имя пользователя для входа на proxy-in."
+  },
+  "Proxy-in password": {
+    "value": "Пароль proxy-in"
+  },
+  "Password for mixed inbound proxy-in authentication.": {
+    "value": "Пароль для входа на proxy-in."
+  },
+  "Connection and routing behavior": {
+    "value": "Поведение подключений и маршрутизации"
+  },
+  "Auto-detect outbound interface": {
+    "value": "Определять исходящий интерфейс автоматически"
+  },
+  "sing-box route.auto_detect_interface: detect default interface for outbound; turn off if routing is wrong with multiple uplinks. While auto-detect is on, the chosen outbound network interface is ignored (core 1.14.7+).": {
+    "value": "sing-box route.auto_detect_interface — ядро само находит интерфейс для исходящего трафика. Выключите, если при нескольких подключениях к интернету трафик идёт не туда. Пока включено, выбранный ниже сетевой интерфейс не действует (ядро 1.14.7 и новее)."
+  },
+  "Outbound network interface": {
+    "value": "Исходящий сетевой интерфейс"
+  },
+  "sing-box route.default_interface: force all outbound traffic through this interface. Leave empty to follow the system default route. Set it when the machine has several uplinks (Wi-Fi plus a LAN cable) and only one of them actually reaches the internet. While auto-detect is on, the chosen interface is ignored (core 1.14.7+).": {
+    "value": "sing-box route.default_interface — весь исходящий трафик идёт через этот интерфейс. Пусто — по маршруту системы по умолчанию. Нужно, когда подключений несколько (Wi-Fi и кабель), а интернет есть только в одном. Пока включено автоопределение, выбранный интерфейс не действует (ядро 1.14.7 и новее)."
+  },
+  "Tunnel MTU alignment": {
+    "value": "Выравнивание MTU туннелей"
+  },
+  "sing-box-lx lx.detour.mtu_align (lx.mtu_align before core 1.14.4-lx.37-rc.2) — how a node riding inside another tunnel (chain, detour, WARP) fits its packets into the outer path MTU. Clamp (default) fills in an MTU the node does not set and lowers one that does not fit; fill only fills in a missing MTU and keeps an explicit one, warning if it does not fit; off changes nothing. MTU is never raised.": {
+    "value": "sing-box-lx lx.detour.mtu_align (до ядра 1.14.4-lx.37-rc.2 — lx.mtu_align) — как узел, идущий внутри другого туннеля (цепочка, detour, WARP), укладывает пакеты в MTU внешнего пути. Clamp (по умолчанию) подставляет MTU, если у узла он не задан, и уменьшает слишком большой; Fill только подставляет недостающий, а заданный не трогает и предупреждает, если он не помещается; «Выкл.» ничего не меняет. Увеличивать MTU ядро никогда не станет."
+  },
+  "Clamp (default)": {
+    "value": "Clamp (по умолчанию)"
+  },
+  "Final outbound": {
+    "value": "Исходящий канал по умолчанию"
+  },
+  "sing-box config.route.final — the outbound used for any traffic that didn't match any rule. Edited via Configurator → Rules tab → 'Final outbound' dropdown (UI surface lives there because the available choices depend on the current outbound list, which is dynamic).": {
+    "value": "sing-box route.final — канал для трафика, который не подошёл ни под одно правило. Меняется в Конфигураторе, на вкладке «Правила», в списке «Направление по умолчанию»."
+  },
+  "TLS Fragmentation": {
+    "value": "Фрагментация TLS"
+  },
+  "Splits the TLS handshake so it carries no single-packet signature.": {
+    "value": "Делит рукопожатие TLS на части, чтобы его нельзя было узнать по одному пакету."
+  },
+  "TLS fragment (anti-DPI)": {
+    "value": "Фрагментация TLS (против DPI)"
+  },
+  "Split the TLS ClientHello across packets so a DPI cannot match the SNI in one read. Applied to first-hop TLS proxy outbounds. Helps against RU/TSPU SNI blocking. sing-box tls.fragment.": {
+    "value": "Делит TLS ClientHello на несколько пакетов, чтобы DPI не прочитал SNI за один раз. Применяется к TLS-прокси первого хопа. Помогает от блокировок по SNI (ТСПУ). sing-box tls.fragment."
+  },
+  "TLS record fragment": {
+    "value": "Фрагментация записей TLS"
+  },
+  "Split the TLS ClientHello into several TLS records. sing-box tls.record_fragment. A 1.14 core applies it together with TLS fragment; a core from 1.15 accepts only one of the two, so there it replaces TLS fragment.": {
+    "value": "Делит TLS ClientHello на несколько записей TLS. sing-box tls.record_fragment. Ядро 1.14 применяет её вместе с фрагментацией TLS; ядро 1.15 и новее принимает только одно из двух, поэтому там она заменяет фрагментацию TLS."
+  },
+  "Fragment fallback delay": {
+    "value": "Задержка отката фрагментации"
+  },
+  "sing-box tls.fragment_fallback_delay — delay before falling back if fragmentation stalls (e.g. 500ms). Leave empty for the core default.": {
+    "value": "sing-box tls.fragment_fallback_delay — сколько ждать, прежде чем отказаться от фрагментации, если она застопорилась (например, 500ms). Пусто — как в ядре."
+  },
+  "Mixed-case SNI": {
+    "value": "SNI в смешанном регистре"
+  },
+  "Randomize the letter case of the SNI hostname. TLS SNI is case-insensitive (RFC 6066) so servers accept it, but a case-sensitive DPI blocklist match is defeated. Punycode labels are left intact.": {
+    "value": "Случайно меняет регистр букв в имени хоста SNI. По RFC 6066 регистр в SNI не важен, серверы такое имя принимают, а DPI, который сверяет список с учётом регистра, его не узнаёт. Части в Punycode не меняются."
+  },
+  "Sniff guard": {
+    "value": "Защита от сниффинга"
+  },
+  "Keeps a relay or router that reads the server name from the first handshake packet from redirecting the connection by that name. The core learns from connection outcomes which paths need it.": {
+    "value": "Не даёт релею или роутеру, который читает имя сервера из первого пакета рукопожатия, перенаправить соединение по этому имени. Ядро само учится по исходам подключений, каким путям защита нужна."
+  },
+  "TLS method": {
+    "value": "Метод для TLS"
+  },
+  "Keeps a relay or a router that sniffs the first handshake packet (Xray sniffing with destOverride and no routeOnly) from redirecting a TLS node by its SNI. The core learns per path whether the guard is needed: it starts on through an encrypted relay, off on a direct path and through SSH or SOCKS. Record fragment (default): the ClientHello is split into several TLS records, no delay. Fragment: split by TCP segments, a pause through a relay. Delay: two pieces with a 300 ms pause. Off: no guard for TLS. A node with its own TLS fragment setting keeps it. Needs core 1.14.4-lx.34 or newer.": {
+    "value": "Не даёт релею или роутеру, который читает первый пакет рукопожатия (сниффинг Xray с destOverride без routeOnly), перенаправить узел с TLS по его SNI. Нужна ли защита, ядро узнаёт для каждого пути: через шифрованный релей она сначала включена, на прямом пути и через SSH или SOCKS — выключена. Record fragment (по умолчанию): ClientHello делится на несколько записей TLS, без задержки. Fragment: деление на сегменты TCP, через релей — с паузой. Delay: две части с паузой 300 мс. «Выкл.»: для TLS защиты нет. Узел со своей настройкой фрагментации TLS сохраняет её. Нужно ядро 1.14.4-lx.34 или новее."
+  },
+  "Record fragment (default)": {
+    "value": "Record fragment (по умолчанию)"
+  },
+  "Fragment": {
+    "value": "Fragment"
+  },
+  "Delay": {
+    "value": "Delay"
+  },
+  "QUIC method": {
+    "value": "Метод для QUIC"
+  },
+  "The same guard for nodes that open QUIC (MASQUE, Hysteria2, TUIC, TrustTunnel, XHTTP over HTTP/3, AmneziaWG with a QUIC masquerade). Decoy byte (default): one junk byte goes before the handshake, the server drops it, no delay. Delay: the second handshake packet is held for 300 ms; does nothing for AmneziaWG. Off: no guard for QUIC. Never applied through a SOCKS relay. Needs core 1.14.4-lx.34 or newer.": {
+    "value": "Та же защита для узлов, которые открывают QUIC (MASQUE, Hysteria2, TUIC, TrustTunnel, XHTTP поверх HTTP/3, AmneziaWG с маскировкой под QUIC). Байт-обманка (по умолчанию): перед рукопожатием уходит один мусорный байт, сервер его отбрасывает, задержки нет. Delay: второй пакет рукопожатия задерживается на 300 мс; для AmneziaWG ничего не делает. «Выкл.»: для QUIC защиты нет. Через релей SOCKS не применяется никогда. Нужно ядро 1.14.4-lx.34 или новее."
+  },
+  "Decoy byte (default)": {
+    "value": "Байт-обманка (по умолчанию)"
+  },
+  "Only nodes with a masked SNI": {
+    "value": "Только узлы с маскировочным SNI"
+  },
+  "On (default): the guard covers only nodes whose SNI differs from the server address (REALITY, WARP, a decoy SNI, an IP server with a name) — the ones a sniffing relay actually breaks. A node whose SNI is its own server name passes such a relay anyway and is left untouched. Off: the guard covers every node that supports it.": {
+    "value": "Включено (по умолчанию): защита действует только на узлы, у которых SNI не совпадает с адресом сервера (REALITY, WARP, SNI-обманка, сервер по IP с именем) — именно их ломает релей со сниффингом. Узел, у которого SNI — имя его же сервера, проходит такой релей и так, его не трогают. Выключено: защита действует на все узлы, которые её поддерживают."
+  },
+  "Remember relays across restarts": {
+    "value": "Помнить релеи между перезапусками"
+  },
+  "Keep what the core has learned about encrypted relays in its cache file, so it survives a restart and a config change. Off (default): every start begins from the starting states. Direct paths and SOCKS relays are never remembered.": {
+    "value": "Хранить в файле кэша то, что ядро узнало о шифрованных релеях: оно переживёт перезапуск и смену конфига. Выключено (по умолчанию): каждый запуск начинается с исходных состояний. Прямые пути и релеи SOCKS не запоминаются никогда."
+  },
+  "MASQUE (HTTP/3), Hysteria2, TUIC and AWG with QUIC masquerade (ip=quic).": {
+    "value": "MASQUE (HTTP/3), Hysteria2, TUIC и AWG с маскировкой под QUIC (ip=quic)."
+  },
+  "MASQUE idle timeout": {
+    "value": "Таймаут простоя MASQUE"
+  },
+  "sing-box-lx lx.masque.idle_timeout — close the tunnel of a MASQUE node (WARP) after this long without traffic and reopen it on the next connection. On core 1.14 a node's own idle timeout wins, and Off keeps the other tunnels up. Core 1.15 has one timeout for all nodes: with Off it is the longest of their own, or none if a node has none.": {
+    "value": "sing-box-lx lx.masque.idle_timeout — закрыть туннель узла MASQUE (WARP) после такого времени без трафика и открыть заново при следующем соединении. На ядре 1.14 важнее таймаут самого узла, а «Выкл.» оставляет остальные туннели открытыми. У ядра 1.15 таймаут один на все узлы: при «Выкл.» это наибольший из их собственных или никакого, если у какого-то узла он не задан."
+  },
+  "Off (default)": {
+    "value": "Выкл. (по умолчанию)"
+  },
+  "2m": {
+    "value": "2 мин"
+  },
+  "5m": {
+    "value": "5 мин"
+  },
+  "15m": {
+    "value": "15 мин"
+  },
+  "30m": {
+    "value": "30 мин"
+  },
+  "Buffers and sockets of WireGuard and AmneziaWG tunnels without a detour. Applies to all such tunnels of the config. Takes effect on Linux (routers and remote Linux machines); on macOS and Windows the core needs none of it.": {
+    "value": "Буферы и сокеты туннелей WireGuard и AmneziaWG без detour. Действует на все такие туннели конфига. Нужно на Linux (роутеры и удалённые машины); на macOS и Windows ядру это не требуется."
+  },
+  "Datagrams per read": {
+    "value": "Датаграмм за одно чтение"
+  },
+  "sing-box-lx lx.wg.buffers.read_datagram_count — how many datagrams a tunnel without a detour reads at once. Every one keeps a 64 KiB buffer for as long as the tunnel is up, twice (IPv4 and IPv6): 128 (default) is 16.4 MiB per tunnel, 8 is about 1 MiB, 1 is 0.13 MiB. Below 128 the kernel's receive coalescing (UDP GRO) is off for the tunnel. 8 suits weak machines and routers and is the default for a remote Linux machine; 1–2 suit tens and hundreds of tunnels. Linux only: macOS and Windows accept the key and ignore it. Needs core 1.14.4-lx.36 or newer.": {
+    "value": "sing-box-lx lx.wg.buffers.read_datagram_count — сколько датаграмм туннель без detour читает за раз. На каждую держится буфер 64 КиБ, пока туннель поднят, и дважды (IPv4 и IPv6): 128 (по умолчанию) — 16,4 МиБ на туннель, 8 — около 1 МиБ, 1 — 0,13 МиБ. Меньше 128 — для туннеля отключается склейка приёма в ядре системы (UDP GRO). 8 подходит слабым машинам и роутерам и стоит по умолчанию для удалённой машины с Linux; 1–2 — для десятков и сотен туннелей. Только Linux: macOS и Windows ключ принимают и не учитывают. Нужно ядро 1.14.4-lx.36 или новее."
+  },
+  "128 (core default)": {
+    "value": "128 (как в ядре)"
+  },
+  "32": {
+    "value": "32"
+  },
+  "8 (weak machines, routers)": {
+    "value": "8 (слабые машины, роутеры)"
+  },
+  "2 (many tunnels)": {
+    "value": "2 (много туннелей)"
+  },
+  "1 (hundreds of tunnels)": {
+    "value": "1 (сотни туннелей)"
+  },
+  "Connected socket": {
+    "value": "Сокет, привязанный к серверу"
+  },
+  "sing-box-lx lx.wg.connected_socket — a tunnel with one peer, a fixed server address, no listen port and no detour connects its socket to the server, so the system keeps the route instead of looking it up for every datagram: more upload, no change on download. The price: a server that answers from a new address is heard after the next handshake retry, not at once. Off by default. Linux only; macOS connects such a socket anyway. Needs core 1.14.4-lx.36 or newer.": {
+    "value": "sing-box-lx lx.wg.connected_socket — туннель с одним пиром, постоянным адресом сервера, без порта для входящих и без detour привязывает сокет к серверу: система держит маршрут, а не ищет его для каждой датаграммы. Отдача быстрее, загрузка не меняется. Цена: сервер, который ответил с нового адреса, будет услышан после следующего повтора рукопожатия, а не сразу. По умолчанию выключено. Только Linux; macOS привязывает такой сокет и сама. Нужно ядро 1.14.4-lx.36 или новее."
+  },
+  "Send buffers by MTU (diagnostics)": {
+    "value": "Буферы отправки по MTU (диагностика)"
+  },
+  "sing-box-lx lx.wg.buffers.send_by_mtu — on (default): a packet read from the tunnel stack takes a buffer by the tunnel MTU, about 2 KiB. Off puts it back at 64 KiB, as in cores before 1.14.4-lx.36. A diagnostic switch: turn it off only to rule this change out when chasing a WireGuard problem.": {
+    "value": "sing-box-lx lx.wg.buffers.send_by_mtu — включено (по умолчанию): пакет из стека туннеля берёт буфер по MTU туннеля, около 2 КиБ. Выключено — снова 64 КиБ, как в ядрах до 1.14.4-lx.36. Переключатель для диагностики: выключайте, только чтобы исключить это изменение при поиске проблемы с WireGuard."
+  },
+  "Auto Proxy": {
+    "value": "Автопрокси"
+  },
+  "URLTest tuning for the auto groups": {
+    "value": "Настройка URLTest для автогрупп"
+  },
+  "URLTest URL": {
+    "value": "Адрес URLTest"
+  },
+  "sing-box urltest.url — endpoint to probe for latency when selecting the fastest node in auto-proxy-out. Pick a preset or type any HTTP(S) URL that returns a quick response.": {
+    "value": "sing-box urltest.url — адрес, по которому измеряется задержка при выборе самого быстрого узла в auto-proxy-out. Выберите готовый вариант или введите любой URL, который быстро отвечает."
+  },
+  "URLTest interval": {
+    "value": "Интервал URLTest"
+  },
+  "sing-box urltest.interval — how often to re-probe all nodes in auto-proxy-out. Pick a preset.": {
+    "value": "sing-box urltest.interval — как часто заново проверять все узлы в auto-proxy-out. Выберите готовый вариант."
+  },
+  "1m (aggressive)": {
+    "value": "1 мин (часто)"
+  },
+  "5m (default)": {
+    "value": "5 мин (по умолчанию)"
+  },
+  "10m": {
+    "value": "10 мин"
+  },
+  "30m (battery-sparing)": {
+    "value": "30 мин (бережёт батарею)"
+  },
+  "1h": {
+    "value": "1 ч"
+  },
+  "URLTest tolerance (ms)": {
+    "value": "Допуск URLTest (мс)"
+  },
+  "sing-box urltest.tolerance — don't switch node unless the new fastest one beats the current by this many milliseconds. Higher = less flap.": {
+    "value": "sing-box urltest.tolerance — переключаться, только если новый узел быстрее текущего на столько миллисекунд. Чем больше, тем реже переключения."
+  },
+  "50 ms (twitchy)": {
+    "value": "50 мс (частые переключения)"
+  },
+  "100 ms (default)": {
+    "value": "100 мс (по умолчанию)"
+  },
+  "200 ms": {
+    "value": "200 мс"
+  },
+  "500 ms (stable)": {
+    "value": "500 мс (стабильно)"
+  },
+  "Logging and core settings": {
+    "value": "Логирование и настройки ядра"
+  },
+  "Log level": {
+    "value": "Уровень логирования"
+  },
+  "Sing-box log.level (trace, debug, info, warn, error, fatal, panic).": {
+    "value": "sing-box log.level (trace, debug, info, warn, error, fatal, panic)."
+  },
+  "TLS root certificate store": {
+    "value": "Хранилище корневых сертификатов TLS"
+  },
+  "sing-box certificate.store — which CA bundle to trust for outbound TLS validation. 'system' uses your OS cert store. 'mozilla' / 'chrome' use built-in bundles, useful when the OS store is broken (e.g. Windows updates not applied, or x509 'unknown authority' errors). 'none' disables CA validation entirely — only for testing. https://sing-box.sagernet.org/configuration/certificate/": {
+    "value": "sing-box certificate.store — каким корневым сертификатам верить при исходящих соединениях TLS. system — хранилище системы. mozilla и chrome — встроенные наборы: помогают, когда хранилище системы сломано (нет обновлений Windows, ошибки x509 «unknown authority»). none отключает проверку сертификатов целиком — только для опытов. https://sing-box.sagernet.org/configuration/certificate/"
+  },
+  "System (default — OS trust store)": {
+    "value": "Система (по умолчанию)"
+  },
+  "Mozilla CA bundle (built-in)": {
+    "value": "Набор Mozilla (встроенный)"
+  },
+  "Chrome Root Store (built-in)": {
+    "value": "Набор Chrome (встроенный)"
+  },
+  "Rule-sets": {
+    "value": "Наборы правил"
+  },
+  "Updates of rule-set (.srs) files; a rule can override these": {
+    "value": "Обновление файлов наборов правил (.srs); правило может задать своё"
+  },
+  "Rule-set mode": {
+    "value": "Режим наборов правил"
+  },
+  "Who downloads rule-sets. Local: the launcher downloads the file and refreshes it on the interval below; the core only reads it. Remote: the core downloads the rule-set itself — if the first download fails and there is no cached copy, the core will not start.": {
+    "value": "Кто скачивает наборы правил. Локально: файл скачивает лаунчер и обновляет с интервалом ниже, ядро его только читает. Удалённо: набор скачивает само ядро; если первая загрузка не удалась, а копии в кэше нет, ядро не запустится."
+  },
+  "Local (default — the launcher downloads)": {
+    "value": "Локально (по умолчанию)"
+  },
+  "Remote (the core downloads)": {
+    "value": "Удалённо (скачивает ядро)"
+  },
+  "Rule-set update interval, hours": {
+    "value": "Интервал обновления наборов, часов"
+  },
+  "How often rule-sets are refreshed. 0 — never (only the srs button in Rules).": {
+    "value": "Как часто обновлять наборы правил. 0 — никогда (только кнопкой srs на вкладке «Правила»)."
+  },
+  "24 (daily)": {
+    "value": "24 (раз в день)"
+  },
+  "168 (weekly, default)": {
+    "value": "168 (раз в неделю)"
+  },
+  "720 (monthly)": {
+    "value": "720 (раз в месяц)"
+  },
+  "0 (never)": {
+    "value": "0 (никогда)"
+  },
+  "Rule-set download via": {
+    "value": "Скачивать наборы через"
+  },
+  "Remote mode only: the outbound the core downloads rule-sets through. Empty — the default outbound of the core.": {
+    "value": "Только для режима «Удалённо»: через какой исходящий канал ядро скачивает наборы правил. Пусто — канал ядра по умолчанию."
+  },
+  "Clash API": {
+    "value": "Clash API"
+  },
+  "Local control API of the core": {
+    "value": "Локальный API управления ядром"
+  },
+  "Clash API address": {
+    "value": "Адрес Clash API"
+  },
+  "Host:port for external_controller (Clash-compatible REST API).": {
+    "value": "Хост:порт для external_controller (REST API, совместимый с Clash)."
+  },
+  "Clash API secret": {
+    "value": "Секрет Clash API"
+  },
+  "Secret for the Clash API. Use the refresh button to generate a random value.": {
+    "value": "Секрет Clash API. Кнопка обновления создаёт случайный."
+  },
+  "Domain name resolution": {
+    "value": "Разрешение доменных имён"
+  },
+  "Strategy": {
+    "value": "Стратегия"
+  },
+  "IP version of DNS answers (sing-box dns.strategy). Not set: an app gets the address type it asked for, and when the core looks up a name itself it takes both IPv4 and IPv6, IPv4 first. A value set here applies to every domain at once; to limit one group of sites, use the IPv4 only option of a rule preset or a rule of your own instead.": {
+    "value": "Версия IP в ответах DNS (sing-box dns.strategy). Не задано: приложение получает тот тип адреса, который запросило, а когда ядро само ищет имя, оно берёт и IPv4, и IPv6, сначала IPv4. Заданное здесь значение действует сразу на все домены; чтобы ограничить одну группу сайтов, используйте опцию «Только IPv4» пресета правила или своё правило."
+  },
+  "prefer_ipv4": {
+    "value": "prefer_ipv4"
+  },
+  "prefer_ipv6": {
+    "value": "prefer_ipv6"
+  },
+  "ipv4_only": {
+    "value": "ipv4_only"
+  },
+  "ipv6_only": {
+    "value": "ipv6_only"
+  },
+  "Default DNS domain resolver": {
+    "value": "DNS-сервер для доменов по умолчанию"
+  },
+  "sing-box config.route.default_domain_resolver (server tag).": {
+    "value": "sing-box route.default_domain_resolver (тег сервера)."
+  },
+  "sing-box config.dns.final (server tag).": {
+    "value": "sing-box dns.final (тег сервера)."
+  },
+  "Protocol and domain detection": {
+    "value": "Определение протокола и домена"
+  },
+  "Extracts the protocol and domain from packets for accurate routing.\nTurning this off stops protocol matching (BitTorrent, TLS, QUIC) and domain matching — domain rules will no longer fire.": {
+    "value": "Достаёт из пакетов протокол и домен, чтобы точнее выбирать маршрут.\nЕсли выключить, перестанут работать правила по протоколу (BitTorrent, TLS, QUIC) и по доменам."
+  },
+  "Detection timeout": {
+    "value": "Время на определение"
+  },
+  "How long to wait for the domain to appear in the packet before continuing without it.": {
+    "value": "Сколько ждать появления домена в пакете, прежде чем продолжить без него."
+  },
+  "Fast fail for unsupported traffic": {
+    "value": "Быстрый отказ, если туннель не может передать трафик"
+  },
+  "Refuse a connection at once when the selected tunnel cannot carry it, for example IPv6 through a tunnel without an IPv6 address. Apps can then switch to IPv4 without waiting. Off: such connections are accepted and then dropped.": {
+    "value": "Сразу отказывать в соединении, которое выбранный туннель передать не может, например IPv6 через туннель без IPv6-адреса. Тогда приложение без ожидания перейдёт на IPv4. Выключено: такие соединения принимаются, а потом обрываются."
+  },
+  "DNS hijack": {
+    "value": "Перехват DNS"
+  },
+  "Sends every DNS query to the tunnel's DNS engine.\nTurning this off gives up control over DNS: apps will query their own DNS directly, bypassing the tunnel.": {
+    "value": "Отправляет все DNS-запросы в DNS туннеля.\nЕсли выключить, контроля над DNS не будет: приложения обратятся к своим DNS-серверам напрямую, мимо туннеля."
+  },
+  "Destination address resolution": {
+    "value": "Определение адреса назначения"
+  },
+  "Resolves the domain to an IP before matching, so IP-based rules work on domain traffic too.\nTurning this off makes ip_cidr and geoip rules miss connections that arrive as a domain.": {
+    "value": "Находит IP домена до проверки правил, чтобы правила по IP работали и для трафика к доменам.\nЕсли выключить, правила ip_cidr и geoip пропустят соединения, которые приходят с доменом."
+  },
+  "Resolve strategy": {
+    "value": "Стратегия резолва"
+  },
+  "IP version for destination address resolution, applied to connections from every inbound and endpoint. Not set: the core looks up both IPv4 and IPv6 addresses and tries IPv4 first. A value set here applies to every destination at once; to limit one group of sites, use the IPv4 only option of a rule preset or a rule of your own instead.": {
+    "value": "Версия IP при определении адреса назначения; действует на соединения со всех входящих подключений и эндпоинтов. Не задано: ядро ищет адреса IPv4 и IPv6 и сначала пробует IPv4. Значение, заданное здесь, действует сразу на все адреса; чтобы ограничить одну группу сайтов, включите «Только IPv4» в правиле из библиотеки или добавьте своё правило."
+  },
+  "Allow moving this rule": {
+    "value": "Разрешить перемещение правила"
+  },
+  "For advanced users: drag Traffic Processing in the rules list like any other rule. Rules placed above it run before sniffing and DNS hijacking: they do not see the domain or the protocol, and DNS queries they match do not reach the tunnel's DNS engine. Off: the rule returns to the top.": {
+    "value": "Для опытных пользователей: правило можно перетаскивать в списке, как любое другое. Правила выше него выполняются до анализа трафика и перехвата DNS: они не видят домен и протокол, а подходящие под них DNS-запросы не попадают в DNS туннеля. Выключено: правило возвращается наверх."
+  },
+  "Resolve tailnet names with the node's own DNS.": {
+    "value": "Разрешать имена tailnet через DNS самого узла."
+  },
+  "Incoming from tunnels": {
+    "value": "Неразрешённые входящие"
+  },
+  "What happens to connections arriving from a tunnel that the node's switches did not allow. reject (default) and drop close them; an outbound forwards them.": {
+    "value": "Что делать с соединениями из туннеля, которые не разрешили переключатели узла: reject (по умолчанию) и drop их закрывают, исходящий канал пропускает их туда."
+  },
+  "Device and local network go to": {
+    "value": "Доступ к устройству и сети идёт в"
+  },
+  "Outbound for peers allowed to reach this device or the local network.": {
+    "value": "Исходящий канал для пиров, которым разрешён доступ к устройству или локальной сети."
+  },
+  "Gateway traffic goes to": {
+    "value": "Трафик шлюза идёт в"
+  },
+  "Outbound for peers allowed to use this device as a gateway.": {
+    "value": "Исходящий канал для пиров, которым разрешено ходить через устройство как через шлюз."
+  },
+  "Resolve the names a tunnel announces with the tunnel's own DNS.": {
+    "value": "Разрешать имена, которые объявляет туннель, через DNS самого туннеля."
+  },
+  "Where to send Telegram's IPv6 traffic. The direction must carry IPv6; plain WARP does.": {
+    "value": "Куда направлять IPv6-трафик Telegram. Направление должно пропускать IPv6; обычный WARP подходит."
+  },
+  "Where to route traffic for Russian domains and IPs.": {
+    "value": "Куда направлять трафик российских доменов и IP."
+  },
+  "Use Yandex DNS for these domains": {
+    "value": "Яндекс DNS для этих доменов"
+  },
+  "Override DNS for matched domains. Disable to resolve via global DNS.": {
+    "value": "Искать адреса этих доменов через свой DNS. Выключено — через общий DNS."
+  },
+  "Recommended: UDP — most stable. DoH/DoT may be filtered by ISPs.": {
+    "value": "Советуем UDP — самый стабильный. DoH и DoT провайдер может фильтровать."
+  },
+  "UDP server IP": {
+    "value": "IP-адрес UDP-сервера"
+  },
+  "Applies to UDP only. DoH and DoT are pinned to 77.88.8.88 with SNI safe.dot.dns.yandex.net.": {
+    "value": "Действует только для UDP. DoH и DoT закреплены за 77.88.8.88 с SNI safe.dot.dns.yandex.net."
+  },
+  "77.88.8.8 · Base": {
+    "value": "77.88.8.8 · Базовый"
+  },
+  "77.88.8.1 · Base alt": {
+    "value": "77.88.8.1 · Базовый альт."
+  },
+  "2a02:6b8::feed:0ff · Base v6": {
+    "value": "2a02:6b8::feed:0ff · Базовый v6"
+  },
+  "77.88.8.88 · Safe": {
+    "value": "77.88.8.88 · Безопасный"
+  },
+  "77.88.8.2 · Safe alt": {
+    "value": "77.88.8.2 · Безопасный альт."
+  },
+  "2a02:6b8::feed:bad · Safe v6": {
+    "value": "2a02:6b8::feed:bad · Безопасный v6"
+  },
+  "2a02:6b8:0:1::feed:bad · Safe v6 alt": {
+    "value": "2a02:6b8:0:1::feed:bad · Безопасный v6 альт."
+  },
+  "77.88.8.7 · Family": {
+    "value": "77.88.8.7 · Семейный"
+  },
+  "77.88.8.3 · Family alt": {
+    "value": "77.88.8.3 · Семейный альт."
+  },
+  "2a02:6b8::feed:a11 · Family v6": {
+    "value": "2a02:6b8::feed:a11 · Семейный v6"
+  },
+  "GeoIP IP-range fallback": {
+    "value": "GeoIP-диапазоны (резерв)"
+  },
+  "Match Russian-AS IPs as well as domains — catches CDN/QUIC/ECH cases where domain detection fails. Requires downloading geoip-ru.srs (~150 KB) via the cloud icon next to the rule.": {
+    "value": "Отбирать не только по доменам, но и по IP российских сетей: так ловятся CDN, QUIC и ECH, где домен определить не удалось. Нужен файл geoip-ru.srs (около 150 КБ): скачайте его значком у правила."
+  },
+  "Resolve these domains to IPv4 only. Keeps them working on networks without working IPv6. Turn off if your network has working IPv6.": {
+    "value": "Определять адреса этих доменов только как IPv4. Так они работают в сетях без рабочего IPv6. Выключите, если в вашей сети IPv6 работает."
+  },
+  "FakeIP server": {
+    "value": "Сервер FakeIP"
+  },
+  "DNS server that returns synthetic IPs. Leave as the bundled fakeip server.": {
+    "value": "DNS-сервер, который отвечает подставными IP. Оставьте встроенный сервер fakeip."
+  },
+  "IPv4 fake range": {
+    "value": "Диапазон подставных IPv4"
+  },
+  "CIDR pool for synthetic IPv4 answers (sing-box dns fakeip inet4_range).": {
+    "value": "Диапазон CIDR для подставных ответов IPv4 (sing-box dns fakeip inet4_range)."
+  },
+  "IPv6 fake range": {
+    "value": "Диапазон подставных IPv6"
+  },
+  "CIDR pool for synthetic IPv6 answers (sing-box dns fakeip inet6_range).": {
+    "value": "Диапазон CIDR для подставных ответов IPv6 (sing-box dns fakeip inet6_range)."
+  },
+  "Block HTTPS/SVCB records": {
+    "value": "Блокировать записи HTTPS/SVCB"
+  },
+  "Answer HTTPS/SVCB (HTTP/3 & ECH hint) queries as empty so browsers fall back to A/AAAA and cannot bypass FakeIP via an ipv4hint. Recommended on.": {
+    "value": "Отвечать пустым на запросы HTTPS/SVCB (подсказки HTTP/3 и ECH), чтобы браузеры вернулись к A/AAAA и не обошли FakeIP через ipv4hint. Советуем оставить включённым."
+  },
+  "1.0.0.1 · Secondary v4": {
+    "value": "1.0.0.1 · Резервный v4"
+  },
+  "1.1.1.1 · Primary v4": {
+    "value": "1.1.1.1 · Основной v4"
+  },
+  "2001:4860:4860::8844 · Secondary v6": {
+    "value": "2001:4860:4860::8844 · Резервный v6"
+  },
+  "2001:4860:4860::8888 · Primary v6": {
+    "value": "2001:4860:4860::8888 · Основной v6"
+  },
+  "2606:4700:4700::1001 · Secondary v6": {
+    "value": "2606:4700:4700::1001 · Резервный v6"
+  },
+  "2606:4700:4700::1111 · Primary v6": {
+    "value": "2606:4700:4700::1111 · Основной v6"
+  },
+  "8.8.4.4 · Secondary v4": {
+    "value": "8.8.4.4 · Резервный v4"
+  },
+  "8.8.8.8 · Primary v4": {
+    "value": "8.8.8.8 · Основной v4"
+  },
+  "AdGuard Family · ad + adult": {
+    "value": "AdGuard Family · реклама + 18+"
+  },
+  "AdGuard · ad block": {
+    "value": "AdGuard · блокировка рекламы"
+  },
+  "Cloudflare Public DNS address for DNS-over-TLS (port 853).": {
+    "value": "Адрес Cloudflare Public DNS для DNS-over-TLS (порт 853)."
+  },
+  "Cloudflare Public DNS address. IPv4 — universal; IPv6 — if your network supports it.": {
+    "value": "Адрес Cloudflare Public DNS. IPv4 — универсально; IPv6 — если ваша сеть его поддерживает."
+  },
+  "DNS server used to resolve the Safe DNS hostname itself (AdGuard profiles use a domain address).": {
+    "value": "DNS-сервер, который резолвит сам домен безопасного DNS (профили AdGuard используют доменный адрес)."
+  },
+  "DNS-over-TLS with built-in blocking: malware (Quad9), ads (AdGuard), or ads + adult (AdGuard Family).": {
+    "value": "DNS-over-TLS со встроенной блокировкой: вредоносное ПО (Quad9), реклама (AdGuard) или реклама и контент 18+ (AdGuard Family)."
+  },
+  "DoT server IP": {
+    "value": "IP-адрес DoT-сервера"
+  },
+  "Domain resolver": {
+    "value": "Резолвер домена"
+  },
+  "Google Public DNS address for DNS-over-TLS (port 853).": {
+    "value": "Адрес Google Public DNS для DNS-over-TLS (порт 853)."
+  },
+  "Google Public DNS address. IPv4 — universal; IPv6 — if your network supports it.": {
+    "value": "Адрес Google Public DNS. IPv4 — универсально; IPv6 — если ваша сеть его поддерживает."
+  },
+  "Quad9 · anti-malware": {
+    "value": "Quad9 · защита от вредоносного ПО"
+  },
+  "Safe profile": {
+    "value": "Профиль защиты"
+  },
+  "Which channel carries DNS queries to this server": {
+    "value": "Через какой канал идут DNS-запросы к этому серверу"
+  },
+  "Basic packet handling: extract the domain from traffic, hijack DNS into the tunnel, and resolve destination addresses for routing. Applied first, before every other rule, unless you allow moving it.": {
+    "value": "Базовая обработка пакетов: достать из трафика домен, перехватить DNS в туннель и найти адреса назначения для маршрутизации. Выполняется первым, до всех остальных правил, если вы не разрешили его перемещать."
+  },
+  "Reply empty to HTTPS/SVCB DNS records (RFC 9460) for every domain, so apps such as Chrome do not use ECH and the site name stays visible to domain rules. Turn off to allow ECH; domain rules then miss ECH sites unless FakeIP is on.": {
+    "value": "Отвечать пусто на DNS-записи HTTPS/SVCB (RFC 9460) для всех доменов: приложения вроде Chrome не используют ECH, и имя сайта остаётся видно правилам по домену. Выключите, чтобы разрешить ECH; тогда правила по домену не видят сайты с ECH, если не включён FakeIP."
+  },
+  "Route each tailnet through its Tailscale node and resolve its names with the node's own DNS.": {
+    "value": "Трафик каждой сети tailnet идёт через её узел Tailscale, имена разрешает DNS самого узла."
+  },
+  "Connections arriving from a client tunnel (WireGuard, AWG, OpenVPN, OpenConnect) are rejected unless the node's own switches allow them: access to this device, the local network, or using this device as a gateway. The settings below choose what happens to the rest and where allowed and gateway traffic goes.": {
+    "value": "Соединения из клиентского туннеля (WireGuard, AWG, OpenVPN, OpenConnect) отклоняются, если их не разрешают переключатели самого узла: доступ к устройству, к локальной сети или работа устройства шлюзом. Настройки ниже задают, что делать с остальными соединениями и куда идёт разрешённый трафик и трафик шлюза."
+  },
+  "Send to each client tunnel only the networks it announces: WireGuard allowed IPs, routes pushed by an OpenVPN or OpenConnect server. Everything else follows the rules below. Turned on per tunnel, in the tunnel's own settings.": {
+    "value": "Каждому клиентскому туннелю — только сети, которые он объявляет: allowed IPs у WireGuard, маршруты от сервера OpenVPN или OpenConnect. Остальное идёт по правилам ниже. Включается у каждого туннеля в его собственных настройках."
+  },
+  "Route private IP ranges (LAN, etc.) directly to guarantee local network access.": {
+    "value": "Направляет частные диапазоны IP (LAN и подобные) напрямую, чтобы локальная сеть всегда была доступна."
+  },
+  "Route .local and .lan domains directly for LAN access.": {
+    "value": "Направляет домены .local и .lan напрямую: для доступа к локальной сети."
+  },
+  "Soft-block ads by rejecting connections instead of dropping packets.": {
+    "value": "Мягко блокирует рекламу: отвечает на соединения отказом, а не отбрасывает пакеты."
+  },
+  "Swap Telegram's IPv4 server addresses for their IPv6 pairs and route Telegram's IPv6 networks to the chosen direction. Helps where Telegram does not answer over IPv4 through the tunnel. The direction must carry IPv6; plain WARP does.": {
+    "value": "Подменяет IPv4-адреса серверов Telegram их IPv6-парами и направляет IPv6-сети Telegram в выбранное Направление. Помогает, когда Telegram не отвечает по IPv4 через туннель. Направление должно пропускать IPv6; обычный WARP подходит."
+  },
+  "Route Russian TLDs (.ru/.su/IDN), service CDNs (Yandex/VK/Avito/2GIS/banks/etc) and Russian IP ranges directly. Also brings the 'ru VPN 🇷🇺' selector (RU proxies only) and adds an !RU filter to proxy-out/auto-proxy-out so Russian traffic doesn't accidentally exit through a Russian proxy when the main proxy group is used.": {
+    "value": "Направляет напрямую российские домены (.ru, .su, IDN), CDN сервисов (Яндекс, VK, Авито, 2ГИС, банки и другие) и российские диапазоны IP. Ещё добавляет группу «ru VPN 🇷🇺» (только российские прокси) и фильтр !RU в proxy-out и auto-proxy-out, чтобы трафик основной группы не вышел случайно через российский прокси."
+  },
+  "Services available only inside Russia — direct (geosite-ru-available-only-inside). Also brings the 'ru VPN 🇷🇺' selector (RU proxies only) and adds an !RU filter to proxy-out/auto-proxy-out so RU traffic goes through ru VPN, not the main proxy.": {
+    "value": "Сервисы, доступные только внутри России, — напрямую (geosite-ru-available-only-inside). Ещё добавляет группу «ru VPN 🇷🇺» (только российские прокси) и фильтр !RU в proxy-out и auto-proxy-out, чтобы российский трафик шёл через ru VPN, а не через основной прокси."
+  },
+  "Detour resources blocked in Russia (geoip-ru-blocked + community list) through proxy selector. Also adds an !RU filter to proxy-out/auto-proxy-out so traffic doesn't accidentally exit through a Russian proxy — that would hit the same blocks you're trying to escape.": {
+    "value": "Направляет ресурсы, заблокированные в России (geoip-ru-blocked и список сообщества), через группу прокси. Ещё добавляет фильтр !RU в proxy-out и auto-proxy-out, чтобы трафик не вышел случайно через российский прокси: там действуют те же блокировки."
+  },
+  "Send Israel-focused traffic via main proxy selector (geoip-il).": {
+    "value": "Направляет израильский трафик через основную группу прокси (geoip-il)."
+  },
+  "Route BitTorrent traffic directly to avoid VPN throttling.": {
+    "value": "Направляет BitTorrent напрямую, чтобы VPN не ограничивал скорость."
+  },
+  "Route major AI chat services (Anthropic Claude, OpenAI ChatGPT, Perplexity, Google Gemini) through selected outbound. Useful when these services are geo-restricted or require clean IP.": {
+    "value": "Направляет основные ИИ-сервисы (Anthropic Claude, OpenAI ChatGPT, Perplexity, Google Gemini) через выбранный исходящий канал. Полезно, когда они ограничены по стране или требуют чистый IP."
+  },
+  "Send messenger traffic (Telegram, WhatsApp, Discord, Signal, Zoom) through proxy. Process names adapt per OS automatically.": {
+    "value": "Направляет мессенджеры (Telegram, WhatsApp, Discord, Signal, Zoom) через прокси. Имена процессов подбираются под систему сами."
+  },
+  "Send gaming rule set traffic directly for lower latency.": {
+    "value": "Направляет игровой трафик напрямую: меньше задержка."
+  },
+  "Keep popular gaming ports and Steam ranges outside VPN.": {
+    "value": "Оставляет популярные игровые порты и диапазоны Steam вне VPN."
+  },
+  "QUIC does not support UDP traffic proxying — drop HTTP/3 (UDP/443). May reduce speed for Google/YouTube/Cloudflare.": {
+    "value": "Отбрасывает HTTP/3 (UDP/443): QUIC не рассчитан на прокси с UDP. Google, YouTube и Cloudflare могут работать медленнее."
+  },
+  "Answer proxied A/AAAA lookups from a synthetic pool instead of resolving upstream — the real domain is recovered by sniffing, so connections open faster and DNS leaks less. Keep this preset AFTER Russian/direct rules so local domains still resolve for real.": {
+    "value": "Отвечает на запросы A/AAAA для трафика через прокси подставными адресами, а не ищет настоящие: домен потом определяется сниффингом, поэтому соединения открываются быстрее, а DNS утекает меньше. Держите это правило ПОСЛЕ российских и прямых, чтобы локальные домены получали настоящие адреса."
   }
 }

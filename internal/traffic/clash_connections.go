@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -40,7 +41,10 @@ type ClashConnMeta struct {
 	// На роутере это единственный способ различить, кто ходит: процесса там
 	// нет вовсе (find_process имеет смысл только для трафика самой машины), а
 	// клиенты — устройства в локальной сети.
-	SourceAddr      string
+	SourceAddr string
+	// SourceIP and SourcePort — the same as Clash gives it.
+	SourceIP        string `json:"sourceIP"`
+	SourcePort      string `json:"sourcePort"`
 	Network         string `json:"network"`
 	Type            string `json:"type"`
 	Host            string `json:"host"`
@@ -132,6 +136,10 @@ type ConnPoller struct {
 	prev   map[string]ClashConn
 
 	out chan ConnDelta
+
+	// idle — нечего и некому сверять (SetWatching); wake будит спящий Run.
+	idle atomic.Bool
+	wake chan struct{}
 }
 
 // NewConnPoller creates a poller. `cfg` is called every poll. Pass a shared
@@ -147,6 +155,7 @@ func NewConnPoller(cfg ClashConfigProvider, httpc *http.Client) *ConnPoller {
 		interval: time.Second,
 		prev:     make(map[string]ClashConn),
 		out:      make(chan ConnDelta, 16),
+		wake:     make(chan struct{}, 1),
 	}
 }
 
@@ -163,6 +172,18 @@ func (p *ConnPoller) currentSnapshotFn() SnapshotFunc {
 	p.srcMu.Lock()
 	defer p.srcMu.Unlock()
 	return p.snapshotFn
+}
+
+// SetWatching(false) lets Run sleep once no connection is left; SetWatching(true)
+// wakes it, and the first poll goes at once.
+func (p *ConnPoller) SetWatching(on bool) {
+	if p.idle.Swap(!on) == !on || !on {
+		return
+	}
+	select {
+	case p.wake <- struct{}{}:
+	default:
+	}
 }
 
 // Out returns the channel that emits one ConnDelta per poll. Buffered so a
@@ -195,10 +216,18 @@ func (p *ConnPoller) Run(ctx context.Context) {
 	p.pollOnce(ctx)
 
 	for {
+		ticks := tick.C
+		if p.idle.Load() && p.snapshotLen() == 0 {
+			tick.Stop()
+			ticks = nil
+		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-tick.C:
+		case <-p.wake:
+			tick.Reset(p.interval)
+			p.pollOnce(ctx)
+		case <-ticks:
 			p.pollOnce(ctx)
 		}
 	}
@@ -325,6 +354,12 @@ func fetchSnapshot(ctx context.Context, httpc *http.Client, baseURL, token strin
 		return ClashConnSnapshot{}, fmt.Errorf("decode: %w", err)
 	}
 	return snap, nil
+}
+
+// FetchConnections — the open connections of a core with a Clash API, once.
+func FetchConnections(ctx context.Context, httpc *http.Client, baseURL, token string) ([]ClashConn, error) {
+	snap, err := fetchSnapshot(ctx, httpc, baseURL, token)
+	return snap.Connections, err
 }
 
 // Current возвращает копию последнего снимка соединений.

@@ -28,6 +28,7 @@ import (
 	internaldialogs "singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 	"singbox-launcher/ui/components"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
@@ -39,10 +40,14 @@ import (
 // с typed model.DNSUserRules. Sync hidden DNSRulesEntry widget живёт в
 // dns_unified_rules.go::syncDNSRulesTextToHiddenEntry.
 
-// dnsRuleSummary — human-readable краткое описание rule для tile.
-// Берёт match-поля + server. Tooltip полный JSON.
-func dnsRuleSummary(rule map[string]interface{}) (title, tooltip string) {
-	parts := []string{}
+// dnsRuleTitle — имя строки DNS-правила: чему оно подходит. Условие одного
+// вида пишется без вида, вид возвращается отдельно (kind).
+func dnsRuleTitle(rule map[string]interface{}) (name, kind string) {
+	var kinds, values []string
+	add := func(kind, value string) {
+		kinds = append(kinds, kind)
+		values = append(values, value)
+	}
 	addList := func(key, prefix string) {
 		v, ok := rule[key]
 		if !ok {
@@ -51,7 +56,7 @@ func dnsRuleSummary(rule map[string]interface{}) (title, tooltip string) {
 		switch x := v.(type) {
 		case string:
 			if x != "" {
-				parts = append(parts, prefix+x)
+				add(prefix, x)
 			}
 		case []interface{}:
 			if len(x) > 0 {
@@ -62,38 +67,37 @@ func dnsRuleSummary(rule map[string]interface{}) (title, tooltip string) {
 					}
 				}
 				if len(strs) > 0 {
-					parts = append(parts, prefix+strings.Join(strs, ","))
+					add(prefix, strings.Join(strs, ","))
 				}
 			}
 		}
 	}
-	addList("domain", "domain=")
-	addList("domain_suffix", "suffix=")
-	addList("domain_keyword", "keyword=")
-	addList("ip_cidr", "cidr=")
-	addList("rule_set", "rule_set=")
+	addList("domain", "domain")
+	addList("domain_suffix", "suffix")
+	addList("domain_keyword", "keyword")
+	addList("ip_cidr", "cidr")
+	addList("rule_set", "rule_set")
 
-	// Note: NO `→ ` prefix here — the unified rules list (dns_unified_rules.go)
-	// adds its own `→ ` per row to mark user-rule vs `🔗` for preset-rule.
-	// Embedding the arrow in the summary led to a double-arrow «→ → server»
-	// when both wrappers ran. Keep this string clean; UI decorates.
-	if server, ok := rule["server"].(string); ok && server != "" {
-		title = server + "  ·  " + strings.Join(parts, " · ")
-	} else {
-		title = strings.Join(parts, " · ")
+	switch len(values) {
+	case 0:
+		return locale.T("(empty rule)"), ""
+	case 1:
+		return values[0], kinds[0]
 	}
-	if title == "" {
-		title = "(empty rule)"
+	for i := range values {
+		values[i] = kinds[i] + "=" + values[i]
 	}
+	return strings.Join(values, " · "), ""
+}
 
+// dnsRuleJSON — тело правила целиком: подсказка строки.
+func dnsRuleJSON(rule map[string]interface{}) string {
 	full, _ := json.MarshalIndent(rule, "", "  ")
-	tooltip = string(full)
-	return title, tooltip
+	return string(full)
 }
 
 // SPEC 062-F-N: renderUserDNSRulesRows removed — replaced by
 // dns_unified_rules.go::buildSingleDNSUserRuleRow в едином ordered списке.
-// dnsRuleSummary остаётся (используется обоими user/preset row builders).
 
 // showEditUserDNSRuleDialog — editor user DNS rule в отдельном fyne window.
 // Radio (2 options): SRS (existing rule_set) | Inline (match fields).
@@ -175,9 +179,9 @@ func showEditUserDNSRuleDialog(
 
 	buttons := container.NewHBox(layout.NewSpacer(), cancelBtn, saveBtn)
 	dialogContent := container.NewBorder(nil, buttons, nil, nil, ed.tabs)
-	editWin.Resize(fyne.NewSize(500, 600))
+	editWin.Resize(fyne.NewSize(600, 640))
 	fynewidget.CenterOnScreen(editWin)
-	editWin.SetContent(dialogContent)
+	fynewidget.SetWindowContent(editWin, container.NewPadded(dialogContent))
 	editWin.SetCloseIntercept(func() { editWin.Close() })
 	presenter.HoldCloseWhileOpen(editWin)
 	editWin.Show()
@@ -215,14 +219,8 @@ func newDNSRuleEditor(model *wizardmodels.WizardModel, working map[string]interf
 	availableRuleSetTags := collectAllRuleSetTags(model)
 	ruleSetCheck := widget.NewCheckGroup(availableRuleSetTags, nil)
 	// Наборы своих SRS-правил здесь не предлагаются — подсказка, где они.
-	ownSRSHint := widget.NewLabel(locale.T("For your own SRS rules, set DNS in the rule itself: Rules → edit the rule → DNS tab."))
-	ownSRSHint.Wrapping = fyne.TextWrapWord
-	ownSRSHint.Importance = widget.LowImportance
-	srsSection := container.NewVBox(
-		widget.NewLabel(locale.T("Rule set tag:")),
-		ruleSetCheck,
-		ownSRSHint,
-	)
+	srsRow := fynewidget.NewWideRow(locale.T("Rule set tag:"),
+		locale.T("For your own SRS rules, set DNS in the rule itself: Rules → edit the rule → DNS tab."), ruleSetCheck)
 
 	// === Inline section ===
 	domainSuffixEntry := widget.NewMultiLineEntry()
@@ -243,16 +241,14 @@ func newDNSRuleEditor(model *wizardmodels.WizardModel, working map[string]interf
 		row, _ := wheel.WrapMultiline(e, e)
 		return row
 	}
-	inlineSection := container.NewVBox(
-		widget.NewLabel(locale.T("Domain suffix:")),
-		field(domainSuffixEntry),
-		widget.NewLabel(locale.T("Domain (exact):")),
-		field(domainEntry),
-		widget.NewLabel(locale.T("Domain keyword:")),
-		field(keywordEntry),
-		widget.NewLabel(locale.T("IP CIDR:")),
-		field(ipCIDREntry),
-	)
+	inlineRows := []*fynewidget.SettingsRow{
+		fynewidget.NewWideRow(locale.T("Domain suffix:"), "", field(domainSuffixEntry)),
+		fynewidget.NewWideRow(locale.T("Domain (exact):"), "", field(domainEntry)),
+		fynewidget.NewWideRow(locale.T("Domain keyword:"), "", field(keywordEntry)),
+		fynewidget.NewWideRow(locale.T("IP CIDR:"), "", field(ipCIDREntry)),
+	}
+	matchBlock := fynewidget.NewSettingsBlock("",
+		srsRow, inlineRows[0], inlineRows[1], inlineRows[2], inlineRows[3])
 
 	// === Server picker (общий) ===
 	serverOptions := wizardbusiness.DNSEnabledTagOptions(model)
@@ -270,13 +266,11 @@ func newDNSRuleEditor(model *wizardmodels.WizardModel, working map[string]interf
 		return "inline"
 	}
 	updateSectionVisibility := func() {
-		if currentType == typeSRS {
-			srsSection.Show()
-			inlineSection.Hide()
-		} else {
-			srsSection.Hide()
-			inlineSection.Show()
+		srsRow.Hidden = currentType != typeSRS
+		for _, row := range inlineRows {
+			row.Hidden = currentType == typeSRS
 		}
+		matchBlock.Refresh()
 	}
 	// Поля другого режима вычищаются только при ручной смене типа: правило
 	// из JSON может сочетать rule_set с domain_suffix, и открытие формы
@@ -328,15 +322,11 @@ func newDNSRuleEditor(model *wizardmodels.WizardModel, working map[string]interf
 	}
 	loadForm()
 
-	formContent := container.NewVBox(
-		widget.NewLabel(locale.T("Type:")),
-		typeRadio,
-		widget.NewSeparator(),
-		srsSection,
-		inlineSection,
-		widget.NewSeparator(),
-		widget.NewLabel(locale.T("Server:")),
-		serverSelect,
+	formContent := fynewidget.NewCards(
+		fynewidget.NewSettingsBlock("",
+			fynewidget.NewWideRow(locale.T("Type:"), "", typeRadio),
+			sourceFieldRow(locale.T("Server:"), serverSelect)),
+		matchBlock,
 	)
 
 	// === JSON tab ===
@@ -348,7 +338,7 @@ func newDNSRuleEditor(model *wizardmodels.WizardModel, working map[string]interf
 	}
 	refreshJSON()
 
-	formScroll := container.NewScroll(container.NewPadded(formContent))
+	formScroll := components.WrapInScrollWithGutter(formContent)
 	wheel.SetScroll(formScroll)
 	formTab := container.NewTabItem(locale.T("Form"), formScroll)
 	jsonTab := container.NewTabItem(locale.T("JSON"), container.NewScroll(container.NewPadded(jsonEntry.Object())))
@@ -528,48 +518,40 @@ func cloneRuleMap(r map[string]interface{}) map[string]interface{} {
 	return out
 }
 
-// collectAllRuleSetTags — список всех доступных rule_set tag'ов для DNS-rule:
-//   - bundled rule_set tag'и от active preset-ref'ов (ru-direct:ru-domains, ...)
-//
-// Возвращает sorted unique list.
+// presetRuleSets — наборы включённых пресетов, на которые может сослаться DNS-правило
+// (ru-direct:ru-domains, …).
+func presetRuleSets(m *wizardmodels.WizardModel) []map[string]interface{} {
+	if m == nil || m.TemplateData == nil {
+		return nil
+	}
+	var out []map[string]interface{}
+	presetByID := make(map[string]*wizardtemplate.Preset)
+	for i := range m.TemplateData.Presets {
+		presetByID[m.TemplateData.Presets[i].ID] = &m.TemplateData.Presets[i]
+	}
+	for _, pr := range m.PresetRefs {
+		if pr == nil || !pr.Enabled || presetByID[pr.Ref] == nil {
+			continue
+		}
+		if frags, _, ok := wizardbusiness.ExpandPresetForView(m, presetByID[pr.Ref], pr.Vars); ok {
+			out = append(out, frags.RuleSets...)
+		}
+	}
+	return out
+}
+
+// collectAllRuleSetTags — теги presetRuleSets, по алфавиту и без повторов.
 func collectAllRuleSetTags(m *wizardmodels.WizardModel) []string {
 	if m == nil {
 		return nil
 	}
 	seen := make(map[string]bool)
 	var out []string
-	add := func(tag string) {
-		tag = strings.TrimSpace(tag)
-		if tag == "" || seen[tag] {
-			return
-		}
-		seen[tag] = true
-		out = append(out, tag)
-	}
-
-	// Bundled rule_set tags from active preset-refs.
-	if m.TemplateData != nil {
-		presetByID := make(map[string]*wizardtemplate.Preset)
-		for i := range m.TemplateData.Presets {
-			presetByID[m.TemplateData.Presets[i].ID] = &m.TemplateData.Presets[i]
-		}
-		for _, pr := range m.PresetRefs {
-			if pr == nil || !pr.Enabled {
-				continue
-			}
-			tpl := presetByID[pr.Ref]
-			if tpl == nil {
-				continue
-			}
-			frags, _, ok := wizardbusiness.ExpandPresetForView(m, tpl, pr.Vars)
-			if !ok {
-				continue
-			}
-			for _, rs := range frags.RuleSets {
-				if tag, ok := rs["tag"].(string); ok {
-					add(tag)
-				}
-			}
+	for _, rs := range presetRuleSets(m) {
+		tag, _ := rs["tag"].(string)
+		if tag = strings.TrimSpace(tag); tag != "" && !seen[tag] {
+			seen[tag] = true
+			out = append(out, tag)
 		}
 	}
 
@@ -648,13 +630,9 @@ func showViewAllDNSRulesDialog(presenter *wizardpresentation.WizardPresenter, pa
 
 	header := widget.NewLabelWithStyle(
 		locale.Tf("All DNS rules (%d total)", len(allRules)),
-		fyne.TextAlignLeading, fyne.TextStyle{Bold: true},
+		fyne.TextAlignLeading, uitheme.Heading,
 	)
-	help := widget.NewLabelWithStyle(
-		locale.T("Read-only preview of final config.json::dns.rules in user order (preset and user rules interleaved per DNSRuleOrder)."),
-		fyne.TextAlignLeading, fyne.TextStyle{Italic: true},
-	)
-	help.Wrapping = fyne.TextWrapWord
+	help := fynewidget.NewNote(locale.T("Read-only preview of final config.json::dns.rules in user order (preset and user rules interleaved per DNSRuleOrder)."))
 
 	// fynewidget.NewJSONView — общий просмотр JSON: своя прокрутка, выделение
 	// мышью и копирование. RichText с переносом строк внутри Scroll длинный

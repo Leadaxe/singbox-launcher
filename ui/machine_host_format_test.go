@@ -120,10 +120,10 @@ func TestHostMountFlags(t *testing.T) {
 	}{
 		// squashfs-корень на OpenWrt вечно 100% — помечаем, иначе строка
 		// читается как незамеченная авария.
-		{"read-only", lxdclient.HostMount{ReadOnly: true}, "🔒 ro"},
-		{"state-dir", lxdclient.HostMount{HoldsStateDir: true}, "★ state"},
+		{"read-only", lxdclient.HostMount{ReadOnly: true}, "ro"},
+		{"state-dir", lxdclient.HostMount{HoldsStateDir: true}, "state"},
 		{"обычная", lxdclient.HostMount{}, ""},
-		{"оба флага", lxdclient.HostMount{ReadOnly: true, HoldsStateDir: true}, "🔒 ro · ★ state"},
+		{"оба флага", lxdclient.HostMount{ReadOnly: true, HoldsStateDir: true}, "ro · state"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

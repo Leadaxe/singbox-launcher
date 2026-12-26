@@ -15,7 +15,9 @@ import (
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 	"singbox-launcher/ui/components"
 )
 
@@ -138,23 +140,24 @@ func OpenMachineResourcesWindow(ac *core.AppController, d services.RemoteDaemon)
 // resourceRow — строка одного ресурса: имя, размеры, состояние и действия.
 func resourceRow(win fyne.Window, registry *services.RemoteRegistry,
 	d services.RemoteDaemon, e services.ResourceEntry, reload func()) fyne.CanvasObject {
-	name := widget.NewLabelWithStyle(e.Name, fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+	name := widget.NewLabelWithStyle(e.Name, fyne.TextAlignLeading, uitheme.Heading)
 
 	var stateText string
+	var stateIcon fyne.Resource
 	switch e.State {
 	case services.ResourceMatch:
-		stateText = locale.T("✓ match")
+		stateIcon, stateText = icons.OK, locale.T("match")
 	case services.ResourceMissing:
-		stateText = locale.T("✗ not on server")
+		stateIcon, stateText = icons.Error, locale.T("not on server")
 	case services.ResourceDiffers:
-		stateText = locale.T("≠ content differs")
+		stateIcon, stateText = icons.Warning, locale.T("content differs")
 	case services.ResourceOrphan:
-		stateText = locale.T("⚠ only on server")
+		stateIcon, stateText = icons.Warning, locale.T("only on server")
 	}
-	meta := widget.NewLabel(fmt.Sprintf("%s   %s   %s",
+	meta := fynewidget.InlineRow(widget.NewLabel(fmt.Sprintf("%s   %s",
 		sizeOrDash(e.LocalSize, e.LocalSHA != ""),
-		sizeOrDash(e.ServerSize, e.ServerSHA != ""),
-		stateText))
+		sizeOrDash(e.ServerSize, e.ServerSHA != ""))),
+		fynewidget.NewIconLabel(stateIcon, stateText))
 	// Расхождение по содержимому при равном размере читалось как «пометка
 	// врёт»: вторая строка называет дату локальной копии и почему файл на
 	// машине не заменён. Обрезка, а не перенос: Label без Wrapping раздувал
@@ -172,7 +175,7 @@ func resourceRow(win fyne.Window, registry *services.RemoteRegistry,
 			text += locale.T("in use by the machine's config — the previous version stays there")
 		}
 		if text != "" {
-			l := widget.NewLabel(text)
+			l := fynewidget.NewLabel(text)
 			l.Truncation = fyne.TextTruncateEllipsis
 			l.Importance = widget.LowImportance
 			detail = l

@@ -24,18 +24,23 @@ import (
 // SuccessorDrop — узел, не попавший в конфиг.
 type SuccessorDrop struct{ Tag, Reason string }
 
+// SuccessorNote — поле, которого у новой формы нет: узел переведён без него.
+// Code — код реестра.
+type SuccessorNote struct{ Tag, Path, Code string }
+
 // PromoteNodes переводит узлы в новую форму под ядро версии version.
 //
 // keep — записи, оставшиеся в своей секции, moved — переведённые, для
-// endpoints[], dropped — снятые, с причиной. Общий срок, который новая форма
+// endpoints[], dropped — снятые, с причиной, notes — поля, без которых узел
+// переведён. Общий срок, который новая форма
 // берёт только из конфига, дописывается в root; endpoints — узлы, которые уже
 // стоят в endpoints[], их этот срок тоже коснулся бы. Версия младше порога или
 // неизвестна — ничего не меняется.
-func PromoteNodes(root map[string]json.RawMessage, outbounds, endpoints []json.RawMessage, version string) (keep, moved []json.RawMessage, dropped []SuccessorDrop) {
+func PromoteNodes(root map[string]json.RawMessage, outbounds, endpoints []json.RawMessage, version string) (keep, moved []json.RawMessage, dropped []SuccessorDrop, notes []SuccessorNote) {
 	version = strings.TrimSpace(version)
 	reg, err := registry.Get()
 	if err != nil || version == "" {
-		return outbounds, nil, nil
+		return outbounds, nil, nil, nil
 	}
 	bodies := make([]map[string]interface{}, len(outbounds))
 	rules := make([]*registry.Successor, len(outbounds))
@@ -64,17 +69,24 @@ func PromoteNodes(root map[string]json.RawMessage, outbounds, endpoints []json.R
 		}
 		s := schema.Successor
 		bodies[i], rules[i] = body, s
-		out, reason := promote(s, body)
+		out, lost, reason := promote(s, body)
 		if reason == "" {
 			if news[i], err = json.Marshal(out); err != nil {
 				reason = "not encoded"
+			}
+		}
+		if reason == "" {
+			tag, _ := body["tag"].(string)
+			for _, n := range lost {
+				n.Tag = tag
+				notes = append(notes, n)
 			}
 		}
 		reasons[i] = reason
 		groups[s] = append(groups[s], i)
 	}
 	if len(groups) == 0 {
-		return outbounds, nil, nil
+		return outbounds, nil, nil, nil
 	}
 
 	for s, idx := range groups {
@@ -108,7 +120,7 @@ func PromoteNodes(root map[string]json.RawMessage, outbounds, endpoints []json.R
 		tag, _ := bodies[i]["tag"].(string)
 		dropped = append(dropped, SuccessorDrop{Tag: tag, Reason: reasons[i]})
 	}
-	return keep, moved, dropped
+	return keep, moved, dropped, notes
 }
 
 // successorRefusal — почему узел не попадёт в конфиг ядра версии version: оно
@@ -118,7 +130,7 @@ func successorRefusal(s *registry.Successor, body map[string]interface{}, versio
 	if s == nil || version == "" || !dropsNode(s.OnUnsupported) || !CoreAtLeast(version, s.MinCore) {
 		return nil
 	}
-	_, reason := promote(s, body)
+	_, _, reason := promote(s, body)
 	if reason == "" {
 		return nil
 	}
@@ -257,8 +269,9 @@ func SuccessorTypes() []string {
 	return out
 }
 
-// promote — новое тело или причина, по которой узел таблицей не выразить.
-func promote(s *registry.Successor, body map[string]interface{}) (map[string]interface{}, string) {
+// promote — новое тело, поля, которых в нём нет (с кодом), или причина, по
+// которой узел таблицей не выразить.
+func promote(s *registry.Successor, body map[string]interface{}) (map[string]interface{}, []SuccessorNote, string) {
 	out := map[string]interface{}{"type": s.Type}
 	if tag, ok := body["tag"]; ok {
 		out["tag"] = tag
@@ -271,22 +284,48 @@ func promote(s *registry.Successor, body map[string]interface{}) (map[string]int
 			}
 		}
 	}
+	var notes []SuccessorNote
 	for _, path := range leafPaths(s, body) {
 		rule := s.Fields[path]
 		if rule == nil {
-			return nil, "no counterpart for " + path
+			return nil, nil, "no counterpart for " + path
 		}
 		v, _ := lookupPath(body, strings.Split(path, "."))
+		unset := valueKey(v) == "" || v == false
+		drop := func() {
+			if rule.Code != "" && !unset {
+				notes = append(notes, SuccessorNote{Path: path, Code: rule.Code})
+			}
+		}
+		name := path
+		if rule.AliasOf != "" {
+			// Прежнее имя поля: заданное основное сильнее, пустое — не задано.
+			main, _ := lookupPath(body, strings.Split(rule.AliasOf, "."))
+			if unset || (valueKey(main) != "" && main != false) {
+				continue
+			}
+			name = rule.AliasOf
+			if rule = s.Fields[name]; rule == nil {
+				return nil, nil, "no counterpart for " + path
+			}
+		}
 		if u := rule.Unless; u != nil {
 			if cur, _ := lookupPath(body, strings.Split(u.Path, ".")); valueKey(cur) == u.Value {
-				if u.Action == "drop" || valueKey(v) == "" || v == false {
+				switch {
+				case u.Action == "drop":
+					drop()
 					continue
+				case unset:
+					continue
+				case u.Action == "keep":
+					rule = &registry.SuccessorField{}
+				default:
+					return nil, nil, "no counterpart for " + path + " with " + u.Path + " " + u.Value
 				}
-				return nil, "no counterpart for " + path + " with " + u.Path + " " + u.Value
 			}
 		}
 		switch {
-		case rule.Drop, rule.Config != "":
+		case rule.Config != "":
 		case rule.URI != nil:
 			text, _ := v.(string)
 			if text = strings.TrimSpace(text); text == "" || strings.TrimSuffix(text, "/") == rule.URI.Default {
@@ -294,16 +333,20 @@ func promote(s *registry.Successor, body map[string]interface{}) (map[string]int
 			}
 			host, reqPath, ok := splitURI(text)
 			if !ok || !putPath(out, rule.URI.Authority, host) || !putPath(out, rule.URI.Path, reqPath) {
-				return nil, "no counterpart for this value of " + path
+				return nil, nil, "no counterpart for this value of " + path
 			}
 		case rule.Values != nil:
 			set, ok := rule.Values[valueKey(v)]
+			if !ok && rule.Drop {
+				drop()
+				continue
+			}
 			if !ok {
-				return nil, "no counterpart for this value of " + path
+				return nil, nil, "no counterpart for this value of " + path
 			}
 			for to, val := range set {
 				if !putPath(out, to, val) {
-					return nil, path + " conflicts with another field"
+					return nil, nil, path + " conflicts with another field"
 				}
 			}
 		case rule.AppendTo != "":
@@ -313,15 +356,21 @@ func promote(s *registry.Successor, body map[string]interface{}) (map[string]int
 			}
 			prefix, err := netip.ParsePrefix(normalize("cidr_prefix", text))
 			if err != nil || (prefix.Addr().Is4() != (rule.Family == 4)) {
-				return nil, path + " is not an IPv" + strconv.Itoa(rule.Family) + " address"
+				return nil, nil, path + " is not an IPv" + strconv.Itoa(rule.Family) + " address"
 			}
 			list, _ := out[rule.AppendTo].([]interface{})
 			out[rule.AppendTo] = append(list, prefix.String())
+		case rule.Drop && !rule.Positive:
+			drop()
 		default:
 			if rule.Positive {
 				d, ok := parseDuration(v)
+				if ok && d < 0 && rule.Drop {
+					drop()
+					continue
+				}
 				if !ok || d < 0 {
-					return nil, "no counterpart for this value of " + path
+					return nil, nil, "no counterpart for this value of " + path
 				}
 				if d == 0 {
 					continue // не задано: действует умолчание
@@ -329,7 +378,10 @@ func promote(s *registry.Successor, body map[string]interface{}) (map[string]int
 			}
 			to := rule.To
 			if to == "" {
-				to = path
+				to = name
+			}
+			if _, busy := lookupPath(out, strings.Split(to, ".")); busy && valueKey(v) == "" {
+				continue // место уже занял прежнее имя поля, а здесь пусто
 			}
 			// Два имени одного переключателя: включён хотя бы одним.
 			if old, busy := lookupPath(out, strings.Split(to, ".")); busy && (old == true && v == false || old == false && v == true) {
@@ -337,7 +389,7 @@ func promote(s *registry.Successor, body map[string]interface{}) (map[string]int
 				v = true
 			}
 			if !putPath(out, to, v) {
-				return nil, path + " conflicts with another field"
+				return nil, nil, path + " conflicts with another field"
 			}
 		}
 	}
@@ -347,15 +399,15 @@ func promote(s *registry.Successor, body map[string]interface{}) (map[string]int
 	}
 	for to, val := range s.Set {
 		if !putPath(out, to, val) {
-			return nil, to + " conflicts with another field"
+			return nil, nil, to + " conflicts with another field"
 		}
 	}
 	for _, need := range s.Require {
 		if _, ok := lookupPath(out, strings.Split(need, ".")); !ok {
-			return nil, "no " + need
+			return nil, nil, "no " + need
 		}
 	}
-	return out, ""
+	return out, notes, ""
 }
 
 // demote — старое тело по той же таблице; false — в новом теле есть то, чего
@@ -385,8 +437,16 @@ func demote(s *registry.Successor, body map[string]interface{}) (map[string]inte
 	sort.Strings(paths)
 	for _, path := range paths {
 		rule := s.Fields[path]
+		if u := rule.Unless; u != nil && u.Action == "keep" {
+			// Поле, перешедшее под тем же именем; с таблицей values — только при
+			// условии, которое видно в уже возвращённых полях.
+			cur, _ := lookupPath(out, strings.Split(u.Path, "."))
+			if rule.Values == nil || valueKey(cur) == u.Value {
+				rule = &registry.SuccessorField{}
+			}
+		}
 		switch {
-		case rule.Drop, rule.Config != "":
+		case rule.AliasOf != "", rule.Config != "", rule.Drop && !rule.Positive && rule.Values == nil:
 		case rule.URI != nil:
 			host, okHost := lookupPath(rest, strings.Split(rule.URI.Authority, "."))
 			reqPath, okPath := lookupPath(rest, strings.Split(rule.URI.Path, "."))
@@ -516,18 +576,22 @@ func configRule(s *registry.Successor) (from, path string) {
 	return "", ""
 }
 
-// splitURI — authority и путь адреса https; запрос и фрагмент новой форме
-// хранить негде.
+// splitURI — authority и путь адреса https вместе с запросом; логин и фрагмент
+// новой форме хранить негде.
 func splitURI(text string) (authority, path string, ok bool) {
 	u, err := url.Parse(text)
-	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Fragment != "" {
 		return "", "", false
 	}
 	rest := text[len("https://"):]
-	if i := strings.IndexByte(rest, '/'); i >= 0 {
+	switch i := strings.IndexAny(rest, "/?"); {
+	case i < 0:
+		return u.Host, "/", true
+	case rest[i] == '?':
+		return u.Host, "/" + rest[i:], true
+	default:
 		return u.Host, rest[i:], true
 	}
-	return u.Host, "/", true
 }
 
 // hasType — среди записей есть узел типа t.
@@ -714,6 +778,13 @@ func copyTree(v interface{}) interface{} {
 		out := make(map[string]interface{}, len(m))
 		for k, inner := range m {
 			out[k] = copyTree(inner)
+		}
+		return out
+	}
+	if list, ok := v.([]interface{}); ok {
+		out := make([]interface{}, len(list))
+		for i, inner := range list {
+			out[i] = copyTree(inner)
 		}
 		return out
 	}

@@ -69,20 +69,20 @@ type mixinForm struct {
 
 	name, target, keys *widget.Entry
 	op                 *widget.Select
-	opHint             *widget.Label
+	opRow              *fynewidget.SettingsRow
 	whole              *widget.RadioGroup
 	removeBox          *fyne.Container
 	value              fynewidget.JSONEditor
 	valueBox           *fyne.Container
 	valueErr           *widget.Label
-	status             *widget.Label
+	status             *fynewidget.IconLabel
 	hints              *fynewidget.FlowBox
 	hintsBox           *container.Scroll
 	hintsBtn           *ttwidget.Button
 	preview            *widget.List
 	previewPath        *widget.Label
 	save               *widget.Button
-	head               *fyne.Container
+	head               *fynewidget.SettingsBlock
 	content            fyne.CanvasObject
 
 	focus     func(fyne.Focusable)
@@ -104,8 +104,8 @@ func newMixinForm(m mixin.Mixin, hintsOn bool) *mixinForm {
 	f.target.OnChanged = func(string) { f.showHints(); f.changed() }
 	f.target.OnCursorChanged = f.showHints
 
-	f.status = widget.NewLabel("")
-	f.status.Wrapping = fyne.TextWrapWord
+	f.status = fynewidget.NewIconLabel(nil, "")
+	f.status.Label.Wrapping = fyne.TextWrapWord
 	f.hints = fynewidget.NewFlowBox()
 	f.hintsBox = container.NewVScroll(f.hints)
 	f.hintsBox.SetMinSize(fyne.NewSize(0, 52))
@@ -118,10 +118,9 @@ func newMixinForm(m mixin.Mixin, hintsOn bool) *mixinForm {
 	})
 	f.hintsBtn.SetToolTip(locale.T("Suggestions"))
 
-	f.opHint = widget.NewLabel("")
-	f.opHint.Truncation = fyne.TextTruncateEllipsis
 	f.op = widget.NewSelect(mixin.Ops, nil)
 	f.op.Selected = m.Op
+	f.opRow = fynewidget.NewSettingsRow(locale.T("Action"), "", fynewidget.FitSelect(f.op))
 
 	wholeText, keysText := locale.T("Whole node"), locale.T("Keys")
 	f.keys = widget.NewEntry()
@@ -143,7 +142,6 @@ func newMixinForm(m mixin.Mixin, hintsOn bool) *mixinForm {
 	f.value = fynewidget.NewJSONEditor(text)
 	f.valueErr = widget.NewLabel("")
 	f.valueErr.Importance = widget.DangerImportance
-	f.valueErr.Truncation = fyne.TextTruncateEllipsis
 	format := widget.NewButton(locale.T("Format"), func() {
 		if v, err := mixin.ParseValue(f.value.Text()); err == nil {
 			f.value.SetText(indentJSON(v))
@@ -151,9 +149,8 @@ func newMixinForm(m mixin.Mixin, hintsOn bool) *mixinForm {
 		}
 	})
 	format.Importance = widget.LowImportance
-	f.valueBox = container.NewBorder(
-		container.NewBorder(nil, nil, widget.NewLabel(locale.T("Value")), format, f.valueErr),
-		nil, nil, nil, f.value.Object())
+	f.valueBox = container.NewStack(fynewidget.NewTitledPanel(
+		container.NewHBox(widget.NewLabel(locale.T("Value")), f.valueErr), nil, format, f.value.Object()))
 
 	f.previewPath = widget.NewLabel("")
 	f.previewPath.Truncation = fyne.TextTruncateEllipsis
@@ -176,16 +173,16 @@ func newMixinForm(m mixin.Mixin, hintsOn bool) *mixinForm {
 	f.save = widget.NewButton(locale.T("Save"), nil)
 	f.save.Importance = widget.HighImportance
 
-	previewBox := container.NewBorder(
+	previewBox := fynewidget.NewFramedPanel(container.NewBorder(
 		container.NewBorder(nil, nil, widget.NewLabel(locale.TN(1, "Preview")), nil, f.previewPath),
-		nil, nil, nil, f.preview)
+		nil, nil, nil, f.preview))
 	split := container.NewVSplit(container.NewStack(f.valueBox, f.removeBox), previewBox)
 	split.SetOffset(0.5)
-	f.head = container.New(layout.NewFormLayout(),
-		widget.NewLabel(locale.T("Name")), f.name,
-		widget.NewLabel(locale.TN(1, "Target")), container.NewVBox(
-			container.NewBorder(nil, nil, nil, f.hintsBtn, f.target), f.hintsBox, f.status),
-		widget.NewLabel(locale.T("Action")), container.NewBorder(nil, nil, f.op, nil, f.opHint),
+	f.head = fynewidget.NewSettingsBlock("",
+		sourceFieldRow(locale.T("Name"), f.name),
+		fynewidget.NewWideRow(locale.TN(1, "Target"), "", container.NewVBox(
+			container.NewBorder(nil, nil, nil, f.hintsBtn, f.target), f.hintsBox, f.status)),
+		f.opRow,
 	)
 	f.content = container.NewBorder(f.head, nil, nil, nil, split)
 
@@ -209,7 +206,8 @@ func indentJSON(raw []byte) string {
 func (f *mixinForm) byKeys() bool { return f.whole.Selected == f.whole.Options[1] }
 
 func (f *mixinForm) showOp() {
-	f.opHint.SetText(mixinOpHint(f.op.Selected))
+	f.opRow.SetNote(mixinOpHint(f.op.Selected))
+	f.relayout()
 	if f.op.Selected != mixin.OpRemove {
 		f.removeBox.Hide()
 		f.valueBox.Show()
@@ -254,11 +252,11 @@ func (f *mixinForm) read() (mixin.Mixin, error) {
 }
 
 func (f *mixinForm) setStatus(text string, bad bool) {
-	f.status.Importance = widget.SuccessImportance
+	importance := widget.SuccessImportance
 	if bad {
-		f.status.Importance = widget.DangerImportance
+		importance = widget.DangerImportance
 	}
-	f.status.SetText(text)
+	f.status.SetLevel(text, importance)
 }
 
 // changed — поле поправили: Save гаснет до проверки, проверка идёт в фоне
@@ -305,21 +303,19 @@ func (f *mixinForm) show(m mixin.Mixin, valueErr error, built bool, p mixin.Prev
 	ok := valueErr == nil
 	switch _, perr := mixin.ParsePath(m.Target); {
 	case perr != nil:
-		f.setStatus("❌ syntax: "+perr.Message, true)
+		f.setStatus("syntax: "+perr.Message, true)
 		ok = false
 	case !built:
 		text := locale.T("The config is not built yet: only the syntax is checked.")
 		if f.baseErr != nil {
 			text = locale.Tf("The config was not built, only the syntax is checked: %v", f.baseErr)
 		}
-		f.setStatus(text, false)
-		f.status.Importance = widget.LowImportance
-		f.status.Refresh()
+		f.status.SetLevel(text, widget.LowImportance)
 	case p.Issue != nil:
-		f.setStatus("❌ "+p.Issue.Reason, true)
+		f.setStatus(p.Issue.Reason, true)
 		ok = false
 	default:
-		f.setStatus("✔️ "+matchesText(m.Op, p.Matches), false)
+		f.setStatus(matchesText(m.Op, p.Matches), false)
 	}
 	if valueErr == nil && p.Fragment != nil {
 		f.rows = p.Fragment.Rows
@@ -474,7 +470,7 @@ func showMixinWindow(presenter *wizardpresentation.WizardPresenter, m mixin.Mixi
 		onSave(saved)
 	}
 	cancel := widget.NewButton(locale.T("Cancel"), func() { win.Close() })
-	win.SetContent(container.NewPadded(container.NewBorder(nil,
+	fynewidget.SetWindowContent(win, container.NewPadded(container.NewBorder(nil,
 		container.NewHBox(layout.NewSpacer(), cancel, f.save), nil, nil, f.content)))
 	win.Resize(fyne.NewSize(720, 680))
 	fynewidget.CenterOnScreen(win)

@@ -23,6 +23,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core/config/configtypes"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 )
 
@@ -48,12 +49,8 @@ var stickyShown = []string{"process", stickySite, stickySitePlus, "source_ip", "
 // stickyDefault — галки новой группы: программа и domain+, как в L×Box.
 var stickyDefault = []string{"process", stickySitePlus}
 
-// LabelWidth — ширина колонки подписей.
-//
-// Ряд «подпись — поле» строится на Border, а не на GridWithColumns(2):
-// сетка делит ширину поровну, и узкие подписи («URL», «Interval») отжимают
-// поля на половину окна.
-const LabelWidth = 150
+// FieldWidth — поля формы одной ширины.
+const FieldWidth float32 = 260
 
 // VarChoices — варианты значения одного поля: подписи в порядке показа и
 // отображение подпись → сырое значение (число либо "@urltest_tolerance").
@@ -104,15 +101,16 @@ type Form struct {
 	StickyPlus    *widget.Check
 	stickyPlusRow *fyne.Container
 
-	balancerBlock *fyne.Container
-	// modeHint — как работает выбранный режим (SPEC 195): короткая строка
-	// под селектом, в колонке полей. Без неё «priority failover» не говорит,
-	// что порядок узлов и есть настройка, а «hold» — что пробуется один.
-	modeHint *widget.Label
+	balancerBlock *fynewidget.SettingsBlock
+	mainBlock     *fynewidget.SettingsBlock
+	// modeRow — режим; пояснением под именем — как он работает (SPEC 195): без
+	// него «priority failover» не говорит, что порядок узлов и есть настройка,
+	// а «hold» — что пробуется один.
+	modeRow *fynewidget.SettingsRow
 	// toleranceRow — ряд «Tolerance (ms)»: допуск действует только в fastest;
 	// в остальных режимах поле прячется (значение хранится), чтобы не обещать
 	// то, чего режим не делает. Так же в L×Box.
-	toleranceRow fyne.CanvasObject
+	toleranceRow *fynewidget.SettingsRow
 	choices      Choices
 
 	// keep — поля Auto, которых форма НЕ показывает
@@ -127,19 +125,12 @@ type Form struct {
 	stickyLoaded []string
 }
 
-// Row — ряд «подпись — поле» с подписью фиксированной ширины.
-func Row(label fyne.CanvasObject, field fyne.CanvasObject) fyne.CanvasObject {
-	box := container.NewGridWrap(fyne.NewSize(LabelWidth, label.MinSize().Height), label)
-	return container.NewBorder(nil, nil, box, nil, field)
+// TextRow — строка с полем справа.
+func TextRow(text string, field fyne.CanvasObject) *fynewidget.SettingsRow {
+	return fynewidget.NewSettingsRow(text, "", fynewidget.FixedWidth(FieldWidth, field))
 }
 
-// TextRow — то же самое с обычной текстовой подписью.
-func TextRow(text string, field fyne.CanvasObject) fyne.CanvasObject {
-	return Row(widget.NewLabel(text), field)
-}
-
-// New собирает форму. modeLabel передаётся вызывающим, чтобы к подписи
-// режима можно было прицепить свою подсказку.
+// New собирает форму.
 func New(choices Choices) *Form {
 	f := &Form{choices: choices}
 
@@ -178,7 +169,7 @@ func New(choices Choices) *Form {
 	}
 	f.StickyPlus = widget.NewCheck(locale.T("+ no domain → by app, no app → by address"), nil)
 	f.StickyPlus.SetChecked(true)
-	plusSub := widget.NewLabel("+ = |process|dest_ip") // l10n-exempt: core keys
+	plusSub := fynewidget.NewLabel("+ = |process|dest_ip") // l10n-exempt: core keys
 	plusSub.Importance = widget.LowImportance
 	plusIndent := canvas.NewRectangle(color.Transparent)
 	plusIndent.SetMinSize(fyne.NewSize(theme.IconInlineSize()+theme.InnerPadding(), 0))
@@ -195,72 +186,54 @@ func New(choices Choices) *Form {
 		f.syncSticky()
 	}
 
-	f.modeHint = widget.NewLabel("")
-	f.modeHint.Wrapping = fyne.TextWrapWord
-	f.modeHint.Importance = widget.LowImportance
-	f.modeHint.TextStyle = fyne.TextStyle{Italic: true}
-
-	f.balancerBlock = container.NewVBox(
+	sticky := fynewidget.NewSettingsRow(locale.T("Sticky hash"), "", nil)
+	sticky.SetWide(container.NewVBox(row1, row2, f.stickyPlusRow))
+	f.balancerBlock = fynewidget.NewSettingsBlock("",
 		TextRow("Pool size", f.PoolEntry),
 		TextRow("Pool tolerance (ms)", f.PoolToleranceEntry),
-		widget.NewLabel(locale.T("Sticky hash")),
-		container.NewVBox(row1, row2),
-		f.stickyPlusRow,
+		sticky,
 	)
 	f.syncSticky()
 
 	return f
 }
 
-// Content собирает разметку формы. hint — подсказка над полями (может быть
-// nil), modeLabel — подпись поля режима.
-func (f *Form) Content(hint fyne.CanvasObject, modeLabel fyne.CanvasObject) fyne.CanvasObject {
-	form := container.NewVBox()
-	if hint != nil {
-		form.Add(hint)
-	}
-	form.Add(Row(modeLabel, f.ModeSelect))
-	// Подсказка — в колонке полей, под селектом: читается как пояснение к
-	// выбранному значению, а не как отдельная настройка.
-	form.Add(Row(widget.NewLabel(""), f.modeHint))
-	form.Add(TextRow("Interval", f.IntervalSelect))
+// Content собирает разметку формы. hint — пояснение ко всей форме ("" — нет),
+// modeName — имя строки режима.
+func (f *Form) Content(hint, modeName string) fyne.CanvasObject {
+	f.modeRow = TextRow(modeName, f.ModeSelect)
 	f.toleranceRow = TextRow("Tolerance (ms)", f.ToleranceSelect)
-	form.Add(f.toleranceRow)
-	form.Add(TextRow("URL", f.URLEntry))
-	form.Add(f.balancerBlock)
-
-	// Та же ширина и отступ под скроллбар, что у соседних вкладок.
-	rightGap := canvas.NewRectangle(color.Transparent)
-	rightGap.SetMinSize(fyne.NewSize(20, 0))
-	widthSpacer := canvas.NewRectangle(color.Transparent)
-	widthSpacer.SetMinSize(fyne.NewSize(400, 0))
+	f.mainBlock = fynewidget.NewSettingsBlock("",
+		f.modeRow,
+		TextRow("Interval", f.IntervalSelect),
+		f.toleranceRow,
+		TextRow("URL", f.URLEntry),
+	)
 
 	f.syncBalancerVisible()
 	// Обработчик ПОСЛЕ SetSelected — иначе он сработает на программной
 	// установке значения и уведёт форму в рекурсию перестроений.
 	f.ModeSelect.OnChanged = func(string) { f.syncBalancerVisible() }
 
-	return container.NewStack(
-		widthSpacer,
-		container.NewBorder(nil, nil, nil, rightGap, form),
-	)
+	out := fynewidget.NewCards(f.mainBlock, f.balancerBlock)
+	if hint != "" {
+		out.Objects = append([]fyne.CanvasObject{fynewidget.NewNote(hint)}, out.Objects...)
+	}
+	return out
 }
 
 func (f *Form) syncBalancerVisible() {
 	mode := f.selectedMode()
-	f.modeHint.SetText(modeHintText(mode))
 	if mode == configtypes.AutoModeBalancer {
 		f.balancerBlock.Show()
 	} else {
 		f.balancerBlock.Hide()
 	}
-	if f.toleranceRow != nil {
+	if f.mainBlock != nil {
+		f.modeRow.SetNote(modeHintText(mode))
 		// Допуск ядро читает только в fastest без удержания (SPEC 195).
-		if mode == "" {
-			f.toleranceRow.Show()
-		} else {
-			f.toleranceRow.Hide()
-		}
+		f.toleranceRow.Hidden = mode != ""
+		f.mainBlock.Refresh()
 	}
 }
 

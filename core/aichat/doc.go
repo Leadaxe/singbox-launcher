@@ -6,7 +6,7 @@
 // # For the window
 //
 // There is one Controller in the process, core.AppController.AIChat. The
-// conversation lives in it: the window may be closed at any time.
+// conversations live in it: the window may be closed at any time.
 //
 //	c.Load()                      // at the start of the launcher: from the disk, no network
 //	c.Open()                      // the window is opened
@@ -14,11 +14,21 @@
 //	v := c.View()                 // a copy of everything there is to draw
 //	c.MarkSeen()                  // the window is in focus and shows the last entry
 //
+// Several conversations: Chats — the list, OpenChat puts one on the screen,
+// NewConversation — an empty one, DeleteChat. View and the methods without a
+// number are about the one on the screen; the others go on by themselves, see
+// chats.go. The numbers of the entries are common: Approve and the like find
+// their conversation.
+//
 // Two ways to turn the chat on — while !v.Active && !v.Closed: a promo code or
 // ConnectOwn, a key of the person (KeepOwn saves it without connecting; v.Own is
 // the connected model, CheckLink — "Check connection"). Activate(code) blocks
 // for the time of the request (not in the UI thread) and says OK, Offline or
 // the Code of the error with the Message of the server.
+//
+// The L×Box chat — LxBox: the news and the messages to a person, there while the
+// AI chat is off too. OpenLxBox and SeeLxBox — it is on the screen; MayWrite, then
+// AgreeToWrite, then WriteLetter; StopLetters. See lxbox.go.
 //
 // The conversation — v.Entries in order, by Entry.Kind:
 //
@@ -29,6 +39,10 @@
 //   - run — a card if Changes, Dangerous makes it red; a batch of reads is a
 //     card only while it waits, then a service line per call. Approve runs it,
 //     Decline cancels. CallView.Body unfolds; Lost — "What will be lost";
+//   - message — the L×Box team wrote: From, At, Text, Button. The launcher asks for
+//     them by itself, see poll.go; FinishChat makes it rare, Send frequent again;
+//   - compressed — the assistant remembers a summary of what is above, see
+//     CompressChat;
 //   - rating — "How was the conversation?": Rate; Good is set after it;
 //   - notice — Notice says which text to show, RetryAt and Limit fill it in;
 //     notices other than message and revoked offer Retry while v.CanRetry.
@@ -40,10 +54,11 @@
 // Below the entries: three dots while v.Busy, next to them v.Status; the input
 // is open while v.CanWrite, Send returns false otherwise. v.UsedPercent — the
 // spent limit. v.Closed — the code was revoked: EnterAnotherCode in place of
-// the input. v.Unseen — the mark ● on the entrance to the chat.
+// the input. Unseen — the mark on the entrance to the chat. A window that asks
+// about the links of a message: NewLinks, then SendWith, both not on its thread.
 //
 // The settings: SetPermissions, SetLevel (they work from the next step),
-// AccessCode, View.SupportID, NewConversation (false while calls run), TurnOff
+// AccessCode, View.SupportID, TurnOff
 // (blocks; false — no connection, nothing has changed). "Save conversation"
 // is made by the window from View.
 //

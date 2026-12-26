@@ -9,6 +9,7 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
+	"singbox-launcher/core/lxboxlink"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/platform"
 	"singbox-launcher/internal/urlsafe"
@@ -155,6 +156,18 @@ func cleanLink(s *widget.HyperlinkSegment) widget.RichTextSegment {
 	}
 	s.OnTapped = func() { openURL(address) }
 	return s
+}
+
+// OpenAppLink opens a link lxbox:// as if it was clicked outside: with a question
+// what to add. Set by the main window.
+var OpenAppLink func(link string)
+
+func openMessageLink(link string) {
+	if !lxboxlink.Is(link) {
+		openURL(link)
+	} else if OpenAppLink != nil {
+		go OpenAppLink(link)
+	}
 }
 
 func openURL(address string) {

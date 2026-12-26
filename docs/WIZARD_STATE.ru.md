@@ -379,7 +379,7 @@ DNS-сервера — в записи сервера (`dns.servers[].vars`).
 | `final` | string (omitempty) | То же, дубль `vars["dns_final"]`. |
 | `default_domain_resolver` | string (omitempty) | То же, дубль `vars["dns_default_domain_resolver"]`. |
 | `servers` | `[]DNSServer` | Энтрии с `kind` discriminator (см. ниже). Список принадлежит пользователю: шаблонные серверы засеваются в него один раз ([SPEC 173](../SPECS/173-F-C-DNS_TEMPLATE_CATALOG/SPEC.md), ниже). |
-| `rules` | `[]DNSRule` | Энтрии с `kind` discriminator. |
+| `rules` | `[]DNSRule` | Энтрии с `kind` discriminator. Вкладка DNS пишет DNS-части пресетов подряд, в порядке `num` их правил; `user` — выше или ниже них. `enabled` у `preset` — «DNS-часть правила» в окне пресета. |
 | `template_catalog` | `[]string` (omitempty) | **[SPEC 173](../SPECS/173-F-C-DNS_TEMPLATE_CATALOG/SPEC.md), контракт 1.1.135.** Теги `template.dns_options.servers[]`, которыми список уже засеян, в порядке шаблона. Нет поля — список ни разу не засевался (состояние, записанное до появления каталога; первая загрузка засевает). В файле бэкапа то же поле — каталог источника. |
 
 **`servers[i]` — `DNSServer` ([SPEC 056-R-N](../SPECS/056-R-C-DNS_SCHEMA_REDESIGN/SPEC.md)):**

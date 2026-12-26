@@ -159,6 +159,7 @@ func (t *ConnTracker) Snapshot(_ context.Context) (map[string]ClashConn, bool) {
 // ProtoConnToClash переводит соединение из gRPC в форму, которую понимает
 // профайлер (та же, что приходит из Clash /connections).
 func ProtoConnToClash(c *daemonpb.Connection) ClashConn {
+	sourceIP, sourcePort, _ := net.SplitHostPort(c.GetSource())
 	host, portStr := c.GetDomain(), ""
 	dst := c.GetDestination() // "ip:port" либо "host:port"
 	if h, p, err := net.SplitHostPort(dst); err == nil {
@@ -193,6 +194,8 @@ func ProtoConnToClash(c *daemonpb.Connection) ClashConn {
 		Rule:   c.GetRule(),
 		Metadata: ClashConnMeta{
 			SourceAddr:      c.GetSource(),
+			SourceIP:        sourceIP,
+			SourcePort:      sourcePort,
 			Network:         c.GetNetwork(),
 			Host:            host,
 			DestinationIP:   destIP,

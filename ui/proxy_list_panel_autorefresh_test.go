@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"image/color"
 	"testing"
 	"time"
 
@@ -121,40 +120,41 @@ func TestMergePreservingOrderEmptyCurrent(t *testing.T) {
 	}
 }
 
-// Градиент пульса: на полном отсчёте значок яркий, к нулю уходит в тусклый,
-// и промежуточные шаги лежат между краями. Иначе «дыхание» либо не заметно,
-// либо значок пропадает совсем.
-func TestStepColor(t *testing.T) {
-	dim := color.NRGBA{R: 100, G: 100, B: 100, A: 255}
-	bright := color.NRGBA{R: 200, G: 200, B: 200, A: 255}
-
-	full := stepColor(autoRefreshSteps, dim, bright)
-	if r, _, _, _ := full.RGBA(); r>>8 != 200 {
-		t.Errorf("на полном отсчёте значок не яркий: %v", full)
+// Опрос NETWORKS стоит, пока вкладки нет на экране, а при входе на неё и при
+// возврате окна из трея спрашивает сразу, не дожидаясь периода.
+func TestNetworksPollOnlyOnScreenAndAtOnce(t *testing.T) {
+	asked := make(chan struct{}, 10)
+	r := networksPoll(nil, 0, nil)
+	if !r.atOnce || r.interval != networksPollInterval {
+		t.Fatalf("NETWORKS: at once %v, every %v", r.atOnce, r.interval)
 	}
-	zero := stepColor(0, dim, bright)
-	if r, _, _, _ := zero.RGBA(); r>>8 != 100 {
-		t.Errorf("на нуле значок не тусклый: %v", zero)
-	}
-	// Монотонность: каждый следующий шаг не ярче предыдущего.
-	prev := uint32(0)
-	for left := 0; left <= autoRefreshSteps; left++ {
-		r, _, _, _ := stepColor(left, dim, bright).RGBA()
-		if left > 0 && r < prev {
-			t.Errorf("шаг %d ярче предыдущего: %d < %d", left, r, prev)
+	r.tick, r.interval = func() { asked <- struct{}{} }, time.Hour
+	defer r.Stop()
+	wait := func(what string, want bool) {
+		t.Helper()
+		limit := 2 * time.Second
+		if !want {
+			limit = 100 * time.Millisecond
 		}
-		prev = r
+		select {
+		case <-asked:
+			if !want {
+				t.Fatalf("%s: asked", what)
+			}
+		case <-time.After(limit):
+			if want {
+				t.Fatalf("%s: not asked at once", what)
+			}
+		}
 	}
-	// Выход за границы не должен уводить цвет за края.
-	if got := stepColor(999, dim, bright); got != full {
-		t.Errorf("значение выше отсчёта не прижато к яркому: %v", got)
-	}
-}
-
-// Полный набор точек обязан совпадать с интервалом опроса: иначе индикатор
-// досчитает до нуля раньше или позже самого запроса.
-func TestAutoRefreshStepsMatchInterval(t *testing.T) {
-	if got := time.Duration(autoRefreshSteps) * time.Second; got != autoRefreshInterval {
-		t.Errorf("шагов на %v, а интервал %v", got, autoRefreshInterval)
-	}
+	r.SetWindowVisible(true)
+	wait("another tab", false)
+	r.SetTabActive(true)
+	wait("the tab is opened", true)
+	r.SetWindowVisible(false)
+	wait("the window is in the tray", false)
+	r.SetWindowVisible(true)
+	wait("the window is back", true)
+	r.SetTabActive(false)
+	wait("the tab is left", false)
 }

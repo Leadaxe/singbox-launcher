@@ -16,6 +16,7 @@ import (
 	"singbox-launcher/core/config/linkmap"
 	"singbox-launcher/core/config/subscription"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/nodewarn"
 	"singbox-launcher/internal/textnorm"
@@ -108,6 +109,7 @@ func previewRowSubtitle(r previewRow) string {
 		// а не «[N] fastest — типа всё нормально» (обкатка, заход 3).
 		sub := previewGroupSubtitleCounted(r.Node, r.GroupAlive)
 		if r.GroupAlive == 0 {
+			_, sub = icons.SplitMark(sub) // начало строки занято предупреждением
 			return previewUnsupportedMark + " " + sub + " — " + locale.T("no working members")
 		}
 		// Коды самой группы (group_member_missing — часть членов не доехала

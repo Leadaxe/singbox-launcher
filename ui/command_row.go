@@ -3,12 +3,12 @@ package ui
 import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
 	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 )
 
@@ -71,7 +71,7 @@ func CommandRow(win fyne.Window, labelKey string, command func() (string, error)
 	// На прочих платформах остаётся копирование: обещать открытие терминала
 	// и ничего не делать хуже, чем его не предлагать.
 	if withTerminal && openTerminal != nil {
-		termBtn := ttwidget.NewButtonWithIcon("", theme.ComputerIcon(), func() {
+		termBtn := ttwidget.NewButtonWithIcon("", icons.Terminal, func() {
 			text, err := command()
 			if err != nil {
 				dialogs.ShowError(win, err)

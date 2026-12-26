@@ -231,8 +231,12 @@ func writeJSONFile(t *testing.T, path string, v any) []byte {
 func waitFor(t *testing.T, c *Controller, what string, ok func(View) bool) View {
 	t.Helper()
 	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
-		if v := c.View(); ok(v) {
-			return v
+		// Twice: ok may look at the server after the view was taken, so a view from
+		// before the request would pass; the second one is from after it.
+		if ok(c.View()) {
+			if v := c.View(); ok(v) {
+				return v
+			}
 		}
 	}
 	t.Fatalf("timeout: %s: %s", what, marshalText(c.View()))
@@ -259,8 +263,7 @@ func TestSecretsDoNotLeave(t *testing.T) {
 		"kind": "server", "tag": "machine-node", "body": map[string]any{"type": "vless", "server": "m.example-6.com", "uuid": "99999999-8888-4777-8666-555555555555"},
 	}}}
 
-	// Two sets: every type of server at once goes as a short list, a small one —
-	// in full.
+	// Two sets: every type of server at once and a small one.
 	for _, set := range []struct {
 		name  string
 		nodes []any
@@ -310,7 +313,7 @@ func TestSecretsDoNotLeave(t *testing.T) {
 
 			// Everything the assistant may ask for, in one answer.
 			server.script(answerOf(false,
-				map[string]any{"type": "request", "what": []any{"config", "logs", "device", "network", "apps"}, "why": "to look"},
+				map[string]any{"type": "request", "what": []any{"config", "logs", "device", "network", "apps"}, "full": true, "why": "to look"},
 				runItem("b1", callItem("GET", "/state/full", nil), callItem("GET", "/config/text", nil), callItem("GET", "/cache.db", nil)),
 			), answerOf(true, map[string]any{"type": "text", "text": "Seen."}))
 			nodeLink := "vless://11111111-2222-4333-8444-555555555555@pasted.example-5.com:443?type=tcp"
@@ -425,7 +428,7 @@ func checkUndo(t *testing.T) {
 		if err := c.store.flush(); err != nil {
 			t.Fatal(err)
 		}
-		data, err := os.ReadFile(filepath.Join(layout.Data.Bin(), dirName, conversationFileName))
+		data, err := os.ReadFile(chatPath(c))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -564,7 +567,7 @@ func checkLinks(t *testing.T, nodes []any) {
 	for _, c := range []struct{ sent, link, want string }{
 		{l.mask(map[string]any{"kind": "subscription", "name": "S", "url": testSubURL}).(map[string]any)["url"].(string),
 			testSubURL, `^https://sub\.example-9\.com/` + d + `KEY\d+` + d + `$`},
-		{l.maskText(testPastedURL, true), testPastedURL, `^https://pasted\.example-8\.com/` + d + `KEY\d+` + d + `$`},
+		{l.maskWords(testPastedURL, false), testPastedURL, `^https://pasted\.example-8\.com/` + d + `KEY\d+` + d + `$`},
 	} {
 		if !regexp.MustCompile(c.want).MatchString(c.sent) {
 			t.Errorf("a web link: %q", c.sent)
@@ -606,11 +609,11 @@ func checkKeyNames(t *testing.T) {
 	}
 	l.collect(state(node("d", 3), node("c", 2), node("a", 1)))
 	for value, want := range map[string]KeyRef{
-		uuid(1): {OriginNamed, "Liberty VPN", 1}, uuid(2): {OriginNamed, "Liberty VPN", 2},
-		uuid(3): {OriginNamed, "Liberty VPN", 3}, uuid(9): {OriginNamed, "alone", 0},
-		testSubURL: {OriginNamed, "Liberty VPN", 0},
+		uuid(1): {Origin: OriginNamed, Owner: "Liberty VPN", KeyNo: 1}, uuid(2): {Origin: OriginNamed, Owner: "Liberty VPN", KeyNo: 2},
+		uuid(3): {Origin: OriginNamed, Owner: "Liberty VPN", KeyNo: 3}, uuid(9): {Origin: OriginNamed, Owner: "alone", KeyNo: 0},
+		testSubURL: {Origin: OriginNamed, Owner: "Liberty VPN", KeyNo: 0},
 	} {
-		uses, err := l.usesOf("/x", l.maskText(value, false))
+		uses, err := l.usesOf("/x", l.maskText(value))
 		if err != nil || len(uses) != 1 || uses[0].KeyRef != want {
 			t.Errorf("the name of a key: %+v %v, want %+v", uses, err, want)
 		}
@@ -644,6 +647,9 @@ func labelOf(t *testing.T, sent string) string {
 	return m[1]
 }
 
+// publicKeyField — a public key in a node body, in a link and in a .conf.
+var publicKeyField = regexp.MustCompile(`(?i)(public_?key)\\*"?\s*[:=]\s*\\*"?[^"\\&\s]*`)
+
 func checkSent(t *testing.T, sent []string, state, machineState any, nodes []any, chatToken string) {
 	t.Helper()
 	secrets := map[string]string{
@@ -675,6 +681,10 @@ func checkSent(t *testing.T, sent []string, state, machineState any, nodes []any
 		t.Fatalf("only %d secrets in the set: the corpus was not read", len(secrets))
 	}
 	for i, body := range sent {
+		// The corpus uses one made-up value as the private key of one node and
+		// the public key of another. Only the value of a public key field is cut
+		// out: the same value anywhere else is still a leak.
+		body = publicKeyField.ReplaceAllString(body, "$1")
 		for value, what := range secrets {
 			for _, s := range spellings(value) {
 				if strings.Contains(body, s) {

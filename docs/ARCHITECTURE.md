@@ -61,11 +61,11 @@ The codebase has **eight layers** and one rule:
 | **L0** | platform | `internal/constants`, `internal/debuglog`, `internal/paths`, `internal/process`, `internal/srstag`, `internal/platform`, `internal/linkscheme` | Constants and logging; the AppDir / DataDir / LogDir layout ([SPEC 135](../SPECS/135-F-C-DATA_DIR_LAYOUT/SPEC.md)); the OS behind one interface: sleep and wake, device info, processes, elevation, autostart, the Windows service, native file dialogs, atomic file replacement. |
 | **L1** | shared-internal | `internal/locale`, `internal/ctxutil`, `internal/daemonpb`, `internal/emojitag`, `internal/jsonfmt`, `internal/lxdclient`, `internal/outboundutil`, `internal/textnorm`, `internal/traffic`, `internal/urlredact`, `internal/urlsafe`, `internal/wizardsync`, `internal/dialogs`, `api` | Leaf helpers used by several layers: translations and `settings.json`, the mTLS client of the `lxd` daemon and its gRPC stubs, the Traffic Profiler engine, the Clash API client, URL and tag helpers, shared dialogs (the only package here with Fyne). |
 | **L2** | core-domain | `core/state`, `core/stateedit`, `core/template`, `core/build`, `core/snapshot`, `core/backup`, `core/config` with `configtypes`, `registry`, `linkmap`, `nodeflow`, `subscription`, `importrules`, `parser`; `core/warp`, `core/certpin`, `core/corereject`, `core/netiface`, `core/maintenance`, `core/lxboxlink` | The domain: state schema, load, save and migration; template and presets; node parsing and emission by registry tables; the config build; LX Backup; WARP registration. **No Fyne and no `AppController`.** |
-| **L3** | services + lifecycle | `core`, `core/services`, `core/aichat`, `core/uiservice`, `core/events` | The `AppController`, process supervision, the engines behind `CoreBackend`, auto-update, downloads; stateful services (files, proxy list, remote machines, rule sets); the EventBus; the UI callback container. Owns the EventBus and the DI wiring. |
+| **L3** | services + lifecycle | `core`, `core/services`, `core/nettools`, `core/aichat`, `core/uiservice`, `core/events` | The `AppController`, process supervision, the engines behind `CoreBackend`, auto-update, downloads; stateful services (files, proxy list, remote machines, rule sets); the EventBus; the UI callback container. Owns the EventBus and the DI wiring. |
 | **L4** | remote control | `core/debugapi` | The inbound Debug HTTP API. Reaches the controller only through `ControllerFacade`. |
 | **L5** | ui-presentation | `ui/configurator/models`, `ui/configurator/utils`, `ui/configurator/business`, `ui/configurator/treepick`, `ui/configurator/presentation` | The Configurator's model, its logic behind `UIUpdater`, and the presenter that connects them to the window. `business` never imports `presentation`. |
 | **L6** | ui-views | `ui`, `ui/configurator`, `ui/configurator/tabs`, `ui/configurator/dialogs`, `ui/configurator/outbounds_configurator`, `ui/configurator/autogroupform`, `ui/configurator/tailscaledoc`, `ui/traffic`, `ui/aichat` | Fyne windows, tabs and dialogs. Main tabs: Local, Remote, Settings, Diagnostics, Help. Configurator tabs: Sources, Directions, Rules, DNS, Settings, Mixins, Final, plus Target for a machine. |
-| **L7** | ui-widgets / assets | `internal/fynewidget`, `internal/nodewarn`, `ui/components`, `ui/icons` | Reusable widgets, node-warning texts and icons, SVG icons. A side library: L5 and L6 import it, it imports L0–L1 (`nodewarn` is the exception, V7). |
+| **L7** | ui-widgets / assets | `internal/fynewidget`, `internal/nodewarn`, `ui/components`, `internal/icons`, `internal/uitheme` | Reusable widgets, node-warning texts and icons, SVG icons. A side library: L5 and L6 import it, it imports L0–L1 (`nodewarn` is the exception, V7). |
 
 Outside the layers: the root `main` package (flags, layout, controller, event
 loop), `contract` (the embedded registry shared with LxBox, read by L2 and L3), and
@@ -176,8 +176,8 @@ A new kind is added only together with a real publisher and a subscriber.
 | Event | Published by | Subscribers |
 |-------|--------------|-------------|
 | **VpnStateChanged** `{Running}` | `RunningState` on a change of the running flag | auto-update (retry of failed subscriptions and rule sets, dismissal of the "updated" banner), icon of the Local tab |
-| **ConfigBuilt** `{OK, Error, Warnings, DisabledNodes}` | `RebuildConfigIfDirty` for an accepted and for a rejected config; the core check of the Configurator draft, when it disabled nodes | config status on the dashboard; notice about nodes the core rejected; the group list of the Local tab |
-| **StateChanged** `{Changed, Source, Target, MachineID}` | `StateService` (the "config is stale" mark), Save of the Configurator, writes of the state past the window (table below) | 🔄 on the dashboard; every open Configurator |
+| **ConfigBuilt** `{OK, Error, Warnings, DisabledNodes}` | `RebuildConfigIfDirty` for an accepted and for a rejected config; the core check of the Configurator draft, when it disabled nodes | config status and the message about nodes the core rejected on the Local tab; the group list of the Local tab |
+| **StateChanged** `{Changed, Source, Target, MachineID}` | `StateService` (the "config is stale" mark), Save of the Configurator, writes of the state past the window (table below) | "Restart to apply the changes" in the block of messages of the Local tab; every open Configurator |
 | **MachineAutoDeploy** `{ID, Name, Result, SHA, Note, Code}` | the machine auto-deploy sweep (§11.9) | the machine list |
 
 `StateChanged.Source` says who wrote the state. An open Configurator of the same
@@ -562,8 +562,8 @@ runs the function in parallel with itself.
 ### 6.2.1 config.json → node details in the UI ([SPEC 095](../SPECS/095-F-C-NODE_SUBTITLE_AND_INFO/SPEC.md))
 
 The Clash API gives a name, a type, a delay and traffic. Everything else in the
-server list — subtitle (`vless·tcp·Reality+Vision`), group mode badge (🚩 fastest,
-🚦 balancer, 📌 hold, 🔻 failover) and the Info window — comes from the built
+server list — subtitle (`vless·tcp·Reality+Vision`), group mode icon (fastest,
+balancer, hold, failover) and the Info window — comes from the built
 `config.json` through `business.LoadConfigNodes` → `ConfigNodes.Lookup(tag)`. A tag
 missing there is not an error: the core may still run the previous config.
 
@@ -595,6 +595,12 @@ the whole config over one bad node, so there is a loop (`coreRejectLoop`):
    goes on silently up to 200;
 4. a repeated tag, an error not about a node, or "stop" ends the loop.
 
+A node may pass `check` and still stop the core at start: the AmneziaWG lines I1–I5
+are read only there. The build leaves out a line the target core cannot read
+(`line_tags` of the registry, `nodeflow/line_tags.go`) and keeps the node. If the core
+names a node when the start fails, the message names it too (`corereject.ParseStart`);
+such a node is not switched off, since the cause may be the machine.
+
 Switched-off nodes are written to the state by address, into the current file; a
 node whose body has changed meanwhile is not touched. They go to the main window as
 a notice and stay off after a stop too.
@@ -606,6 +612,16 @@ error comes when the build itself stops over Default direction (§7).
 
 The stale mark is removed only if the state was not changed since the build began
 (`ClearConfigStaleSince`).
+
+**After a launcher restart.** The mark lives in memory. On disk `settings.json` keeps
+`config_state_print`, the fingerprint of the settings `config.json` was built from
+(`state.SettingsPrint`; the results of subscription loads are not part of it). Every
+build compares it with the current state before it decides that there is nothing to do,
+and `restoreConfigStale` compares it at launch, so **Restart** lights up at once. A
+missing record means one more build. A reason that is not in the settings (a new
+template, a rule set that has appeared) clears the record (`markConfigOutdated`).
+"Refresh the subscriptions" (`CacheStale`) is not restored: they have a schedule of
+their own. A machine keeps the same record in `built` of its registry entry.
 
 ### 6.4 One build, two sources of inputs
 
@@ -1684,8 +1700,8 @@ machines (`LxdRemoteTransport`); classic's Clash API has neither:
 tree, `core/services/connection_test_rpc.go`), `GetRules` with match counters
 (`core/services/rule_stats.go`, core ≥ 1.14.4-lx.39) — the By rule tab of the
 Traffic Profiler (`ui/traffic/by_rule_view.go`; `WindowDeps.RuleStats`, nil in
-classic, so the tab is absent there). The local profiler opens from the Core
-Status block of the Local tab, like a machine's on Remote. Stubs are vendored by
+classic, so the tab is absent there). The local profiler opens from the
+bottom of the right column of the Local tab, a machine's from its row on Remote. Stubs are vendored by
 `scripts/sync_daemonpb.sh`; `internal/daemonpb/SYNC_REV` is the fork revision.
 
 ### 11.14 AI chat ([SPEC 223](../SPECS/223-F-O-AI_CHAT/SPEC.md))
@@ -1694,11 +1710,29 @@ Status block of the Local tab, like a machine's on Remote. Stubs are vendored by
 in place of keys, the calls of the local API by their class, the conversation on the disk.
 A batch of calls is one card on the screen; `batchParts` divides it into the parts that are
 asked about one by one, the dangerous ones in a red block. The answers to the calls lie in
-`ai_chat/answers/<conversation>/`, apart from the conversation, and live as long as it does.
+`ai_chat/answers/<conversation>/`, apart from the conversation, and are kept for the one on
+the screen only.
 The switch that replaces a deletion is found in the list of commands: `PATCH <path>/enabled`.
 A message is taken while the assistant is at work and goes with the nearest step. `Stop` drops
 the step on its way and lets the running call finish; the next step repeats the dropped one,
 ignores its answer and then sends `stopped` before the message.
+
+There are several conversations (`chats.go`). `Controller` holds what is common: the state of
+the chat, the mutex, the snapshots, the list; `talk` is one conversation with its step, cards,
+labels and timers, and it goes on whatever is on the screen (`Controller.now`). The settings
+are changed by one of them at a time: `takeTurn` puts it in the line for the time of a batch,
+of the check after it and of a restore. The snapshots pass to the conversation that changes
+the settings: the one before loses **Undo all** (`releaseUndo`), and if its changes did not
+prove to work yet, `heldStep.Others` remembers its batches, so that a restore tells it too.
+A conversation deleted in the middle of a change leaves the list at once and is erased when
+the turn ends.
+
+A conversation is a file `ai_chat/chats/<number>.json`. The first field, `head`, is all the
+list needs; at the start only the heads are read, and in full those with `pending`. Fields and
+records not known to this build are written back as they were, a file with another
+`head.kind` is not touched. `account` changes with every activation: a conversation of another
+one is only read, as is one that is over 30 days old or that the server does not know. In the
+last case the message it was refused with goes in a new conversation.
 
 The reads of a batch that stand before its first change run at the same time (`together.go`):
 up to eight, up to three per machine, this computer included. Looks (`GET`) and checks
@@ -1716,11 +1750,31 @@ conversation and of the answers are made by the writer of the store, and the len
 results in JSON is counted once, outside (`weigh`). The names of the keys on the screen have
 a lock of their own: the one of the label table is held for the whole of a long document.
 
+While the chat is on, the launcher asks the server about messages of the L×Box team (`poll.go`; only
+`poll_exchange.go` knows the fields of the exchange): one request for the whole computer, without the numbers of
+conversations. The term is kept in `state.json` (`poll`) and compared with the clock once a minute: a timer set for the
+whole term would stand still while the computer sleeps. The term is moved before the request, so a failure does not lead
+to frequent repeats. While a conversation is open, the terms are `next_s`; otherwise once after the start and in `rest_s`,
+not sooner than two hours after the last request (`asked`). A lost request is repeated once, two minutes after
+`events.VpnStateChanged`, the same event as of the auto-update of subscriptions; the machines do not send it.
+
+The server repeats the messages in every answer; the numbers of those shown are `shown` in `state.json`, common for all
+the conversations: they outlive a deleted one. A message into a conversation that is not here goes to the L×Box
+chat (`addLetters`), with the day and the beginning of that conversation. An older build began a conversation for it, with
+`letter_of` in the head; those go on, and their first step names the message in `reply_to`. A conversation erased here is finished on the server: the numbers wait in `finish` of `state.json`. The word of
+the server about the state (`head.state`) is not taken when the person has written into the conversation, finished or rated
+it since the request went (`stateRev`); a finish the server does not know of yet is kept in `head.finish`. `code_required`
+in the answer to a poll means "nothing yet".
+
+Compressing a conversation (`compress.go`) is an ordinary step with the only event `compress`, so an own model, a repeat
+after a cut and **Stop** work as for a message. No message is taken until the answer comes: it would have the number of the
+same step. A step that was stopped or cut by the end of the launcher goes again under the same number, and the server gives
+the ready outcome. The poll tells of a conversation compressed by the team (`compressed_at`).
+
 A change may cut the chat off from its own server, so a batch with changes goes this way
 (`undo.go`): ping of the chat server → snapshot → the calls → wait for the VPN → ping. No
 answer after the calls while there was one before them → the snapshot is restored and the
-assistant is told (`rolled_back`). There are two snapshots: `ai_start`, before the first
-change of the conversation, is what **Undo all** returns to; `ai_step` is the last state in
+assistant is told (`rolled_back`). There are two snapshots: `ai_start`, before the first change of the conversation that changed the settings last, is what **Undo all** returns to; `ai_step` is the last state in
 which the VPN worked and the link was checked on it. `ai_step` is not replaced while the
 changes are only saved: a good ping over the old config proves nothing. A fingerprint of the
 settings after each batch tells the edits of the person from those of the assistant; when
@@ -1745,9 +1799,16 @@ path from the server is only added to the address and redirects are not followed
 in `ai_chat/state.json`: `own_model` and `own_draft` hold Google only, the others are in
 `own_services`, so a build that knew only Google never sends a foreign key there; in the label table a key is a
 secret without a value on the disk, and `deliver` crosses it out of every body for the chat
-server, logs included. The way of a request (`PathKind`) comes from `aiChatPath` in
-`core/aichat_wiring.go`: the chat takes a proxy only from the environment, so without TUN it
-goes past the VPN.
+server, logs included. With "Go through the L×Box server" on (`own_via.go`, `ownModel.Via`, only
+for the services of `serverServices`) the server asks the provider: `deliver` writes `own_model`
+with the key after everything else is crossed out, there are no `model_requests`, and `own_used`
+of the answers is counted by difference.
+
+The way of a request is told by its transport (`core/aichat_proxy.go`): `aichat.Sent` travels in
+the context of a request, `aiChatWay` finds the connection by its local port in the list of the
+core, while it is open, and gives the server, the Direction and the pool; a request the local
+proxy did not take is said to go past the VPN. When the transport told nothing, `aiChatPath` in
+`core/aichat_wiring.go` answers for the address in general.
 
 There is one `Controller` per process, `AppController.AIChat()`. The package knows neither
 `core/debugapi` nor Fyne: calls go through its `LocalAPI` interface, and
@@ -1755,15 +1816,38 @@ There is one `Controller` per process, `AppController.AIChat()`. The package kno
 checkbox of the Debug API does not matter.
 
 `ui/aichat` is the window: the two ways to turn the chat on, the promo code, the own model, the
-conversation, the settings. It draws
-a copy of the state (`Controller.View`) after every change (`Subscribe` → `fyne.Do`) and
+list of conversations beside the conversation (`splitLayout`; one of the two in a narrow window),
+the settings. It draws a copy of the state (`Controller.View`) after every change (`Subscribe` → `fyne.Do`) and
 keeps nothing itself; a row of the conversation is made anew only when its entry changed.
 Calls that wait for the server go in goroutines. The entrances are the tray menu
-(`trayMenu` in `main.go`: `core` does not know the windows) and the **Help** tab;
-`OnUnseenChange` puts the ● on both.
+(`trayMenu` in `main.go`: `core` does not know the windows) and the **Chats** tab;
+`OnUnseenChange` puts a dot on both.
 
 Two rules of this window. Texts stand in `columnLayout`, whose minimal width does not depend
 on them, so a long address or an error does not widen the window. An answer of the model
 loads nothing by itself: a picture in its Markdown becomes text, and only `http`, `https`
 and `tg` links are clickable, with the address in sight. What leaves the computer is
 described for users in [AI_CHAT.md](AI_CHAT.md).
+
+### 11.14.1 The L×Box chat
+
+The first line of **Chats** is not a conversation with the assistant: news and messages to a person. It works while the AI
+chat was never turned on. `lxbox.go` keeps the messages, `lxbox_exchange.go` knows the fields of `/v1/author`, `news.go` the
+news; the window is `ui/aichat/lxbox_page.go`, its state `Controller.LxBox`.
+
+- **Common with the AI chat** are the key of this computer (`token` in `state.json`), the poll, the numbers of the
+  messages shown and the way to the server with the relay. `wrote` in the file of the messages says that the server knows
+  the computer by them: then turning the AI chat off, a revoked code and `code_required` leave the key, and the poll goes
+  on (`Controller.asks`). The key is made with the first message or at the activation, whichever is first (`ensureToken`),
+  and erased by `dropKey` when neither chat needs it: `TurnOff`, `StopLetters`.
+- **Before the consent** nothing goes to the server but the question whether messages are accepted, without the key.
+- **A message** is written to the disk before it is sent, and a repeat goes with the same number, after a restart too. When
+  the server has rewritten it, the text on the disk and on the screen is replaced; what was typed is nowhere.
+- **Files**: `ai_chat/chats/author.json` (`head.kind` is `author`: a build that does not know it neither shows nor erases
+  it) and `ai_chat/news.json`. `eraseChats` leaves both. Neither is part of a backup.
+- **News** are the feed of L×Box on GitHub, downloaded at every start by the way of the check for a new version
+  (`fetchChatNews`), with a copy in the build. A record is for the launcher when it has the object `launcher` with its own
+  versions, terms and texts. L×Box passes an unknown field over, so a record for the launcher alone has `"skip": true`
+  beside it: that word is for L×Box. A feed without a record for the launcher does not replace the copy of the build. The
+  hours of the VPN are counted once a minute by the loop of the poll (`newsTick`); after an update of the launcher and after
+  reading the count begins again, so the messages do not come all at once.

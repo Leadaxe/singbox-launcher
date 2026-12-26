@@ -116,7 +116,9 @@ func buildPreviewRows(stateNodes []wizardmodels.Node, emitted []*config.ParsedNo
 			continue
 		}
 		node := byRaw[raw]
-		if node == nil && nextAnonymous < len(anonymous) {
+		// Только включённой группе: выключенный сервер безымянного узла не
+		// выпускал и забрал бы чужой вместе с именем.
+		if node == nil && sn.Enabled && (sn.Group != nil || raw == "") && nextAnonymous < len(anonymous) {
 			node = anonymous[nextAnonymous]
 			nextAnonymous++
 		}

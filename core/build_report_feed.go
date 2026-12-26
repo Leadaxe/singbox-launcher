@@ -20,6 +20,7 @@ import (
 
 	"singbox-launcher/core/build"
 	"singbox-launcher/core/config"
+	"singbox-launcher/core/config/nodeflow"
 	"singbox-launcher/core/state"
 	"singbox-launcher/core/template"
 	"singbox-launcher/internal/debuglog"
@@ -80,6 +81,7 @@ func FeedBuildReportFromParser(gen config.BuildGeneration, res *config.OutboundG
 	// Исключения источников идут прежним фасадом: он и переписывает записи
 	// своего вида, и чистая сборка обязана снять пометки предыдущей.
 	config.SetExcludedSources(gen, res.ExcludedSources)
+	config.AddDroppedNodes(gen, res.DroppedNodes)
 
 	entries := make([]config.BuildReportEntry, 0,
 		len(res.BrokenChains)+len(res.ParseFailedSources)+1)
@@ -311,6 +313,7 @@ func feedParserDiagnosticsOnFailure(res *config.OutboundGenerationResult) {
 // сборка (build.Result). Новый вид потери добавляется здесь.
 func FeedBuildReportFromBuild(gen config.BuildGeneration, res build.Result) {
 	FeedBuildReportFromSanitizer(gen, res.ExcludedSources)
+	config.AddDroppedNodes(gen, res.DroppedNodes)
 	FeedBuildReportFromDetourStripped(gen, res.DetourStripped)
 	FeedBuildReportFromGraphWarnings(gen, res.GraphWarnings)
 	FeedBuildReportFromRouteLosses(gen, res)
@@ -505,6 +508,19 @@ func FeedBuildReportFromRouteLosses(gen config.BuildGeneration, res build.Result
 			Kind:   config.BuildReportEmitDegraded,
 			Reason: locale.Tf("DNS server \"%s\" was left out: its detour \"%s\" does not exist.", d.Server, d.Detour),
 		})
+	}
+	// DNS-правила под ядро 1.15: они работают по доменам (nodeflow.DNSRulesByDomains).
+	for _, d := range res.DNSRuleChanges {
+		reason := locale.Tf("DNS rule \"%s\": IP addresses do not suit DNS, the rule works by its domains.", d.Rule)
+		switch d.What {
+		case nodeflow.DNSRuleOnlyIP:
+			reason = locale.Tf("DNS rule \"%s\" was left out: this list has only IP addresses; they do not suit DNS. Add it to the routing rules.", d.Rule)
+		case nodeflow.DNSRuleUnknownSet:
+			reason = locale.Tf("DNS rule \"%s\" was left out: could not check whether its list has domains.", d.Rule)
+		case nodeflow.DNSRuleStrategyGone:
+			reason = locale.Tf("DNS rule \"%s\": core 1.15 does not take strategy in a DNS rule, the general DNS setting is used.", d.Rule)
+		}
+		entries = append(entries, config.BuildReportEntry{Kind: config.BuildReportEmitDegraded, Reason: reason})
 	}
 	// SPEC 205: цель — узел подписки или сервер папки с тёзкой («узлы
 	// подписки под запретом»): правило и сервер сняты из конфига.

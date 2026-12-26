@@ -165,9 +165,14 @@ func AddServers(st *state.State, td *template.TemplateData, req AddServersReques
 		detour = link
 	}
 
+	// Обычные адреса прокси — как в поле добавления: в папке подписок не бывает,
+	// в корне одиночный адрес остаётся подпиской.
 	fallback := len(st.Sources)
 	if folderIdx >= 0 {
 		fallback = len(st.Sources[folderIdx].Nodes)
+		input = subscription.BareProxiesAsLinks(input)
+	} else if list, ok := subscription.BareProxyList(input); ok {
+		input = list
 	}
 	parsed, skipped, err := parseServerInput(input, fallback)
 	if err != nil {
@@ -576,45 +581,60 @@ func bodyType(body json.RawMessage) string {
 
 // ServerView — строка списка серверов: корневой узел или член папки.
 type ServerView struct {
-	Tag      string `json:"tag"`
-	Kind     string `json:"kind"`
-	Type     string `json:"type,omitempty"`
-	Enabled  bool   `json:"enabled"`
-	FolderID string `json:"folder_id,omitempty"`
-	Folder   string `json:"folder,omitempty"`
+	Tag  string `json:"tag"`
+	Kind string `json:"kind"`
+	Type string `json:"type,omitempty"`
+	// Enabled — на деле: включены и сам узел, и его папка или подписка.
+	Enabled bool `json:"enabled"`
+	// OffBy — что выключено: server, source (папка или подписка) или both; пусто у
+	// включённого.
+	OffBy string `json:"off_by,omitempty"`
+	// OffReason — почему узел выключил не человек: слова ядра, которое его не
+	// приняло, или разбора, который его не прочёл.
+	OffReason string `json:"off_reason,omitempty"`
+	FolderID  string `json:"folder_id,omitempty"`
+	Folder    string `json:"folder,omitempty"`
 }
 
-// ListServers — корневые серверы и члены папок (kind=folder) в порядке
-// состояния: то, что адресует DeleteServer.
-func ListServers(st *state.State) []ServerView {
-	out := []ServerView{}
-	for i := range st.Sources {
-		src := &st.Sources[i]
-		switch src.Kind {
-		case state.SourceKindServer:
-			out = append(out, serverView(&src.Node, nil))
-		case state.SourceKindFolder:
-			out = append(out, memberViews(src)...)
-		}
+// offBy — значение поля off_by: что из двух выключено.
+func offBy(server, source bool) string {
+	switch {
+	case server && source:
+		return "both"
+	case server:
+		return "server"
+	case source:
+		return "source"
 	}
-	return out
+	return ""
+}
+
+func coreRejection(n *state.Node) string {
+	for _, w := range n.Warnings {
+		if w.Code != state.WarnCoreRejected {
+			continue
+		}
+		if why := w.Params["reason"]; why != "" {
+			return why
+		}
+		return "rejected by the core"
+	}
+	return ""
 }
 
 // serverView — строка узла; src — его папка или подписка, nil — корень.
 func serverView(n *state.Node, src *state.Source) ServerView {
-	v := ServerView{Tag: n.Tag, Kind: string(n.Kind), Type: bodyType(n.Body), Enabled: n.Enabled}
+	v := ServerView{Tag: n.Tag, Kind: string(n.Kind), Type: bodyType(n.Body), OffBy: offBy(!n.Enabled, src != nil && !src.Enabled)}
+	if v.Enabled = v.OffBy == ""; !n.Enabled {
+		v.OffReason = coreRejection(n)
+	}
+	if n.IsUnsupported() {
+		v.OffReason = n.Reason
+	}
 	if src != nil {
 		v.FolderID, v.Folder = src.ID, src.Name
 	}
 	return v
-}
-
-func memberViews(src *state.Source) []ServerView {
-	out := make([]ServerView, 0, len(src.Nodes))
-	for k := range src.Nodes {
-		out = append(out, serverView(&src.Nodes[k], src))
-	}
-	return out
 }
 
 // DeleteServerResult — исход удаления узла.
@@ -850,42 +870,18 @@ func SetServerDetour(st *state.State, td *template.TemplateData, tag, folder str
 	if tag == "" {
 		return nil, fieldErr("tag", "tag is required")
 	}
-	var node *state.Node
-	res := &SetServerDetourResult{Tag: tag}
-	if strings.TrimSpace(folder) == "" {
-		for i := range st.Sources {
-			if st.Sources[i].Kind == state.SourceKindServer && st.Sources[i].Tag == tag {
-				node = &st.Sources[i].Node
-				break
-			}
-		}
-		if node == nil {
-			return nil, fmt.Errorf("server %q in root: %w", tag, ErrNotFound)
-		}
-	} else {
-		fi, err := findFolder(st, folder)
-		if err != nil {
-			return nil, err
-		}
-		f := &st.Sources[fi]
-		for i := range f.Nodes {
-			if f.Nodes[i].Tag == tag {
-				node = &f.Nodes[i]
-				break
-			}
-		}
-		if node == nil {
-			return nil, fmt.Errorf("node %q in folder %q: %w", tag, folder, ErrNotFound)
-		}
-		res.FolderID = strings.TrimSpace(f.ID)
+	node, folderID, err := findServerNode(st, tag, folder, "detour")
+	if err != nil {
+		return nil, err
 	}
-	if node.Kind != state.SourceKindServer && node.Kind != "" {
-		return nil, fieldErr("tag", "%q is a %s, not a server: detour applies to servers", tag, node.Kind)
-	}
+	res := &SetServerDetourResult{Tag: tag, FolderID: folderID}
 	res.Previous = node.Detour
 	if detour == nil {
 		node.Detour = nil
 		return res, nil
+	}
+	if node.HandshakeDetour != nil {
+		return nil, fieldErr(DetourField, "%q is opened through a jump server (handshake_detour); it cannot have both. Clear handshake_detour first. Nothing was changed", tag)
 	}
 	blockTag := template.DefaultDirectionBlockTag
 	if td != nil {
@@ -901,4 +897,40 @@ func SetServerDetour(st *state.State, td *template.TemplateData, tag, folder str
 	node.Detour = link
 	res.Detour = link
 	return res, nil
+}
+
+// findServerNode — сервер корня (folder пуст) или член папки; what — настройка,
+// которую ему ставят, для текста отказа.
+func findServerNode(st *state.State, tag, folder, what string) (node *state.Node, folderID string, err error) {
+	if strings.TrimSpace(folder) == "" {
+		for i := range st.Sources {
+			if st.Sources[i].Kind == state.SourceKindServer && st.Sources[i].Tag == tag {
+				node = &st.Sources[i].Node
+				break
+			}
+		}
+		if node == nil {
+			return nil, "", fmt.Errorf("server %q in root: %w", tag, ErrNotFound)
+		}
+	} else {
+		fi, err := findFolder(st, folder)
+		if err != nil {
+			return nil, "", err
+		}
+		f := &st.Sources[fi]
+		for i := range f.Nodes {
+			if f.Nodes[i].Tag == tag {
+				node = &f.Nodes[i]
+				break
+			}
+		}
+		if node == nil {
+			return nil, "", fmt.Errorf("node %q in folder %q: %w", tag, folder, ErrNotFound)
+		}
+		folderID = strings.TrimSpace(f.ID)
+	}
+	if node.Kind != state.SourceKindServer && node.Kind != "" {
+		return nil, "", fieldErr("tag", "%q is a %s, not a server: %s applies to servers", tag, node.Kind, what)
+	}
+	return node, folderID, nil
 }

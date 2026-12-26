@@ -31,6 +31,13 @@ type heldStep struct {
 	Ask bool `json:"ask,omitempty"`
 	// Picks — the nodes chosen before the last batch.
 	Picks string `json:"picks,omitempty"`
+	// Others — batches of other conversations a restore undoes too, see takeOver.
+	Others []otherRuns `json:"others,omitempty"`
+}
+
+type otherRuns struct {
+	Chat string   `json:"chat"`
+	Runs []string `json:"runs"`
 }
 
 // undoPoint — the snapshot ai_start and the batches "Undo all" undoes.
@@ -157,9 +164,9 @@ func withoutRuns(runs, gone []string) []string {
 	return out
 }
 
-func (c *Controller) unchecked() bool { return c.held != nil && c.held.Unchecked }
+func (c *talk) unchecked() bool { return c.held != nil && c.held.Unchecked }
 
-func (c *Controller) setPhase(p GuardPhase) {
+func (c *talk) setPhase(p GuardPhase) {
 	c.phase = p
 	c.changed()
 }
@@ -213,7 +220,7 @@ func (c *Controller) applied() (ok bool) {
 
 // reachable — does the chat server answer. The server of the model does not
 // matter.
-func (c *Controller) reachable() (ok bool) {
+func (c *talk) reachable() (ok bool) {
 	at, relay := c.address(), c.route.relay
 	c.outside(func() { ok = c.client.ping(at, relay) })
 	return ok
@@ -225,8 +232,14 @@ func (c *Controller) reachable() (ok bool) {
 func (c *Controller) Entered() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.leftAt = time.Time{}
-	c.armUndo()
+	c.leftAt, c.entered = time.Time{}, true
+	c.now.offerDisableLater() // the settings may have changed while it was closed
+	for _, t := range append([]*talk(nil), c.talks...) {
+		if !t.asleep {
+			t.armUndo()
+			t.resumeReads()
+		}
+	}
 }
 
 // Left — the window was closed: in ten minutes "Undo all" goes.
@@ -234,13 +247,61 @@ func (c *Controller) Left() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.leftAt = time.Now()
-	if c.undo != nil {
-		c.keep()
-		c.armUndo()
+	for _, t := range c.talks {
+		if t.undo != nil {
+			t.keep()
+			t.armUndo()
+		}
 	}
 }
 
-func (c *Controller) armUndo() {
+// loadUndo — the way back as the last run of the launcher left it. The files of
+// two conversations may both have it: the launcher was closed while it passed
+// from one to the other.
+func (c *Controller) loadUndo() {
+	var held, undo *talk
+	// A build with one conversation, started in between, deletes the snapshots of
+	// those it does not know.
+	hasStep, hasStart := c.guard != nil && c.guard.Has(SnapshotStep), c.guard != nil && c.guard.Has(SnapshotStart)
+	for _, t := range c.talks {
+		usable := c.guard != nil && t.readOnly() == ""
+		switch {
+		case t.undo == nil:
+		case !usable || !hasStart || time.Since(t.undo.Since) > SnapshotKeep:
+			t.undo = nil
+			t.savedIsGone()
+		case undo == nil:
+			undo = t
+		case undo.undo.Since.Before(t.undo.Since):
+			undo.undo, undo = nil, t
+		default:
+			t.undo = nil
+		}
+		switch {
+		case t.held == nil:
+		case !usable || !hasStep || time.Since(t.held.Since) > SnapshotKeep:
+			t.held = nil
+		case held == nil:
+			held = t
+		case held.held.Since.Before(t.held.Since) || len(held.held.Others) < len(t.held.Others):
+			held.held, held = nil, t
+		default:
+			t.held = nil
+		}
+	}
+	if held == nil {
+		c.drop(SnapshotStep)
+	} else {
+		held.armLate() // the engine tells whether the VPN is on some seconds later
+	}
+	if undo == nil {
+		c.drop(SnapshotStart)
+	} else {
+		undo.armUndo()
+	}
+}
+
+func (c *talk) armUndo() {
 	stopTimer(c.undoTimer)
 	if c.undo == nil {
 		return
@@ -254,7 +315,7 @@ func (c *Controller) armUndo() {
 	c.undoTimer = time.AfterFunc(time.Until(at), func() { c.expireUndo(at) })
 }
 
-func (c *Controller) expireUndo(at time.Time) {
+func (c *talk) expireUndo(at time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.undo == nil || c.stopped() {
@@ -265,7 +326,7 @@ func (c *Controller) expireUndo(at time.Time) {
 		return
 	}
 	// Not in the middle of work: the term comes after it.
-	if c.busy || c.working() || c.midBatch {
+	if c.busy || c.working() || c.midBatch || c.changing != nil {
 		c.undoTimer = time.AfterFunc(30*time.Second, func() { c.expireUndo(at) })
 		return
 	}
@@ -278,7 +339,7 @@ func (c *Controller) expireUndo(at time.Time) {
 
 // savedIsGone — the line "Settings saved" must not promise a button that is
 // not there.
-func (c *Controller) savedIsGone() {
+func (c *talk) savedIsGone() {
 	for _, e := range c.entries {
 		if e.kind == EntrySaved && e.at.IsZero() {
 			e.at = time.Now()
@@ -288,7 +349,7 @@ func (c *Controller) savedIsGone() {
 
 // checked — the link is there after the last batch. applied — the VPN worked on
 // its changes already; no — the way back may be needed later.
-func (c *Controller) checked(applied bool) {
+func (c *talk) checked(applied bool) {
 	if c.held != nil {
 		c.held.Unchecked = false
 	}
@@ -300,25 +361,24 @@ func (c *Controller) checked(applied bool) {
 	}
 }
 
-// forgetUndo — the conversation is over. keepStep — its changes may still cut
-// the link when they begin to work.
-func (c *Controller) forgetUndo(keepStep bool) {
-	c.undo = nil
-	c.savedIsGone() // after a revocation the conversation stays on the screen
+// forgetUndo — the conversation is over.
+func (c *talk) forgetUndo() {
+	if c.undo != nil {
+		c.undo = nil
+		c.savedIsGone() // the conversation stays on the screen
+		c.drop(SnapshotStart)
+	}
 	stopTimer(c.undoTimer)
 	stopTimer(c.lateTimer)
-	c.drop(SnapshotStart)
 	c.midBatch, c.outdated = false, false
-	if keepStep && c.held != nil {
-		c.held.Runs, c.held.Unchecked = []string{}, false
-		return
+	if c.held != nil {
+		c.held = nil
+		c.drop(SnapshotStep)
 	}
-	c.held = nil
-	c.drop(SnapshotStep)
 }
 
 // offersUndo — "Undo all" stands on the last card with changes.
-func (c *Controller) offersUndo() *entry {
+func (c *talk) offersUndo() *entry {
 	if c.undo == nil || len(c.undo.Runs) == 0 {
 		return nil
 	}
@@ -335,15 +395,18 @@ func (c *Controller) offersUndo() *entry {
 	return nil
 }
 
-func (c *Controller) canUndo() bool {
-	return c.guard != nil && c.undo != nil && len(c.undo.Runs) > 0 && !c.busy && !c.working()
+func (c *talk) canUndo() bool {
+	return c.guard != nil && c.undo != nil && len(c.undo.Runs) > 0 && !c.busy && !c.working() && c.changing == nil
 }
 
 // ─── before and after a batch ───
 
 // beforeChanges — the state before a part of a batch with changes: is there a
 // link, are the snapshots taken. text — why the part must not run.
-func (c *Controller) beforeChanges(e *entry, chain *guardedPart) (part *guardedPart, status int, text string) {
+func (c *talk) beforeChanges(e *entry, chain *guardedPart) (part *guardedPart, status int, text string) {
+	if text := c.takeOver(); text != "" {
+		return nil, http.StatusServiceUnavailable, text
+	}
 	part = &guardedPart{}
 	at, relay, held := c.address(), c.route.relay, c.held != nil
 	live := false
@@ -404,7 +467,7 @@ func (c *Controller) beforeChanges(e *entry, chain *guardedPart) (part *guardedP
 
 // takeSnapshots — ai_step stays the previous one until the changes made before
 // worked with a checked link (renew).
-func (c *Controller) takeSnapshots(renew bool) error {
+func (c *talk) takeSnapshots(renew bool) error {
 	epoch, h := c.epoch, c.held
 	var now SettingsPrint
 	var err error
@@ -433,6 +496,7 @@ func (c *Controller) takeSnapshots(renew bool) error {
 			return nil
 		}
 		c.undo = &undoPoint{Since: at, Runs: []string{}}
+		c.releaseUndo()
 	}
 	if h == nil || renew || time.Since(h.Since) > SnapshotKeep {
 		at := time.Now()
@@ -533,7 +597,7 @@ func vpnBack(e *entry, results []CallResult, runner *batchRunner, guard Guard, s
 // vpnSettled waits until the VPN is up, down or done with a restart; true —
 // something has changed since mark. starting — a start was ordered: the VPN
 // being off is not the end yet.
-func (c *Controller) vpnSettled(mark VPNMark, starting bool) bool {
+func (c *talk) vpnSettled(mark VPNMark, starting bool) bool {
 	from := time.Now()
 	for {
 		now := c.guard.VPN()
@@ -547,7 +611,7 @@ func (c *Controller) vpnSettled(mark VPNMark, starting bool) bool {
 
 // verify — after the changes: the link is there — done; lost — put everything
 // back. The answer is the fields for the results.
-func (c *Controller) verify(run string, h *heldStep, part *guardedPart) map[string]any {
+func (c *talk) verify(run string, h *heldStep, part *guardedPart) map[string]any {
 	epoch := c.epoch
 	defer func() {
 		if epoch == c.epoch {
@@ -614,7 +678,7 @@ func (c *Controller) verify(run string, h *heldStep, part *guardedPart) map[stri
 
 // editedSince — did the person change after the last batch what a restore
 // would erase.
-func (c *Controller) editedSince(h *heldStep) bool {
+func (c *talk) editedSince(h *heldStep) bool {
 	if h.Edited {
 		return true
 	}
@@ -630,7 +694,7 @@ const (
 	linkNoNetwork // the computer has no network at all
 )
 
-func (c *Controller) checkLink() linkState {
+func (c *talk) checkLink() linkState {
 	began, tries := time.Now(), 0
 	network := func() (ok bool) {
 		c.outside(func() { ok = c.network() })
@@ -672,7 +736,7 @@ func isUndoNotice(k NoticeKind) bool {
 	return false
 }
 
-func (c *Controller) removeNotices(is func(NoticeKind) bool) {
+func (c *talk) removeNotices(is func(NoticeKind) bool) {
 	kept := c.entries[:0:0]
 	for _, e := range c.entries {
 		if e.kind != EntryNotice || !is(e.notice) {
@@ -682,7 +746,7 @@ func (c *Controller) removeNotices(is func(NoticeKind) bool) {
 	c.entries = kept
 }
 
-func (c *Controller) hasNotice(is func(NoticeKind) bool) bool {
+func (c *talk) hasNotice(is func(NoticeKind) bool) bool {
 	for _, e := range c.entries {
 		if e.kind == EntryNotice && is(e.notice) {
 			return true
@@ -692,7 +756,7 @@ func (c *Controller) hasNotice(is func(NoticeKind) bool) bool {
 }
 
 // addBefore puts a record right before e; at the end when e is not there.
-func (c *Controller) addBefore(e, x *entry) {
+func (c *talk) addBefore(e, x *entry) {
 	c.add(x)
 	for i, o := range c.entries {
 		if o == e {
@@ -704,7 +768,7 @@ func (c *Controller) addBefore(e, x *entry) {
 }
 
 // askUndo — the person decides. edited — their own changes would go too.
-func (c *Controller) askUndo(edited bool) {
+func (c *talk) askUndo(edited bool) {
 	c.removeNotices(isUndoNotice)
 	kind := NoticeUndoAskPlain
 	if edited {
@@ -718,14 +782,14 @@ func (c *Controller) askUndo(edited bool) {
 
 // sayStillOffline — in place of "no connection to the server": the button is
 // the same.
-func (c *Controller) sayStillOffline() {
+func (c *talk) sayStillOffline() {
 	c.removeNotices(func(k NoticeKind) bool { return k == NoticeOffline || k == NoticeStillOffline })
 	c.addNotice(NoticeStillOffline, nil)
 }
 
 // dropParts — the beginning of these batches is undone: their part that waits
 // for the person is of no use.
-func (c *Controller) dropParts(runs []string) {
+func (c *talk) dropParts(runs []string) {
 	for _, e := range append([]*entry(nil), c.entries...) {
 		if e.kind == EntryRun && e.offset > 0 && e.state == CardWaiting && hasRun(runs, e.runID) {
 			e.state = CardCancelled
@@ -747,14 +811,14 @@ func notStarted(calls []Call, status int, text string) []CallResult {
 // restoreSnapshot runs a restore outside of the mutex; a panic is a failure.
 // note and reason, the text of err, go to the server and to the disk: both are
 // with labels, an error of the rebuild holds the address of a subscription.
-func (c *Controller) restoreSnapshot(name string) (note, reason string, err error) {
+func (c *talk) restoreSnapshot(name string) (note, reason string, err error) {
 	labels, secrets := c.labels, c.secrets
 	c.outside(func() {
 		defer func() {
 			secrets.collect() // the settings that came back may have keys of their own
-			note = labels.maskText(note, false)
+			note = labels.maskText(note)
 			if err != nil {
-				reason = labels.maskText(err.Error(), false)
+				reason = labels.maskText(err.Error())
 			}
 		}()
 		defer func() {
@@ -771,7 +835,7 @@ func (c *Controller) restoreSnapshot(name string) (note, reason string, err erro
 // rollBack puts back the state of ai_step: all the batches after it are undone.
 // The answer — the fields for the results of the batch current; the assistant
 // is told about the others here.
-func (c *Controller) rollBack(current string) map[string]any {
+func (c *talk) rollBack(current string) map[string]any {
 	epoch, h := c.epoch, c.held
 	c.setPhase(PhaseRestoring)
 	c.removeNotices(isUndoNotice)
@@ -791,18 +855,7 @@ func (c *Controller) rollBack(current string) map[string]any {
 		return extra
 	}
 	debuglog.InfoLog("aichat: the link was lost, the changes of %v are undone", h.Runs)
-	var last *entry
-	for i, e := range c.entries {
-		if e.kind == EntryRun && hasRun(h.Runs, e.runID) {
-			e.undone = true
-			last = nil
-			if i+1 < len(c.entries) {
-				last = c.entries[i+1]
-			}
-		}
-	}
-	c.dropParts(h.Runs)
-	c.addBefore(last, &entry{kind: EntryUndone, text: note, labels: c.labels})
+	c.markUndone(h.Runs, note)
 	if c.undo != nil {
 		c.undo.Runs = withoutRuns(c.undo.Runs, h.Runs)
 		// "Undo all" of a later state still holds the changes undone now.
@@ -820,6 +873,11 @@ func (c *Controller) rollBack(current string) map[string]any {
 		extra["rollback_error"] = note
 	}
 	c.tellUndone(withoutRuns(h.Runs, []string{current}), extra)
+	for _, o := range h.Others {
+		if t := c.chat(o.Chat); t != nil && t != c {
+			t.undoneElsewhere(o.Runs, note, extra)
+		}
+	}
 	c.keep() // waiting for the link may be long, the launcher may be closed
 	c.setPhase(PhaseChecking)
 	if c.checkLink() == linkLost && epoch == c.epoch {
@@ -828,8 +886,24 @@ func (c *Controller) rollBack(current string) map[string]any {
 	return extra
 }
 
+// markUndone — on the cards of the batches, with a line after the last of them.
+func (c *talk) markUndone(runs []string, note string) {
+	var last *entry
+	for i, e := range c.entries {
+		if e.kind == EntryRun && hasRun(runs, e.runID) {
+			e.undone = true
+			last = nil
+			if i+1 < len(c.entries) {
+				last = c.entries[i+1]
+			}
+		}
+	}
+	c.dropParts(runs)
+	c.addBefore(last, &entry{kind: EntryUndone, text: note, labels: c.labels})
+}
+
 // tellUndone — results not sent yet get the mark, the others go in an event.
-func (c *Controller) tellUndone(runs []string, extra map[string]any) {
+func (c *talk) tellUndone(runs []string, extra map[string]any) {
 	mine := func(e event) bool {
 		id, _ := e["run"].(string)
 		return e.kind() == evResults && hasRun(runs, id)
@@ -852,7 +926,7 @@ func (c *Controller) tellUndone(runs []string, extra map[string]any) {
 	}
 	// A step without an answer goes again, with the mark. It may have arrived
 	// and only the answer was lost: then the event is needed too.
-	if c.step != nil {
+	if c.step != nil && !c.busy { // a step on its way is not changed
 		if events, any := marked(c.step.events); any {
 			s := &step{events: events, withHelp: c.step.withHelp, stopped: c.step.stopped}
 			c.step = s
@@ -881,16 +955,16 @@ func (c *Controller) tellUndone(runs []string, extra map[string]any) {
 	c.next = append(c.next, ev)
 }
 
-// UndoStep — the button of a notice: undo what was not undone by itself. false
-// — nothing to undo or the chat is busy.
-func (c *Controller) UndoStep() bool {
+func (c *talk) undoStep() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.guard == nil || c.held == nil || c.busy || c.working() {
+	if c.guard == nil || c.held == nil || c.busy || c.working() || c.changing != nil {
 		return false
 	}
 	c.setPhase(PhaseRestoring)
+	c.Controller.changing = c
 	c.inBackground(func() {
+		defer c.passTurn()
 		// The notice said nothing of edits, and the person made some since.
 		if c.hasNotice(func(k NoticeKind) bool { return k == NoticeUndoAskPlain }) && c.held != nil && c.editedSince(c.held) {
 			c.askUndo(true)
@@ -903,21 +977,24 @@ func (c *Controller) UndoStep() bool {
 	return true
 }
 
-// UndoAll — back to the settings before the first change of the conversation.
-func (c *Controller) UndoAll() bool {
+func (c *talk) startUndoAll() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if !c.canUndo() {
 		return false
 	}
 	c.setPhase(PhaseRestoring)
-	c.inBackground(c.undoAll)
+	c.Controller.changing = c
+	c.inBackground(func() {
+		defer c.passTurn()
+		c.undoAll()
+	})
 	return true
 }
 
 // inBackground runs f with the mutex while the phase is set, then sends what
 // waited for its end.
-func (c *Controller) inBackground(f func()) {
+func (c *talk) inBackground(f func()) {
 	epoch := c.epoch
 	go func() {
 		c.mu.Lock()
@@ -938,7 +1015,7 @@ func (c *Controller) inBackground(f func()) {
 }
 
 // resume — a check or a restore is over: send what waited for it.
-func (c *Controller) resume() {
+func (c *talk) resume() {
 	again := c.again
 	c.again = false
 	if again && (c.step != nil || c.hasToSend() || len(c.asks) > 0) && !c.cardWaits() && !c.locked() {
@@ -948,7 +1025,7 @@ func (c *Controller) resume() {
 	}
 }
 
-func (c *Controller) undoAll() {
+func (c *talk) undoAll() {
 	epoch, u := c.epoch, c.undo
 	c.removeNotices(isUndoNotice)
 	note, _, err := c.restoreSnapshot(SnapshotStart)
@@ -1013,7 +1090,7 @@ func (c *Controller) undoAll() {
 // ─── later ───
 
 // linkIsBack — the server answered: nothing to undo.
-func (c *Controller) linkIsBack(applied bool) {
+func (c *talk) linkIsBack(applied bool) {
 	c.removeNotices(func(k NoticeKind) bool {
 		return k == NoticeStillOffline || k != NoticeUndoAllFailed && isUndoNotice(k)
 	})
@@ -1024,7 +1101,7 @@ func (c *Controller) linkIsBack(applied bool) {
 
 // suspect — no answer, and the changes began to work after the check: the
 // person restarted the VPN. They may be not to blame, so the person decides.
-func (c *Controller) suspect() {
+func (c *talk) suspect() {
 	h := c.held
 	if h == nil || h.Unchecked || !c.applied() || c.held != h {
 		return
@@ -1033,7 +1110,7 @@ func (c *Controller) suspect() {
 	c.keep()
 }
 
-func (c *Controller) armLate() {
+func (c *talk) armLate() {
 	stopTimer(c.lateTimer)
 	if c.guard == nil || !c.unchecked() || c.hasNotice(isUndoNotice) || c.stopped() {
 		return
@@ -1048,7 +1125,24 @@ func (c *Controller) armLate() {
 
 // lateCheck — a check put off: the network came back after its term or the
 // launcher was started anew. The person might have changed the settings since.
-func (c *Controller) lateCheck() {
+func (c *talk) lateCheck() {
+	if !c.unchecked() || c.dead {
+		return
+	}
+	switch c.changing {
+	case nil:
+		c.Controller.changing = c
+		defer c.passTurn()
+	case c:
+	default:
+		c.armLate() // the settings are being changed
+		return
+	}
+	c.lateCheckNow()
+}
+
+// lateCheckNow — nobody else changes the settings meanwhile.
+func (c *talk) lateCheckNow() {
 	h, epoch := c.held, c.epoch
 	if c.guard == nil || h == nil || !h.Unchecked || c.busy || c.working() || c.hasNotice(isUndoNotice) || c.stopped() {
 		return
@@ -1096,7 +1190,7 @@ func (c *Controller) lateCheck() {
 
 // notToBlame — the VPN works as before without the last changes: the same
 // verify decides right after a batch.
-func (c *Controller) notToBlame(h *heldStep) bool {
+func (c *talk) notToBlame(h *heldStep) bool {
 	seen := map[string]bool{}
 	for _, e := range c.entries {
 		if e.kind == EntryRun && hasRun(h.Runs, e.runID) {
@@ -1112,7 +1206,7 @@ func (c *Controller) notToBlame(h *heldStep) bool {
 // stepChecked — new changes only when the previous ones are checked: their
 // snapshot would be replaced by a state without a link. false — the card is
 // not run.
-func (c *Controller) stepChecked(e *entry) bool {
+func (c *talk) stepChecked(e *entry) bool {
 	c.lateCheck()
 	switch {
 	case !c.owns(e) || e.state != CardWaiting || c.busy || c.working():

@@ -16,8 +16,10 @@ import (
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/lxdclient"
+	"singbox-launcher/internal/uitheme"
 	"singbox-launcher/ui/components"
 )
 
@@ -91,7 +93,7 @@ const (
 
 	// hostWindowChrome — отступы между ячейками, поля Padded-контейнера и
 	// полоса прокрутки справа.
-	hostWindowChrome = 64
+	hostWindowChrome = 80
 
 	// hostIfaceIndent — отступ продолжающих строк карточки интерфейса.
 	//
@@ -220,13 +222,16 @@ func CloseMachineHostWindow(id string) {
 // тике сбрасывала бы позицию скролла — раз в две секунды это делает список
 // интерфейсов нечитаемым.
 type hostView struct {
+	// sections — всё под шапкой; до первого ответа машины скрыто.
+	sections []fyne.CanvasObject
+
 	// Шапка машины — две строки: чем машина является (модель, арх, аптайм по
 	// правому краю) и что на ней стоит (прошивка, ядро).
 	machine   *widget.Label
 	machineUp *widget.Label
 	machineSw *widget.Label
 	// archWarn — расхождение записанной платформы машины с настоящей.
-	archWarn *widget.Label
+	archWarn *fynewidget.IconLabel
 	// wantOS/wantArch — платформа, выбранная оператором при добавлении машины.
 	// Под неё собирается config.json (SPEC 098 §2.4), поэтому ошибка здесь
 	// не косметическая: конфиг уедет на машину, для которой он не собран.
@@ -293,7 +298,7 @@ type hostView struct {
 // вовсе, а MTU ради ширины окна стоял без подписи.
 type hostIfaceCard struct {
 	root   *fyne.Container
-	name   *widget.Label
+	name   *fynewidget.IconLabel
 	speeds *widget.Label
 	mtu    *widget.Label
 	addrs  *widget.Label
@@ -313,7 +318,7 @@ func newHostView() *hostView {
 		machine:     hostBoldLabel(locale.T("Reading host telemetry…")),
 		machineUp:   widget.NewLabelWithStyle("", fyne.TextAlignTrailing, fyne.TextStyle{}),
 		machineSw:   hostDimLabel(""),
-		archWarn:    widget.NewLabel(""),
+		archWarn:    fynewidget.NewIconLabel(icons.Warning, ""),
 		errBar:      widget.NewLabel(""),
 		cpuTitle:    hostBoldLabel(""),
 		cpuBar:      hostBar(),
@@ -345,7 +350,7 @@ func newHostView() *hostView {
 	v.machine.Truncation = fyne.TextTruncateEllipsis
 	v.machineSw.Wrapping = fyne.TextWrapOff
 	v.machineSw.Truncation = fyne.TextTruncateEllipsis
-	v.archWarn.Wrapping = fyne.TextWrapWord
+	v.archWarn.Label.Wrapping = fyne.TextWrapWord
 	v.archWarn.Hide()
 	v.disksHint.Wrapping = fyne.TextWrapWord
 	v.ifacesHint.Wrapping = fyne.TextWrapWord
@@ -401,7 +406,7 @@ func hostBar() *widget.ProgressBar {
 }
 
 func hostBoldLabel(s string) *widget.Label {
-	return widget.NewLabelWithStyle(s, fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+	return widget.NewLabelWithStyle(s, fyne.TextAlignLeading, uitheme.Heading)
 }
 
 // hostDimLabel — пояснения под таблицами: курсивом, чтобы не спорить за
@@ -597,10 +602,11 @@ func (v *hostView) content() fyne.CanvasObject {
 		v.archWarn,
 	)
 
-	body := container.NewVBox(
-		machineHead,
-		v.errBar,
-		widget.NewSeparator(),
+	body, root := fynewidget.NewSections()
+	body.Add(machineHead)
+	body.Add(v.errBar)
+	body.Add(widget.NewSeparator())
+	v.sections = []fyne.CanvasObject{
 		top,
 		thermalRow,
 		widget.NewSeparator(),
@@ -613,8 +619,12 @@ func (v *hostView) content() fyne.CanvasObject {
 		ifacesHead,
 		v.ifaces,
 		v.ifacesHint,
-	)
-	return components.WrapInScrollWithGutter(body)
+	}
+	for _, o := range v.sections {
+		o.Hide()
+		body.Add(o)
+	}
+	return components.WrapInScrollWithGutter(root)
 }
 
 // hostHead — ячейка шапки: та же фиксированная ширина, что у данных под ней.
@@ -623,7 +633,7 @@ func hostHead(s string, w float32, trailing bool) fyne.CanvasObject {
 	if trailing {
 		align = fyne.TextAlignTrailing
 	}
-	return hostFixedWidth(widget.NewLabelWithStyle(s, align, fyne.TextStyle{Bold: true}), w)
+	return hostFixedWidth(widget.NewLabelWithStyle(s, align, uitheme.Heading), w)
 }
 
 // hostDisksHeader — шапка таблицы дисков.
@@ -664,9 +674,17 @@ func (v *hostView) update(h lxdclient.HostInfo, hErr error,
 			v.errBar.SetText(locale.Tf("Could not read host telemetry: %v", hErr))
 		}
 		v.errBar.Show()
+		if v.sections != nil {
+			v.machine.Hide() // «Reading…» рядом с ошибкой неверно
+		}
 		return
 	}
 	v.errBar.Hide()
+	for _, o := range v.sections {
+		o.Show()
+	}
+	v.sections = nil
+	v.machine.Show()
 
 	v.machine.SetText(hostMachineTitle(h))
 	v.machineUp.SetText(hostMachineUptime(h))
@@ -923,7 +941,7 @@ func hostSameOrder(a, b []string) bool {
 // ответ демона.
 func newHostIfaceCard() *hostIfaceCard {
 	c := &hostIfaceCard{
-		name:   widget.NewLabelWithStyle("", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
+		name:   fynewidget.NewIconLabel(icons.DotOff, ""),
 		speeds: widget.NewLabel(""),
 		mtu:    widget.NewLabelWithStyle("", fyne.TextAlignTrailing, fyne.TextStyle{}),
 		addrs:  widget.NewLabel(""),
@@ -932,8 +950,7 @@ func newHostIfaceCard() *hostIfaceCard {
 	}
 	// Имя не переносится: это одно слово-идентификатор, и разорванное пополам
 	// оно перестаёт быть именем.
-	c.name.Wrapping = fyne.TextWrapOff
-	c.name.Truncation = fyne.TextTruncateEllipsis
+	c.name.Label.Truncation = fyne.TextTruncateEllipsis
 	c.speeds.Wrapping = fyne.TextWrapOff
 	c.mtu.Wrapping = fyne.TextWrapOff
 	// Адреса — единственная строка неограниченной длины: у v6-интерфейса их
@@ -975,11 +992,14 @@ func hostIndent() fyne.CanvasObject {
 func (c *hostIfaceCard) set(i lxdclient.HostInterface) {
 	// Лежачие гаснут кружком и не жирные: карточка остаётся на месте, но
 	// перестаёт спорить за внимание с работающими.
-	marker := "○"
-	if i.Up {
-		marker = "●"
+	if style := (fyne.TextStyle{Bold: i.Up}); c.name.Label.Text != i.Name || c.name.Label.TextStyle != style {
+		c.name.Label.TextStyle = style
+		if i.Up {
+			c.name.Set(icons.DotOK, i.Name)
+		} else {
+			c.name.Set(icons.DotOff, i.Name)
+		}
 	}
-	hostSetLabel(c.name, marker+" "+i.Name, fyne.TextStyle{Bold: i.Up})
 	// Лежачий гасит и скорости: «— down —» курсивом читается как пояснение, а
 	// не как значение.
 	hostSetLabel(c.speeds, hostIfaceSpeeds(i), fyne.TextStyle{Italic: !i.Up})

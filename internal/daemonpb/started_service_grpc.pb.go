@@ -43,6 +43,12 @@ const (
 	StartedService_TailscaleReauthenticate_FullMethodName        = "/daemon.StartedService/TailscaleReauthenticate"
 	StartedService_GetTailscaleCertificate_FullMethodName        = "/daemon.StartedService/GetTailscaleCertificate"
 	StartedService_StartTailscaleSSHSession_FullMethodName       = "/daemon.StartedService/StartTailscaleSSHSession"
+	StartedService_SubscribeNetBirdStatus_FullMethodName         = "/daemon.StartedService/SubscribeNetBirdStatus"
+	StartedService_StartNetBirdPing_FullMethodName               = "/daemon.StartedService/StartNetBirdPing"
+	StartedService_SetNetBirdExitNode_FullMethodName             = "/daemon.StartedService/SetNetBirdExitNode"
+	StartedService_SetNetBirdNetworks_FullMethodName             = "/daemon.StartedService/SetNetBirdNetworks"
+	StartedService_NetBirdLogin_FullMethodName                   = "/daemon.StartedService/NetBirdLogin"
+	StartedService_NetBirdLogout_FullMethodName                  = "/daemon.StartedService/NetBirdLogout"
 	StartedService_SubscribeTaildropInbox_FullMethodName         = "/daemon.StartedService/SubscribeTaildropInbox"
 	StartedService_MarkTaildropInboxRead_FullMethodName          = "/daemon.StartedService/MarkTaildropInboxRead"
 	StartedService_SendTaildropFiles_FullMethodName              = "/daemon.StartedService/SendTaildropFiles"
@@ -84,6 +90,8 @@ const (
 	StartedService_ScheduleImpair_FullMethodName                 = "/daemon.StartedService/ScheduleImpair"
 	StartedService_GetImpairStatus_FullMethodName                = "/daemon.StartedService/GetImpairStatus"
 	StartedService_ClearDNSCache_FullMethodName                  = "/daemon.StartedService/ClearDNSCache"
+	StartedService_GetMasqueStatus_FullMethodName                = "/daemon.StartedService/GetMasqueStatus"
+	StartedService_MatchRoute_FullMethodName                     = "/daemon.StartedService/MatchRoute"
 )
 
 // StartedServiceClient is the client API for StartedService service.
@@ -118,6 +126,12 @@ type StartedServiceClient interface {
 	TailscaleReauthenticate(ctx context.Context, in *TailscaleReauthenticateRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	GetTailscaleCertificate(ctx context.Context, in *TailscaleCertificateRequest, opts ...grpc.CallOption) (*TailscaleCertificate, error)
 	StartTailscaleSSHSession(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[TailscaleSSHClientMessage, TailscaleSSHServerMessage], error)
+	SubscribeNetBirdStatus(ctx context.Context, in *NetBirdStatusRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[NetBirdEndpointStatus], error)
+	StartNetBirdPing(ctx context.Context, in *NetBirdPingRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[NetBirdPingResponse], error)
+	SetNetBirdExitNode(ctx context.Context, in *SetNetBirdExitNodeRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	SetNetBirdNetworks(ctx context.Context, in *SetNetBirdNetworksRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	NetBirdLogin(ctx context.Context, in *NetBirdLoginRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	NetBirdLogout(ctx context.Context, in *NetBirdLogoutRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	SubscribeTaildropInbox(ctx context.Context, in *SubscribeTaildropInboxRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[TaildropInbox], error)
 	MarkTaildropInboxRead(ctx context.Context, in *MarkTaildropInboxReadRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	SendTaildropFiles(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[TaildropSendClientMessage, TaildropSendServerMessage], error)
@@ -154,7 +168,7 @@ type StartedServiceClient interface {
 	GetChainStatus(ctx context.Context, in *GetChainStatusRequest, opts ...grpc.CallOption) (*ChainState, error)
 	SetChainPositionEnabled(ctx context.Context, in *SetChainPositionEnabledRequest, opts ...grpc.CallOption) (*SetChainPositionEnabledResponse, error)
 	SetEndpointEnabled(ctx context.Context, in *SetEndpointEnabledRequest, opts ...grpc.CallOption) (*SetEndpointEnabledResponse, error)
-	// Per-endpoint status snapshots (SPEC 114, SPEC 115): one unary getter per
+	// Per-endpoint status snapshots (SPEC 114, 115, 203): one unary getter per
 	// endpoint type, so GetOutbounds stays a plain node list.
 	GetWireGuardStatus(ctx context.Context, in *WireGuardStatusRequest, opts ...grpc.CallOption) (*WireGuardEndpointStatus, error)
 	GetTailscaleStatus(ctx context.Context, in *TailscaleStatusRequest, opts ...grpc.CallOption) (*TailscaleEndpointStatus, error)
@@ -170,6 +184,13 @@ type StartedServiceClient interface {
 	// Clears the DNS cache of the running instance, as Clash API
 	// /cache/dns/flush does (SPEC 172).
 	ClearDNSCache(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	// The tunnel of one masque-client endpoint (SPEC 203), a status snapshot
+	// like GetWireGuardStatus.
+	GetMasqueStatus(ctx context.Context, in *MasqueStatusRequest, opts ...grpc.CallOption) (*MasqueEndpointStatus, error)
+	// Which route rule the running core would apply to a described connection
+	// (SPEC 139 §3.7). Nothing is connected to; only appDNS and a `resolve` rule
+	// ask DNS.
+	MatchRoute(ctx context.Context, in *MatchRouteRequest, opts ...grpc.CallOption) (*MatchRouteResponse, error)
 }
 
 type startedServiceClient struct {
@@ -562,9 +583,87 @@ func (c *startedServiceClient) StartTailscaleSSHSession(ctx context.Context, opt
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type StartedService_StartTailscaleSSHSessionClient = grpc.BidiStreamingClient[TailscaleSSHClientMessage, TailscaleSSHServerMessage]
 
+func (c *startedServiceClient) SubscribeNetBirdStatus(ctx context.Context, in *NetBirdStatusRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[NetBirdEndpointStatus], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &StartedService_ServiceDesc.Streams[12], StartedService_SubscribeNetBirdStatus_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[NetBirdStatusRequest, NetBirdEndpointStatus]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type StartedService_SubscribeNetBirdStatusClient = grpc.ServerStreamingClient[NetBirdEndpointStatus]
+
+func (c *startedServiceClient) StartNetBirdPing(ctx context.Context, in *NetBirdPingRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[NetBirdPingResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &StartedService_ServiceDesc.Streams[13], StartedService_StartNetBirdPing_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[NetBirdPingRequest, NetBirdPingResponse]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type StartedService_StartNetBirdPingClient = grpc.ServerStreamingClient[NetBirdPingResponse]
+
+func (c *startedServiceClient) SetNetBirdExitNode(ctx context.Context, in *SetNetBirdExitNodeRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(emptypb.Empty)
+	err := c.cc.Invoke(ctx, StartedService_SetNetBirdExitNode_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *startedServiceClient) SetNetBirdNetworks(ctx context.Context, in *SetNetBirdNetworksRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(emptypb.Empty)
+	err := c.cc.Invoke(ctx, StartedService_SetNetBirdNetworks_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *startedServiceClient) NetBirdLogin(ctx context.Context, in *NetBirdLoginRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(emptypb.Empty)
+	err := c.cc.Invoke(ctx, StartedService_NetBirdLogin_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *startedServiceClient) NetBirdLogout(ctx context.Context, in *NetBirdLogoutRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(emptypb.Empty)
+	err := c.cc.Invoke(ctx, StartedService_NetBirdLogout_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *startedServiceClient) SubscribeTaildropInbox(ctx context.Context, in *SubscribeTaildropInboxRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[TaildropInbox], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &StartedService_ServiceDesc.Streams[12], StartedService_SubscribeTaildropInbox_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &StartedService_ServiceDesc.Streams[14], StartedService_SubscribeTaildropInbox_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -593,7 +692,7 @@ func (c *startedServiceClient) MarkTaildropInboxRead(ctx context.Context, in *Ma
 
 func (c *startedServiceClient) SendTaildropFiles(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[TaildropSendClientMessage, TaildropSendServerMessage], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &StartedService_ServiceDesc.Streams[13], StartedService_SendTaildropFiles_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &StartedService_ServiceDesc.Streams[15], StartedService_SendTaildropFiles_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -606,7 +705,7 @@ type StartedService_SendTaildropFilesClient = grpc.BidiStreamingClient[TaildropS
 
 func (c *startedServiceClient) DownloadTaildropFile(ctx context.Context, in *DownloadTaildropFileRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[DownloadTaildropFileChunk], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &StartedService_ServiceDesc.Streams[14], StartedService_DownloadTaildropFile_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &StartedService_ServiceDesc.Streams[16], StartedService_DownloadTaildropFile_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -645,7 +744,7 @@ func (c *startedServiceClient) CancelTaildropReceiving(ctx context.Context, in *
 
 func (c *startedServiceClient) ProvideUSBDevices(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[USBProviderMessage, USBServerMessage], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &StartedService_ServiceDesc.Streams[15], StartedService_ProvideUSBDevices_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &StartedService_ServiceDesc.Streams[17], StartedService_ProvideUSBDevices_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -658,7 +757,7 @@ type StartedService_ProvideUSBDevicesClient = grpc.BidiStreamingClient[USBProvid
 
 func (c *startedServiceClient) SubscribeUSBIPServerStatus(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (grpc.ServerStreamingClient[USBIPServerStatusUpdate], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &StartedService_ServiceDesc.Streams[16], StartedService_SubscribeUSBIPServerStatus_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &StartedService_ServiceDesc.Streams[18], StartedService_SubscribeUSBIPServerStatus_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -677,7 +776,7 @@ type StartedService_SubscribeUSBIPServerStatusClient = grpc.ServerStreamingClien
 
 func (c *startedServiceClient) SubscribeOpenConnectStatus(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (grpc.ServerStreamingClient[OpenConnectStatusUpdate], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &StartedService_ServiceDesc.Streams[17], StartedService_SubscribeOpenConnectStatus_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &StartedService_ServiceDesc.Streams[19], StartedService_SubscribeOpenConnectStatus_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -716,7 +815,7 @@ func (c *startedServiceClient) CancelOpenConnectAuthChallenge(ctx context.Contex
 
 func (c *startedServiceClient) SubscribeOpenVPNStatus(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (grpc.ServerStreamingClient[OpenVPNStatusUpdate], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &StartedService_ServiceDesc.Streams[18], StartedService_SubscribeOpenVPNStatus_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &StartedService_ServiceDesc.Streams[20], StartedService_SubscribeOpenVPNStatus_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -755,7 +854,7 @@ func (c *startedServiceClient) CancelOpenVPNChallenge(ctx context.Context, in *V
 
 func (c *startedServiceClient) SubscribeVPNStatus(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (grpc.ServerStreamingClient[VPNStatusUpdate], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &StartedService_ServiceDesc.Streams[19], StartedService_SubscribeVPNStatus_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &StartedService_ServiceDesc.Streams[21], StartedService_SubscribeVPNStatus_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -794,7 +893,7 @@ func (c *startedServiceClient) CancelVPNAuthChallenge(ctx context.Context, in *V
 
 func (c *startedServiceClient) SubscribeNotifications(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (grpc.ServerStreamingClient[NotificationEvent], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &StartedService_ServiceDesc.Streams[20], StartedService_SubscribeNotifications_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &StartedService_ServiceDesc.Streams[22], StartedService_SubscribeNotifications_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -863,7 +962,7 @@ func (c *startedServiceClient) GetOutbounds(ctx context.Context, in *emptypb.Emp
 
 func (c *startedServiceClient) SubscribeDNSQueries(ctx context.Context, in *SubscribeDNSQueriesRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[DnsQueryEvent], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &StartedService_ServiceDesc.Streams[21], StartedService_SubscribeDNSQueries_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &StartedService_ServiceDesc.Streams[23], StartedService_SubscribeDNSQueries_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -1002,7 +1101,7 @@ func (c *startedServiceClient) TailscaleLogin(ctx context.Context, in *Tailscale
 
 func (c *startedServiceClient) StartConnectionTest(ctx context.Context, in *ConnectionTestRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ConnectionTestProgress], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &StartedService_ServiceDesc.Streams[22], StartedService_StartConnectionTest_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &StartedService_ServiceDesc.Streams[24], StartedService_StartConnectionTest_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -1059,6 +1158,26 @@ func (c *startedServiceClient) ClearDNSCache(ctx context.Context, in *emptypb.Em
 	return out, nil
 }
 
+func (c *startedServiceClient) GetMasqueStatus(ctx context.Context, in *MasqueStatusRequest, opts ...grpc.CallOption) (*MasqueEndpointStatus, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(MasqueEndpointStatus)
+	err := c.cc.Invoke(ctx, StartedService_GetMasqueStatus_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *startedServiceClient) MatchRoute(ctx context.Context, in *MatchRouteRequest, opts ...grpc.CallOption) (*MatchRouteResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(MatchRouteResponse)
+	err := c.cc.Invoke(ctx, StartedService_MatchRoute_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // StartedServiceServer is the server API for StartedService service.
 // All implementations must embed UnimplementedStartedServiceServer
 // for forward compatibility.
@@ -1091,6 +1210,12 @@ type StartedServiceServer interface {
 	TailscaleReauthenticate(context.Context, *TailscaleReauthenticateRequest) (*emptypb.Empty, error)
 	GetTailscaleCertificate(context.Context, *TailscaleCertificateRequest) (*TailscaleCertificate, error)
 	StartTailscaleSSHSession(grpc.BidiStreamingServer[TailscaleSSHClientMessage, TailscaleSSHServerMessage]) error
+	SubscribeNetBirdStatus(*NetBirdStatusRequest, grpc.ServerStreamingServer[NetBirdEndpointStatus]) error
+	StartNetBirdPing(*NetBirdPingRequest, grpc.ServerStreamingServer[NetBirdPingResponse]) error
+	SetNetBirdExitNode(context.Context, *SetNetBirdExitNodeRequest) (*emptypb.Empty, error)
+	SetNetBirdNetworks(context.Context, *SetNetBirdNetworksRequest) (*emptypb.Empty, error)
+	NetBirdLogin(context.Context, *NetBirdLoginRequest) (*emptypb.Empty, error)
+	NetBirdLogout(context.Context, *NetBirdLogoutRequest) (*emptypb.Empty, error)
 	SubscribeTaildropInbox(*SubscribeTaildropInboxRequest, grpc.ServerStreamingServer[TaildropInbox]) error
 	MarkTaildropInboxRead(context.Context, *MarkTaildropInboxReadRequest) (*emptypb.Empty, error)
 	SendTaildropFiles(grpc.BidiStreamingServer[TaildropSendClientMessage, TaildropSendServerMessage]) error
@@ -1127,7 +1252,7 @@ type StartedServiceServer interface {
 	GetChainStatus(context.Context, *GetChainStatusRequest) (*ChainState, error)
 	SetChainPositionEnabled(context.Context, *SetChainPositionEnabledRequest) (*SetChainPositionEnabledResponse, error)
 	SetEndpointEnabled(context.Context, *SetEndpointEnabledRequest) (*SetEndpointEnabledResponse, error)
-	// Per-endpoint status snapshots (SPEC 114, SPEC 115): one unary getter per
+	// Per-endpoint status snapshots (SPEC 114, 115, 203): one unary getter per
 	// endpoint type, so GetOutbounds stays a plain node list.
 	GetWireGuardStatus(context.Context, *WireGuardStatusRequest) (*WireGuardEndpointStatus, error)
 	GetTailscaleStatus(context.Context, *TailscaleStatusRequest) (*TailscaleEndpointStatus, error)
@@ -1143,6 +1268,13 @@ type StartedServiceServer interface {
 	// Clears the DNS cache of the running instance, as Clash API
 	// /cache/dns/flush does (SPEC 172).
 	ClearDNSCache(context.Context, *emptypb.Empty) (*emptypb.Empty, error)
+	// The tunnel of one masque-client endpoint (SPEC 203), a status snapshot
+	// like GetWireGuardStatus.
+	GetMasqueStatus(context.Context, *MasqueStatusRequest) (*MasqueEndpointStatus, error)
+	// Which route rule the running core would apply to a described connection
+	// (SPEC 139 §3.7). Nothing is connected to; only appDNS and a `resolve` rule
+	// ask DNS.
+	MatchRoute(context.Context, *MatchRouteRequest) (*MatchRouteResponse, error)
 	mustEmbedUnimplementedStartedServiceServer()
 }
 
@@ -1154,279 +1286,311 @@ type StartedServiceServer interface {
 type UnimplementedStartedServiceServer struct{}
 
 func (UnimplementedStartedServiceServer) GetVersion(context.Context, *emptypb.Empty) (*Version, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetVersion not implemented")
+	return nil, status.Error(codes.Unimplemented, "method GetVersion not implemented")
 }
 
 func (UnimplementedStartedServiceServer) SubscribeServiceStatus(*emptypb.Empty, grpc.ServerStreamingServer[ServiceStatus]) error {
-	return status.Errorf(codes.Unimplemented, "method SubscribeServiceStatus not implemented")
+	return status.Error(codes.Unimplemented, "method SubscribeServiceStatus not implemented")
 }
 
 func (UnimplementedStartedServiceServer) SubscribeLog(*emptypb.Empty, grpc.ServerStreamingServer[Log]) error {
-	return status.Errorf(codes.Unimplemented, "method SubscribeLog not implemented")
+	return status.Error(codes.Unimplemented, "method SubscribeLog not implemented")
 }
 
 func (UnimplementedStartedServiceServer) GetDefaultLogLevel(context.Context, *emptypb.Empty) (*DefaultLogLevel, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetDefaultLogLevel not implemented")
+	return nil, status.Error(codes.Unimplemented, "method GetDefaultLogLevel not implemented")
 }
 
 func (UnimplementedStartedServiceServer) ClearLogs(context.Context, *emptypb.Empty) (*emptypb.Empty, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method ClearLogs not implemented")
+	return nil, status.Error(codes.Unimplemented, "method ClearLogs not implemented")
 }
 
 func (UnimplementedStartedServiceServer) SubscribeStatus(*SubscribeStatusRequest, grpc.ServerStreamingServer[Status]) error {
-	return status.Errorf(codes.Unimplemented, "method SubscribeStatus not implemented")
+	return status.Error(codes.Unimplemented, "method SubscribeStatus not implemented")
 }
 
 func (UnimplementedStartedServiceServer) SubscribeGroups(*emptypb.Empty, grpc.ServerStreamingServer[Groups]) error {
-	return status.Errorf(codes.Unimplemented, "method SubscribeGroups not implemented")
+	return status.Error(codes.Unimplemented, "method SubscribeGroups not implemented")
 }
 
 func (UnimplementedStartedServiceServer) GetClashModeStatus(context.Context, *emptypb.Empty) (*ClashModeStatus, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetClashModeStatus not implemented")
+	return nil, status.Error(codes.Unimplemented, "method GetClashModeStatus not implemented")
 }
 
 func (UnimplementedStartedServiceServer) SubscribeClashMode(*emptypb.Empty, grpc.ServerStreamingServer[ClashMode]) error {
-	return status.Errorf(codes.Unimplemented, "method SubscribeClashMode not implemented")
+	return status.Error(codes.Unimplemented, "method SubscribeClashMode not implemented")
 }
 
 func (UnimplementedStartedServiceServer) SetClashMode(context.Context, *ClashMode) (*emptypb.Empty, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method SetClashMode not implemented")
+	return nil, status.Error(codes.Unimplemented, "method SetClashMode not implemented")
 }
 
 func (UnimplementedStartedServiceServer) URLTest(context.Context, *URLTestRequest) (*emptypb.Empty, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method URLTest not implemented")
+	return nil, status.Error(codes.Unimplemented, "method URLTest not implemented")
 }
 
 func (UnimplementedStartedServiceServer) SelectOutbound(context.Context, *SelectOutboundRequest) (*emptypb.Empty, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method SelectOutbound not implemented")
+	return nil, status.Error(codes.Unimplemented, "method SelectOutbound not implemented")
 }
 
 func (UnimplementedStartedServiceServer) SetGroupExpand(context.Context, *SetGroupExpandRequest) (*emptypb.Empty, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method SetGroupExpand not implemented")
+	return nil, status.Error(codes.Unimplemented, "method SetGroupExpand not implemented")
 }
 
 func (UnimplementedStartedServiceServer) SubscribeConnections(*SubscribeConnectionsRequest, grpc.ServerStreamingServer[ConnectionEvents]) error {
-	return status.Errorf(codes.Unimplemented, "method SubscribeConnections not implemented")
+	return status.Error(codes.Unimplemented, "method SubscribeConnections not implemented")
 }
 
 func (UnimplementedStartedServiceServer) CloseConnection(context.Context, *CloseConnectionRequest) (*emptypb.Empty, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method CloseConnection not implemented")
+	return nil, status.Error(codes.Unimplemented, "method CloseConnection not implemented")
 }
 
 func (UnimplementedStartedServiceServer) CloseAllConnections(context.Context, *emptypb.Empty) (*emptypb.Empty, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method CloseAllConnections not implemented")
+	return nil, status.Error(codes.Unimplemented, "method CloseAllConnections not implemented")
 }
 
 func (UnimplementedStartedServiceServer) GetDeprecatedWarnings(context.Context, *emptypb.Empty) (*DeprecatedWarnings, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetDeprecatedWarnings not implemented")
+	return nil, status.Error(codes.Unimplemented, "method GetDeprecatedWarnings not implemented")
 }
 
 func (UnimplementedStartedServiceServer) GetStartedAt(context.Context, *emptypb.Empty) (*StartedAt, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetStartedAt not implemented")
+	return nil, status.Error(codes.Unimplemented, "method GetStartedAt not implemented")
 }
 
 func (UnimplementedStartedServiceServer) SubscribeOutbounds(*emptypb.Empty, grpc.ServerStreamingServer[OutboundList]) error {
-	return status.Errorf(codes.Unimplemented, "method SubscribeOutbounds not implemented")
+	return status.Error(codes.Unimplemented, "method SubscribeOutbounds not implemented")
 }
 
 func (UnimplementedStartedServiceServer) StartNetworkQualityTest(*NetworkQualityTestRequest, grpc.ServerStreamingServer[NetworkQualityTestProgress]) error {
-	return status.Errorf(codes.Unimplemented, "method StartNetworkQualityTest not implemented")
+	return status.Error(codes.Unimplemented, "method StartNetworkQualityTest not implemented")
 }
 
 func (UnimplementedStartedServiceServer) StartSTUNTest(*STUNTestRequest, grpc.ServerStreamingServer[STUNTestProgress]) error {
-	return status.Errorf(codes.Unimplemented, "method StartSTUNTest not implemented")
+	return status.Error(codes.Unimplemented, "method StartSTUNTest not implemented")
 }
 
 func (UnimplementedStartedServiceServer) SubscribeTailscaleStatus(*emptypb.Empty, grpc.ServerStreamingServer[TailscaleStatusUpdate]) error {
-	return status.Errorf(codes.Unimplemented, "method SubscribeTailscaleStatus not implemented")
+	return status.Error(codes.Unimplemented, "method SubscribeTailscaleStatus not implemented")
 }
 
 func (UnimplementedStartedServiceServer) StartTailscalePing(*TailscalePingRequest, grpc.ServerStreamingServer[TailscalePingResponse]) error {
-	return status.Errorf(codes.Unimplemented, "method StartTailscalePing not implemented")
+	return status.Error(codes.Unimplemented, "method StartTailscalePing not implemented")
 }
 
 func (UnimplementedStartedServiceServer) SetTailscaleExitNode(context.Context, *SetTailscaleExitNodeRequest) (*emptypb.Empty, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method SetTailscaleExitNode not implemented")
+	return nil, status.Error(codes.Unimplemented, "method SetTailscaleExitNode not implemented")
 }
 
 func (UnimplementedStartedServiceServer) TailscaleLogout(context.Context, *TailscaleLogoutRequest) (*emptypb.Empty, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method TailscaleLogout not implemented")
+	return nil, status.Error(codes.Unimplemented, "method TailscaleLogout not implemented")
 }
 
 func (UnimplementedStartedServiceServer) TailscaleReauthenticate(context.Context, *TailscaleReauthenticateRequest) (*emptypb.Empty, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method TailscaleReauthenticate not implemented")
+	return nil, status.Error(codes.Unimplemented, "method TailscaleReauthenticate not implemented")
 }
 
 func (UnimplementedStartedServiceServer) GetTailscaleCertificate(context.Context, *TailscaleCertificateRequest) (*TailscaleCertificate, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetTailscaleCertificate not implemented")
+	return nil, status.Error(codes.Unimplemented, "method GetTailscaleCertificate not implemented")
 }
 
 func (UnimplementedStartedServiceServer) StartTailscaleSSHSession(grpc.BidiStreamingServer[TailscaleSSHClientMessage, TailscaleSSHServerMessage]) error {
-	return status.Errorf(codes.Unimplemented, "method StartTailscaleSSHSession not implemented")
+	return status.Error(codes.Unimplemented, "method StartTailscaleSSHSession not implemented")
+}
+
+func (UnimplementedStartedServiceServer) SubscribeNetBirdStatus(*NetBirdStatusRequest, grpc.ServerStreamingServer[NetBirdEndpointStatus]) error {
+	return status.Error(codes.Unimplemented, "method SubscribeNetBirdStatus not implemented")
+}
+
+func (UnimplementedStartedServiceServer) StartNetBirdPing(*NetBirdPingRequest, grpc.ServerStreamingServer[NetBirdPingResponse]) error {
+	return status.Error(codes.Unimplemented, "method StartNetBirdPing not implemented")
+}
+
+func (UnimplementedStartedServiceServer) SetNetBirdExitNode(context.Context, *SetNetBirdExitNodeRequest) (*emptypb.Empty, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetNetBirdExitNode not implemented")
+}
+
+func (UnimplementedStartedServiceServer) SetNetBirdNetworks(context.Context, *SetNetBirdNetworksRequest) (*emptypb.Empty, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetNetBirdNetworks not implemented")
+}
+
+func (UnimplementedStartedServiceServer) NetBirdLogin(context.Context, *NetBirdLoginRequest) (*emptypb.Empty, error) {
+	return nil, status.Error(codes.Unimplemented, "method NetBirdLogin not implemented")
+}
+
+func (UnimplementedStartedServiceServer) NetBirdLogout(context.Context, *NetBirdLogoutRequest) (*emptypb.Empty, error) {
+	return nil, status.Error(codes.Unimplemented, "method NetBirdLogout not implemented")
 }
 
 func (UnimplementedStartedServiceServer) SubscribeTaildropInbox(*SubscribeTaildropInboxRequest, grpc.ServerStreamingServer[TaildropInbox]) error {
-	return status.Errorf(codes.Unimplemented, "method SubscribeTaildropInbox not implemented")
+	return status.Error(codes.Unimplemented, "method SubscribeTaildropInbox not implemented")
 }
 
 func (UnimplementedStartedServiceServer) MarkTaildropInboxRead(context.Context, *MarkTaildropInboxReadRequest) (*emptypb.Empty, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method MarkTaildropInboxRead not implemented")
+	return nil, status.Error(codes.Unimplemented, "method MarkTaildropInboxRead not implemented")
 }
 
 func (UnimplementedStartedServiceServer) SendTaildropFiles(grpc.BidiStreamingServer[TaildropSendClientMessage, TaildropSendServerMessage]) error {
-	return status.Errorf(codes.Unimplemented, "method SendTaildropFiles not implemented")
+	return status.Error(codes.Unimplemented, "method SendTaildropFiles not implemented")
 }
 
 func (UnimplementedStartedServiceServer) DownloadTaildropFile(*DownloadTaildropFileRequest, grpc.ServerStreamingServer[DownloadTaildropFileChunk]) error {
-	return status.Errorf(codes.Unimplemented, "method DownloadTaildropFile not implemented")
+	return status.Error(codes.Unimplemented, "method DownloadTaildropFile not implemented")
 }
 
 func (UnimplementedStartedServiceServer) DeleteTaildropFile(context.Context, *DeleteTaildropFileRequest) (*emptypb.Empty, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method DeleteTaildropFile not implemented")
+	return nil, status.Error(codes.Unimplemented, "method DeleteTaildropFile not implemented")
 }
 
 func (UnimplementedStartedServiceServer) CancelTaildropReceiving(context.Context, *CancelTaildropReceivingRequest) (*emptypb.Empty, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method CancelTaildropReceiving not implemented")
+	return nil, status.Error(codes.Unimplemented, "method CancelTaildropReceiving not implemented")
 }
 
 func (UnimplementedStartedServiceServer) ProvideUSBDevices(grpc.BidiStreamingServer[USBProviderMessage, USBServerMessage]) error {
-	return status.Errorf(codes.Unimplemented, "method ProvideUSBDevices not implemented")
+	return status.Error(codes.Unimplemented, "method ProvideUSBDevices not implemented")
 }
 
 func (UnimplementedStartedServiceServer) SubscribeUSBIPServerStatus(*emptypb.Empty, grpc.ServerStreamingServer[USBIPServerStatusUpdate]) error {
-	return status.Errorf(codes.Unimplemented, "method SubscribeUSBIPServerStatus not implemented")
+	return status.Error(codes.Unimplemented, "method SubscribeUSBIPServerStatus not implemented")
 }
 
 func (UnimplementedStartedServiceServer) SubscribeOpenConnectStatus(*emptypb.Empty, grpc.ServerStreamingServer[OpenConnectStatusUpdate]) error {
-	return status.Errorf(codes.Unimplemented, "method SubscribeOpenConnectStatus not implemented")
+	return status.Error(codes.Unimplemented, "method SubscribeOpenConnectStatus not implemented")
 }
 
 func (UnimplementedStartedServiceServer) SubmitOpenConnectAuthResponse(context.Context, *VPNAuthResponseSubmission) (*emptypb.Empty, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method SubmitOpenConnectAuthResponse not implemented")
+	return nil, status.Error(codes.Unimplemented, "method SubmitOpenConnectAuthResponse not implemented")
 }
 
 func (UnimplementedStartedServiceServer) CancelOpenConnectAuthChallenge(context.Context, *VPNAuthChallengeCancel) (*emptypb.Empty, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method CancelOpenConnectAuthChallenge not implemented")
+	return nil, status.Error(codes.Unimplemented, "method CancelOpenConnectAuthChallenge not implemented")
 }
 
 func (UnimplementedStartedServiceServer) SubscribeOpenVPNStatus(*emptypb.Empty, grpc.ServerStreamingServer[OpenVPNStatusUpdate]) error {
-	return status.Errorf(codes.Unimplemented, "method SubscribeOpenVPNStatus not implemented")
+	return status.Error(codes.Unimplemented, "method SubscribeOpenVPNStatus not implemented")
 }
 
 func (UnimplementedStartedServiceServer) SubmitOpenVPNChallengeResponse(context.Context, *OpenVPNChallengeSubmission) (*emptypb.Empty, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method SubmitOpenVPNChallengeResponse not implemented")
+	return nil, status.Error(codes.Unimplemented, "method SubmitOpenVPNChallengeResponse not implemented")
 }
 
 func (UnimplementedStartedServiceServer) CancelOpenVPNChallenge(context.Context, *VPNAuthChallengeCancel) (*emptypb.Empty, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method CancelOpenVPNChallenge not implemented")
+	return nil, status.Error(codes.Unimplemented, "method CancelOpenVPNChallenge not implemented")
 }
 
 func (UnimplementedStartedServiceServer) SubscribeVPNStatus(*emptypb.Empty, grpc.ServerStreamingServer[VPNStatusUpdate]) error {
-	return status.Errorf(codes.Unimplemented, "method SubscribeVPNStatus not implemented")
+	return status.Error(codes.Unimplemented, "method SubscribeVPNStatus not implemented")
 }
 
 func (UnimplementedStartedServiceServer) SubmitVPNAuthResponse(context.Context, *VPNAuthResponseSubmission) (*emptypb.Empty, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method SubmitVPNAuthResponse not implemented")
+	return nil, status.Error(codes.Unimplemented, "method SubmitVPNAuthResponse not implemented")
 }
 
 func (UnimplementedStartedServiceServer) CancelVPNAuthChallenge(context.Context, *VPNAuthChallengeCancel) (*emptypb.Empty, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method CancelVPNAuthChallenge not implemented")
+	return nil, status.Error(codes.Unimplemented, "method CancelVPNAuthChallenge not implemented")
 }
 
 func (UnimplementedStartedServiceServer) SubscribeNotifications(*emptypb.Empty, grpc.ServerStreamingServer[NotificationEvent]) error {
-	return status.Errorf(codes.Unimplemented, "method SubscribeNotifications not implemented")
+	return status.Error(codes.Unimplemented, "method SubscribeNotifications not implemented")
 }
 
 func (UnimplementedStartedServiceServer) URLTestOutbound(context.Context, *URLTestOutboundRequest) (*URLTestOutboundResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method URLTestOutbound not implemented")
+	return nil, status.Error(codes.Unimplemented, "method URLTestOutbound not implemented")
 }
 
 func (UnimplementedStartedServiceServer) GetRules(context.Context, *emptypb.Empty) (*RuleList, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetRules not implemented")
+	return nil, status.Error(codes.Unimplemented, "method GetRules not implemented")
 }
 
 func (UnimplementedStartedServiceServer) GetGroups(context.Context, *emptypb.Empty) (*Groups, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetGroups not implemented")
+	return nil, status.Error(codes.Unimplemented, "method GetGroups not implemented")
 }
 
 func (UnimplementedStartedServiceServer) GetGroup(context.Context, *GetGroupRequest) (*Group, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetGroup not implemented")
+	return nil, status.Error(codes.Unimplemented, "method GetGroup not implemented")
 }
 
 func (UnimplementedStartedServiceServer) GetOutbounds(context.Context, *emptypb.Empty) (*OutboundList, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetOutbounds not implemented")
+	return nil, status.Error(codes.Unimplemented, "method GetOutbounds not implemented")
 }
 
 func (UnimplementedStartedServiceServer) SubscribeDNSQueries(*SubscribeDNSQueriesRequest, grpc.ServerStreamingServer[DnsQueryEvent]) error {
-	return status.Errorf(codes.Unimplemented, "method SubscribeDNSQueries not implemented")
+	return status.Error(codes.Unimplemented, "method SubscribeDNSQueries not implemented")
 }
 
 func (UnimplementedStartedServiceServer) GetPool(context.Context, *GetPoolRequest) (*PoolList, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetPool not implemented")
+	return nil, status.Error(codes.Unimplemented, "method GetPool not implemented")
 }
 
 func (UnimplementedStartedServiceServer) GetDNSGroups(context.Context, *emptypb.Empty) (*DnsGroupList, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetDNSGroups not implemented")
+	return nil, status.Error(codes.Unimplemented, "method GetDNSGroups not implemented")
 }
 
 func (UnimplementedStartedServiceServer) GetRunningConfig(context.Context, *emptypb.Empty) (*RunningConfig, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetRunningConfig not implemented")
+	return nil, status.Error(codes.Unimplemented, "method GetRunningConfig not implemented")
 }
 
 func (UnimplementedStartedServiceServer) GetURLViaOutbound(context.Context, *GetURLViaOutboundRequest) (*GetURLViaOutboundResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetURLViaOutbound not implemented")
+	return nil, status.Error(codes.Unimplemented, "method GetURLViaOutbound not implemented")
 }
 
 func (UnimplementedStartedServiceServer) GetEffectiveConfig(context.Context, *emptypb.Empty) (*RunningConfig, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetEffectiveConfig not implemented")
+	return nil, status.Error(codes.Unimplemented, "method GetEffectiveConfig not implemented")
 }
 
 func (UnimplementedStartedServiceServer) GetOutboundConfig(context.Context, *GetOutboundConfigRequest) (*OutboundConfig, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetOutboundConfig not implemented")
+	return nil, status.Error(codes.Unimplemented, "method GetOutboundConfig not implemented")
 }
 
 func (UnimplementedStartedServiceServer) GetChainStatus(context.Context, *GetChainStatusRequest) (*ChainState, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetChainStatus not implemented")
+	return nil, status.Error(codes.Unimplemented, "method GetChainStatus not implemented")
 }
 
 func (UnimplementedStartedServiceServer) SetChainPositionEnabled(context.Context, *SetChainPositionEnabledRequest) (*SetChainPositionEnabledResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method SetChainPositionEnabled not implemented")
+	return nil, status.Error(codes.Unimplemented, "method SetChainPositionEnabled not implemented")
 }
 
 func (UnimplementedStartedServiceServer) SetEndpointEnabled(context.Context, *SetEndpointEnabledRequest) (*SetEndpointEnabledResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method SetEndpointEnabled not implemented")
+	return nil, status.Error(codes.Unimplemented, "method SetEndpointEnabled not implemented")
 }
 
 func (UnimplementedStartedServiceServer) GetWireGuardStatus(context.Context, *WireGuardStatusRequest) (*WireGuardEndpointStatus, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetWireGuardStatus not implemented")
+	return nil, status.Error(codes.Unimplemented, "method GetWireGuardStatus not implemented")
 }
 
 func (UnimplementedStartedServiceServer) GetTailscaleStatus(context.Context, *TailscaleStatusRequest) (*TailscaleEndpointStatus, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetTailscaleStatus not implemented")
+	return nil, status.Error(codes.Unimplemented, "method GetTailscaleStatus not implemented")
 }
 
 func (UnimplementedStartedServiceServer) TailscaleLogin(context.Context, *TailscaleLoginRequest) (*emptypb.Empty, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method TailscaleLogin not implemented")
+	return nil, status.Error(codes.Unimplemented, "method TailscaleLogin not implemented")
 }
 
 func (UnimplementedStartedServiceServer) StartConnectionTest(*ConnectionTestRequest, grpc.ServerStreamingServer[ConnectionTestProgress]) error {
-	return status.Errorf(codes.Unimplemented, "method StartConnectionTest not implemented")
+	return status.Error(codes.Unimplemented, "method StartConnectionTest not implemented")
 }
 
 func (UnimplementedStartedServiceServer) SetImpair(context.Context, *SetImpairRequest) (*ImpairStatus, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method SetImpair not implemented")
+	return nil, status.Error(codes.Unimplemented, "method SetImpair not implemented")
 }
 
 func (UnimplementedStartedServiceServer) ScheduleImpair(context.Context, *ScheduleImpairRequest) (*ImpairStatus, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method ScheduleImpair not implemented")
+	return nil, status.Error(codes.Unimplemented, "method ScheduleImpair not implemented")
 }
 
 func (UnimplementedStartedServiceServer) GetImpairStatus(context.Context, *ImpairStatusRequest) (*ImpairStatus, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetImpairStatus not implemented")
+	return nil, status.Error(codes.Unimplemented, "method GetImpairStatus not implemented")
 }
 
 func (UnimplementedStartedServiceServer) ClearDNSCache(context.Context, *emptypb.Empty) (*emptypb.Empty, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method ClearDNSCache not implemented")
+	return nil, status.Error(codes.Unimplemented, "method ClearDNSCache not implemented")
+}
+
+func (UnimplementedStartedServiceServer) GetMasqueStatus(context.Context, *MasqueStatusRequest) (*MasqueEndpointStatus, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetMasqueStatus not implemented")
+}
+
+func (UnimplementedStartedServiceServer) MatchRoute(context.Context, *MatchRouteRequest) (*MatchRouteResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method MatchRoute not implemented")
 }
 func (UnimplementedStartedServiceServer) mustEmbedUnimplementedStartedServiceServer() {}
 func (UnimplementedStartedServiceServer) testEmbeddedByValue()                        {}
@@ -1439,7 +1603,7 @@ type UnsafeStartedServiceServer interface {
 }
 
 func RegisterStartedServiceServer(s grpc.ServiceRegistrar, srv StartedServiceServer) {
-	// If the following call pancis, it indicates UnimplementedStartedServiceServer was
+	// If the following call panics, it indicates UnimplementedStartedServiceServer was
 	// embedded by pointer and is nil.  This will cause panics if an
 	// unimplemented method is ever invoked, so we test this at initialization
 	// time to prevent it from happening at runtime later due to I/O.
@@ -1864,6 +2028,100 @@ func _StartedService_StartTailscaleSSHSession_Handler(srv interface{}, stream gr
 
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type StartedService_StartTailscaleSSHSessionServer = grpc.BidiStreamingServer[TailscaleSSHClientMessage, TailscaleSSHServerMessage]
+
+func _StartedService_SubscribeNetBirdStatus_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(NetBirdStatusRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(StartedServiceServer).SubscribeNetBirdStatus(m, &grpc.GenericServerStream[NetBirdStatusRequest, NetBirdEndpointStatus]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type StartedService_SubscribeNetBirdStatusServer = grpc.ServerStreamingServer[NetBirdEndpointStatus]
+
+func _StartedService_StartNetBirdPing_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(NetBirdPingRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(StartedServiceServer).StartNetBirdPing(m, &grpc.GenericServerStream[NetBirdPingRequest, NetBirdPingResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type StartedService_StartNetBirdPingServer = grpc.ServerStreamingServer[NetBirdPingResponse]
+
+func _StartedService_SetNetBirdExitNode_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetNetBirdExitNodeRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(StartedServiceServer).SetNetBirdExitNode(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: StartedService_SetNetBirdExitNode_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(StartedServiceServer).SetNetBirdExitNode(ctx, req.(*SetNetBirdExitNodeRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _StartedService_SetNetBirdNetworks_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetNetBirdNetworksRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(StartedServiceServer).SetNetBirdNetworks(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: StartedService_SetNetBirdNetworks_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(StartedServiceServer).SetNetBirdNetworks(ctx, req.(*SetNetBirdNetworksRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _StartedService_NetBirdLogin_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(NetBirdLoginRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(StartedServiceServer).NetBirdLogin(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: StartedService_NetBirdLogin_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(StartedServiceServer).NetBirdLogin(ctx, req.(*NetBirdLoginRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _StartedService_NetBirdLogout_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(NetBirdLogoutRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(StartedServiceServer).NetBirdLogout(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: StartedService_NetBirdLogout_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(StartedServiceServer).NetBirdLogout(ctx, req.(*NetBirdLogoutRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
 
 func _StartedService_SubscribeTaildropInbox_Handler(srv interface{}, stream grpc.ServerStream) error {
 	m := new(SubscribeTaildropInboxRequest)
@@ -2518,6 +2776,42 @@ func _StartedService_ClearDNSCache_Handler(srv interface{}, ctx context.Context,
 	return interceptor(ctx, in, info, handler)
 }
 
+func _StartedService_GetMasqueStatus_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MasqueStatusRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(StartedServiceServer).GetMasqueStatus(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: StartedService_GetMasqueStatus_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(StartedServiceServer).GetMasqueStatus(ctx, req.(*MasqueStatusRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _StartedService_MatchRoute_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MatchRouteRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(StartedServiceServer).MatchRoute(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: StartedService_MatchRoute_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(StartedServiceServer).MatchRoute(ctx, req.(*MatchRouteRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // StartedService_ServiceDesc is the grpc.ServiceDesc for StartedService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -2588,6 +2882,22 @@ var StartedService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetTailscaleCertificate",
 			Handler:    _StartedService_GetTailscaleCertificate_Handler,
+		},
+		{
+			MethodName: "SetNetBirdExitNode",
+			Handler:    _StartedService_SetNetBirdExitNode_Handler,
+		},
+		{
+			MethodName: "SetNetBirdNetworks",
+			Handler:    _StartedService_SetNetBirdNetworks_Handler,
+		},
+		{
+			MethodName: "NetBirdLogin",
+			Handler:    _StartedService_NetBirdLogin_Handler,
+		},
+		{
+			MethodName: "NetBirdLogout",
+			Handler:    _StartedService_NetBirdLogout_Handler,
 		},
 		{
 			MethodName: "MarkTaildropInboxRead",
@@ -2709,6 +3019,14 @@ var StartedService_ServiceDesc = grpc.ServiceDesc{
 			MethodName: "ClearDNSCache",
 			Handler:    _StartedService_ClearDNSCache_Handler,
 		},
+		{
+			MethodName: "GetMasqueStatus",
+			Handler:    _StartedService_GetMasqueStatus_Handler,
+		},
+		{
+			MethodName: "MatchRoute",
+			Handler:    _StartedService_MatchRoute_Handler,
+		},
 	},
 	Streams: []grpc.StreamDesc{
 		{
@@ -2771,6 +3089,16 @@ var StartedService_ServiceDesc = grpc.ServiceDesc{
 			Handler:       _StartedService_StartTailscaleSSHSession_Handler,
 			ServerStreams: true,
 			ClientStreams: true,
+		},
+		{
+			StreamName:    "SubscribeNetBirdStatus",
+			Handler:       _StartedService_SubscribeNetBirdStatus_Handler,
+			ServerStreams: true,
+		},
+		{
+			StreamName:    "StartNetBirdPing",
+			Handler:       _StartedService_StartNetBirdPing_Handler,
+			ServerStreams: true,
 		},
 		{
 			StreamName:    "SubscribeTaildropInbox",

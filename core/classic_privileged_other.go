@@ -21,6 +21,9 @@ func (ac *AppController) privilegedCoreCopyGate() (string, error) {
 // notifyPrivilegedCopyAfterCoreUpdate — копии для старта с TUN вне macOS нет.
 func (ac *AppController) notifyPrivilegedCopyAfterCoreUpdate() {}
 
+// classicNewerCopyVersion — защищённой копии нет: classic запускает ядро лаунчера.
+func (ac *AppController) classicNewerCopyVersion() string { return "" }
+
 // classicElevatedUsesCopy — защищённой копии вне macOS и Windows x64/arm64 нет.
 func classicElevatedUsesCopy() bool { return false }
 

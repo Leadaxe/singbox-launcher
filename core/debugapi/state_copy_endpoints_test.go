@@ -25,6 +25,7 @@ type copyFacade struct {
 }
 
 func (f *copyFacade) GetLayout() paths.Layout                       { return paths.Layout{} }
+func (f *copyFacade) GetConfigPath() string                         { return "" }
 func (f *copyFacade) LoadState() (*state.State, error)              { return state.Load(f.path) }
 func (f *copyFacade) LoadTemplate() (*template.TemplateData, error) { return f.td, nil }
 func (f *copyFacade) RebuildConfigIfDirty() error                   { return nil }

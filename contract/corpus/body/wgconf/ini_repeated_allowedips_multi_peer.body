@@ -1,0 +1,17 @@
+# Повтор AllowedIPs складывается внутри своей [Peer]: строки второй секции в
+# первую не попадают.
+[Interface]
+PrivateKey = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaA=
+Address = 10.0.0.2/32
+
+[Peer]
+PublicKey = bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbA=
+Endpoint = first.example.com:51820
+AllowedIPs = 10.1.0.0/16
+AllowedIPs = 10.2.0.0/16
+
+[Peer]
+PublicKey = ccccccccccccccccccccccccccccccccccccccccccA=
+Endpoint = second.example.com:51821
+AllowedIPs = 10.3.0.0/16
+AllowedIPs = fd03::/64

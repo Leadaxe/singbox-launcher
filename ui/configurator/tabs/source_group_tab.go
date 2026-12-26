@@ -24,11 +24,14 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
+	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/configtypes"
 	corestate "singbox-launcher/core/state"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 	"singbox-launcher/ui/configurator/autogroupform"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
@@ -402,7 +405,7 @@ func (f *groupForm) Build() {
 
 	// Content формы автовыбора ставит на селект режима СВОЙ обработчик
 	// (видимость блока пула) — наш вешается после и зовёт его первым.
-	autoContent := f.autoForm.Content(nil, widget.NewLabel(locale.T("Auto-select mode")))
+	autoContent := f.autoForm.Content("", locale.T("Auto-select mode"))
 	syncMode := f.autoForm.ModeSelect.OnChanged
 	f.autoForm.ModeSelect.OnChanged = func(s string) {
 		if syncMode != nil {
@@ -411,9 +414,8 @@ func (f *groupForm) Build() {
 		f.changed()
 	}
 
-	f.settingsView = container.NewVBox(
-		chainFormRow(locale.T("Group name"), f.tagEntry),
-		widget.NewSeparator(),
+	f.settingsView = fynewidget.NewCards(
+		fynewidget.NewSettingsBlock("", sourceFieldRow(locale.T("Group name"), f.tagEntry)),
 		autoContent,
 	)
 	f.membersView = container.NewVBox(
@@ -461,23 +463,23 @@ func (f *groupForm) rebuildMembers() {
 		cand, missing, _ := f.describe(link)
 
 		num := widget.NewLabel(fmt.Sprintf("%d.", idx+1))
-		name := widget.NewLabel(cand.Name)
+		name := fynewidget.NewIconLabel(nil, cand.Name)
 		// Длинное имя подписки или узла не должно задавать окну ширину
 		// (fyne-label-minwidth-trap).
-		name.Truncation = fyne.TextTruncateEllipsis
+		name.Label.Truncation = fyne.TextTruncateEllipsis
 		if missing {
 			// Сломанная ссылка показывается, а не выбрасывается молча: на
 			// сборке этот член выпадет, и пользователь должен видеть, какой.
-			name.SetText("⚠️ " + cand.Name)
-			name.Importance = widget.DangerImportance
+			name.SetIcon(icons.Warning)
+			name.Label.Importance = widget.DangerImportance
 		}
 		kindText := cand.Kind
 		if cand.Where != "" {
 			kindText += " · " + cand.Where
 		}
-		kind := widget.NewLabel(kindText)
+		kind := fynewidget.NewLabel(kindText)
 		kind.Importance = widget.LowImportance
-		var edit *widget.Button
+		var edit *ttwidget.Button
 		if link.IsContainerLink() && !missing {
 			// Член-контейнер: справа — что он берёт и сколько узлов сейчас;
 			// фильтр правится тем же окном, что при добавлении.
@@ -485,25 +487,25 @@ func (f *groupForm) rebuildMembers() {
 			matched, valid := memberFilterMatch(link, pool)
 			switch {
 			case !valid:
-				name.SetText("⚠️ " + cand.Name)
-				name.Importance = widget.DangerImportance
+				name.SetIcon(icons.Warning)
+				name.Label.Importance = widget.DangerImportance
 				kind.SetText(locale.T("Invalid filter"))
 				kind.Importance = widget.DangerImportance
 			case known && len(matched) == 0:
-				name.SetText("⚠️ " + cand.Name)
-				name.Importance = widget.WarningImportance
+				name.SetIcon(icons.Warning)
+				name.Label.Importance = widget.WarningImportance
 				kind.SetText(containerMemberSummary(link, 0, true) + " · " + locale.T("No nodes match now"))
 				kind.Importance = widget.WarningImportance
 			default:
 				kind.SetText(containerMemberSummary(link, len(matched), known))
 			}
-			edit = widget.NewButtonWithIcon("", theme.DocumentCreateIcon(), func() {
+			edit = fynewidget.NewIconButton(theme.DocumentCreateIcon(), locale.T("Edit"), func() {
 				f.editContainerMember(f.members[idx], idx)
 			})
 			edit.Importance = widget.LowImportance
 		}
 
-		del := widget.NewButtonWithIcon("", theme.DeleteIcon(), func() {
+		del := fynewidget.NewIconButton(theme.DeleteIcon(), locale.T("Delete"), func() {
 			f.members = append(f.members[:idx:idx], f.members[idx+1:]...)
 			f.rebuildMembers()
 			f.changed()
@@ -523,7 +525,7 @@ func (f *groupForm) rebuildMembers() {
 		f.membersBox.Add(row)
 	}
 	if len(f.members) == 0 {
-		empty := widget.NewLabel(locale.T("No members yet — add at least one. An empty group is not put into the config."))
+		empty := fynewidget.NewLabel(locale.T("No members yet — add at least one. An empty group is not put into the config."))
 		empty.Importance = widget.LowImportance
 		empty.Wrapping = fyne.TextWrapWord
 		f.membersBox.Add(empty)
@@ -639,7 +641,7 @@ func (f *groupForm) pickMember() {
 			text += "   —   " + c.Kind
 		}
 		if c.Loop {
-			text += "   ⚠ " + locale.T("leads back here")
+			text += " · " + locale.T("leads back here")
 		}
 		return text
 	}
@@ -696,8 +698,8 @@ func (f *groupForm) pickMember() {
 	list := widget.NewList(
 		func() int { return len(rows) },
 		func() fyne.CanvasObject {
-			label := widget.NewLabel("")
-			label.Truncation = fyne.TextTruncateEllipsis
+			label := fynewidget.NewIconLabel(nil, "")
+			label.Label.Truncation = fyne.TextTruncateEllipsis
 			_, iconBox := detourSmallIcon(nil)
 			left := container.NewHBox(detourSpacer(indentW), iconBox)
 			return container.NewBorder(nil, nil, left, nil, label)
@@ -708,10 +710,10 @@ func (f *groupForm) pickMember() {
 			}
 			row := rows[id]
 			c := obj.(*fyne.Container)
-			label := c.Objects[0].(*widget.Label)
+			label := c.Objects[0].(*fynewidget.IconLabel)
 			left := c.Objects[1].(*fyne.Container)
 			indent := left.Objects[0]
-			icon := left.Objects[1].(*fyne.Container).Objects[0].(*fyne.Container).Objects[0].(*widget.Icon)
+			icon := left.Objects[1].(*fyne.Container).Objects[0].(*fyne.Container).Objects[0].(*fynewidget.Icon)
 			if row.branch != "" {
 				indent.Hide()
 				if open[row.branch] || query != "" {
@@ -719,9 +721,9 @@ func (f *groupForm) pickMember() {
 				} else {
 					icon.SetResource(detourChevronRight)
 				}
-				label.TextStyle = fyne.TextStyle{Bold: true}
-				label.Importance = widget.MediumImportance
-				label.SetText(title(row.branch))
+				label.Label.TextStyle = uitheme.Heading
+				label.Label.Importance = widget.MediumImportance
+				label.Set(nil, title(row.branch))
 				return
 			}
 			if row.top {
@@ -737,12 +739,16 @@ func (f *groupForm) pickMember() {
 			} else {
 				icon.SetResource(nil)
 			}
-			label.TextStyle = fyne.TextStyle{}
-			label.Importance = widget.MediumImportance
+			label.Label.TextStyle = fyne.TextStyle{}
+			label.Label.Importance = widget.MediumImportance
 			if taken || row.cand.Loop {
-				label.Importance = widget.LowImportance
+				label.Label.Importance = widget.LowImportance
 			}
-			label.SetText(leafText(row.cand))
+			var mark fyne.Resource
+			if row.cand.Loop {
+				mark = icons.Warning
+			}
+			label.Set(mark, leafText(row.cand))
 		},
 	)
 
@@ -838,11 +844,11 @@ func groupRowSubtitle(src *wizardmodels.Source, sources []wizardmodels.Source) s
 	if raw == "hold" {
 		raw, tolerance = "fastest", false
 	}
-	icon, mode := "\U0001F590", ""
+	mark, mode := icons.MarkManual, ""
 	if src.Group.GroupType != "selector" {
-		icon, mode = previewURLTestModeIconLabel(raw, tolerance)
+		mark, mode = wizardbusiness.GroupModeLabel(raw, tolerance)
 	}
-	label := fmt.Sprintf("%s [%d]", icon, len(src.Group.Members))
+	label := fmt.Sprintf("%s [%d]", mark, len(src.Group.Members))
 	if mode != "" {
 		label += " " + mode
 	}
@@ -897,8 +903,8 @@ func foldGroupTags(s *wizardmodels.Source) []string {
 
 // sourceRowSubtitle — вторая строка источника в списке Sources, в том же
 // виде, что подзаголовок в списке серверов: у сервера — «протокол·транспорт·
-// защита», у группы — режим и состав, у папки — что это папка, у свёрнутой
-// папки или подписки — какими узлами она стоит в конфиге.
+// защита», у группы — режим и состав, у свёрнутой папки или подписки — какими
+// узлами она стоит в конфиге.
 func sourceRowSubtitle(src *wizardmodels.Source, sources []wizardmodels.Source) string {
 	if src == nil {
 		return ""
@@ -915,14 +921,8 @@ func sourceRowSubtitle(src *wizardmodels.Source, sources []wizardmodels.Source) 
 	case corestate.SourceKindAuto:
 		text = groupRowSubtitle(src, sources)
 	case corestate.SourceKindFolder, corestate.SourceKindSubscription:
-		if src.Kind == corestate.SourceKindFolder {
-			text = "\U0001F4C1 " + locale.T("folder")
-		}
 		if tags := foldGroupTags(src); len(tags) > 0 {
-			if text != "" {
-				text += " · "
-			}
-			text += locale.Tf("folded into %d node(s): %s", len(tags), strings.Join(tags, ", "))
+			text = locale.Tf("folded into %d node(s): %s", len(tags), strings.Join(tags, ", "))
 		}
 	}
 	// Обрезка по числу знаков: строка рисуется canvas.Text без переноса, и

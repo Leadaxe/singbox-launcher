@@ -16,6 +16,8 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
 )
@@ -131,7 +133,7 @@ func ShowDownloadFailedManualWithReason(window fyne.Window, title, reason, downl
 					}
 				}
 			}
-			copyBtn := widget.NewButtonWithIcon("", theme.ContentCopyIcon(), func() {
+			copyBtn := widget.NewButtonWithIcon(locale.T("Copy"), theme.ContentCopyIcon(), func() {
 				fyne.CurrentApp().Clipboard().SetContent(downloadURL)
 			})
 			copyBtn.Importance = widget.LowImportance
@@ -292,7 +294,7 @@ func ShowCommandRetry(window fyne.Window, title, message, command string, openTe
 		})
 		actions := container.NewHBox(layout.NewSpacer(), copyBtn)
 		if openTerminal != nil {
-			termBtn := widget.NewButtonWithIcon(locale.T("Run in Terminal"), theme.ComputerIcon(), func() {
+			termBtn := widget.NewButtonWithIcon(locale.T("Run in Terminal"), icons.Terminal, func() {
 				if err := openTerminal(command); err != nil {
 					debuglog.WarnLog("dialogs: open Terminal: %v", err)
 					dialog.ShowError(err, window)
@@ -400,7 +402,7 @@ func ShowActions(window fyne.Window, title, message string, actions []Action, di
 		content := container.NewVBox(messageScroll(msgLabel, message))
 		for _, act := range actions {
 			if act.Disabled && act.Hint != "" {
-				hint := widget.NewLabel(act.Hint)
+				hint := fynewidget.NewLabel(act.Hint)
 				hint.Wrapping = fyne.TextWrapWord
 				hint.Importance = widget.LowImportance
 				content.Add(hint)

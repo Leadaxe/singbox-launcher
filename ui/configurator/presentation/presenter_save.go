@@ -50,6 +50,7 @@ import (
 	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
+	"singbox-launcher/internal/uitheme"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 )
 
@@ -488,7 +489,7 @@ func (p *WizardPresenter) writeRemoteConfig(windowless bool) (string, error) {
 	registry := services.NewRemoteRegistry(ac.FileService.Layout.Data)
 	if res.Promoted {
 		debuglog.InfoLog("exportRemoteConfig: wrote %s (%d bytes, disabled=%d)", outPath, len(configText), len(res.Disabled))
-		recordLeftOutRules(registry, machineID, outPath, leftOut)
+		p.recordMachineBuild(registry, machineID, outPath, leftOut, res.Rejected)
 		return outPath, nil
 	}
 	// Цикл не заменил файл (Stop / отказ не про узел). Последний кандидат всё
@@ -510,7 +511,7 @@ func (p *WizardPresenter) writeRemoteConfig(windowless bool) (string, error) {
 		return "", err
 	}
 	debuglog.InfoLog("exportRemoteConfig: wrote %s (%d bytes, disabled=%d)", outPath, len(configText), len(res.Disabled))
-	recordLeftOutRules(registry, machineID, outPath, leftOut)
+	p.recordMachineBuild(registry, machineID, outPath, leftOut, res.Rejected)
 	// Отказ ядра — не тихий: файл записан, но машина на Deploy его не примет.
 	// После Stop человек отказ уже видел в диалоге предела.
 	if res.CheckErr != nil && (windowless || !res.StoppedByHuman) {
@@ -519,23 +520,33 @@ func (p *WizardPresenter) writeRemoteConfig(windowless bool) (string, error) {
 	return outPath, nil
 }
 
-// recordLeftOutRules — снятые этой сборкой правила в запись машины: окно ⓘ
-// показывает их и тогда, когда конфиг собрал авто-деплой. Зовётся после каждой
-// записи файла, в том числе отвергнутого ядром.
-func recordLeftOutRules(registry *services.RemoteRegistry, machineID, configPath string, rules []services.LeftOutRule) {
+// recordMachineBuild — запись о сборке в запись машины: снятые правила (окно ⓘ
+// показывает их и тогда, когда конфиг собрал авто-деплой) и настройки, из
+// которых он собран: по ним и после перезапуска видно, что настройки новее.
+// Зовётся после каждой записи файла, в том числе отвергнутого ядром.
+func (p *WizardPresenter) recordMachineBuild(registry *services.RemoteRegistry, machineID, configPath string,
+	rules []services.LeftOutRule, rejected []core.CoreRejection) {
 	raw, err := os.ReadFile(configPath)
 	if err == nil {
 		sum := sha256.Sum256(raw)
-		err = registry.SetLeftOut(machineID, hex.EncodeToString(sum[:]), rules)
+		sha := hex.EncodeToString(sum[:])
+		if err = registry.SetLeftOut(machineID, sha, rules); err == nil {
+			if p.builtFrom != nil {
+				core.ApplyCoreRejections(p.builtFrom, rejected) // эти узлы выключены и в конфиге, и в файле
+			}
+			err = registry.SetBuilt(machineID, services.MachineBuild{ConfigSHA: sha, StatePrint: corestate.SettingsPrint(p.builtFrom)})
+		}
 	}
 	if err != nil {
-		debuglog.WarnLog("exportRemoteConfig: machine %q: left-out rules not recorded: %v", machineID, err)
+		debuglog.WarnLog("exportRemoteConfig: machine %q: the build is not recorded: %v", machineID, err)
 	}
 }
 
 // WriteRemoteConfig — writeRemoteConfig для сборки без окна Мастера
 // (configurator.RebuildMachineConfig, Save choice вкладки Network у Remote).
-func (p *WizardPresenter) WriteRemoteConfig() (string, error) {
+// builtFrom — состояние машины, загруженное в модель; отдаётся сборке насовсем.
+func (p *WizardPresenter) WriteRemoteConfig(builtFrom *corestate.State) (string, error) {
+	p.builtFrom = builtFrom
 	return p.writeRemoteConfig(true)
 }
 
@@ -637,7 +648,7 @@ func (p *WizardPresenter) showRemoteExportDialog(outPath string, losses []wizard
 		scroll := container.NewVScroll(list)
 		scroll.SetMinSize(fyne.NewSize(0, 180))
 		title := widget.NewLabel(locale.T("Build warnings:"))
-		title.TextStyle.Bold = true
+		title.TextStyle = uitheme.Heading
 		body.Add(title)
 		body.Add(scroll)
 		height = 480

@@ -3,6 +3,7 @@
 package core
 
 import (
+	"context"
 	"time"
 
 	"google.golang.org/grpc"
@@ -30,7 +31,8 @@ import (
 func (b *DaemonBackend) superviseConnections() {
 	backoff := time.Second
 	for {
-		if b.ctx.Err() != nil {
+		seen, ok := b.coreUp.wait(b.ctx, nil)
+		if !ok {
 			return
 		}
 		client, err := b.grpcClient()
@@ -50,14 +52,7 @@ func (b *DaemonBackend) superviseConnections() {
 		if err != nil {
 			debuglog.DebugLog("daemon.conns: stream unavailable: %v", err)
 		}
-		select {
-		case <-b.ctx.Done():
-			return
-		case <-time.After(backoff):
-		}
-		if backoff < 10*time.Second {
-			backoff *= 2
-		}
+		backoff = b.coreUp.pause(b.ctx, nil, seen, backoff)
 	}
 }
 
@@ -98,4 +93,29 @@ func (b *DaemonBackend) connSnapshotFuncAny() any {
 // же стрима (traffic.RejectedFunc).
 func (b *DaemonBackend) rejectedFuncAny() any {
 	return tprof.RejectedFunc(b.connTracker.Rejected)
+}
+
+// recentConnections — the connections of the core now, those closed a short time
+// ago too: the first frame of a new subscription has them all. The tracker of
+// the profiler is a second late and knows only the open ones.
+func (b *DaemonBackend) recentConnections(ctx context.Context) ([]tprof.ClashConn, error) {
+	client, err := b.grpcClient()
+	if err != nil {
+		return nil, err
+	}
+	stream, err := client.SubscribeConnections(ctx, &daemonpb.SubscribeConnectionsRequest{Interval: int64(time.Second)})
+	if err != nil {
+		return nil, err
+	}
+	batch, err := stream.Recv()
+	if err != nil {
+		return nil, err
+	}
+	var out []tprof.ClashConn
+	for _, ev := range batch.GetEvents() {
+		if c := ev.GetConnection(); c != nil && ev.GetType() == daemonpb.ConnectionEventType_CONNECTION_EVENT_NEW {
+			out = append(out, tprof.ProtoConnToClash(c))
+		}
+	}
+	return out, nil
 }

@@ -19,6 +19,7 @@ import (
 	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
 )
@@ -37,7 +38,7 @@ const (
 
 // Button — компактная «?» (одна клетка 24×24), открывающая url.
 func Button(url string) fyne.CanvasObject {
-	b := ttwidget.NewButton("?", func() {
+	b := ttwidget.NewButtonWithIcon("", icons.Help, func() {
 		if err := platform.OpenURL(url); err != nil {
 			debuglog.WarnLog("tailscale docs: %s not opened: %v", url, err)
 		}

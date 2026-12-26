@@ -32,11 +32,13 @@ package nodewarn
 
 import (
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/theme"
-	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core/state"
+	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 )
 
 // InfoIconSize — сторона квадрата под иконкой info в строке узла.
@@ -84,7 +86,7 @@ func InfoIcon() fyne.Resource {
 func InfoIconCell() fyne.CanvasObject {
 	return container.NewGridWrap(
 		fyne.NewSize(InfoIconSize, InfoIconSize),
-		widget.NewIcon(InfoIcon()),
+		fynewidget.NewIcon(InfoIcon()),
 	)
 }
 
@@ -95,7 +97,7 @@ func InfoIconCell() fyne.CanvasObject {
 func InfoIconAccentCell() fyne.CanvasObject {
 	return container.NewGridWrap(
 		fyne.NewSize(InfoIconSize+2, InfoIconSize+2),
-		widget.NewIcon(theme.NewColoredResource(theme.InfoIcon(), theme.ColorNamePrimary)),
+		fynewidget.NewIcon(theme.NewColoredResource(theme.InfoIcon(), theme.ColorNamePrimary)),
 	)
 }
 
@@ -110,6 +112,9 @@ func InfoIconAccentCell() fyne.CanvasObject {
 // Обе иконки живут в дереве ВСЕГДА и лишь прячутся: Show/Hide не меняет состав
 // контейнера, а tightSubtitleLayout пропускает скрытые объекты и в MinSize, и
 // в Layout — места невидимый знак не занимает.
+//
+// Ведущее место общее: у узла с проблемой там значок её уровня, а знак уровня
+// из начала текста уходит (SetText).
 type InfoSubtitleLine struct {
 	// Content — готовый контейнер: вставляется туда, где раньше стоял один
 	// текст подстроки.
@@ -121,8 +126,11 @@ type InfoSubtitleLine struct {
 
 // NewInfoSubtitleLine оборачивает объект подстроки (canvas.Text у списков) в
 // строку с местами под иконку слева и справа.
-func NewInfoSubtitleLine(text fyne.CanvasObject) *InfoSubtitleLine {
-	l := &InfoSubtitleLine{lead: InfoIconCell(), trail: InfoIconCell()}
+func NewInfoSubtitleLine(text *canvas.Text) *InfoSubtitleLine {
+	// Значок впереди — с подсказкой: у группы это режим отбора, и словом он
+	// назван не всегда.
+	lead := container.NewGridWrap(fyne.NewSize(InfoIconSize, InfoIconSize), fynewidget.NewTipIcon(InfoIcon()))
+	l := &InfoSubtitleLine{lead: lead, trail: InfoIconCell()}
 	l.lead.Hide()
 	l.trail.Hide()
 	l.Content = container.New(tightSubtitleLayout{gap: infoIconGap}, l.lead, text, l.trail)
@@ -166,6 +174,32 @@ func infoIconSides(in []state.NodeWarning) (lead, trail bool) {
 		return false, true
 	}
 	return true, false
+}
+
+// SetText показывает подстроку text узла с кодами in: знак уровня в её начале
+// («⚠ …», «❌ …») становится значком, info встаёт на своё место.
+func (l *InfoSubtitleLine) SetText(text string, in []state.NodeWarning) {
+	if l == nil {
+		return
+	}
+	mark, rest := icons.SplitMark(text)
+	c := l.Content.(*fyne.Container)
+	t := c.Objects[1].(*canvas.Text)
+	t.Text = rest
+	t.Refresh()
+	l.Update(in)
+	lead := l.lead.(*fyne.Container).Objects[0].(*fynewidget.TipIcon)
+	lead.SetToolTip(icons.MarkTip(text))
+	if mark != nil {
+		lead.SetResource(mark)
+		if l.lead.Visible() {
+			l.trail.Show() // место впереди занято знаком, info — в конец
+		}
+		l.lead.Show()
+	} else {
+		lead.SetResource(InfoIcon())
+	}
+	c.Refresh()
 }
 
 // Update ставит иконку на своё место по кодам узла.

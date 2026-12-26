@@ -99,9 +99,16 @@ func (o ownModel) all() []string {
 }
 
 // forServer — what the chat server is told, the same for a whole step: neither
-// the key nor the address.
+// the key nor the address. With "Go through the L×Box server" on it asks the
+// service itself and gets the key with every request: it does not keep it.
 func (o ownModel) forServer() map[string]any {
-	return map[string]any{"model": o.queue()[0], "auto": true}
+	queue := o.queue()
+	out := map[string]any{"model": queue[0], "auto": true}
+	if o.serverAsks() {
+		s, _ := o.onServer()
+		out["via"], out["service"], out["models"], out["key"] = "server", s.ID, queue, o.Key
+	}
+	return out
 }
 
 var modelPathRe = regexp.MustCompile(`^[\w-][\w.-]*(/[\w-][\w.-]*)*$`)
@@ -212,6 +219,8 @@ type modelCaller struct {
 	// used — a request reached the provider: the model, its tokens (0 — not
 	// said) and the conversation it was made for.
 	used func(model string, tokens int, conversation string)
+	// checking — the way of every request is shown.
+	checking bool
 
 	mu   sync.Mutex
 	ctx  context.Context
@@ -258,6 +267,10 @@ type modelAnswer struct {
 	// give them back when it takes the refusal for a bad key.
 	words string
 	took  time.Duration
+	// model — whom it was asked of. place — the service refused by country.
+	model string
+	place bool
+	sent  *Sent
 }
 
 // ask does a request of the server. A model that refused gives way to the next
@@ -332,21 +345,25 @@ func copyWithout(m map[string]any, field string) map[string]any {
 // aboutKeyRe — the signs the chat server goes by too.
 var aboutKeyRe = regexp.MustCompile(`(?i)UNAUTHENTICATED|API_KEY_INVALID|\b(api|auth)[ _-]?key\b|invalid_api_key`)
 
-// aboutPlaceRe — Google does not work where the person is: none of its models
-// will answer.
-var aboutPlaceRe = regexp.MustCompile(`(?i)location is not supported`)
+// aboutPlaceRe — the service does not work where the request came from: none of
+// its models will answer. Google, of the free limit too; OpenAI and those who
+// answer as it does.
+var aboutPlaceRe = regexp.MustCompile(`(?i)FAILED_PRECONDITION|location is not supported|unsupported_country_region_territory|country, region, or territory not supported`)
 
 // anotherHelps — a limit, an overload, no such model, a request it does not
 // take. A bad key is not accepted by any. A custom address refuses a model that
 // is not paid for or not allowed to this key by 402 and 403.
 func anotherHelps(status int, body []byte, custom bool) bool {
+	if status < 500 && aboutPlaceRe.Match(body) {
+		return false
+	}
 	return custom && (status == http.StatusPaymentRequired || status == http.StatusForbidden) ||
 		status == http.StatusTooManyRequests || status == http.StatusNotFound || status >= 500 ||
 		status == http.StatusBadRequest && !aboutKeyRe.Match(body)
 }
 
 func (m *modelCaller) askOne(ctx context.Context, own ownModel, request, body map[string]any, model string, last, retry bool, conversation string) modelAnswer {
-	none := modelAnswer{event: map[string]any{"id": request["id"], "status": 0, "body": nil}}
+	none := modelAnswer{model: model, event: map[string]any{"id": request["id"], "status": 0, "body": nil}}
 	key, custom := own.Key, own.service().Custom
 	endpoint := own.endpoint(request["path"])
 	if endpoint == "" {
@@ -365,7 +382,9 @@ func (m *modelCaller) askOne(ctx context.Context, own ownModel, request, body ma
 	limited, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
 	for i := 0; ; i++ {
-		status, raw, connected, err := m.post(limited, endpoint, key, data)
+		traced, sent := withSent(limited, m.checking)
+		none.sent = sent
+		status, raw, connected, err := m.post(traced, endpoint, key, data)
 		if err == nil {
 			took := time.Since(began)
 			debuglog.InfoLog("%s %s -> %d, %d ms", modelRequestLabel, model, status, took.Milliseconds())
@@ -374,7 +393,8 @@ func (m *modelCaller) askOne(ctx context.Context, own ownModel, request, body ma
 			return modelAnswer{
 				event: map[string]any{"id": request["id"], "status": status, "body": answer},
 				ok:    status >= 200 && status < 300, another: anotherHelps(status, raw, custom), took: took,
-				words: refusalWords(status, raw, key),
+				words: refusalWords(status, raw, key), model: model, sent: sent,
+				place: status >= 400 && aboutPlaceRe.Match(raw),
 			}
 		}
 		if ctx.Err() != nil {
@@ -619,13 +639,14 @@ type Used struct {
 
 func (u Used) plus(x Used) Used { return Used{u.Requests + x.Requests, u.Tokens + x.Tokens} }
 
-// modelUsage — today by model and in the current conversation; past days are
-// not kept.
+// modelUsage — today by model; past days are not kept. What a conversation has
+// spent is kept with it.
 type modelUsage struct {
-	Day          string          `json:"day"` // by the clock of the computer
-	Models       map[string]Used `json:"models"`
-	Conversation string          `json:"conversation"`
-	Talk         Used            `json:"talk"`
+	Day    string          `json:"day"` // by the clock of the computer
+	Models map[string]Used `json:"models"`
+	// Conversation and Talk — of a build with one conversation.
+	Conversation string `json:"conversation,omitempty"`
+	Talk         *Used  `json:"talk,omitempty"`
 }
 
 func dayOf(t time.Time) string { return t.Local().Format("2006-01-02") }
@@ -641,21 +662,9 @@ func (u modelUsage) on(now time.Time) map[string]Used {
 	return out
 }
 
-func (u modelUsage) in(conversation string) Used {
-	if u.Conversation != conversation {
-		return Used{}
-	}
-	return u.Talk
-}
-
-// plus — one more request. from — whose it is, current — the conversation on
-// the screen: a check and a dropped conversation go to the day only.
-func (u modelUsage) plus(model string, tokens int, now time.Time, from, current string) modelUsage {
-	one := Used{1, tokens}
-	out := modelUsage{Day: dayOf(now), Models: u.on(now), Conversation: current, Talk: u.in(current)}
-	out.Models[model] = out.Models[model].plus(one)
-	if from == current {
-		out.Talk = out.Talk.plus(one)
-	}
+// plus — more requests.
+func (u modelUsage) plus(model string, more Used, now time.Time) modelUsage {
+	out := modelUsage{Day: dayOf(now), Models: u.on(now)}
+	out.Models[model] = out.Models[model].plus(more)
 	return out
 }

@@ -20,6 +20,7 @@ import (
 	"singbox-launcher/api"
 	"singbox-launcher/core/build"
 	"singbox-launcher/core/config"
+	"singbox-launcher/core/config/nodeflow"
 	"singbox-launcher/core/config/subscription"
 	"singbox-launcher/core/debugapi"
 	"singbox-launcher/core/events"
@@ -35,7 +36,7 @@ import (
 
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
 const (
-	configNotFoundMessageText = "⚠️ Configuration file not found!\n\nThe file %s is missing from the bin/ folder.\n\nTo get started:\n1. open ⚙️ Configurator\n2. add subscription URLs in the Sources tab and click Save\n3. click 🔄 Update on this dashboard to fetch and build config\n4. press Start\n"
+	configNotFoundMessageText = "Configuration file not found!\n\nThe file %s is missing from the bin/ folder.\n\nTo get started:\n1. open Configurator\n2. add subscription URLs in the Sources tab and click Save\n3. click Update on this dashboard to fetch and build config\n4. press Start\n"
 )
 
 // AppController - the main structure encapsulating all application state and logic.
@@ -278,6 +279,7 @@ func NewAppController(layout paths.Layout, appIconData, greyIconData, greenIconD
 	// Ключи конфига вне тел узлов (корневой lx) гейтятся той же таблицей
 	// реестра под ядро ЦЕЛИ: своё у local, ядро машины у remote.
 	build.CoreVersionForTarget = ac.coreVersionForTarget
+	nodeflow.RuleSetContentsOf = ac.ruleSetContents
 
 	// SPEC 122: корень каталогов состояния tailnet. Тот же корень
 	// `<DataDir>/bin`, относительно которого лежат локальные .srs — эмиссия
@@ -886,6 +888,17 @@ func (ac *AppController) showPendingQuestion() {
 		fyne.Do(platform.RestoreDockIcon)
 		ac.UIService.ShowMainWindowOrFocusWizard()
 	}
+}
+
+// raiseMainWindow показывает главное окно: диалог на скрытом в трей окне никто
+// не увидит.
+func (ac *AppController) raiseMainWindow() {
+	if !ac.hasUI() {
+		return
+	}
+	fyne.Do(platform.RestoreDockIcon)
+	ac.UIService.ShowMainWindowOrFocusWizard()
+	fyne.Do(ac.UIService.MainWindow.RequestFocus)
 }
 
 // VPNButtonState represents the state of Start/Stop VPN buttons

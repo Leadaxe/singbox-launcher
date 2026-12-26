@@ -1,0 +1,164 @@
+{
+  "endpoints": [
+    {
+      "type": "masque-client",
+      "tag": "all",
+      "server": "162.159.198.2",
+      "server_port": 443,
+      "profile": "cloudflare",
+      "private_key": "cHJpdmF0ZS1rZXk=",
+      "public_key": "cHVibGljLWtleQ==",
+      "address": [
+        "172.16.0.2/32"
+      ],
+      "tls": {
+        "min_version": "1.2",
+        "cipher_suites": [
+          "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256"
+        ],
+        "curve_preferences": [
+          "X25519"
+        ],
+        "handshake_timeout": "5s",
+        "spoof": "decoy.example",
+        "spoof_method": "wrong-ack"
+      }
+    },
+    {
+      "type": "masque-client",
+      "tag": "max-h2",
+      "server": "162.159.198.2",
+      "server_port": 443,
+      "profile": "cloudflare",
+      "private_key": "cHJpdmF0ZS1rZXk=",
+      "public_key": "cHVibGljLWtleQ==",
+      "address": [
+        "172.16.0.2/32"
+      ],
+      "version": 2,
+      "tls": {
+        "max_version": "1.2"
+      }
+    },
+    {
+      "type": "masque-client",
+      "tag": "engine-go",
+      "server": "162.159.198.2",
+      "server_port": 443,
+      "profile": "cloudflare",
+      "private_key": "cHJpdmF0ZS1rZXk=",
+      "public_key": "cHVibGljLWtleQ==",
+      "address": [
+        "172.16.0.2/32"
+      ]
+    },
+    {
+      "type": "masque-client",
+      "tag": "standard-certs",
+      "server": "162.159.198.2",
+      "server_port": 443,
+      "address": [
+        "172.16.0.2/32"
+      ],
+      "headers": {
+        "Host": "masque.example"
+      },
+      "path": "/ip",
+      "tls": {
+        "enabled": true,
+        "certificate_path": "/ca.pem",
+        "client_certificate_path": "/c.pem",
+        "client_key_path": "/k.pem"
+      }
+    },
+    {
+      "type": "masque-client",
+      "tag": "standard-no-sni",
+      "server": "162.159.198.2",
+      "server_port": 443,
+      "address": [
+        "172.16.0.2/32"
+      ],
+      "headers": {
+        "Host": "masque.example"
+      },
+      "path": "/ip",
+      "tls": {
+        "enabled": true,
+        "disable_sni": true
+      }
+    },
+    {
+      "type": "masque-client",
+      "tag": "standard-no-sni-insecure",
+      "server": "162.159.198.2",
+      "server_port": 443,
+      "address": [
+        "172.16.0.2/32"
+      ],
+      "headers": {
+        "Host": "masque.example"
+      },
+      "path": "/ip",
+      "tls": {
+        "enabled": true,
+        "disable_sni": true,
+        "insecure": true
+      }
+    },
+    {
+      "type": "masque-client",
+      "tag": "uri-query",
+      "server": "162.159.198.2",
+      "server_port": 443,
+      "profile": "cloudflare",
+      "private_key": "cHJpdmF0ZS1rZXk=",
+      "public_key": "cHVibGljLWtleQ==",
+      "address": [
+        "172.16.0.2/32"
+      ],
+      "headers": {
+        "Host": "own.example"
+      },
+      "path": "/ip?a=1"
+    },
+    {
+      "type": "masque-client",
+      "tag": "uri-query-root",
+      "server": "162.159.198.2",
+      "server_port": 443,
+      "profile": "cloudflare",
+      "private_key": "cHJpdmF0ZS1rZXk=",
+      "public_key": "cHVibGljLWtleQ==",
+      "address": [
+        "172.16.0.2/32"
+      ],
+      "headers": {
+        "Host": "own.example"
+      },
+      "path": "/?a=1"
+    },
+    {
+      "type": "masque-client",
+      "tag": "dialer",
+      "server": "162.159.198.2",
+      "server_port": 443,
+      "profile": "cloudflare",
+      "private_key": "cHJpdmF0ZS1rZXk=",
+      "public_key": "cHVibGljLWtleQ==",
+      "address": [
+        "172.16.0.2/32"
+      ],
+      "bind_interface": "wlan0",
+      "bind_address_no_port": true,
+      "protect_path": "/run/p",
+      "routing_mark": 1,
+      "reuse_addr": true,
+      "netns": "n",
+      "connect_timeout": "5s",
+      "udp_fragment": false,
+      "domain_strategy": "ipv4_only"
+    }
+  ],
+  "outbounds": []
+}

@@ -121,7 +121,7 @@ func (s *Server) remoteEndpoints() []apiEndpoint {
 		{"DELETE", "/remote/machines/{id}/state/dns/rules", ClassDangerous, true, "Machine: delete one user DNS rule (?key=|index=)", s.handleRemoteStateDNSRules},
 		{"GET", "/remote/machines/{id}/state/servers", ClassRead, true, "Machine: list servers: root ones and folder members", s.handleRemoteStateServers},
 		{"POST", "/remote/machines/{id}/state/servers", ClassDangerous, true, "Machine: add servers from links, .conf, .ovpn, vpn://, JSON (detour optional)", s.handleRemoteStateServers},
-		{"PATCH", "/remote/machines/{id}/state/servers", ClassDangerous, true, "Machine: set or clear detour of one server (?tag=&folder=, {\"detour\":{…}|null})", s.handleRemoteStateServers},
+		{"PATCH", "/remote/machines/{id}/state/servers", ClassDangerous, true, "Machine: set or clear detour or handshake_detour of one server (?tag=&folder=, {\"detour\":{…}|null})", s.handleRemoteStateServers},
 		{"DELETE", "/remote/machines/{id}/state/servers", ClassDangerous, true, "Machine: delete one server (?tag=&folder=)", s.handleRemoteStateServers},
 		{"GET", "/remote/machines/{id}/state/folders", ClassRead, true, "Machine: list folders", s.handleRemoteStateFolders},
 		{"POST", "/remote/machines/{id}/state/folders", ClassDangerous, true, "Machine: create an empty folder", s.handleRemoteStateFolders},
@@ -593,6 +593,10 @@ func (s *Server) handleRemoteHealth(w http.ResponseWriter, r *http.Request) {
 	if h.Reachable && h.TLS != nil {
 		uptime = h.UptimeSeconds
 	}
+	var interrupted any // недоступная машина об этом не сказала
+	if h.Reachable {
+		interrupted = h.InterruptedApply
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"reachable":         h.Reachable,
 		"error":             emptyToNil(h.Err),
@@ -602,7 +606,7 @@ func (s *Server) handleRemoteHealth(w http.ResponseWriter, r *http.Request) {
 		"state_dir":         emptyToNil(h.StateDir),
 		"active_sha":        emptyToNil(h.ActiveSHA),
 		"last_good_sha":     emptyToNil(h.LastGoodSHA),
-		"interrupted_apply": h.InterruptedApply,
+		"interrupted_apply": interrupted,
 		// SPEC 161: остальной паспорт и вердикт версии ядра — то же, что
 		// строка машины и окно Service.
 		"executable":     emptyToNil(h.Executable),

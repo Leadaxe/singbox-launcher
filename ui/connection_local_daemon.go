@@ -7,13 +7,14 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
 	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
 	"singbox-launcher/core"
 	"singbox-launcher/internal/dialogs"
+	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/ui/components"
 )
@@ -58,24 +59,24 @@ func buildDaemonPanel(ac *core.AppController, win fyne.Window, onPaired func()) 
 	// текст — под «?».
 	hintShort := widget.NewLabel(locale.T("The core runs inside a system daemon (sing-box lxd)."))
 	hintShort.Wrapping = fyne.TextWrapWord
-	hintHelp := widget.NewButton("?", func() {
+	hintHelp := fynewidget.NewIconButton(icons.Help, locale.T("Help"), func() {
 		showTextHelpDialog(ac, win, locale.T("Daemon (lxd)"), locale.T(daemonHintText))
 	})
 	hintHelp.Importance = widget.LowImportance
 
 	// Параметр движка, а не службы: в окно Service не входит (SPEC 161 §4.2).
-	stopOnExitCheck := widget.NewCheck(locale.T("Stop VPN when quitting the launcher"), nil)
+	stopOnExitRow, stopOnExitCheck := fynewidget.NewSwitchRow(locale.T("Stop VPN when quitting the launcher"), "", nil)
 	stopOnExitCheck.SetChecked(locale.LoadSettings(binDir).DaemonStopVPNOnExit)
 	stopOnExitCheck.OnChanged = func(checked bool) {
 		if !saveSettings(win, binDir, func(s *locale.Settings) { s.DaemonStopVPNOnExit = checked }) {
-			setCheckQuietly(stopOnExitCheck, !checked)
+			setCheckQuietly(&stopOnExitCheck.Check, !checked)
 		}
 	}
 
 	view, dispose := buildServiceView(ac, win, newLocalServiceSource(ac, win, onPaired), serviceTabAuto)
 	top := container.NewVBox(
 		container.NewBorder(nil, nil, nil, hintHelp, hintShort),
-		stopOnExitCheck,
+		fynewidget.NewSettingsBlock("", stopOnExitRow),
 	)
 	return container.NewBorder(top, nil, nil, nil, view), dispose
 }
@@ -170,7 +171,7 @@ func showCommandHelpDialog(ac *core.AppController, win fyne.Window, title, text,
 	// Терминал — только там, где лаунчер умеет его открыть (macOS); на
 	// Windows команду копируют в консоль администратора.
 	if openTerminal != nil {
-		termBtn := ttwidget.NewButtonWithIcon("", theme.ComputerIcon(), func() {
+		termBtn := ttwidget.NewButtonWithIcon("", icons.Terminal, func() {
 			if err := openTerminal(cmdEntry.Text); err != nil {
 				dialogs.ShowError(win, err)
 			}
@@ -217,7 +218,7 @@ type daemonOps struct {
 // daemonOpResult — строки итога под строкой операции.
 type daemonOpResult struct {
 	status   *widget.Label
-	warnings *widget.Label
+	warnings *fynewidget.IconLabel
 	// fresh — строка «свежего приглашения» (NoInvite), создаётся по
 	// первому такому итогу; freshCmd — её команда.
 	fresh    *fyne.Container
@@ -228,9 +229,9 @@ func (o *daemonOps) newResult() *daemonOpResult {
 	status := widget.NewLabel("")
 	status.Wrapping = fyne.TextWrapWord
 	status.Hide()
-	warnings := widget.NewLabel("")
-	warnings.Wrapping = fyne.TextWrapWord
-	warnings.Importance = widget.WarningImportance
+	warnings := fynewidget.NewIconLabel(icons.Warning, "")
+	warnings.Label.Wrapping = fyne.TextWrapWord
+	warnings.Label.Importance = widget.WarningImportance
 	warnings.Hide()
 	fresh := container.NewVBox()
 	fresh.Hide()
@@ -330,7 +331,7 @@ func (o *daemonOps) showResult(r core.DaemonRunResult, entry *widget.Entry, res 
 	if len(warnings) > 0 {
 		lines := make([]string, 0, len(warnings))
 		for _, w := range warnings {
-			lines = append(lines, "⚠ "+w.DisplayText())
+			lines = append(lines, w.DisplayText())
 		}
 		res.warnings.SetText(strings.Join(lines, "\n"))
 		res.warnings.Show()

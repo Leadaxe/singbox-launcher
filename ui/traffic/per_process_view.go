@@ -13,6 +13,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	tprof "singbox-launcher/internal/traffic"
 	"singbox-launcher/ui/components"
@@ -32,7 +33,7 @@ type perProcessView struct {
 	deps            WindowDeps
 	targetLabel     *widget.Label
 	startStopBtn    *widget.Button
-	statusLine      *widget.Label
+	statusLine      *fynewidget.IconLabel
 	subTabs         *container.AppTabs
 	liveItems       []tprof.TrafficEvent
 	domainsData     []tprof.DomainStats
@@ -58,7 +59,7 @@ func buildPerProcessView(deps WindowDeps, onRefresh func()) *perProcessView {
 	v := &perProcessView{onRefresh: onRefresh, deps: deps}
 
 	v.targetLabel = widget.NewLabel(locale.T("Target: (none)"))
-	v.statusLine = widget.NewLabel("")
+	v.statusLine = fynewidget.NewIconLabel(nil, "")
 	v.startStopBtn = widget.NewButtonWithIcon(locale.T("Pick process…"), theme.MediaPlayIcon(), nil)
 	v.startStopBtn.OnTapped = v.onStartStop
 
@@ -105,13 +106,13 @@ func buildPerProcessView(deps WindowDeps, onRefresh func()) *perProcessView {
 
 	v.domainsList = widget.NewList(
 		func() int { return len(v.domainsData) },
-		func() fyne.CanvasObject { return widget.NewLabel("...") },
+		func() fyne.CanvasObject { return fynewidget.NewIconLabel(nil, "...") },
 		func(i widget.ListItemID, o fyne.CanvasObject) {
 			if i < 0 || i >= len(v.domainsData) {
 				return
 			}
 			d := v.domainsData[i]
-			lbl := o.(*widget.Label)
+			lbl := o.(*fynewidget.IconLabel)
 			// Стрелка вплотную к числу и humanBytes без пробела перед единицей —
 			// как в «By client», где те же стрелки рисуются нормально. Пробел
 			// между стрелкой и числом тема Fyne показывает как «замену» (◆), и
@@ -120,7 +121,7 @@ func buildPerProcessView(deps WindowDeps, onRefresh func()) *perProcessView {
 			if len(d.Issues) > 0 {
 				line = "⚠ " + line
 			}
-			lbl.SetText(line)
+			lbl.SetMarked(line)
 		},
 	)
 	// Клик по строке → карточка домена. Строка тут — свод по всем его
@@ -308,7 +309,7 @@ func buildPerProcessView(deps WindowDeps, onRefresh func()) *perProcessView {
 			if drops > 0 {
 				footer = "  " + locale.Tf("(events dropped: %d)", drops)
 			}
-			v.statusLine.SetText(locale.Tf("⏺ Recording · %s · %d domains · %d IPs · %d ev%s",
+			v.statusLine.Set(icons.Recording, locale.Tf("Recording · %s · %d domains · %d IPs · %d ev%s",
 				active.Duration().Truncate(time.Second), len(v.domainsData), len(v.ipsData), len(v.liveItems), footer))
 			v.swap(true)
 		} else {
@@ -322,10 +323,10 @@ func buildPerProcessView(deps WindowDeps, onRefresh func()) *perProcessView {
 				v.ipsData = nil
 				v.connsData = nil
 				v.savedData = reverseSessions(deps.Profiler.CompletedSessions())
-				v.statusLine.SetText(locale.T("Idle — pick a process and START to begin recording."))
+				v.statusLine.Set(nil, locale.T("Idle — pick a process and START to begin recording."))
 				v.swap(false)
 			} else {
-				v.statusLine.SetText(locale.T("Read-only view of saved session — click START to record a new one."))
+				v.statusLine.Set(nil, locale.T("Read-only view of saved session — click START to record a new one."))
 			}
 		}
 		v.liveList.Refresh()

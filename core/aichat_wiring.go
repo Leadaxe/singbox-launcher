@@ -3,6 +3,8 @@ package core
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"fmt"
 	"net"
 	"net/http"
 	"sync"
@@ -11,6 +13,7 @@ import (
 	"singbox-launcher/core/aichat"
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/debugapi"
+	"singbox-launcher/core/events"
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
@@ -58,12 +61,42 @@ func (ac *AppController) AIChat() *aichat.Controller {
 			VPNOn:    func() bool { return ac.RunningState != nil && ac.RunningState.IsRunning() },
 			Device:   ac.aiChatDevice,
 			Path:     ac.aiChatPath,
+			News:     fetchChatNews,
 		},
-		Guard:     ac.newChatGuard(),
-		Transport: aiChatTransport(),
+		Guard:          ac.newChatGuard(),
+		Transport:      newAIChatRoundTripper(aiChatTransport(), ac.aiChatProxy, true).tellingWay(ac.aiChatWay),
+		ModelTransport: newAIChatRoundTripper(aiChatTransport(), ac.aiChatProxy, false).tellingWay(ac.aiChatWay),
 	})
 	server.EnableAIChat(aiChat)
+	// The same signal as of the auto-update of subscriptions: the VPN of this
+	// computer, not of the machines.
+	if ac.EventBus != nil {
+		chat := aiChat
+		ac.EventBus.Subscribe(events.VpnStateChanged, func(ev events.Event) {
+			if p, ok := ev.Payload.(events.VpnStateChangedPayload); ok && p.Running {
+				go chat.VPNConnected()
+			}
+		})
+	}
 	return aiChat
+}
+
+// fetchChatNews — the news of the L×Box chat, by the way of the check for a new
+// version of the launcher: at every start, from GitHub, then from its mirror.
+func fetchChatNews() ([]byte, error) {
+	var last error
+	for _, address := range []string{aichat.NewsURL, "https://ghfast.top/" + aichat.NewsURL} {
+		data, status, err := GetURLBytes(context.Background(), address, NetworkRequestTimeout)
+		switch {
+		case err != nil:
+			last = err
+		case status != http.StatusOK || !json.Valid(data):
+			last = fmt.Errorf("HTTP %d, not a feed", status)
+		default:
+			return data, nil
+		}
+	}
+	return nil, last
 }
 
 // aiChatMachines — the list of the Remote tab from the disk.
@@ -96,9 +129,9 @@ func (ac *AppController) aiChatDevice() map[string]any {
 	return out
 }
 
-// aiChatPath — by what way a request of the chat goes: its transport takes a
-// proxy only from the environment, never from the settings of the system, so
-// without TUN it goes past the VPN.
+// aiChatPath — by what way a request of the chat goes: through a proxy of the
+// environment, else through the VPN when there is TUN or a local proxy of the
+// core, see aiChatProxy.
 func (ac *AppController) aiChatPath(address string) aichat.PathKind {
 	if req, err := http.NewRequest(http.MethodGet, address, nil); err == nil {
 		if proxy, err := http.ProxyFromEnvironment(req); err == nil && proxy != nil {
@@ -116,7 +149,9 @@ func (ac *AppController) aiChatPath(address string) aichat.PathKind {
 	case err != nil:
 		debuglog.WarnLog("aichat: the way of a request: %v", err)
 		return aichat.PathUnknown
-	case tun:
+	case tun && !isThisComputer(address):
+		return aichat.PathVPN
+	case ac.hasAIChatProxy(address):
 		return aichat.PathVPN
 	default:
 		return aichat.PathOutside
@@ -127,11 +162,11 @@ const aiChatDialTimeout = 15 * time.Second
 
 // aiChatTransport — connections of the chat are not kept: a restart of the VPN
 // leaves dead ones in the pool, and a cut decides which way the chat goes.
-func aiChatTransport() http.RoundTripper {
+func aiChatTransport() *http.Transport {
 	initDarwinTLSRoots()
 	t := defaultSharedTransport.Clone()
 	t.DisableKeepAlives = true
-	t.DialContext = (&net.Dialer{Timeout: aiChatDialTimeout}).DialContext
+	t.DialContext = aiChatDialer((&net.Dialer{Timeout: aiChatDialTimeout}).DialContext)
 	return t
 }
 

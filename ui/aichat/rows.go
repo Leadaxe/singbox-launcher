@@ -11,8 +11,11 @@ import (
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
+	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
 	chatcore "singbox-launcher/core/aichat"
+	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 )
 
@@ -22,8 +25,6 @@ const (
 	userPart = 0.78
 	// answerBarWidth — the line at the left of what the assistant says.
 	answerBarWidth = 3
-	// maxNoteRunes — how long a note to a rating the server takes.
-	maxNoteRunes = 1000
 )
 
 // newRow — parts are those of a batch, see batches.
@@ -33,6 +34,8 @@ func (p *talkPage) newRow(e chatcore.Entry, parts []chatcore.Entry, retry bool) 
 		return p.userRow(e)
 	case chatcore.EntryAnswer:
 		return p.answerRow(e)
+	case chatcore.EntryMessage:
+		return p.messageRow(e)
 	case chatcore.EntryLater:
 		return p.laterRow(e)
 	case chatcore.EntryData:
@@ -43,6 +46,10 @@ func (p *talkPage) newRow(e chatcore.Entry, parts []chatcore.Entry, retry bool) 
 		return p.ratingRow(e)
 	case chatcore.EntryStopped:
 		return line(grayIcon(theme.MediaStopIcon()), locale.T("Stopped"))
+	case chatcore.EntryCompressed:
+		return line(grayIcon(icons.Compress), locale.T("The conversation is compressed"))
+	case chatcore.EntryResumed:
+		return line(resultIcon(true), locale.T(resumedText))
 	case chatcore.EntrySaved, chatcore.EntryUndone, chatcore.EntryVPNBack, chatcore.EntryAsksFirst:
 		icon := grayIcon(theme.InfoIcon())
 		if e.Kind == chatcore.EntryUndone {
@@ -50,6 +57,10 @@ func (p *talkPage) newRow(e chatcore.Entry, parts []chatcore.Entry, retry bool) 
 		}
 		return line(icon, wayBackText(e))
 	default:
+		switch e.Notice {
+		case chatcore.NoticeCompressShort, chatcore.NoticeCompressDone, chatcore.NoticeCompressBusy:
+			return line(grayIcon(icons.Compress), noticeText(e))
+		}
 		return p.noticeRow(e, retry)
 	}
 }
@@ -77,8 +88,45 @@ func (p *talkPage) answerRow(e chatcore.Entry) fyne.CanvasObject {
 	if below != "" && note != "" {
 		below += " · "
 	}
-	return newColumn(0, said(message),
+	column := newColumn(0, said(message))
+	if row := p.createdKeys(e.CreatedKeys(e.Text)); row != nil {
+		column.Add(row)
+	}
+	column.Add(
 		container.NewBorder(nil, nil, nil, container.NewHBox(p.quoteButton(message), p.copyFor(text, note), flag), tight(hint(below+note))))
+	return column
+}
+
+// messageRow — a message of the L×Box team: a card with the name; one written in
+// the name of the assistant looks like its answer. The text is only shown.
+func (p *talkPage) messageRow(e chatcore.Entry) fyne.CanvasObject {
+	text := present(e, e.Text)
+	shown, note := answerLimit.cut(text)
+	message := p.newAnswerText(shown, text)
+	below := container.NewHBox(layout.NewSpacer(), tight(unwrapped(note)), p.quoteButton(message), p.copyFor(text, note))
+	column := newColumn(0)
+	date := hint(messageDate(e))
+	date.Wrapping = fyne.TextWrapOff
+	if e.From == chatcore.FromAssistant {
+		column.Add(said(message))
+	} else {
+		column.Add(container.NewBorder(nil, nil, nil, date, unwrappedBold(teamName())))
+		column.Add(message)
+	}
+	if e.Letter {
+		column.Add(container.New(layout.NewCustomPaddedLayout(0, tightPadding, theme.InnerPadding()-tightPadding, 0), tight(hint(letterNote(e)))))
+	}
+	if b := e.Button; b != nil {
+		button := ttwidget.NewButton(b.Label, func() { openMessageLink(b.URL) }) // l10n-exempt: a text of the server
+		button.SetToolTip(b.URL)
+		column.Add(container.New(layout.NewCustomPaddedLayout(0, 0, theme.InnerPadding(), 0), container.NewHBox(button)))
+	}
+	if e.From == chatcore.FromAssistant {
+		column.Add(container.NewBorder(nil, nil, tight(date), nil, below))
+		return column
+	}
+	column.Add(below)
+	return newPanel(cardStyle, cardPad, column)
 }
 
 // laterRow — a question the assistant promised to ask: a message with a clock.
@@ -107,7 +155,7 @@ func said(content fyne.CanvasObject) fyne.CanvasObject {
 func line(icon fyne.Resource, text string) fyne.CanvasObject { return lineOf(icon, tight(hint(text))) }
 
 func lineOf(icon fyne.Resource, text fyne.CanvasObject) fyne.CanvasObject {
-	small := container.NewGridWrap(fyne.NewSquareSize(smallIcon), widget.NewIcon(icon))
+	small := container.NewGridWrap(fyne.NewSquareSize(smallIcon), fynewidget.NewIcon(icon))
 	return container.NewBorder(nil, nil, beside(small, 2, 2), nil, text)
 }
 
@@ -305,9 +353,9 @@ func blockTitle(calls []chatcore.CallView) fyne.CanvasObject {
 func addLoss(column *fyne.Container, e chatcore.Entry, back string) {
 	asks := e.State == chatcore.CardWaiting
 	texts := newColumn(-theme.InnerPadding())
-	if asks && e.Lost != "" {
+	if lost := lostText(e); asks && lost != "" {
 		texts.Add(bold(locale.T("What will be lost")))
-		texts.Add(wrapped(present(e, e.Lost)))
+		texts.Add(wrapped(lost))
 	}
 	if text := returnText(e); text != "" && (asks || back == "") {
 		label := wrapped(text)
@@ -414,6 +462,13 @@ func (p *talkPage) callRow(e chatcore.Entry, c chatcore.CallView, ref callRef) f
 	}
 	seen := map[string]bool{}
 	for _, u := range c.Uses {
+		if u.Link != "" { // not a key: the words of the person
+			if !seen[u.Link] {
+				seen[u.Link] = true
+				texts.Add(hint(u.Link))
+			}
+			continue
+		}
 		text := locale.Tf("uses key: %s", keyName(u.KeyRef))
 		if u.Host != "" {
 			text = locale.Tf("uses key: %s → %s", keyName(u.KeyRef), u.Host)
@@ -464,7 +519,7 @@ func callStatus(e chatcore.Entry, c chatcore.CallView) fyne.CanvasObject {
 func (p *talkPage) noticeRow(e chatcore.Entry, retry bool) fyne.CanvasObject {
 	icon, style := theme.InfoIcon(), cardStyle
 	switch e.Notice {
-	case chatcore.NoticeOffline, chatcore.NoticeUpstream, chatcore.NoticeStillOffline,
+	case chatcore.NoticeOffline, chatcore.NoticeUpstream, chatcore.NoticeCompressOffline, chatcore.NoticeCompressFailed, chatcore.NoticeStillOffline,
 		chatcore.NoticeOwnModel, chatcore.NoticeUndoFailed, chatcore.NoticeUndoAsk, chatcore.NoticeUndoAskPlain:
 		icon = theme.WarningIcon()
 	case chatcore.NoticeHourLimit, chatcore.NoticeDayLimit, chatcore.NoticeCodeLimit:
@@ -473,25 +528,27 @@ func (p *talkPage) noticeRow(e chatcore.Entry, retry bool) fyne.CanvasObject {
 		icon, style = theme.NewErrorThemedResource(theme.ErrorIcon()), dangerStyle
 	}
 	column := newColumn(0, wrapped(noticeText(e)))
+	asks := p.addOwnFacts(column, e)
 	var action *widget.Button
 	switch e.Notice {
 	case chatcore.NoticeMessage, chatcore.NoticeRevoked:
 	case chatcore.NoticeUndoFailed:
-		action = widget.NewButton(locale.T("Try again"), func() { p.w.chat.UndoStep() })
+		action = widget.NewButton(locale.TN(1, "Try again"), func() { p.w.chat.UndoStep() })
 	case chatcore.NoticeUndoAllFailed:
-		action = widget.NewButton(locale.T("Try again"), func() { p.w.chat.UndoAll() })
+		action = widget.NewButton(locale.TN(1, "Try again"), func() { p.w.chat.UndoAll() })
 	case chatcore.NoticeUndoAsk, chatcore.NoticeUndoAskPlain:
 		action = widget.NewButton(locale.T("Undo changes"), func() { p.w.chat.UndoStep() })
 	default:
 		if retry {
-			action = widget.NewButton(locale.T("Try again"), p.w.chat.Retry)
+			action = widget.NewButton(locale.TN(1, "Try again"), p.w.chat.Retry)
 		}
 	}
 	own := e.Notice == chatcore.NoticeOwnModel && p.view.Own != nil && p.view.Own.On
 	if own && e.RetryAt != nil {
 		column.Add(p.w.retryLine(*e.RetryAt))
 	}
-	if own && retry {
+	if asks { // one question, the other buttons come after "Not now"
+	} else if own && retry {
 		row := container.NewHBox(action)
 		if p.view.HasPromo {
 			row.Add(widget.NewButton(locale.T("Use the promo code"), func() { go p.w.chat.UsePromo() }))
@@ -528,63 +585,25 @@ func (p *talkPage) ratingRow(e chatcore.Entry) fyne.CanvasObject {
 		}
 		return line(theme.NewDisabledResource(icon), locale.T("Thank you, the rating is sent"))
 	}
-	note := widget.NewMultiLineEntry()
-	note.Wrapping = fyne.TextWrapWord
-	note.SetMinRowsVisible(2)
-	note.OnChanged = func(text string) {
-		if r := []rune(text); len(r) > maxNoteRunes {
-			note.SetText(string(r[:maxNoteRunes]))
-		}
-	}
-	field, _ := p.wheel.WrapMultiline(note, note)
-
-	var good, bad, send *widget.Button
-	var chosen *widget.Button // nil — not chosen yet
-	send = widget.NewButton(locale.T("Send"), func() {
-		isGood, all := chosen == good, []*widget.Button{good, bad, send}
-		for _, b := range all {
-			b.Disable()
-		}
-		p.w.background(func() bool { return p.w.chat.Rate(e.ID, isGood, note.Text) }, func(ok bool) {
-			for _, b := range all {
-				b.Enable()
-			}
+	// One click sends it.
+	var good, bad *widget.Button
+	rate := func(isGood bool) {
+		good.Disable()
+		bad.Disable()
+		p.w.background(func() bool { return p.w.chat.Rate(e.ID, isGood) }, func(ok bool) {
 			if !ok {
+				good.Enable()
+				bad.Enable()
 				p.w.tell(locale.T("The rating was not sent. Try again later."))
 			}
 		})
-	})
-	send.Importance = widget.HighImportance
-	more := newColumn(theme.Padding(), field, container.NewHBox(layout.NewSpacer(), send))
-	more.Hide()
-
-	// A second click on the chosen one takes the choice back.
-	choose := func(b *widget.Button) {
-		stick := p.atBottom()
-		if chosen == b {
-			b = nil
-		}
-		chosen = b
-		for _, x := range []*widget.Button{good, bad} {
-			x.Importance = widget.MediumImportance
-			if x == chosen {
-				x.Importance = widget.HighImportance
-			}
-			x.Refresh()
-		}
-		if chosen == good {
-			note.SetPlaceHolder(locale.T("What did you like? (optional)"))
-		} else {
-			note.SetPlaceHolder(locale.T("What went wrong? (optional)"))
-		}
-		setVisible(more, chosen != nil)
-		p.relayout()
-		if stick {
-			p.toBottom()
-		}
 	}
-	good = widget.NewButtonWithIcon(locale.T("Good"), iconGood, func() { choose(good) })
-	bad = widget.NewButtonWithIcon(locale.T("Bad"), iconBad, func() { choose(bad) })
+	good = widget.NewButtonWithIcon(locale.T("Good"), iconGood, func() { rate(true) })
+	bad = widget.NewButtonWithIcon(locale.T("Bad"), iconBad, func() { rate(false) })
+	if p.view.ReadOnly != "" {
+		good.Disable()
+		bad.Disable()
+	}
 	return newPanel(cardStyle, cardPad, newColumn(theme.Padding(),
-		wrapped(locale.T("How was the conversation?")), container.NewHBox(good, bad), more))
+		wrapped(locale.T("How was the conversation?")), container.NewHBox(good, bad)))
 }

@@ -36,6 +36,7 @@ import (
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/nodewarn"
+	"singbox-launcher/internal/uitheme"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
 )
 
@@ -82,7 +83,7 @@ func CreateFinalTab(presenter *wizardpresentation.WizardPresenter, guiState *wiz
 	// него) — главное («собралось или нет») стоит первой строкой.
 	statusLabel := widget.NewLabel("")
 	statusLabel.Wrapping = fyne.TextWrapWord
-	statusLabel.TextStyle = fyne.TextStyle{Bold: true}
+	statusLabel.TextStyle = uitheme.Heading
 	statusLabel.Hide()
 	setStatus := func(text string, failed bool) {
 		statusLabel.SetText(text)
@@ -110,7 +111,6 @@ func CreateFinalTab(presenter *wizardpresentation.WizardPresenter, guiState *wiz
 		}
 		presenter.SaveConfig()
 	})
-	saveBtn.Importance = widget.HighImportance
 	saveBtn.Hide()
 
 	showBtn := widget.NewButton(locale.T("Show config"), nil)
@@ -144,7 +144,7 @@ func CreateFinalTab(presenter *wizardpresentation.WizardPresenter, guiState *wiz
 		showBtn.Hide()
 	}
 	runner.onDone = func(text string, err error) {
-		progress.Hide()
+		fynewidget.StopWaitBar(progress)
 		progressLabel.Hide()
 
 		builtMu.Lock()
@@ -269,7 +269,7 @@ func CreateFinalTab(presenter *wizardpresentation.WizardPresenter, guiState *wiz
 // Цвета берутся у текущей темы при сборке вкладки; смена темы на лету
 // пересоздаёт Мастера целиком, так что следить за ней здесь не нужно.
 func reportPanelFrame(content fyne.CanvasObject) fyne.CanvasObject {
-	bg := canvas.NewRectangle(theme.Color(theme.ColorNameInputBackground))
+	bg := canvas.NewRectangle(theme.Color(uitheme.ColorCard))
 	bg.StrokeColor = theme.Color(theme.ColorNameSeparator)
 	bg.StrokeWidth = 1
 	bg.CornerRadius = theme.InputRadiusSize()
@@ -300,7 +300,7 @@ func finalReportWidgets(presenter *wizardpresentation.WizardPresenter, guiState 
 		text := widget.NewLabel(line.Text)
 		text.Wrapping = fyne.TextWrapWord
 
-		info := widget.NewButtonWithIcon("", theme.InfoIcon(), func() {
+		info := fynewidget.NewIconButton(theme.InfoIcon(), locale.T("Details"), func() {
 			showReportDetails(presenter, guiState, line)
 		})
 		info.Importance = widget.LowImportance

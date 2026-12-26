@@ -287,8 +287,12 @@ func TestInterfacePickSingleFlightPerMachine(t *testing.T) {
 	resetInterfaceCacheForTest(t)
 	var calls int32
 	release := make(chan struct{})
-	SetRemoteInterfaceProvider(func(string) ([]RemoteRawIface, bool) {
-		atomic.AddInt32(&calls, 1)
+	SetRemoteInterfaceProvider(func(machineID string) ([]RemoteRawIface, bool) {
+		// Фоновый запрос соседнего теста мог не успеть взять своего провайдера
+		// и придёт сюда со своей машиной.
+		if machineID == "busy" {
+			atomic.AddInt32(&calls, 1)
+		}
 		<-release
 		return []RemoteRawIface{{Name: "wan", Up: true, Addrs: []string{"10.0.0.1/24"}}}, true
 	})
@@ -386,5 +390,25 @@ func TestInterfacePickKeepsCacheOnProviderFailure(t *testing.T) {
 	names, _, _ := interfacePickOptions(m, "")
 	if len(names) != 1 || names[0] != "wan" {
 		t.Fatalf("известное затёрто отказом: %v", names)
+	}
+}
+
+// Отказ машины будит строку поля, строка пересобирает подсказки: это не должно
+// превращаться в запросы без остановки.
+func TestInterfacePickDoesNotAskInALoop(t *testing.T) {
+	resetInterfaceCacheForTest(t)
+	var asked int32
+	SetRemoteInterfaceProvider(func(string) ([]RemoteRawIface, bool) {
+		atomic.AddInt32(&asked, 1)
+		return nil, false
+	})
+	defer SetRemoteInterfaceProvider(nil)
+	m := &wizardmodels.WizardModel{Target: wizardtemplate.RemoteTargetFor("linux", "amd64", "off")}
+	subscribeInterfaceHints(func() { interfacePickOptions(m, "wan") })
+	defer subscribeInterfaceHints(nil)
+	interfacePickOptions(m, "wan")
+	time.Sleep(200 * time.Millisecond)
+	if n := atomic.LoadInt32(&asked); n != 1 {
+		t.Errorf("запросов %d, ждали один", n)
 	}
 }

@@ -11,6 +11,7 @@ package outbounds_configurator
 import (
 	"encoding/json"
 
+	"singbox-launcher/core/build"
 	"singbox-launcher/core/config"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
@@ -26,7 +27,6 @@ type outboundRow struct {
 	SourceIndex  int
 	IndexInSlice int
 	Outbound     *config.Direction
-	SourceLabel  string
 
 	// IsPreset — true для referenced preset entries (ref != "" && ref != #TEMPLATE#).
 	// Read-only с возможным USER patch'ем сверху; Del запрещён (lifecycle через preset toggle).
@@ -39,7 +39,7 @@ type outboundRow struct {
 	IsTemplate bool
 
 	// HasUserPatch — true если в Updates[] есть USER patch (ref=#USER#).
-	// Visual: badge ✏ к SourceLabel. Reset button становится enabled (clear USER patch).
+	// Visual: карандаш после имени. Reset button становится enabled (clear USER patch).
 	HasUserPatch bool
 
 	// IsRequired — true для template outbound'ов с `required: true`. UI блокирует Del
@@ -89,26 +89,17 @@ func collectRows(outbounds []config.Direction, presetTagToLabel map[string]strin
 		}
 		// SPEC 058-R-N: classify по ref.
 		//
-		// SourceLabel — атрибуция строки для пользователя. Для per-source
-		// outbound'ов = название подписки; для global emit'им только то,
-		// что несёт смысл: 🔒 (required template / preset-locked), имя
-		// пресета, ✏ (USER patch). Плоское «Global» убрано как шум:
-		// глобальные строки и так визуально отличаются от per-source
-		// отсутствием source-метки, дублировать слово на каждой строке
-		// лишнее.
+		// Плоского «Global» у строк нет: он повторялся бы на каждой.
 		switch {
 		case ob.Ref == "":
 			// Direct — full ownership. Без суффикса.
 		case ob.Ref == config.RefTemplate:
-			// Referenced template. Помечаем только если required (🔒).
+			// Referenced template. Помечаем (замком) только required.
 			// Non-required template визуально == direct: разница для
 			// юзера проявляется через Edit-диалог (live body из шаблона)
 			// и кнопку Restore missing.
 			row.IsTemplate = true
 			row.IsRequired = requiredTags != nil && requiredTags[ob.Tag]
-			if row.IsRequired {
-				row.SourceLabel = "🔒"
-			}
 		default:
 			// Referenced preset — имя пресета осмысленно (preset_id ↔ origin).
 			row.IsPreset = true
@@ -121,14 +112,6 @@ func collectRows(outbounds []config.Direction, presetTagToLabel map[string]strin
 			if row.PresetLabel == "" {
 				row.PresetLabel = ob.Ref // fallback (dangling)
 			}
-			row.SourceLabel = "🔒 " + row.PresetLabel
-		}
-		// USER patch badge (✏) — для referenced entries с пользовательской правкой.
-		if hasUserPatch && (row.IsTemplate || row.IsPreset) {
-			if row.SourceLabel != "" {
-				row.SourceLabel += " "
-			}
-			row.SourceLabel += "✏"
 		}
 		rows = append(rows, row)
 	}
@@ -155,6 +138,24 @@ func templateGlobalOutbounds(model *wizardmodels.WizardModel) []config.Direction
 // Новый Reset button не replaceит body — он чистит USER patch из Updates[]
 // (build.UpsertUserPatch с nil). Body для referenced entries резолвится из
 // template/preset через MergeOutboundUpdatesInPlace на render/build.
+
+// canReset — есть ли у записи правка пользователя поверх шаблона или пресета.
+func canReset(r outboundRow) bool {
+	return (r.IsTemplate || r.IsPreset) && r.IsGlobal && r.HasUserPatch
+}
+
+// resetUserPatch снимает правку пользователя: Направление возвращается к живым
+// умолчаниям шаблона или пресета. Поправки пресетов, выключатель и всё, что на
+// Направление ссылается (правила, выбор в других местах), не меняются: тег у
+// таких записей свой не бывает.
+func resetUserPatch(model *wizardmodels.WizardModel, r outboundRow) bool {
+	if model == nil || !canReset(r) || r.IndexInSlice < 0 || r.IndexInSlice >= len(model.GlobalOutbounds) {
+		return false
+	}
+	d := &model.GlobalOutbounds[r.IndexInSlice]
+	d.Updates = build.UpsertUserPatch(d.Updates, nil, false)
+	return true
+}
 
 // templateRequiredTags — set tag'ов с `required: true` в template.parser_config.
 // outbounds[]. Live lookup на каждый render — template **единственный** источник

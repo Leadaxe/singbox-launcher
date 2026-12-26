@@ -27,8 +27,10 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core/config"
+	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/core/config/nodeflow"
 	"singbox-launcher/core/config/registry"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/nodewarn"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
@@ -152,6 +154,7 @@ func sourceAfterFormWrite(node *wizardmodels.Node, settled json.RawMessage, own 
 type nodeFormBlock struct {
 	scheme string
 	form   *wizarddialogs.NodeForm
+	title  *fynewidget.Label
 	// status — причина, по которой набранное не записано (пусто — записано).
 	status  *widget.Label
 	content *fyne.Container
@@ -203,6 +206,7 @@ func newNodeFormBlock(
 		// человек ещё печатает.
 		if _, ob := nodeFormBodyOf(node); ob != nil {
 			b.form.SetBase(ob)
+			b.title.SetText(nodeFormTitle(scheme, ob))
 		}
 		if onApplied != nil {
 			onApplied()
@@ -213,8 +217,10 @@ func newNodeFormBlock(
 		return nil
 	}
 	b.form = form
-	b.content = container.NewVBox(
-		sectionHeader(locale.T(wizardbusiness.NodeFormSchemeLabel(scheme))),
+	_, ob := nodeFormBodyOf(nodeRef())
+	b.title = sectionHeader(nodeFormTitle(scheme, ob))
+	b.content = fynewidget.NewCards(
+		b.title,
 		form.Object(),
 		b.status,
 	)
@@ -249,6 +255,15 @@ func (b *nodeFormBlock) load(node *wizardmodels.Node) {
 	}
 	b.syncing = true
 	b.form.Load(ob)
+	b.title.SetText(nodeFormTitle(b.scheme, ob))
 	b.syncing = false
 	b.setStatus("")
+}
+
+// nodeFormTitle — заголовок формы: имя схемы, у HTTP-прокси по TLS — «HTTPS».
+func nodeFormTitle(scheme string, body map[string]interface{}) string {
+	if scheme == "http" {
+		return configtypes.BodyProtocolDisplay(scheme, body)
+	}
+	return locale.T(wizardbusiness.NodeFormSchemeLabel(scheme))
 }

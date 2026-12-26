@@ -22,6 +22,8 @@ import (
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/configtypes"
 	corestate "singbox-launcher/core/state"
+	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
 	"singbox-launcher/ui/configurator/outbounds_configurator"
@@ -150,7 +152,7 @@ func (f *groupForm) editContainerMember(link corestate.NodeLink, idx int) {
 	rowH := list.CreateItem().MinSize().Height
 	listBox := container.NewGridWrap(fyne.NewSize(420, rowH*memberFilterListRows), list)
 
-	hint := widget.NewLabel(locale.T(memberFilterHintText))
+	hint := fynewidget.NewLabel(locale.T(memberFilterHintText))
 	hint.Wrapping = fyne.TextWrapWord
 	hint.Importance = widget.LowImportance
 
@@ -212,7 +214,7 @@ func (f *groupForm) editContainerMember(link corestate.NodeLink, idx int) {
 		recompute()
 	}
 
-	flagBtn := widget.NewButton("🌐", func() {
+	flagBtn := ttwidget.NewButtonWithIcon("", icons.Globe, func() {
 		outbounds_configurator.ShowFlagPicker(f.parent, pool, entry.Text, invert, func(body string, inv bool) {
 			invert = inv
 			syncInvert()
@@ -221,7 +223,8 @@ func (f *groupForm) editContainerMember(link corestate.NodeLink, idx int) {
 		})
 	})
 	flagBtn.Importance = widget.LowImportance
-	helpBtn := ttwidget.NewButton("?", func() {
+	flagBtn.SetToolTip(locale.T("Pick by country"))
+	helpBtn := ttwidget.NewButtonWithIcon("", icons.Help, func() {
 		if err := platform.OpenURL(outbounds_configurator.FilterDocURL); err != nil {
 			dialog.ShowError(fmt.Errorf("%s: %w", locale.T("failed to open documentation"), err), f.parent)
 		}

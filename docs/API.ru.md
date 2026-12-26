@@ -68,7 +68,7 @@ API **самоописываемый** ([SPEC 078](../SPECS/078-F-C-API_SELF_DES
 
 | `class` | Смысл |
 |---|---|
-| `read` | Каждый `GET` и замеры, которые ничего не сохраняют: `/action/ping-all`, `/proxies/delay`, `/chains/{tag}/probe`, `/assistant/check-url`, `/assistant/check-exit` и те же вызовы машины под `/remote/machines/{id}/…` |
+| `read` | Каждый `GET` и замеры, которые ничего не сохраняют: `/action/ping-all`, `/proxies/delay`, `/chains/{tag}/probe`, `/assistant/check-url`, `/assistant/check-exit`, `/diagnostics/*` и те же вызовы машины под `/remote/machines/{id}/…` |
 | `change` | Пишет на этом компьютере: добавить сервер, правило, папку, подписку, запись DNS, включить или выключить одну вещь (`PATCH …/enabled`), изменить или передвинуть одну запись DNS, переключить выход, запустить и перезапустить ядро, пересобрать конфиг, снять снимок настроек; сюда же `/remote/machines/{id}/ui/connect` (переводит вкладку Servers на машину) и `/remote/machines/{id}/resources/{name}/download` (копирует с неё файл) |
 | `dangerous` | Каждый `DELETE` и `/traffic/clear`; замена списка целиком (`PATCH /state/rules`, `/state/dns`, `/state/dns/rules`) и `/backup/import`; `/snapshots/{name}/restore`; `/action/stop`; любое изменение удалённой машины и сопряжение с ней; произвольные вызовы; сопряжение с локальной службой, его разрыв и её настройки; `/impair/*` |
 
@@ -120,9 +120,9 @@ curl -s -H "Authorization: Bearer $TOKEN" "$API/state/full" > backup.json
 
 | Метод | Путь | Тело | Что делает |
 |---|---|---|---|
-| GET | `/state/servers` | — | `{"servers":[{tag, kind, type?, enabled, folder_id?, folder?}]}` — корневые `kind=server` и члены папок. По нему находят `tag` для `DELETE`. |
-| POST | `/state/servers` | `{"input":"…", "folder"?:"…", "tag"?:"…", "detour"?:{"tag":"…", "folder"?:"…"}}` | Добавляет узлы так же, как поле добавления источника в Конфигураторе. `input` — ссылки по одной в строке; текст `.conf` WireGuard/AWG; текст одного профиля OpenVPN `.ovpn` (весь ввод — один узел); `vpn://`; JSON sing-box (один outbound, массив или документ с `outbounds`). Ответ: `added:[{tag, folder_id?, type, warnings:[code]}]`, `skipped:[{line, tag?, reason}]`. `line` — номер строки ввода с 1 (`0` — запись из JSON); `reason` — `subscription_url` (подписки здесь **не** добавляются), `duplicate` (такая ссылка уже лежит корневым сервером), `unrecognized: …`, `unsupported outbound type: X` либо текст ошибки разбора. `tag` принимается, только если из ввода получился ровно один узел (иначе `422`). Тег уникализируется против корневого пространства имён (`X`, `X #2`, …), в папке — против состава папки. `folder` ищется по ULID, затем по имени (`kind=folder`; подписка → `422`). В документе sing-box запись, на которую другая ссылается через `detour` (например, Tailscale-endpoint), ложится своим узлом, а ссылающаяся получает на неё `detour` по итоговому тегу (`added[].detour`); если цель не легла, пропускаются и записи, идущие через неё. `detour` запроса ставится только узлам без своего detour — вставленная цепочка целиком идёт через него. Без `detour.folder` это корневое имя: узел, цепочка, Направление, тег свёртки или outbound шаблона (блокирующий → `422`); с `detour.folder` (ULID или имя папки **или** подписки) — узел этого контейнера по сырому тегу. Цели нет → `422`, `field: detour.tag` / `detour.folder`, ничего не добавляется. Ничего не добавлено → `200` с `added:[]`, состояние не сохраняется. |
-| PATCH | `/state/servers?tag=&folder=` | `{"detour":{"tag":"…", "folder"?:"…"}\|null}` | Задаёт или снимает (`null`) detour одного сервера. Цель указывается как в `POST`. Ответ: `server:{tag, folder_id, detour, previous}`. |
+| GET | `/state/servers` | — | `{"servers":[{tag, kind, type?, enabled, off_by?, off_reason?, folder_id?, folder?, in_config, config_tag?, not_in_config_because?}], config_stale}` — корневые `kind=server` и члены папок. По нему находят `tag` для `DELETE`. `?all=1` — ещё узлы подписок и отдельные цепочки и группы. Поля состояния — [ниже](#состояние-сервера). |
+| POST | `/state/servers` | `{"input":"…", "folder"?:"…", "tag"?:"…", "detour"?:{"tag":"…", "folder"?:"…"}}` | Добавляет узлы так же, как поле добавления источника в Конфигураторе. `input` — ссылки по одной в строке; текст `.conf` WireGuard/AWG; текст одного профиля OpenVPN `.ovpn` (весь ввод — один узел); `vpn://`; JSON sing-box (один outbound, массив или документ с `outbounds`). Обычный адрес `http(s)://` с портом или логином — прокси, если он идёт в папку или если таковы все строки списка; одиночный в корне — подписка, пишите `proxy-http://` или `proxy-https://`. Ответ: `added:[{tag, folder_id?, type, warnings:[code]}]`, `skipped:[{line, tag?, reason}]`. `line` — номер строки ввода с 1 (`0` — запись из JSON); `reason` — `subscription_url` (подписки здесь **не** добавляются), `duplicate` (такая ссылка уже лежит корневым сервером), `unrecognized: …`, `unsupported outbound type: X` либо текст ошибки разбора. `tag` принимается, только если из ввода получился ровно один узел (иначе `422`). Тег уникализируется против корневого пространства имён (`X`, `X #2`, …), в папке — против состава папки. `folder` ищется по ULID, затем по имени (`kind=folder`; подписка → `422`). В документе sing-box запись, на которую другая ссылается через `detour` (например, Tailscale-endpoint), ложится своим узлом, а ссылающаяся получает на неё `detour` по итоговому тегу (`added[].detour`); если цель не легла, пропускаются и записи, идущие через неё. `detour` запроса ставится только узлам без своего detour — вставленная цепочка целиком идёт через него. Без `detour.folder` это корневое имя: узел, цепочка, Направление, тег свёртки или outbound шаблона (блокирующий → `422`); с `detour.folder` (ULID или имя папки **или** подписки) — узел этого контейнера по сырому тегу. Цели нет → `422`, `field: detour.tag` / `detour.folder`, ничего не добавляется. Ничего не добавлено → `200` с `added:[]`, состояние не сохраняется. |
+| PATCH | `/state/servers?tag=&folder=` | `{"detour":{"tag":"…", "folder"?:"…"}\|null}` | Задаёт или снимает (`null`) detour одного сервера. Цель указывается как в `POST`. Ответ: `server:{tag, folder_id, detour, previous}`. С `handshake_detour` вместо `detour` — jump-сервер, через который открывается сервер WARP по MASQUE: дальше трафик идёт напрямую, а сайты видят страну jump-сервера. Нужно ядро `1.15.0-lx.1-rc.10` или новее там, где исполняется конфиг; то, с чем сервер выпал бы из конфига, отклоняется с `422`. Ответ: `server:{tag, folder_id, handshake_detour, previous}`. |
 | DELETE | `/state/servers?tag=&folder=` | — | Удаляет корневой `kind=server` (без `folder`) или члена папки. Ответ: `deleted:{tag, folder_id?, links_removed:[], directions_updated:[], dangling:[]}`. Ссылки снимаются: `detour`, хопы цепочек, члены и `default` групп и (у корневого узла) списки `include` Направлений. Ссылки **по имени** (`outbound` и `download_detour` правил, `route_final`, `detour` DNS, `vars`, `options.default` Направления, его отбор по умолчанию и правки пользователя у Направления шаблона или пресета) не переписываются, а перечисляются в `dangling` (только у корневых узлов — у члена папки корневого имени нет) — как в Конфигураторе: сообщает, не чистит. У узла Tailscale удаляется и каталог состояния. |
 | GET | `/state/folders` | — | `{"folders":[{id, name, enabled, nodes, replace?}]}` — все источники `kind=folder`, пустые тоже (`GET /state/servers` перечисляет узлы, пустой папки там нет); `nodes` — число членов, `replace` — тег свёртки. |
 | POST | `/state/folders` | `{"name":"…", "enabled"?:bool}` | Создаёт пустую папку в конце списка источников, как **Add folder** в Конфигураторе (`enabled` по умолчанию `true`). `name` обязателен и не должен совпадать с именем папки или подписки (`422`, `field: name`) — API ищет папки и по имени, и вторая с тем же именем сделала бы `folder=<name>` неоднозначным. Ответ: `folder:{id, name, enabled, nodes}`; наполнять через `POST /state/servers` с `"folder":"<id или имя>"`. |
@@ -227,14 +227,14 @@ curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application
 | POST | `/state/servers/copy?tag=&folder=` | необязательное `{"name":"…"}` | Копирует один сервер, как **Duplicate** в Конфигураторе; ни ссылки, ни ключа нет ни в запросе, ни в ответе. Копия — следующая строка, выключена, имя `X #2` или заданное; узел подписки копируется одиночным корневым сервером. `201`: `{ok, from, tag, folder?, enabled:false}` — `tag` — имя копии, `folder` — id папки, в которой она лежит |
 | PATCH | `/state/folders/enabled?folder=` | `{"enabled":bool}` | Папка целиком |
 | POST | `/state/folders/copy?folder=` | необязательное `{"name":"…", "tag_prefix":"…"}` | Копирует папку с её серверами, как **Duplicate…**: следующая строка, выключена; имя и префикс с `#2` или заданные. Ссылки между её серверами ведут на копии; цепочки и свёртка не копируются. `201`: `{ok, from, folder, name, tag_prefix, servers, enabled:false}` — `folder` — id копии, `servers` — сколько серверов скопировано. Подписка → `422` |
-| GET | `/state/subscriptions` | — | `{"subscriptions":[{id, name, url, enabled, nodes, nodes_enabled, tag_prefix?, replace?, update_interval_hours?, last_status?, last_success_at?, last_error?}]}`; `?subscription=<id или имя>` — `{subscription, nodes:[{tag, kind, type?, enabled}], record}` |
+| GET | `/state/subscriptions` | — | `{"subscriptions":[{id, name, url, enabled, nodes, nodes_enabled, tag_prefix?, replace?, update_interval_hours?, last_status?, last_success_at?, last_error?}]}`; `?subscription=<id или имя>` — `{subscription, nodes:[{tag, kind, type?, enabled, off_by?, off_reason?, in_config, config_tag?, not_in_config_because?}], record, config_stale}` |
 | POST | `/state/subscriptions` | `{"url":"…", "name"?, "tag_prefix"?, "update_interval_hours"?, "enabled"?}` | Добавляет подписку в конец списка. Узлы приходят с `POST /action/update-subs`. Не http(s)-адрес, адрес или имя уже есть в списке → `422` |
 | DELETE | `/state/subscriptions?subscription=` | — | Удаляет подписку вместе с узлами; ссылки на них снимаются, как в `DELETE /state/folders` |
 | PATCH | `/state/subscriptions/enabled?subscription=` | `{"enabled":bool}` | Подписка целиком |
 | GET | `/state/chains`, `/state/groups` | — | Сохранённые цепочки `{"chains":[{tag, enabled, folder_id?, folder?, hops, used_by}]}` и авто-группы `{"groups":[{…, group_type, members, used_by}]}`; `?tag=&folder=` — одна, с её `record` |
 | DELETE | `/state/chains?tag=&folder=&target=`, `/state/groups?…` | — | Удаляет одну; правила, `route_final` и DNS-серверы, которые на неё вели, переходят на `target` |
 | PATCH | `/state/chains/enabled?tag=&folder=`, `/state/groups/enabled?…` | `{"enabled":bool}` | Цепочка, авто-группа |
-| GET | `/state/directions` | — | `{"directions":[{tag, enabled, type, source, preset?, main?, auto, include?, used_by}]}`; `?tag=` — `{direction, body}`, тело после слияния с шаблоном и пресетами |
+| GET | `/state/directions` | — | `{"directions":[{tag, enabled, type, source, preset?, main?, auto, include?, used_by, exit_count, exits_from, exits}], config_stale}`; `?tag=` — `{direction, body}`, тело после слияния с шаблоном и пресетами |
 | DELETE | `/state/directions?tag=&target=` | — | Удаляет Направление вместе с его `-auto`; всё, что на него вело, переходит на `target` |
 | PATCH | `/state/directions/enabled?tag=` | `{"enabled":bool}` | Направление |
 | GET | `/state/mixins` | — | Список в порядке применения; `?id=` — `{mixin}` |
@@ -243,13 +243,21 @@ curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application
 | DELETE | `/state/mixins?id=` | — | Удаляет |
 | POST | `/state/mixins/reorder` | `{"order":[id]}` — все id, каждый один раз | `{ok, order}` |
 | GET | `/state/mixins/preview?id=` | — | Что миксин делает с конфигом: `{id, matches, issue, fragment}`; только этот компьютер |
-| GET | `/state/dns/servers` | — | `{"servers":[{tag, index, kind, enabled, required?, used_by:[{kind, name?}], turn_off_needs_target, record}]}`; `?tag=` — `{server}`. Сервер пресета — `<пресет>:<тег>` |
+| GET | `/state/dns/servers` | — | `{"servers":[{tag, index, kind, enabled, off_by?, required?, used_by:[{kind, name?}], turn_off_needs_target, record}]}`; `?tag=` — `{server}`. Сервер пресета — `<пресет>:<тег>` |
 | PATCH | `/state/dns/servers?tag=&target=` | `{"enabled"?, "tag"?, "body"?, "vars"?}` | Меняет только присланные поля. `body` (kind `user`) и `vars` (kind `template`) сливаются по ключам, `null` убирает ключ. За новым `tag` (kind `user`) идут ссылки |
 | PATCH | `/state/dns/servers/enabled?tag=&target=` | `{"enabled":bool}` | DNS-сервер любого вида. Вместе с группой включаются её участники (`also_enabled`) |
 | GET | `/state/dns/rule?key=` | — | `{"rule":{key, index, kind, name?, enabled, record}}` |
 | PATCH | `/state/dns/rule?key=` | `{"enabled"?, "name"?, "body"?}` | Меняет одно DNS-правило; `body` сливается по ключам. В ответе — новый `key` |
 | PATCH | `/state/dns/rules/enabled?key=\|index=` | `{"enabled":bool}` | DNS-правило, пресетное тоже |
 | POST | `/state/dns/rules/move` | `{"rule":"<key>", "after":"<key>"\|null}` | Ставит правило сразу после другого; `null` — первым. Ответ: `order:[key]` |
+
+<a id="состояние-сервера"></a>**Состояние сервера** — одни поля у `/state/servers`, узлов подписки, цепочек и авто-групп, и те же у машины:
+
+- `enabled` — включён ли на деле: он сам и его папка или подписка. `off_by` — что выключено: `server`, `source` (папка или подписка), `both`. `off_reason` — почему его выключил не человек: слова ядра или разбора. `enabled` в `record` — только отметка самого сервера.
+- `in_config` — есть ли он в последнем собранном `config.json`: `true`, `false`; `null` — собранного конфига нет. `config_tag` — его имя в конфиге, если оно не равно `tag`. `not_in_config_because` — почему включённый не вошёл; причина живёт в отчёте сборки, после перезапуска лаунчера её нет до новой сборки.
+- `config_stale: true` — настройки изменены после этой сборки, и `in_config` говорит о прежних; `false` — конфиг собран из нынешних настроек; `null` — собранного конфига нет. После перезапуска лаунчера ответ тот же: сборка записывает, из чего она сделана. Обновление подписки, которое не принесло новых серверов, конфиг не старит. Устаревший конфиг собирается заново перед следующим запуском VPN.
+
+**Выходы Направления** — `exit_count` и `exits_from` в `/state/directions` и `/assistant/overview`: `core` — сказало работающее ядро, `config` — последний собранный конфиг. `null` и пустой `exits_from` — неизвестно, `0` — выходов действительно нет. `exits` — имена, до 50 у каждого Направления, с `?tag=` до 1000. `/state/directions` машины берёт выходы только из конфига, собранного для неё здесь.
 
 Любое изменение отвечает `{ok, changed, diff_summary?, config_rebuilt}` и записью после него. `changed:false` — так уже и было: файл не записан, конфиг не пересобран.
 
@@ -391,16 +399,16 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" "$API/action/start"
 | Метод | Путь | Что делает |
 |---|---|---|
 | GET | `/logs?source=&level=&tail=&q=` | Записи журналов, **новые первыми**: `[{ts, level, source, message}]`. `source` — `launcher` (или `app`), `core`, `api` (вызовы Clash API); без него — журнал лаунчера, затем журнал ядра, каждый до `tail`. `level` — нужные уровни через запятую: `error`, `warning`, `info`, `debug`, `trace`. `tail` — по умолчанию 200, не больше 1500 (принимается и `limit`). `q` — текст в сообщении, без учёта регистра. `ts` — UTC; у ядра-службы пусто: она пишет в `message` секунды от своего старта. Строки без своего начала (стек) остаются в сообщении записи над ними |
-| POST | `/proxies/switch` | `{"group","name"}` — выбрать участника группы-селектора в работающем ядре этого компьютера, как нажатием на вкладке Servers. Ответ `{ok, group, name, previous, changed}`. `409` — ядро не запущено, `404` — такого участника в группе нет, `502` — ядро отказало или не отвечает |
+| POST | `/proxies/switch` | `{"group","name"}` — выбрать участника группы-селектора в работающем ядре этого компьютера, как кнопкой **▶** у сервера на вкладке Local. Ответ `{ok, group, name, previous, changed}`. `409` — ядро не запущено, `404` — такого участника в группе нет, `502` — ядро отказало или не отвечает |
 | POST | `/assistant/check-url` | `{"url", "outbound"?}` — открывается ли адрес; `outbound` — Направление, группа или узел. Способ проверки зависит от режима ядра, его называет поле `method`, см. ниже |
 | POST | `/assistant/check-exit` | `{"outbound"}` — какой адрес и страну видят сайты за этим выходом: ядро открывает через него `https://1.1.1.1/cdn-cgi/trace`. Ответ `200` с `{outcome, country, ip, exit, error}`. Только при ядре-службе, иначе `501` |
-| GET | `/assistant/overview` | Сводка одним вызовом: `launcher`, `core`, `engine` (`classic` или `daemon`), `vpn_status`, `selected_group`, `active_proxy`, `default_route`, `directions[]` (`tag`, `name`, `enabled`, `exit_count`, `current_exit`), `counts` (`subscriptions`, `folders`, `servers`, `chains`, `nodes`, `rules`, `rules_enabled`, `dns_servers`, `dns_rules`), `build_checked` и `build_errors[]` последней сборки с запуска лаунчера, `subs_last_updated_unix` |
+| GET | `/assistant/overview` | Сводка одним вызовом: `launcher`, `core`, `engine` (`classic` или `daemon`), `vpn_status`, `selected_group`, `active_proxy`, `default_route`, `directions[]` (`tag`, `name`, `enabled`, `exit_count`, `exits_from`, `current_exit`), `counts` (`subscriptions`, `folders`, `servers`, `servers_enabled`, `chains`, `nodes`, `nodes_enabled`, `rules`, `rules_enabled`, `dns_servers`, `dns_rules`), `config_stale`, `build_checked` и `build_errors[]` последней сборки с запуска лаунчера, `subs_last_updated_unix` |
 
 `POST /assistant/check-url` в двух режимах (`engine` в `/assistant/overview`):
 
 | | Служба (`daemon`) | Обычный (`classic`) |
 |---|---|---|
-| `method` | `connection_test` — проверка вкладки **URL check** окна Diagnostics | `clash_delay` — замер задержки Clash API с этим адресом |
+| `method` | `connection_test` — проверка инструмента **Проверка адреса** окна «Диагностика» | `clash_delay` — замер задержки Clash API с этим адресом |
 | Без `outbound` | по правилам маршрутизации, как обычный трафик | через `route.final` из `config.json`; правила не применяются |
 | Ответ | `outcome` (`ok`, `failed`, `timeout`, `busy`), `failed_stage` (`dns`, `route`, `tunnel`, `connect`, `tls`, `http`), `error`, `http_status`, `elapsed_ms`, `route:{direction, exit, direct, blocked}`, `findings`, `advice` | `outcome` (`ok`, `failed`, `timeout`), `error`, `elapsed_ms`, `route:{direction, exit}`, `rules_applied:false`, `exit_works`, `advice` |
 | Что значит `ok` | сервер ответил с кодом `http_status` | сервер ответил по HTTPS; код неизвестен |
@@ -423,6 +431,56 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
   "$API/proxies/switch" -d '{"group":"proxy-out","name":"JP-01"}'
 curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   "$API/assistant/check-exit" -d '{"outbound":"proxy-out"}' | jq .country
+```
+
+---
+
+## Диагностика `/diagnostics/*`
+
+Инструменты сети и ключей с экрана «Диагностика». Все только читают: ни настройки, ни выбранный сервер не меняются. Проваленная проверка — тоже `200`: причина в `outcome` (`ok`, `failed`, `timeout`, `busy`, `vpn_off`, `unsupported`, `not_asked`) и `error`. `null` — «неизвестно». `400` — неверный запрос, `404` — нет такого Направления или сервера. Имена полей те же, что в L×Box.
+
+| Метод | Путь | Что делает |
+|---|---|---|
+| GET | `/diagnostics/time?server=` | Верны ли часы этого компьютера: `device_time`, `exact_time`, `offset_ms` (меньше нуля — часы отстают), `precision_ms`, `source` (`ntp` или `https`), `server`, `zone`, `zone_offset_s`, `limit_ms`, `within_limit`, `advice`. При разнице больше 30 секунд часть серверов не подключится. Часы не переводятся |
+| POST | `/diagnostics/keys` | `{"kind":"wireguard"}` → `private_key`, `public_key`; с `private_key` в теле — только его `public_key`; `{"kind":"uuid"}` → `uuid`. Ничего не сохраняется, ответ в журнал не пишется |
+| POST | `/diagnostics/rule-sets` | `{"target"}` — домен или IP. `matches[]`: `rule_set`, `updated_at`, `matched_by` (`domain` или `ip`), `ip`, `conditional`, `rules[]` (`name`, `enabled`, `action`, `direction`). `not_checked[]` с `reason` (`not_downloaded`, `unreadable`), `checked`, `dns_error` |
+| POST | `/diagnostics/dns` | `{"name", "types"?, "server"?, "system"?}` — записи от системы, от ядра и от выбранного сервера рядом: `answers[]` (`source`, `server`, `outcome`, `elapsed_ms`, `intercepted`, `records[]`, `empty[]`, `failed[]`), `verdict`, `signs[]` |
+| POST | `/diagnostics/whois` | `{"target"}` — владелец домена (`registered`, `owner`, `registrar`, `created`, `updated`, `expires`, `name_servers`, `status`) или IP (`owner`, `network`, `range`, `country`) |
+| POST | `/diagnostics/route` | `{"url", "app"?, "source_ip"?, "udp"?}` — куда пойдёт адрес, сам сайт не открывается: `dns`, `rule` (`index`, `text`, `action`, `final`), `rule_set`, `rule_sets`, `route` (`direction`, `exit`, `direct`, `blocked`), `path[]`, `findings[]` |
+| POST | `/diagnostics/exits` | `{"url", "direction"?, "exits"?, "limit"?, "wait"?, "direct"?}` — через какие серверы сайт открывается: `direct`, `results[]` (`exit`, `outcome`, `failed_stage`, `error`, `http_status`, `elapsed_ms`), `summary`, `not_checked[]`, `complete`. `limit` 1–100, без него 20; `wait` 1–60 секунд, без него 25 |
+
+- **Набор правил.** Ответ берётся из скачанных файлов: он говорит, что адрес есть в наборе, а не что правило сработает. `conditional: true` — набор требует ещё порт, протокол, сеть или программу. Домен ищется по имени; его адреса запрашиваются, только если есть набор с сетями, в котором имени нет. При включённом VPN мимо него они не запрашиваются: отвечает ядро, а с классическим движком никто, об этом говорит `dns_error`.
+- **DNS.** `different` для больших сайтов обычно и ничего не доказывает. Для `suspicious` нужен признак: частный или заглушечный адрес там, где другие дают публичный, либо чужой сертификат по этому адресу. `server` — `https://…`, `tls://имя`, `IP` или `IP:порт`; без него `https://1.1.1.1/dns-query`, потому что при TUN обычные запросы на порт 53 перехватывает ядро. У таких ответов `intercepted: true`. При включённом VPN DNS-сервер системы спрашивается, только если и этот запрос идёт через VPN; если он идёт мимо (нет TUN, или на macOS DNS-сервер стоит в локальной сети), у ответа `system` стоит `not_asked`. `"system": true` спрашивает его всё равно: имя видит провайдер.
+- **Куда пойдёт.** Правило, исход которого ядро не вычислило, стоит в `findings`: `rule_not_evaluated: <причина>: <правило>`. `rule.index` — место в конфиге ядра, не в списке правил. `rule_set` — набор, по которому сработало правило; `rule_sets` — все наборы, где есть адрес, `null` у ядра, которое их не называет. Открывается ли сайт вообще, говорит `/assistant/check-url`.
+- **Серверы.** Ядро открывает сайт через три сервера сразу: сначала выбранный, дальше по известной задержке. Вышел срок `wait` — `complete: false` и то, что успело. В `summary` — `opened`, `refused` и `failed`: `refused` — сайт ответил 403, 407, 429, 451 или 5xx, у такого результата по-прежнему `outcome: ok`; любой другой ответ (200, 301, 401, 404) — `opened`. При включённом VPN прямой путь не проверяется, `direct.outcome` — `not_asked`; `"direct": true` открывает сайт и мимо VPN: имя видит провайдер.
+
+Что остаётся без ядра-службы:
+
+| | VPN выключен | Классический движок |
+|---|---|---|
+| `dns` | нет ответа ядра | нет ответа ядра |
+| `route` | только адреса от системы, `vpn_off` | то же, `unsupported` |
+| `exits` | только `direct`, `vpn_off` | только https; нет `failed_stage` и `http_status`; группа Auto может ненадолго сменить сервер сама |
+
+Кто получает адрес, о котором вы спрашиваете:
+
+| Вызов | Кого спрашивают |
+|---|---|
+| `time` | Cloudflare, Google и `pool.ntp.org` по NTP; не ответил никто — сайты Cloudflare, Google и Яндекса. Адреса в запросе нет |
+| `dns` | DNS-сервер системы (при включённом VPN — см. `system`), DNS-сервер ядра, выбранный сервер |
+| `whois` | реестр зоны или сети, он назван в `server`; список реестров даёт IANA |
+| `rule-sets`, `route` | DNS, как у любой программы |
+| `exits` | сам сайт, с адреса каждого сервера; напрямую — при выключенном VPN или с `"direct": true` |
+
+```bash
+# Верны ли часы
+curl -s -H "Authorization: Bearer $TOKEN" "$API/diagnostics/time" | jq '{offset_ms, within_limit, advice}'
+
+# Куда пойдёт сайт и через какие серверы открывается
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  "$API/diagnostics/route" -d '{"url":"youtube.com"}' | jq '{rule, path}'
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  "$API/diagnostics/exits" -d '{"url":"chatgpt.com","limit":10}' | jq '.summary, .results[0]'
 ```
 
 ---
@@ -568,7 +626,8 @@ Save визарда), доставляет `POST …/deploy`; оба сразу 
 |---|---|---|
 | POST | `/remote/machines/{id}/assistant/check-url` | `{"url", "outbound"?}` — открывается ли адрес с машины. Ответ всегда вида `connection_test`. Ядро не запущено → `200` с `outcome: vpn_off` |
 | POST | `/remote/machines/{id}/assistant/check-exit` | `{"outbound"}` — какой адрес и какую страну видят сайты за выходом машины. Ядро не запущено → `200` с `outcome: vpn_off` |
-| GET | `/remote/machines/{id}/assistant/overview` | Поля `/assistant/overview` и ещё `machine:{id, name}`, `reachable`, `error`, `last_error`. Машина недоступна → `200` с `reachable:false`, `vpn_status:"unknown"` и тем, что лаунчер хранит в профиле. `state_error` — профиля нет или он не читается. `build_checked` и `build_errors[]` — о последней сборке конфига этой машины |
+| POST | `/remote/machines/{id}/diagnostics/…` | `rule-sets`, `dns`, `route`, `exits` — как у [этого компьютера](#диагностика-diagnostics). `rule-sets` читает настройки машины и копии наборов на этом компьютере. В `dns` сервер только `https://…`, его спрашивает ядро машины; ответа её системы нет. `time`, `keys` и `whois` от машины не зависят |
+| GET | `/remote/machines/{id}/assistant/overview` | Поля `/assistant/overview` и ещё `machine:{id, name}`, `reachable`, `error`, `last_error`. Машина недоступна → `200` с `reachable:false`, `vpn_status:"unknown"` и тем, что лаунчер хранит в профиле. `state_error` — профиля нет или он не читается: `counts`, `directions` и `default_route` тогда `null`. `build_checked` и `build_errors[]` — о последней сборке конфига этой машины |
 | GET | `/remote/machines/{id}/state/log-level` | Уровень журнала из профиля; `404` — профиля ещё нет |
 | PATCH | `/remote/machines/{id}/state/log-level` | `{"level"}` — сохранить его в профиле. Ответ `{ok, level, config_rebuilt:false}`; ядро получит уровень после `…/config/rebuild?deploy=1` |
 | POST | `/remote/machines/{id}/action/ping-all` | `{"group"?}` — замерить с машины каждый узел группы, по умолчанию первой. Ждёт до 4 минут и отвечает `{ok, group, results:[{name, delay_ms, error}], failed, not_measured}`. `404` — такой группы нет, `409` — ядро не запущено |
@@ -713,16 +772,20 @@ URL-тест одного узла (`delay_ms`, `error`); `GET /pool?group=` —
 
 | Метод | Путь | Что делает |
 |---|---|---|
-| GET | `/aichat/state` | Активация, занят ли чат, строка состояния, `can_write`, `can_stop`, `phase` (`checking`, `waiting_network`, `restoring` — лаунчер проверяет связь после изменений или отменяет их), `can_undo`, `undo_since`, `has_promo`, `own_model` (она ли отвечает, её уровень и модели, расход), записи разговора с их `id` и состоянием карточек |
+| GET | `/aichat/state` | Активация и разговор на экране: `chat` — его номер в `/aichat/chats`, `read_only` — почему его нельзя продолжить (`old` — больше 30 дней, `gone` — на сервере его нет, `code` — начат с другим кодом или ключом, `broken` — файл не читается), `state` — `open` или `finished`, занят ли он, строка состояния, `can_write`, `can_stop`, `phase` (`checking`, `waiting_network`, `restoring` — лаунчер проверяет связь после изменений или отменяет их, `in_line` — изменения ждут другой разговор), `can_undo`, `undo_since`, `has_promo`, `own_model` (она ли отвечает, её уровень и модели, расход), записи разговора с их `id` и состоянием карточек |
+| GET | `/aichat/chats` | Разговоры этого компьютера, новые первыми: `id`, `title` — начало первого вопроса, `last` — последнее сообщение, `on_screen`, `unseen`, `busy`, `waits` — карточка ждёт решения, `read_only`, `state` — `open` или `finished`, `can_finish` — его можно закончить, `compressing` — он сжимается, `compress_block` — почему сжать нельзя (`read_only`, `busy`, `card`, `unsent`, `short`; поля нет — можно), `wrote` — есть непрочитанное сообщение команды L×Box: от имени `team` или `assistant` |
+| POST | `/aichat/chats` | `{"action", "id"}` — `open` ставит разговор на экран: остальные команды группы относятся к нему, а прежний продолжается сам; `compress` сжимает его: AI-помощь дальше читает выжимку, здесь переписка остаётся целиком, итог — запись вида `compressed`, прерывает `/aichat/stop`; `finish` заканчивает его: сервер считает его законченным, новое сообщение открывает его снова; `delete` стирает его на этом компьютере, начатое изменение доделывается и проверяется. `409` — такого разговора нет или его сейчас нельзя закончить либо сжать |
 | POST | `/aichat/activate` | `{"code"}` — активировать промокод; он остаётся за этим устройством. `409` — код не принят, `502` — нет связи с сервером чата |
-| POST | `/aichat/own-model` | `{"action", "key"?, "level"?}` — своя модель (ключ Google): `save` сохраняет введённое без подключения, `connect` включает её (и чат, если он выключен), `level` — `low`, `medium` или `high`, `on` и `off` — кто отвечает, она или промокод, `delete` стирает ключ; без промокода это выключает чат. `409` — не сделано, `502` — нет связи с сервером чата |
-| POST | `/aichat/check` | `{"model"?}` — **Проверить связь**: `server` (`ok`, `backup`, `took_ns`, `path`) и, с `"model":true`, своя модель, как сохранена: `state` (`answers`, `refused`, `no_connection`, `failed`), `tools`, `model`, `path`. `path` — `vpn`, `proxy`, `outside`, `vpn_off`, `unknown`. Проверка модели тратит запросы ключа |
+| POST | `/aichat/own-model` | `{"action", "key"?, "level"?, "via_server"?}` — своя модель (ключ Google; `via_server` — **Ходить через сервер L×Box**): `save` сохраняет введённое без подключения, `connect` включает её (и чат, если он выключен), `level` — `low`, `medium` или `high`, `on` и `off` — кто отвечает, она или промокод, `delete` стирает ключ; без промокода это выключает чат. `409` — не сделано, `502` — нет связи с сервером чата |
+| POST | `/aichat/check` | `{"model"?}` — **Проверить связь**: `server` (`ok`, `backup`, `took_ns`, `path`) и, с `"model":true`, своя модель, как сохранена: `state` (`answers`, `refused`, `no_connection`, `failed`), `tools`, `model`, `path`. `path` — `vpn`, `direct`, `proxy`, `outside`, `vpn_off`, `server` (сервис спросил сервер L×Box), `unknown`; `exit` при `vpn` — `server`, `direction`, `pool`, если ядро их назвало. `ask_server` — сервис отказал по стране, и его можно спросить через сервер L×Box. Проверка модели тратит запросы ключа |
 | POST | `/aichat/message` | `{"text"}` — отправить сообщение. `{"ok":true}` значит, что оно принято; ответ появится в `/aichat/state`. `409` — сейчас чат сообщений не принимает (`can_write`) |
-| POST | `/aichat/decision` | `{"id", "action", "note"?}` — решение по записи: `approve` или `decline` карточку, `disable` — выключить вещь вместо единственного удаления на карточке (у записи есть `can_disable`; состояние перед этим перечитывается), `report` на ответ, `good` или `bad` — оценка разговора, `note` уходит вместе с ней. `approve` исполняет вызовы карточки. `409` — такой записи в этом состоянии нет |
+| POST | `/aichat/decision` | `{"id", "action"}` — решение по записи: `approve` или `decline` карточку, `disable` — выключить вещь вместо единственного удаления на карточке (у записи есть `can_disable`; состояние перед этим перечитывается), `report` на ответ, `good` или `bad` — оценка разговора. `approve` исполняет вызовы карточки. `409` — такой записи в этом состоянии нет |
 | POST | `/aichat/stop` | Кнопка **Stop**: запрос обрывается сразу, начатый вызов доделывается, следующие не начинаются, ждущая карточка закрывается. Ничего не откатывается; сервер узнаёт об этом со следующим сообщением. `409` — останавливать нечего (`can_stop`) |
 | POST | `/aichat/undo` | `{"what"}` — `all`: кнопка **Undo all**, `step`: **Undo changes** на плашке о пропавшей связи. Работа идёт и после ответа: она кончилась, когда `phase` в `/aichat/state` пуст. `409` — отменять нечего (`can_undo`) либо чат занят |
-| POST | `/aichat/new` | Начать новый разговор; текущий на этом компьютере стирается. `409` — идут вызовы |
-| POST | `/aichat/off` | Выключить чат: код освобождается, разговор на этом компьютере стирается. `409` — нет связи с сервером чата, ничего не изменилось |
+| POST | `/aichat/new` | Начать новый разговор; текущий остаётся в `/aichat/chats` и продолжается |
+| GET | `/aichat/lxbox` | Чат «L×Box», есть и без AI-чата. `lines`: `news` — новость (`title`, `text`, `buttons`), `user` — сообщение человека (`sent`, `sending`, `can_retry`, `error` — отказ словами сервера, `note` — сообщение переписано, `text` — то, что отправлено), `message` — ответ L×Box (`letter`, `started`, `about` — о каком разговоре). `agreed` — согласие дано, `closed` — писать нельзя: `off` — никому, `muted` — с этого устройства; `unseen` |
+| POST | `/aichat/lxbox` | `{"action", "text"?}` — **пишет живому человеку**. `open` — чат открыт; `check` — можно ли писать; `agree` — согласие; `send` — отправить `text`, до 2000 знаков, только после `agree`, итог виден в `lines`; `retry` — повторить неотправленное; `stop` — прекратить переписку; `seen` — всё прочитано. `409` — не сделано |
+| POST | `/aichat/off` | Выключить чат: код освобождается, все разговоры на этом компьютере стираются, чат «L×Box» остаётся. `409` — нет связи с сервером чата, ничего не изменилось |
 
 ---
 

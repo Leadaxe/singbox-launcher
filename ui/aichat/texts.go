@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 
 	chatcore "singbox-launcher/core/aichat"
 	"singbox-launcher/internal/constants"
@@ -13,30 +14,37 @@ import (
 
 // Long texts: the key is the English text itself (SPEC 111).
 const (
-	introText = "Describe a problem or what you want to set up. The assistant reads the app settings and logs and makes the changes itself. Keys, passwords and the secret part of subscription links are cut out of the settings. What it does without asking is set in the chat settings." // l10n-key
+	introText = "Describe a problem or what you want to set up. The assistant reads the app settings and logs and makes the changes itself. Keys, passwords and the secret part of subscription links are cut out of the settings; a list of more than 500 servers goes with an open link. What it does without asking is set in the chat settings." // l10n-key
 	// Said before Activate, about everything the chat sends.
 	activateConsentText = "By activating I agree that this data is sent to and processed on the servers of L×Box and AI services." // l10n-key
 	dataConsentText     = "I agree that this data is sent to and processed on the servers of L×Box and AI services."               // l10n-key
 
-	configKindText  = "Servers with addresses, rules, subscriptions. Keys, passwords and the secret part of subscription links are cut out."   // l10n-key
-	deviceKindText  = "Operating system and its version, launcher and core versions, how the core is started."                                 // l10n-key
-	networkKindText = "Network interfaces with addresses, default routes, DNS, VPN on or off. Of a public address only the beginning is sent." // l10n-key
+	configKindText  = "Servers with addresses, rules, subscriptions. Keys, passwords and the secret part of subscription links are cut out; a list of more than 500 servers goes with an open link." // l10n-key
+	deviceKindText  = "Operating system and its version, launcher and core versions, how the core is started."                                                                                       // l10n-key
+	networkKindText = "Network interfaces with addresses, default routes, DNS, VPN on or off. Of a public address only the beginning is sent."                                                       // l10n-key
 
-	newConversationText = "This one will be removed from the computer. On the server it stays for up to 30 days together with the assistant's short note about it. The changes already made stay."                                                                                        // l10n-key
-	turnOffText         = "The conversation is removed from this device. On the server the conversation and the assistant's short notes about it are kept for up to 30 days. Your promo code can be entered again on any device, but the assistant will not remember past conversations." // l10n-key
+	deleteChatText = "It will disappear from this computer. On the server the conversation is kept for up to 30 days after the last message."                                                                                                                                             // l10n-key
+	turnOffText    = "All conversations are removed from this device. On the server the conversations and the assistant's short notes about them are kept for up to 30 days. Your promo code can be entered again on any device, but the assistant will not remember past conversations." // l10n-key
 
-	turnOffOwnText    = "The conversation is removed from this device. On the server the conversation and the assistant's short notes about it are kept for up to 30 days." // l10n-key
-	removeKeyOffText  = "Without the key the AI chat turns off and the conversation is erased from this device. On the server the conversation is kept for up to 30 days."  // l10n-key
-	noLinkOutsideText = "No connection to %s directly, without the VPN. The VPN does not carry the launcher now: turn on “Enable TUN” in the Configurator settings."        // l10n-key
-	outsideAdviceText = "The VPN does not carry the launcher now: turn on “Enable TUN” in the Configurator settings."                                                       // l10n-key
-	asksFirstText     = "Your own model will ask before every change. You can change this in the chat settings."                                                            // l10n-key
+	lxBoxStaysText    = "The L×Box chat stays."                                                                                                                                           // l10n-key
+	lxBoxAboutText    = "News come here. Write if you have a question, an idea or something does not work."                                                                               // l10n-key
+	writeConsentText  = "Your messages will be sent to the L×Box server."                                                                                                                 // l10n-key
+	stopLettersText   = "No more answers will come. The messages stay on this computer; on the server they are kept for up to 30 days. To write again, you will need to agree once more." // l10n-key
+	turnOffOwnText    = "All conversations are removed from this device. On the server the conversations and the assistant's short notes about them are kept for up to 30 days."          // l10n-key
+	removeKeyOffText  = "Without the key the AI chat turns off and all conversations are erased from this device. On the server they are kept for up to 30 days."                         // l10n-key
+	noLinkOutsideText = "No connection to %s directly, without the VPN. The VPN does not carry the launcher now: turn on “Enable TUN” in the Configurator settings."                      // l10n-key
+	outsideAdviceText = "The VPN does not carry the launcher now: turn on “Enable TUN” in the Configurator settings."                                                                     // l10n-key
+	asksFirstText     = "Your own model will ask before every change. You can change this in the chat settings."                                                                          // l10n-key
 
 	bypassOnText   = "The assistant does everything below without asking. It still asks before deleting data, stopping the VPN or changing a remote machine."                                       // l10n-key
 	bypassOffText  = "The assistant does what is on below without asking. It asks in the chat about the rest."                                                                                      // l10n-key
+	compressText   = "The assistant will remember the main things: your task, the settings and the changes made. It will forget the details of earlier messages and may ask again."                 // l10n-key
 	undoAllText    = "The settings will return to how they were before the assistant's first change at %s. What you changed yourself after that will be undone too. The VPN may drop for a moment." // l10n-key
 	noRollbackText = "If the connection to the assistant is lost after this, the changes will not be undone automatically."                                                                         // l10n-key
 
 	supportIDText = "Your ID in the chat. If something is wrong, send it to the developer to find your conversations." // l10n-key
+
+	resumedText = "Reading was interrupted when the app closed. It goes on now." // l10n-key
 
 	emptyBypassText = "The assistant reads your settings and makes the changes itself. It asks before deleting data." // l10n-key
 	emptyAskText    = "The assistant asks before what you have not allowed in the chat settings."                     // l10n-key
@@ -76,6 +84,13 @@ func activateError(r chatcore.ActivateResult) string {
 
 // keyName — whose key it is.
 func keyName(k chatcore.KeyRef) string {
+	switch k.Created {
+	case "":
+	case "uuid":
+		return locale.T("the UUID made in this chat")
+	default:
+		return locale.T("the key made in this chat")
+	}
 	switch k.Origin {
 	case chatcore.OriginNamed:
 		if k.KeyNo > 0 {
@@ -97,13 +112,13 @@ func keyName(k chatcore.KeyRef) string {
 
 // present — a text of the server or of the model with the names of the keys in
 // place of their labels.
-func present(e chatcore.Entry, text string) string {
-	return e.Present(text, func(k chatcore.KeyRef) string {
-		if k.KeyNo > 0 {
-			return "[" + keyName(k) + "]"
-		}
-		return locale.Tf("[key: %s]", keyName(k))
-	})
+func present(e chatcore.Entry, text string) string { return e.Present(text, keyInText) }
+
+func keyInText(k chatcore.KeyRef) string {
+	if k.KeyNo > 0 || k.Created != "" {
+		return "[" + keyName(k) + "]"
+	}
+	return locale.Tf("[key: %s]", keyName(k))
 }
 
 func kindTitle(k chatcore.DataKind) string {
@@ -157,13 +172,23 @@ func noticeText(e chatcore.Entry) string {
 		return locale.T("No connection to the chat server. Your message is not lost.")
 	case chatcore.NoticeUpstream:
 		return locale.T("The assistant did not answer. Your message is not lost.")
+	case chatcore.NoticeCompressOffline:
+		return locale.T("No connection to the chat server. The conversation was not compressed.")
+	case chatcore.NoticeCompressFailed:
+		return locale.T("The conversation was not compressed.")
+	case chatcore.NoticeCompressShort:
+		return locale.T("The conversation is short as it is")
+	case chatcore.NoticeCompressDone:
+		return locale.T("Already compressed")
+	case chatcore.NoticeCompressBusy:
+		return locale.T("Not now: the previous step is not finished")
 	case chatcore.NoticeCodeLimit:
 		return locale.T("The limit of this promo code is used up.")
 	case chatcore.NoticeOwnModel:
-		if e.Path != "" {
-			return noLinkText(providerName(e.Provider), e.Path)
+		if e.Path != "" && !e.Answered {
+			return noLinkText(providerName(e.Provider), e.Path, e.Exit)
 		}
-		return strings.TrimSpace(e.Text + "\n" + e.Detail)
+		return ownRefusalText(e)
 	case chatcore.NoticeRevoked:
 		return locale.T("Your promo code was revoked. The chat is closed on this device.")
 	case chatcore.NoticeUndoFailed:
@@ -184,6 +209,74 @@ func noticeText(e chatcore.Entry) string {
 	return present(e, e.Text)
 }
 
+// compressBlockText — why a conversation cannot be compressed, in a word or two;
+// empty — it can.
+func compressBlockText(b chatcore.CompressBlock) string {
+	switch b {
+	case chatcore.CompressReadOnly:
+		return locale.T("read only")
+	case chatcore.CompressBusy:
+		return locale.T("the assistant is busy")
+	case chatcore.CompressCard:
+		return locale.T("a card is waiting")
+	case chatcore.CompressUnsent:
+		return locale.T("a message was not sent")
+	case chatcore.CompressShort:
+		return locale.T("too short yet")
+	}
+	return ""
+}
+
+func upperFirst(s string) string {
+	r := []rune(s)
+	if len(r) > 0 {
+		r[0] = unicode.ToUpper(r[0])
+	}
+	return string(r)
+}
+
+// readOnlyText — why a conversation cannot be continued; empty — it can.
+func readOnlyText(r chatcore.ReadOnly) string {
+	switch r {
+	case chatcore.ReadOnlyOld:
+		return locale.T("The last message is more than 30 days old. This conversation can only be read.")
+	case chatcore.ReadOnlyGone:
+		return locale.T("The server no longer keeps this conversation. It can only be read.")
+	case chatcore.ReadOnlyCode:
+		return locale.T("This conversation was held with another promo code or key. It can only be read.")
+	case chatcore.ReadOnlyBroken:
+		return locale.T("The file of this conversation is damaged and cannot be read.")
+	}
+	return ""
+}
+
+// lxBoxName — the chat has one name in every language.
+const lxBoxName = "L×Box" // l10n-exempt: a name
+
+func teamName() string { return locale.T("L×Box team") }
+
+// letterNote — what conversation a message is about: this computer has it no
+// more.
+func letterNote(e chatcore.Entry) string { return aboutConversation(e.Started, e.About) }
+
+func aboutConversation(started *time.Time, about string) string {
+	if started == nil {
+		return locale.T("About an earlier conversation of yours")
+	}
+	date := dateText(*started, time.Now())
+	if about == "" {
+		return locale.Tf("About your conversation of %s", date)
+	}
+	return locale.Tf("About your conversation of %s: “%s”", date, about)
+}
+
+func messageDate(e chatcore.Entry) string {
+	if e.At == nil {
+		return ""
+	}
+	return dayText(*e.At, time.Now(), true)
+}
+
 // phaseText — what the launcher does after the changes; empty — nothing.
 func phaseText(p chatcore.GuardPhase) string {
 	switch p {
@@ -191,6 +284,8 @@ func phaseText(p chatcore.GuardPhase) string {
 		return locale.T("Checking the connection to the assistant…")
 	case chatcore.PhaseWaitingNetwork:
 		return locale.T("Waiting for the network to check the connection…")
+	case chatcore.PhaseInLine:
+		return locale.T("Waiting until another conversation finishes changing the settings…")
 	case chatcore.PhaseRestoring:
 		return locale.T("Undoing the changes…")
 	}
@@ -211,6 +306,8 @@ func wayBackText(e chatcore.Entry) string {
 	switch {
 	case e.Kind == chatcore.EntryAsksFirst:
 		return locale.T(asksFirstText)
+	case e.Kind == chatcore.EntrySaved && e.Elsewhere:
+		return locale.T("Another conversation has changed the settings since. “Undo all” is there now.")
 	case e.Kind == chatcore.EntrySaved && e.At != nil:
 		return locale.Tf("The settings were kept until %s.", e.At.Local().Format(clockFormat))
 	case e.Kind == chatcore.EntrySaved:
@@ -284,7 +381,8 @@ func limitText(e chatcore.Entry, at time.Time) string {
 }
 
 // transcript — the conversation as a text: the messages and a line for every
-// action. The answers of the launcher are not in it, keys go by their names.
+// action. The answers of the launcher are not in it, keys go by their names,
+// those made in this conversation too.
 func transcript(v chatcore.View, now time.Time) string {
 	parts := []string{fmt.Sprintf("singbox-launcher %s · AI chat · %s\nID %s",
 		constants.AppVersion, now.Format("2006-01-02 15:04"), v.SupportID)}
@@ -294,14 +392,30 @@ func transcript(v chatcore.View, now time.Time) string {
 			parts = append(parts, locale.T("You")+":\n"+e.Text)
 		case chatcore.EntryAnswer:
 			if e.Text != "" {
-				parts = append(parts, locale.T("Assistant")+":\n"+present(e, e.Text))
+				parts = append(parts, locale.T("Assistant")+":\n"+e.PresentToCopy(e.Text, keyInText))
 			}
+		case chatcore.EntryMessage:
+			who := teamName()
+			if e.From == chatcore.FromAssistant {
+				who = locale.T("Assistant")
+			}
+			if date := messageDate(e); date != "" {
+				who += " (" + date + ")"
+			}
+			text := who + ":\n" + e.PresentToCopy(e.Text, keyInText)
+			if e.Letter {
+				text += "\n(" + letterNote(e) + ")"
+			}
+			if e.Button != nil {
+				text += "\n" + e.Button.Label + ": " + e.Button.URL
+			}
+			parts = append(parts, text)
 		case chatcore.EntryLater:
 			head := locale.T("Assistant") + " (" + locale.T("asked later")
 			if e.At != nil {
 				head += ", " + e.At.Local().Format(clockFormat)
 			}
-			parts = append(parts, head+"):\n"+present(e, e.Text))
+			parts = append(parts, head+"):\n"+e.PresentToCopy(e.Text, keyInText))
 		case chatcore.EntryData:
 			if e.State == chatcore.CardDone {
 				parts = append(parts, "✓ "+locale.Tf("Sent: %s", kindTitles(e.What)))
@@ -312,6 +426,10 @@ func transcript(v chatcore.View, now time.Time) string {
 			parts = append(parts, runTranscript(e))
 		case chatcore.EntryUndone, chatcore.EntryVPNBack:
 			parts = append(parts, "↩ "+wayBackText(e))
+		case chatcore.EntryResumed:
+			parts = append(parts, "✓ "+locale.T(resumedText))
+		case chatcore.EntryCompressed:
+			parts = append(parts, "— "+locale.T("The conversation is compressed"))
 		case chatcore.EntryStopped:
 			parts = append(parts, "■ "+locale.T("Stopped"))
 		}
@@ -328,7 +446,7 @@ func runTranscript(e chatcore.Entry) string {
 		}
 		line := mark + " "
 		if c.Label != "" {
-			line += present(e, c.Label) + " — "
+			line += e.PresentToCopy(c.Label, keyInText) + " — "
 		}
 		line += callText(e, c)
 		if e.State == chatcore.CardCancelled {

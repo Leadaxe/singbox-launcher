@@ -27,7 +27,9 @@ import (
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
@@ -190,7 +192,7 @@ func ruleImportWarningText(w backup.RuleImportWarning) string {
 }
 
 func greyLine(text string) fyne.CanvasObject {
-	l := widget.NewLabel(text)
+	l := fynewidget.NewLabel(text)
 	l.Wrapping = fyne.TextWrapWord
 	l.Importance = widget.LowImportance
 	return l
@@ -260,7 +262,7 @@ func showRulesImportPreview(p *wizardpresentation.WizardPresenter, data []byte, 
 	if host != "" {
 		list.Add(widget.NewLabel(fmt.Sprintf(locale.T("Downloaded from %s"), host)))
 	}
-	list.Add(widget.NewLabelWithStyle(locale.T("Rules"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true}))
+	list.Add(widget.NewLabelWithStyle(locale.T("Rules"), fyne.TextAlignLeading, uitheme.Heading))
 	for i, it := range plan.Rules {
 		ruleOn[i] = it.OK
 		var notes []string
@@ -273,14 +275,14 @@ func showRulesImportPreview(p *wizardpresentation.WizardPresenter, data []byte, 
 		list.Add(ruleLinkPreviewRow(it.Label, it.Skip, notes, &ruleOn[i], changed))
 	}
 	if len(plan.DNSServers) > 0 {
-		list.Add(widget.NewLabelWithStyle(locale.T("DNS servers"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true}))
+		list.Add(widget.NewLabelWithStyle(locale.T("DNS servers"), fyne.TextAlignLeading, uitheme.Heading))
 		for i, it := range plan.DNSServers {
 			srvOn[i] = it.OK
 			list.Add(ruleLinkPreviewRow(it.Label, it.Skip, nil, &srvOn[i], changed))
 		}
 	}
 	if len(plan.DNSRules) > 0 {
-		list.Add(widget.NewLabelWithStyle(locale.T("DNS rules"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true}))
+		list.Add(widget.NewLabelWithStyle(locale.T("DNS rules"), fyne.TextAlignLeading, uitheme.Heading))
 		for i, it := range plan.DNSRules {
 			dnsOn[i] = it.OK
 			list.Add(ruleLinkPreviewRow(it.Label, it.Skip, nil, &dnsOn[i], changed))

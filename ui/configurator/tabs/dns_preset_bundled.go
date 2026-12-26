@@ -11,6 +11,7 @@ package tabs
 
 import (
 	"encoding/json"
+	"strings"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -19,13 +20,14 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
-	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 
 	"singbox-launcher/core/build"
 	"singbox-launcher/core/state"
 	wizardtemplate "singbox-launcher/core/template"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/uitheme"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
@@ -35,7 +37,7 @@ func jsonMarshalIndent(v interface{}, prefix, indent string) ([]byte, error) {
 	return json.MarshalIndent(v, prefix, indent)
 }
 
-// renderPresetBundledDNSRows — собирает DNS server rows для всех активных
+// renderPresetBundledDNSRows — кладёт в rows DNS server rows для всех активных
 // preset-ref'ов через ResolveDNS (SPEC 056-R-N follow-up).
 //
 // Использует resolver чтобы:
@@ -45,9 +47,9 @@ func jsonMarshalIndent(v interface{}, prefix, indent string) ([]byte, error) {
 //
 // onChanged — callback после toggle чекбокса.
 // parentWindow — для View JSON dialog'а.
-func renderPresetBundledDNSRows(m *wizardmodels.WizardModel, parentWindow fyne.Window, onChanged func()) []fyne.CanvasObject {
+func renderPresetBundledDNSRows(m *wizardmodels.WizardModel, parentWindow fyne.Window, rows *rowList, onChanged func()) {
 	if m == nil || m.TemplateData == nil {
-		return nil
+		return
 	}
 	// Build shadow state из model для передачи в ResolveDNS.
 	shadowState := buildShadowStateForResolve(m)
@@ -62,7 +64,6 @@ func renderPresetBundledDNSRows(m *wizardmodels.WizardModel, parentWindow fyne.W
 		presetByID[m.TemplateData.Presets[i].ID] = &m.TemplateData.Presets[i]
 	}
 
-	var rows []fyne.CanvasObject
 	for _, srv := range resolved.Servers {
 		if srv.Source != build.DNSSourcePreset {
 			continue
@@ -88,15 +89,8 @@ func renderPresetBundledDNSRows(m *wizardmodels.WizardModel, parentWindow fyne.W
 		}
 		onView := func() {
 			body, _ := jsonPrettyMarshal(srvCopy.Body)
-			header := widget.NewLabelWithStyle(
-				locale.Tf("🔒  From preset: %s", tplCopy.DisplayLabel()),
-				fyne.TextAlignLeading, fyne.TextStyle{Bold: true},
-			)
-			helpLabel := widget.NewLabelWithStyle(
-				locale.T("Read-only preset DNS server. Toggle on/off via checkbox."),
-				fyne.TextAlignLeading, fyne.TextStyle{Italic: true},
-			)
-			helpLabel.Wrapping = fyne.TextWrapWord
+			header := presetHeader(tplCopy.DisplayLabel())
+			helpLabel := fynewidget.NewNote(locale.T("Read-only preset DNS server. Turn it on or off with the switch in the list."))
 			showJSONReadOnlyDialog(parentWindow, "DNS server details", header, helpLabel, body)
 		}
 		// Сервер пресета с for_each_node выключателя не имеет: сборка читает его
@@ -107,9 +101,8 @@ func renderPresetBundledDNSRows(m *wizardmodels.WizardModel, parentWindow fyne.W
 		if tplCopy.ForEachNode != nil {
 			onToggle = nil
 		}
-		rows = append(rows, buildPresetBundledDNSRowFromResolved(tplCopy, srvCopy, onToggle, onView))
+		addPresetBundledDNSRow(rows, tplCopy, srvCopy, onToggle, onView)
 	}
-	return rows
 }
 
 // buildShadowStateForResolve — конструирует временный state.State из model для
@@ -188,16 +181,17 @@ func showBundledReadOnlyDetails(parent fyne.Window, tpl *wizardtemplate.Preset, 
 	if desc == "" {
 		desc = tpl.ID
 	}
-	header := widget.NewLabelWithStyle(
-		locale.Tf("🔒  From preset: %s", desc),
-		fyne.TextAlignLeading, fyne.TextStyle{Bold: true},
-	)
-	helpLabel := widget.NewLabelWithStyle(
-		locale.T("Read-only. Edit via preset variables (Rules tab → Edit). For custom DNS rules use the Extra rules editor below."),
-		fyne.TextAlignLeading, fyne.TextStyle{Italic: true},
-	)
-	helpLabel.Wrapping = fyne.TextWrapWord
+	header := presetHeader(desc)
+	helpLabel := fynewidget.NewNote(locale.T("Read-only. Edit via preset variables (Rules tab → Edit). For custom DNS rules use the Extra rules editor below."))
 	showJSONReadOnlyDialog(parent, title, header, helpLabel, jsonBody)
+}
+
+// presetHeader — «[замок] From preset: …»: запись пришла из пресета и здесь не
+// правится.
+func presetHeader(preset string) fyne.CanvasObject {
+	l := fynewidget.NewIconLabel(icons.Lock, locale.Tf("From preset: %s", preset))
+	l.Label.TextStyle = uitheme.Heading
+	return l
 }
 
 // showJSONReadOnlyDialog — общий low-level: title + header + helpLabel + JSON pretty.
@@ -242,90 +236,51 @@ func jsonPrettyMarshal(v interface{}) (string, error) {
 	return string(b), nil
 }
 
-// buildPresetBundledDNSRowFromResolved — кладёт ResolvedDNSServer в widget row.
-// SPEC 056-R-N: Active=false → checkbox disabled + tooltip с InactiveReason.
-// View JSON кнопка справа — read-only inspect body (нет Edit/Del у preset entries).
-func buildPresetBundledDNSRowFromResolved(
+// addPresetBundledDNSRow — строка сервера пресета. Правки и удаления у неё нет:
+// тело живёт в шаблоне. Сервер, который условие пресета сейчас не выпускает,
+// не включить; причина — в подсказке.
+func addPresetBundledDNSRow(
+	rows *rowList,
 	tpl *wizardtemplate.Preset,
 	srv build.ResolvedDNSServer,
 	onToggle func(bool),
 	onView func(),
-) fyne.CanvasObject {
-	presetLabel := tpl.Label
-	if presetLabel == "" {
-		presetLabel = tpl.ID
+) {
+	name := srv.LocalTag
+	if name == "" {
+		name = srv.Tag
 	}
+	row := fynewidget.NewListRow()
+	row.SetName(icons.Storage, name, "")
+	row.Off = !srv.Enabled || !srv.Active
 
-	rowText := srv.LocalTag
-	if rowText == "" {
-		rowText = srv.Tag
-	}
-	rowText += " · 🔒 " + presetLabel
+	var details fynewidget.RowDetails
+	dnsServerBodyDetails(&details, srv.Body, nil)
+	details.Words(locale.T("from the library"))
+	details.Data(tpl.DisplayLabel())
+	row.SetDetails(details...)
 
-	titleLabel := ttwidget.NewLabel(rowText)
-	titleLabel.Truncation = fyne.TextTruncateClip
-
-	tipParts := []string{}
-	if typ, ok := srv.Body["type"].(string); ok && typ != "" {
-		tipParts = append(tipParts, typ)
-	}
-	if s, ok := srv.Body["server"].(string); ok && s != "" {
-		tipParts = append(tipParts, s)
-	}
-	if desc, ok := srv.Body["description"].(string); ok && desc != "" {
-		tipParts = append(tipParts, desc)
+	tips := []string{name}
+	if desc := dnsJSONStringField(srv.Body, "description"); desc != "" {
+		tips = append(tips, desc)
 	}
 	if !srv.Active && srv.InactiveReason != "" {
-		tipParts = append(tipParts, "inactive ("+srv.InactiveReason+")")
+		tips = append(tips, "inactive ("+srv.InactiveReason+")")
 	}
-	tip := joinSep(tipParts, " · ")
+	row.ToolTip = strings.Join(tips, "\n")
 
-	var row *fynewidget.HoverRow
-	rowGetter := func() *fynewidget.HoverRow { return row }
-
-	// Обработчик после SetChecked: иначе каждый рендер строки дёргал бы
-	// onToggle(srv.Enabled) — паразитный SetDNSServerEnabled + MarkAsChanged
-	// на пустом месте (ловушка SetChecked→OnChanged).
-	cwc := fynewidget.NewCheckWithContent(nil, titleLabel, fynewidget.CheckWithContentConfig{ContentToolTip: tip})
-	cwc.Check.SetChecked(srv.Enabled)
-	cwc.Check.OnChanged = func(checked bool) {
-		if onToggle != nil {
-			onToggle(checked)
-		}
-	}
-	if !srv.Active || onToggle == nil {
-		cwc.Check.Disable()
-	}
-
-	var right *fyne.Container
 	if onView != nil {
-		viewBtn := fynewidget.NewHoverForwardButtonWithIcon(locale.T("View"), theme.SearchIcon(), onView, rowGetter)
-		viewBtn.Importance = widget.LowImportance
-		right = container.NewHBox(viewBtn)
-	} else {
-		right = container.NewHBox()
+		row.AddAction("", theme.SearchIcon(), locale.T("View"), onView)
 	}
-
-	rowInner := container.NewBorder(nil, nil, cwc.CheckLeading, right, cwc.Content)
-	row = fynewidget.NewHoverRow(rowInner, fynewidget.HoverRowConfig{})
-	row.WireTooltipLabelHover(titleLabel)
-	return row
+	enable := fynewidget.NewSwitch(nil)
+	enable.Checked = srv.Enabled
+	enable.OnChanged = onToggle
+	if !srv.Active || onToggle == nil {
+		enable.Disable()
+	}
+	row.AddAlways(enable)
+	rows.add(row, "preset server:"+srv.Tag, -1, false)
 }
 
 // SPEC 062-F-N: stripPresetPrefix removed with renderPresetBundledDNSRulesRows.
 // Unified row builder (dns_unified_rules.go) uses preset label directly.
-
-// joinSep — простой join без strings package (минимизировать imports в UI файле).
-func joinSep(parts []string, sep string) string {
-	out := ""
-	for _, p := range parts {
-		if p == "" {
-			continue
-		}
-		if out != "" {
-			out += sep
-		}
-		out += p
-	}
-	return out
-}

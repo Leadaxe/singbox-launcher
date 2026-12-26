@@ -101,7 +101,7 @@ func ShowAddServerDialog(presenter *wizardpresentation.WizardPresenter, owner fy
 	addButton.Importance = widget.HighImportance
 	buttons := container.NewHBox(layout.NewSpacer(), cancelButton, addButton)
 
-	addWindow.SetContent(container.NewBorder(nil, buttons, nil, nil, f.container))
+	fynewidget.SetWindowContent(addWindow, container.NewPadded(container.NewBorder(nil, buttons, nil, nil, f.container)))
 	addWindow.Resize(fyne.NewSize(640, 680))
 	fynewidget.CenterOnScreen(addWindow)
 	addWindow.SetCloseIntercept(func() { addWindow.Close() })
@@ -172,8 +172,6 @@ func newAddServerForm(tailnetRoot string) *addServerForm {
 	f.tag = widget.NewEntry()
 	f.tag.SetPlaceHolder(locale.T("optional"))
 	f.tag.OnChanged = func(string) { f.refreshJSON() }
-	tagNote := widget.NewLabel(locale.T(addServerTagNoteText))
-	tagNote.Wrapping = fyne.TextWrapWord
 
 	f.buildParamsTab()
 	// Gutter под вертикальной полосой — канонический паттерн проекта
@@ -200,11 +198,8 @@ func newAddServerForm(tailnetRoot string) *addServerForm {
 	}
 
 	f.container = container.NewBorder(
-		container.NewVBox(
-			labeledRow(locale.T("Tag"), f.tag),
-			tagNote,
-			widget.NewSeparator(),
-		),
+		aboveScroll(fynewidget.NewSettingsBlock("",
+			fynewidget.NewSettingsRow(locale.T("Tag"), locale.T(addServerTagNoteText), fynewidget.FixedWidth(nodeFormFieldWidth, f.tag)))),
 		nil, nil, nil,
 		tabs,
 	)
@@ -343,6 +338,11 @@ func (f *addServerForm) applyModeVisibility() {
 	}
 }
 
+// aboveScroll — правый край блока над прокруткой там же, где у блоков в ней.
+func aboveScroll(o fyne.CanvasObject) fyne.CanvasObject {
+	return container.NewBorder(nil, nil, nil, components.NewScrollGutter(), o)
+}
+
 func (f *addServerForm) paramsContent() fyne.CanvasObject {
 	// Селектор закреплён сверху, всё остальное — внутри скролла.
 	//
@@ -355,10 +355,8 @@ func (f *addServerForm) paramsContent() fyne.CanvasObject {
 	// поверх первого дал бы вложенную прокрутку с непредсказуемым захватом
 	// колеса. Поэтому многострочник растягивается на центр напрямую.
 	return container.NewBorder(
-		container.NewVBox(
-			labeledRow(locale.T("Server type"), f.proto),
-			widget.NewSeparator(),
-		),
+		aboveScroll(fynewidget.NewCards(fynewidget.NewSettingsBlock("",
+			fynewidget.NewSettingsRow(locale.T("Server type"), "", fynewidget.FixedWidth(nodeFormFieldWidth, f.proto))), layout.NewSpacer())),
 		nil, nil, nil,
 		container.NewStack(f.formsScroll, f.sourceBox),
 	)

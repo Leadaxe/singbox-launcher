@@ -123,7 +123,7 @@ func (p *talkPage) hold(text, before string) {
 			p.focus()
 		})
 		h.content.Objects = []fyne.CanvasObject{
-			newPanel(cardStyle, 0, label),
+			newPanel(fieldStyle, 0, label),
 			container.NewBorder(nil, nil, tight(unwrapped(note)), container.NewHBox(p.copyAllButton(text), drop), layout.NewSpacer()),
 		}
 	}
@@ -140,7 +140,7 @@ func unwrapped(text string) *grayText {
 
 // typed — the message has changed.
 func (p *talkPage) typed() {
-	p.w.chat.SetDraft(p.message())
+	p.w.chat.SetDraft(p.view.Chat, p.message())
 	p.input.fitRows()
 	p.updateSend()
 }

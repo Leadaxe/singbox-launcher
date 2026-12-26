@@ -21,7 +21,8 @@ import (
 // Sources/Rules/DNS; порядок пишется в реестр сразу, и список панели за окном
 // перестраивается на каждом броске. Без ручного порядка — порядок
 // добавления; [A–Z] — разовая расстановка по имени. Шапка с крестиком и Esc — как у окон выбора (treepick).
-func (p *machineListPanel) showMachineOrderWindow() {
+// mark сообщает кнопке, что окно открылось и закрылось.
+func (p *machineListPanel) showMachineOrderWindow(mark func(open bool)) {
 	if p.ac == nil || p.ac.UIService == nil || p.ac.UIService.MainWindow == nil {
 		return
 	}
@@ -106,14 +107,18 @@ func (p *machineListPanel) showMachineOrderWindow() {
 			prev(k)
 		}
 	})
-	m.OnHide = func() { win.Canvas().SetOnTypedKey(prev) }
+	m.OnHide = func() {
+		win.Canvas().SetOnTypedKey(prev)
+		mark(false)
+	}
+	mark(true)
 }
 
 // machineOrderRow — строка окна порядка: ручка, имя, адрес.
 func machineOrderRow(group *fynewidget.DragReorderGroup, idx int, d services.RemoteDaemon) fyne.CanvasObject {
 	name := widget.NewLabel(d.Name)
 	name.Truncation = fyne.TextTruncateEllipsis
-	addr := widget.NewLabel(d.Addr)
+	addr := fynewidget.NewLabel(d.Addr)
 	addr.Importance = widget.LowImportance
 	handle := fynewidget.NewDragHandle(group, idx, nil)
 	row := container.NewBorder(nil, nil, handle, addr, name)

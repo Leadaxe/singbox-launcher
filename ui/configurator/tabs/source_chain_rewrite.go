@@ -24,7 +24,9 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 )
 
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
@@ -50,7 +52,7 @@ type rewriteEditor struct {
 	// rebuild: обновление текста ошибки не должно пересоздавать Entry, в
 	// который пользователь прямо сейчас печатает (иначе фокус и курсор
 	// остаются на отсоединённом экземпляре).
-	errLabels []*widget.Label
+	errLabels []*fynewidget.IconLabel
 }
 
 func newRewriteEditor(onChange func()) *rewriteEditor {
@@ -205,7 +207,7 @@ func (e *rewriteEditor) rebuild() {
 			e.refreshErrors()
 		}
 
-		del := widget.NewButtonWithIcon("", theme.DeleteIcon(), func() {
+		del := fynewidget.NewIconButton(theme.DeleteIcon(), locale.T("Delete"), func() {
 			e.rows = append(e.rows[:idx:idx], e.rows[idx+1:]...)
 			e.rebuild()
 			e.changed()
@@ -221,9 +223,7 @@ func (e *rewriteEditor) rebuild() {
 
 		e.box.Add(row)
 
-		warn := widget.NewLabel("")
-		warn.Importance = widget.WarningImportance
-		warn.Wrapping = fyne.TextWrapWord
+		warn := fynewidget.NewLevelLabel("", widget.WarningImportance)
 		warn.Hide()
 		e.errLabels = append(e.errLabels, warn)
 		e.box.Add(warn)
@@ -249,7 +249,7 @@ func (e *rewriteEditor) refreshErrors() {
 			break
 		}
 		if msg := e.rowError(i); msg != "" {
-			warn.SetText("⚠️ " + msg)
+			warn.SetText(msg)
 			warn.Show()
 		} else {
 			warn.Hide()
@@ -266,18 +266,18 @@ func (e *rewriteEditor) changed() {
 // Content — таблица с шапкой и подсказками.
 func (e *rewriteEditor) Content() fyne.CanvasObject {
 	head := widget.NewLabelWithStyle(locale.T("Option overrides"),
-		fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+		fyne.TextAlignLeading, uitheme.Heading)
 
 	// Патч применяется к позициям со ВТОРОЙ: первая идёт в сеть как есть
 	// (`protocol/chain/transform.go:131`). Без этой строки правило «для
 	// vless» читалось бы как действующее на все vless-узлы цепочки.
-	scope := widget.NewLabel(locale.T("Applied from the 2nd position on: the first one dials as-is."))
+	scope := fynewidget.NewLabel(locale.T("Applied from the 2nd position on: the first one dials as-is."))
 	scope.Wrapping = fyne.TextWrapWord
 	scope.Importance = widget.LowImportance
 
 	// null — не значение, а удаление ключа (RFC 7396, проверено на ядре).
 	// Единственное, что нельзя вывести из формы самой.
-	hint := widget.NewLabel(locale.T(chainRewriteHintText))
+	hint := fynewidget.NewLabel(locale.T(chainRewriteHintText))
 	hint.Wrapping = fyne.TextWrapWord
 	hint.Importance = widget.LowImportance
 

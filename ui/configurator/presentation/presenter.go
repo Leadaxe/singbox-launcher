@@ -34,6 +34,7 @@ import (
 
 	"singbox-launcher/core"
 	corestate "singbox-launcher/core/state"
+	"singbox-launcher/internal/fynewidget"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
@@ -60,6 +61,9 @@ type WizardPresenter struct {
 	// draftOwner — окно, для чьей машины этот презентер собирает конфиг по
 	// снимку (machineBuilder); nil — сам себе хозяин.
 	draftOwner *WizardPresenter
+	// builtFrom — настройки машины, из которых идёт сборка, отдельной от модели
+	// копией (recordMachineBuild); nil — неизвестны.
+	builtFrom *corestate.State
 	// machineBuildMu — сборки конфига машины по очереди: файл у них один, и
 	// последним в нём остаётся последний Save.
 	machineBuildMu sync.Mutex
@@ -213,6 +217,7 @@ func (p *WizardPresenter) ClearOutboundEditWindow() { p.openOutboundEditWindow =
 func (p *WizardPresenter) HoldCloseWhileOpen(w fyne.Window) {
 	p.heldWindows = append(p.heldWindows, w)
 	w.SetOnClosed(func() {
+		fynewidget.DestroyWindowToolTipLayer(w)
 		for i, h := range p.heldWindows {
 			if h == w {
 				p.heldWindows = append(p.heldWindows[:i:i], p.heldWindows[i+1:]...)

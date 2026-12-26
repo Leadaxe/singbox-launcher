@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"singbox-launcher/core/config"
 	corestate "singbox-launcher/core/state"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
@@ -155,6 +156,12 @@ type detourHolder struct {
 }
 
 func detourOptionsFor(model *wizardmodels.WizardModel, holder detourHolder, noneLabel string) (options []string, selected string, choices map[string]DetourChoice) {
+	return detourOptionsWithout(model, holder, noneLabel, nil)
+}
+
+// detourOptionsWithout — тот же список без корневых имён skip: действующий выбор,
+// который в него попал, показывается как пропавшая цель.
+func detourOptionsWithout(model *wizardmodels.WizardModel, holder detourHolder, noneLabel string, skip map[string]bool) (options []string, selected string, choices map[string]DetourChoice) {
 	options = []string{noneLabel}
 	choices = map[string]DetourChoice{}
 	inOptions := map[string]struct{}{noneLabel: {}}
@@ -204,7 +211,7 @@ func detourOptionsFor(model *wizardmodels.WizardModel, holder detourHolder, none
 		if _, isSystem := system[tag]; isSystem {
 			continue
 		}
-		if _, isOwn := own[tag]; isOwn {
+		if _, isOwn := own[tag]; isOwn || skip[tag] {
 			continue
 		}
 		options = append(options, tag)
@@ -260,6 +267,9 @@ func detourOptionsFor(model *wizardmodels.WizardModel, holder detourHolder, none
 			if nodeTag == "" {
 				continue // безымянный узел адресовать нечем
 			}
+			if skip != nil && config.IsTerminalBody(s.Body) {
+				continue // прямой или блокирующий выход
+			}
 			label := s.Label
 			if label == "" {
 				label = nodeTag
@@ -301,6 +311,9 @@ func detourOptionsFor(model *wizardmodels.WizardModel, holder detourHolder, none
 				n := &f.Nodes[j]
 				tag := strings.TrimSpace(n.Tag)
 				if !n.Enabled || n.Kind != wizardmodels.SourceKindServer || tag == "" {
+					continue
+				}
+				if skip != nil && config.IsTerminalBody(n.Body) {
 					continue
 				}
 				if holder.selfFolderID == f.ID && holder.selfRawTag == tag {

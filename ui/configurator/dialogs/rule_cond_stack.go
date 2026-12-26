@@ -11,7 +11,10 @@ import (
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
 
+	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
@@ -40,7 +43,7 @@ func newCondStackEditor(ctx *ruleFormCtx, s wizardmodels.RuleCondStack) *condSta
 	for _, g := range s.Groups {
 		e.groups = append(e.groups, e.newGroup(g))
 	}
-	e.addBtn = widget.NewButton(locale.T("+ Condition"), e.showMenu)
+	e.addBtn = widget.NewButtonWithIcon(locale.T("Condition"), icons.Add, e.showMenu)
 	e.box = container.NewVBox(e.items, container.NewHBox(e.addBtn))
 	e.relayout()
 	return e
@@ -89,9 +92,9 @@ func (e *condStackEditor) relayout() {
 
 // ruleJoinLabel — подпись связки между рамками («AND», «OR»).
 func ruleJoinLabel(text string) fyne.CanvasObject {
-	l := widget.NewLabel(text)
+	l := fynewidget.NewLabel(text)
 	l.Importance = widget.LowImportance
-	l.TextStyle = fyne.TextStyle{Bold: true}
+	l.TextStyle = uitheme.Heading
 	return container.NewCenter(l)
 }
 

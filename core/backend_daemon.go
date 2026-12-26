@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/connectivity"
 	emptypb "google.golang.org/protobuf/types/known/emptypb"
 
 	"singbox-launcher/api"
@@ -90,10 +91,17 @@ type DaemonBackend struct {
 	linkMu sync.Mutex
 	link   DaemonLinkState
 
+	// coreUp — работает ли ядро, по тому же стриму: им живут остальные подписки.
+	coreUp coreGate
+
 	// appliedProxy — строка системного прокси последнего успешного apply
 	// (string; "" — прокси не просили). Windows: лаунчер ставит его сам
 	// (SPEC 141 §7) и возвращает, когда ядро снова started.
 	appliedProxy atomic.Value
+
+	// sentConfig — последний отправленный службе конфиг: по нему ищется узел,
+	// названный в отказе.
+	sentConfig atomic.Pointer[[]byte]
 }
 
 // daemonLogMaxLines зеркалит кольцевой буфер демона (lxd logMaxLines).
@@ -386,6 +394,10 @@ func (b *DaemonBackend) applyOnce(caller string, forced bool, gen uint64) bool {
 	// устаревший config.json. Провал пересборки — отказ с диалогом, а не
 	// доставка демону старого файла.
 	stopped := func() bool { return b.stopGen.Load() != gen }
+	// Конфиг собирается под ядро службы: её могли обновить с прошлого запуска.
+	if info, err := b.admin.Info(); err == nil {
+		NoteDaemonPassport(info)
+	}
 	err := ac.rebuildConfigBeforeStart(forced, stopped)
 	if stopped() {
 		debuglog.InfoLog("daemon.%s: cancelled by Stop, config not applied", caller)
@@ -464,8 +476,8 @@ func (b *DaemonBackend) applyOnce(caller string, forced bool, gen uint64) bool {
 		return false
 	}
 
-	// Ядро службы — своя копия и может быть старше ядра лаунчера, под
-	// которое собран config.json: ключи новее него снимаются по реестру.
+	// Ядро службы — своя копия и может быть старше или новее ядра лаунчера, под
+	// которое собран config.json: конфиг приводится к её версии.
 	// Паспорт не ответил — версия неизвестна: снимаются ключи мгновенного
 	// отказа, узлы новой формы пишутся старой, остальное уходит как собрано.
 	if infoErr == nil {
@@ -475,6 +487,7 @@ func (b *DaemonBackend) applyOnce(caller string, forced bool, gen uint64) bool {
 	}
 
 	debuglog.InfoLog("daemon.%s: applying config.json (%d bytes) to %s", caller, len(config), b.admin.AddrString())
+	b.sentConfig.Store(&config)
 	if err := b.admin.Apply(config); err != nil {
 		var applyErr *lxdclient.ApplyError
 		if errors.As(err, &applyErr) && applyErr.Rejected() && b.retryCoreReject(applyErr.Message) {
@@ -484,7 +497,15 @@ func (b *DaemonBackend) applyOnce(caller string, forced bool, gen uint64) bool {
 		debuglog.ErrorLog("daemon.%s: apply failed: %v", caller, err)
 		// SPEC 219: Windows не дала туннелю IPv6 — своё окно с выходом.
 		if !ac.showIPv6UnavailableIfMatches(err.Error()) {
-			ac.ShowStartupError(fmt.Errorf("daemon apply: %w", err))
+			if named := ac.startFailureOfNode(err.Error(), config); named != "" {
+				if applyErr != nil && applyErr.RolledBack {
+					named += "\n\n" + locale.T("The previous config is running again.")
+				}
+				err = errors.New(named)
+			} else {
+				err = fmt.Errorf("daemon apply: %w", err)
+			}
+			ac.ShowStartupError(err)
 		}
 		// Статус мог смениться (откат/фатал) — supervisor подтянет.
 		b.refreshUI()
@@ -533,7 +554,11 @@ func (b *DaemonBackend) retryCoreReject(errText string) bool {
 		debuglog.WarnLog("daemon: core-reject start cap of %d reached — stopping", daemonRejectStartCap)
 		return false
 	}
-	if !b.ac.DisableNodeNamedByCore(errText) {
+	var sent []byte
+	if p := b.sentConfig.Load(); p != nil {
+		sent = *p
+	}
+	if !b.ac.DisableNodeNamedByCore(errText, sent) {
 		return false
 	}
 	atomic.AddInt32(&b.rejectTries, 1)
@@ -687,6 +712,7 @@ func (b *DaemonBackend) superviseStatus() {
 		if err != nil {
 			debuglog.DebugLog("daemon.supervisor: status stream unavailable: %v", err)
 		}
+		b.coreUp.set(false) // демон молчит: о ядре ничего не известно
 		// Промах канала: стрим не поднялся или оборвался. Закрытие по Close
 		// (ctx отменён) промахом не считается — там уже нечего показывать.
 		if b.ctx.Err() == nil && b.isActive() && b.noteLinkFail(err) {
@@ -697,10 +723,28 @@ func (b *DaemonBackend) superviseStatus() {
 			return
 		case <-time.After(backoff):
 		}
-		if backoff < 10*time.Second {
+		// Без этого стрима не видно и того, что служба вернулась: паузы короткие,
+		// и своя пауза набора у grpc (до двух минут) не ждётся.
+		if backoff < 4*time.Second {
 			backoff *= 2
 		}
+		b.redial()
 	}
+}
+
+// redial набирает оборванный канал к демону сразу и недолго ждёт итога.
+func (b *DaemonBackend) redial() {
+	if b.ctx.Err() != nil {
+		return
+	}
+	conn, err := b.grpcConn()
+	if err != nil || conn.GetState() != connectivity.TransientFailure {
+		return
+	}
+	conn.ResetConnectBackoff()
+	ctx, cancel := context.WithTimeout(b.ctx, time.Second)
+	defer cancel()
+	conn.WaitForStateChange(ctx, connectivity.TransientFailure)
 }
 
 // consumeStatusStream читает стрим до обрыва; первым значением возвращает,
@@ -716,6 +760,12 @@ func (b *DaemonBackend) consumeStatusStream(stream grpc.ServerStreamingClient[da
 			return received, err
 		}
 		received = true
+		switch status.GetStatus() {
+		case daemonpb.ServiceStatus_STARTED, daemonpb.ServiceStatus_STARTING:
+			b.coreUp.set(true)
+		default:
+			b.coreUp.set(false)
+		}
 		if !b.isActive() {
 			// Стрим вытесненного backend'а не должен дёргать общее состояние.
 			continue
@@ -1019,6 +1069,20 @@ func (t *daemonProxyTransport) RuleStats() (services.RuleStatsSnapshot, error) {
 	return services.RuleStatsRPC(ctx, client)
 }
 
+// StartedAt — момент запуска ядра службы; нулевое время — ядро его не отдало.
+func (t *daemonProxyTransport) StartedAt() (time.Time, error) {
+	client, ctx, cancel, err := t.rpc()
+	if err != nil {
+		return time.Time{}, err
+	}
+	defer cancel()
+	resp, err := client.GetStartedAt(ctx, &emptypb.Empty{})
+	if err != nil || resp.GetStartedAt() <= 0 {
+		return time.Time{}, err
+	}
+	return time.UnixMilli(resp.GetStartedAt()), nil
+}
+
 // GetURLViaOutbound implements services.URLViaOutboundSource.
 func (t *daemonProxyTransport) GetURLViaOutbound(tag, url string, headers []services.HTTPHeader) (services.URLViaOutboundResult, error) {
 	client, err := t.b.grpcClient()
@@ -1061,6 +1125,33 @@ func (t *daemonProxyTransport) ConnectionTest(ctx context.Context, tag, url stri
 	cctx, cancel := context.WithTimeout(ctx, services.ConnectionTestTimeout+5*time.Second)
 	defer cancel()
 	return services.ConnectionTestRPC(cctx, client, tag, url, headers, onStage)
+}
+
+// ChainStatus — хопы цепочки работающего ядра (nettools.ProbeRoute).
+func (t *daemonProxyTransport) ChainStatus(tag string) (services.ChainInfo, error) {
+	return t.b.ChainStatus(tag)
+}
+
+// MatchRoute implements services.RouteMatchSource.
+func (t *daemonProxyTransport) MatchRoute(ctx context.Context, q services.RouteMatchQuery) (services.RouteMatch, error) {
+	client, err := t.b.grpcClient()
+	if err != nil {
+		return services.RouteMatch{}, err
+	}
+	cctx, cancel := context.WithTimeout(ctx, services.ConnectionTestTimeout)
+	defer cancel()
+	return services.MatchRouteRPC(cctx, client, q)
+}
+
+// ConnectionProbe implements services.ConnectionProbeSource.
+func (t *daemonProxyTransport) ConnectionProbe(ctx context.Context, probe services.ConnectionProbe, onStage func(services.ConnectionTestStage)) (services.ConnectionTestResult, error) {
+	client, err := t.b.grpcClient()
+	if err != nil {
+		return services.ConnectionTestResult{}, err
+	}
+	cctx, cancel := context.WithTimeout(ctx, services.ConnectionTestTimeout+5*time.Second)
+	defer cancel()
+	return services.ConnectionProbeRPC(cctx, client, probe, onStage)
 }
 
 // GroupProxies implements services.ProxyTransport через GetGroups.
@@ -1198,3 +1289,13 @@ func (t *daemonProxyTransport) Delay(proxyName string) (int64, error) {
 
 // Убедимся на компиляции, что транспорт реализует интерфейс.
 var _ services.ProxyTransport = (*daemonProxyTransport)(nil)
+
+// MasqueStatus implements services.MasqueSource через GetMasqueStatus.
+func (t *daemonProxyTransport) MasqueStatus(tag string) (services.MasqueStatus, bool, error) {
+	client, ctx, cancel, err := t.rpc()
+	if err != nil {
+		return services.MasqueStatus{}, false, err
+	}
+	defer cancel()
+	return services.MasqueStatusRPC(ctx, client, tag)
+}

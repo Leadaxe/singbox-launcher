@@ -57,6 +57,9 @@ type ControllerFacade interface {
 	GetSelectedClashGroup() string
 	GetSingboxVersion() string
 	GetConfigPath() string
+	// ConfigStale — отметка «config.json устарел». Правку настроек видно и без
+	// неё, по отпечатку сборки (Server.configStale).
+	ConfigStale() bool
 	GetLastUpdateSucceededAt() time.Time
 	GetLauncherVersion() string
 	// GetLayout — data layout (SPEC 135): /debug/snapshot, /state and
@@ -166,14 +169,14 @@ type Server struct {
 	copies func() StateCopies
 	// mixinBase — конфиг до миксинов (mixin_endpoints.go).
 	mixinBase func(*state.State) ([]byte, error)
+	// ruleSets — поиск адреса в наборах правил (diagnostics_endpoints.go).
+	ruleSets RuleSetFinder
 	// chatEndpoints — управление AI-чатом (/aichat/*, SPEC 223). Держится
 	// отдельно от остальных: слушатель их отдаёт, а Handler и HelpRoutes —
 	// нет, потому что помощнице они не показываются и ей не исполняются.
 	// Задаётся до Start.
 	chatEndpoints []apiEndpoint
 
-	// clashCheckMu — проверка адреса в классическом режиме, см. checkURLByDelay.
-	clashCheckMu sync.Mutex
 	// health — опросы машин, которые идут сейчас, см. machineHealth.
 	health sharedHealth
 }
@@ -353,7 +356,7 @@ func (s *Server) apiEndpoints() []apiEndpoint {
 		{"DELETE", "/state/dns/rules", ClassDangerous, true, "Delete one user DNS rule (?key=|index=)", s.handleStateDNSRules},
 		{"GET", "/state/servers", ClassRead, true, "List servers: root ones and folder members", s.handleStateServers},
 		{"POST", "/state/servers", ClassChange, true, "Add servers from links, .conf, .ovpn, vpn://, JSON (detour optional)", s.handleStateServers},
-		{"PATCH", "/state/servers", ClassChange, true, "Set or clear detour of one server (?tag=&folder=, {\"detour\":{…}|null})", s.handleStateServers},
+		{"PATCH", "/state/servers", ClassChange, true, "Set or clear detour or handshake_detour of one server (?tag=&folder=, {\"detour\":{…}|null})", s.handleStateServers},
 		{"DELETE", "/state/servers", ClassDangerous, true, "Delete one server (?tag=&folder=)", s.handleStateServers},
 		{"GET", "/state/folders", ClassRead, true, "List folders", s.handleStateFolders},
 		{"POST", "/state/folders", ClassChange, true, "Create an empty folder", s.handleStateFolders},
@@ -387,6 +390,7 @@ func (s *Server) apiEndpoints() []apiEndpoint {
 	eps = append(eps, s.backupEndpoints()...)
 	// SPEC 223: журналы, переключение выхода, проверки и сводка для помощницы.
 	eps = append(eps, s.assistantEndpoints()...)
+	eps = append(eps, s.diagnosticsEndpoints()...)
 	eps = append(eps, s.snapshotEndpoints()...)
 	// SPEC 100: optional groups — registered (and therefore documented in
 	// / and /help) only when the wiring enabled them.
@@ -395,6 +399,7 @@ func (s *Server) apiEndpoints() []apiEndpoint {
 		eps = append(eps, s.remoteStateItemEndpoints()...)
 		// SPEC 223: проверки и сводка помощницы для другой машины.
 		eps = append(eps, s.remoteAssistantEndpoints()...)
+		eps = append(eps, s.remoteDiagnosticsEndpoints()...)
 	}
 	if s.daemon != nil {
 		eps = append(eps, s.daemonEndpoints()...)
@@ -604,12 +609,20 @@ func (s *Server) handleVersion(w http.ResponseWriter, _ *http.Request) {
 func (s *Server) handleState(w http.ResponseWriter, _ *http.Request) {
 	out := map[string]any{
 		"running":                s.facade.IsRunning(),
-		"active_proxy":           s.facade.GetActiveProxyName(),
+		"active_proxy":           s.activeProxy(),
 		"selected_group":         s.facade.GetSelectedClashGroup(),
 		"singbox_version":        s.facade.GetSingboxVersion(),
 		"subs_last_updated_unix": unixOrNull(s.facade.GetLastUpdateSucceededAt()),
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// activeProxy — выбранный узел; "" — VPN выключен или список ещё не загружен.
+func (s *Server) activeProxy() string {
+	if !s.facade.IsRunning() {
+		return ""
+	}
+	return s.facade.GetActiveProxyName()
 }
 
 func (s *Server) handleProxies(w http.ResponseWriter, _ *http.Request) {

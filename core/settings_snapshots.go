@@ -440,6 +440,11 @@ func (g *chatGuard) Restore(name string) (string, error) {
 	return note, err
 }
 
+func (g *chatGuard) Has(name string) bool {
+	s, _, err := g.ac.readSnapshot(name)
+	return err == nil && time.Since(s.SavedAt) < aichat.SnapshotKeep
+}
+
 func (g *chatGuard) Delete(name string) error {
 	if err := g.ac.DeleteSnapshot(name); err != nil && !errors.Is(err, debugapi.ErrSnapshotNotFound) {
 		return err

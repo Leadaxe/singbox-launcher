@@ -124,7 +124,16 @@ func (s *Server) stateServersWith(w http.ResponseWriter, r *http.Request, acc st
 			writeJSON(w, stateErrStatus(err), map[string]any{"error": err.Error()})
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"servers": stateedit.ListServers(st)})
+		rows, stale := s.nodeStates(acc, st)
+		all := r.URL.Query().Get("all") == "1"
+		servers := make([]stateedit.NodeState, 0, len(rows))
+		for _, row := range rows {
+			kind := st.Sources[row.Source].Kind
+			if all || kind == state.SourceKindServer || kind == state.SourceKindFolder {
+				servers = append(servers, row)
+			}
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"servers": servers, "config_stale": stale})
 
 	case http.MethodPost:
 		if !guardStateSchema(w, acc) {
@@ -174,7 +183,8 @@ func (s *Server) stateServersWith(w http.ResponseWriter, r *http.Request, acc st
 
 	case http.MethodPatch:
 		// Смена detour существующего узла: {"detour":{"tag","folder"}} ставит,
-		// {"detour":null} снимает. Нужна тестам с impair (SPEC 164 ядра):
+		// {"detour":null} снимает; так же handshake_detour — jump-сервер узла
+		// WARP. Нужна тестам с impair (SPEC 164 ядра):
 		// повесить узлы на тестовый узел и снять.
 		if !guardStateSchema(w, acc) {
 			return
@@ -186,35 +196,51 @@ func (s *Server) stateServersWith(w http.ResponseWriter, r *http.Request, acc st
 			return
 		}
 		var req struct {
-			Detour json.RawMessage `json:"detour"`
+			Detour    json.RawMessage `json:"detour"`
+			Handshake json.RawMessage `json:"handshake_detour"`
 		}
-		if err := decodeJSONBody(r, &req); err != nil || len(req.Detour) == 0 {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "body must be {\"detour\":{\"tag\":…,\"folder\":…}} to set or {\"detour\":null} to clear"})
+		if err := decodeJSONBody(r, &req); err != nil || (len(req.Detour) == 0) == (len(req.Handshake) == 0) {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "body must have one of detour and handshake_detour: {\"tag\":…,\"folder\":…} to set or null to clear"})
 			return
 		}
+		raw, name, field := req.Detour, "detour", stateedit.DetourField
+		if len(req.Handshake) > 0 {
+			raw, name, field = req.Handshake, "handshake_detour", stateedit.HandshakeDetourField
+		}
 		var ref *stateedit.DetourRef
-		if string(req.Detour) != "null" {
+		if string(raw) != "null" {
 			var d struct {
 				Tag    string `json:"tag"`
 				Folder string `json:"folder"`
 			}
-			if err := json.Unmarshal(req.Detour, &d); err != nil {
-				writeJSON(w, http.StatusBadRequest, map[string]any{"error": "detour must be {\"tag\":…,\"folder\":…} or null"})
+			if err := json.Unmarshal(raw, &d); err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"error": name + " must be {\"tag\":…,\"folder\":…} or null"})
 				return
 			}
 			ref = &stateedit.DetourRef{Tag: d.Tag, Folder: d.Folder}
 		}
 		var out map[string]any
-		if !s.editStateField(w, acc, stateedit.DetourField, func(st *state.State) error {
-			res, err := stateedit.SetServerDetour(st, s.editTemplate(), tag, q.Get("folder"), ref)
-			if err != nil {
-				return err
+		if !s.editStateField(w, acc, field, func(st *state.State) error {
+			var server any
+			var set *state.NodeLink
+			if name == "detour" {
+				res, err := stateedit.SetServerDetour(st, s.editTemplate(), tag, q.Get("folder"), ref)
+				if err != nil {
+					return err
+				}
+				server, set = res, res.Detour
+			} else {
+				res, err := stateedit.SetHandshakeDetour(st, s.editTemplate(), tag, q.Get("folder"), ref)
+				if err != nil {
+					return err
+				}
+				server, set = res, res.HandshakeDetour
 			}
-			summary := fmt.Sprintf("servers: %q detour cleared", res.Tag)
-			if res.Detour != nil {
-				summary = fmt.Sprintf("servers: %q detour → %q", res.Tag, res.Detour.Tag)
+			summary := fmt.Sprintf("servers: %q %s cleared", tag, name)
+			if set != nil {
+				summary = fmt.Sprintf("servers: %q %s → %q", tag, name, set.Tag)
 			}
-			out = map[string]any{"diff_summary": []string{summary}, "server": res}
+			out = map[string]any{"diff_summary": []string{summary}, "server": server}
 			return nil
 		}) {
 			return

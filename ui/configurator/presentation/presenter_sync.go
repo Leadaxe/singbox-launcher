@@ -308,7 +308,13 @@ func DNSStrategyValueForTitle(td *wizardtemplate.TemplateData, title string) str
 			return values[i]
 		}
 	}
-	return strings.TrimSpace(title)
+	title = strings.TrimSpace(title)
+	if strings.Contains(title, " ") {
+		// Подпись «Not set» на прежнем языке: его сменили при открытом окне.
+		// Сами значения — слова без пробелов.
+		return ""
+	}
+	return title
 }
 
 func dnsStrategyTitle(titles, values []string, value string) string {

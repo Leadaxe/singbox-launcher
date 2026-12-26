@@ -14,8 +14,10 @@ import (
 
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	tprof "singbox-launcher/internal/traffic"
+	"singbox-launcher/internal/uitheme"
 )
 
 // liveView is the system-wide stream tab. Maintains an in-memory ring of
@@ -221,21 +223,23 @@ func buildLiveView(deps WindowDeps) *liveView {
 	// current snapshot without it scrolling away. The background profiler
 	// keeps recording (the rolling buffer + any active session continue);
 	// only the in-tab append is gated. Toggle flips on each click.
-	pauseBtn := widget.NewButton(locale.T("⏸ Pause"), nil)
+	pauseBtn := widget.NewButtonWithIcon(locale.T("Pause"), icons.Pause, nil)
 	pauseBtn.OnTapped = func() {
 		v.mu.Lock()
 		v.paused = !v.paused
 		paused := v.paused
 		v.mu.Unlock()
 		if paused {
-			pauseBtn.SetText(locale.T("▶ Resume"))
+			pauseBtn.Icon = icons.Start
+			pauseBtn.SetText(locale.T("Resume"))
 		} else {
-			pauseBtn.SetText(locale.T("⏸ Pause"))
+			pauseBtn.Icon = icons.Pause
+			pauseBtn.SetText(locale.T("Pause"))
 		}
 	}
 	// Clear — drops local view buffer (does NOT touch profiler's rolling
 	// buffer or any recording session). Cheap reset for noisy screens.
-	clearBtn := widget.NewButton(locale.T("🗑 Clear"), func() {
+	clearBtn := widget.NewButtonWithIcon(locale.T("Clear"), icons.Delete, func() {
 		v.mu.Lock()
 		v.events = v.events[:0]
 		v.cleared = make(map[string]int64, len(v.rejected))
@@ -517,8 +521,8 @@ const (
 // newLiveRow строит каркас строки: растяжимый текст события слева, три
 // колонки постоянной ширины справа.
 func newLiveRow() fyne.CanvasObject {
-	text := widget.NewLabel("")
-	text.Truncation = fyne.TextTruncateEllipsis
+	text := fynewidget.NewIconLabel(nil, "")
+	text.Label.Truncation = fyne.TextTruncateEllipsis
 	ob := widget.NewLabel("")
 	ob.Truncation = fyne.TextTruncateEllipsis
 	up := widget.NewLabelWithStyle("", fyne.TextAlignTrailing, fyne.TextStyle{})
@@ -548,8 +552,8 @@ func liveHeaderRow() fyne.CanvasObject {
 	row := newLiveRow().(*fyne.Container)
 	parts := liveRowParts(row)
 	text, ob, up, down := parts.text, parts.outbound, parts.up, parts.down
-	bold := fyne.TextStyle{Bold: true}
-	text.TextStyle, ob.TextStyle, up.TextStyle, down.TextStyle = bold, bold, bold, bold
+	bold := uitheme.Heading
+	text.Label.TextStyle, ob.TextStyle, up.TextStyle, down.TextStyle = bold, bold, bold, bold
 	text.SetText(locale.T("EVENT"))
 	ob.SetText(locale.T("OUTBOUND"))
 	// Словами, а не стрелками: «↑» одинаково читается и как исходящий, и как
@@ -567,7 +571,8 @@ const liveHeaderPad = 8
 
 // liveRow — виджеты строки ленты.
 type liveRow struct {
-	text, outbound, up, down, rule *widget.Label
+	text                     *fynewidget.IconLabel
+	outbound, up, down, rule *widget.Label
 }
 
 // liveRowParts достаёт виджеты из каркаса newLiveRow.
@@ -582,7 +587,7 @@ func liveRowParts(row *fyne.Container) *liveRow {
 		return cols.Objects[i].(*fyne.Container).Objects[0].(*widget.Label)
 	}
 	return &liveRow{
-		text: row.Objects[0].(*widget.Label), rule: right.Objects[1].(*widget.Label),
+		text: row.Objects[0].(*fynewidget.IconLabel), rule: right.Objects[1].(*widget.Label),
 		outbound: unwrap(0), up: unwrap(1), down: unwrap(2),
 	}
 }

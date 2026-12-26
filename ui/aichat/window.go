@@ -10,16 +10,19 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 	fynetooltip "github.com/dweymouth/fyne-tooltip"
+	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
 	chatcore "singbox-launcher/core/aichat"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
+	"singbox-launcher/internal/uitheme"
 )
 
 const (
-	windowWidth  = 620
+	windowWidth  = 900
 	windowHeight = 760
 	// minPageWidth — the bar over the conversation fits in it in every language.
 	minPageWidth = 440
@@ -35,6 +38,13 @@ type chatWindow struct {
 	chat *chatcore.Controller
 	win  fyne.Window
 
+	split *fyne.Container // see splitLayout
+	list  *chatsPage
+	// hasList — there is a list to show; wide — it stands beside the page;
+	// listOpen — in a narrow window it is shown in place of the page.
+	hasList, wide, listOpen bool
+	unseen                  bool // in a conversation that is not on the screen
+
 	body    *fyne.Container // the page on the screen
 	loading fyne.CanvasObject
 	start   *startPage
@@ -42,6 +52,8 @@ type chatWindow struct {
 	own     *ownPage
 	talk    *talkPage
 	setup   *settingsPage
+	lxBox   *lxBoxPage
+	started bool // the first page is chosen
 	// page — what the person opened; pages — where Back leads.
 	page  pageKind
 	pages []pageKind
@@ -63,6 +75,7 @@ const (
 	pageSettings
 	pageCode
 	pageOwn
+	pageLxBox // the news and the messages of people of L×Box
 )
 
 // current is touched in the UI thread only.
@@ -88,9 +101,9 @@ func Open(app fyne.App, chat *chatcore.Controller) {
 // there is an answer or a question the person has not seen.
 func EntranceLabel(chat *chatcore.Controller) string {
 	if chat != nil && chat.Unseen() {
-		return locale.T("AI chat") + " ●"
+		return locale.T("Chats") + " ●"
 	}
-	return locale.T("AI chat")
+	return locale.T("Chats")
 }
 
 // OnUnseenChange calls f in the UI thread when the caption of the entrance
@@ -109,13 +122,15 @@ func OnUnseenChange(chat *chatcore.Controller, f func()) {
 }
 
 func newWindow(app fyne.App, chat *chatcore.Controller) *chatWindow {
-	w := &chatWindow{chat: chat, win: app.NewWindow(locale.T("AI chat"))}
+	w := &chatWindow{chat: chat, win: app.NewWindow(locale.T("Chats"))}
 	w.loading = container.NewCenter(widget.NewLabel(locale.T("Loading...")))
+	w.list = newChatsPage(w)
 	w.start = newStartPage(w)
 	w.code = newCodePage(w)
 	w.own = newOwnPage(w)
 	w.talk = newTalkPage(w)
 	w.setup = newSettingsPage(w)
+	w.lxBox = newLxBoxPage(w)
 	w.body = container.NewStack(w.loading)
 
 	w.message = widget.NewLabel("")
@@ -123,10 +138,13 @@ func newWindow(app fyne.App, chat *chatcore.Controller) *chatWindow {
 	w.messagePanel = newHug(toastStyle, w.message, func() string { return w.message.Text }, 0.9, true)
 	w.messagePanel.Hide()
 
-	root := container.NewStack(w.body, container.New(overlayLayout{top: 52}, w.messagePanel))
+	w.split = container.New(splitLayout{w}, w.list.content, widget.NewSeparator(), w.body)
+	root := container.NewStack(w.split, container.New(overlayLayout{top: 52}, w.messagePanel))
 	w.win.SetContent(fynetooltip.AddWindowToolTipLayer(root, w.win.Canvas()))
 	w.win.Resize(fyne.NewSize(windowWidth, windowHeight))
 	fynewidget.CenterOnScreen(w.win)
+
+	w.addShortcuts()
 
 	done := make(chan struct{})
 	unsubscribe := chat.Subscribe(w.drawLater)
@@ -140,6 +158,7 @@ func newWindow(app fyne.App, chat *chatcore.Controller) *chatWindow {
 		go chat.Left()
 		close(done)
 		w.talk.thinking.stop()
+		w.talk.compress.show(false)
 		if w.messageTimer != nil {
 			w.messageTimer.Stop()
 		}
@@ -171,11 +190,24 @@ func (w *chatWindow) draw() {
 	if w.closed {
 		return
 	}
-	v := w.chat.View()
+	v, chats, lx := w.chat.View(), w.chat.Chats(), w.chat.LxBox()
+	if v.Loaded && !w.started {
+		// Without the AI chat there is something to read: the list comes first.
+		w.started, w.hasList, w.listOpen = true, true, !v.Active && !v.Closed
+	}
+	w.list.update(chats, lx, time.Now())
+	w.unseen = lx.Unseen && w.page != pageLxBox
+	for _, c := range chats {
+		w.unseen = w.unseen || c.Unseen && (!c.OnScreen || w.page == pageLxBox)
+	}
+	w.arrange()
 	var page fyne.CanvasObject
 	switch {
 	case !v.Loaded:
 		page = w.loading
+	case w.page == pageLxBox:
+		w.lxBox.update(lx)
+		page = w.lxBox.content
 	case w.page == pageOwn:
 		w.own.update(v)
 		page = w.own.content
@@ -185,7 +217,7 @@ func (w *chatWindow) draw() {
 	case w.page == pageSettings && v.Active:
 		w.setup.update(v)
 		page = w.setup.content
-	case !v.Active && !v.Closed:
+	case !v.Active && !v.Closed && len(v.Entries) == 0 && v.ReadOnly != chatcore.ReadOnlyBroken:
 		page = w.start.content
 	default:
 		w.talk.update(v)
@@ -198,11 +230,47 @@ func (w *chatWindow) draw() {
 		case w.talk.content:
 			w.talk.toBottom()
 			w.talk.focus()
+		case w.lxBox.content:
+			w.lxBox.toBottom()
+			w.lxBox.focus()
 		case w.code.content:
 			w.win.Canvas().Focus(w.code.input)
 		}
 	}
 	w.markSeen()
+}
+
+// arrange — the list and the page at their places.
+func (w *chatWindow) arrange() { w.split.Layout.Layout(w.split.Objects, w.split.Size()) }
+
+// showBack — the arrow to the list, in a narrow window only.
+func (w *chatWindow) showBack() {
+	for _, b := range []*listButton{w.talk.back, w.start.back, w.lxBox.back} {
+		tip := locale.T("Chats")
+		if w.unseen {
+			tip = locale.T("There are new answers")
+		}
+		b.button.SetToolTip(tip)
+		setVisible(b.dot, w.unseen)
+		setVisible(b, w.hasList && !w.wide)
+	}
+}
+
+// listButton — Back to the list; a dot on it — there is something new in another
+// conversation.
+type listButton struct {
+	*fyne.Container
+	button *ttwidget.Button
+	dot    *fynewidget.TipIcon
+}
+
+func (w *chatWindow) backToList() *listButton {
+	b := &listButton{button: fynewidget.NewIconButton(theme.NavigateBackIcon(), locale.T("Chats"), w.openList), dot: fynewidget.NewTipIcon(icons.DotWarning)}
+	b.button.Importance = widget.LowImportance
+	b.dot.SetToolTip(locale.T("There are new answers"))
+	b.dot.Hide()
+	b.Container = container.NewHBox(b.button, container.NewCenter(b.dot))
+	return b
 }
 
 // open shows a page; the conversation is the bottom of the pile.
@@ -211,7 +279,7 @@ func (w *chatWindow) open(page pageKind) {
 		return
 	}
 	w.pages = append(w.pages, w.page)
-	if page == pageTalk {
+	if page == pageTalk || page == pageLxBox {
 		w.pages = nil
 	}
 	w.turnTo(page)
@@ -233,6 +301,8 @@ func (w *chatWindow) turnTo(page pageKind) {
 		w.setup.link.clear()
 	case pageCode:
 		w.code.then = nil
+	case pageLxBox:
+		w.lxBox.leave()
 	}
 	w.page = page
 	if page == pageOwn {
@@ -260,7 +330,7 @@ func (p innerPage) relayout() {
 }
 
 func (w *chatWindow) newInnerPage(title string, column *fyne.Container) innerPage {
-	back := widget.NewButtonWithIcon("", theme.NavigateBackIcon(), w.back)
+	back := fynewidget.NewIconButton(theme.NavigateBackIcon(), locale.T("Back"), w.back)
 	back.Importance = widget.LowImportance
 	head := container.NewVBox(container.NewBorder(nil, nil, back, nil, bold(title)), widget.NewSeparator())
 	scroll := pageScroll(column)
@@ -285,14 +355,27 @@ func (w *chatWindow) watchFocus(done <-chan struct{}) {
 // markSeen — the last entry is before the eyes of the person: the window has
 // the focus and the conversation is scrolled down.
 func (w *chatWindow) markSeen() {
-	if w.closed || w.body.Objects[0] != w.talk.content || !w.chat.Unseen() || !w.talk.atBottom() {
+	if w.closed || !w.body.Visible() {
 		return
 	}
-	// Linux does not say who has the focus: an open window counts as seen.
-	if focused, known := fynewidget.WindowFocused(w.win); known && !focused {
+	if w.body.Objects[0] == w.lxBox.content {
+		if w.lxBox.view.Unseen && w.lxBox.atBottom() && w.watched() {
+			w.chat.SeeLxBox()
+		}
 		return
 	}
-	w.chat.MarkSeen()
+	if w.body.Objects[0] != w.talk.content || !w.talk.view.Unseen || !w.talk.atBottom() {
+		return
+	}
+	if w.watched() {
+		w.chat.MarkSeen()
+	}
+}
+
+// watched — Linux does not say who has the focus: an open window counts as seen.
+func (w *chatWindow) watched() bool {
+	focused, known := fynewidget.WindowFocused(w.win)
+	return focused || !known
 }
 
 // tell shows a short message over the page.
@@ -354,8 +437,7 @@ func wrapped(text string) *widget.Label {
 	return l
 }
 
-// grayText — small gray text. A Label of low importance takes the color of what
-// is switched off and is hardly seen on the dark theme.
+// grayText — small gray text of the color of all explanations (uitheme.ColorMuted).
 type grayText struct {
 	widget.RichText
 	segment *widget.TextSegment
@@ -363,7 +445,7 @@ type grayText struct {
 
 func hint(text string) *grayText {
 	style := widget.RichTextStyleInline
-	style.ColorName = theme.ColorNamePlaceHolder
+	style.ColorName = uitheme.ColorMuted
 	style.SizeName = theme.SizeNameCaptionText
 	t := &grayText{segment: &widget.TextSegment{Style: style, Text: text}}
 	t.Segments = []widget.RichTextSegment{t.segment}
@@ -382,6 +464,6 @@ func (t *grayText) SetText(text string) {
 
 func bold(text string) *widget.Label {
 	l := wrapped(text)
-	l.TextStyle.Bold = true
+	l.TextStyle = uitheme.Heading
 	return l
 }

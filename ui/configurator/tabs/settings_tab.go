@@ -2,13 +2,10 @@ package tabs
 
 import (
 	"encoding/json"
-	"image/color"
 	"strings"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
@@ -29,7 +26,7 @@ import (
 
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
 const (
-	settingsNoInboundWarningText = "⚠ No inbound is enabled — sing-box will start, but won't accept any traffic. Turn on Enable TUN above, or Enable Proxy-in below."
+	settingsNoInboundWarningText = "No inbound is enabled — sing-box will start, but won't accept any traffic. Turn on Enable TUN above, or Enable Proxy-in below."
 )
 
 // isRemote — конфиг готовится для другой машины. От этого зависит, где
@@ -80,9 +77,7 @@ func noInboundConfigured(resolved map[string]wizardtemplate.ResolvedVar) bool {
 // Standalone row (no Reset button, no value), so it slots after the last
 // var-row regardless of layout. Locale key: wizard.settings.no_inbound_warning.
 func buildNoInboundWarningRow() fyne.CanvasObject {
-	lbl := widget.NewLabel(locale.T(settingsNoInboundWarningText))
-	lbl.Wrapping = fyne.TextWrapWord
-	lbl.Importance = widget.WarningImportance
+	lbl := fynewidget.NewLevelLabel(locale.T(settingsNoInboundWarningText), widget.WarningImportance)
 	return container.NewPadded(lbl)
 }
 
@@ -298,14 +293,14 @@ func setRowEnabled(rowEnabled bool, resetBtn *ttwidget.Button, extras ...fyne.Di
 // bindRowGate подписывает строку на изменения переменных её гейта
 // (SPEC 107 §8.2). Строка без гейта не подписывается.
 //
-// titleLab приглушается вместе с блокировкой (D-063): у пустого Entry в
+// Имя строки приглушается вместе с блокировкой (D-063): у пустого Entry в
 // тёмной теме Disable() почти не виден, и связь «галка → зависимое поле»
 // иначе не читается.
 func bindRowGate(
 	gs *wizardpresentation.GUIState,
 	vd wizardtemplate.TemplateVar,
 	rowEnabled bool,
-	titleLab *ttwidget.Label,
+	row *fynewidget.SettingsRow,
 	resetBtn *ttwidget.Button,
 	extras ...fyne.Disableable,
 ) {
@@ -318,14 +313,7 @@ func bindRowGate(
 	}
 	idx.subscribe(vd, rowEnabled, func(enabled bool) {
 		setRowEnabled(enabled, resetBtn, extras...)
-		if titleLab != nil {
-			if enabled {
-				titleLab.Importance = widget.MediumImportance
-			} else {
-				titleLab.Importance = widget.LowImportance
-			}
-			titleLab.Refresh()
-		}
+		row.SetEnabled(enabled)
 	})
 }
 
@@ -348,10 +336,10 @@ func bindInterfaceAutoDetect(
 	model *wizardmodels.WizardModel,
 	td *wizardtemplate.TemplateData,
 	rowEnabled bool,
-	titleLab *ttwidget.Label,
+	row *fynewidget.SettingsRow,
 	resetBtn *ttwidget.Button,
 	se *widget.SelectEntry,
-	hint *widget.Label,
+	hint *fynewidget.IconLabel,
 ) {
 	if gs == nil || gs.SettingsGates == nil || td == nil {
 		return
@@ -376,14 +364,7 @@ func bindInterfaceAutoDetect(
 
 	idx.subscribeOn(deps, rowEnabled, recalc, func(enabled bool) {
 		setRowEnabled(enabled, resetBtn, se)
-		if titleLab != nil {
-			if enabled {
-				titleLab.Importance = widget.MediumImportance
-			} else {
-				titleLab.Importance = widget.LowImportance
-			}
-			titleLab.Refresh()
-		}
+		row.SetEnabled(enabled)
 		if hint != nil {
 			// Подпись обязана меняться вместе с полем: «Traffic will go through
 			// this interface» под погашенным дропдауном — прямая ложь.
@@ -391,57 +372,10 @@ func bindInterfaceAutoDetect(
 				td.Vars, model.SettingsVars, td.RawTemplate, target)
 			suppressed := interfacePickSuppressed(resolved)
 			_, hints, pending := interfacePickOptions(model, se.Text)
-			hint.SetText(interfaceHintForRow(
+			hint.SetMarked(interfaceHintForRow(
 				model, strings.TrimSpace(se.Text), hints, pending, suppressed))
 		}
 	})
-}
-
-func newSettingsTitleLabel(text string) *ttwidget.Label {
-	l := ttwidget.NewLabel(text)
-	// В container.NewBorder лейбл в позиции leading получает свою MinSize; при TextWrapWord
-	// при узкой колонке MinWidth схлопывается, текст уезжает столбиком по символам.
-	l.Wrapping = fyne.TextWrapOff
-	return l
-}
-
-// newSettingsTitleLabelFor — подпись строки, приглушённая когда строка
-// неактивна. Приглушение подписи и есть главный видимый признак блокировки:
-// Disable() у пустого Entry в тёмной теме почти не меняет вид, строка
-// выглядит рабочей, и связь «галка → зависимое поле» не читается
-// (наблюдалось на паре gateway_mode → LAN interfaces).
-func newSettingsTitleLabelFor(text string, rowEnabled bool) *ttwidget.Label {
-	l := newSettingsTitleLabel(text)
-	if !rowEnabled {
-		l.Importance = widget.LowImportance
-	}
-	return l
-}
-
-// settingsSectionHeader — шапка раздела Settings (sections[], SPEC 183):
-// заголовок и пояснение над островом строк раздела. Тексты приходят из шаблона
-// и не переводятся — как подписи и подсказки переменных.
-//
-// Заголовок и пояснение стоят вплотную (отступ VBox между ними убран): шапка —
-// одно целое, а не две строки формы. Пояснение — мелким кеглем обычным цветом:
-// LowImportance совпадает с цветом погашенных строк и читается как неактивное
-// поле. Только с переносом строк: метка без Wrapping держит минимальную ширину
-// по всей длине текста и раздувает окно.
-func settingsSectionHeader(sec wizardtemplate.TemplateSection) fyne.CanvasObject {
-	text := container.New(layout.NewCustomPaddedVBoxLayout(0),
-		widget.NewLabelWithStyle(sec.Name, fyne.TextAlignLeading, fyne.TextStyle{Bold: true}))
-	if sec.Description != "" {
-		desc := widget.NewRichText(&widget.TextSegment{
-			Text: sec.Description,
-			Style: widget.RichTextStyle{
-				ColorName: theme.ColorNameForeground,
-				SizeName:  theme.SizeNameCaptionText,
-			},
-		})
-		desc.Wrapping = fyne.TextWrapWord
-		text.Add(desc)
-	}
-	return text
 }
 
 // settingsVarIsMultiline — переменная рисуется многострочным полем свободного
@@ -484,6 +418,8 @@ func findMultilineEntry(o fyne.CanvasObject) *widget.Entry {
 		if v.MultiLine {
 			return v
 		}
+	case *fynewidget.SettingsRow:
+		return findMultilineEntry(v.Wide())
 	case *fyne.Container:
 		for _, child := range v.Objects {
 			if e := findMultilineEntry(child); e != nil {
@@ -494,36 +430,36 @@ func findMultilineEntry(o fyne.CanvasObject) *widget.Entry {
 	return nil
 }
 
-// settingsMultilineRow — строка многострочного поля: название и кнопка сброса
-// на своей строке, поле — под ними на всю ширину. Рядом с названием
-// многострочное поле получало остаток ширины после длинной подписи и
-// выглядело узким столбиком.
-func settingsMultilineRow(title, reset, field fyne.CanvasObject) fyne.CanvasObject {
-	return container.NewVBox(
-		container.NewBorder(nil, nil, nil, reset, title),
-		field,
-	)
-}
+// settingsFieldWidth — ширина поля ввода и выбора в строке настройки: адрес
+// IPv6 с маской виден целиком.
+const settingsFieldWidth = 260
 
-// settingsSeparatorBlock — горизонтальная линия между строками Settings (vars.separator).
-// Цвет InputBorder заметнее стандартного theme.Separator в тёмной теме; сверху/снизу — отступ.
-func settingsSeparatorBlock() fyne.CanvasObject {
-	gap := float32(theme.InnerPadding()) / 2
-	if gap < 6 {
-		gap = 6
+// trackChanged — store, после записи в который строка знает, отличается ли
+// значение от умолчания: у изменённой видна кнопка сброса. value — показанное
+// значение при таких сохранённых; умолчание — оно же без выбора пользователя.
+func trackChanged(row *fynewidget.SettingsRow, store varRowStore, value func(map[string]string) string, name string) varRowStore {
+	update := func() {
+		stored, ok := store.stored(name)
+		if !ok {
+			row.SetChanged(false)
+			return
+		}
+		rest := make(map[string]string, len(store.values))
+		for k, v := range store.values {
+			if k != name {
+				rest[k] = v
+			}
+		}
+		row.SetChanged(strings.TrimSpace(stored) != strings.TrimSpace(value(rest)))
 	}
-	top := canvas.NewRectangle(color.Transparent)
-	top.SetMinSize(fyne.NewSize(1, gap))
-	bot := canvas.NewRectangle(color.Transparent)
-	bot.SetMinSize(fyne.NewSize(1, gap))
-
-	var lineCol color.Color = color.Gray{Y: 0x55}
-	if app := fyne.CurrentApp(); app != nil {
-		lineCol = app.Settings().Theme().Color(theme.ColorNameInputBorder, app.Settings().ThemeVariant())
+	set := store.set
+	store.set = func(n, v string) bool {
+		changed := set(n, v)
+		update()
+		return changed
 	}
-	line := canvas.NewRectangle(lineCol)
-	line.SetMinSize(fyne.NewSize(1, 2))
-	return container.NewVBox(top, line, bot)
+	update()
+	return store
 }
 
 func setVarFieldToolTip(tip string, widgets ...fyne.CanvasObject) {
@@ -571,21 +507,30 @@ func CreateSettingsTab(presenter *wizardpresentation.WizardPresenter) fyne.Canva
 		// SPEC 107: индекс гейтов пересобирается вместе со строками — он
 		// производный от текущего набора виджетов и живёт ровно столько же.
 		gs.SettingsGates = newGateIndex()
-		// SPEC 183: шапка и остров раздела создаются перед первой нарисованной
+		// SPEC 183: блок раздела создаётся вместе с первой нарисованной
 		// строкой раздела — раздел без видимых строк (другая платформа,
-		// удалённая цель) не оставляет ни шапки, ни рамки.
+		// удалённая цель) не оставляет заголовка.
 		sectionByID := make(map[string]wizardtemplate.TemplateSection, len(td.Sections))
 		for _, sec := range td.Sections {
 			sectionByID[sec.ID] = sec
 		}
+		// Блок — раздел шаблона либо строки без раздела между разделителями.
 		drawnSection := ""
-		var sectionRows *fyne.Container
+		var rows []fyne.CanvasObject
+		flush := func() {
+			if len(rows) == 0 {
+				return
+			}
+			sec := sectionByID[drawnSection]
+			box.Add(fynewidget.NewSettingsBlock(wizardtemplate.DisplayText(sec.Name), rows...).WithNote(wizardtemplate.DisplayText(sec.Description)))
+			rows = nil
+		}
 		for _, vd := range td.Vars {
 			if !settingsVarVisible(vd, goos, tgt.IsRemote()) {
 				continue
 			}
 			if vd.Separator {
-				box.Add(settingsSeparatorBlock())
+				flush()
 				continue
 			}
 			// Условие, зависящее ТОЛЬКО от таргета/платформы (без ссылок на
@@ -597,27 +542,17 @@ func CreateSettingsTab(presenter *wizardpresentation.WizardPresenter) fyne.Canva
 				!wizardtemplate.VarUISatisfiedFor(vd, vi, resolved, tgt) {
 				continue
 			}
-			// Строки раздела лежат островом — в рамке с подложкой, как списки
-			// вкладки DNS; шапка раздела — над островом. Строки шаблона в
-			// плоской форме (без разделов) идут прямо в общий столбец.
-			rows := box
-			if vd.Section != "" {
-				if vd.Section != drawnSection {
-					if sec, ok := sectionByID[vd.Section]; ok {
-						box.Add(settingsSectionHeader(sec))
-					}
-					sectionRows = container.NewVBox()
-					box.Add(fynewidget.NewFramedPanel(sectionRows))
-					drawnSection = vd.Section
-				}
-				rows = sectionRows
+			if vd.Section != drawnSection {
+				flush()
+				drawnSection = vd.Section
 			}
 			title := wizardtemplate.VarDisplayTitle(vd)
 			toolTip := wizardtemplate.VarDisplayTooltip(vd)
 			rowEnabled := wizardtemplate.VarUISatisfiedFor(vd, vi, resolved, tgt)
 			row := buildSettingsVarRow(presenter, model, td, vd, title, toolTip, rowEnabled, gs)
-			rows.Add(wheelVarRow(wheel, vd, row))
+			rows = append(rows, wheelVarRow(wheel, vd, row))
 		}
+		flush()
 		// SPEC 066 follow-up: trap-state warning. After SPEC 066 made `tun`
 		// user-disableable on Win/Linux, the combination tun=false +
 		// enable_proxy_in=false is reachable from the UI → sing-box would
@@ -770,9 +705,13 @@ func buildVarRow(presenter *wizardpresentation.WizardPresenter, model *wizardmod
 		store.afterReset(name)
 	}
 
-	resetBtn := ttwidget.NewButtonWithIcon("", theme.ContentUndoIcon(), reset)
-	resetBtn.Importance = widget.LowImportance
-	resetBtn.SetToolTip(locale.T("Reset to the template default."))
+	row := fynewidget.NewSettingsRow(title, "", nil)
+	row.SetToolTip(toolTip)
+	row.SetEnabled(rowEnabled)
+	resetBtn := &row.SetReset(theme.ContentUndoIcon(), locale.T("Reset to the template default."), reset).Button
+	store = trackChanged(row, store, func(values map[string]string) string {
+		return wizardtemplate.DisplaySettingValueFor(vars, values, raw, name, rowTarget)
+	}, name)
 
 	if viewMode {
 		disp := strings.TrimSpace(wizardtemplate.DisplaySettingValueFor(vars, st, raw, name, rowTarget))
@@ -781,13 +720,9 @@ func buildVarRow(presenter *wizardpresentation.WizardPresenter, model *wizardmod
 				disp = "false" // l10n-exempt: value of the variable
 			}
 		}
-		valLab := ttwidget.NewLabel(disp)
-		valLab.Wrapping = fyne.TextWrapWord
-		titleLab := newSettingsTitleLabelFor(title, rowEnabled)
-		row := container.NewBorder(nil, nil, titleLab, resetBtn, valLab)
-		setVarFieldToolTip(toolTip, titleLab, valLab)
+		row.SetNote(disp)
 		applySettingsRowDisabled(rowEnabled, resetBtn)
-		bindRowGate(gs, vd, rowEnabled, titleLab, resetBtn)
+		bindRowGate(gs, vd, rowEnabled, row, resetBtn)
 		return row
 	}
 
@@ -796,25 +731,24 @@ func buildVarRow(presenter *wizardpresentation.WizardPresenter, model *wizardmod
 	// options_open — закрытый множественный выбор (TEMPLATE_LANG §2.1);
 	// с options_open остаётся многострочным полем со свободным вводом.
 	if len(options) > 0 && typ == "text_list" && !vd.OptionsOpen {
-		return buildOptionsListVarRow(presenter, vd, title, toolTip, rowEnabled, gs, store,
+		return buildOptionsListVarRow(presenter, vd, row, rowEnabled, gs, store,
 			wizardtemplate.DisplaySettingValueFor(vars, st, raw, name, rowTarget), resetBtn)
 	}
 	if len(options) > 0 && typ != "bool" && typ != "text_list" {
-		return buildOptionsVarRow(presenter, vd, title, toolTip, rowEnabled, gs, store,
+		return buildOptionsVarRow(presenter, vd, row, toolTip, rowEnabled, gs, store,
 			wizardtemplate.DisplaySettingValueFor(vars, st, raw, name, rowTarget), resetBtn)
 	}
 
 	switch typ {
 	case "bool":
 		var prog bool
-		var chkForDarwin *widget.Check
-		titleLbl := newSettingsTitleLabelFor(title, rowEnabled)
-		onChanged := func(checked bool) {
+		sw := fynewidget.NewSwitch(nil)
+		sw.OnChanged = func(checked bool) {
 			if prog {
 				return
 			}
 			if !checked {
-				if maybeTunOffDarwin(presenter, model, td, name, chkForDarwin) {
+				if maybeTunOffDarwin(presenter, model, td, name, &sw.Check) {
 					return
 				}
 			}
@@ -828,21 +762,17 @@ func buildVarRow(presenter *wizardpresentation.WizardPresenter, model *wizardmod
 			}
 			store.afterChange(name, changed, true)
 		}
-		cwc := fynewidget.NewCheckWithContent(onChanged, titleLbl, fynewidget.CheckWithContentConfig{})
-		chk := cwc.Check
-		chkForDarwin = chk
 		prog = true
 		v, overridden := store.stored(name)
 		checked := strings.TrimSpace(wizardtemplate.DisplaySettingValueFor(vars, st, raw, name, rowTarget)) == "true"
 		if overridden {
 			checked = v == "true"
 		}
-		chk.SetChecked(checked)
+		sw.SetChecked(checked)
 		prog = false
-		row := container.NewBorder(nil, nil, cwc.CheckLeading, resetBtn, cwc.Content)
-		setVarFieldToolTip(toolTip, titleLbl, chk)
-		applySettingsRowDisabled(rowEnabled, resetBtn, chk)
-		bindRowGate(gs, vd, rowEnabled, titleLbl, resetBtn, chk)
+		row.SetControl(sw)
+		applySettingsRowDisabled(rowEnabled, resetBtn, sw)
+		bindRowGate(gs, vd, rowEnabled, row, resetBtn, sw)
 		return row
 
 	case "interface":
@@ -859,7 +789,6 @@ func buildVarRow(presenter *wizardpresentation.WizardPresenter, model *wizardmod
 		suppressed := interfacePickSuppressed(resolvedNow)
 		rowEnabled = interfaceRowEnabled(rowEnabled, resolvedNow)
 
-		titleLab := newSettingsTitleLabelFor(title, rowEnabled)
 		disp := wizardtemplate.DisplaySettingValueFor(vars, st, raw, name, rowTarget)
 		if v, ok := store.stored(name); ok {
 			disp = v
@@ -880,12 +809,12 @@ func buildVarRow(presenter *wizardpresentation.WizardPresenter, model *wizardmod
 		se.PlaceHolder = locale.T("empty — follow system default route")
 
 		hint := newInterfaceHintLabel()
-		hint.SetText(interfaceHintForRow(model, disp, hints, pending, suppressed))
+		hint.SetMarked(interfaceHintForRow(model, disp, hints, pending, suppressed))
 
 		se.OnChanged = func(s string) {
 			s = strings.TrimSpace(s)
 			changed := store.set(name, s)
-			hint.SetText(interfaceHintForRow(model, s, hints, pending, suppressed))
+			hint.SetMarked(interfaceHintForRow(model, s, hints, pending, suppressed))
 			if changed {
 				presenter.MarkAsChanged()
 			}
@@ -900,21 +829,23 @@ func buildVarRow(presenter *wizardpresentation.WizardPresenter, model *wizardmod
 				freshNames, freshHints, stillPending := interfacePickOptions(model, se.Text)
 				hints, pending = freshHints, stillPending
 				se.SetOptions(freshNames)
-				hint.SetText(interfaceHintForRow(model, strings.TrimSpace(se.Text), freshHints, stillPending, suppressed))
+				hint.SetMarked(interfaceHintForRow(model, strings.TrimSpace(se.Text), freshHints, stillPending, suppressed))
 			})
 		})
 
 		field := container.NewVBox(se, hint)
-		row := container.NewBorder(nil, nil, titleLab, resetBtn, field)
-		setVarFieldToolTip(toolTip, titleLab, se)
+		row.SetEnabled(rowEnabled)
+		// Шире прочих: подсказка внутри пустого поля видна целиком.
+		row.SetControl(fynewidget.FixedWidth(330, field))
+		setVarFieldToolTip(toolTip, se)
 		applySettingsRowDisabled(rowEnabled, resetBtn, se)
-		bindRowGate(gs, vd, rowEnabled, titleLab, resetBtn, se)
+		bindRowGate(gs, vd, rowEnabled, row, resetBtn, se)
 		// Строка гаснет не только по гейту шаблона, но и по галке
 		// автоопределения — на неё подписываемся отдельно. Без этого клик по
 		// галке оставлял бы дропдаун в прежнем состоянии до пересборки вкладки:
 		// у bind_interface в шаблоне гейта нет вовсе, и в индекс гейтов строка
 		// не попадает.
-		bindInterfaceAutoDetect(gs, vd, model, td, rowEnabled, titleLab, resetBtn, se, hint)
+		bindInterfaceAutoDetect(gs, vd, model, td, rowEnabled, row, resetBtn, se, hint)
 		return row
 
 	case "outbound", "dns_server":
@@ -923,7 +854,6 @@ func buildVarRow(presenter *wizardpresentation.WizardPresenter, model *wizardmod
 		// обычное текстовое поле: пользователь должен был вписать тег
 		// руками и по памяти, хотя весь смысл этих типов — выбор из
 		// известного набора.
-		titleLab := newSettingsTitleLabelFor(title, rowEnabled)
 		var picks []string
 		if typ == "outbound" {
 			// Цели — как у правила, с корневыми узлами в ветке Servers
@@ -957,10 +887,9 @@ func buildVarRow(presenter *wizardpresentation.WizardPresenter, model *wizardmod
 				}
 				store.afterChange(name, changed, true)
 			}
-			row := container.NewBorder(nil, nil, titleLab, resetBtn, pick.Widget())
-			setVarFieldToolTip(toolTip, titleLab)
+			row.SetControl(fynewidget.FixedWidth(settingsFieldWidth, pick.Widget()))
 			applySettingsRowDisabled(rowEnabled, resetBtn, pick)
-			bindRowGate(gs, vd, rowEnabled, titleLab, resetBtn, pick)
+			bindRowGate(gs, vd, rowEnabled, row, resetBtn, pick)
 			return row
 		}
 		sel := widget.NewSelect(picks, func(picked string) {
@@ -971,16 +900,15 @@ func buildVarRow(presenter *wizardpresentation.WizardPresenter, model *wizardmod
 			store.afterChange(name, changed, true)
 		})
 		sel.SetSelected(disp)
-		row := container.NewBorder(nil, nil, titleLab, resetBtn, sel)
-		setVarFieldToolTip(toolTip, titleLab, sel)
+		row.SetControl(fynewidget.FitSelect(sel))
+		setVarFieldToolTip(toolTip, sel)
 		applySettingsRowDisabled(rowEnabled, resetBtn, sel)
-		bindRowGate(gs, vd, rowEnabled, titleLab, resetBtn, sel)
+		bindRowGate(gs, vd, rowEnabled, row, resetBtn, sel)
 		return row
 
 	case "text_list":
 		// text_list + options без options_open сюда не доходит (закрытый
 		// множественный выбор, buildOptionsListVarRow); здесь свободный ввод.
-		titleLab := newSettingsTitleLabelFor(title, rowEnabled)
 		e := widget.NewMultiLineEntry()
 		e.SetMinRowsVisible(settingsMultilineRows)
 		disp := wizardtemplate.DisplaySettingValueFor(vars, st, raw, name, rowTarget)
@@ -1000,20 +928,19 @@ func buildVarRow(presenter *wizardpresentation.WizardPresenter, model *wizardmod
 		// правды и принимает ручной ввод: интерфейс может ещё не существовать.
 		if lanIfacePickApplies(name) {
 			field, addBtn := buildLANIfacePickField(gs, model, e)
-			row := settingsMultilineRow(titleLab, resetBtn, field)
-			setVarFieldToolTip(toolTip, titleLab, e)
+			row.SetWide(field)
+			setVarFieldToolTip(toolTip, e)
 			applySettingsRowDisabled(rowEnabled, resetBtn, e, addBtn)
-			bindRowGate(gs, vd, rowEnabled, titleLab, resetBtn, e, addBtn)
+			bindRowGate(gs, vd, rowEnabled, row, resetBtn, e, addBtn)
 			return row
 		}
-		row := settingsMultilineRow(titleLab, resetBtn, e)
-		setVarFieldToolTip(toolTip, titleLab, e)
+		row.SetWide(e)
+		setVarFieldToolTip(toolTip, e)
 		applySettingsRowDisabled(rowEnabled, resetBtn, e)
-		bindRowGate(gs, vd, rowEnabled, titleLab, resetBtn, e)
+		bindRowGate(gs, vd, rowEnabled, row, resetBtn, e)
 		return row
 
 	default: // text
-		titleLab := newSettingsTitleLabelFor(title, rowEnabled)
 		disp := wizardtemplate.DisplaySettingValueFor(vars, st, raw, name, rowTarget)
 		if v, ok := store.stored(name); ok {
 			disp = v
@@ -1034,10 +961,10 @@ func buildVarRow(presenter *wizardpresentation.WizardPresenter, model *wizardmod
 		if wizardtemplate.IsIntVarType(typ) {
 			e.Validator = numberEntryValidator
 		}
-		row := container.NewBorder(nil, nil, titleLab, resetBtn, e)
-		setVarFieldToolTip(toolTip, titleLab, e)
+		row.SetControl(fynewidget.FixedWidth(settingsFieldWidth, e))
+		setVarFieldToolTip(toolTip, e)
 		applySettingsRowDisabled(rowEnabled, resetBtn, e)
-		bindRowGate(gs, vd, rowEnabled, titleLab, resetBtn, e)
+		bindRowGate(gs, vd, rowEnabled, row, resetBtn, e)
 		return row
 	}
 }
@@ -1046,10 +973,9 @@ func buildVarRow(presenter *wizardpresentation.WizardPresenter, model *wizardmod
 // закрытый список — выпадающий список, `options_open` — комбобокс со
 // свободным вводом. Подписи объектной формы показываются, в хранилище
 // уезжает value. У int со свободным вводом поле проверяется как число.
-func buildOptionsVarRow(presenter *wizardpresentation.WizardPresenter, vd wizardtemplate.TemplateVar, title, toolTip string, rowEnabled bool, gs *wizardpresentation.GUIState, store varRowStore, disp string, resetBtn *ttwidget.Button) fyne.CanvasObject {
+func buildOptionsVarRow(presenter *wizardpresentation.WizardPresenter, vd wizardtemplate.TemplateVar, row *fynewidget.SettingsRow, toolTip string, rowEnabled bool, gs *wizardpresentation.GUIState, store varRowStore, disp string, resetBtn *ttwidget.Button) fyne.CanvasObject {
 	name := vd.Name
 	options := vd.Options
-	titleLab := newSettingsTitleLabelFor(title, rowEnabled)
 	// Object-form options surface display titles distinct from values;
 	// legacy string-list form sets title == value. Map both directions
 	// for the dropdown.
@@ -1095,10 +1021,10 @@ func buildOptionsVarRow(presenter *wizardpresentation.WizardPresenter, vd wizard
 			}
 			store.afterChange(name, changed, false)
 		}
-		row := container.NewBorder(nil, nil, titleLab, resetBtn, se)
-		setVarFieldToolTip(toolTip, titleLab, se)
+		row.SetControl(fynewidget.FixedWidth(settingsFieldWidth, se))
+		setVarFieldToolTip(toolTip, se)
 		applySettingsRowDisabled(rowEnabled, resetBtn, se)
-		bindRowGate(gs, vd, rowEnabled, titleLab, resetBtn, se)
+		bindRowGate(gs, vd, rowEnabled, row, resetBtn, se)
 		return row
 	}
 
@@ -1125,10 +1051,10 @@ func buildOptionsVarRow(presenter *wizardpresentation.WizardPresenter, vd wizard
 		store.afterChange(name, changed, true)
 	})
 	sel.SetSelected(titleForValue(disp))
-	row := container.NewBorder(nil, nil, titleLab, resetBtn, sel)
-	setVarFieldToolTip(toolTip, titleLab, sel)
+	row.SetControl(fynewidget.FitSelect(sel))
+	setVarFieldToolTip(toolTip, sel)
 	applySettingsRowDisabled(rowEnabled, resetBtn, sel)
-	bindRowGate(gs, vd, rowEnabled, titleLab, resetBtn, sel)
+	bindRowGate(gs, vd, rowEnabled, row, resetBtn, sel)
 	return row
 }
 
@@ -1150,9 +1076,8 @@ func (g *listPickGate) Disabled() bool { return g.off }
 // ввести нельзя. Значение, уже лежащее в хранилище вне списка, показывается
 // чипом и убирается, но не добавляется обратно. В хранилище — строки по
 // одной на строку (TEMPLATE_LANG §2.2).
-func buildOptionsListVarRow(presenter *wizardpresentation.WizardPresenter, vd wizardtemplate.TemplateVar, title, toolTip string, rowEnabled bool, gs *wizardpresentation.GUIState, store varRowStore, disp string, resetBtn *ttwidget.Button) fyne.CanvasObject {
+func buildOptionsListVarRow(presenter *wizardpresentation.WizardPresenter, vd wizardtemplate.TemplateVar, row *fynewidget.SettingsRow, rowEnabled bool, gs *wizardpresentation.GUIState, store varRowStore, disp string, resetBtn *ttwidget.Button) fyne.CanvasObject {
 	name := vd.Name
-	titleLab := newSettingsTitleLabelFor(title, rowEnabled)
 	if v, ok := store.stored(name); ok {
 		disp = v
 	}
@@ -1229,10 +1154,9 @@ func buildOptionsListVarRow(presenter *wizardpresentation.WizardPresenter, vd wi
 	rebuild()
 
 	field := container.NewBorder(nil, nil, nil, gate.add, flow)
-	row := container.NewBorder(nil, nil, titleLab, resetBtn, field)
-	setVarFieldToolTip(toolTip, titleLab)
+	row.SetWide(field)
 	applySettingsRowDisabled(rowEnabled, resetBtn, gate)
-	bindRowGate(gs, vd, rowEnabled, titleLab, resetBtn, gate)
+	bindRowGate(gs, vd, rowEnabled, row, resetBtn, gate)
 	return row
 }
 
@@ -1247,8 +1171,6 @@ func buildSettingsSecretRow(presenter *wizardpresentation.WizardPresenter, model
 	raw := td.RawTemplate
 	vars := td.Vars
 	rowTarget := model.Target.Normalized()
-
-	titleLab := newSettingsTitleLabelFor(title, rowEnabled)
 
 	disp := wizardtemplate.DisplaySettingValueFor(vars, st, raw, name, rowTarget)
 	if v, ok := model.SettingsVars[name]; ok {
@@ -1270,7 +1192,14 @@ func buildSettingsSecretRow(presenter *wizardpresentation.WizardPresenter, model
 		}
 	}
 
+	row := fynewidget.NewSettingsRow(title, "", nil)
+	row.SetToolTip(toolTip)
+	row.SetEnabled(rowEnabled)
+
 	e := widget.NewPasswordEntry() // masked dots + built-in reveal (eye) toggle
+	regenBtn := ttwidget.NewButtonWithIcon("", theme.ViewRefreshIcon(), nil)
+	regenBtn.SetToolTip(locale.T("Generate a new random secret."))
+	row.SetControl(fynewidget.FieldWithAction(settingsFieldWidth, e, regenBtn))
 	e.SetText(disp)
 	e.OnChanged = func(s string) {
 		model.SettingsVars[name] = s
@@ -1281,7 +1210,7 @@ func buildSettingsSecretRow(presenter *wizardpresentation.WizardPresenter, model
 		e.Disable()
 	}
 
-	regenerate := func() {
+	regenBtn.OnTapped = func() {
 		if model.SettingsVars == nil {
 			model.SettingsVars = make(map[string]string)
 		}
@@ -1298,13 +1227,8 @@ func buildSettingsSecretRow(presenter *wizardpresentation.WizardPresenter, model
 			presenter.GUIState().RefreshSettingsFromModel()
 		}
 	}
-	regenBtn := ttwidget.NewButtonWithIcon("", theme.ViewRefreshIcon(), regenerate)
-	regenBtn.Importance = widget.LowImportance
-	regenBtn.SetToolTip(locale.T("Generate a new random secret."))
-
-	row := container.NewBorder(nil, nil, titleLab, regenBtn, e)
-	setVarFieldToolTip(toolTip, titleLab, e)
+	setVarFieldToolTip(toolTip, e)
 	applySettingsRowDisabled(rowEnabled, regenBtn, e)
-	bindRowGate(gs, vd, rowEnabled, titleLab, regenBtn, e)
+	bindRowGate(gs, vd, rowEnabled, row, regenBtn, e)
 	return row
 }

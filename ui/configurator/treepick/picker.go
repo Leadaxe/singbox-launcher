@@ -12,10 +12,15 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
+	"fyne.io/fyne/v2/layout"
+	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 )
 
@@ -44,9 +49,13 @@ type Picker struct {
 
 	// Title — заголовок окна выбора (пусто — без заголовка).
 	Title string
+	// OnHover — мышь вошла в поле или вышла: строка списка под ним остаётся
+	// подсвеченной.
+	OnHover func(bool)
 
-	btn    *widget.Button
-	label  *widget.Label
+	btn    *pickerButton
+	label  *fynewidget.IconLabel
+	veil   *canvas.Rectangle // погашенный вид, см. Disable
 	widget fyne.CanvasObject
 	modal  *Modal
 	// sizer — ширина по самой длинной подписи (NewFit): как у Select в
@@ -56,7 +65,7 @@ type Picker struct {
 
 // fitMaxWidth — потолок ширины NewFit: длинное имя обрезается, а не
 // раздувает строку.
-const fitMaxWidth = 260
+const fitMaxWidth = 170
 
 // NewFit — пикер, который сам держит ширину по самой длинной подписи опций
 // (для строк в HBox, где Select раньше давал её сам).
@@ -78,7 +87,11 @@ func (p *Picker) fit() {
 		if o == "" {
 			continue
 		}
-		if tw := fyne.MeasureText(p.display(o), theme.TextSize(), fyne.TextStyle{}).Width; tw > w {
+		tw := fyne.MeasureText(p.display(o), theme.TextSize(), fyne.TextStyle{}).Width
+		if p.mark(o) != nil {
+			tw += theme.IconInlineSize() + theme.Padding()
+		}
+		if tw > w {
 			w = tw
 		}
 	}
@@ -101,12 +114,28 @@ func (p *Picker) Selected() string { return p.selected }
 // SetSelected — выбор без OnChanged.
 func (p *Picker) SetSelected(opt string) {
 	p.selected = opt
-	p.label.SetText(p.display(opt))
+	p.showSelected()
 }
 
+// showSelected — подпись закрытого поля.
+func (p *Picker) showSelected() { p.label.Set(p.mark(p.selected), p.display(p.selected)) }
+
 // Enable / Disable — как у Select: погашенная кнопка окно выбора не открывает.
-func (p *Picker) Enable()  { p.btn.Enable() }
-func (p *Picker) Disable() { p.btn.Disable(); p.hide() }
+// Подпись и уголок лежат поверх кнопки, и тема их вместе с ней не гасит, поэтому
+// погашенный пикер прикрыт полупрозрачным фоном: текст виден, но приглушён.
+func (p *Picker) Enable() {
+	p.btn.Enable()
+	p.veil.Hide()
+}
+
+func (p *Picker) Disable() {
+	p.btn.Disable()
+	r, g, b, _ := theme.Color(theme.ColorNameBackground).RGBA()
+	p.veil.FillColor = color.NRGBA{R: uint8(r >> 8), G: uint8(g >> 8), B: uint8(b >> 8), A: 0x99}
+	p.veil.Show()
+	p.veil.Refresh()
+	p.hide()
+}
 
 // Disabled — погашен ли пикер.
 func (p *Picker) Disabled() bool { return p.btn.Disabled() }
@@ -135,18 +164,14 @@ const (
 // Уголки — Material chevron_right / expand_more: заливка, а не обводка,
 // чтобы тема перекрашивала их так же, как штатные иконки.
 var (
-	ChevronRight = theme.NewColoredResource(fyne.NewStaticResource("chevron-right.svg", []byte(
-		`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg>`)),
-		theme.ColorNamePlaceHolder)
-	ChevronDown = theme.NewColoredResource(fyne.NewStaticResource("chevron-down.svg", []byte(
-		`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M16.59 8.59L12 13.17 7.41 8.59 6 10l6 6 6-6z"/></svg>`)),
-		theme.ColorNamePlaceHolder)
-	Check = theme.NewPrimaryThemedResource(theme.ConfirmIcon())
+	ChevronRight = icons.Colored(icons.ChevronRight, theme.ColorNamePlaceHolder)
+	ChevronDown  = icons.Colored(icons.ChevronDown, theme.ColorNamePlaceHolder)
+	Check        = theme.NewPrimaryThemedResource(icons.Check)
 )
 
 // SmallIcon — иконка фиксированного размера, по центру по вертикали.
-func SmallIcon(res fyne.Resource) (*widget.Icon, fyne.CanvasObject) {
-	icon := widget.NewIcon(res)
+func SmallIcon(res fyne.Resource) (*fynewidget.Icon, fyne.CanvasObject) {
+	icon := fynewidget.NewIcon(res)
 	return icon, container.NewCenter(container.NewGridWrap(fyne.NewSquareSize(IconSize), icon))
 }
 
@@ -155,13 +180,39 @@ func New(win fyne.Window, none string) *Picker {
 	p := &Picker{win: win, none: none, selected: none}
 	// Подпись — отдельной меткой с обрезкой поверх кнопки без текста: текст
 	// самой кнопки не обрезается, и длинное имя узла раздувало бы окно.
-	p.label = widget.NewLabel(none)
-	p.label.Truncation = fyne.TextTruncateEllipsis
-	p.btn = widget.NewButton("", p.show)
+	p.label = fynewidget.NewIconLabel(nil, none)
+	p.label.Label.Truncation = fyne.TextTruncateEllipsis
+	p.btn = &pickerButton{p: p}
+	p.btn.OnTapped = p.show
+	p.btn.ExtendBaseWidget(p.btn)
 	_, arrow := SmallIcon(ChevronDown)
 	arrowBox := container.NewHBox(arrow, Spacer(theme.Padding()))
-	p.widget = container.NewStack(p.btn, container.NewBorder(nil, nil, nil, arrowBox, p.label))
+	p.veil = canvas.NewRectangle(color.Transparent)
+	p.veil.Hide()
+	p.widget = container.NewStack(p.btn, container.NewBorder(nil, nil, nil, arrowBox, p.label), p.veil)
 	return p
+}
+
+// pickerButton — кнопка поля; сообщает пикеру о мыши.
+type pickerButton struct {
+	widget.Button
+	p *Picker
+}
+
+// MouseIn implements desktop.Hoverable.
+func (b *pickerButton) MouseIn(e *desktop.MouseEvent) {
+	b.Button.MouseIn(e)
+	if b.p.OnHover != nil {
+		b.p.OnHover(true)
+	}
+}
+
+// MouseOut implements desktop.Hoverable.
+func (b *pickerButton) MouseOut() {
+	b.Button.MouseOut()
+	if b.p.OnHover != nil {
+		b.p.OnHover(false)
+	}
 }
 
 // Spacer — пустое место заданной ширины.
@@ -176,7 +227,7 @@ func (p *Picker) SetOptions(options []string, selected string, choices map[strin
 	p.options = options
 	p.choices = choices
 	p.selected = selected
-	p.label.SetText(p.display(selected))
+	p.showSelected()
 	p.fit()
 }
 
@@ -195,19 +246,30 @@ func (p *Picker) display(opt string) string {
 	return p.decorate(c, base)
 }
 
-// decorate — пометки к подписи: пропавшая цель, кольцо, вид цели.
+// mark — значок опции, которую выбрать нельзя или которой нет: пропавшая цель,
+// кольцо; у остальных — nil.
+func (p *Picker) mark(opt string) fyne.Resource {
+	if c, ok := p.choices[opt]; ok && c.Display != "" && (c.Missing || c.Loop) {
+		return icons.Warning
+	}
+	return nil
+}
+
+// decorate — пояснение к подписи: пропавшая цель, кольцо, вид цели. Значок к
+// первым двум даёт mark.
 func (p *Picker) decorate(c wizardbusiness.DetourChoice, base string) string {
 	if c.Missing && c.MissingNote != "" {
-		return base + " ⚠ " + c.MissingNote
+		return base + " · " + c.MissingNote
 	}
 	if c.Missing {
-		return base + " ⚠ " + locale.T("(missing)")
+		return base + " " + locale.T("(missing)")
 	}
 	if c.Loop {
-		return base + " ⚠ " + locale.T("leads back here")
+		return base + " · " + locale.T("leads back here")
 	}
 	if c.Detail != "" {
-		return base + " · " + c.Detail
+		_, detail := icons.SplitMark(c.Detail) // в середине строки значка нет, режим — словом
+		return base + " · " + detail
 	}
 	return base
 }
@@ -400,13 +462,15 @@ func (p *Picker) show() {
 	list := widget.NewList(
 		func() int { return len(rows) },
 		func() fyne.CanvasObject {
-			label := widget.NewLabel("")
-			label.Truncation = fyne.TextTruncateEllipsis
+			label := fynewidget.NewIconLabel(nil, "")
+			label.Label.Truncation = fyne.TextTruncateEllipsis
 			_, iconBox := SmallIcon(nil)
 			left := container.NewHBox(Spacer(indentW), iconBox)
-			detail := widget.NewLabel("")
+			detail := fynewidget.NewLabel("")
 			detail.Importance = widget.LowImportance
-			return container.NewBorder(nil, nil, left, detail, label)
+			mode := fynewidget.NewTipIcon(nil)
+			modeBox := container.NewCenter(container.NewGridWrap(fyne.NewSquareSize(IconSize), mode))
+			return container.NewBorder(nil, nil, left, container.New(layout.NewCustomPaddedHBoxLayout(-theme.Padding()), modeBox, detail), label)
 		},
 		func(id widget.ListItemID, obj fyne.CanvasObject) {
 			if id < 0 || id >= len(rows) {
@@ -414,12 +478,12 @@ func (p *Picker) show() {
 			}
 			row := rows[id]
 			c := obj.(*fyne.Container)
-			label := c.Objects[0].(*widget.Label)
+			label := c.Objects[0].(*fynewidget.IconLabel)
 			left := c.Objects[1].(*fyne.Container)
-			detail := c.Objects[2].(*widget.Label)
-			detail.Hide()
+			right := c.Objects[2].(*fyne.Container)
+			right.Hide()
 			indent := left.Objects[0]
-			icon := left.Objects[1].(*fyne.Container).Objects[0].(*fyne.Container).Objects[0].(*widget.Icon)
+			icon := left.Objects[1].(*fyne.Container).Objects[0].(*fyne.Container).Objects[0].(*fynewidget.Icon)
 			if row.branch != "" {
 				indent.Hide()
 				switch {
@@ -430,9 +494,9 @@ func (p *Picker) show() {
 				default:
 					icon.SetResource(ChevronRight)
 				}
-				label.TextStyle = fyne.TextStyle{Bold: true}
-				label.Importance = widget.MediumImportance
-				label.SetText(branchTitle(row.branch))
+				label.Label.TextStyle = uitheme.Heading
+				label.Label.Importance = widget.MediumImportance
+				label.SetMarked(branchTitle(row.branch))
 				return
 			}
 			indent.Show()
@@ -441,17 +505,24 @@ func (p *Picker) show() {
 			} else {
 				icon.SetResource(nil)
 			}
-			label.TextStyle = fyne.TextStyle{}
+			label.Label.TextStyle = fyne.TextStyle{}
 			// Группа, замыкающая кольцо, видна, но приглушена: выбрать её
 			// нельзя (SPEC 182).
-			label.Importance = widget.MediumImportance
+			label.Label.Importance = widget.MediumImportance
 			if p.choices[row.opt].Loop {
-				label.Importance = widget.LowImportance
+				label.Label.Importance = widget.LowImportance
 			}
-			label.SetText(p.rowText(row.opt))
+			label.Set(p.mark(row.opt), p.rowText(row.opt))
 			if d := p.choices[row.opt].Detail; d != "" && p.rowText(row.opt) != p.display(row.opt) {
-				detail.SetText(d)
-				detail.Show()
+				modeBox := right.Objects[0].(*fyne.Container)
+				mode := modeBox.Objects[0].(*fyne.Container).Objects[0].(*fynewidget.TipIcon)
+				icon, text := icons.SplitMark(d)
+				mode.SetResource(icon)
+				mode.SetToolTip(icons.MarkTip(d))
+				modeBox.Hidden = icon == nil
+				right.Objects[1].(*fynewidget.Label).SetText(text)
+				right.Show()
+				c.Refresh() // ширина правой колонки — по её новому тексту
 			}
 		},
 	)
@@ -465,7 +536,7 @@ func (p *Picker) show() {
 			return
 		}
 		p.selected = opt
-		p.label.SetText(p.display(opt))
+		p.showSelected()
 		if p.OnChanged != nil {
 			p.OnChanged(opt)
 		}
