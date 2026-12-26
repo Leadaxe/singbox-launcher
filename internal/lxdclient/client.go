@@ -117,9 +117,6 @@ func (c *trackedConn) Close() error {
 
 const restTimeout = 30 * time.Second
 
-// restIdleTimeout — сколько живёт соединение REST без запросов.
-const restIdleTimeout = 10 * time.Second
-
 // applyTimeout — срок POST /admin/apply. Ядро lx.53 (SPEC 182) ждёт закрытия
 // старого ядра до 30 с и завершает демон не позже 31 с от начала закрытия;
 // с запасом на проверку конфига клиент должен ждать дольше, иначе человек
@@ -129,10 +126,7 @@ const applyTimeout = 45 * time.Second
 // New создаёт клиента. Все REST-вызовы идут с общим таймаутом restTimeout;
 // стримы gRPC живут на собственном соединении без таймаута.
 func New(cfg Config) *Client {
-	// Клиента создают и на один вызов (пульс машины — раз в 5 секунд), а
-	// закрыть его нечем: без срока соединения копились бы, пока их не закроет
-	// та сторона.
-	transport := &http.Transport{IdleConnTimeout: restIdleTimeout}
+	transport := &http.Transport{}
 	if cfg.TLSEnabled() {
 		transport.TLSClientConfig = cfg.tlsConfig()
 	}
