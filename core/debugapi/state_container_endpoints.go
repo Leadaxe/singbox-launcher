@@ -106,7 +106,7 @@ func (s *Server) containerPatch(w http.ResponseWriter, r *http.Request, acc stat
 		return
 	}
 	sub := key == "subscription"
-	s.changeItemField(w, acc, linkField(fields), func(st *state.State) (change, error) {
+	s.changeItemField(w, s.coreChecked(acc, onlyField(fields)), linkField(fields), func(st *state.State) (change, error) {
 		at, err := stateedit.ContainerPlace(st, r.URL.Query().Get(key), sub)
 		if err != nil {
 			return change{}, err

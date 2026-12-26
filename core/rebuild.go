@@ -55,7 +55,7 @@ func (e *ConfigRejectedError) Error() string {
 	if !e.byCore() {
 		return fmt.Sprintf("config.json was not replaced: %v", e.Err)
 	}
-	return fmt.Sprintf("config.json was not replaced, the core did not accept the new config: %v", e.Err)
+	return "config.json was not replaced, the core did not accept the new config: " + coreRefusalText(e.Err)
 }
 
 func (e *ConfigRejectedError) Unwrap() error { return e.Err }
@@ -108,7 +108,7 @@ func validateConfigViaSingBox(singboxPath, configPath string) error {
 	}
 	// Strip ANSI color codes from sing-box output.
 	msg := stripANSI(string(out))
-	msg = strings.TrimSpace(msg)
+	msg = reasonFirst(strings.TrimSpace(msg))
 	if msg == "" {
 		msg = err.Error()
 	}
@@ -117,6 +117,22 @@ func validateConfigViaSingBox(singboxPath, configPath string) error {
 		msg = msg[:1500] + "\n... (truncated, see sing-box.log)"
 	}
 	return fmt.Errorf("%s", msg)
+}
+
+// reasonFirst — вывод ядра, где причина отказа (от последней строки FATAL и дальше)
+// стоит перед предупреждениями: ядро 1.15 печатает их много, и причина терялась в
+// конце или за пределом длины.
+func reasonFirst(out string) string {
+	at := strings.LastIndex(out, "FATAL")
+	if at < 0 {
+		return out
+	}
+	at = strings.LastIndex(out[:at], "\n") + 1
+	before := strings.TrimSpace(out[:at])
+	if before == "" {
+		return out
+	}
+	return strings.TrimSpace(out[at:]) + "\n" + before
 }
 
 // stripANSI removes ANSI escape sequences (ESC [ ... m) from output.

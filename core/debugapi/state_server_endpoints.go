@@ -82,7 +82,7 @@ func (s *Server) serverSettingsPatch(w http.ResponseWriter, r *http.Request, acc
 		}
 	}
 	q := r.URL.Query()
-	s.changeItem(w, acc, func(st *state.State) (change, error) {
+	s.changeItem(w, s.coreChecked(acc, onlyField(fields)), func(st *state.State) (change, error) {
 		server, changed, err := stateedit.PatchServerSettings(st, q.Get("tag"), q.Get("folder"), fields)
 		if err != nil {
 			return change{}, err
@@ -104,7 +104,7 @@ func (s *Server) certificatePatch(w http.ResponseWriter, r *http.Request, acc st
 		return
 	}
 	q := r.URL.Query()
-	s.changeItem(w, acc, func(st *state.State) (change, error) {
+	s.changeItem(w, s.coreChecked(acc, onlyField(fields)), func(st *state.State) (change, error) {
 		server, changed, err := stateedit.FixCertificate(st, q.Get("tag"), q.Get("folder"), fix)
 		if err != nil {
 			return change{}, err

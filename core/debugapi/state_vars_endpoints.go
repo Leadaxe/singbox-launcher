@@ -116,19 +116,27 @@ func (s *Server) varsPatch(w http.ResponseWriter, r *http.Request, acc stateAcce
 	if td == nil {
 		return
 	}
-	s.changeItem(w, acc, func(st *state.State) (change, error) {
+	field := stateedit.VarsField
+	if len(patch) == 1 {
+		for name := range patch {
+			field += "." + name
+		}
+	}
+	s.changeItem(w, s.coreChecked(acc, field), func(st *state.State) (change, error) {
 		res, err := s.varsEditor(acc, st, td).Patch(patch)
 		if err != nil {
 			return change{}, err
 		}
-		out := map[string]any{"vars": res.Vars}
+		out, saved := map[string]any{"vars": res.Vars}, func() {}
 		// Ядро этого компьютера: у чужой машины свои процесс и файлы.
 		if res.TunOff && acc.local {
 			if why := s.facade.TunOffRefusal(); why != "" {
 				return change{}, &stateedit.FieldError{Field: stateedit.VarsField + ".tun", Msg: why}
 			}
-			if err := s.facade.RemoveTunLeftovers(res.Experimental); err != nil {
-				out["cleanup_error"] = err.Error()
+			saved = func() {
+				if err := s.facade.RemoveTunLeftovers(res.Experimental); err != nil {
+					out["cleanup_error"] = err.Error()
+				}
 			}
 		}
 		if len(res.AlsoChanged) > 0 {
@@ -143,6 +151,6 @@ func (s *Server) varsPatch(w http.ResponseWriter, r *http.Request, acc stateAcce
 		if res.Warning != "" {
 			out["warning"] = res.Warning
 		}
-		return change{out: out, summary: "vars: " + strings.Join(res.Names, ", ") + " changed", changed: res.Changed}, nil
+		return change{out: out, summary: "vars: " + strings.Join(res.Names, ", ") + " changed", changed: res.Changed, saved: saved}, nil
 	})
 }

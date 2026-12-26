@@ -610,9 +610,9 @@ Switched-off nodes are written to the state by address, into the current file; a
 node whose body has changed meanwhile is not touched. They go to the main window as
 a notice and stay off after a stop too.
 
-**An edit of the Debug API with a free-form body, or one that switches a record on,** goes through the same loop before it is saved (`edit_check.go`): the config is
+**Any `POST` or `PATCH` of the Debug API that writes the settings of this computer** goes through the same loop before it is saved (`edit_check.go`): the config is
 built in memory from the state with the edit, and an edit that the core rejects while it accepted the previous state gets `422`.
-The check runs without the lock of the state file; what was checked is written only if the file is still the same. The build after
+The check stands in the access to the state (`debugapi/state_core_check.go`), so a new command gets it by itself; the exceptions are a list with reasons there. It runs without the lock of the state file; what was checked is written only if the file is still the same. The build after
 the save takes the answers of the core from the check. Of the servers added or switched on together only the wrong ones are left out.
 
 **Rejected config.** The previous `config.json` stays, the "stale" mark stays, the

@@ -185,7 +185,7 @@ func (s *Server) mixinPreview(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "id is required"})
 		return
 	}
-	st, ok := readState(w, r, s.localStateAccess())
+	st, ok := readState(w, r, s.localStateAccess(r))
 	if !ok {
 		return
 	}

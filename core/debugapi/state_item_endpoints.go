@@ -125,7 +125,7 @@ func (s *Server) stateItemEndpoints() []apiEndpoint {
 	for _, row := range s.stateItemRows() {
 		handle := row.handle
 		eps = append(eps, apiEndpoint{row.method, "/state" + row.path, row.class, true, row.summary,
-			func(w http.ResponseWriter, r *http.Request) { handle(w, r, s.localStateAccess()) }})
+			func(w http.ResponseWriter, r *http.Request) { handle(w, r, s.localStateAccess(r)) }})
 	}
 	return eps
 }
@@ -176,6 +176,8 @@ type change struct {
 	out     map[string]any
 	summary string
 	changed bool
+	// saved — что сделать, когда правка записана, до пересборки.
+	saved func()
 	// status — код ответа; 0 — 200.
 	status int
 }
@@ -214,6 +216,9 @@ func (s *Server) changeItemBy(w http.ResponseWriter, acc stateAccess, edit func(
 		return false
 	}
 	if res.changed {
+		if res.saved != nil {
+			res.saved()
+		}
 		res.out["diff_summary"] = []string{res.summary}
 		s.finishStateEdit(acc, res.out)
 	} else {
@@ -260,7 +265,9 @@ func (s *Server) enabledWith(op enableOp) stateHandler {
 		// Негодный сервер включаемой папки или подписки выключит сборка, остальные
 		// работают; ответ его называет.
 		container, out := "", map[string]any(nil)
-		if *req.Enabled {
+		if !*req.Enabled {
+			acc = s.withoutCoreCheck(acc) // выключить можно всегда
+		} else {
 			acc = s.coreCheckedNodes(acc, enabledField, ownNodes{
 				has: func(l state.NodeLink) bool { return container != "" && l.FolderID == container },
 				rejected: func(_ *state.State, list []RejectedNode) error {

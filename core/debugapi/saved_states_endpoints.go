@@ -262,7 +262,7 @@ func (s *Server) stateCopyFrom(w http.ResponseWriter, r *http.Request, acc state
 		refuse(`from is required: "local" — this computer, or the id of a machine from GET /remote/machines`)
 		return
 	case strings.EqualFold(from, copyFromLocal):
-		from, donor = "", s.localStateAccess()
+		from, donor = "", s.localStateAccess(r)
 	default:
 		if s.remote == nil {
 			refuse("there are no machines in this launcher")

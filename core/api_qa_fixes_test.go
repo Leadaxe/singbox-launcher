@@ -419,3 +419,20 @@ func TestSubscriptionIsNamedAsInTheList(t *testing.T) {
 		}
 	}
 }
+
+// TestFoldRingNamesTheChangedServer — второй сервер папки, пущенный через её же
+// группу, опустошил бы её: отказ называет его, а не первый, которому это уже
+// разрешено.
+func TestFoldRingNamesTheChangedServer(t *testing.T) {
+	b := newQABench(t, func(st *state.State) {
+		f := state.NewFolderSource("F")
+		f.ID, f.Nodes = "F", []state.Node{qaServer("f-one"), qaServer("f-two")}
+		f.Replace = &state.FolderReplace{Mode: state.FolderReplaceBoth, Tag: "Fold"}
+		st.Sources = []state.Source{f}
+	})
+	b.call(200, "PATCH", "/state/servers?tag=f-one&folder=F", `{"detour":{"tag":"Fold"}}`)
+	out := b.call(422, "PATCH", "/state/servers?tag=f-two&folder=F", `{"detour":{"tag":"Fold"}}`)
+	if text, _ := out["error"].(string); !strings.HasPrefix(text, `"f-two" goes through "Fold"`) {
+		t.Errorf("the refusal names another server: %q", text)
+	}
+}
