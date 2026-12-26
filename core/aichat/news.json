@@ -8,8 +8,8 @@
         "min_session_minutes": 5,
         "i18n": {
           "en": {
-            "title": "Glad you picked Singbox Launcher",
-            "message": "Hi! I can see your VPN is already up and running — great.\n\nIf something didn't set up right, or you just want to get more out of the launcher, there's a detailed description: from the quick start to server chains. It always lives on GitHub.\n\nGot questions? The Telegram group answers fast.",
+            "title": "What else the launcher can do",
+            "message": "Hi! Your VPN is already working. Here is what to try next:\n\n• Configurator → Rules: choose which sites and programs go through the VPN and which go directly. Ready-made sets are turned on with a tick.\n\n• Diagnostics → Address check: if a site does not open, you see which rule it follows and through which server it goes.\n\n• Chats → Ask AI: the AI looks at your settings, finds the cause and offers a fix. It needs a promo code or your own key, for example from Google.",
             "links": [
               {
                 "label": "Open the description",
@@ -22,8 +22,8 @@
             ]
           },
           "ru": {
-            "title": "Рад, что ты выбрал Singbox Launcher",
-            "message": "Привет! Вижу, VPN у тебя уже работает — отлично.\n\nЕсли что-то настроилось не так или просто интересно, как выжать из лаунчера больше, — есть подробное описание: от быстрого старта до цепочек серверов. Оно всегда лежит на GitHub, не потеряешь.\n\nПоявятся вопросы — в Telegram-группе отвечаем быстро.",
+            "title": "Что ещё умеет лаунчер",
+            "message": "Привет! VPN у тебя уже работает. Вот с чего удобно продолжить:\n\n• Конфигуратор → «Правила»: выбери, какие сайты и программы идут через VPN, а какие напрямую. Готовые наборы включаются галочкой.\n\n• «Диагностика» → «Проверка адреса»: если сайт не открывается, видно, по какому правилу и через какой сервер он идёт.\n\n• «Чаты» → «Спросить AI»: AI посмотрит твои настройки, найдёт причину и предложит исправление. Нужен промокод или свой ключ, например от Google.",
             "links": [
               {
                 "label": "Открыть описание",
@@ -46,8 +46,8 @@
         "min_session_minutes": 5,
         "i18n": {
           "en": {
-            "title": "Drop by the Telegram group",
-            "message": "The launcher grows together with its community: half the features came from questions and requests in the group. It's also where news, fresh builds and real-world experience live — which nodes hold speed, how to tune things for your provider.\n\nGot an idea or a question? Post it in the group — I'm around and I read it.",
+            "title": "Questions and ideas: in Telegram",
+            "message": "In the group people ask about setup, share what they have learned and say what is missing. Much of the launcher came from such requests.\n\nTell us what does not work for you or what you miss on your computer. I am there and I read it.\n\nYou can also write right here, in this chat: a person will answer.",
             "links": [
               {
                 "label": "Open the group",
@@ -60,8 +60,8 @@
             ]
           },
           "ru": {
-            "title": "Загляни в Telegram-группу",
-            "message": "Лаунчер развивается вместе с сообществом: половина фич появилась из вопросов и просьб в группе. Там же — новости, свежие сборки и живой опыт: какие узлы держат скорость, как настроить под своего провайдера.\n\nЕсть идея или вопрос — пиши прямо в группу, я там бываю и читаю.",
+            "title": "Вопросы и идеи — в Telegram",
+            "message": "В группе спрашивают про настройку, делятся опытом и предлагают, чего не хватает. Многое в лаунчере появилось после таких просьб.\n\nПиши, что у тебя не получается или чего не хватает на компьютере. Я там бываю и читаю.\n\nНаписать можно и прямо здесь, в этом чате: ответит человек.",
             "links": [
               {
                 "label": "Открыть группу",
@@ -84,11 +84,11 @@
         "min_session_minutes": 5,
         "i18n": {
           "en": {
-            "title": "Give the project a star",
-            "message": "The launcher is free, with no ads and no subscriptions — and it will stay that way.\n\nOne thing I'll ask: star the project on GitHub. Stars are how people discover the launcher, and for me they're the clearest sign this work matters. Takes half a minute.",
+            "title": "Give the project a star on GitHub",
+            "message": "The launcher is free, with no ads and no subscriptions, and it will stay that way. The code is open.\n\nI ask for one thing: give the project a star on GitHub. Stars help other people find it, and they show me that the work is needed.",
             "links": [
               {
-                "label": "Star on GitHub",
+                "label": "Give a star",
                 "url": "@repoLink"
               },
               {
@@ -99,7 +99,7 @@
           },
           "ru": {
             "title": "Поставь звезду на GitHub",
-            "message": "Лаунчер бесплатный, без рекламы и подписок — и таким останется.\n\nПрошу одного: поставь проекту звезду на GitHub. По звёздам люди находят лаунчер, и для меня это главный знак, что работа нужна. Займёт полминуты.",
+            "message": "Лаунчер бесплатный, без рекламы и подписок, и таким останется. Код открыт.\n\nПрошу об одном: поставь проекту звезду на GitHub. По звёздам его находят другие люди, а я вижу, что работа нужна.",
             "links": [
               {
                 "label": "Поставить звезду",
@@ -122,22 +122,30 @@
         "min_session_minutes": 5,
         "i18n": {
           "en": {
-            "title": "Tell your friends about the launcher",
-            "message": "If the launcher helps you out, it will help the people close to you too. Send the link to anyone who could use it: fresh builds for Windows and macOS are always on GitHub and install in five minutes.\n\nThe more people use it, the faster the project grows.",
+            "title": "Recommend the launcher to friends",
+            "message": "If the launcher has been useful to you, send the link to someone it can help too.\n\nThere are builds for Windows 7, 10 and 11 and for macOS 10.13 and newer. On Windows 10 and 11 the installer is the easiest way. The system may show a warning at the first start: what to press is in the description, under Installation.\n\nFor the phone there is L×Box. Subscriptions, servers and rules move between the two in one file: Configurator → Final → Backup.",
             "links": [
               {
-                "label": "Download page",
+                "label": "Download the launcher",
                 "url": "@selfLink"
+              },
+              {
+                "label": "L×Box for Android",
+                "url": "@lxboxLink"
               }
             ]
           },
           "ru": {
-            "title": "Расскажи друзьям про лаунчер",
-            "message": "Если лаунчер выручает тебя — он выручит и твоих близких. Скинь ссылку тому, кому он пригодится: свежие сборки для Windows и macOS всегда на GitHub, ставятся за пять минут.\n\nЧем больше людей пользуется, тем быстрее растёт проект.",
+            "title": "Посоветуй лаунчер друзьям",
+            "message": "Если лаунчер тебе пригодился, пришли ссылку тому, кому он тоже поможет.\n\nЕсть сборки для Windows 7, 10 и 11 и для macOS, начиная с 10.13. На Windows 10 и 11 проще всего взять установщик. При первом запуске система может показать предупреждение: что нажать, написано в описании, в разделе «Установка».\n\nДля телефона есть L×Box. Подписки, серверы и правила переносятся между ними одним файлом: Конфигуратор → «Итог» → «Резервная копия».",
             "links": [
               {
-                "label": "Страница загрузки",
+                "label": "Скачать лаунчер",
                 "url": "@selfLink"
+              },
+              {
+                "label": "L×Box для Android",
+                "url": "@lxboxLink"
               }
             ]
           }
@@ -152,8 +160,8 @@
         "min_session_minutes": 5,
         "i18n": {
           "en": {
-            "title": "Where do your programs really connect?",
-            "message": "The launcher has a built-in traffic profiler. It shows in real time every domain and IP each program on your computer talks to: DNS queries, connections, volumes.\n\nHandy for catching a chatty tracker or figuring out why some program won't work through VPN. It opens from the Local tab, the Traffic profiler button.",
+            "title": "Where your programs connect",
+            "message": "The Local tab has the Traffic profiler. It shows which program connects to which site, through which server, and what failed.\n\nIt helps when a program does not work through the VPN, goes past it or connects somewhere you did not expect. Open the profiler, start the program and watch its rows.",
             "links": [
               {
                 "label": "How to use it",
@@ -166,8 +174,8 @@
             ]
           },
           "ru": {
-            "title": "Куда ходят твои программы?",
-            "message": "В лаунчер встроен профайлер трафика. В нём в реальном времени виден каждый домен и IP, к которому обращается любая программа на компьютере: DNS-запросы, соединения, объёмы.\n\nПолезно, чтобы поймать болтливый трекер или понять, почему какая-то программа не работает через VPN. Открывается на вкладке «Локально», кнопкой «Профайлер трафика».",
+            "title": "Куда подключаются твои программы",
+            "message": "На вкладке «Локально» есть «Профайлер трафика». Он показывает, какая программа к какому сайту подключается, через какой сервер и что не удалось.\n\nПомогает, когда программа не работает через VPN, идёт мимо него или обращается туда, куда ты не ждал. Открой профайлер, запусти программу и смотри на её строки.",
             "links": [
               {
                 "label": "Как им пользоваться",
@@ -190,30 +198,30 @@
         "min_session_minutes": 5,
         "i18n": {
           "en": {
-            "title": "The core was built for the job",
-            "message": "To make the launcher do what it does, I had to take on the core itself — that's how sing-box-lx came about. It adds protocols the base sing-box doesn't have, custom DNS modes and load balancing. Take MASQUE to Cloudflare: traffic rides over QUIC/HTTP-3 and looks like plain HTTPS from the outside. All of it stays backward compatible: base sing-box configs work as-is.\n\nThe core is a standalone open project: it builds for Linux, macOS and Windows, and can run on a router. For the phone there's a ready-made L×Box for Android.\n\nIf you value what's under the hood, star the core project too — it means as much to it as it does to the launcher itself.",
+            "title": "VPN on your router, from this same window",
+            "message": "The launcher can manage more than this computer. On the Remote tab you can connect a router, your own server or another Mac: each has its own servers and rules, and you start it, stop it and watch its traffic from here.\n\nThis way the VPN on the router works for every device at home at once.\n\nAll of it runs on our core, sing-box-lx. It is an open project too, and a star helps it just as it helps the launcher.",
             "links": [
               {
-                "label": "Star sing-box-lx",
-                "url": "@coreLink"
+                "label": "How to connect a router",
+                "url": "https://github.com/Leadaxe/singbox-launcher/blob/main/docs/DAEMON_AND_REMOTE.md#4-remote-machines"
               },
               {
-                "label": "L×Box for the phone",
-                "url": "@lxboxLink"
+                "label": "Star the sing-box-lx core",
+                "url": "@coreLink"
               }
             ]
           },
           "ru": {
-            "title": "Ядро писалось под задачу",
-            "message": "Чтобы лаунчер делал то, что делает, пришлось взяться за само ядро: так появился sing-box-lx. В нём — поддержка протоколов, которых нет в базовом sing-box, свои DNS-режимы и балансировка нагрузки. Например, MASQUE к Cloudflare: трафик идёт поверх QUIC/HTTP-3 и со стороны выглядит как обычный HTTPS. При этом всё обратно совместимо: конфиги базового sing-box работают без правок.\n\nЯдро — самостоятельный открытый проект: собирается под Linux, macOS и Windows, его можно поставить хоть на роутер. А для телефона есть готовый L×Box для Android.\n\nЕсли ценишь то, что под капотом, — поставь звезду и проекту ядра: для него это такая же поддержка, как и для самого лаунчера.",
+            "title": "VPN на роутере — из этого же окна",
+            "message": "Лаунчер управляет не только этим компьютером. На вкладке «Удалённые» можно подключить роутер, свой сервер или другой Mac: у каждого свои серверы и правила, а запуск, остановка и трафик видны отсюда.\n\nТак VPN на роутере работает сразу для всех устройств дома.\n\nВсё это держится на нашем ядре sing-box-lx. Это тоже открытый проект, и звезда ему помогает так же, как лаунчеру.",
             "links": [
+              {
+                "label": "Как подключить роутер",
+                "url": "https://github.com/Leadaxe/singbox-launcher/blob/main/docs/DAEMON_AND_REMOTE.ru.md#4-удалённые-машины"
+              },
               {
                 "label": "Звезда ядру sing-box-lx",
                 "url": "@coreLink"
-              },
-              {
-                "label": "L×Box для телефона",
-                "url": "@lxboxLink"
               }
             ]
           }
@@ -228,29 +236,29 @@
         "min_session_minutes": 5,
         "i18n": {
           "en": {
-            "title": "Write a few lines about your experience",
-            "message": "People choose programs by what others say — your two or three honest sentences will help someone decide.\n\nWhat works, what doesn't, which provider, which nodes — any specifics are valuable. Found a bug? Open an issue on GitHub: a detailed description saves weeks of guesswork.",
+            "title": "How does the launcher work for you?",
+            "message": "Tell the group in two or three sentences: which system you have, which servers, what works well and what gets in the way. It will help those who are still choosing, and me.\n\nFound a bug? Write on GitHub. Give the launcher version and your system, and describe what you did before the error: the cause is found faster that way.",
             "links": [
               {
                 "label": "Telegram group",
                 "url": "@tgLink"
               },
               {
-                "label": "Report an issue",
+                "label": "Report a bug",
                 "url": "@issuesLink"
               }
             ]
           },
           "ru": {
-            "title": "Напиши пару строк о своём опыте",
-            "message": "Люди выбирают программы по отзывам — твои два-три честных предложения помогут кому-то решиться.\n\nЧто работает, что нет, у какого провайдера, какие узлы — любая конкретика ценна. Нашёл проблему — заводи issue на GitHub: подробное описание экономит недели догадок.",
+            "title": "Как у тебя работает лаунчер?",
+            "message": "Расскажи в группе в двух-трёх предложениях: какая у тебя система, какие серверы, что работает хорошо, а что мешает. Это поможет тем, кто ещё выбирает, и мне.\n\nНашёл ошибку — напиши на GitHub. Укажи версию лаунчера и систему и опиши, что ты делал перед ошибкой: так причину найти быстрее.",
             "links": [
               {
                 "label": "Telegram-группа",
                 "url": "@tgLink"
               },
               {
-                "label": "Сообщить о проблеме",
+                "label": "Сообщить об ошибке",
                 "url": "@issuesLink"
               }
             ]
@@ -266,29 +274,29 @@
         "min_session_minutes": 5,
         "i18n": {
           "en": {
-            "title": "Back the project with money",
-            "message": "I build the launcher in my spare time, while servers and infrastructure cost real money. The project runs on donations — it has no other income.\n\nIf the launcher has become part of your life, back it: one-time, any amount. Crypto works too — all the options are behind the button.\n\nThis is the last asking message. From here on — only news and useful stuff. Thanks for reading this far.",
+            "title": "Support the project",
+            "message": "I make the launcher in my free time, and servers cost money. The project lives on donations, it has no other income.\n\nIf the launcher is useful to you, support it with any amount, once. All the ways are behind the button, cryptocurrency too.\n\nI will not ask for money here again, from now on only news and useful things. Thank you!",
             "links": [
               {
                 "label": "Support the project",
                 "url": "@donatePage"
               },
               {
-                "label": "Star, if you haven't yet",
+                "label": "Give a star",
                 "url": "@repoLink"
               }
             ]
           },
           "ru": {
-            "title": "Поддержи проект деньгами",
-            "message": "Лаунчер я делаю в свободное время, а серверы и инфраструктура стоят денег. Проект живёт на донаты — других источников у него нет.\n\nЕсли лаунчер стал частью твоей жизни, поддержи его: разово, любой суммой. Криптой тоже можно — все способы за кнопкой.\n\nЭто последнее сообщение с просьбой. Дальше — только новости и полезное. Спасибо, что дочитал до конца.",
+            "title": "Поддержи проект",
+            "message": "Лаунчер я делаю в свободное время, а серверы стоят денег. Проект живёт на пожертвования, других доходов у него нет.\n\nЕсли лаунчер тебе полезен, поддержи его любой суммой, один раз. Все способы за кнопкой, есть и криптовалюта.\n\nБольше просить о деньгах здесь не буду, дальше только новости и полезное. Спасибо!",
             "links": [
               {
                 "label": "Поддержать проект",
                 "url": "@donatePage"
               },
               {
-                "label": "Звезда, если ещё нет",
+                "label": "Поставить звезду",
                 "url": "@repoLink"
               }
             ]
