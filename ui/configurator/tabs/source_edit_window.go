@@ -265,6 +265,10 @@ func showSourceEditWindowAt(
 			if name := firstNonEmpty(s.Label, s.Tag, originRaw); name != "" {
 				fullTitleSrc = name
 			}
+		default: // цепочка, авто-группа
+			if name := firstNonEmpty(s.Label, s.Tag, s.Name); name != "" {
+				fullTitleSrc = name
+			}
 		}
 	}
 	// SPEC 116 W4 (A8): у папки заголовок — «Folder — имя», а не «Source — »:
