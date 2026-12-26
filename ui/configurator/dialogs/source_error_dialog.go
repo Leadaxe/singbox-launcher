@@ -137,7 +137,6 @@ func buildSourceErrorBody(parent fyne.Window, meta *SourceDiag) fyne.CanvasObjec
 	if footer := formatFooterMeta(meta); footer != "" {
 		rows.Add(widget.NewSeparator())
 		footerLbl := fynewidget.NewLabel(footer)
-		footerLbl.TextStyle = fyne.TextStyle{Italic: true}
 		footerLbl.Importance = widget.LowImportance
 		rows.Add(footerLbl)
 	}
