@@ -84,6 +84,13 @@ func activateError(r chatcore.ActivateResult) string {
 
 // keyName — whose key it is.
 func keyName(k chatcore.KeyRef) string {
+	switch k.Created {
+	case "":
+	case "uuid":
+		return locale.T("the UUID made in this chat")
+	default:
+		return locale.T("the key made in this chat")
+	}
 	switch k.Origin {
 	case chatcore.OriginNamed:
 		if k.KeyNo > 0 {
@@ -105,13 +112,13 @@ func keyName(k chatcore.KeyRef) string {
 
 // present — a text of the server or of the model with the names of the keys in
 // place of their labels.
-func present(e chatcore.Entry, text string) string {
-	return e.Present(text, func(k chatcore.KeyRef) string {
-		if k.KeyNo > 0 {
-			return "[" + keyName(k) + "]"
-		}
-		return locale.Tf("[key: %s]", keyName(k))
-	})
+func present(e chatcore.Entry, text string) string { return e.Present(text, keyInText) }
+
+func keyInText(k chatcore.KeyRef) string {
+	if k.KeyNo > 0 || k.Created != "" {
+		return "[" + keyName(k) + "]"
+	}
+	return locale.Tf("[key: %s]", keyName(k))
 }
 
 func kindTitle(k chatcore.DataKind) string {
@@ -374,7 +381,8 @@ func limitText(e chatcore.Entry, at time.Time) string {
 }
 
 // transcript — the conversation as a text: the messages and a line for every
-// action. The answers of the launcher are not in it, keys go by their names.
+// action. The answers of the launcher are not in it, keys go by their names,
+// those made in this conversation too.
 func transcript(v chatcore.View, now time.Time) string {
 	parts := []string{fmt.Sprintf("singbox-launcher %s · AI chat · %s\nID %s",
 		constants.AppVersion, now.Format("2006-01-02 15:04"), v.SupportID)}
@@ -384,7 +392,7 @@ func transcript(v chatcore.View, now time.Time) string {
 			parts = append(parts, locale.T("You")+":\n"+e.Text)
 		case chatcore.EntryAnswer:
 			if e.Text != "" {
-				parts = append(parts, locale.T("Assistant")+":\n"+present(e, e.Text))
+				parts = append(parts, locale.T("Assistant")+":\n"+e.PresentToCopy(e.Text, keyInText))
 			}
 		case chatcore.EntryMessage:
 			who := teamName()
@@ -394,7 +402,7 @@ func transcript(v chatcore.View, now time.Time) string {
 			if date := messageDate(e); date != "" {
 				who += " (" + date + ")"
 			}
-			text := who + ":\n" + present(e, e.Text)
+			text := who + ":\n" + e.PresentToCopy(e.Text, keyInText)
 			if e.Letter {
 				text += "\n(" + letterNote(e) + ")"
 			}
@@ -407,7 +415,7 @@ func transcript(v chatcore.View, now time.Time) string {
 			if e.At != nil {
 				head += ", " + e.At.Local().Format(clockFormat)
 			}
-			parts = append(parts, head+"):\n"+present(e, e.Text))
+			parts = append(parts, head+"):\n"+e.PresentToCopy(e.Text, keyInText))
 		case chatcore.EntryData:
 			if e.State == chatcore.CardDone {
 				parts = append(parts, "✓ "+locale.Tf("Sent: %s", kindTitles(e.What)))
@@ -438,7 +446,7 @@ func runTranscript(e chatcore.Entry) string {
 		}
 		line := mark + " "
 		if c.Label != "" {
-			line += present(e, c.Label) + " — "
+			line += e.PresentToCopy(c.Label, keyInText) + " — "
 		}
 		line += callText(e, c)
 		if e.State == chatcore.CardCancelled {

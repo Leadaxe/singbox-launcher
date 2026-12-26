@@ -87,8 +87,13 @@ func (p *talkPage) answerRow(e chatcore.Entry) fyne.CanvasObject {
 	if below != "" && note != "" {
 		below += " · "
 	}
-	return newColumn(0, said(message),
+	column := newColumn(0, said(message))
+	if row := p.createdKeys(e.CreatedKeys(e.Text)); row != nil {
+		column.Add(row)
+	}
+	column.Add(
 		container.NewBorder(nil, nil, nil, container.NewHBox(p.quoteButton(message), p.copyFor(text, note), flag), tight(hint(below+note))))
+	return column
 }
 
 // messageRow — a message of the L×Box team: a card with the name; one written in

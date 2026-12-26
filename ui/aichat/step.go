@@ -18,6 +18,7 @@ type stepAnswer struct {
 	ready bool
 	saved bool // false — the answer was not kept
 	head  chatcore.AnswerHead
+	keys  []chatcore.CreatedKey
 }
 
 // unfolds — is there anything to show under a call: before the run it is only
@@ -52,6 +53,7 @@ func (p *talkPage) answer(e chatcore.Entry, ref callRef) *stepAnswer {
 		full, ok := p.w.chat.StepAnswer(ref.entry, ref.call)
 		if ok {
 			a.head = chatcore.HeadOf(present(e, full))
+			a.keys = e.CreatedKeys(full)
 		}
 		return ok
 	}, func(ok bool) {
@@ -135,6 +137,9 @@ func (p *talkPage) stepDetails(e chatcore.Entry, c chatcore.CallView, ref callRe
 				name = locale.T("Copy all")
 			}
 			column.Add(container.NewHBox(p.copyAnswer(name, e, ref)))
+			if row := p.createdKeys(a.keys); row != nil {
+				column.Add(row)
+			}
 		}
 	case c.Done && hasErrors(e):
 		column.Add(hint(locale.T("Not run: the step before it failed.")))

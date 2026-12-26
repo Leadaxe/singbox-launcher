@@ -9671,5 +9671,17 @@
   },
   "News come here. Write if you have a question, an idea or something does not work.": {
     "value": "Сюда приходят новости. Напишите, если есть вопрос, идея или что-то не работает."
+  },
+  "the UUID made in this chat": {
+    "value": "UUID, созданный в этом чате"
+  },
+  "the key made in this chat": {
+    "value": "ключ, созданный в этом чате"
+  },
+  "Copy the private key": {
+    "value": "Копировать закрытый ключ"
+  },
+  "Copy the UUID": {
+    "value": "Копировать UUID"
   }
 }

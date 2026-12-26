@@ -220,12 +220,44 @@ type NextPart struct {
 }
 
 // Present — a text of the entry for the screen: each label is replaced by the
-// name of its key, a link the person cut out is put back.
+// name of its key, a link the person cut out is put back, a key made in this
+// conversation is shown itself.
 func (e Entry) Present(text string, name func(KeyRef) string) string {
 	if e.labels == nil {
 		return text
 	}
-	return e.labels.present(text, true, name)
+	return e.labels.present(text, true, true, name)
+}
+
+// PresentToCopy — Present for the copy of the whole conversation: it may go to
+// somebody else, so a key made here goes by its name too.
+func (e Entry) PresentToCopy(text string, name func(KeyRef) string) string {
+	if e.labels == nil {
+		return text
+	}
+	return e.labels.present(text, true, false, name)
+}
+
+// CreatedKey — a key made in this conversation; Field — private_key or uuid.
+type CreatedKey struct {
+	Field string
+	Value string
+}
+
+// CreatedKeys — the keys made here that a text names, each once: to copy one by
+// itself.
+func (e Entry) CreatedKeys(text string) (out []CreatedKey) {
+	if e.labels == nil {
+		return nil
+	}
+	seen := map[string]bool{}
+	for _, m := range e.labels.labelRe.FindAllStringSubmatch(text, -1) {
+		if k, ok := e.labels.shownRef(m[1]); ok && k.value != "" && !seen[k.value] {
+			seen[k.value] = true
+			out = append(out, CreatedKey{k.ref.Created, k.value})
+		}
+	}
+	return out
 }
 
 // entry — a record inside the controller.
@@ -722,7 +754,7 @@ func (e *entry) file(current *secretLabels) (entryFile, bool) {
 		}
 		// A record from before the break has a label table of its own, not kept.
 		if e.labels != nil && e.labels != current {
-			f.Text = e.labels.present(e.text, false, func(KeyRef) string { return "[key]" })
+			f.Text = e.labels.present(e.text, false, false, func(KeyRef) string { return "[key]" })
 		}
 	}
 	for _, r := range e.results {
