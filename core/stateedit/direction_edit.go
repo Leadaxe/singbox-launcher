@@ -162,10 +162,10 @@ func (e *directionEdit) apply(d *configtypes.Direction) error {
 	if d.Options, err = f.mergeObject("options", d.Options, e.def.Options, checkDirectionOption); err != nil {
 		return err
 	}
-	if d.Filters, err = f.mergeObject("filters", d.Filters, e.def.Filters, checkNodePattern); err != nil {
+	if d.Filters, err = f.mergeObject("filters", d.Filters, e.def.Filters, checkNodePattern(d.Filters)); err != nil {
 		return err
 	}
-	if d.PreferredDefault, err = f.mergeObject("preferredDefault", d.PreferredDefault, e.def.PreferredDefault, checkNodePattern); err != nil {
+	if d.PreferredDefault, err = f.mergeObject("preferredDefault", d.PreferredDefault, e.def.PreferredDefault, checkNodePattern(d.PreferredDefault)); err != nil {
 		return err
 	}
 	if f.has("preferredDefault") && len(d.PreferredDefault) > 0 && d.Type == "urltest" {
@@ -238,33 +238,60 @@ func checkDirectionOption(name, key string, v interface{}) error {
 // badPatternText — отказ у API и у окна (ключ локали — английский текст).
 const badPatternText = "%s: %q is not a valid regular expression. Nothing was changed"
 
+// samePattern — то же ли выражение, без косых черт и `!`: смена одного «кроме» его не
+// меняет.
+func samePattern(a, b interface{}) bool {
+	was, ok := a.(string)
+	now, isText := b.(string)
+	if !ok || !isText {
+		return false
+	}
+	wasBody, _, _ := configtypes.DirectionFilterBody(was)
+	body, _, _ := configtypes.DirectionFilterBody(now)
+	return strings.TrimSpace(wasBody) == strings.TrimSpace(body)
+}
+
 // BadPatternText — отказ окна сохранить Направление d с выражением, которое не
-// читается: сборка пропустила бы его и взяла все серверы. Пусто — можно. Поле
-// названо, как в форме, выражение — как набрано.
-func BadPatternText(d *configtypes.Direction) string {
-	check := func(name string, patterns map[string]interface{}) string {
+// читается: сборка пропустила бы его и взяла все серверы. Пусто — можно. was — с чем
+// окно открыли (nil — новое): прежнее выражение не судится. Поле названо, как в форме,
+// выражение — как набрано.
+func BadPatternText(d, was *configtypes.Direction) string {
+	check := func(name string, patterns, had map[string]interface{}) string {
 		keys := make([]string, 0, len(patterns))
 		for key := range patterns {
 			keys = append(keys, key)
 		}
 		sort.Strings(keys)
 		for _, key := range keys {
-			if pattern, ok := patterns[key].(string); ok && !configtypes.PatternCompiles(pattern) {
+			if pattern, ok := patterns[key].(string); ok && !configtypes.PatternCompiles(pattern) && !samePattern(had[key], pattern) {
 				body, _, _ := configtypes.DirectionFilterBody(pattern)
 				return locale.Tf(badPatternText, name, body)
 			}
 		}
 		return ""
 	}
-	if text := check(locale.T("Node filter"), d.Filters); text != "" || d.Type == "urltest" {
+	if was == nil {
+		was = &configtypes.Direction{}
+	}
+	if text := check(locale.T("Node filter"), d.Filters, was.Filters); text != "" || d.Type == "urltest" {
 		return text // у urltest умолчания нет, поле в форме закрыто
 	}
-	return check(locale.T("Default node"), d.PreferredDefault)
+	return check(locale.T("Default node"), d.PreferredDefault, was.PreferredDefault)
 }
 
 // checkNodePattern — отбор узлов: `/выражение/i` или точное имя, с `!` впереди —
-// все остальные. Негодное выражение сборка пропускает, как будто его нет.
-func checkNodePattern(name, key string, v interface{}) error {
+// все остальные. Негодное выражение сборка пропускает, как будто его нет. То, что уже
+// стоит в cur, не судится.
+func checkNodePattern(cur map[string]interface{}) func(name, key string, v interface{}) error {
+	return func(name, key string, v interface{}) error {
+		if config.IsNodeFilterKey(key) && samePattern(cur[key], v) {
+			return nil
+		}
+		return nodePatternError(name, key, v)
+	}
+}
+
+func nodePatternError(name, key string, v interface{}) error {
 	if !config.IsNodeFilterKey(key) {
 		return fieldErr(name, "%s: there is no such property of a server; use %s. Nothing was changed", name, strings.Join(config.NodeFilterKeys(), ", "))
 	}

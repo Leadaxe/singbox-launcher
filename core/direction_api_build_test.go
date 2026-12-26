@@ -353,12 +353,21 @@ func TestDirectionsThroughAPI(t *testing.T) {
 	}
 	// Окно отказывает в негодном выражении тем же текстом; годное и литерал проходит.
 	bad := stateedit.DirectionForm{Tag: "ours", Filter: "(NL"}.Body(nil)
-	if got := stateedit.BadPatternText(&bad); got != `Node filter: "(NL" is not a valid regular expression. Nothing was changed` {
+	if got := stateedit.BadPatternText(&bad, nil); got != `Node filter: "(NL" is not a valid regular expression. Nothing was changed` {
 		t.Errorf("refusal of the window: %q", got)
 	}
 	good := stateedit.DirectionForm{Tag: "ours", Filter: "NL|DE", Default: "NL"}.Body(nil)
-	if got := stateedit.BadPatternText(&good); got != "" {
+	if got := stateedit.BadPatternText(&good, nil); got != "" {
 		t.Errorf("a valid expression is refused: %q", got)
+	}
+	// Прежнее выражение другой правке не мешает, новое негодное — отказ.
+	kept := stateedit.DirectionForm{Tag: "ours", Filter: "(NL", Invert: true, Options: []string{"direct-out"}}.Body(&bad)
+	if got := stateedit.BadPatternText(&kept, &bad); got != "" {
+		t.Errorf("the expression that was there is refused: %q", got)
+	}
+	other := stateedit.DirectionForm{Tag: "ours", Filter: "(DE"}.Body(&bad)
+	if got := stateedit.BadPatternText(&other, &bad); got == "" {
+		t.Error("a new wrong expression is saved")
 	}
 	if after, err := os.ReadFile(f.path); err != nil || string(after) != string(before) {
 		t.Errorf("state.json changed by a refused edit (%v)", err)

@@ -48,9 +48,11 @@ func PatchContainerInState(st *corestate.State, td *template.TemplateData, at in
 		return nil, nil, err
 	}
 	before := live.Replace
-	if err := foldTagsFree(m, at, before, edited.Replace); err != nil {
+	named, err := foldTagsFree(m, at, before, edited.Replace)
+	if err != nil {
 		return nil, nil, err
 	}
+	warnings = append(warnings, named...)
 	targets := func(decide rootRefDecide) (rules, dns []string) {
 		rules, _, dns = corestate.EditTargetNames(st, false, decide)
 		return rules, dns
@@ -70,9 +72,9 @@ func FinalTargetsInState(st *corestate.State, td *template.TemplateData) []strin
 	return FinalTargetOptions(namingModel(st, td))
 }
 
-// foldTagsFree — новые теги свёртки никто другой не носит. Окно о занятом теге
-// предупреждает у поля; здесь поля нет, поэтому отказ.
-func foldTagsFree(m *wizardmodels.WizardModel, at int, before, after *corestate.FolderReplace) error {
+// foldTagsFree — новые теги свёртки никто другой не носит. Имя автовыбора
+// Направления — предупреждение, как в окне.
+func foldTagsFree(m *wizardmodels.WizardModel, at int, before, after *corestate.FolderReplace) (warnings []string, err error) {
 	had := map[string]bool{}
 	for _, tag := range replaceTagsOf(&corestate.Source{Replace: before}) {
 		had[tag] = true
@@ -81,13 +83,14 @@ func foldTagsFree(m *wizardmodels.WizardModel, at int, before, after *corestate.
 		if had[tag] {
 			continue
 		}
-		if err := stateedit.AutoNameRefusal(m.GlobalOutbounds, tag, "replace.tag"); err != nil {
-			return err
-		}
-		if owner := ReplaceTagOwner(m, at, tag); owner != "" {
-			return &stateedit.FieldError{Field: "replace.tag", Msg: fmt.Sprintf(
+		switch owner := ReplaceTagOwner(m, at, tag); owner {
+		case "":
+		case directionAutoOwner, ReservedAutoOwner:
+			warnings = append(warnings, stateedit.FoldAutoNameText(rootNames(m).Directions, tag, false))
+		default:
+			return nil, &stateedit.FieldError{Field: "replace.tag", Msg: fmt.Sprintf(
 				"tag %q is already used by a %s: choose another replace.tag. Nothing was changed", tag, owner)}
 		}
 	}
-	return nil
+	return warnings, nil
 }

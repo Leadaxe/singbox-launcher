@@ -73,6 +73,77 @@ func FoldServerCount(st *state.State, td *template.TemplateData, tag, twin strin
 	return n
 }
 
+// FoldFate — что станет с группой, которой показана папка или подписка.
+type FoldFate struct {
+	// Servers — сколько серверов в ней останется; 0 — в конфиг она не попадёт.
+	Servers int
+	// NotIn — Направления и группы, из которых сборка её вынет.
+	NotIn []string
+	// Direct — серверы, которые лишатся detour: от группы, через которую они
+	// подключаются, в конфиге ничего не останется.
+	Direct []string
+}
+
+// FoldFateOf — судьба свёртки tag, twin — её вторая группа. ok=false — проба не
+// удалась, судить не по чему. st не меняется.
+func FoldFateOf(st *state.State, td *template.TemplateData, tag, twin string) (FoldFate, bool) {
+	pc, opts := probeInput(st, td)
+	res, err := config.GenerateOutboundsFromParserConfig(pc, map[string]int{}, nil, opts)
+	if err != nil || res == nil {
+		return FoldFate{}, false
+	}
+	sanitized, losses := sanitizeGenerated(res.OutboundsJSON, res.EndpointsJSON, opts.SystemTags, noWarn)
+	if sanitized == nil {
+		return FoldFate{}, false
+	}
+	type entry struct {
+		Tag       string   `json:"tag"`
+		Detour    string   `json:"detour"`
+		Outbounds []string `json:"outbounds"`
+	}
+	read := func(raw string) (entry, bool) {
+		var e entry
+		_, body := splitEntryComment(raw)
+		err := json.Unmarshal([]byte(strings.TrimRight(strings.TrimSpace(body), ",\n\r\t ")), &e)
+		return e, err == nil && e.Tag != ""
+	}
+	final := map[string]entry{}
+	for _, list := range [][]json.RawMessage{sanitized.Outbounds, sanitized.Endpoints} {
+		for _, raw := range list {
+			if e, ok := read(string(raw)); ok {
+				final[e.Tag] = e
+			}
+		}
+	}
+	var fate FoldFate
+	for _, m := range final[tag].Outbounds {
+		if m != "" && m != twin {
+			fate.Servers++
+		}
+	}
+	for _, g := range losses.leftOut {
+		if g.Group != tag && g.Group != twin && (containsString(g.Members, tag) || containsString(g.Members, twin)) {
+			fate.NotIn = append(fate.NotIn, g.Group)
+		}
+	}
+	var before []entry
+	was := map[string]bool{}
+	for _, list := range [][]string{res.OutboundsJSON, res.EndpointsJSON} {
+		for _, raw := range list {
+			if e, ok := read(raw); ok {
+				before, was[e.Tag] = append(before, e), true
+			}
+		}
+	}
+	for _, e := range before {
+		now, stays := final[e.Tag]
+		if _, there := final[e.Detour]; stays && was[e.Detour] && !there && now.Detour == "" {
+			fate.Direct = append(fate.Direct, e.Tag)
+		}
+	}
+	return fate, true
+}
+
 // probeInput — вход генератора для пробы: состояние не меняется, на диск ничего не
 // идёт.
 func probeInput(st *state.State, td *template.TemplateData) (*configtypes.ParserConfig, config.DirectionBuildOptions) {

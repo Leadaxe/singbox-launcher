@@ -66,12 +66,16 @@ func (s *Server) directionsRestore(w http.ResponseWriter, r *http.Request, acc s
 		return
 	}
 	s.changeItem(w, acc, func(st *state.State) (change, error) {
-		restored, err := stateedit.RestoreDirections(st, s.editTemplate(), r.URL.Query().Get("tag"))
+		restored, skipped, err := stateedit.RestoreDirections(st, s.editTemplate(), r.URL.Query().Get("tag"))
 		if err != nil {
 			return change{}, err
 		}
+		out := map[string]any{"restored": restored}
+		if len(skipped) > 0 {
+			out["skipped"] = skipped
+		}
 		return change{
-			out:     map[string]any{"restored": restored},
+			out:     out,
 			summary: fmt.Sprintf("directions: +%d from the template (%s)", len(restored), strings.Join(restored, ", ")),
 			changed: len(restored) > 0,
 		}, nil

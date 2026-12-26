@@ -2498,12 +2498,6 @@ func showSourceEditWindowAt(
 		// Узел контейнера пишется по СВОЕМУ адресу: строка-контейнер окну
 		// узла не принадлежит, и запись её снимком снесла бы состав и
 		// runtime fetch'а.
-		if live := presenter.Model().Sources[savedAt].Replace; !editingNode {
-			if text := wizardbusiness.FoldNameText(presenter.Model(), live, scratch.Replace); text != "" {
-				dialog.ShowError(errors.New(text), win)
-				return
-			}
-		}
 		// Круг ссылок, сервер через цепочку, главное Направление без серверов
 		// (решения владельца 13.12 и 24.12.2026): прежнее значение остаётся в
 		// модели.
@@ -2524,6 +2518,7 @@ func showSourceEditWindowAt(
 			}
 		}
 		var (
+			foldNotice   = wizardbusiness.WatchFolds(presenter.Model())
 			affected     []string
 			repointed    bool
 			renamed      bool
@@ -2638,6 +2633,7 @@ func showSourceEditWindowAt(
 		if !stale.Empty() {
 			showStaleSelectionDialog(parent, stale)
 		}
+		showFoldNotice(parent, foldNotice(presenter.Model()))
 	}
 	buttonsRow := container.NewHBox(layout.NewSpacer(), cancelBtn, saveBtn)
 	root := container.NewBorder(nil, buttonsRow, nil, nil, tabs)

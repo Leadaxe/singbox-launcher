@@ -87,9 +87,9 @@ func TestServersLeftOutOfGroupAreNamed(t *testing.T) {
 	}
 
 	const (
-		work = `Not in the group "Work group": w1, w2, w3, w4, w5, and 2 more. They connect through this group themselves (Detour: proxy-out). If you need them in it, choose another Detour for them.`
-		grp  = `Not in the group "grp": j. They connect through this group themselves (Detour: grp). If you need them in it, choose another Detour for them.`
-		vpn  = `Not in the group "vpn": k. They connect through this group themselves (Detour: vpn). If you need them in it, choose another Detour for them.`
+		work = `Not in the group "Work group": w1, w2, w3, w4, w5, and 2 more. They connect through this group themselves (Detour: proxy-out). If this is what you want, nothing needs to be done. If you need them in the group, choose another Detour for them.`
+		grp  = `Not in the group "grp": j. They connect through this group themselves (Detour: grp). If this is what you want, nothing needs to be done. If you need them in the group, choose another Detour for them.`
+		vpn  = `Not in the group "vpn": k. They connect through this group themselves (Detour: vpn). If this is what you want, nothing needs to be done. If you need them in the group, choose another Detour for them.`
 	)
 	entries, _ := config.BuildReportFor("")
 	seen := map[string]string{}

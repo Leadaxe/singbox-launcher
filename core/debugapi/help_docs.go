@@ -54,7 +54,7 @@ const (
 	coreNote     = " The change is shown to the core of this computer before the save: 422 with its words when it would reject the whole config that it accepted before."
 	coreOnNote   = " Switching on is shown to the core of this computer before the save: 422 with its words when it would reject the config."
 	noRebuild    = " config.json is not rebuilt: follow with POST /action/rebuild-config."
-	circleNote   = " 422 — the path would come back to where it starts; the reason names every step of the circle, nothing is saved; also for a folder or a subscription shown as one group that would go through that group, itself or by way of a Direction or another group; also when a chain would drop out of the config because its server or group is already used by another chain."
+	circleNote   = " 422 — the path would come back to where it starts; the reason names every step of the circle, nothing is saved; also for a folder or a subscription shown as one group that would go straight through that group or its -auto and leave it without servers; by way of a Direction or another group that has this group it is saved, and warnings in the answer says what becomes of the group: tell the user; also when a chain would drop out of the config because its server or group is already used by another chain."
 	detourNote   = " 422 also for a detour to a chain, to a target that is off or not in the config, and for one that leaves the main Direction without servers."
 	schemaNote   = " 409 with schema_found — the state file was written by a newer launcher."
 )
@@ -89,7 +89,7 @@ var containerFields = []helpField{
 
 const relocateNote = " affected — where links were changed, dangling — rules and settings that still name the old one and need fixing: only rules, DNS servers, detours, chains and groups can name a server of a folder. 422 — a taken name, no such folder, a node of a subscription: copy it instead."
 
-const containerNote = " Only the fields sent are changed, null brings back the default. A new name of the group is followed by rules, the default Direction, chains, detours and DNS servers; affected lists where links were changed. 422 names the field: a taken name or address, a tag of the group used by something else."
+const containerNote = " Only the fields sent are changed, null brings back the default. A new name of the group is followed by rules, the default Direction, chains, detours and DNS servers; affected lists where links were changed. 422 names the field: a taken name or address, a tag of the group used by something else; a tag <Direction>-auto is saved, and warnings says what it changes."
 
 var (
 	enabledBody     = body(`{"enabled":false}`, must("enabled", "boolean", "true — on, false — off"))
@@ -148,7 +148,7 @@ const autoSelectDoc = "how the server is picked; merged by fields, null — back
 
 var groupStrategyField = may("strategy", "object", autoSelectDoc)
 
-const directionRefusals = " 422 with field and the reason, nothing is saved: a taken tag (a name <Direction>-auto belongs to the auto-select of that Direction even while it is off; when something saved earlier has it, auto is refused until that is renamed), a wrong regular expression, an option that is a server, is not known or stands below this Direction in the list, filters or preferredDefault that fit only a server of a folder shown as one group, or a circle — the reason names every step of it. 400 — an unknown field."
+const directionRefusals = " 422 with field and the reason, nothing is saved: a taken tag (a name <Direction>-auto belongs to the auto-select of that Direction even while it is off; when something saved earlier has it, auto is refused until that is renamed), a wrong regular expression (one that is already there does not prevent other changes), an option that is a server, is not known or stands below this Direction in the list, filters or preferredDefault that fit only a server of a folder shown as one group, or a circle — the reason names every step of it. 400 — an unknown field."
 
 var directionBodyFields = []helpField{
 	may("filters", "object", "which servers it takes: {\"tag\": \"/NL|DE/i\"} — name fits the regular expression, \"!/NL|DE/i\" — all the others, without slashes — exactly this name. The name is the one in the config, with the prefix of the subscription. {\"tag\": null} — every server. Other keys (label, host, scheme, comment, flow) narrow it further; keys not sent stay"),
@@ -750,7 +750,7 @@ var endpointDocs = map[string]endpointDoc{
 			must("order", "array", "tags of all the Directions, each exactly once: GET /state/directions")),
 	},
 	"POST /state/directions/restore": {
-		Description: "Brings back deleted Directions of the template, to the end of the list; the others stay as they are. Answers {ok, changed, restored: [tag]}. 422 — this one is not deleted or is not from the template." + rebuiltNote + schemaNote,
+		Description: "Brings back deleted Directions of the template, to the end of the list; the others stay as they are. Answers {ok, changed, restored: [tag], skipped?: [{tag, reason}]}: skipped — those whose auto-select name is taken. 422 — this one is not deleted, is not from the template or, asked for by tag, has its auto-select name taken." + rebuiltNote + schemaNote,
 		Query:       []helpParam{query("tag", false, "only this one; omitted — all of them")},
 	},
 	"GET /state/route": {

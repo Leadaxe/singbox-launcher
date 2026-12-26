@@ -33,6 +33,7 @@ import (
 	"singbox-launcher/ui/components"
 	"singbox-launcher/ui/configurator/autogroupform"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
+	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
@@ -86,6 +87,8 @@ func ShowEditDialog(
 			displayBody = merged
 		}
 	}
+
+	openedBody := displayBody // displayBody сменится правкой на вкладке JSON
 
 	tagEntry := widget.NewEntry()
 	if displayBody != nil {
@@ -515,10 +518,11 @@ func ShowEditDialog(
 		return true
 	}
 
-	// patternRefused — выражение отбора не читается: причина показана, сохранять
-	// нельзя. Уже сохранённое такое выражение форма показывает как есть.
+	// patternRefused — в этом окне набрали выражение отбора, которое не читается:
+	// причина показана, сохранять нельзя. Прежнее такое выражение другой правке не
+	// мешает: о нём говорит строка Направления.
 	patternRefused := func(cfg *config.Direction) bool {
-		text := stateedit.BadPatternText(cfg)
+		text := stateedit.BadPatternText(cfg, openedBody)
 		if text == "" {
 			return false
 		}
@@ -526,15 +530,26 @@ func ShowEditDialog(
 		return true
 	}
 
-	// foldedNotice — сохранено, но отбор называет сервер папки, показанной одной
-	// группой: такие в Направление не идут.
-	foldedNotice := func(tag string) {
+	// savedNotice — сохранено, но действует не так, как можно ждать: отбор называет
+	// сервер папки, показанной одной группой, или сама группа выпадает из конфига.
+	savedNotice := func(tag string, foldNotice func(*wizardmodels.WizardModel) string) {
 		if editPresenter == nil {
 			return
 		}
-		if text := wizardbusiness.SavedDirectionNotice(editPresenter.Model(), strings.TrimSpace(tag)); text != "" {
+		model := editPresenter.Model()
+		text := wizardbusiness.SavedDirectionNotice(model, strings.TrimSpace(tag))
+		if folds := foldNotice(model); folds != "" {
+			text = strings.TrimSpace(text + "\n\n" + folds)
+		}
+		if text != "" {
 			dialog.ShowInformation(locale.T("Warning"), text, parent)
 		}
+	}
+	watchFolds := func() func(*wizardmodels.WizardModel) string {
+		if editPresenter == nil {
+			return wizardbusiness.WatchFolds(nil)
+		}
+		return wizardbusiness.WatchFolds(editPresenter.Model())
 	}
 
 	save := func() {
@@ -573,6 +588,7 @@ func ShowEditDialog(
 			if patternRefused(&cfg) || linkRefused(cfg) {
 				return
 			}
+			foldNotice := watchFolds()
 			renameRefs(cfg.Tag)
 			scopeKind, idx := getScopeFromForm()
 			// SPEC 057-R-N: Raw tab показывает ref/updates юзеру (они в JSON),
@@ -583,7 +599,7 @@ func ShowEditDialog(
 			if dialogWin != nil {
 				dialogWin.Close()
 			}
-			foldedNotice(cfg.Tag)
+			savedNotice(cfg.Tag, foldNotice)
 			return
 		}
 
@@ -604,6 +620,7 @@ func ShowEditDialog(
 		if patternRefused(cfg) || linkRefused(*cfg) {
 			return
 		}
+		foldNotice := watchFolds()
 		renameRefs(cfg.Tag)
 		scopeKind, idx := getScopeFromForm()
 
@@ -614,7 +631,7 @@ func ShowEditDialog(
 		if dialogWin != nil {
 			dialogWin.Close()
 		}
-		foldedNotice(cfg.Tag)
+		savedNotice(cfg.Tag, foldNotice)
 	}
 
 	// Колесо над полями двигает форму; список других тегов листается сам.

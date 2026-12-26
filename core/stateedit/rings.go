@@ -162,7 +162,7 @@ func (g *LinkGuard) Refusal(st *state.State) *LinkRefusal {
 	if ring := after.NewRing(g.before); ring != nil {
 		return &LinkRefusal{Ring: ring}
 	}
-	if ring := g.emptiedFold(st, folds); ring != nil {
+	if ring := g.throughItself(st, folds); ring != nil {
 		return &LinkRefusal{Ring: ring}
 	}
 	if g.all != nil {
@@ -181,58 +181,99 @@ func (g *LinkGuard) Refusal(st *state.State) *LinkRefusal {
 	return nil
 }
 
-// emptiedFold — круг через свёртку, из-за которого в ней не осталось бы ни одного
-// сервера: группа выпала бы из конфига, её серверы пошли бы напрямую, а правила на
-// неё — в другое место. Та, что была пуста и до правки, отказа не даёт.
-func (g *LinkGuard) emptiedFold(st *state.State, folds []build.FoldRing) []build.RingStep {
-	count := func(st *state.State, at int, tag string) int {
-		src := &st.Sources[at]
-		on := *st
-		if !src.Enabled {
-			on.Sources = append([]state.Source(nil), st.Sources...)
-			on.Sources[at].Enabled = true
-		}
-		return build.FoldServerCount(&on, g.td, tag, strings.TrimSpace(src.Replace.Tag)+"-auto")
-	}
+// throughItself — папка или подписка, показанная одной группой, пущенная прямо через
+// эту группу (или её автовыбор), когда серверов в группе не осталось бы: она выпала
+// бы из конфига, а её серверы пошли бы напрямую, мимо VPN. Та, что была такой и до
+// правки, отказа не даёт. Круг через Направление или другую группу — не отказ, а
+// предупреждение (FoldWatch).
+func (g *LinkGuard) throughItself(st *state.State, folds []build.FoldRing) []build.RingStep {
+	var was []build.FoldRing
+	known := false
 	for _, f := range folds {
-		if count(st, f.Source, f.Tag) > 0 {
+		now := &st.Sources[f.Source]
+		rings := straightRings(now, f)
+		if len(rings) == 0 || foldServers(st, g.td, f) > 0 {
 			continue
 		}
-		stale := false
-		for i := range g.st.Sources {
-			was := &g.st.Sources[i]
-			if was.ID != st.Sources[f.Source].ID || was.Replace == nil || (!was.Enabled && st.Sources[f.Source].Enabled) {
+		if !known {
+			was, known = foldRings(g.st, g.td), true
+		}
+		stale, rode := false, map[string]bool{}
+		for _, old := range was {
+			src := &g.st.Sources[old.Source]
+			// Имя могло смениться той же правкой: место в паре — то же.
+			if src.ID != now.ID || (!src.Enabled && now.Enabled) || strings.HasSuffix(old.Tag, "-auto") != strings.HasSuffix(f.Tag, "-auto") {
 				continue
 			}
-			for _, tag := range FoldTags(was) {
-				// Имя могло смениться той же правкой: место в паре — то же.
-				if strings.HasSuffix(tag, "-auto") == strings.HasSuffix(f.Tag, "-auto") && count(g.st, i, tag) == 0 {
-					stale = true
-				}
+			before := straightRings(src, old)
+			for _, ring := range before {
+				rode[ring[0].From] = true
+			}
+			stale = stale || (len(before) >= len(rings) && foldServers(g.st, g.td, old) == 0)
+		}
+		if stale {
+			continue
+		}
+		// Виноват сервер, который правка и завела в круг; если его нет — сама группа.
+		for _, ring := range rings {
+			if !rode[ring[0].From] {
+				return ring
 			}
 		}
-		if !stale {
-			return g.changedRing(f)
-		}
+		return rings[0]
 	}
 	return nil
 }
 
-// changedRing — круг того сервера, который правка и завела в свёртку: остальные ходили
-// через неё и раньше. Виновата сама свёртка — первый.
-func (g *LinkGuard) changedRing(f build.FoldRing) []build.RingStep {
-	before := map[string]bool{}
-	for _, old := range build.NewLinkGraph(g.st, g.td, true).FoldRings(g.st.Sources) {
-		for _, ring := range old.Rings {
-			before[ring[0].From] = true
-		}
-	}
+// straightRings — круги свёртки f, в которых сервер идёт прямо через неё.
+func straightRings(src *state.Source, f build.FoldRing) [][]build.RingStep {
+	own := strings.TrimSpace(src.Replace.Tag)
+	var out [][]build.RingStep
 	for _, ring := range f.Rings {
-		if !before[ring[0].From] {
-			return ring
+		if ring[0].To == own || ring[0].To == own+"-auto" {
+			out = append(out, ring)
 		}
 	}
-	return f.Rings[0]
+	return out
+}
+
+// foldServers — сколько серверов останется в свёртке f; выключенная судится, как
+// включённая.
+func foldServers(st *state.State, td *template.TemplateData, f build.FoldRing) int {
+	return build.FoldServerCount(withSourceOn(st, f.Source), td, f.Tag, strings.TrimSpace(st.Sources[f.Source].Replace.Tag)+"-auto")
+}
+
+// withSourceOn — st, в котором запись at включена; сам st не меняется.
+func withSourceOn(st *state.State, at int) *state.State {
+	if st.Sources[at].Enabled {
+		return st
+	}
+	on := *st
+	on.Sources = append([]state.Source(nil), st.Sources...)
+	on.Sources[at].Enabled = true
+	return &on
+}
+
+// foldRings — build.LinkGraph.FoldRings, и у выключенных папок и подписок.
+func foldRings(st *state.State, td *template.TemplateData) []build.FoldRing {
+	folded, off := false, false
+	for i := range st.Sources {
+		if st.Sources[i].Replace != nil {
+			folded, off = true, off || !st.Sources[i].Enabled
+		}
+	}
+	if !folded {
+		return nil
+	}
+	rings := build.NewLinkGraph(st, td, false).FoldRings(st.Sources)
+	if off {
+		for _, r := range build.NewLinkGraph(st, td, true).FoldRings(st.Sources) {
+			if !st.Sources[r.Source].Enabled {
+				rings = append(rings, r)
+			}
+		}
+	}
+	return rings
 }
 
 // moreLeadTo — основные Направления (обязательные по шаблону), на которые после

@@ -5,6 +5,8 @@
 package business
 
 import (
+	"strings"
+
 	"singbox-launcher/core/build"
 	"singbox-launcher/core/config/configtypes"
 	corestate "singbox-launcher/core/state"
@@ -113,6 +115,29 @@ func DirectionRefusal(m *wizardmodels.WizardModel, originalTag string, d configt
 		after.GlobalOutbounds[at] = d
 	}
 	return LinkRefusal(m, after, true)
+}
+
+// WatchFolds запоминает модель до правки. Ответ — функция: что по её итогам станет с
+// группами папок и подписок, чьи серверы подключаются через Направление или группу с
+// этой же группой (stateedit.FoldWatch), на языке окна; пусто — говорить не о чем.
+func WatchFolds(before *wizardmodels.WizardModel) func(after *wizardmodels.WizardModel) string {
+	if before == nil || before.TemplateData == nil {
+		return func(*wizardmodels.WizardModel) string { return "" }
+	}
+	was := modelCopyForEdit(before)
+	return func(after *wizardmodels.WizardModel) string {
+		if after == nil {
+			return ""
+		}
+		folded := false
+		for i := range after.Sources {
+			folded = folded || after.Sources[i].Replace != nil
+		}
+		if !folded {
+			return ""
+		}
+		return strings.Join(stateedit.WatchFolds(linkState(was), was.TemplateData).Notices(linkState(after), true), "\n\n")
+	}
 }
 
 // ChainGraphEntries — граф текущей модели в форме конфига для проверки цепочки в

@@ -592,8 +592,10 @@ func folderDrillNodeRow(
 			if on && !folderDrillMaySwitchOn(presenter, guiState, folderID, identity) {
 				return false
 			}
+			foldNotice := wizardbusiness.WatchFolds(presenter.Model())
 			if folderDrillSetNodeEnabled(presenter, folderID, identity, on) {
 				presenter.SourcesChanged(wizardpresentation.SourcesChange{})
+				showFoldNotice(guiState.Window, foldNotice(presenter.Model()))
 			}
 			return true
 		}
@@ -1175,10 +1177,12 @@ func folderDrillMasterCheck(
 			guiState.RefreshSourcesList()
 			return
 		}
+		foldNotice := wizardbusiness.WatchFolds(presenter.Model())
 		if !folderDrillSetNodesEnabled(presenter, folderID, tags, on) {
 			return
 		}
 		presenter.SourcesChanged(wizardpresentation.SourcesChange{})
+		showFoldNotice(guiState.Window, foldNotice(presenter.Model()))
 	}
 	return check
 }

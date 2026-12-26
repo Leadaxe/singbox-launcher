@@ -381,6 +381,7 @@ func (o *previewNodeOps) applyMoveOrCopy(rawTag, dstID string, move bool) {
 		dialog.ShowError(errors.New(refusal), o.win)
 		return
 	}
+	foldNotice := wizardbusiness.WatchFolds(m)
 	affected, err := run(m)
 	if err != nil {
 		dialog.ShowError(err, o.win)
@@ -389,6 +390,7 @@ func (o *previewNodeOps) applyMoveOrCopy(rawTag, dstID string, move bool) {
 
 	o.presenter.SourcesChanged(wizardpresentation.SourcesChange{DNS: len(affected) > 0})
 	o.afterModelMutation()
+	showFoldNotice(o.win, foldNotice(m))
 
 	// Предупреждение о протухшем выборе — ТОЛЬКО у переноса, и только если финальный
 	// тег узла сменился (у целевой папки своя тег-политика, у исходного контейнера

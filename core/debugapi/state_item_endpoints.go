@@ -204,12 +204,17 @@ func (s *Server) changeItemBy(w http.ResponseWriter, acc stateAccess, edit func(
 	}
 	var res change
 	if !apply(func(st *state.State) error {
+		folds := stateedit.WatchFolds(st, s.editTemplate())
 		var err error
 		if res, err = edit(st); err != nil {
 			return err
 		}
 		if !res.changed {
 			return state.ErrUnchanged
+		}
+		if notices := folds.Notices(st, false); len(notices) > 0 {
+			said, _ := res.out["warnings"].([]string)
+			res.out["warnings"] = append(append([]string(nil), said...), notices...)
 		}
 		return nil
 	}) {

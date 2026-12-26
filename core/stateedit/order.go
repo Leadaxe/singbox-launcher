@@ -138,23 +138,35 @@ func MissingTemplateDirections(have, fromTemplate []configtypes.Direction) []con
 	return out
 }
 
+// SkippedDirection — Направление, которое не вернулось, и почему.
+type SkippedDirection struct {
+	Tag    string `json:"tag"`
+	Reason string `json:"reason"`
+}
+
 // RestoreDirections возвращает в конец списка удалённые Направления шаблона:
-// одно, если назван tag, иначе все. Возвращает их теги.
-func RestoreDirections(st *state.State, td *template.TemplateData, tag string) ([]string, error) {
+// одно, если назван tag, иначе все, кроме тех, чьё имя автовыбора занято. Возвращает
+// теги вернувшихся и пропущенные.
+func RestoreDirections(st *state.State, td *template.TemplateData, tag string) ([]string, []SkippedDirection, error) {
 	missing := MissingTemplateDirections(st.Directions, td.GlobalOutbounds())
 	tag = strings.TrimSpace(tag)
 	names := RootNamesOf(st, td)
 	restored := []string{}
+	var skipped []SkippedDirection
 	for _, d := range missing {
 		if tag != "" && d.Tag != tag {
 			continue
 		}
 		if err := autoNameFree(names, build.MergeOutboundUpdates(d, td, build.TargetSpecFromState(st)), nil, ""); err != nil {
 			var fe *FieldError
-			if errors.As(err, &fe) {
-				return nil, fieldErr("tag", "%s", fe.Msg)
+			switch {
+			case !errors.As(err, &fe):
+				return nil, nil, err
+			case tag != "":
+				return nil, nil, fieldErr("tag", "%s", fe.Msg)
 			}
-			return nil, err
+			skipped = append(skipped, SkippedDirection{Tag: d.Tag, Reason: strings.TrimSuffix(fe.Msg, " Nothing was changed")})
+			continue
 		}
 		restored = append(restored, d.Tag)
 		st.Directions = append(st.Directions, d)
@@ -165,9 +177,9 @@ func RestoreDirections(st *state.State, td *template.TemplateData, tag string) (
 			names = append(names, d.Tag)
 		}
 		if len(names) == 0 {
-			return nil, fieldErr("tag", "nothing to restore: every Direction of the template is in the list")
+			return nil, nil, fieldErr("tag", "nothing to restore: every Direction of the template is in the list")
 		}
-		return nil, fieldErr("tag", "%q is not a deleted Direction of the template; deleted: %s", tag, strings.Join(names, ", "))
+		return nil, nil, fieldErr("tag", "%q is not a deleted Direction of the template; deleted: %s", tag, strings.Join(names, ", "))
 	}
 	if len(restored) > 0 {
 		// Патчи включённых пресетов — на вернувшиеся записи; правила — какими их
@@ -177,7 +189,7 @@ func RestoreDirections(st *state.State, td *template.TemplateData, tag string) (
 		build.SyncPresetGroups(st, td, build.TargetSpecFromState(st))
 		st.Rules = rules
 	}
-	return restored, nil
+	return restored, skipped, nil
 }
 
 // varRouteFinal — переменная состояния с маршрутом по умолчанию.
