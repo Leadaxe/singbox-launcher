@@ -353,13 +353,6 @@ func yesNo(on bool) string {
 	return locale.T("No")
 }
 
-func boolStr(b bool) string {
-	if b {
-		return "true"
-	}
-	return "false"
-}
-
 // sourceKindLabel — подпись вида источника для обзора.
 //
 // Подписи взяты существующие (они уже живут в списке источников и в

@@ -193,18 +193,6 @@ func formatExpire(meta *sourceDiag) string {
 	return locale.Tf("expires in %s", humanizeDuration(d))
 }
 
-// formatNodesCount — "150 nodes" или "20000 nodes (truncated, max 3000)".
-func formatNodesCount(meta *sourceDiag, effectiveMax int) string {
-	n := meta.nodesCount()
-	if n == 0 {
-		return ""
-	}
-	if meta.truncated() && effectiveMax > 0 {
-		return locale.Tf("%d nodes (truncated, max %d)", n, effectiveMax)
-	}
-	return locale.Tf("%d nodes", n)
-}
-
 // humanizeBytes — "1.2 GB" / "150 MB" / "5 KB". Используем 1024-base.
 func humanizeBytes(n int64) string {
 	const (

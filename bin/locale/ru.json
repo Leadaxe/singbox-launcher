@@ -1153,12 +1153,6 @@
   "never fetched": {
     "value": "никогда не обновлялось"
   },
-  "%d nodes": {
-    "value": "%d узлов"
-  },
-  "%d nodes (truncated, max %d)": {
-    "value": "%d узлов (обрезано до %d)"
-  },
   "Refresh failed: %s": {
     "value": "Ошибка обновления: %s"
   },
