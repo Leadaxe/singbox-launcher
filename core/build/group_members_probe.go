@@ -18,20 +18,7 @@ func DirectionServerCount(st *state.State, td *template.TemplateData, tag string
 	if st == nil || td == nil || len(st.Sources) == 0 {
 		return 0, false
 	}
-	target := TargetSpecFromState(st)
-	pc := generatorInput(st, td, target, false)
-	if target.IsRemote() {
-		pc.BuildTarget = &configtypes.BuildTarget{GOOS: target.GOOS}
-		if CoreVersionForTarget != nil {
-			pc.BuildTarget.CoreVersion = CoreVersionForTarget(target)
-		}
-	}
-	settings := make(map[string]string, len(st.Vars))
-	for _, v := range st.Vars {
-		settings[v.Name] = v.Value
-	}
-	opts := config.NewDirectionBuildOptions(td, settings, target)
-	opts.DryRun = true
+	pc, opts := probeInput(st, td)
 	notServer := map[string]bool{opts.BlockTag: true, opts.DirectTag: true}
 	found := false
 	for _, d := range pc.ParserConfig.Outbounds {
@@ -65,6 +52,44 @@ func DirectionServerCount(st *state.State, td *template.TemplateData, tag string
 		}
 	}
 	return n, true
+}
+
+// probeInput — вход генератора для пробы: состояние не меняется, на диск ничего не
+// идёт.
+func probeInput(st *state.State, td *template.TemplateData) (*configtypes.ParserConfig, config.DirectionBuildOptions) {
+	target := TargetSpecFromState(st)
+	pc := generatorInput(st, td, target, false)
+	if target.IsRemote() {
+		pc.BuildTarget = &configtypes.BuildTarget{GOOS: target.GOOS}
+		if CoreVersionForTarget != nil {
+			pc.BuildTarget.CoreVersion = CoreVersionForTarget(target)
+		}
+	}
+	settings := make(map[string]string, len(st.Vars))
+	for _, v := range st.Vars {
+		settings[v.Name] = v.Value
+	}
+	opts := config.NewDirectionBuildOptions(td, settings, target)
+	opts.DryRun = true
+	return pc, opts
+}
+
+// DirectionIssues — настройки включённых Направлений состояния, которые сборка не
+// выполнит (config.DirectionIssues), по тегу. st не меняется.
+func DirectionIssues(st *state.State, td *template.TemplateData) map[string][]config.DirectionIssue {
+	if st == nil || td == nil || len(st.Sources) == 0 {
+		return nil
+	}
+	pc, opts := probeInput(st, td)
+	res, err := config.GenerateOutboundsFromParserConfig(pc, map[string]int{}, nil, opts)
+	if err != nil || res == nil {
+		return nil
+	}
+	out := map[string][]config.DirectionIssue{}
+	for _, issue := range res.DirectionIssues {
+		out[issue.Tag] = append(out[issue.Tag], issue)
+	}
+	return out
 }
 
 // GroupMembersAfterSanitize — состав группы tag, каким он уйдёт в

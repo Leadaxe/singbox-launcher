@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"singbox-launcher/core/build"
+	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/core/state"
 	"singbox-launcher/core/template"
@@ -30,7 +31,10 @@ type DirectionView struct {
 	// ChangedFields — поля Направления шаблона или пресета, которые заменил
 	// человек; их снимает reset.
 	ChangedFields []string `json:"changed_fields,omitempty"`
-	UsedBy        []UsedBy `json:"used_by"`
+	// Warnings — какие настройки сборка не выполняет: выражение, которое не
+	// читается, сервер папки, показанной одной группой.
+	Warnings []string `json:"warnings,omitempty"`
+	UsedBy   []UsedBy `json:"used_by"`
 }
 
 func directionView(st *state.State, td *template.TemplateData, i int) (DirectionView, configtypes.Direction) {
@@ -73,8 +77,10 @@ func findDirection(st *state.State, tag string) (int, error) {
 // ListDirections — Направления в порядке состояния.
 func ListDirections(st *state.State, td *template.TemplateData) []DirectionView {
 	out := make([]DirectionView, 0, len(st.Directions))
+	issues := build.DirectionIssues(st, td)
 	for i := range st.Directions {
 		v, _ := directionView(st, td, i)
+		v.Warnings = issueTexts(issues[v.Tag])
 		out = append(out, v)
 	}
 	return out
@@ -87,7 +93,16 @@ func GetDirection(st *state.State, td *template.TemplateData, tag string) (Direc
 		return DirectionView{}, configtypes.Direction{}, err
 	}
 	v, body := directionView(st, td, i)
+	v.Warnings = issueTexts(build.DirectionIssues(st, td)[v.Tag])
 	return v, body, nil
+}
+
+func issueTexts(issues []config.DirectionIssue) []string {
+	var out []string
+	for _, issue := range issues {
+		out = append(out, issue.Text(false))
+	}
+	return out
 }
 
 // SetDirectionEnabled включает или выключает Направление; ссылки на него не

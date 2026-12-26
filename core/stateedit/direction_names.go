@@ -203,14 +203,14 @@ type OptionRefusal struct {
 
 // Text — отказ словами: по-английски (Debug API) или на языке окна.
 func (r *OptionRefusal) Text(localized bool) string {
-	text := DirectionOptionUnknownText
-	if r.Node {
-		text = DirectionOptionNodeText
-	}
+	linkText := fmt.Sprintf
 	if localized {
-		text = locale.T(text)
+		linkText = locale.Tf
 	}
-	return fmt.Sprintf(text, r.Option)
+	if r.Node {
+		return linkText(DirectionOptionNodeText, r.Option)
+	}
+	return linkText(DirectionOptionUnknownText, r.Option)
 }
 
 // OptionRefusal — первая из options, которую Направление предложить не вправе;

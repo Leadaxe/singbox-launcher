@@ -53,6 +53,27 @@ func NewConfiguratorContent(parent fyne.Window, editPresenter OutboundEditPresen
 	var selection fynewidget.RowSelection
 
 	var refreshList func()
+	// Сервер свёрнутой папки в отборе виден только по собранному пулу узлов.
+	// Собирается в фоне и один раз на состав источников.
+	poolFor := -1
+	needPool := func(model *wizardmodels.WizardModel) {
+		if model.NodePool != nil || poolFor == model.NodePoolGeneration || !wizardbusiness.HasFolded(model) {
+			return
+		}
+		in, err := wizardbusiness.SnapshotNodePool(model)
+		if err != nil {
+			return
+		}
+		poolFor = model.NodePoolGeneration
+		go func() {
+			built := in.Build()
+			fyne.Do(func() {
+				if model == editPresenter.Model() && built.Apply(model) {
+					refreshList()
+				}
+			})
+		}()
+	}
 	refreshList = func() {
 		model := editPresenter.Model()
 		if model == nil {
@@ -66,6 +87,8 @@ func NewConfiguratorContent(parent fyne.Window, editPresenter OutboundEditPresen
 		// preset update patches; orphan entries дропаются. Idempotent.
 		wizardbusiness.SyncPresetDirections(model)
 		rows := collectRowsForUI(model)
+		issues := wizardbusiness.ModelDirectionIssues(model)
+		needPool(model)
 		items := make([]fyne.CanvasObject, 0, len(rows))
 
 		// SPEC 109: перетаскивание вместо ↑/↓ — тот же механизм, что на
@@ -145,6 +168,20 @@ func NewConfiguratorContent(parent fyne.Window, editPresenter OutboundEditPresen
 			}
 			if r.IsRequired {
 				row.ToolTip += "\n" + locale.T("Required by the template: it cannot be deleted.")
+			}
+			if list := issues[r.Outbound.Tag]; len(list) > 0 {
+				texts := make([]string, 0, len(list))
+				for _, issue := range list {
+					texts = append(texts, issue.Text(true))
+				}
+				full := strings.Join(texts, "\n")
+				short := locale.T("1 warning")
+				if len(list) > 1 {
+					short = locale.Plural("%d warnings", len(list))
+				}
+				details.Part(fynewidget.RowPart{Text: short, Color: theme.ColorNameWarning, ToolTip: full,
+					Tapped: func() { dialog.ShowInformation(name, full, parent) }})
+				row.ToolTip += "\n" + full
 			}
 			row.SetName(icon, name, "")
 			row.SetDetails(details...)

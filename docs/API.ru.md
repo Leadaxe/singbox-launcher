@@ -245,7 +245,7 @@ curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application
 | PATCH | `/state/groups?tag=` | любые из тех же полей | Меняет одну группу; `members` заменяется целиком, `strategy` сливается по полям. За новым `tag` идут ссылки: правила, цепочки, Направления, другие группы, DNS-серверы. Группа внутри папки или подписки → `422`. Ответ: `group` |
 | DELETE | `/state/chains?tag=&folder=&target=`, `/state/groups?…` | — | Удаляет одну; правила, `route_final` и DNS-серверы, которые на неё вели, переходят на `target` |
 | PATCH | `/state/chains/enabled?tag=&folder=`, `/state/groups/enabled?…` | `{"enabled":bool}` | Цепочка, авто-группа |
-| GET | `/state/directions` | — | `{"directions":[{tag, enabled, type, source, preset?, main?, auto, include?, changed_fields?, used_by, exit_count, exits_from, exits}], config_stale}`; `?tag=` — `{direction, body}`, тело после слияния с шаблоном и пресетами |
+| GET | `/state/directions` | — | `{"directions":[{tag, enabled, type, source, preset?, main?, auto, include?, changed_fields?, warnings?, used_by, exit_count, exits_from, exits}], config_stale}`; `?tag=` — `{direction, body}`, тело после слияния с шаблоном и пресетами |
 | POST | `/state/directions` | `{"tag"?, "enabled"?, "filters"?, "preferredDefault"?, "addOutbounds"?, "auto"?, "options"?, "type"?, "comment"?}` | Добавляет Направление в конец списка, см. [ниже](#direction-body); без `tag` — первый свободный `vpn-N`. Ответ: `direction`, `body` |
 | PATCH | `/state/directions?tag=` | любые из тех же полей и `"reset":true` | Меняет присланные поля одного Направления. За новым `tag` идут ссылки: правила, цепочки, группы, DNS-серверы, другие Направления (`affected`); у Направления шаблона или пресета имя не меняется → `422`. Ответ: `direction`, `body` |
 | DELETE | `/state/directions?tag=&target=` | — | Удаляет Направление вместе с его `-auto`; всё, что на него вело, переходит на `target` |
@@ -331,6 +331,8 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/
 - `options` — ключи группы как есть: `interrupt_exist_connections`, `default`; сливаются, `null` убирает ключ. `type` — `selector` или `urltest`. `comment`.
 
 `null` вместо поля возвращает его к шаблону или пресету, у своего Направления — к значению нового (`auto: null` выключает автовыбор). `reset: true` снимает все изменения Направления шаблона или пресета, как Reset в окне, а потом применяет остальные поля запроса. `changed_fields` в `direction` — что изменено поверх шаблона.
+
+`warnings` в `direction` — какие настройки не действуют: сохранённое раньше выражение не читается либо `filters` или `preferredDefault` называют сервер папки или подписки, показанной одной группой. Такие серверы по одному не предлагаются: прислать их теперь → `422`.
 
 Занятый `tag`, негодное регулярное выражение, сервер или незнакомое имя в `addOutbounds`, Направление ниже по списку, круг → `422` с `field` и причиной; незнакомое поле → `400`. Основное и единственное включённое не выключаются → `409`.
 

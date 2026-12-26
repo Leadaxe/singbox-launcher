@@ -141,7 +141,7 @@ const autoSelectDoc = "how the server is picked; merged by fields, null — back
 
 var groupStrategyField = may("strategy", "object", autoSelectDoc)
 
-const directionRefusals = " 422 with field and the reason, nothing is saved: a taken tag, a wrong regular expression, an option that is a server, is not known or stands below this Direction in the list, or a circle — the reason names every step of it. 400 — an unknown field."
+const directionRefusals = " 422 with field and the reason, nothing is saved: a taken tag, a wrong regular expression, an option that is a server, is not known or stands below this Direction in the list, filters or preferredDefault that fit only a server of a folder shown as one group, or a circle — the reason names every step of it. 400 — an unknown field."
 
 var directionBodyFields = []helpField{
 	may("filters", "object", "which servers it takes: {\"tag\": \"/NL|DE/i\"} — name fits the regular expression, \"!/NL|DE/i\" — all the others, without slashes — exactly this name. The name is the one in the config, with the prefix of the subscription. {\"tag\": null} — every server. Other keys (label, host, scheme, comment, flow) narrow it further; keys not sent stay"),
@@ -543,7 +543,7 @@ var endpointDocs = map[string]endpointDoc{
 	},
 
 	"GET /state/directions": {
-		Description: "{\"directions\":[{tag, enabled, type, source, preset, main, auto, include, changed_fields, used_by: [{kind, name}], exit_count, exits_from, exits}], config_stale} — source: own, template or preset. include — only what is offered besides servers; exits — the names of all the exits as the config has them, not more than 50, with tag not more than 1000: compare their number with exit_count. With tag — {direction, body}: body is what the config is built from, its fields are the ones PATCH takes. changed_fields — what the person changed over the template or the preset." + exitsNote + " For a machine the exits are always from the config built for it here. What a Direction has selected now: GET /assistant/overview.",
+		Description: "{\"directions\":[{tag, enabled, type, source, preset, main, auto, include, changed_fields, warnings, used_by: [{kind, name}], exit_count, exits_from, exits}], config_stale} — source: own, template or preset. include — only what is offered besides servers; exits — the names of all the exits as the config has them, not more than 50, with tag not more than 1000: compare their number with exit_count. With tag — {direction, body}: body is what the config is built from, its fields are the ones PATCH takes. changed_fields — what the person changed over the template or the preset. warnings — which settings do not work: an expression that cannot be read, a server of a folder shown as one group." + exitsNote + " For a machine the exits are always from the config built for it here. What a Direction has selected now: GET /assistant/overview.",
 		Query:       []helpParam{query("tag", false, "one Direction")},
 	},
 	"POST /state/directions": {
