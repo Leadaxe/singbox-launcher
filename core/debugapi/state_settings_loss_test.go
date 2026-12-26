@@ -56,6 +56,7 @@ func TestStateDNSPatchReachesConfig(t *testing.T) {
 	if err := state.UpdateOrCreate(ff.path, func(st *state.State) error {
 		for name, value := range map[string]string{
 			"dns_final": "one", "dns_strategy": "ipv4_only", "dns_default_domain_resolver": "one", "tun_mtu": "1400",
+			"route_final": "direct-out", // Направлений в состоянии нет
 		} {
 			st.Vars = append(st.Vars, state.SettingVar{Name: name, Value: value})
 		}
