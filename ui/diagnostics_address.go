@@ -1,8 +1,9 @@
 // File diagnostics_address.go — страница «Address check» окна Diagnostics: куда
 // пойдёт адрес и открывается ли он.
 //
-// «Куда пойдёт» считается сам, по Enter или после паузы в наборе: ядро называет
-// правило и путь, сайт не открывается. Проверка по кнопке открывает сайт через
+// «Куда пойдёт» считается по Enter, по выбору адреса из списка и по кнопке в
+// блоке, не при наборе: недописанные имена в DNS не уходят. Ядро называет правило
+// и путь, сайт не открывается. Проверка по кнопке открывает сайт через
 // работающее ядро: этапы, ответ сервера, история прогонов (SPEC 199).
 package ui
 
@@ -33,9 +34,6 @@ import (
 	"singbox-launcher/ui/components"
 )
 
-// routePause — столько ждут после последней буквы адреса.
-const routePause = 800 * time.Millisecond
-
 type addressPage struct {
 	w     *diagWindow
 	wheel *components.WheelThrough
@@ -63,8 +61,8 @@ type addressPage struct {
 	history  *diagHistoryBlock
 	scroll   *container.Scroll
 
-	timer      *time.Timer
-	routeRun   int // номер расчёта: новый отменяет прежний
+	routeAsked bool // путь этого адреса просили: он показан или считается
+	routeRun   int  // номер расчёта: новый отменяет прежний
 	routeStop  context.CancelFunc
 	routeShown string // что стоит в блоке «куда пойдёт», чтобы не рисовать то же
 	runStop    context.CancelFunc
@@ -102,7 +100,7 @@ func newAddressPage(w *diagWindow) diagPage {
 	p.urlField.SetText(diagnosticChecks[0].Value)
 	p.lastText = p.urlField.Text
 	p.urlField.OnChanged = p.addressEdited
-	p.urlField.OnSubmitted = func(string) { p.planRoute(0) }
+	p.urlField.OnSubmitted = func(string) { p.askRoute() }
 
 	p.appButton = widget.NewButtonWithIcon("", icons.ChevronRight, func() {
 		showProgramPicker(w.win, p.setProgram)
@@ -112,7 +110,8 @@ func newAddressPage(w *diagWindow) diagPage {
 	p.appClear.Importance = widget.LowImportance
 	p.device = widget.NewEntry()
 	p.device.SetPlaceHolder("192.168.1.20") // l10n-exempt: sample address
-	p.device.OnChanged = func(string) { p.edited(); p.planRoute(routePause) }
+	p.device.OnChanged = func(string) { p.edited(); p.resetRoute() }
+	p.device.OnSubmitted = func(string) { p.askRoute() }
 
 	names := diagDepthNames()
 	depthRow := fynewidget.NewSettingsRow(locale.T("Depth"), diagDepthNote(0), nil)
@@ -173,13 +172,12 @@ func newAddressPage(w *diagWindow) diagPage {
 				p.urlField.SetText(w.site)
 			}
 			if p.routeShown == "" {
-				p.planRoute(0)
+				p.resetRoute()
 			}
 		},
 		vpnChanged: func() {
 			p.showRunning(p.runStop != nil)
-			p.routeShown = ""
-			p.planRoute(0)
+			p.resetRoute()
 		},
 		stop: func() {
 			p.closed = true
@@ -202,17 +200,22 @@ func (p *addressPage) addressEdited(text string) {
 		if text == c.Label {
 			p.headersField.SetText(formatHeaders(c.Headers))
 			p.urlField.SetText(c.Value)
-			p.planRoute(0)
+			p.askRoute()
 			return
 		}
 	}
 	if text == p.lastText {
 		return
 	}
+	// Недавний адрес подставлен целиком — его выбрали; буква за буквой — набирают.
+	picked := isRecentURL(text) && len(text)-len(p.lastText) != 1
 	p.lastText = text
 	p.w.site = strings.TrimSpace(text)
 	p.edited()
-	p.planRoute(routePause)
+	p.resetRoute()
+	if picked {
+		p.askRoute()
+	}
 }
 
 // edited — итог на экране относится к прошлым условиям.
@@ -244,7 +247,9 @@ func (p *addressPage) setProgram(path string) {
 	p.app = path
 	p.showProgram()
 	p.edited()
-	p.planRoute(0)
+	if p.routeAsked {
+		p.askRoute()
+	}
 }
 
 func (p *addressPage) showProgram() {
@@ -284,44 +289,46 @@ func (p *addressPage) countHeaders() {
 
 func (p *addressPage) dropRoute() {
 	p.routeRun++
-	if p.timer != nil {
-		p.timer.Stop()
-		p.timer = nil
-	}
 	if p.routeStop != nil {
 		p.routeStop()
 		p.routeStop = nil
 	}
 }
 
-// planRoute считает путь через pause; новый расчёт отменяет прежний.
-func (p *addressPage) planRoute(pause time.Duration) {
+// resetRoute — прежний путь к новому адресу не относится: в блоке кнопка.
+func (p *addressPage) resetRoute() {
 	p.dropRoute()
+	p.routeAsked = false
 	if p.closed {
 		return
 	}
 	_, state := p.w.core()
-	link, err := nettools.ParseURL(p.urlField.Text)
 	switch {
 	case state != diagCoreReady:
 		p.showRouteText(diagWhyNoRoute(state))
-		return
-	case err != nil:
+	case strings.TrimSpace(p.urlField.Text) == "":
 		p.showRouteText(locale.T("Enter a site to see where it goes"))
+	default:
+		p.showWhere("?", fynewidget.SettingsContent(container.NewVBox(
+			diagLeft(widget.NewButton(locale.T("Show the way"), p.askRoute)),
+			diagnosticsCaption(locale.T("The site is not opened, only a DNS query goes out")))))
+	}
+}
+
+// askRoute считает путь; новый расчёт отменяет прежний.
+func (p *addressPage) askRoute() {
+	if _, state := p.w.core(); p.closed || state != diagCoreReady {
 		return
 	}
-	run := p.routeRun
-	if pause == 0 {
-		p.countRoute(run, link)
+	link, err := nettools.ParseURL(p.urlField.Text)
+	if err != nil {
+		setDiagError(p.errL, locale.T("Enter an http or https address."))
 		return
 	}
-	p.timer = time.AfterFunc(pause, func() {
-		fyne.Do(func() {
-			if run == p.routeRun {
-				p.countRoute(run, link)
-			}
-		})
-	})
+	setDiagError(p.errL, "")
+	p.dropRoute()
+	p.routeAsked = true
+	p.countRoute(p.routeRun, link)
 }
 
 func diagWhyNoRoute(state diagCoreState) string {
@@ -342,9 +349,7 @@ func (p *addressPage) countRoute(run int, link string) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), services.ConnectionTestTimeout)
 	p.routeStop = cancel
-	if p.routeShown == "" {
-		p.showRouteText(locale.T("Finding the way…"))
-	}
+	p.showRouteText(locale.T("Finding the way…"))
 	q := nettools.RouteQuery{URL: link, App: p.app}
 	if p.w.remote() {
 		q.SourceIP = strings.TrimSpace(p.device.Text)
@@ -595,6 +600,7 @@ func (p *addressPage) start() {
 	rememberDiagnosticsURL(link)
 	p.urlField.SetOptions(diagnosticsOptions())
 	p.clearResults()
+	p.askRoute()
 
 	depth := p.depth.SelectedIndex()
 	probe := services.ConnectionProbe{
@@ -708,7 +714,6 @@ func (p *addressPage) showSaved(e *diagHistoryEntry) {
 	p.device.SetText(s.Device)
 	p.setProgram(s.App)
 	p.clearResults()
-	p.planRoute(0)
 	p.savedL.SetText(diagSavedCaption(e))
 	p.savedL.Show()
 	p.showResult(s)

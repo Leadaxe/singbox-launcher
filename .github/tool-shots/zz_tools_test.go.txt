@@ -159,6 +159,12 @@ func TestZZTools(t *testing.T) {
 
 	diagnosticChecks = append([]services.DiagnosticsTarget{{Label: "YouTube", Value: "https://www.youtube.com"}}, diagnosticChecks...)
 	w, f := open(diagToolAddress, diagCoreReady, youtube)
+	zzSave(t, w, pre+"00-address-before")
+	if f.asked != 0 {
+		t.Errorf("the core was asked %d times before anybody asked", f.asked)
+	}
+	zzPress(w, locale.T("Show the way"))
+	test.Pump(500 * time.Millisecond)
 	zzSave(t, w, pre+"01-address")
 	n := f.asked
 	if n != 1 {
@@ -177,7 +183,7 @@ func TestZZTools(t *testing.T) {
 	zzPress(w, locale.Tf("Stages (%d)", 6)+" · "+locale.Tf("%d ms", 5071))
 	zzSave(t, w, pre+"03-address-failed")
 	n = f.asked
-	// Набор адреса по букве: путь считается один раз, после паузы.
+	// Набор адреса по букве ядро не спрашивает, Enter спрашивает один раз.
 	for _, o := range test.LaidOutObjects(w.Content()) {
 		if e, ok := o.(*widget.SelectEntry); ok {
 			for i := range "example.com" {
@@ -187,8 +193,17 @@ func TestZZTools(t *testing.T) {
 		}
 	}
 	test.Pump(1200 * time.Millisecond)
-	if f.asked != n+1 {
+	if f.asked != n {
 		t.Errorf("typing an address asked the core %d times", f.asked-n)
+	}
+	for _, o := range test.LaidOutObjects(w.Content()) {
+		if e, ok := o.(*widget.SelectEntry); ok {
+			e.OnSubmitted(e.Text)
+		}
+	}
+	test.Pump(500 * time.Millisecond)
+	if f.asked != n+1 {
+		t.Errorf("Enter asked the core %d times", f.asked-n)
 	}
 	zzPress(w, "0")
 	test.Pump(100 * time.Millisecond)
@@ -206,9 +221,13 @@ func TestZZTools(t *testing.T) {
 
 	w, _ = open(diagToolAddress, diagCoreReady, services.RouteMatch{Index: -1, Action: "route", Outbound: "direct-out", Chain: []string{"direct-out"}, Addresses: []string{"93.184.215.14"}, DNSServer: "dns-local",
 		NotEvaluated: []services.RouteRuleUnknown{{Index: 2, Rule: "protocol=bittorrent", Reason: "the protocol of the connection is unknown"}, {Index: 3, Rule: "domain_suffix=example.com", Reason: "the domain of the connection is unknown"}, {Index: 5, Rule: "rule_set=geosite-ru", Reason: "the domain of the connection is unknown"}}})
+	zzPress(w, locale.T("Show the way"))
+	test.Pump(500 * time.Millisecond)
 	zzSave(t, w, pre+"06-address-default")
 	w.Close()
 	w, _ = open(diagToolAddress, diagCoreReady, services.RouteMatch{Index: 1, Rule: "rule_set=ads", RuleSet: "ads", Action: "reject", Addresses: []string{"93.184.215.14"}, DNSServer: "dns-local"})
+	zzPress(w, locale.T("Show the way"))
+	test.Pump(500 * time.Millisecond)
 	zzSave(t, w, pre+"07-address-blocked")
 	w.Close()
 	w, _ = open(diagToolAddress, diagCoreOff, youtube)

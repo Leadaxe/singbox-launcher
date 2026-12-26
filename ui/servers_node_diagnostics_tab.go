@@ -69,6 +69,12 @@ func rememberDiagnosticsURL(u string) {
 	diagnosticsRecent = out
 }
 
+func isRecentURL(u string) bool {
+	diagnosticsRecentMu.Lock()
+	defer diagnosticsRecentMu.Unlock()
+	return containsString(diagnosticsRecent, u)
+}
+
 func diagnosticsOptions() []string {
 	diagnosticsRecentMu.Lock()
 	defer diagnosticsRecentMu.Unlock()

@@ -10181,5 +10181,11 @@
   },
   "Done · %s": {
     "value": "Готово · %s"
+  },
+  "Show the way": {
+    "value": "Показать путь"
+  },
+  "The site is not opened, only a DNS query goes out": {
+    "value": "Сайт не откроется, уйдёт только DNS-запрос"
   }
 }
