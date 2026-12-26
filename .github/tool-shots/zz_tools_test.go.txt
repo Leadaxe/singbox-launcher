@@ -19,6 +19,7 @@ import (
 	"singbox-launcher/core"
 	"singbox-launcher/core/nettools"
 	"singbox-launcher/core/services"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/paths"
@@ -53,7 +54,7 @@ func (f *zzCoreFake) MatchRoute(context.Context, services.RouteMatchQuery) (serv
 
 func (*zzCoreFake) ConnectionProbe(ctx context.Context, p services.ConnectionProbe, stage func(services.ConnectionTestStage)) (services.ConnectionTestResult, error) {
 	ok := func(id, parent uint32, kind, subject string, ms int, attrs map[string]string, answers ...string) {
-		stage(services.ConnectionTestStage{ID: id, Parent: parent, Kind: kind, Subject: subject, Duration: time.Duration(ms) * time.Millisecond, Result: services.StageOK, Attrs: attrs, Answers: answers})
+		stage(services.ConnectionTestStage{ID: id, Parent: parent, Kind: kind, Subject: subject, StartMs: id * 10, Duration: time.Duration(ms) * time.Millisecond, Result: services.StageOK, Attrs: attrs, Answers: answers})
 	}
 	host := strings.TrimPrefix(p.URL, "https://")
 	if p.Depth == services.DepthDNS {
@@ -74,19 +75,18 @@ func (*zzCoreFake) ConnectionProbe(ctx context.Context, p services.ConnectionPro
 	ok(1, 0, "app_dns", host, 24, map[string]string{"type": "A"}, "A 120 142.250.74.46")
 	if host == "down.example" {
 		stage(services.ConnectionTestStage{ID: 2, Kind: "app_dns", Subject: host + " HTTPS", Result: services.StageFailed, Error: "REFUSED", Duration: 30 * time.Millisecond})
-		ok(3, 0, "route", "final", 1, nil)
-		ok(4, 3, "group", "proxy-out", 0, nil)
-		stage(services.ConnectionTestStage{ID: 5, Parent: 4, Kind: "dial", Subject: "1.2.3.4:443", Result: services.StageFailed, Error: "i/o timeout", Duration: 5 * time.Second})
-		stage(services.ConnectionTestStage{ID: 6, Parent: 4, Kind: "target_tls", Subject: host, Result: services.StageSkipped})
+		ok(3, 0, "route", "", 1, map[string]string{"rule": "route[4] rule_set=geosite-youtube", "action": "route(proxy-out)", "outbound": "proxy-out"})
+		ok(4, 0, "group", "proxy-out", 0, map[string]string{"selected": "🇳🇱 Netherlands"})
+		stage(services.ConnectionTestStage{ID: 5, Kind: "dial", Subject: "1.2.3.4:443", Result: services.StageFailed, Error: "i/o timeout", Duration: 5 * time.Second})
+		stage(services.ConnectionTestStage{ID: 6, Kind: "target_tls", Subject: host, Result: services.StageSkipped})
 		return services.ConnectionTestResult{RootCause: 5, Elapsed: 5071 * time.Millisecond}, nil
 	}
-	ok(2, 0, "route", "rule_set=geosite-youtube", 1, nil)
-	ok(3, 2, "group", "proxy-out", 0, nil)
-	ok(4, 3, "outbound", "🇳🇱 Netherlands", 0, nil)
-	ok(5, 4, "dial", "1.2.3.4:443", 47, nil)
-	ok(6, 4, "tls", "1.2.3.4", 52, nil)
-	ok(7, 2, "target_tls", host, 61, nil)
-	ok(8, 2, "http", "GET /", 58, nil)
+	ok(2, 0, "route", "", 1, map[string]string{"rule": "route[4] rule_set=geosite-youtube", "action": "route(proxy-out)", "outbound": "proxy-out"})
+	ok(3, 0, "group", "proxy-out", 0, map[string]string{"selected": "🇳🇱 Netherlands"})
+	ok(5, 0, "dial", "1.2.3.4:443", 47, nil)
+	ok(6, 5, "tls", "1.2.3.4", 52, nil)
+	ok(7, 0, "target_tls", host, 61, nil)
+	ok(8, 0, "http", "GET /", 58, nil)
 	return services.ConnectionTestResult{Status: 200, Elapsed: 312 * time.Millisecond, ContentType: "text/html", Body: []byte("<!doctype html><title>YouTube</title>"),
 		Headers: []services.HTTPHeader{{Name: "Content-Type", Value: "text/html; charset=utf-8"}, {Name: "Server", Value: "ESF"}}}, nil
 }
@@ -159,55 +159,73 @@ func TestZZTools(t *testing.T) {
 
 	diagnosticChecks = append([]services.DiagnosticsTarget{{Label: "YouTube", Value: "https://www.youtube.com"}}, diagnosticChecks...)
 	w, f := open(diagToolAddress, diagCoreReady, youtube)
-	zzSave(t, w, pre+"00-address-before")
-	if f.asked != 0 {
-		t.Errorf("the core was asked %d times before anybody asked", f.asked)
-	}
-	zzPress(w, locale.T("Show the way"))
-	test.Pump(500 * time.Millisecond)
-	zzSave(t, w, pre+"01-address")
-	n := f.asked
-	if n != 1 {
-		t.Errorf("the way was counted %d times", n)
-	}
-	zzPress(w, locale.T("Check now"))
-	test.Pump(500 * time.Millisecond)
-	zzSave(t, w, pre+"02-address-checked")
-	for _, o := range test.LaidOutObjects(w.Content()) {
-		if e, ok := o.(*widget.SelectEntry); ok {
-			e.SetText("https://down.example")
-		}
-	}
-	zzPress(w, locale.T("Check now"))
-	test.Pump(1500 * time.Millisecond)
-	zzPress(w, locale.Tf("Stages (%d)", 6)+" · "+locale.Tf("%d ms", 5071))
-	zzSave(t, w, pre+"03-address-failed")
-	n = f.asked
-	// Набор адреса по букве ядро не спрашивает, Enter спрашивает один раз.
-	for _, o := range test.LaidOutObjects(w.Content()) {
-		if e, ok := o.(*widget.SelectEntry); ok {
-			for i := range "example.com" {
-				e.SetText("example.com"[:i+1])
-				test.Pump(40 * time.Millisecond)
+	setURL := func(w fyne.Window, text string) {
+		for _, o := range test.LaidOutObjects(w.Content()) {
+			if e, ok := o.(*widget.SelectEntry); ok {
+				e.SetText(text)
 			}
 		}
 	}
-	test.Pump(1200 * time.Millisecond)
-	if f.asked != n {
-		t.Errorf("typing an address asked the core %d times", f.asked-n)
+	check := func(w fyne.Window) {
+		if !zzPress(w, locale.T("Check now")) {
+			t.Error("the button does not work")
+		}
+		test.Pump(1500 * time.Millisecond)
 	}
-	for _, o := range test.LaidOutObjects(w.Content()) {
-		if e, ok := o.(*widget.SelectEntry); ok {
-			e.OnSubmitted(e.Text)
+	unfold := func(w fyne.Window, nth int) {
+		for _, o := range test.LaidOutObjects(w.Content()) {
+			if b, ok := o.(*widget.Button); ok && b.Text == "" && b.Icon == icons.ChevronDown {
+				if nth--; nth < 0 {
+					b.OnTapped()
+					return
+				}
+			}
 		}
 	}
-	test.Pump(500 * time.Millisecond)
-	if f.asked != n+1 {
-		t.Errorf("Enter asked the core %d times", f.asked-n)
+	depth := func(w fyne.Window, now, next int) {
+		zzPress(w, diagDepthName(now))
+		test.Pump(100 * time.Millisecond)
+		if next == 2 {
+			zzSave(t, w, pre+"02-depths")
+		}
+		for _, o := range test.LaidOutObjects(w.Canvas().Overlays().Top()) {
+			if r, ok := o.(*fynewidget.SettingsRow); ok && r.Name.Text == diagDepthName(next) {
+				r.OnTapped()
+				return
+			}
+		}
+		t.Error("no depth in the list", next)
 	}
-	zzPress(w, "0")
-	test.Pump(100 * time.Millisecond)
-	zzSave(t, w, pre+"04-address-headers")
+	zzSave(t, w, pre+"00-address-before")
+	for i := range "example.com" {
+		setURL(w, "example.com"[:i+1])
+	}
+	setURL(w, "https://www.youtube.com")
+	test.Pump(1200 * time.Millisecond)
+	if f.asked != 0 {
+		t.Errorf("the core was asked %d times before the check", f.asked)
+	}
+	check(w)
+	if f.asked != 1 {
+		t.Errorf("one check asked for the way %d times", f.asked)
+	}
+	w.Resize(fyne.NewSize(980, 1000))
+	zzSave(t, w, pre+"01-address-full")
+	unfold(w, 0)
+	zzSave(t, w, pre+"01b-address-way")
+	w.Resize(fyne.NewSize(980, 700))
+	depth(w, 0, 2)
+	check(w)
+	zzSave(t, w, pre+"03-address-route")
+	depth(w, 2, 3)
+	check(w)
+	zzSave(t, w, pre+"03b-address-dns")
+	depth(w, 3, 0)
+	setURL(w, "https://down.example")
+	check(w)
+	w.Resize(fyne.NewSize(980, 1200))
+	zzSave(t, w, pre+"04-address-failed")
+	w.Resize(fyne.NewSize(980, 700))
 	size := w.Canvas().Size()
 	w.Resize(fyne.NewSize(10, 10))
 	w.Resize(w.Content().MinSize())
@@ -221,13 +239,13 @@ func TestZZTools(t *testing.T) {
 
 	w, _ = open(diagToolAddress, diagCoreReady, services.RouteMatch{Index: -1, Action: "route", Outbound: "direct-out", Chain: []string{"direct-out"}, Addresses: []string{"93.184.215.14"}, DNSServer: "dns-local",
 		NotEvaluated: []services.RouteRuleUnknown{{Index: 2, Rule: "protocol=bittorrent", Reason: "the protocol of the connection is unknown"}, {Index: 3, Rule: "domain_suffix=example.com", Reason: "the domain of the connection is unknown"}, {Index: 5, Rule: "rule_set=geosite-ru", Reason: "the domain of the connection is unknown"}}})
-	zzPress(w, locale.T("Show the way"))
-	test.Pump(500 * time.Millisecond)
+	depth(w, 0, 2)
+	check(w)
 	zzSave(t, w, pre+"06-address-default")
 	w.Close()
 	w, _ = open(diagToolAddress, diagCoreReady, services.RouteMatch{Index: 1, Rule: "rule_set=ads", RuleSet: "ads", Action: "reject", Addresses: []string{"93.184.215.14"}, DNSServer: "dns-local"})
-	zzPress(w, locale.T("Show the way"))
-	test.Pump(500 * time.Millisecond)
+	depth(w, 0, 2)
+	check(w)
 	zzSave(t, w, pre+"07-address-blocked")
 	w.Close()
 	w, _ = open(diagToolAddress, diagCoreOff, youtube)

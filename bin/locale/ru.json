@@ -9690,15 +9690,6 @@
   "Connection only": {
     "value": "Только соединение"
   },
-  "Connects to the server and sends nothing to the site": {
-    "value": "Соединяется с сервером, сайту ничего не шлёт"
-  },
-  "The rule and the server, without a connection": {
-    "value": "Правило и сервер, без соединения"
-  },
-  "Only the DNS answer": {
-    "value": "Только ответ DNS"
-  },
   "Depth": {
     "value": "Глубина"
   },
@@ -9728,18 +9719,6 @@
   },
   "Any program": {
     "value": "Любая программа"
-  },
-  "Enter a site to see where it goes": {
-    "value": "Введите сайт, чтобы увидеть путь"
-  },
-  "In the classic mode the core does not tell the route. Switch to the daemon mode to see it.": {
-    "value": "В классическом режиме ядро не называет путь. Чтобы его увидеть, включите режим демона."
-  },
-  "Start the VPN to see where it goes": {
-    "value": "Запустите VPN, чтобы увидеть путь"
-  },
-  "Finding the way…": {
-    "value": "Ищем путь…"
   },
   "Where it goes": {
     "value": "Куда пойдёт"
@@ -10182,16 +10161,37 @@
   "Done · %s": {
     "value": "Готово · %s"
   },
-  "Show the way": {
-    "value": "Показать путь"
-  },
-  "The site is not opened, only a DNS query goes out": {
-    "value": "Сайт не откроется, уйдёт только DNS-запрос"
-  },
   "Also in the sets: %s": {
     "value": "Есть и в наборах: %s"
   },
   "Rule set": {
     "value": "Набор правил"
+  },
+  "The site is not opened: only a connection to the server": {
+    "value": "Сайт не открывается: только соединение с сервером"
+  },
+  "The site is not opened: only the rule and the server": {
+    "value": "Сайт не открывается: только правило и сервер"
+  },
+  "The site is not opened: only the DNS answer": {
+    "value": "Сайт не открывается: только ответ DNS"
+  },
+  "Opens the site and shows its answer": {
+    "value": "Открывает сайт и показывает его ответ"
+  },
+  "Start the VPN to check": {
+    "value": "Запустите VPN, чтобы проверить"
+  },
+  "In the classic mode the core does not check addresses. Switch to the daemon mode.": {
+    "value": "В классическом режиме ядро адреса не проверяет. Включите режим демона."
+  },
+  "This is an IP address, DNS is not asked": {
+    "value": "Это IP-адрес, DNS не спрашивается"
+  },
+  "Failed": {
+    "value": "Сбой"
+  },
+  "DNS server": {
+    "value": "DNS-сервер"
   }
 }

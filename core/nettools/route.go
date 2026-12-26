@@ -172,11 +172,7 @@ func NewRouteDecider(core services.ProxyTransport, tun bool, types map[string]st
 	}
 	return func(ctx context.Context, q RouteQuery) RouteReport {
 		out := decide(ctx, q)
-		for i := range out.Path {
-			if out.Path[i].Type == "" {
-				out.Path[i].Type = types[out.Path[i].Tag]
-			}
-		}
+		nameTypes(out.Path, types)
 		return out
 	}
 }
@@ -329,37 +325,42 @@ func ProbeRoute(src services.ConnectionProbeSource, lookup GroupLookup, tun bool
 		default:
 			out.DNS = dns
 		}
-		route := decidingRoute(stages.list())
-		if route == nil {
-			out.Outcome, out.Error = OutcomeFailed, "the core did not reach the routing rules"
-			if st, ok := stages.byID[res.RootCause]; ok && st.Error != "" {
-				out.Error = st.Error
-			}
-			return out
-		}
-		view := RouteOf(stages.list(), "")
-		out.Route = &view
-		out.Rule = ruleOf(*route, src)
-		if out.Rule.Text != nil {
-			// Only a rule of one set tells which one it was.
-			if m := oneRuleSetRe.FindStringSubmatch(*out.Rule.Text); m != nil {
-				out.RuleSet = &m[1]
-			}
-		}
-		switch {
-		case view.Blocked:
-			out.Advice = "A routing rule blocks this address."
-			return out
-		case view.Direct:
-			out.Path = append(out.Path, PathStep{directTag(*route), "direct"})
-			return out
-		}
-		out.Path = pathFrom(PathStep{view.Direction, route.Attrs["outbound_type"]}, lookup, src)
-		if view.Exit = exitOfPath(out.Path); view.Exit == "" && !groupTypes[out.Path[0].Type] {
-			view.Exit = view.Direction // the rule leads to a server, not to a group
+		return routeOfStages(out, stages.list(), stages.byID[res.RootCause].Error, lookup, src)
+	}
+}
+
+// routeOfStages — the way as the stages of a connection tell it, added to out.
+func routeOfStages(out RouteReport, stages []services.ConnectionTestStage, failure string, lookup GroupLookup, src any) RouteReport {
+	route := decidingRoute(stages)
+	if route == nil {
+		out.Outcome, out.Error = OutcomeFailed, "the core did not reach the routing rules"
+		if failure != "" {
+			out.Error = failure
 		}
 		return out
 	}
+	view := RouteOf(stages, "")
+	out.Route = &view
+	out.Rule = ruleOf(*route, src)
+	if out.Rule.Text != nil {
+		// Only a rule of one set tells which one it was.
+		if m := oneRuleSetRe.FindStringSubmatch(*out.Rule.Text); m != nil {
+			out.RuleSet = &m[1]
+		}
+	}
+	switch {
+	case view.Blocked:
+		out.Advice = "A routing rule blocks this address."
+		return out
+	case view.Direct:
+		out.Path = append(out.Path, PathStep{directTag(*route), "direct"})
+		return out
+	}
+	out.Path = pathFrom(PathStep{view.Direction, route.Attrs["outbound_type"]}, lookup, src)
+	if view.Exit = exitOfPath(out.Path); view.Exit == "" && !groupTypes[out.Path[0].Type] {
+		view.Exit = view.Direction // the rule leads to a server, not to a group
+	}
+	return out
 }
 
 // probeDNS — what DNS of the core gives a program for the address.

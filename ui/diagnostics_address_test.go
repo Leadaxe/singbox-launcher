@@ -46,6 +46,17 @@ func TestFailedStageIsNotGreen(t *testing.T) {
 	if got := importance(services.ConnectionTestResult{Status: 200}); got == widget.DangerImportance {
 		t.Error("the site has opened, and the second query is shown as a refusal")
 	}
+	part := map[uint32]services.ConnectionTestStage{1: stages[1]}
+	for want, res := range map[string]*services.ConnectionTestResult{
+		services.StageFailed: {RootCause: 2}, services.StageOK: {Status: 200},
+	} {
+		if got := stepResult(part, res); got != want {
+			t.Errorf("a step that fell, %+v: %s", res, got)
+		}
+	}
+	if got := stepResult(map[uint32]services.ConnectionTestStage{3: {ID: 3, Result: services.StageSkipped}}, &services.ConnectionTestResult{RootCause: 2}); got != services.StageSkipped {
+		t.Errorf("a step that was not reached: %s", got)
+	}
 	if _, level := urlCheckResultText(&services.ConnectionTestResult{}, nil, ""); level != diagLevelSuccess {
 		t.Errorf("a check that ends before the answer of the site: level %d", level)
 	}

@@ -1,10 +1,9 @@
 // File diagnostics_address.go — страница «Address check» окна Diagnostics: куда
 // пойдёт адрес и открывается ли он.
 //
-// «Куда пойдёт» считается по Enter, по выбору адреса из списка и по кнопке в
-// блоке, не при наборе: недописанные имена в DNS не уходят. Ядро называет правило
-// и путь, сайт не открывается. Проверка по кнопке открывает сайт через
-// работающее ядро: этапы, ответ сервера, история прогонов (SPEC 199).
+// До проверки ядро не спрашивается и на странице только условия. Проверка по
+// кнопке или Enter: первым — куда пойдёт адрес, ниже — этапы, насколько глубоко
+// просили (diagnostics_address_result.go); история прогонов — SPEC 199.
 package ui
 
 import (
@@ -44,52 +43,47 @@ type addressPage struct {
 	appButton    *widget.Button
 	appClear     *widget.Button
 	device       *widget.Entry // окно машины: адрес устройства в её сети
-	depth        *widget.Select
+	depth        int           // место в diagDepths
+	depthButton  *widget.Button
 	headersField *widget.Entry
 	headersRow   *fyne.Container
 	headersBtn   *widget.Button
 	fresh        *fynewidget.Switch
 	run          *widget.Button
 
-	errL     *widget.Label
-	where    diagSlot
-	verdict  diagSlot
-	savedL   *fynewidget.Label
-	connectL *fynewidget.Label
-	stages   *fyne.Container
-	response *fyne.Container
-	history  *diagHistoryBlock
-	scroll   *container.Scroll
+	whyL    *fynewidget.Label // почему проверить нельзя
+	errL    *widget.Label
+	savedL  *fynewidget.Label
+	out     diagSlot // итог последней проверки
+	history *diagHistoryBlock
+	scroll  *container.Scroll
 
-	filling    bool // адрес ставит окно, а не человек: путь не считается
-	routeRun   int  // номер расчёта: новый отменяет прежний
-	routeStop  context.CancelFunc
-	routeShown string // что стоит в блоке «куда пойдёт», чтобы не рисовать то же
-	runStop    context.CancelFunc
-	closed     bool
+	runStop context.CancelFunc
+	closed  bool
 }
 
 // diagDepths — глубина проверки по порядку списка.
 var diagDepths = []string{services.DepthHTTP, services.DepthConnect, services.DepthRoute, services.DepthDNS}
 
-func diagDepthNames() []string {
-	return []string{locale.T("Full"), locale.T("Connection only"), locale.T("Route"), "DNS"}
+func diagDepthName(i int) string {
+	return []string{locale.T("Full"), locale.T("Connection only"), locale.T("Route"), "DNS"}[i]
 }
 
+// diagDepthNote — главное о глубине: откроется ли сайт.
 func diagDepthNote(i int) string {
-	switch i {
-	case 1:
-		return locale.T("Connects to the server and sends nothing to the site")
-	case 2:
-		return locale.T("The rule and the server, without a connection")
-	case 3:
-		return locale.T("Only the DNS answer")
+	switch diagDepths[i] {
+	case services.DepthConnect:
+		return locale.T("The site is not opened: only a connection to the server")
+	case services.DepthRoute:
+		return locale.T("The site is not opened: only the rule and the server")
+	case services.DepthDNS:
+		return locale.T("The site is not opened: only the DNS answer")
 	}
-	return ""
+	return locale.T("Opens the site and shows its answer")
 }
 
 func newAddressPage(w *diagWindow) diagPage {
-	p := &addressPage{w: w, wheel: components.NewWheelThrough(), where: newDiagSlot(), verdict: newDiagSlot()}
+	p := &addressPage{w: w, wheel: components.NewWheelThrough(), out: newDiagSlot()}
 
 	p.urlField = widget.NewSelectEntry(diagnosticsOptions())
 	p.urlField.SetPlaceHolder("example.com") // l10n-exempt: sample host
@@ -100,7 +94,7 @@ func newAddressPage(w *diagWindow) diagPage {
 	p.urlField.SetText(diagnosticChecks[0].Value)
 	p.lastText = p.urlField.Text
 	p.urlField.OnChanged = p.addressEdited
-	p.urlField.OnSubmitted = func(string) { p.askRoute() }
+	p.urlField.OnSubmitted = func(string) { p.start() }
 
 	p.appButton = widget.NewButtonWithIcon("", icons.ChevronRight, func() {
 		showProgramPicker(w.win, p.setProgram)
@@ -110,18 +104,11 @@ func newAddressPage(w *diagWindow) diagPage {
 	p.appClear.Importance = widget.LowImportance
 	p.device = widget.NewEntry()
 	p.device.SetPlaceHolder("192.168.1.20") // l10n-exempt: sample address
-	p.device.OnChanged = func(string) { p.edited(); p.resetRoute() }
-	p.device.OnSubmitted = func(string) { p.askRoute() }
+	p.device.OnChanged = func(string) { p.edited() }
+	p.device.OnSubmitted = func(string) { p.start() }
 
-	names := diagDepthNames()
-	depthRow := fynewidget.NewSettingsRow(locale.T("Depth"), diagDepthNote(0), nil)
-	p.depth = widget.NewSelect(names, func(string) {
-		depthRow.SetNote(diagDepthNote(p.depth.SelectedIndex()))
-		p.edited()
-	})
-	p.depth.Selected = names[0]
-	depthRow.Compact = true
-	depthRow.SetControl(fynewidget.FitSelect(p.depth))
+	p.depthButton = widget.NewButtonWithIcon(diagDepthName(0), icons.ChevronDown, p.pickDepth)
+	p.depthButton.IconPlacement = widget.ButtonIconTrailingText
 	p.headersBtn = widget.NewButtonWithIcon("", icons.ChevronDown, p.toggleHeaders)
 	p.headersBtn.IconPlacement = widget.ButtonIconTrailingText
 	headersBody, _ := p.wheel.WrapMultiline(p.headersField, p.headersField)
@@ -139,11 +126,8 @@ func newAddressPage(w *diagWindow) diagPage {
 	p.fresh = fynewidget.NewSwitch(func(bool) { p.edited() })
 
 	p.run = diagMainButton("", nil)
-	p.errL, p.savedL, p.connectL = diagErrorLabel(), diagnosticsCaption(""), diagnosticsCaption(
-		locale.T("“Connection only” sends no data, so rules by domain are not matched. Take “Full” to see the route of a rule by domain."))
+	p.whyL, p.errL, p.savedL = diagnosticsCaption(""), diagErrorLabel(), diagnosticsCaption("")
 	p.savedL.Hide()
-	p.connectL.Hide()
-	p.stages, p.response = container.NewVBox(), container.NewVBox()
 	p.history = newDiagHistoryBlock(diagHistoryFor(diagHistoryURL, w.target), p.showSaved)
 
 	who := fynewidget.NewSettingsRow(locale.T("Program"), locale.T("Rules may depend on the program"), container.NewHBox(p.appClear, p.appButton))
@@ -152,38 +136,27 @@ func newAddressPage(w *diagWindow) diagPage {
 		who = fynewidget.NewSettingsRow(locale.T("Device in its network"), locale.T("Rules may depend on the device. Empty — any."), fynewidget.FixedWidth(180, p.wheel.Wrap(p.device)))
 	}
 	p.showProgram()
-	check := fynewidget.NewSettingsBlock(locale.T("Check"),
-		depthRow,
-		fynewidget.NewSettingsRow(locale.T("Headers"), "", p.headersBtn),
-		p.headersRow,
-		fynewidget.NewSettingsRow(locale.T("From scratch"), locale.T("Bypass the DNS cache and open new connections"), p.fresh),
-	)
 	p.scroll = diagPageBody(p.wheel,
 		fynewidget.NewSettingsBlock("", diagField(p.wheel, locale.T("Site"), p.urlField), who),
-		container.NewGridWithColumns(2, p.where.Container, container.NewVBox(check)),
-		diagLeft(p.run),
-		p.errL, p.savedL, p.verdict.Container, p.connectL, diagSections(p.stages, p.response), p.history.box,
+		fynewidget.NewSettingsBlock(locale.T("Check"),
+			fynewidget.NewSettingsRow(locale.T("Depth"), "", p.depthButton),
+			fynewidget.NewSettingsRow(locale.T("Headers"), "", p.headersBtn),
+			p.headersRow,
+			fynewidget.NewSettingsRow(locale.T("From scratch"), locale.T("Bypass the DNS cache and open new connections"), p.fresh),
+		),
+		diagLeft(p.run), p.whyL, p.errL, p.savedL, p.out.Container, p.history.box,
 	)
 	p.showRunning(false)
 	return diagPage{
 		content: p.scroll,
 		shown: func() {
 			if w.site != "" && w.site != p.urlField.Text {
-				p.filling = true
 				p.urlField.SetText(w.site)
-				p.filling = false
-			}
-			if p.routeShown == "" {
-				p.resetRoute()
 			}
 		},
-		vpnChanged: func() {
-			p.showRunning(p.runStop != nil)
-			p.resetRoute()
-		},
+		vpnChanged: func() { p.showRunning(p.runStop != nil) },
 		stop: func() {
 			p.closed = true
-			p.dropRoute()
 			if p.runStop != nil {
 				p.runStop()
 			}
@@ -202,25 +175,18 @@ func (p *addressPage) addressEdited(text string) {
 		if text == c.Label {
 			p.headersField.SetText(formatHeaders(c.Headers))
 			p.urlField.SetText(c.Value)
-			p.askRoute()
 			return
 		}
 	}
 	if text == p.lastText {
 		return
 	}
-	// Недавний адрес подставлен целиком — его выбрали; буква за буквой — набирают.
-	picked := isRecentURL(text) && len(text)-len(p.lastText) != 1
 	p.lastText = text
 	p.w.site = strings.TrimSpace(text)
 	p.edited()
-	p.resetRoute()
-	if picked && !p.filling {
-		p.askRoute()
-	}
 }
 
-// edited — итог на экране относится к прошлым условиям.
+// edited — человек что-то поменял: итог на экране к этому не относится.
 func (p *addressPage) edited() {
 	if p.runStop == nil {
 		p.clearResults()
@@ -229,16 +195,11 @@ func (p *addressPage) edited() {
 
 func (p *addressPage) clearResults() {
 	setDiagError(p.errL, "")
-	p.savedL.Hide()
-	p.connectL.Hide()
-	if len(p.verdict.Objects) > 0 {
-		p.verdict.show()
+	if p.savedL.Visible() {
+		p.savedL.Hide()
 	}
-	for _, box := range []*fyne.Container{p.stages, p.response} {
-		if len(box.Objects) > 0 {
-			box.Objects = nil
-			box.Refresh()
-		}
+	if len(p.out.Objects) > 0 {
+		p.out.show()
 	}
 }
 
@@ -249,7 +210,6 @@ func (p *addressPage) setProgram(path string) {
 	p.app = path
 	p.showProgram()
 	p.edited()
-	p.resetRoute()
 }
 
 func (p *addressPage) showProgram() {
@@ -285,289 +245,59 @@ func (p *addressPage) countHeaders() {
 	}
 }
 
-// ─── куда пойдёт ───
-
-func (p *addressPage) dropRoute() {
-	p.routeRun++
-	if p.routeStop != nil {
-		p.routeStop()
-		p.routeStop = nil
-	}
-}
-
-// resetRoute — человек что-то поменял, прежний путь к этому не относится: в
-// блоке снова кнопка.
-func (p *addressPage) resetRoute() {
-	p.dropRoute()
-	if p.closed {
+func (p *addressPage) setDepth(i int) {
+	if p.depth == i {
 		return
 	}
-	_, state := p.w.core()
-	switch {
-	case state != diagCoreReady:
-		p.showRouteText(diagWhyNoRoute(state))
-	case strings.TrimSpace(p.urlField.Text) == "":
-		p.showRouteText(locale.T("Enter a site to see where it goes"))
-	default:
-		p.showWhere("?", p.routeButton())
-	}
+	p.depth = i
+	p.depthButton.SetText(diagDepthName(i))
+	p.edited()
 }
 
-func (p *addressPage) routeButton() fyne.CanvasObject {
-	return fynewidget.SettingsContent(container.NewVBox(
-		widget.NewButton(locale.T("Show the way"), p.askRoute),
-		diagnosticsCaption(locale.T("The site is not opened, only a DNS query goes out"))))
-}
-
-// askRoute считает путь; новый расчёт отменяет прежний.
-func (p *addressPage) askRoute() {
-	if _, state := p.w.core(); p.closed || state != diagCoreReady {
-		return
-	}
-	link, err := nettools.ParseURL(p.urlField.Text)
-	if err != nil {
-		setDiagError(p.errL, locale.T("Enter an http or https address."))
-		return
-	}
-	setDiagError(p.errL, "")
-	p.dropRoute()
-	p.countRoute(p.routeRun, link)
-}
-
-func diagWhyNoRoute(state diagCoreState) string {
-	switch state {
-	case diagCoreClassic:
-		return locale.T("In the classic mode the core does not tell the route. Switch to the daemon mode to see it.")
-	case diagCoreGone:
-		return locale.T("The machine's core does not answer.")
-	}
-	return locale.T("Start the VPN to see where it goes")
-}
-
-func (p *addressPage) countRoute(run int, link string) {
-	tr, _ := p.w.core()
-	path := p.w.ac.FileService.ConfigPath
-	if p.w.remote() {
-		path = platform.GetRemoteConfigPathFor(p.w.ac.FileService.Layout.Data, p.w.target.MachineID)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), services.ConnectionTestTimeout)
-	p.routeStop = cancel
-	p.showRouteText(locale.T("Finding the way…"))
-	q := nettools.RouteQuery{URL: link, App: p.app}
-	if p.w.remote() {
-		q.SourceIP = strings.TrimSpace(p.device.Text)
-	}
-	go func() {
-		defer cancel()
-		tun, err := config.ConfigHasTun(path)
-		types, _ := config.OutboundTypes(path) // не прочитан — тип просто не назван
-		decide := nettools.NewRouteDecider(tr, tun || err != nil, types)
-		out := nettools.RouteReport{Outcome: nettools.OutcomeUnsupported}
-		if decide != nil {
-			out = decide(ctx, q)
+// pickDepth — список глубин: у каждой сказано, откроется ли сайт.
+func (p *addressPage) pickDepth() {
+	var popup *widget.PopUp
+	rows := make([]fyne.CanvasObject, len(diagDepths))
+	for i := range diagDepths {
+		i := i
+		row := fynewidget.NewSettingsRow(diagDepthName(i), diagDepthNote(i), nil)
+		if i == p.depth {
+			row.SetControl(widget.NewIcon(icons.Check))
 		}
-		var owners map[string]core.RuleSetOwner
-		if out.RuleSet != nil || len(out.RuleSets) > 0 {
-			owners = p.w.ac.RuleSetOwners(p.w.target.MachineID)
+		row.OnTapped = func() {
+			popup.Hide()
+			p.setDepth(i)
 		}
-		fyne.Do(func() {
-			if run != p.routeRun || p.closed {
-				return
-			}
-			p.routeStop = nil
-			p.showRoute(out, owners)
-		})
-	}()
-}
-
-// showRouteText — одна строка вместо пути.
-func (p *addressPage) showRouteText(text string) {
-	p.showWhere(text, fynewidget.NewSettingsRow(text, "", nil))
-}
-
-// showWhere рисует блок; то же самое второй раз не рисуется.
-func (p *addressPage) showWhere(key string, rows ...fyne.CanvasObject) {
-	if p.routeShown == key {
-		return
+		rows[i] = row
 	}
-	p.routeShown = key
-	p.where.show(fynewidget.NewSettingsBlock(locale.T("Where it goes"), rows...))
-}
-
-func (p *addressPage) showRoute(r nettools.RouteReport, owners map[string]core.RuleSetOwner) {
-	if r.Outcome != nettools.OutcomeOK || r.Route == nil || r.Rule == nil {
-		note := r.Error
-		if r.DNS.Error != "" {
-			note = r.DNS.Error
-		}
-		if r.Outcome == nettools.OutcomeBusy {
-			note = locale.T("Too many checks at once, try again")
-		}
-		p.showWhere("!"+note, fynewidget.NewSettingsRow(locale.T("The way is not known"), note, nil), p.routeButton())
-		return
+	list := fynewidget.FixedWidth(420, fynewidget.NewSettingsBlock("", rows...))
+	popup = widget.NewPopUp(list, p.w.win.Canvas())
+	size := popup.MinSize()
+	at := fyne.CurrentApp().Driver().AbsolutePositionForObject(p.depthButton)
+	at = at.AddXY(p.depthButton.Size().Width-size.Width, p.depthButton.Size().Height)
+	if room := p.w.win.Canvas().Size().Height - size.Height; at.Y > room {
+		at.Y = fyne.Max(0, room)
 	}
-	name, note := locale.T("Through the VPN"), ""
-	switch {
-	case r.Route.Blocked:
-		name = locale.T("Blocked")
-	case r.Route.Direct:
-		name = locale.T("Directly, without the VPN")
-	default:
-		note = diagPathText(r)
-	}
-	way := fynewidget.NewSettingsRow(name, note, nil)
-	if r.Route.Blocked {
-		way.Name.Importance = widget.DangerImportance
-	}
-	value, rule := "", ""
-	switch {
-	case r.Rule.Final:
-		value, rule = locale.T("By default"), locale.T("No rule matched")
-	case r.Rule.Text != nil:
-		rule = *r.Rule.Text
-	}
-	if r.RuleSet != nil {
-		set := owners[*r.RuleSet]
-		value = set.Rule
-		if value == "" {
-			value = *r.RuleSet
-		}
-	}
-	address, server := "—", ""
-	if n := len(r.DNS.Addresses); n > 0 {
-		address = r.DNS.Addresses[0]
-		if n > 1 {
-			address += " +" + strconv.Itoa(n-1)
-		}
-	}
-	switch {
-	case r.DNS.Error != "":
-		server = r.DNS.Error
-	case r.DNS.Server != nil:
-		server = locale.Tf("Answered by %s", *r.DNS.Server)
-	}
-	rows := []fyne.CanvasObject{way, diagHalfRow(locale.T("Rule"), value, rule), diagHalfRow(locale.T("Address from DNS"), address, server)}
-	key := []string{name, note, value, rule, address, server}
-	setName := func(tag string) string {
-		if name := owners[tag].Set; name != "" {
-			return name
-		}
-		return tag
-	}
-	var others []string
-	for _, tag := range r.RuleSets {
-		if r.RuleSet == nil || tag != *r.RuleSet {
-			others = append(others, setName(tag))
-		}
-	}
-	sets := strings.Join(others, ", ")
-	switch {
-	case r.RuleSet != nil:
-		set, also := setName(*r.RuleSet), ""
-		if sets != "" {
-			also = locale.Tf("Also in the sets: %s", sets)
-		}
-		rows = append(rows, diagHalfRow(locale.T("Rule set"), set, also))
-		key = append(key, set, also)
-	case sets != "":
-		rows = append(rows, fynewidget.NewSettingsRow(locale.T("In the rule sets"), sets, nil))
-		key = append(key, sets)
-	}
-	for _, u := range diagUnknownRules(r.Findings) {
-		title := locale.T("Rule not checked")
-		if len(u.rules) > 1 {
-			title = locale.Tf("Rules not checked: %d", len(u.rules))
-		}
-		shown := u.rules
-		if len(shown) > unknownRulesShown {
-			shown = append(append([]string{}, shown[:unknownRulesShown]...), "…")
-		}
-		rules := strings.Join(shown, "\n")
-		row := fynewidget.NewSettingsRow(title, u.reason, nil)
-		row.SetWide(monoLabel(rules))
-		rows = append(rows, row)
-		key = append(key, title, u.reason, rules)
-	}
-	for _, f := range r.Findings {
-		title, text := diagFinding(f)
-		if title == "" {
-			continue
-		}
-		rows = append(rows, fynewidget.NewSettingsRow(title, text, nil))
-		key = append(key, title, text)
-	}
-	p.showWhere(strings.Join(key, "\n"), rows...)
-}
-
-func diagPathText(r nettools.RouteReport) string {
-	names := make([]string, 0, len(r.Path))
-	for _, s := range r.Path {
-		names = append(names, s.Tag)
-	}
-	return strings.Join(names, " → ")
-}
-
-// unknownRulesShown — столько нерешённых правил названо; остальные — «…».
-const unknownRulesShown = 5
-
-type diagUnknown struct {
-	reason string
-	rules  []string
-}
-
-// diagUnknownRules — правила, исход которых ядро назвать не может, по причинам:
-// у адреса без имени так отвечает каждое правило по домену.
-func diagUnknownRules(findings []string) []diagUnknown {
-	var out []diagUnknown
-	for _, f := range findings {
-		rest := strings.TrimPrefix(f, nettools.FindingNotEvaluated+": ")
-		if rest == f {
-			continue
-		}
-		reason, rule, _ := strings.Cut(rest, ": ")
-		switch reason {
-		case "the domain of the connection is unknown":
-			reason = locale.T("The core learns the name of the site from the first packets, here it is not known. The rule may fire or may not.")
-		case "the address of the domain is unknown":
-			reason = locale.T("The core does not know the address of the site here. The rule may fire or may not.")
-		case "the protocol of the connection is unknown":
-			reason = locale.T("The core learns the protocol from the first packets, here it is not known. The rule may fire or may not.")
-		case "the client of the connection is unknown":
-			reason = locale.T("The core learns the client (Chrome, Safari) from the first packets, here it is not known. The rule may fire or may not.")
-		}
-		at := -1
-		for i := range out {
-			if out[i].reason == reason {
-				at = i
-			}
-		}
-		if at < 0 {
-			out, at = append(out, diagUnknown{reason: reason}), len(out)
-		}
-		out[at].rules = append(out[at].rules, rule)
-	}
-	return out
-}
-
-// diagFinding — вывод ядра о пути словами; "" — показывать нечего.
-func diagFinding(code string) (title, text string) {
-	switch code {
-	case "ip_rules_not_evaluated":
-		return locale.T("Rules by IP were not checked: the address is not known"), ""
-	case "excluded_from_vpn":
-		return locale.T("This program does not go through the VPN. The way shown is conditional"), ""
-	case "resolve_cycle":
-		return locale.T("Resolve cycle: the address of a server is resolved through itself"), ""
-	case "quic_rejected":
-		return locale.T("UDP 443 is rejected: browsers go over to TCP"), ""
-	}
-	return "", ""
+	popup.ShowAtPosition(at)
 }
 
 // ─── проверка ───
 
 func (p *addressPage) showRunning(on bool) {
 	_, state := p.w.core()
+	why := ""
+	switch state {
+	case diagCoreOff:
+		why = locale.T("Start the VPN to check")
+	case diagCoreClassic:
+		why = locale.T("In the classic mode the core does not check addresses. Switch to the daemon mode.")
+	case diagCoreGone:
+		why = locale.T("The machine's core does not answer.")
+	}
+	if p.whyL.Text != why || p.whyL.Visible() == (why == "") {
+		p.whyL.Hidden = why == ""
+		p.whyL.SetText(why)
+	}
 	text, tapped := locale.T("Check now"), p.start
 	if on {
 		text, tapped = locale.TN(1, "Stop"), func() { p.runStop() }
@@ -584,7 +314,7 @@ func (p *addressPage) showRunning(on bool) {
 			p.run.Disable()
 		}
 	}
-	for _, d := range []fyne.Disableable{p.urlField, p.headersField, p.depth, p.fresh, p.appButton, p.appClear, p.device} {
+	for _, d := range []fyne.Disableable{p.urlField, p.headersField, p.depthButton, p.fresh, p.appButton, p.appClear, p.device} {
 		if on != d.Disabled() {
 			if on {
 				d.Disable()
@@ -597,6 +327,10 @@ func (p *addressPage) showRunning(on bool) {
 }
 
 func (p *addressPage) start() {
+	tr, state := p.w.core()
+	if p.runStop != nil || p.closed || state != diagCoreReady {
+		return
+	}
 	link, ok := normalizeDiagnosticsURL(p.urlField.Text)
 	if !ok {
 		setDiagError(p.errL, locale.T("Enter an http or https address."))
@@ -607,7 +341,6 @@ func (p *addressPage) start() {
 		setDiagError(p.errL, locale.T("Each header line is Name: value."))
 		return
 	}
-	tr, _ := p.w.core()
 	src, ok := tr.(services.ConnectionProbeSource)
 	if !ok {
 		setDiagError(p.errL, errEndpointSourceGone.Error())
@@ -616,106 +349,165 @@ func (p *addressPage) start() {
 	rememberDiagnosticsURL(link)
 	p.urlField.SetOptions(diagnosticsOptions())
 	p.clearResults()
-	p.askRoute()
 
-	depth := p.depth.SelectedIndex()
-	probe := services.ConnectionProbe{
-		URL: link, Headers: headers, Depth: diagDepths[depth], Fresh: p.fresh.Checked, ProcessPath: p.app,
-		AppDNS: diagDepths[depth] == services.DepthDNS || diagDepths[depth] == services.DepthRoute,
-	}
+	run := &addressRun{page: p, tr: tr, src: src, headers: headers, saved: addressSaved{
+		Link: link, Headers: p.headersField.Text, Depth: p.depth, App: p.app, Fresh: p.fresh.Checked, Running: true,
+		Stages: map[uint32]services.ConnectionTestStage{},
+	}}
+	run.config = p.w.ac.FileService.ConfigPath
 	if p.w.remote() {
-		probe.SourceIP = strings.TrimSpace(p.device.Text)
+		run.config = platform.GetRemoteConfigPathFor(p.w.ac.FileService.Layout.Data, p.w.target.MachineID)
+		run.saved.Device = strings.TrimSpace(p.device.Text)
 	}
-	saved := addressSaved{Link: link, Headers: p.headersField.Text, Depth: depth, App: p.app, Device: probe.SourceIP, Fresh: probe.Fresh}
 	ctx, cancel := context.WithCancel(context.Background())
 	p.runStop = cancel
 	p.showRunning(true)
-	fillDiagnosticsStages(p.stages, nil, nil)
+	p.showResult(run.saved)
 	go func() {
 		defer cancel()
-		var mu sync.Mutex
-		stages := map[uint32]services.ConnectionTestStage{}
-		snapshot := func() map[uint32]services.ConnectionTestStage {
-			mu.Lock()
-			defer mu.Unlock()
-			out := make(map[uint32]services.ConnectionTestStage, len(stages))
-			for k, v := range stages {
-				out[k] = v
-			}
-			return out
-		}
-		res, err := src.ConnectionProbe(ctx, probe, func(st services.ConnectionTestStage) {
-			mu.Lock()
-			stages[st.ID] = st
-			mu.Unlock()
-			now := snapshot()
-			fyne.Do(func() {
-				if p.runStop != nil && !p.closed {
-					fillDiagnosticsStages(p.stages, now, nil)
-				}
-			})
-		})
-		saved.Stages = snapshot()
-		switch {
-		case ctx.Err() != nil: // остановил человек
-		case errors.Is(err, services.ErrConnectionTestUnsupported):
-			saved.ErrText = locale.T("Update the core to see the check stages.")
-		case err != nil:
-			debuglog.WarnLog("diagnostics: address check %s: %v", link, err)
-			saved.ErrText = err.Error()
-		default:
-			saved.Res = &res
-		}
+		run.do(ctx)
+		done := run.snapshot()
+		done.Running = false
 		fyne.Do(func() {
 			p.runStop = nil
 			if p.closed {
 				return
 			}
 			p.showRunning(false)
-			p.showResult(saved)
-			text, level := urlCheckResultText(saved.Res, saved.Stages, saved.ErrText)
-			p.history.add(&diagHistoryEntry{At: time.Now(), Title: link, Result: text, Level: level, Payload: saved})
+			p.showResult(done)
+			text, level := addressResultText(done)
+			p.history.add(&diagHistoryEntry{At: time.Now(), Title: link, Result: text, Level: level, Payload: done})
 		})
 	}()
 }
 
-// addressSaved — прогон для показа из истории.
+// addressSaved — прогон: он на экране и в истории.
 type addressSaved struct {
 	Link, Headers, App, Device string
 	Depth                      int
-	Fresh                      bool
-	Stages                     map[uint32]services.ConnectionTestStage
-	Res                        *services.ConnectionTestResult
-	ErrText                    string
+	Fresh, Running             bool
+	// Way — куда пойдёт; nil — ещё не известно. На глубине DNS из него нужен
+	// только DNS.
+	Way    *nettools.RouteReport
+	Owners map[string]core.RuleSetOwner
+	// NameLost — соединение пошло не по предсказанному правилу: «только
+	// соединение» ничего не шлёт, и имени сайта ядро не видит.
+	NameLost bool
+	Stages   map[uint32]services.ConnectionTestStage
+	Res      *services.ConnectionTestResult
+	ErrText  string
 }
 
-func (p *addressPage) showResult(s addressSaved) {
-	text, level := urlCheckResultText(s.Res, s.Stages, s.ErrText)
-	if s.Res != nil && s.Res.Status > 0 && s.Res.Status < 400 {
-		text = locale.Tf("Opens · %d ms", s.Res.Elapsed.Milliseconds())
+func (s addressSaved) depth() string { return diagDepths[s.Depth] }
+
+// addressRun — идущая проверка.
+type addressRun struct {
+	page    *addressPage
+	tr      services.ProxyTransport
+	src     services.ConnectionProbeSource
+	headers []services.HTTPHeader
+	config  string // конфиг работающего ядра
+
+	mu    sync.Mutex
+	saved addressSaved
+}
+
+func (r *addressRun) snapshot() addressSaved {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := r.saved
+	out.Stages = make(map[uint32]services.ConnectionTestStage, len(r.saved.Stages))
+	for k, v := range r.saved.Stages {
+		out.Stages[k] = v
 	}
-	imp := widget.SuccessImportance
-	switch level {
-	case diagLevelWarning:
-		imp = widget.WarningImportance
-	case diagLevelError:
-		imp = widget.DangerImportance
-	case diagLevelStopped:
-		imp = widget.MediumImportance
+	return out
+}
+
+// set меняет прогон и показывает его.
+func (r *addressRun) set(change func(*addressSaved)) {
+	r.mu.Lock()
+	change(&r.saved)
+	r.mu.Unlock()
+	now := r.snapshot()
+	fyne.Do(func() {
+		if r.page.runStop != nil && !r.page.closed {
+			r.page.showResult(now)
+		}
+	})
+}
+
+func (r *addressRun) do(ctx context.Context) {
+	tun, err := config.ConfigHasTun(r.config)
+	tun = tun || err != nil
+	types, _ := config.OutboundTypes(r.config) // не прочитан — тип просто не назван
+	depth := r.saved.depth()
+
+	var wait sync.WaitGroup
+	if depth != services.DepthDNS {
+		wait.Add(1)
+		go func() {
+			defer wait.Done()
+			way := nettools.RouteReport{Outcome: nettools.OutcomeUnsupported}
+			if decide := nettools.NewRouteDecider(r.tr, tun, types); decide != nil {
+				limited, cancel := context.WithTimeout(ctx, services.ConnectionTestTimeout)
+				defer cancel()
+				way = decide(limited, nettools.RouteQuery{URL: r.saved.Link, App: r.saved.App, SourceIP: r.saved.Device})
+			}
+			if ctx.Err() == nil {
+				owners := r.page.w.ac.RuleSetOwners(r.page.w.target.MachineID)
+				r.set(func(s *addressSaved) { s.Way, s.Owners = &way, owners })
+			}
+		}()
 	}
-	p.verdict.show(diagVerdict(text, imp))
-	if diagDepths[s.Depth] == services.DepthConnect {
-		p.connectL.Show()
+	if depth != services.DepthRoute {
+		r.probe(ctx, services.ConnectionProbe{
+			URL: r.saved.Link, Headers: r.headers, Depth: depth, Fresh: r.saved.Fresh, ProcessPath: r.saved.App, SourceIP: r.saved.Device,
+			AppDNS: tun || depth == services.DepthDNS,
+		})
 	}
-	if s.ErrText == "" {
-		fillDiagnosticsStages(p.stages, s.Stages, s.Res)
-	} else {
-		p.stages.Objects = nil
-		p.stages.Refresh()
+	wait.Wait()
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	s := &r.saved
+	switch {
+	case depth == services.DepthDNS:
+		way := nettools.RouteReport{DNS: nettools.DNSOfStages(s.Stages)}
+		s.Way = &way
+	case depth != services.DepthRoute && s.Way != nil:
+		way, differs := nettools.RealRoute(*s.Way, s.Stages, r.tr, types)
+		if differs {
+			debuglog.InfoLog("diagnostics: address check %s: expected %s, the connection went %s", s.Link, wayLogText(*s.Way), wayLogText(way))
+		}
+		s.Way, s.NameLost = &way, differs && depth == services.DepthConnect
 	}
-	if s.Res != nil && diagDepths[s.Depth] == services.DepthHTTP {
-		fillDiagnosticsResponse(p.response, connTestReply(*s.Res), true, false)
+}
+
+func (r *addressRun) probe(ctx context.Context, probe services.ConnectionProbe) {
+	res, err := r.src.ConnectionProbe(ctx, probe, func(st services.ConnectionTestStage) {
+		r.set(func(s *addressSaved) { s.Stages[st.ID] = st })
+	})
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	switch {
+	case ctx.Err() != nil: // остановил человек
+	case errors.Is(err, services.ErrConnectionTestUnsupported):
+		r.saved.ErrText = locale.T("Update the core to see the check stages.")
+	case err != nil:
+		debuglog.WarnLog("diagnostics: address check %s: %v", probe.URL, err)
+		r.saved.ErrText = err.Error()
+	default:
+		r.saved.Res = &res
 	}
+}
+
+// wayLogText — правило и Направление для журнала.
+func wayLogText(r nettools.RouteReport) string {
+	rule := "final"
+	if r.Rule != nil && r.Rule.Text != nil {
+		rule = *r.Rule.Text
+	}
+	return rule + " → " + diagPathText(r)
 }
 
 func (p *addressPage) showSaved(e *diagHistoryEntry) {
@@ -724,10 +516,8 @@ func (p *addressPage) showSaved(e *diagHistoryEntry) {
 		return
 	}
 	p.headersField.SetText(s.Headers)
-	p.filling = true
 	p.urlField.SetText(s.Link)
-	p.filling = false
-	p.depth.SetSelectedIndex(s.Depth)
+	p.setDepth(s.Depth)
 	p.fresh.SetChecked(s.Fresh)
 	p.device.SetText(s.Device)
 	p.setProgram(s.App)

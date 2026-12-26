@@ -69,12 +69,6 @@ func rememberDiagnosticsURL(u string) {
 	diagnosticsRecent = out
 }
 
-func isRecentURL(u string) bool {
-	diagnosticsRecentMu.Lock()
-	defer diagnosticsRecentMu.Unlock()
-	return containsString(diagnosticsRecent, u)
-}
-
 func diagnosticsOptions() []string {
 	diagnosticsRecentMu.Lock()
 	defer diagnosticsRecentMu.Unlock()
@@ -487,27 +481,8 @@ func stageResultText(result string) string {
 	return ""
 }
 
-// fillDiagnosticsStages — дерево этапов (отступ по parent) и выводы ядра.
-// res == nil — проверка ещё идёт.
-// stagesExpanded — раскрыто ли дерево этапов в блоке box. Блок
-// перерисовывается на каждое событие стрима, и без памяти раскрытое дерево
-// схлопывалось бы на глазах. Доступ — только из главного потока Fyne.
-var stagesExpanded = map[*fyne.Container]bool{}
-
-// fillDiagnosticsStages — этапы проверки ядра: одна строка «Stages (N) · время
-// · итог», дерево раскрывается по нажатию (решение владельца 30.11.2026).
-// Сбой виден и в свёрнутой строке: этап первопричины и его ошибка.
-func fillDiagnosticsStages(box *fyne.Container, stages map[uint32]services.ConnectionTestStage, res *services.ConnectionTestResult) {
-	box.Objects = nil
-	box.Add(widget.NewSeparator())
-
-	if res != nil && res.Error != "" {
-		l := newChainErrLabel()
-		l.SetText(res.Error)
-		l.Show()
-		box.Add(l)
-	}
-
+// stageTree — стадии ядра деревом, каждая со своим исходом и ошибкой.
+func stageTree(stages map[uint32]services.ConnectionTestStage, res *services.ConnectionTestResult) *fyne.Container {
 	children := map[uint32][]uint32{}
 	for id, st := range stages {
 		parent := st.Parent
@@ -525,7 +500,7 @@ func fillDiagnosticsStages(box *fyne.Container, stages map[uint32]services.Conne
 	}
 	// Путь прошёл целиком: неудачные попытки по дороге (второй запрос DNS,
 	// запасное соединение) — не отказ.
-	passed := res != nil && res.Error == "" && rootCause == 0 && !res.NoAnswer
+	passed := checkPassed(res)
 	body := container.NewVBox()
 	var walk func(parent uint32, depth int)
 	walk = func(parent uint32, depth int) {
@@ -573,24 +548,62 @@ func fillDiagnosticsStages(box *fyne.Container, stages map[uint32]services.Conne
 		}
 	}
 	walk(0, 0)
+	return body
+}
+
+// stageFinding — вывод ядра по итогам проверки.
+func stageFinding(f services.ConnectionTestFinding) fyne.CanvasObject {
+	icon := icons.Info
+	imp := widget.MediumImportance
+	switch f.Level {
+	case services.FindingWarning:
+		icon, imp = icons.Warning, widget.WarningImportance
+	case services.FindingProblem:
+		icon, imp = icons.Error, widget.DangerImportance
+	}
+	text := diagFinding(f.Code)
+	if text == "" {
+		text = f.Code
+	}
+	l := fynewidget.NewIconLabel(icon, text)
+	l.Label.Wrapping = fyne.TextWrapWord
+	l.Label.Importance = imp
+	return l
+}
+
+// fillDiagnosticsStages — дерево этапов (отступ по parent) и выводы ядра.
+// res == nil — проверка ещё идёт.
+// stagesExpanded — раскрыто ли дерево этапов в блоке box. Блок
+// перерисовывается на каждое событие стрима, и без памяти раскрытое дерево
+// схлопывалось бы на глазах. Доступ — только из главного потока Fyne.
+var stagesExpanded = map[*fyne.Container]bool{}
+
+// fillDiagnosticsStages — этапы проверки ядра: одна строка «Stages (N) · время
+// · итог», дерево раскрывается по нажатию (решение владельца 30.11.2026).
+// Сбой виден и в свёрнутой строке: этап первопричины и его ошибка.
+func fillDiagnosticsStages(box *fyne.Container, stages map[uint32]services.ConnectionTestStage, res *services.ConnectionTestResult) {
+	box.Objects = nil
+	box.Add(widget.NewSeparator())
+
+	if res != nil && res.Error != "" {
+		l := newChainErrLabel()
+		l.SetText(res.Error)
+		l.Show()
+		box.Add(l)
+	}
+
+	var rootCause uint32
+	if res != nil {
+		rootCause = res.RootCause
+	}
+	body := stageTree(stages, res)
 
 	if res != nil {
 		if res.StagesTruncated {
 			body.Add(diagnosticsCaption(locale.T("Too many stages — the tree is incomplete.")))
 		}
 		for _, f := range res.Findings {
-			icon := icons.Info
-			imp := widget.MediumImportance
-			switch f.Level {
-			case services.FindingWarning:
-				icon, imp = icons.Warning, widget.WarningImportance
-			case services.FindingProblem:
-				icon, imp = icons.Error, widget.DangerImportance
-			}
-			l := fynewidget.NewIconLabel(icon, f.Code)
-			l.Label.Wrapping = fyne.TextWrapWord
-			l.Label.Importance = imp
-			body.Add(l)
+			body.Add(stageFinding(f))
 		}
 	}
 

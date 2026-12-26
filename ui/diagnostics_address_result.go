@@ -1,0 +1,505 @@
+// File diagnostics_address_result.go — итог «Address check»: куда пойдёт адрес,
+// под ним этапы — DNS, соединение, TLS, ответ. Отдельного этапа «маршрут» нет:
+// его подробности раскрывает первая строка «куда пойдёт».
+package ui
+
+import (
+	"fmt"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/widget"
+
+	"singbox-launcher/core"
+	"singbox-launcher/core/nettools"
+	"singbox-launcher/core/services"
+	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
+	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/paths"
+)
+
+// addressResultText — итог строкой истории и его уровень.
+func addressResultText(s addressSaved) (string, int) {
+	switch s.depth() {
+	case services.DepthRoute:
+		if s.Way == nil {
+			return locale.T("Stopped"), diagLevelStopped
+		}
+		if !wayKnown(*s.Way) {
+			return locale.T("The way is not known"), diagLevelError
+		}
+		name, path := wayText(*s.Way)
+		if path != "" {
+			name += " · " + path
+		}
+		return name, diagLevelSuccess
+	case services.DepthDNS:
+		if s.Way != nil && len(s.Way.DNS.Addresses) > 0 {
+			return s.Way.DNS.Addresses[0], diagLevelSuccess
+		}
+		if s.Way != nil && s.Way.DNS.Error != "" {
+			return s.Way.DNS.Error, diagLevelError
+		}
+		if target, err := nettools.ParseTarget(s.Link); err == nil && target.Kind() == nettools.KindIP {
+			return locale.T("This is an IP address, DNS is not asked"), diagLevelStopped
+		}
+		if checkPassed(s.Res) {
+			return locale.T("No records"), diagLevelWarning
+		}
+	}
+	return urlCheckResultText(s.Res, s.Stages, s.ErrText)
+}
+
+// showResult рисует прогон, идущий или законченный.
+func (p *addressPage) showResult(s addressSaved) {
+	var out []fyne.CanvasObject
+	depth := s.depth()
+	steps := addressSteps(s.Stages)
+	if s.Way != nil && depth != services.DepthDNS {
+		out = append(out, fynewidget.NewSettingsBlock(locale.T("Where it goes"), whereRows(s, steps[stepRoute], p.redraw)...))
+		if s.NameLost {
+			out = append(out, diagnosticsCaption(locale.T("“Connection only” sends no data, so rules by domain are not matched. Take “Full” to see the route of a rule by domain.")))
+		}
+	}
+	switch {
+	case s.Running:
+		out = append(out, diagVerdict(locale.T("Checking…"), widget.MediumImportance))
+	case depth == services.DepthDNS && s.Way != nil && len(s.Way.DNS.Addresses) > 0:
+		out = append(out, fynewidget.NewSettingsBlock("", diagCopyRow(locale.T("Address from DNS"), strings.Join(s.Way.DNS.Addresses, "\n")),
+			diagValueRow(locale.T("DNS server"), dnsServerText(s.Way.DNS), "")))
+	case depth != services.DepthRoute || s.Way == nil:
+		text, level := addressResultText(s)
+		if s.Res != nil && s.Res.Status > 0 && s.Res.Status < 400 {
+			text = locale.Tf("Opens · %d ms", s.Res.Elapsed.Milliseconds())
+		}
+		imp := widget.SuccessImportance
+		switch level {
+		case diagLevelWarning:
+			imp = widget.WarningImportance
+		case diagLevelError:
+			imp = widget.DangerImportance
+		case diagLevelStopped:
+			imp = widget.MediumImportance
+		}
+		out = append(out, diagVerdict(text, imp))
+	}
+	if depth == services.DepthHTTP || depth == services.DepthConnect {
+		var rows []fyne.CanvasObject
+		for _, step := range []int{stepDNS, stepConnection, stepTLS, stepReply} {
+			if part := steps[step]; len(part) > 0 {
+				rows = append(rows, stepRows(step, part, s, p.redraw)...)
+			}
+		}
+		if len(rows) > 0 {
+			out = append(out, fynewidget.NewSettingsBlock("", rows...))
+		}
+		if s.Res != nil {
+			if s.Res.StagesTruncated {
+				out = append(out, diagnosticsCaption(locale.T("Too many stages — the tree is incomplete.")))
+			}
+			for _, f := range s.Res.Findings {
+				out = append(out, stageFinding(f))
+			}
+		}
+	}
+	p.out.show(out...)
+}
+
+// redraw — раскрыли или свернули строку итога.
+func (p *addressPage) redraw() { p.out.Refresh() }
+
+// ─── куда пойдёт ───
+
+func wayKnown(r nettools.RouteReport) bool {
+	return r.Outcome == nettools.OutcomeOK && r.Route != nil && r.Rule != nil
+}
+
+func wayText(r nettools.RouteReport) (name, path string) {
+	switch {
+	case r.Route.Blocked:
+		return locale.T("Blocked"), ""
+	case r.Route.Direct:
+		return locale.T("Directly, without the VPN"), ""
+	}
+	return locale.T("Through the VPN"), diagPathText(r)
+}
+
+func diagPathText(r nettools.RouteReport) string {
+	names := make([]string, 0, len(r.Path))
+	for _, s := range r.Path {
+		names = append(names, s.Tag)
+	}
+	return strings.Join(names, " → ")
+}
+
+func dnsServerText(d nettools.RouteDNS) string {
+	if d.Server == nil {
+		return "—"
+	}
+	return *d.Server
+}
+
+// whereRows — строки блока; route — этапы маршрута настоящего соединения, их
+// раскрывает первая строка.
+func whereRows(s addressSaved, route map[uint32]services.ConnectionTestStage, redraw func()) []fyne.CanvasObject {
+	r := *s.Way
+	if !wayKnown(r) {
+		note := r.Error
+		if r.DNS.Error != "" {
+			note = r.DNS.Error
+		}
+		if r.Outcome == nettools.OutcomeBusy {
+			note = locale.T("Too many checks at once, try again")
+		}
+		return unfolding(locale.T("The way is not known"), note, nil, stagePart(route, s), hasCause(route, s.Res), redraw)
+	}
+	name, path := wayText(r)
+	rows := unfolding(name, path, nil, stagePart(route, s), hasCause(route, s.Res), redraw)
+	if r.Route.Blocked {
+		rows[0].(*fynewidget.SettingsRow).Name.Importance = widget.DangerImportance
+	}
+	setName := func(tag string) string {
+		if name := s.Owners[tag].Set; name != "" {
+			return name
+		}
+		return tag
+	}
+	value, rule := "", ""
+	switch {
+	case r.Rule.Final:
+		value, rule = locale.T("By default"), locale.T("No rule matched")
+	case r.Rule.Text != nil:
+		rule = *r.Rule.Text
+	}
+	if r.RuleSet != nil {
+		if value = s.Owners[*r.RuleSet].Rule; value == "" {
+			value = setName(*r.RuleSet)
+		}
+	}
+	rows = append(rows, diagValueRow(locale.T("Rule"), value, rule))
+
+	var others []string
+	for _, tag := range r.RuleSets {
+		if r.RuleSet == nil || tag != *r.RuleSet {
+			others = append(others, setName(tag))
+		}
+	}
+	sets := strings.Join(others, ", ")
+	switch {
+	case r.RuleSet != nil:
+		also := ""
+		if sets != "" {
+			also = locale.Tf("Also in the sets: %s", sets)
+		}
+		rows = append(rows, diagValueRow(locale.T("Rule set"), setName(*r.RuleSet), also))
+	case sets != "":
+		rows = append(rows, fynewidget.NewSettingsRow(locale.T("In the rule sets"), sets, nil))
+	}
+
+	address, server := "—", ""
+	if n := len(r.DNS.Addresses); n > 0 {
+		address = r.DNS.Addresses[0]
+		if n > 1 {
+			address += " +" + strconv.Itoa(n-1)
+		}
+	}
+	switch {
+	case r.DNS.Error != "":
+		server = r.DNS.Error
+	case r.DNS.Server != nil:
+		server = locale.Tf("Answered by %s", *r.DNS.Server)
+	}
+	rows = append(rows, diagValueRow(locale.T("Address from DNS"), address, server))
+
+	for _, u := range diagUnknownRules(r.Findings) {
+		title := locale.T("Rule not checked")
+		if len(u.rules) > 1 {
+			title = locale.Tf("Rules not checked: %d", len(u.rules))
+		}
+		shown := u.rules
+		if len(shown) > unknownRulesShown {
+			shown = append(append([]string{}, shown[:unknownRulesShown]...), "…")
+		}
+		row := fynewidget.NewSettingsRow(title, u.reason, nil)
+		row.SetWide(monoLabel(strings.Join(shown, "\n")))
+		rows = append(rows, row)
+	}
+	for _, f := range r.Findings {
+		if text := diagFinding(f); text != "" {
+			rows = append(rows, fynewidget.NewSettingsRow(text, "", nil))
+		}
+	}
+	return rows
+}
+
+// unknownRulesShown — столько нерешённых правил названо; остальные — «…».
+const unknownRulesShown = 5
+
+type diagUnknown struct {
+	reason string
+	rules  []string
+}
+
+// diagUnknownRules — правила, исход которых ядро назвать не может, по причинам:
+// у адреса без имени так отвечает каждое правило по домену.
+func diagUnknownRules(findings []string) []diagUnknown {
+	var out []diagUnknown
+	for _, f := range findings {
+		rest := strings.TrimPrefix(f, nettools.FindingNotEvaluated+": ")
+		if rest == f {
+			continue
+		}
+		reason, rule, _ := strings.Cut(rest, ": ")
+		switch reason {
+		case "the domain of the connection is unknown":
+			reason = locale.T("The core learns the name of the site from the first packets, here it is not known. The rule may fire or may not.")
+		case "the address of the domain is unknown":
+			reason = locale.T("The core does not know the address of the site here. The rule may fire or may not.")
+		case "the protocol of the connection is unknown":
+			reason = locale.T("The core learns the protocol from the first packets, here it is not known. The rule may fire or may not.")
+		case "the client of the connection is unknown":
+			reason = locale.T("The core learns the client (Chrome, Safari) from the first packets, here it is not known. The rule may fire or may not.")
+		}
+		at := -1
+		for i := range out {
+			if out[i].reason == reason {
+				at = i
+			}
+		}
+		if at < 0 {
+			out, at = append(out, diagUnknown{reason: reason}), len(out)
+		}
+		out[at].rules = append(out[at].rules, rule)
+	}
+	return out
+}
+
+// diagFinding — вывод ядра о пути словами; "" — показывать нечего.
+func diagFinding(code string) string {
+	switch code {
+	case "ip_rules_not_evaluated":
+		return locale.T("Rules by IP were not checked: the address is not known")
+	case "excluded_from_vpn":
+		return locale.T("This program does not go through the VPN. The way shown is conditional")
+	case "resolve_cycle":
+		return locale.T("Resolve cycle: the address of a server is resolved through itself")
+	case "quic_rejected":
+		return locale.T("UDP 443 is rejected: browsers go over to TCP")
+	}
+	return ""
+}
+
+// ─── этапы ───
+
+const (
+	stepRoute = iota
+	stepDNS
+	stepConnection
+	stepTLS
+	stepReply
+)
+
+// addressSteps — стадии ядра по этапам: этап решает верхняя стадия ветки.
+func addressSteps(stages map[uint32]services.ConnectionTestStage) map[int]map[uint32]services.ConnectionTestStage {
+	out := map[int]map[uint32]services.ConnectionTestStage{}
+	for id, st := range stages {
+		root := st
+		for i := 0; i <= len(stages); i++ {
+			up, ok := stages[root.Parent]
+			if !ok || up.ID == root.ID {
+				break
+			}
+			root = up
+		}
+		step := stepConnection
+		switch root.Kind {
+		case "route", "group", "chain":
+			step = stepRoute
+		case "app_dns":
+			step = stepDNS
+		case "target_tls":
+			step = stepTLS
+		case "first_byte", "http":
+			step = stepReply
+		}
+		if out[step] == nil {
+			out[step] = map[uint32]services.ConnectionTestStage{}
+		}
+		out[step][id] = st
+	}
+	return out
+}
+
+func hasCause(part map[uint32]services.ConnectionTestStage, res *services.ConnectionTestResult) bool {
+	if res == nil || res.RootCause == 0 {
+		return false
+	}
+	_, ok := part[res.RootCause]
+	return ok
+}
+
+// checkPassed — путь прошёл целиком: неудачные попытки по дороге не отказ.
+func checkPassed(res *services.ConnectionTestResult) bool {
+	return res != nil && res.Error == "" && res.RootCause == 0 && !res.NoAnswer
+}
+
+// stepResult — чем кончился этап по его верхним стадиям: упал, прошёл или до
+// него не дошло (skipped).
+func stepResult(part map[uint32]services.ConnectionTestStage, res *services.ConnectionTestResult) string {
+	if hasCause(part, res) {
+		return services.StageFailed
+	}
+	passed := checkPassed(res)
+	out := services.StageSkipped
+	for _, st := range part {
+		if _, inner := part[st.Parent]; inner && st.Parent != st.ID {
+			continue
+		}
+		switch st.Result {
+		case services.StageFailed:
+			if !passed {
+				return services.StageFailed
+			}
+		case services.StageRunning:
+			if out == services.StageSkipped {
+				out = services.StageRunning
+			}
+		case services.StageOK, services.StageReused, services.StageNoAck:
+			out = services.StageOK
+		}
+	}
+	if passed {
+		return services.StageOK
+	}
+	return out
+}
+
+// stepTime — от начала первой стадии этапа до конца последней.
+func stepTime(part map[uint32]services.ConnectionTestStage) time.Duration {
+	var from, to time.Duration
+	first := true
+	for _, st := range part {
+		start := time.Duration(st.StartMs) * time.Millisecond
+		if first || start < from {
+			from, first = start, false
+		}
+		if end := start + st.Duration; end > to {
+			to = end
+		}
+	}
+	return to - from
+}
+
+func stagePart(part map[uint32]services.ConnectionTestStage, s addressSaved) fyne.CanvasObject {
+	if len(part) == 0 {
+		return nil
+	}
+	return stageTree(part, s.Res)
+}
+
+// stepRows — этап строкой: что получилось, время; стрелка раскрывает стадии.
+func stepRows(step int, part map[uint32]services.ConnectionTestStage, s addressSaved, redraw func()) []fyne.CanvasObject {
+	host := ""
+	if u, err := url.Parse(s.Link); err == nil {
+		host = u.Hostname()
+	}
+	name, about := "", ""
+	switch step {
+	case stepDNS:
+		name = "DNS"
+		dns := nettools.DNSOfStages(part)
+		if len(dns.Addresses) > 0 {
+			about = dns.Addresses[0]
+		}
+		if dns.Server != nil {
+			about = strings.TrimPrefix(about+" · "+*dns.Server, " · ")
+		}
+	case stepConnection:
+		name = locale.T("Connection")
+		if s.Way != nil && s.Way.Route != nil {
+			about = s.Way.Route.Exit
+		}
+		if about == "" {
+			about = firstSubject(part, "dial")
+		}
+	case stepTLS:
+		name, about = "TLS", host
+	case stepReply:
+		name = locale.T("Response")
+		if s.Res != nil && s.Res.Status > 0 {
+			about = fmt.Sprintf("%d · %s", s.Res.Status, paths.FormatBytes(int64(len(s.Res.Body))))
+		}
+	}
+	result := stepResult(part, s.Res)
+	var value fyne.CanvasObject
+	switch ms := stepTime(part).Milliseconds(); {
+	case result == services.StageFailed:
+		value = diagValue(locale.T("Failed"), widget.DangerImportance)
+	case result == services.StageOK && ms > 0:
+		value = diagValue(locale.Tf("%d ms", ms), widget.SuccessImportance)
+	case result == services.StageSkipped:
+		value = diagValue(locale.T("skipped"), widget.LowImportance)
+	}
+	detail := stageTree(part, s.Res)
+	if step == stepReply && s.Res != nil && s.Res.Status > 0 {
+		reply := container.NewVBox()
+		fillDiagnosticsResponse(reply, connTestReply(*s.Res), true, false)
+		detail = container.NewVBox(detail, reply)
+	}
+	return unfolding(name, about, value, detail, hasCause(part, s.Res), redraw)
+}
+
+func firstSubject(part map[uint32]services.ConnectionTestStage, kind string) string {
+	var first *services.ConnectionTestStage
+	for _, st := range part {
+		st := st
+		if st.Kind == kind && st.Subject != "" && (first == nil || st.ID < first.ID) {
+			first = &st
+		}
+	}
+	if first == nil {
+		return ""
+	}
+	return first.Subject
+}
+
+// unfolding — строка со стрелкой и подробности под ней; detail nil — без стрелки.
+func unfolding(name, note string, value, detail fyne.CanvasObject, open bool, redraw func()) []fyne.CanvasObject {
+	if detail == nil {
+		return []fyne.CanvasObject{fynewidget.NewSettingsRow(name, note, value)}
+	}
+	body := fynewidget.SettingsContent(detail)
+	icon := func() fyne.Resource {
+		if body.Visible() {
+			return icons.ChevronUp
+		}
+		return icons.ChevronDown
+	}
+	if !open {
+		body.Hide()
+	}
+	arrow := widget.NewButtonWithIcon("", icon(), nil)
+	arrow.Importance = widget.LowImportance
+	flip := func() {
+		if body.Visible() {
+			body.Hide()
+		} else {
+			body.Show()
+		}
+		arrow.SetIcon(icon())
+		redraw()
+	}
+	arrow.OnTapped = flip
+	control := fyne.CanvasObject(arrow)
+	if value != nil {
+		control = container.NewHBox(value, arrow)
+	}
+	row := fynewidget.NewSettingsRow(name, note, control)
+	row.OnTapped = flip
+	return []fyne.CanvasObject{row, body}
+}

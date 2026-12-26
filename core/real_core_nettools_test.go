@@ -266,6 +266,20 @@ func TestRealCoreNetTools(t *testing.T) {
 			}
 		}
 
+		// The connection itself goes the way that was named before it.
+		types, _ = configs.OutboundTypes(path)
+		for _, tun := range []bool{false, true} {
+			q := nettools.RouteQuery{URL: "http://site.example"}
+			said := nettools.NewRouteDecider(core, tun, types)(context.Background(), q)
+			stages := map[uint32]services.ConnectionTestStage{}
+			res, err := core.ConnectionProbe(context.Background(), services.ConnectionProbe{URL: q.URL, AppDNS: tun}, func(st services.ConnectionTestStage) { stages[st.ID] = st })
+			way, differs := nettools.RealRoute(said, stages, core, types)
+			t.Logf("full check, tun %v: %d, cause %d, %s", tun, res.Status, res.RootCause, show(way))
+			if err != nil || res.Status != 200 || differs || way.Route.Exit != "node-a" {
+				t.Errorf("full check, tun %v: %v, differs %v", tun, err, differs)
+			}
+		}
+
 		a := nettools.CoreDNS(core)(context.Background(), "site.example", nettools.DefaultDNSTypes)
 		t.Logf("dns: %s", show(a))
 		if a.Outcome != nettools.OutcomeOK || len(a.Records) != 1 || a.Records[0].Value != "192.0.2.7" {
