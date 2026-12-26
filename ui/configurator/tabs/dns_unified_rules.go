@@ -21,6 +21,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/theme"
+	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core/build"
 	corestate "singbox-launcher/core/state"
@@ -70,22 +71,22 @@ func buildUnifiedDNSRuleRows(
 		inner := &rowList{selection: selection}
 		for _, s := range unit {
 			for _, cr := range mirrors[slot] {
-				buildRuleDNSMirrorRow(model, inner, cr)
+				buildRuleDNSMirrorRow(presenter, model, inner, cr)
 			}
 			if s.Index >= 0 && s.Index < len(model.PresetRefs) {
-				buildSingleDNSPresetRuleRow(model, parentWindow, inner, s.Index)
+				buildSingleDNSPresetRuleRow(presenter, model, parentWindow, inner, s.Index)
 			}
 			slot++
 		}
 		for _, cr := range mirrors[slot] {
-			buildRuleDNSMirrorRow(model, inner, cr)
+			buildRuleDNSMirrorRow(presenter, model, inner, cr)
 		}
 		rows.addBlock(ruleDNSBlockHead(), inner.rows, place, len(units) > 1)
 	}
 	if !hasBlock { // DNS-частей из библиотеки нет: сборка ставит остальные в конец
 		inner := &rowList{selection: selection}
 		for _, cr := range mirrors[len(model.DNSRuleOrder)] {
-			buildRuleDNSMirrorRow(model, inner, cr)
+			buildRuleDNSMirrorRow(presenter, model, inner, cr)
 		}
 		if len(inner.rows) > 0 {
 			rows.addBlock(ruleDNSBlockHead(), inner.rows, -1, false)
@@ -100,6 +101,13 @@ func ruleDNSBlockHead() *fynewidget.ListRow {
 	head.SetName(theme.ListIcon(), locale.T("From routing rules"), "")
 	head.SetDetails(fynewidget.RowPart{Text: locale.T("Order and switches are on the Rules tab")})
 	return head
+}
+
+// addShowInRules — стрелка справа: к этому же правилу на вкладке Rules.
+func addShowInRules(presenter *wizardpresentation.WizardPresenter, row *fynewidget.ListRow, rule interface{}) {
+	show := fynewidget.NewIconButton(theme.NavigateNextIcon(), locale.T("Show on the Rules tab"), func() { showInRules(presenter, rule) })
+	show.Importance = widget.LowImportance
+	row.AddAlways(show)
 }
 
 // ruleDNSMirrorRowsByPos — включённые правила с действующим DNS-зеркалом,
@@ -230,7 +238,7 @@ const ruleDNSRowTipText = "This is the DNS part of a rule. Change it or turn it 
 
 // buildRuleDNSMirrorRow — строка DNS-зеркала правила: только для чтения,
 // правится в окне правила на вкладке Rules.
-func buildRuleDNSMirrorRow(model *wizardmodels.WizardModel, rows *rowList, cr *wizardmodels.RuleState) {
+func buildRuleDNSMirrorRow(presenter *wizardpresentation.WizardPresenter, model *wizardmodels.WizardModel, rows *rowList, cr *wizardmodels.RuleState) {
 	text, warn := ruleDNSMirrorRowText(model, cr)
 	row := fynewidget.NewListRow()
 	row.SetName(icons.Clip, cr.Rule.Label, "")
@@ -244,6 +252,7 @@ func buildRuleDNSMirrorRow(model *wizardmodels.WizardModel, rows *rowList, cr *w
 	details.Part(part)
 	row.SetDetails(details...)
 
+	addShowInRules(presenter, row, cr)
 	rows.add(row, cr, -1, false)
 }
 
@@ -328,6 +337,7 @@ func buildSingleDNSUserRuleRow(
 // buildSingleDNSPresetRuleRow — один tile для preset-ref DNS rule.
 // Тело только для чтения (окно View).
 func buildSingleDNSPresetRuleRow(
+	presenter *wizardpresentation.WizardPresenter,
 	model *wizardmodels.WizardModel,
 	parentWindow fyne.Window,
 	rows *rowList,
@@ -393,6 +403,7 @@ func buildSingleDNSPresetRuleRow(
 		}
 		showBundledDNSRuleDetailsDialog(parentWindow, tplPreset, body)
 	})
+	addShowInRules(presenter, row, pr)
 	rows.add(row, "dns preset:"+pr.Ref, -1, false)
 }
 

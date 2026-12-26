@@ -355,7 +355,7 @@ func revealNewRule(model *wizardmodels.WizardModel, guiState *wizardpresentation
 	if guiState.RulesScroll == nil {
 		return
 	}
-	height := fynewidget.NewListRow().MinSize().Height + 1 // с линией между строками
+	height := ruleRowHeight()
 	top, view := float32(addedAt)*height, guiState.RulesScroll.Size().Height
 	offset := &guiState.RulesScrollOffset.Y
 	if *offset > top {
@@ -364,6 +364,36 @@ func revealNewRule(model *wizardmodels.WizardModel, guiState *wizardpresentation
 		*offset = top + height - view
 	}
 }
+
+// showInRules открывает вкладку Rules на правиле key: выделяет его и
+// прокручивает так, чтобы оно стояло посередине.
+func showInRules(presenter *wizardpresentation.WizardPresenter, key interface{}) {
+	model, guiState := presenter.Model(), presenter.GUIState()
+	if guiState.Tabs == nil {
+		return
+	}
+	for _, item := range guiState.Tabs.Items {
+		if item.Text == locale.T("Rules") {
+			guiState.Tabs.Select(item)
+		}
+	}
+	guiState.RulesSelection.Select(key)
+	scroll := guiState.RulesScroll
+	if scroll == nil {
+		return
+	}
+	for i, slot := range model.RuleOrder {
+		if ruleSlotKey(model, slot) == key {
+			height := ruleRowHeight()
+			y := float32(i)*height - (scroll.Size().Height-height)/2
+			scroll.ScrollToOffset(fyne.NewPos(0, fyne.Max(y, 0)))
+			return
+		}
+	}
+}
+
+// ruleRowHeight — высота строки правила с линией под ней.
+func ruleRowHeight() float32 { return fynewidget.NewListRow().MinSize().Height + 1 }
 
 // ruleSlotKey — правило, на которое указывает место в порядке; nil — ни на
 // какое.

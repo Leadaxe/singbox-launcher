@@ -9560,6 +9560,9 @@
   "From routing rules": {
     "value": "Из правил маршрутизации"
   },
+  "Show on the Rules tab": {
+    "value": "Показать на вкладке «Правила»"
+  },
   "Order and switches are on the Rules tab": {
     "value": "Порядок и включение — на вкладке «Правила»"
   },
