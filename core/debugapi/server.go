@@ -167,6 +167,10 @@ type Server struct {
 	ui UIInspector
 	// copies — копирование сервера и папки (state_copy_endpoints.go).
 	copies func() StateCopies
+	// edits — правки со ссылками и именами (state_container_endpoints.go).
+	edits func() StateEdits
+	// launcher — действия лаунчера и его общие настройки (launcher_endpoints.go).
+	launcher LauncherActions
 	// mixinBase — конфиг до миксинов (mixin_endpoints.go).
 	mixinBase func(*state.State) ([]byte, error)
 	// ruleSets — поиск адреса в наборах правил (diagnostics_endpoints.go).
@@ -356,11 +360,11 @@ func (s *Server) apiEndpoints() []apiEndpoint {
 		{"DELETE", "/state/dns/rules", ClassDangerous, true, "Delete one user DNS rule (?key=|index=)", s.handleStateDNSRules},
 		{"GET", "/state/servers", ClassRead, true, "List servers: root ones and folder members", s.handleStateServers},
 		{"POST", "/state/servers", ClassChange, true, "Add servers from links, .conf, .ovpn, vpn://, JSON (detour optional)", s.handleStateServers},
-		{"PATCH", "/state/servers", ClassChange, true, "Set or clear detour or handshake_detour of one server (?tag=&folder=, {\"detour\":{…}|null})", s.handleStateServers},
+		{"PATCH", "/state/servers", ClassChange, true, "Rename one server, set or clear detour or handshake_detour of one server (?tag=&folder=, {\"detour\":{…}|null})", s.handleStateServers},
 		{"DELETE", "/state/servers", ClassDangerous, true, "Delete one server (?tag=&folder=)", s.handleStateServers},
 		{"GET", "/state/folders", ClassRead, true, "List folders", s.handleStateFolders},
 		{"POST", "/state/folders", ClassChange, true, "Create an empty folder", s.handleStateFolders},
-		{"DELETE", "/state/folders", ClassDangerous, true, "Delete one folder (?folder=&with_nodes=1)", s.handleStateFolders},
+		{"DELETE", "/state/folders", ClassDangerous, true, "Delete one folder (?folder=&with_nodes=1|keep_servers=1)", s.handleStateFolders},
 		{"GET", "/state/outbounds/resolved", ClassRead, true, "Resolved outbound tags", s.handleStateOutboundsResolved},
 		{"GET", "/state/log-level", ClassRead, true, "sing-box log.level", s.handleStateLogLevel},
 		{"PATCH", "/state/log-level", ClassChange, true, "Set sing-box log.level (restarts core)", s.handleStateLogLevel},
@@ -392,6 +396,7 @@ func (s *Server) apiEndpoints() []apiEndpoint {
 	eps = append(eps, s.assistantEndpoints()...)
 	eps = append(eps, s.diagnosticsEndpoints()...)
 	eps = append(eps, s.snapshotEndpoints()...)
+	eps = append(eps, s.launcherEndpoints()...)
 	// SPEC 100: optional groups — registered (and therefore documented in
 	// / and /help) only when the wiring enabled them.
 	if s.remote != nil {
