@@ -19,7 +19,6 @@ import (
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
-	"singbox-launcher/internal/paths"
 )
 
 // addressResultText — итог строкой истории и его уровень.
@@ -380,6 +379,7 @@ func stepResult(part map[uint32]services.ConnectionTestStage, res *services.Conn
 		return services.StageFailed
 	}
 	passed := checkPassed(res)
+	hasAddress := len(nettools.DNSOfStages(part).Addresses) > 0
 	out := services.StageSkipped
 	for _, st := range part {
 		if _, inner := part[st.Parent]; inner && st.Parent != st.ID {
@@ -387,6 +387,9 @@ func stepResult(part map[uint32]services.ConnectionTestStage, res *services.Conn
 		}
 		switch st.Result {
 		case services.StageFailed:
+			if hasAddress && st.Kind == "app_dns" {
+				continue // адрес уже есть: второй запрос ничего не решает
+			}
 			if !passed {
 				return services.StageFailed
 			}
@@ -454,7 +457,7 @@ func stepRows(step int, part map[uint32]services.ConnectionTestStage, s addressS
 		about = host
 	case stepReply:
 		if s.Res != nil && s.Res.Status > 0 {
-			about = fmt.Sprintf("%d · %s", s.Res.Status, paths.FormatBytes(int64(len(s.Res.Body))))
+			about = fmt.Sprintf("%d · %s", s.Res.Status, diagBytes(len(s.Res.Body)))
 		}
 	}
 	result := stepResult(part, s.Res)
@@ -474,6 +477,13 @@ func stepRows(step int, part map[uint32]services.ConnectionTestStage, s addressS
 		detail = container.NewVBox(detail, reply)
 	}
 	return unfolding(stepName(step), about, value, detail, hasCause(part, s.Res), redraw)
+}
+
+func diagBytes(n int) string {
+	if n < 1024 {
+		return locale.Tf("%d B", n)
+	}
+	return locale.Tf("%.1f KB", float64(n)/1024)
 }
 
 func firstSubject(part map[uint32]services.ConnectionTestStage, kind string) string {

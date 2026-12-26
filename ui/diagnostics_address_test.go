@@ -55,6 +55,11 @@ func TestFailedStageIsNotGreen(t *testing.T) {
 			t.Errorf("a step that fell, %+v: %s", res, got)
 		}
 	}
+	twoQueries := map[uint32]services.ConnectionTestStage{1: stages[1],
+		3: {ID: 3, Kind: "app_dns", Subject: "site.example", Result: services.StageOK, Attrs: map[string]string{"type": "A"}, Answers: []string{"A 60 192.0.2.1"}}}
+	if got := stepResult(twoQueries, &services.ConnectionTestResult{RootCause: 2}); got != services.StageOK {
+		t.Errorf("the address has come, the second query fell: %s", got)
+	}
 	if got := stepResult(map[uint32]services.ConnectionTestStage{3: {ID: 3, Result: services.StageSkipped}}, &services.ConnectionTestResult{RootCause: 2}); got != services.StageSkipped {
 		t.Errorf("a step that was not reached: %s", got)
 	}
