@@ -77,7 +77,7 @@ func findDirection(st *state.State, tag string) (int, error) {
 // ListDirections — Направления в порядке состояния.
 func ListDirections(st *state.State, td *template.TemplateData) []DirectionView {
 	out := make([]DirectionView, 0, len(st.Directions))
-	issues := build.DirectionIssues(st, td)
+	issues := directionIssues(st, td)
 	for i := range st.Directions {
 		v, _ := directionView(st, td, i)
 		v.Warnings = issueTexts(issues[v.Tag])
@@ -93,7 +93,7 @@ func GetDirection(st *state.State, td *template.TemplateData, tag string) (Direc
 		return DirectionView{}, configtypes.Direction{}, err
 	}
 	v, body := directionView(st, td, i)
-	v.Warnings = issueTexts(build.DirectionIssues(st, td)[v.Tag])
+	v.Warnings = issueTexts(directionIssues(st, td)[v.Tag])
 	return v, body, nil
 }
 

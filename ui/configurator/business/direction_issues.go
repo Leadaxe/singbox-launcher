@@ -5,6 +5,7 @@ package business
 import (
 	"singbox-launcher/core/build"
 	"singbox-launcher/core/config"
+	"singbox-launcher/core/stateedit"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
@@ -49,6 +50,15 @@ func SavedDirectionNotice(model *wizardmodels.WizardModel, tag string) string {
 		}
 	}
 	return ""
+}
+
+// EmptyDirectionIssues — используемые Направления снимка модели, в которых сборка не
+// оставит серверов. Собирает состав групп: звать не из UI-потока.
+func EmptyDirectionIssues(snapshot *wizardmodels.WizardModel) map[string]config.DirectionIssue {
+	if snapshot == nil || snapshot.TemplateData == nil {
+		return nil
+	}
+	return stateedit.EmptyDirectionIssues(linkState(snapshot), snapshot.TemplateData)
 }
 
 func directionIssuesOf(model *wizardmodels.WizardModel, dirs []config.Direction) map[string][]config.DirectionIssue {

@@ -7430,6 +7430,21 @@
   "Chain %s would not get into the config. %s Nothing was changed.": {
     "value": "Цепочка %s не попадёт в конфиг. %s Ничего не изменено."
   },
+  "Direction %q has no servers left: its traffic goes directly, past the VPN. Check the node selection and the servers.": {
+    "value": "В Направлении %q не осталось серверов: его трафик идёт напрямую, мимо VPN. Проверьте отбор узлов и серверы."
+  },
+  "Direction %q has no servers left: its traffic is blocked. Check the node selection and the servers.": {
+    "value": "В Направлении %q не осталось серверов: его трафик заблокирован. Проверьте отбор узлов и серверы."
+  },
+  "Direction %q has no servers left, so it is not in the config. Check the node selection and the servers.": {
+    "value": "В Направлении %q не осталось серверов, поэтому в конфиге его нет. Проверьте отбор узлов и серверы."
+  },
+  "%[1]s cannot go through %[2]s: apart from it, %[2]s has no servers, so its servers would connect directly, past the VPN. Add other servers to %[2]s or choose another detour. Nothing was changed.": {
+    "value": "%[1]s нельзя пустить через %[2]s: кроме неё серверов там нет, и её серверы подключались бы напрямую, мимо VPN. Добавьте в %[2]s другие серверы или выберите другой detour. Ничего не изменено."
+  },
+  "%[1]s cannot go through %[2]s: apart from it, %[2]s has no servers, so its servers would not connect. Add other servers to %[2]s or choose another detour. Nothing was changed.": {
+    "value": "%[1]s нельзя пустить через %[2]s: кроме неё серверов там нет, и её серверы не смогли бы подключиться. Добавьте в %[2]s другие серверы или выберите другой detour. Ничего не изменено."
+  },
   "This would leave %s without servers: every server in it would go through it. Keep at least one server in %s that does not use it as detour.": {
     "value": "Тогда в %s не останется серверов: каждый сервер в нём шёл бы через него самого. Оставьте в %s хотя бы один сервер, который не использует его как detour."
   },

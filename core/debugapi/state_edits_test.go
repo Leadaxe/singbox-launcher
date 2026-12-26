@@ -195,6 +195,8 @@ func TestFolderPatchMovesTargets(t *testing.T) {
 	folder.Nodes = []state.Node{editServer("DE"), editServer("NL")}
 	b := newEditBench(t, func(st *state.State) {
 		st.Sources = []state.Source{state.NewServerSource("hop", editServer("hop").Body), state.NewServerSource("b:NL!", editServer("x").Body), folder}
+		st.Directions = append(st.Directions, configtypes.Direction{Tag: "alone", Type: "selector", AddOutbounds: []string{"direct-out"},
+			Filters: map[string]interface{}{"tag": "/DE!/i"}})
 		st.Rules = []state.Rule{editRule("work", "a:DE!", 1000), editRule("rest", "a:NL!", 1001)}
 	})
 	at := "/state/folders?folder=Work"
@@ -211,6 +213,8 @@ func TestFolderPatchMovesTargets(t *testing.T) {
 	if to := ruleTargetOf(t, st, "rest"); final == "b:NL!" || to != final {
 		t.Errorf("server with a taken name: tag %q, rule leads to %q", final, to)
 	}
+	// Папка идёт через Направление, где кроме неё серверов нет, — отказ.
+	b.call(422, "PATCH", at, `{"detour":{"tag":"alone"}}`)
 	b.call(200, "PATCH", at, `{"name":"Home","detour":null}`)
 	b.call(404, "PATCH", at, `{"name":"x"}`)
 	if got := b.state().Sources[2]; got.Name != "Home" || got.Detour != nil || got.TagPolicy.Prefix != "b:" {

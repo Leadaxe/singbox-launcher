@@ -40,6 +40,8 @@ const (
 	linkDetourChainText  = "%[1]s cannot go through %[2]s: %[2]s is a chain, and a server cannot go through a chain. It would connect directly, past the VPN. Nothing was changed."
 	linkDetourLostText   = "%[1]s cannot go through %[2]s: %[2]s is switched off or not in the config. The server would connect directly, past the VPN. Nothing was changed."
 	linkMainEmptiedText  = "This would leave %s without servers: every server in it would go through it. Keep at least one server in %s that does not use it as detour."
+	linkPastVPNText      = "%[1]s cannot go through %[2]s: apart from it, %[2]s has no servers, so its servers would connect directly, past the VPN. Add other servers to %[2]s or choose another detour. Nothing was changed."
+	linkNoWayText        = "%[1]s cannot go through %[2]s: apart from it, %[2]s has no servers, so its servers would not connect. Add other servers to %[2]s or choose another detour. Nothing was changed."
 	linkChainRefusedText = "Chain %s would not get into the config. %s Nothing was changed."
 )
 
@@ -49,7 +51,12 @@ type LinkRefusal struct {
 	Detour  *build.LostDetour
 	Emptied string // основное Направление, в котором не осталось бы серверов
 	Chain   *config.ChainDetourProblem
+	Alone   *LoneContainer
 }
+
+// LoneContainer — папка или подписка From, пущенная через Направление To, в котором
+// кроме неё серверов нет. Traffic — куда пошёл бы его трафик.
+type LoneContainer struct{ From, To, Traffic string }
 
 // Text — отказ словами: по-английски (Debug API) или на языке окна.
 func (r *LinkRefusal) Text(localized bool) string {
@@ -65,6 +72,12 @@ func (r *LinkRefusal) Text(localized bool) string {
 		return linkText(linkDetourLostText, quote(r.Detour.From), quote(r.Detour.To))
 	case r.Emptied != "":
 		return linkText(linkMainEmptiedText, r.Emptied, r.Emptied)
+	case r.Alone != nil:
+		text := linkNoWayText
+		if r.Alone.Traffic == config.DirectionTrafficDirect {
+			text = linkPastVPNText
+		}
+		return linkText(text, quote(r.Alone.From), quote(r.Alone.To))
 	case r.Chain != nil:
 		why := r.Chain.Reason + "."
 		if localized {
@@ -178,7 +191,55 @@ func (g *LinkGuard) Refusal(st *state.State) *LinkRefusal {
 	if tag := g.emptiedMain(st, mains); tag != "" {
 		return &LinkRefusal{Emptied: tag}
 	}
+	if alone := g.throughEmpty(st); alone != nil {
+		return &LinkRefusal{Alone: alone}
+	}
 	return nil
+}
+
+// throughEmpty — папка или подписка, которую правка пускает через Направление, где
+// кроме неё серверов нет: её серверы пошли бы мимо VPN (решение владельца
+// 26.12.2026). Та, что шла через него и до правки, отказа не даёт.
+func (g *LinkGuard) throughEmpty(st *state.State) *LoneContainer {
+	if g.td == nil {
+		return nil
+	}
+	was := map[string]*state.Source{}
+	for i := range g.st.Sources {
+		was[g.st.Sources[i].ID] = &g.st.Sources[i]
+	}
+	for i := range st.Sources {
+		s := &st.Sources[i]
+		if s.Kind != state.SourceKindFolder && s.Kind != state.SourceKindSubscription {
+			continue
+		}
+		to := rootDetour(s)
+		if to == "" || (!s.Enabled && g.all == nil) { // выключенную судит правка её ссылки
+			continue
+		}
+		if old := was[s.ID]; old != nil && rootDetour(old) == to && (old.Enabled || !s.Enabled) && (old.Replace != nil || s.Replace == nil) {
+			continue
+		}
+		for k := range st.Directions {
+			d := &st.Directions[k]
+			if d.Disabled || (d.Tag != to && d.AutoTag() != to) {
+				continue
+			}
+			if traffic := build.EmptyDirections(withSourceOn(st, i), g.td)[d.Tag]; traffic != "" {
+				return &LoneContainer{From: containerName(s), To: d.Tag, Traffic: traffic}
+			}
+		}
+	}
+	return nil
+}
+
+// rootDetour — имя, через которое ходит вся папка или подписка; "" — не через
+// корневое имя.
+func rootDetour(s *state.Source) string {
+	if s.Detour == nil || strings.TrimSpace(s.Detour.FolderID) != "" {
+		return ""
+	}
+	return strings.TrimSpace(s.Detour.Tag)
 }
 
 // throughItself — папка или подписка, показанная одной группой, пущенная прямо через

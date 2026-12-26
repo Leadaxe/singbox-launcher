@@ -9,6 +9,7 @@ package outbounds_configurator
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -74,6 +75,43 @@ func NewConfiguratorContent(parent fyne.Window, editPresenter OutboundEditPresen
 			})
 		}()
 	}
+	// Направления без серверов видны только по собранному составу групп: он
+	// считается в фоне, по одному разу на ревизию модели.
+	var (
+		empty      map[string]config.DirectionIssue
+		emptyModel *wizardmodels.WizardModel
+		emptyRev   uint64
+		emptyBusy  bool
+	)
+	needEmpty := func(model *wizardmodels.WizardModel) {
+		if emptyModel != model {
+			empty = nil
+		}
+		if emptyBusy || (emptyModel == model && emptyRev == model.Revision) {
+			return
+		}
+		emptyBusy, emptyModel, emptyRev = true, model, model.Revision
+		snapshot := model.Snapshot()
+		go func() {
+			found := wizardbusiness.EmptyDirectionIssues(snapshot)
+			fyne.Do(func() {
+				emptyBusy = false
+				now := editPresenter.Model()
+				if now == nil {
+					return
+				}
+				same := now == model
+				changed := same && !reflect.DeepEqual(found, empty)
+				if same {
+					empty = found
+				}
+				// Модель сменилась, пока считали, — список попросит новый счёт.
+				if changed || !same || now.Revision != emptyRev {
+					refreshList()
+				}
+			})
+		}()
+	}
 	refreshList = func() {
 		model := editPresenter.Model()
 		if model == nil {
@@ -87,8 +125,9 @@ func NewConfiguratorContent(parent fyne.Window, editPresenter OutboundEditPresen
 		// preset update patches; orphan entries дропаются. Idempotent.
 		wizardbusiness.SyncPresetDirections(model)
 		rows := collectRowsForUI(model)
-		issues := wizardbusiness.ModelDirectionIssues(model)
 		needPool(model)
+		needEmpty(model)
+		issues := stateedit.AddEmptyIssues(wizardbusiness.ModelDirectionIssues(model), empty)
 		items := make([]fyne.CanvasObject, 0, len(rows))
 
 		// SPEC 109: перетаскивание вместо ↑/↓ — тот же механизм, что на

@@ -189,6 +189,47 @@ func DirectionIssues(st *state.State, td *template.TemplateData) map[string][]co
 	return out
 }
 
+// EmptyDirections — включённые Направления, в которых сборка не оставит ни сервера,
+// ни другой группы: тег → куда пойдёт их трафик (config.DirectionTraffic…). nil —
+// таких нет или судить не по чему. st не меняется.
+func EmptyDirections(st *state.State, td *template.TemplateData) map[string]string {
+	if st == nil || td == nil || len(st.Sources) == 0 {
+		return nil
+	}
+	pc, opts := probeInput(st, td)
+	res, err := config.GenerateOutboundsFromParserConfig(pc, map[string]int{}, nil, opts)
+	if err != nil || res == nil {
+		return nil
+	}
+	sanitized, _ := sanitizeGenerated(res.OutboundsJSON, res.EndpointsJSON, opts.SystemTags, noWarn)
+	if sanitized == nil {
+		return nil
+	}
+	written := map[string]string{}
+	for _, raw := range sanitized.Outbounds {
+		_, body := splitEntryComment(string(raw))
+		var e struct {
+			Tag string `json:"tag"`
+		}
+		if json.Unmarshal([]byte(strings.TrimRight(strings.TrimSpace(body), ",")), &e) == nil {
+			written[e.Tag] = body
+		}
+	}
+	out := map[string]string{}
+	for _, d := range pc.ParserConfig.Outbounds {
+		if d.Disabled || d.TwinOf != "" {
+			continue
+		}
+		body, there := written[d.Tag]
+		if !there {
+			out[d.Tag] = config.DirectionTrafficGone
+		} else if to := config.DirectionTraffic(body, opts); to != "" {
+			out[d.Tag] = to
+		}
+	}
+	return out
+}
+
 // GroupMembersAfterSanitize — состав группы tag, каким он уйдёт в
 // config.json: сгенерированные outbounds/endpoints проходят финальный рубеж
 // (sanitizeOutboundGraph — призраки, пустые группы, кольца), как в
