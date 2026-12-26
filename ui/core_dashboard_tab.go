@@ -678,29 +678,22 @@ func (tab *CoreDashboardTab) showUpdatePopup(currentVersion, latestVersion strin
 	fyne.Do(func() {
 		downloadURL := "https://github.com/Leadaxe/singbox-launcher/releases/latest"
 
-		// Создаем ссылку на скачивание
-		downloadLink := widget.NewHyperlink(locale.T("Download from GitHub"), nil)
-		if err := downloadLink.SetURLFromString(downloadURL); err != nil {
-			debuglog.ErrorLog("showUpdatePopup: Failed to set URL: %v", err)
-		}
-		downloadLink.OnTapped = func() {
+		var d dialog.Dialog
+		download := widget.NewButtonWithIcon(locale.T("Download from GitHub"), icons.External, func() {
 			if err := platform.OpenURL(downloadURL); err != nil {
 				debuglog.ErrorLog("showUpdatePopup: Failed to open download URL: %v", err)
 				dialogs.ShowError(tab.controller.UIService.MainWindow, fmt.Errorf("failed to open link: %w", err))
+				return
 			}
-		}
+			d.Hide()
+		})
+		download.Importance = widget.HighImportance
 
-		// Создаем контейнер с информацией
 		mainContent := container.NewVBox(
 			widget.NewLabel(locale.T("A new version of the application is available")),
-			widget.NewLabel(""),
-			widget.NewLabel(locale.Tf("Current version: %s", currentVersion)),
-			widget.NewLabel(locale.Tf("New version: %s", latestVersion)),
-			widget.NewLabel(""),
-			downloadLink,
+			fynewidget.NewNote(locale.Tf("Current version: %s", currentVersion)+"\n"+locale.Tf("New version: %s", latestVersion)),
 		)
-
-		d := dialogs.NewCustom(locale.T("Update Available"), mainContent, nil, locale.T("Close"), tab.controller.UIService.MainWindow)
+		d = dialogs.NewCustom(locale.T("Update Available"), mainContent, download, locale.T("Close"), tab.controller.UIService.MainWindow)
 
 		// Показываем диалог
 		d.Show()
