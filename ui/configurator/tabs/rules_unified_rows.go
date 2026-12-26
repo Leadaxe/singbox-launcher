@@ -214,7 +214,7 @@ func buildSinglePresetRefRow(
 	}
 	showDetails()
 	if tplPreset != nil {
-		if d := strings.TrimSpace(tplPreset.Description); d != "" {
+		if d := wizardtemplate.DisplayText(tplPreset.Description); d != "" {
 			row.ToolTip += "\n" + d
 		}
 	}

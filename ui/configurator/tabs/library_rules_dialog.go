@@ -102,7 +102,7 @@ func ShowRulesLibraryDialog(p *wizardpresentation.WizardPresenter, showAddRuleDi
 		lbl := ttwidget.NewLabel(labelText)
 		lbl.Wrapping = fyne.TextWrapOff
 		lbl.Truncation = fyne.TextTruncateEllipsis
-		if d := strings.TrimSpace(pr.Description); d != "" {
+		if d := wizardtemplate.DisplayText(pr.Description); d != "" {
 			lbl.SetToolTip(d)
 		}
 

@@ -432,7 +432,7 @@ func showEditPresetRefDialog(
 	)
 
 	topChildren := []fyne.CanvasObject{titleLabel}
-	if desc := strings.TrimSpace(tplPreset.Description); desc != "" {
+	if desc := wizardtemplate.DisplayText(tplPreset.Description); desc != "" {
 		topChildren = append(topChildren, fynewidget.NewNote(desc))
 	}
 	topBlock := container.New(layout.NewCustomPaddedVBoxLayout(-theme.InnerPadding()), topChildren...)

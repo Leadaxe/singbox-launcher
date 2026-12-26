@@ -10988,5 +10988,65 @@
   },
   "Which channel carries DNS queries to this server": {
     "value": "Через какой канал идут DNS-запросы к этому серверу"
+  },
+  "Basic packet handling: extract the domain from traffic, hijack DNS into the tunnel, and resolve destination addresses for routing. Applied first, before every other rule, unless you allow moving it.": {
+    "value": "Базовая обработка пакетов: достать из трафика домен, перехватить DNS в туннель и найти адреса назначения для маршрутизации. Выполняется первым, до всех остальных правил, если вы не разрешили его перемещать."
+  },
+  "Reply empty to HTTPS/SVCB DNS records (RFC 9460) for every domain, so apps such as Chrome do not use ECH and the site name stays visible to domain rules. Turn off to allow ECH; domain rules then miss ECH sites unless FakeIP is on.": {
+    "value": "Отвечать пусто на DNS-записи HTTPS/SVCB (RFC 9460) для всех доменов: приложения вроде Chrome не используют ECH, и имя сайта остаётся видно правилам по домену. Выключите, чтобы разрешить ECH; тогда правила по домену не видят сайты с ECH, если не включён FakeIP."
+  },
+  "Route each tailnet through its Tailscale node and resolve its names with the node's own DNS.": {
+    "value": "Трафик каждой сети tailnet идёт через её узел Tailscale, имена разрешает DNS самого узла."
+  },
+  "Connections arriving from a client tunnel (WireGuard, AWG, OpenVPN, OpenConnect) are rejected unless the node's own switches allow them: access to this device, the local network, or using this device as a gateway. The settings below choose what happens to the rest and where allowed and gateway traffic goes.": {
+    "value": "Соединения из клиентского туннеля (WireGuard, AWG, OpenVPN, OpenConnect) отклоняются, если их не разрешают переключатели самого узла: доступ к устройству, к локальной сети или работа устройства шлюзом. Настройки ниже задают, что делать с остальными соединениями и куда идёт разрешённый трафик и трафик шлюза."
+  },
+  "Send to each client tunnel only the networks it announces: WireGuard allowed IPs, routes pushed by an OpenVPN or OpenConnect server. Everything else follows the rules below. Turned on per tunnel, in the tunnel's own settings.": {
+    "value": "Каждому клиентскому туннелю — только сети, которые он объявляет: allowed IPs у WireGuard, маршруты от сервера OpenVPN или OpenConnect. Остальное идёт по правилам ниже. Включается у каждого туннеля в его собственных настройках."
+  },
+  "Route private IP ranges (LAN, etc.) directly to guarantee local network access.": {
+    "value": "Направляет частные диапазоны IP (LAN и подобные) напрямую, чтобы локальная сеть всегда была доступна."
+  },
+  "Route .local and .lan domains directly for LAN access.": {
+    "value": "Направляет домены .local и .lan напрямую: для доступа к локальной сети."
+  },
+  "Soft-block ads by rejecting connections instead of dropping packets.": {
+    "value": "Мягко блокирует рекламу: отвечает на соединения отказом, а не отбрасывает пакеты."
+  },
+  "Swap Telegram's IPv4 server addresses for their IPv6 pairs and route Telegram's IPv6 networks to the chosen direction. Helps where Telegram does not answer over IPv4 through the tunnel. The direction must carry IPv6; plain WARP does.": {
+    "value": "Подменяет IPv4-адреса серверов Telegram их IPv6-парами и направляет IPv6-сети Telegram в выбранное Направление. Помогает, когда Telegram не отвечает по IPv4 через туннель. Направление должно пропускать IPv6; обычный WARP подходит."
+  },
+  "Route Russian TLDs (.ru/.su/IDN), service CDNs (Yandex/VK/Avito/2GIS/banks/etc) and Russian IP ranges directly. Also brings the 'ru VPN 🇷🇺' selector (RU proxies only) and adds an !RU filter to proxy-out/auto-proxy-out so Russian traffic doesn't accidentally exit through a Russian proxy when the main proxy group is used.": {
+    "value": "Направляет напрямую российские домены (.ru, .su, IDN), CDN сервисов (Яндекс, VK, Авито, 2ГИС, банки и другие) и российские диапазоны IP. Ещё добавляет группу «ru VPN 🇷🇺» (только российские прокси) и фильтр !RU в proxy-out и auto-proxy-out, чтобы трафик основной группы не вышел случайно через российский прокси."
+  },
+  "Services available only inside Russia — direct (geosite-ru-available-only-inside). Also brings the 'ru VPN 🇷🇺' selector (RU proxies only) and adds an !RU filter to proxy-out/auto-proxy-out so RU traffic goes through ru VPN, not the main proxy.": {
+    "value": "Сервисы, доступные только внутри России, — напрямую (geosite-ru-available-only-inside). Ещё добавляет группу «ru VPN 🇷🇺» (только российские прокси) и фильтр !RU в proxy-out и auto-proxy-out, чтобы российский трафик шёл через ru VPN, а не через основной прокси."
+  },
+  "Detour resources blocked in Russia (geoip-ru-blocked + community list) through proxy selector. Also adds an !RU filter to proxy-out/auto-proxy-out so traffic doesn't accidentally exit through a Russian proxy — that would hit the same blocks you're trying to escape.": {
+    "value": "Направляет ресурсы, заблокированные в России (geoip-ru-blocked и список сообщества), через группу прокси. Ещё добавляет фильтр !RU в proxy-out и auto-proxy-out, чтобы трафик не вышел случайно через российский прокси: там действуют те же блокировки."
+  },
+  "Send Israel-focused traffic via main proxy selector (geoip-il).": {
+    "value": "Направляет израильский трафик через основную группу прокси (geoip-il)."
+  },
+  "Route BitTorrent traffic directly to avoid VPN throttling.": {
+    "value": "Направляет BitTorrent напрямую, чтобы VPN не ограничивал скорость."
+  },
+  "Route major AI chat services (Anthropic Claude, OpenAI ChatGPT, Perplexity, Google Gemini) through selected outbound. Useful when these services are geo-restricted or require clean IP.": {
+    "value": "Направляет основные ИИ-сервисы (Anthropic Claude, OpenAI ChatGPT, Perplexity, Google Gemini) через выбранный исходящий канал. Полезно, когда они ограничены по стране или требуют чистый IP."
+  },
+  "Send messenger traffic (Telegram, WhatsApp, Discord, Signal, Zoom) through proxy. Process names adapt per OS automatically.": {
+    "value": "Направляет мессенджеры (Telegram, WhatsApp, Discord, Signal, Zoom) через прокси. Имена процессов подбираются под систему сами."
+  },
+  "Send gaming rule set traffic directly for lower latency.": {
+    "value": "Направляет игровой трафик напрямую: меньше задержка."
+  },
+  "Keep popular gaming ports and Steam ranges outside VPN.": {
+    "value": "Оставляет популярные игровые порты и диапазоны Steam вне VPN."
+  },
+  "QUIC does not support UDP traffic proxying — drop HTTP/3 (UDP/443). May reduce speed for Google/YouTube/Cloudflare.": {
+    "value": "Отбрасывает HTTP/3 (UDP/443): QUIC не рассчитан на прокси с UDP. Google, YouTube и Cloudflare могут работать медленнее."
+  },
+  "Answer proxied A/AAAA lookups from a synthetic pool instead of resolving upstream — the real domain is recovered by sniffing, so connections open faster and DNS leaks less. Keep this preset AFTER Russian/direct rules so local domains still resolve for real.": {
+    "value": "Отвечает на запросы A/AAAA для трафика через прокси подставными адресами, а не ищет настоящие: домен потом определяется сниффингом, поэтому соединения открываются быстрее, а DNS утекает меньше. Держите это правило ПОСЛЕ российских и прямых, чтобы локальные домены получали настоящие адреса."
   }
 }
