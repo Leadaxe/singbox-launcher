@@ -4,7 +4,7 @@
 
 ## EN
 ### Highlights
-- **You can try core 1.15 on this computer**: Local tab → **Core** row → the list with versions. 1.14 stays the recommended one and nothing changes until you choose; 1.15 (`1.15.0-lx.1-rc.13`) is a preview, at your own risk. The way back is the same list. The VPN goes on until you press Restart, and the config is written for the chosen core. If the VPN runs through the service, the launcher then shows the command that updates it.
+- **You can try core 1.15 on this computer**: Local tab → **Core** row → the list with versions. 1.14 stays the recommended one and nothing changes until you choose; 1.15 (`1.15.0-lx.1-rc.13`) is a preview, at your own risk. The way back is the same list. The VPN goes on until you press Restart, and the config is written for the chosen core. If the VPN runs through the service, the launcher then shows the command that updates it; the VPN comes back by itself.
   - **Handshake detour** of a WARP server works with core 1.15: the server opens its tunnel through a jump server, and the traffic then goes directly. [What it is and when it helps](https://github.com/Leadaxe/LxBox/blob/main/docs/explained/handshake-detour.md). On 1.14 the row says where to choose the core, and a server with this setting is left out of the VPN.
   - Known differences of 1.15: the TUN stack is `go` instead of `gvisor`; the WireGuard settings “Datagrams per read” and “Send buffers by MTU” do nothing.
   - The AI chat and the Debug API read the choice and change it: [`/settings/core`](../API.md); the chat always asks first.
@@ -41,7 +41,7 @@
 
 ## RU
 ### Основное
-- **На этом компьютере можно попробовать ядро 1.15**: вкладка «Локально» → строка **Ядро** → список версий. Рекомендуем по-прежнему 1.14, и без вашего выбора ничего не меняется; 1.15 (`1.15.0-lx.1-rc.13`) — пробное, на свой страх и риск. Вернуться можно тем же списком. VPN работает дальше, пока вы не нажмёте «Перезапуск», а конфиг запишется под выбранное ядро. Если VPN работает через службу, лаунчер затем покажет команду, которая её обновит.
+- **На этом компьютере можно попробовать ядро 1.15**: вкладка «Локально» → строка **Ядро** → список версий. Рекомендуем по-прежнему 1.14, и без вашего выбора ничего не меняется; 1.15 (`1.15.0-lx.1-rc.13`) — пробное, на свой страх и риск. Вернуться можно тем же списком. VPN работает дальше, пока вы не нажмёте «Перезапуск», а конфиг запишется под выбранное ядро. Если VPN работает через службу, лаунчер затем покажет команду, которая её обновит; VPN вернётся сам.
   - **Handshake detour** у сервера WARP работает на ядре 1.15: сервер открывает туннель через jump-сервер, а дальше трафик идёт напрямую. [Что это и когда помогает](https://github.com/Leadaxe/LxBox/blob/main/docs/explained/handshake-detour.ru.md). На 1.14 строка подсказывает, где выбрать ядро, а сервер с этой настройкой в VPN не попадает.
   - Что на 1.15 иначе: стек TUN — `go` вместо `gvisor`; настройки WireGuard «Датаграмм за одно чтение» и «Буферы отправки по MTU» ничего не делают.
   - AI-чат и Debug API читают этот выбор и меняют его: [`/settings/core`](../API.ru.md); чат всегда сначала спрашивает.
