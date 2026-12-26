@@ -38,6 +38,8 @@ func (ac *AppController) debugAPILauncherActions() debugapi.LauncherActions {
 		DownloadLocales: func() (int, error) {
 			return locale.DownloadAllRemoteLocales(locale.GetLocaleDir(ac.FileService.Layout.Data.Bin()))
 		},
+		Storage:         ac.storageForAPI,
+		SwitchPortable:  ac.switchPortableSoon,
 		SettingsChanged: ac.applyLauncherSettings,
 		Autostart: func() debugapi.Autostart {
 			st := ac.AutostartState()

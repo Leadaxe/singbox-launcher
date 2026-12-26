@@ -70,7 +70,7 @@ The API is **self-describing** ([SPEC 078](../SPECS/078-F-C-API_SELF_DESCRIBE/SP
 |---|---|
 | `read` | Every `GET`, and the measurements that store nothing: `/action/ping-all`, `/proxies/delay`, `/chains/{tag}/probe`, `/assistant/check-url`, `/assistant/check-exit`, `/diagnostics/*`, and the same calls of a machine under `/remote/machines/{id}/…` |
 | `change` | Writes something on this computer: adding a server, a rule, a folder, a subscription, a DNS entry, switching one thing on or off (`PATCH …/enabled`), changing or moving one DNS record, switching the exit, starting and restarting the core, rebuilding the config, taking a snapshot; also `/remote/machines/{id}/ui/connect` (points the Servers tab at a machine) and `/remote/machines/{id}/resources/{name}/download` (copies a file from it) |
-| `dangerous` | Every `DELETE` and `/traffic/clear`; replacing a whole list (`PATCH /state/rules`, `/state/dns`, `/state/dns/rules`) and `/backup/import`; `/snapshots/{name}/restore`; `/state/saved/load`, `/state/new`, `/state/copy-from`; `/action/stop`; every change of a remote machine and pairing with one; raw calls; pairing, unpairing and settings of the local service; `/impair/*` |
+| `dangerous` | Every `DELETE` and `/traffic/clear`; replacing a whole list (`PATCH /state/rules`, `/state/dns`, `/state/dns/rules`) and `/backup/import`; `/snapshots/{name}/restore`; `/state/saved/load`, `/state/new`, `/state/copy-from`; `/settings/storage`; `/taildrop/send`; `/action/stop`; every change of a remote machine and pairing with one; raw calls; pairing, unpairing and settings of the local service; `/impair/*` |
 
 The class does not limit anyone who has the token: it is for a caller that decides whether to ask a person first. An endpoint added without a class is reported as `dangerous`.
 
@@ -386,6 +386,8 @@ Every change answers `{ok, changed, diff_summary?, config_rebuilt}` and the reco
 | GET | `/settings` | `{"settings":{…}}` — the common settings as they act now, and `languages`; a setting this system does not have is absent |
 | PATCH | `/settings` | Any of `subscription_auto_update_disabled`, `default_subscription_reload`, `default_subscription_max_nodes`, `auto_ping_after_connect_disabled`, `subscription_send_hwid`, `hwid`, `subscription_device_model_hashed`, `ping_test_url`, `ping_test_all_concurrency`, `ping_test_timeout_ms`, `daemon_stop_vpn_on_exit`, `lang`, `hide_app_from_dock` (macOS), `elevate_on_start_for_tun`, `autostart`, `autostart_connect` (64-bit Windows). One refused — nothing is changed, `422` names the field |
 | POST | `/settings/translations/download` | Downloads the translations; reply: `downloaded`, `languages` |
+| GET | `/settings/storage` | `{"storage":{portable, can_change, reason?, data, move_to?, leftover?, last_error?}}` — where the data is and whether portable mode can be changed now; `last_error` — why the change asked for here failed |
+| PATCH | `/settings/storage` | `{"portable":true\|false}` — portable mode, like **Portable** on the Settings tab. The data moves and **the launcher restarts**: `202` `{ok, changed, restarting:true, from, to}` comes before that, then the API does not answer for a while. Afterwards `GET /settings/storage` shows the new mode or `last_error`. Not possible now (macOS, the VPN is on, the program folder is read-only, administrator rights) → `409` with the reason |
 | POST | `/action/download-template` | Downloads the config template; it acts from the next build |
 
 ```bash
@@ -774,6 +776,7 @@ import answers `config_rebuilt:false`; follow it with `…/config/rebuild`.
 `POST …/proxies/switch {group,name}`, `POST …/proxies/delay {name, url?, timeout_ms?}`,
 `GET …/pool?group=`, `GET …/rules`, `GET …/outbounds`, `GET …/status`,
 `GET/DELETE …/connections`, `DELETE …/connections/{conn_id}`,
+`GET …/taildrop/devices?tag=`, `POST …/taildrop/send` ([Taildrop](#taildrop)),
 `GET …/dns/queries?duration=5s&max=200`, `GET …/logs?duration=&max=&level=&q=&tail=`,
 `GET …/host`, `GET …/host/interfaces`, `GET …/clients`,
 `PUT/DELETE …/clients/{key}/label`. Stream sources are served as windows
@@ -913,6 +916,18 @@ and the status are JSON in the core's config schema (sing-box-lx
 
 Core errors map to HTTP: no such outbound — 404, not an impair outbound or
 invalid JSON — 400, core not running — 409, core without impair control — 501.
+
+<a id="taildrop"></a>
+## Taildrop `/taildrop/*`
+
+Files and text for the devices of a tailnet, like **Send file…** and **Send text…** in the window of a Tailscale server. Daemon mode of this computer; for a machine — `/remote/machines/{id}/taildrop/…`, the file is still the one of this computer.
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/taildrop/devices?tag=` | `{tag, can_share_files, devices:[{id, name, os?, user?, online, can_send}]}`; `tag` — `config_tag` of a running Tailscale server |
+| POST | `/taildrop/send` | `{"tag":"…", "to":"<id or name>", …}` and exactly one of `path` — the full path of a file, `text` — for the clipboard of the device, `url` — a link to open there. Reply when it is delivered: `{ok, to:{id, name}, name?, size?}` |
+
+Class `dangerous`: what is sent cannot be taken back. Text and links need this launcher or L×Box on the other side. `422` names the field: the device is offline or does not take files, the path is not full or leads to a folder, the text is empty or too large. Several devices with one name → `409`, repeat with the `id`. Not delivered → `502`.
 
 ### Measurements of the local core and the test scenario
 
@@ -1062,6 +1077,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 | `core/debugapi/core_wait.go`, `core/core_run.go` | `/action/start`, `/action/reconnect`, `/action/stop` |
 | `core/debugapi/snapshots_endpoints.go`, `core/settings_snapshots.go` | `/snapshots` |
 | `core/debugapi/saved_states_endpoints.go`, `core/state/saved.go` | `/state/saved`, `/state/new`, `/state/copy-from` |
+| `core/debugapi/storage_endpoints.go`, `taildrop_endpoints.go` | `/settings/storage`, `/taildrop/*` |
 | `core/debugapi/settings_endpoints.go` | `/settings/*` |
 | `core/debugapi/remote_endpoints.go` | `/remote/machines`, pairing, deploy, commands of a machine |
 | `core/debugapi/remote_assistant_endpoints.go` | `/remote/machines/{id}/assistant/*`, `chains`, `impair`, `outbounds/{node}/config`, `state/log-level` |

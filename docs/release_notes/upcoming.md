@@ -34,6 +34,8 @@
 - **The AI chat and the Debug API can save the settings under a name, load them, delete them and start anew** — like **Save State**, **Load State** and **New** of the Configurator — and copy the settings of this computer to a machine and back, like **Clone from**. See the [Debug API](../API.md#saved-states).
 - **Clone from no longer resets the machine it copies to.** Its own outbound interface, gateway mode with the LAN interfaces and Clash API address stay, as the window says. Before, they went back to the defaults.
 - **The built config of a machine is no longer listed among its saved states**, where it could be loaded or deleted by mistake.
+- **The AI chat and the Debug API can send a file, a text or a link to a device of your tailnet**, like **Send file…** and **Send text…** — through this computer (service mode) or a connected machine. See the [Debug API](../API.md#taildrop).
+- **Portable mode can be switched through the Debug API** (Windows x64/ARM64, Linux). The data moves and the launcher restarts, as after the switch on the Settings tab.
 
 ### Technical / Internal
 - Contract 1.1.272.
@@ -70,6 +72,8 @@
 - **AI-чат и Debug API умеют сохранять настройки под именем, загружать их, удалять и начинать заново** — как **Save State**, **Load State** и **New** Конфигуратора, — а ещё копировать настройки этого компьютера на машину и обратно, как **Clone from**. Подробнее — [Debug API](../API.ru.md#saved-states).
 - **Clone from больше не сбрасывает настройки самой машины.** Её исходящий интерфейс, режим шлюза с LAN-интерфейсами и адрес Clash API остаются, как и обещает окно. Раньше они возвращались к умолчаниям.
 - **Собранный конфиг машины больше не стоит в списке её сохранённых состояний**: оттуда его можно было по ошибке загрузить или удалить.
+- **AI-чат и Debug API умеют послать файл, текст или ссылку устройству вашей tailnet**, как **Send file…** и **Send text…**, — через этот компьютер (режим службы) или подключённую машину. Подробнее — [Debug API](../API.ru.md#taildrop).
+- **Переносимый режим можно переключить через Debug API** (Windows x64/ARM64, Linux). Данные переезжают, и лаунчер перезапускается, как после переключателя на вкладке Settings.
 
 ### Техническое / Внутреннее
 - Контракт 1.1.272.

@@ -103,7 +103,7 @@ func docOf(e apiEndpoint) endpointDoc {
 		return doc
 	}
 	local := strings.TrimPrefix(e.Path, remoteMachinePrefix)
-	if local != e.Path && (strings.HasPrefix(local, "/chains/") || strings.HasPrefix(local, "/impair/")) {
+	if local != e.Path && (strings.HasPrefix(local, "/chains/") || strings.HasPrefix(local, "/impair/") || strings.HasPrefix(local, "/taildrop/")) {
 		doc, ok := endpointDocs[e.Method+" "+local]
 		if ok {
 			doc.Description += remoteCoreNote

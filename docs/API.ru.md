@@ -70,7 +70,7 @@ API **самоописываемый** ([SPEC 078](../SPECS/078-F-C-API_SELF_DES
 |---|---|
 | `read` | Каждый `GET` и замеры, которые ничего не сохраняют: `/action/ping-all`, `/proxies/delay`, `/chains/{tag}/probe`, `/assistant/check-url`, `/assistant/check-exit`, `/diagnostics/*` и те же вызовы машины под `/remote/machines/{id}/…` |
 | `change` | Пишет на этом компьютере: добавить сервер, правило, папку, подписку, запись DNS, включить или выключить одну вещь (`PATCH …/enabled`), изменить или передвинуть одну запись DNS, переключить выход, запустить и перезапустить ядро, пересобрать конфиг, снять снимок настроек; сюда же `/remote/machines/{id}/ui/connect` (переводит вкладку Servers на машину) и `/remote/machines/{id}/resources/{name}/download` (копирует с неё файл) |
-| `dangerous` | Каждый `DELETE` и `/traffic/clear`; замена списка целиком (`PATCH /state/rules`, `/state/dns`, `/state/dns/rules`) и `/backup/import`; `/snapshots/{name}/restore`; `/state/saved/load`, `/state/new`, `/state/copy-from`; `/action/stop`; любое изменение удалённой машины и сопряжение с ней; произвольные вызовы; сопряжение с локальной службой, его разрыв и её настройки; `/impair/*` |
+| `dangerous` | Каждый `DELETE` и `/traffic/clear`; замена списка целиком (`PATCH /state/rules`, `/state/dns`, `/state/dns/rules`) и `/backup/import`; `/snapshots/{name}/restore`; `/state/saved/load`, `/state/new`, `/state/copy-from`; `/settings/storage`; `/taildrop/send`; `/action/stop`; любое изменение удалённой машины и сопряжение с ней; произвольные вызовы; сопряжение с локальной службой, его разрыв и её настройки; `/impair/*` |
 
 Того, у кого есть токен, класс не ограничивает: он нужен вызывающему, который решает, спросить ли сначала человека. Команда, добавленная без класса, показывается как `dangerous`.
 
@@ -386,6 +386,8 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/
 | GET | `/settings` | `{"settings":{…}}` — общие настройки, как они действуют сейчас, и `languages`; настройки, которой в этой системе нет, нет и в ответе |
 | PATCH | `/settings` | Любые из `subscription_auto_update_disabled`, `default_subscription_reload`, `default_subscription_max_nodes`, `auto_ping_after_connect_disabled`, `subscription_send_hwid`, `hwid`, `subscription_device_model_hashed`, `ping_test_url`, `ping_test_all_concurrency`, `ping_test_timeout_ms`, `daemon_stop_vpn_on_exit`, `lang`, `hide_app_from_dock` (macOS), `elevate_on_start_for_tun`, `autostart`, `autostart_connect` (64-битная Windows). Одно не принято — не меняется ничего, `422` называет поле |
 | POST | `/settings/translations/download` | Качает переводы; ответ: `downloaded`, `languages` |
+| GET | `/settings/storage` | `{"storage":{portable, can_change, reason?, data, move_to?, leftover?, last_error?}}` — где лежат данные и можно ли сейчас сменить переносимый режим; `last_error` — почему не удалась смена, о которой попросили здесь |
+| PATCH | `/settings/storage` | `{"portable":true\|false}` — переносимый режим, как **Portable** на вкладке Settings. Данные переезжают, и **лаунчер перезапускается**: `202` `{ok, changed, restarting:true, from, to}` приходит до этого, затем API какое-то время не отвечает. После `GET /settings/storage` покажет новый режим или `last_error`. Сейчас нельзя (macOS, VPN включён, папка программы только для чтения, права администратора) → `409` с причиной |
 | POST | `/action/download-template` | Качает шаблон конфига; действует со следующей сборки |
 
 ```bash
@@ -772,6 +774,7 @@ Save визарда), доставляет `POST …/deploy`; оба сразу 
 `POST …/proxies/switch {group,name}`, `POST …/proxies/delay {name, url?, timeout_ms?}`,
 `GET …/pool?group=`, `GET …/rules`, `GET …/outbounds`, `GET …/status`,
 `GET/DELETE …/connections`, `DELETE …/connections/{conn_id}`,
+`GET …/taildrop/devices?tag=`, `POST …/taildrop/send` ([Taildrop](#taildrop)),
 `GET …/dns/queries?duration=5s&max=200`, `GET …/logs?duration=&max=&level=&q=&tail=`,
 `GET …/host`, `GET …/host/interfaces`, `GET …/clients`,
 `PUT/DELETE …/clients/{key}/label`. Стримовые источники отдаются окнами
@@ -911,6 +914,18 @@ DeadlineExceeded, `422` FailedPrecondition / InvalidArgument.
 
 Ошибки ядра → HTTP: нет такого outbound — 404, не impair или неверный JSON —
 400, ядро не запущено — 409, ядро без управления impair — 501.
+
+<a id="taildrop"></a>
+## Taildrop `/taildrop/*`
+
+Файлы и текст устройствам tailnet, как **Send file…** и **Send text…** в окне сервера Tailscale. Режим службы этого компьютера; для машины — `/remote/machines/{id}/taildrop/…`, файл и тогда берётся с этого компьютера.
+
+| Метод | Путь | Что делает |
+|---|---|---|
+| GET | `/taildrop/devices?tag=` | `{tag, can_share_files, devices:[{id, name, os?, user?, online, can_send}]}`; `tag` — `config_tag` работающего сервера Tailscale |
+| POST | `/taildrop/send` | `{"tag":"…", "to":"<id или имя>", …}` и ровно одно из: `path` — полный путь файла, `text` — в буфер обмена устройства, `url` — ссылка, которая там откроется. Ответ приходит, когда доставлено: `{ok, to:{id, name}, name?, size?}` |
+
+Класс `dangerous`: посланное не вернуть. Тексту и ссылке на той стороне нужен этот лаунчер или L×Box. `422` называет поле: устройство не в сети или не принимает файлы, путь неполный или ведёт к папке, текст пустой или слишком большой. Несколько устройств с одним именем → `409`, повторите с `id`. Не доставлено → `502`.
 
 ### Замеры своего ядра и сценарий теста
 
@@ -1054,6 +1069,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 | `core/debugapi/core_wait.go`, `core/core_run.go` | `/action/start`, `/action/reconnect`, `/action/stop` |
 | `core/debugapi/snapshots_endpoints.go`, `core/settings_snapshots.go` | `/snapshots` |
 | `core/debugapi/saved_states_endpoints.go`, `core/state/saved.go` | `/state/saved`, `/state/new`, `/state/copy-from` |
+| `core/debugapi/storage_endpoints.go`, `taildrop_endpoints.go` | `/settings/storage`, `/taildrop/*` |
 | `core/debugapi/settings_endpoints.go` | `/settings/*` |
 | `core/debugapi/remote_endpoints.go` | `/remote/machines`, сопряжение, деплой, команды машины |
 | `core/debugapi/remote_assistant_endpoints.go` | `/remote/machines/{id}/assistant/*`, `chains`, `impair`, `outbounds/{node}/config`, `state/log-level` |

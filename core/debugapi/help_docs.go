@@ -804,6 +804,29 @@ var endpointDocs = map[string]endpointDoc{
 			may("autostart", "boolean", "Windows: start the launcher at sign-in"),
 			may("autostart_connect", "boolean", "Windows: and connect the VPN; needs autostart")),
 	},
+	"GET /settings/storage": {
+		Description: "{\"storage\": {portable, can_change, reason, data, move_to, leftover, last_error}}: portable — the data lies beside the program; reason — why the mode cannot be changed now; data — where it is, move_to — where it moves when the mode is changed; leftover — what an earlier move left in the old place; last_error — why the change asked for here failed. All the folders — GET /debug/paths.",
+	},
+	"PATCH /settings/storage": {
+		Description: "Switches portable mode, like Portable on the Settings tab: the data moves to the other place and THE LAUNCHER RESTARTS. 202 {ok, changed, restarting: true, from, to} comes before the move; then the API and this chat are gone for some seconds, up to a minute with much data. Afterwards read GET /settings/storage: portable is the new mode, or last_error says why the data stayed. The mode is already the one asked for — 200 with restarting false. 409 — it cannot be changed now: not on a Mac, the VPN is on (POST /action/stop), the program folder is read-only, the launcher runs as administrator.",
+		Body: body(`{"portable":true}`,
+			must("portable", "boolean", "true — keep the data beside the program; false — in the folder of the system")),
+	},
+
+	"GET /taildrop/devices": {
+		Description: "{tag, can_share_files, devices: [{id, name, os, user, online, can_send}]} — devices of the tailnet of a running Tailscale server. can_send — a file can be sent to it now; can_share_files false — Taildrop is off for this server or for the tailnet. 404 — no such Tailscale server in the running core.",
+		Query:       []helpParam{query("tag", true, "config_tag of the Tailscale server from GET /state/servers")},
+	},
+	"POST /taildrop/send": {
+		Description: "Sends to a device of the tailnet, like Send file… and Send text… : a file of this computer by its full path, a text into the clipboard of the device, or a link that opens there. It cannot be taken back. Text and links work on devices with this launcher or L×Box; others get a small service file. Answers {ok, to: {id, name}, name, size} when it is delivered; a large file takes its time. 422 names the field: the device is offline or does not take files, no such file, a folder, an empty or too large text, not an http(s) link. 502 — not delivered, with the reason.",
+		Body: body(`{"tag":"home-tailnet","to":"phone","path":"/Users/me/Documents/plan.pdf"}`,
+			must("tag", "string", "config_tag of the Tailscale server it is sent through"),
+			must("to", "string", "id or name of the device from GET /taildrop/devices"),
+			may("path", "string", "full path of a file on this computer; exactly one of path, text, url"),
+			may("text", "string", "text for the clipboard of the device"),
+			may("url", "string", "http(s) link to open on the device")),
+	},
+
 	"POST /settings/translations/download": {
 		Description: "Downloads the translations of the interface. Answers {ok, downloaded, languages}. A new one is chosen with PATCH /settings; started again, the launcher shows the updated texts.",
 	},
