@@ -81,7 +81,7 @@ func writeRuleSet(t *testing.T, binary, path, rules string) {
 func TestRealCoreNetTools(t *testing.T) {
 	requireRealCoreTest(t)
 	l := newRealCoreLauncher(t)
-	installRealCore(t, l.ac, os.Getenv("NET_TOOLS_CORE")) // "" — the pinned one
+	installRealCore(t, l.ac, "")
 	binary := l.ac.FileService.SingboxPath
 
 	t.Run("rule sets", func(t *testing.T) {

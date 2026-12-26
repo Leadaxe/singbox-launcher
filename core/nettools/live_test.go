@@ -8,8 +8,8 @@ import (
 	"time"
 )
 
-// TestLive — the real servers of the network, by hand and in a temporary
-// workflow: NET_TOOLS_LIVE=1.
+// TestLive — the real servers of the network, by hand:
+// NET_TOOLS_LIVE=1.
 func TestLive(t *testing.T) {
 	if os.Getenv("NET_TOOLS_LIVE") == "" {
 		t.Skip("set NET_TOOLS_LIVE=1 to ask the real servers")
