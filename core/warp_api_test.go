@@ -376,6 +376,9 @@ func TestWarpThroughAPI(t *testing.T) {
 		if out := s.call(201, "POST", "/warp", `{"licenseKey":"BAD"}`); out["warp_plus"] != false || out["warning"] == nil {
 			t.Errorf("bad license: %v", out)
 		}
+		if wg := load(t, s.f.path).WarpAccounts.WG; wg.License != goodLicense || !wg.WarpPlus {
+			t.Errorf("a refused license replaced the saved WARP+ registration: %+v", wg)
+		}
 		masque := s.call(201, "POST", "/warp", `{"transport":"masque","vhttp":"h2","sni":"example.org"}`)
 		// Без обфускации адрес один, и второй такой же сервер — повтор.
 		s.call(201, "POST", "/warp", `{"obfuscate":false}`)

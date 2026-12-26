@@ -10,6 +10,7 @@
 - **The assistant is told that importing a record of a subscription or a folder you already have replaces all its settings.** The example in its reference suggested a short record, which would erase the prefix, the update interval, the group and the HWID.
 - **The AI chat can now create an auto group and change it**: its name, servers and their order, mode and settings — on this computer and on a connected machine. Before, it could only switch such a group on or off and delete it. The same is available to scripts through the [Debug API](../API.md#auto-groups).
 - **The AI chat and scripts can now get WARP**, as the **Get WARP** button does: automatically, with a check of the addresses, or by hand — WireGuard or MASQUE, a WARP+ license, an obfuscation preset, a folder. Works for a connected machine too. The automatic way needs the VPN off, as in the window. See the [Debug API](../API.md#warp-warp).
+- **A WARP+ license entered in the Get WARP window works when a WARP registration is already saved**: it is registered anew with this license. Before, the key was ignored and a free server was added. Servers added earlier stay as they were.
 - **An imported group in which the server is chosen by hand stays such a group** after Save in its window and keeps its default server. Before, Save turned it into an auto group. Its window no longer shows the auto-select settings.
 - **An auto group can take the auto-select group of a Direction from the template**, for example `proxy-out-auto`: it is now in the list of members to add.
 
@@ -24,6 +25,7 @@
 - **Помощница знает: импорт записи подписки или папки, которая у вас уже есть, заменяет все её настройки.** Пример в её справке подсказывал короткую запись, а с ней пропали бы префикс, период обновления, группа и HWID.
 - **AI-чат теперь создаёт авто-группы и меняет их**: имя, серверы и их порядок, режим и настройки — на этом компьютере и на подключённой машине. Раньше он мог такую группу только включить, выключить или удалить. То же доступно скриптам через [Debug API](../API.ru.md#auto-groups).
 - **AI-чат и скрипты теперь могут получить WARP**, как кнопка **Get WARP**: автоматически, с проверкой адресов, или вручную — WireGuard или MASQUE, лицензия WARP+, пресет обфускации, папка. Работает и для подключённой машины. Для автоматического способа VPN должен быть выключен, как и в окне. Подробнее — [Debug API](../API.ru.md#warp-warp).
+- **Лицензия WARP+ в окне Get WARP действует и тогда, когда регистрация WARP уже сохранена**: с ней делается новая регистрация. Раньше ключ пропадал, и добавлялся бесплатный сервер. Добавленные раньше серверы остаются как были.
 - **Импортированная группа, где сервер выбирают вручную, остаётся такой** после Save в её окне и сохраняет сервер по умолчанию. Раньше Save превращал её в авто-группу. Настроек автовыбора в её окне больше нет.
 - **В авто-группу можно добавить группу автовыбора Направления из шаблона**, например `proxy-out-auto`: теперь она есть в списке при добавлении.
 

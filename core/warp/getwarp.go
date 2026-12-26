@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -39,14 +40,23 @@ type Node struct {
 	// RegFailed — ошибка пришла от регистрации; Report — её попытки по хостам.
 	RegFailed bool
 	Report    RegReport
+	// LicenseRefused — лицензию Cloudflare не принял: узел на бесплатном WARP.
+	LicenseRefused bool
 }
 
 // GetWireguard — узел WireGuard (с обфускацией AmneziaWG или без). forceNew —
-// новая регистрация вместо сохранённой.
+// новая регистрация вместо сохранённой. Лицензию привязывают при регистрации,
+// поэтому и к сохранённой без неё нужна новая; не принял её Cloudflare —
+// сохранённая остаётся: за опечатку не платят прежней WARP+.
 func GetWireguard(ctx context.Context, accs Accounts, opts RegisterOptions, forceNew bool) (Node, error) {
 	var n Node
 	if !forceNew {
 		n.Account = accs.WG()
+	}
+	key := strings.TrimSpace(opts.LicenseKey)
+	kept := false
+	if a := n.Account; a != nil && key != "" && !(a.WarpPlus && a.License == key) {
+		n.Account, kept = nil, true
 	}
 	if n.Account != nil {
 		n.Saved = true
@@ -60,8 +70,11 @@ func GetWireguard(ctx context.Context, accs Accounts, opts RegisterOptions, forc
 			n.RegFailed = true
 			return n, err
 		}
-		if err := accs.SaveWG(n.Account); err != nil {
-			return n, err
+		n.LicenseRefused = key != "" && !n.Account.WarpPlus
+		if !kept || !n.LicenseRefused {
+			if err := accs.SaveWG(n.Account); err != nil {
+				return n, err
+			}
 		}
 	}
 	var err error

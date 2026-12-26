@@ -369,16 +369,6 @@ func (s *Server) warpManual(w http.ResponseWriter, r *http.Request, acc stateAcc
 	}
 
 	accounts := s.warpAccounts(acc)
-	if key := opts.LicenseKey; key != "" {
-		// Лицензию привязывают при регистрации: сохранённая без неё не подходит.
-		saved := accounts.WG
-		accounts.WG = func() *warp.Account {
-			if a := saved(); a != nil && a.WarpPlus && a.License == key {
-				return a
-			}
-			return nil
-		}
-	}
 	// Не контекст запроса: оборванный клиент не должен терять регистрацию,
 	// которую Cloudflare уже выдал.
 	var node warp.Node
@@ -403,7 +393,7 @@ func (s *Server) warpManual(w http.ResponseWriter, r *http.Request, acc stateAcc
 	if a := node.Account; a != nil {
 		out["warp_plus"], out["obfuscated"] = a.WarpPlus, len(a.AWG) > 0
 		out["endpoint"], out["address"] = a.Endpoint, a.ClientV4
-		if opts.LicenseKey != "" && !a.WarpPlus {
+		if node.LicenseRefused {
 			out["warning"] = "Cloudflare did not accept the license key: the server is added with free WARP"
 		}
 	} else {
