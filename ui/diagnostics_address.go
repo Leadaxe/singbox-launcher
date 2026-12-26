@@ -461,9 +461,11 @@ func (p *addressPage) showRoute(r nettools.RouteReport, owners map[string]core.R
 		if len(shown) > unknownRulesShown {
 			shown = append(append([]string{}, shown[:unknownRulesShown]...), "…")
 		}
-		text := u.reason + "\n" + strings.Join(shown, "\n")
-		rows = append(rows, fynewidget.NewSettingsRow(title, text, nil))
-		key = append(key, title, text)
+		rules := strings.Join(shown, "\n")
+		row := fynewidget.NewSettingsRow(title, u.reason, nil)
+		row.SetWide(monoLabel(rules))
+		rows = append(rows, row)
+		key = append(key, title, u.reason, rules)
 	}
 	for _, f := range r.Findings {
 		title, text := diagFinding(f)
@@ -507,6 +509,10 @@ func diagUnknownRules(findings []string) []diagUnknown {
 			reason = locale.T("The core learns the name of the site from the first packets, here it is not known. The rule may fire or may not.")
 		case "the address of the domain is unknown":
 			reason = locale.T("The core does not know the address of the site here. The rule may fire or may not.")
+		case "the protocol of the connection is unknown":
+			reason = locale.T("The core learns the protocol from the first packets, here it is not known. The rule may fire or may not.")
+		case "the client of the connection is unknown":
+			reason = locale.T("The core learns the client (Chrome, Safari) from the first packets, here it is not known. The rule may fire or may not.")
 		}
 		at := -1
 		for i := range out {

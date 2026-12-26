@@ -104,6 +104,7 @@ var (
 	Clip     = themed("clip")
 	Lock     = themed("lock")
 	LockOpen = themed("lock-open")
+	Key      = themed("key")
 	Chat     = themed("chat")
 	Pin      = themed("mode-hold")
 	Cloud    = themed("cloud")

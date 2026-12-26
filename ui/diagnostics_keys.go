@@ -82,7 +82,12 @@ func clockResult(r nettools.Clock) []fyne.CanvasObject {
 	}
 	verdict := diagVerdict(locale.T("The clock is right"), widget.SuccessImportance)
 	if !*r.WithinLimit {
-		verdict = diagVerdict(locale.T("The clock is wrong"), widget.DangerImportance)
+		offset := time.Duration(*r.OffsetMs) * time.Millisecond
+		text := locale.Tf("The clock is ahead by %s", clockAmountText(offset))
+		if offset < 0 {
+			text = locale.Tf("The clock is behind by %s", clockAmountText(-offset))
+		}
+		verdict = diagVerdict(text, widget.DangerImportance)
 	}
 	source := locale.Tf("From %s", r.Server)
 	if r.Source == nettools.ClockHTTPS {
@@ -121,13 +126,16 @@ func clockText(s string) string {
 
 // clockOffsetText — «отстают на 42 с».
 func clockOffsetText(d time.Duration) string {
-	slow := d < 0
-	if slow {
-		d = -d
-	}
-	if d < time.Second {
+	switch {
+	case d < time.Second && d > -time.Second:
 		return locale.T("under a second")
+	case d < 0:
+		return locale.Tf("behind by %s", clockAmountText(-d))
 	}
+	return locale.Tf("ahead by %s", clockAmountText(d))
+}
+
+func clockAmountText(d time.Duration) string {
 	s := int(d.Seconds() + 0.5)
 	text := ""
 	switch {
@@ -140,10 +148,7 @@ func clockOffsetText(d time.Duration) string {
 	default:
 		text = locale.Plural("%d days", s/86400)
 	}
-	if slow {
-		return locale.Tf("behind by %s", text)
-	}
-	return locale.Tf("ahead by %s", text)
+	return text
 }
 
 // ─── ключи ───

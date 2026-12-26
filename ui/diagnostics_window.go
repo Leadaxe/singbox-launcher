@@ -82,7 +82,7 @@ func diagTools() []diagGroup {
 		}},
 		{locale.T("Keys and time"), []diagTool{
 			{diagToolTime, locale.T("Exact time"), icons.Waiting, newTimePage},
-			{diagToolKeys, locale.T("WireGuard keys"), icons.Lock, newKeysPage},
+			{diagToolKeys, locale.T("WireGuard keys"), icons.Key, newKeysPage},
 			{diagToolUUID, "UUID", icons.Random, newUUIDPage}, // l10n-exempt: a name
 		}},
 	}

@@ -182,6 +182,16 @@ func (p *exitsPage) start() {
 func (p *exitsPage) show(r nettools.ExitsReport, running bool) {
 	var out []fyne.CanvasObject
 	s := r.Summary
+	// Ответ с отказом (403) — связь есть, но сайт человеку не открылся.
+	opened, refused := 0, 0
+	for _, x := range r.Results {
+		switch {
+		case exitRefused(x):
+			refused++
+		case x.Outcome == nettools.OutcomeOK:
+			opened++
+		}
+	}
 	planned := s.Total
 	if planned > nettools.DefaultExitsLimit {
 		planned = nettools.DefaultExitsLimit
@@ -196,8 +206,12 @@ func (p *exitsPage) show(r nettools.ExitsReport, running bool) {
 		return
 	case running && s.Checked == 0:
 		out = append(out, diagVerdict(locale.T("Checking…"), widget.MediumImportance))
-	case s.Opened > 0:
-		out = append(out, diagVerdict(locale.Tf("Opens through %d of %d", s.Opened, s.Checked), widget.SuccessImportance))
+	case opened > 0 && refused > 0:
+		out = append(out, diagVerdict(locale.Tf("Opens through %d of %d, refused: %d", opened, s.Checked, refused), widget.SuccessImportance))
+	case opened > 0:
+		out = append(out, diagVerdict(locale.Tf("Opens through %d of %d", opened, s.Checked), widget.SuccessImportance))
+	case refused > 0:
+		out = append(out, diagVerdict(locale.Tf("Does not open through any server, refused: %d", refused), widget.DangerImportance))
 	case s.Checked > 0:
 		out = append(out, diagVerdict(locale.T("Does not open through any server"), widget.DangerImportance))
 	}
@@ -220,6 +234,10 @@ func (p *exitsPage) show(r nettools.ExitsReport, running bool) {
 	p.out.show(out...)
 }
 
+func exitRefused(r nettools.ExitResult) bool {
+	return r.Outcome == nettools.OutcomeOK && r.HTTPStatus != nil && *r.HTTPStatus >= 400
+}
+
 func exitRow(name string, r nettools.ExitResult) fyne.CanvasObject {
 	note, value, imp := "", locale.T("no"), widget.DangerImportance
 	if r.Outcome == nettools.OutcomeOK {
@@ -229,7 +247,7 @@ func exitRow(name string, r nettools.ExitResult) fyne.CanvasObject {
 		}
 		if r.HTTPStatus != nil {
 			note = locale.Tf("Answer %d", *r.HTTPStatus)
-			if *r.HTTPStatus >= 400 {
+			if exitRefused(r) {
 				note, imp = locale.Tf("The site refused: %d", *r.HTTPStatus), widget.WarningImportance
 			}
 		}

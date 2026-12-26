@@ -18,6 +18,7 @@ import (
 	"singbox-launcher/core"
 	"singbox-launcher/core/nettools"
 	"singbox-launcher/core/services"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/paths"
 	"singbox-launcher/internal/platform"
@@ -174,7 +175,7 @@ func TestZZTools(t *testing.T) {
 	w.Close()
 
 	w, _ = open(diagToolAddress, diagCoreReady, services.RouteMatch{Index: -1, Action: "route", Outbound: "direct-out", Chain: []string{"direct-out"}, Addresses: []string{"93.184.215.14"}, DNSServer: "dns-local",
-		NotEvaluated: []services.RouteRuleUnknown{{Index: 2, Rule: "wifi_ssid=Home", Reason: "the Wi-Fi network is not known"}, {Index: 3, Rule: "domain_suffix=example.com", Reason: "the domain of the connection is unknown"}, {Index: 5, Rule: "rule_set=geosite-ru", Reason: "the domain of the connection is unknown"}}})
+		NotEvaluated: []services.RouteRuleUnknown{{Index: 2, Rule: "protocol=bittorrent", Reason: "the protocol of the connection is unknown"}, {Index: 3, Rule: "domain_suffix=example.com", Reason: "the domain of the connection is unknown"}, {Index: 5, Rule: "rule_set=geosite-ru", Reason: "the domain of the connection is unknown"}}})
 	zzSave(t, w, pre+"06-address-default")
 	w.Close()
 	w, _ = open(diagToolAddress, diagCoreReady, services.RouteMatch{Index: 1, Rule: "rule_set=ads", RuleSet: "ads", Action: "reject", Addresses: []string{"93.184.215.14"}, DNSServer: "dns-local"})
@@ -227,6 +228,11 @@ func TestZZTools(t *testing.T) {
 		zzSave(t, w, fmt.Sprintf("%s3%d-dns-%s", pre, i, []string{"on", "off"}[i]))
 		if i == 0 {
 			w.Resize(fyne.NewSize(980, 1500))
+			for _, o := range test.LaidOutObjects(w.Content()) {
+				if b, ok := o.(*widget.Button); ok && b.Icon == icons.ChevronDown {
+					b.OnTapped()
+				}
+			}
 			zzSave(t, w, pre+"32-dns-tall")
 		}
 		w.Close()

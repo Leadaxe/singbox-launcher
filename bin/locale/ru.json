@@ -10065,9 +10065,6 @@
   "The clock is right": {
     "value": "Часы идут верно"
   },
-  "The clock is wrong": {
-    "value": "Часы идут неверно"
-  },
   "From %s": {
     "value": "По %s"
   },
@@ -10157,5 +10154,26 @@
   },
   "Rules not checked: %d": {
     "value": "Правила не проверены: %d"
+  },
+  "Opens through %d of %d, refused: %d": {
+    "value": "Открывается через %d из %d, отказов: %d"
+  },
+  "Does not open through any server, refused: %d": {
+    "value": "Не открывается ни через один сервер, отказов: %d"
+  },
+  "keep for %d s": {
+    "value": "хранить %d с"
+  },
+  "The clock is ahead by %s": {
+    "value": "Часы спешат на %s"
+  },
+  "The clock is behind by %s": {
+    "value": "Часы отстают на %s"
+  },
+  "The core learns the protocol from the first packets, here it is not known. The rule may fire or may not.": {
+    "value": "Протокол ядро узнаёт из первых пакетов, здесь он неизвестен. Это правило может сработать, а может и нет."
+  },
+  "The core learns the client (Chrome, Safari) from the first packets, here it is not known. The rule may fire or may not.": {
+    "value": "Клиента (Chrome, Safari) ядро узнаёт из первых пакетов, здесь он неизвестен. Это правило может сработать, а может и нет."
   }
 }

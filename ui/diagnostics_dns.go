@@ -228,7 +228,7 @@ func dnsAnswerRows(a nettools.DNSAnswer, changed func()) []fyne.CanvasObject {
 	for _, r := range a.Records {
 		line := fmt.Sprintf("%-5s  %s", r.Type, r.Value)
 		if r.TTL != nil {
-			line += "  " + locale.Tf("%d s", *r.TTL)
+			line += "  " + locale.Tf("keep for %d s", *r.TTL)
 		}
 		lines = append(lines, line)
 	}
@@ -239,10 +239,7 @@ func dnsAnswerRows(a nettools.DNSAnswer, changed func()) []fyne.CanvasObject {
 		lines = append(lines, f.Type+"  "+f.Error)
 	}
 	records := fynewidget.SettingsContent(monoLabel(strings.Join(lines, "\n")))
-	open := a.Source == nettools.SourceServer
-	if !open {
-		records.Hide()
-	}
+	records.Hide()
 	var toggle *widget.Button
 	icon := func() fyne.Resource {
 		if records.Visible() {
