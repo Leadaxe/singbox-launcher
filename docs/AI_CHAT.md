@@ -216,6 +216,8 @@ It cannot record the traffic of another machine.
 
 ## What leaves the computer, and when
 
+What the assistant takes, where it goes, who reads it and how long it is kept is in the [AI Policy](AI_POLICY.md).
+
 | Moment | What is sent | To whom |
 |---|---|---|
 | The chat is not opened, or neither a code nor an own model is set up | The AI chat sends nothing | — |
