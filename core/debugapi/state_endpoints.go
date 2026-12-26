@@ -231,11 +231,8 @@ func (s *Server) stateFullWith(w http.ResponseWriter, r *http.Request, acc state
 // patchRulesReq — body for PATCH /state/rules.
 //
 // mode=replace overwrites Rules[] wholesale; mode=append concatenates.
-// We intentionally don't support per-rule indexing — callers wanting
-// fine-grained edits should read /state/rules, mutate locally, then
-// PATCH replace. Keeps the mutation surface narrow and easy to reason
-// about; mirrors SPEC 050's mode="replace|append" pattern for
-// /state/custom_rules.
+// One rule is changed by PATCH /state/rule and moved by POST
+// /state/rules/move (state_rule_endpoints.go).
 type patchRulesReq struct {
 	Mode  string       `json:"mode"`
 	Rules []state.Rule `json:"rules"`
@@ -310,6 +307,15 @@ func (s *Server) stateRulesWith(w http.ResponseWriter, r *http.Request, acc stat
 		if !s.editState(w, acc, func(st *state.State) error {
 			before = len(st.Rules)
 			next := append([]state.Rule(nil), st.Rules...)
+			// Пропавшая цель, которая стояла и раньше, списку не мешает; у
+			// добавляемых правил прежних нет.
+			var old []state.Rule
+			if req.Mode == "replace" {
+				old = st.Rules
+			}
+			if err := stateedit.CheckNewRuleTargets(st, s.editTemplate(), old, req.Rules); err != nil {
+				return err
+			}
 			switch req.Mode {
 			case "replace":
 				next = req.Rules

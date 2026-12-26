@@ -29,6 +29,7 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
+	"singbox-launcher/core/services"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
@@ -263,7 +264,7 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 		if obj == nil {
 			return nil, errors.New(locale.T("rule must be a JSON object"))
 		}
-		if ruleHasNestedTarget(obj) {
+		if corestate.RuleHasNestedTarget(obj) {
 			return nil, errors.New(locale.T(addRuleNestedTargetText))
 		}
 		if a := corestate.RuleOwnAction(obj); a != "" {
@@ -343,7 +344,7 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 			srsOptionsRow.Hide()
 		} else if len(refs) > 0 {
 			srsOptionsRow.Show()
-			srsOptionsForm.SetModeLocked(ruleRefsHaveFile(refs))
+			srsOptionsForm.SetModeLocked(services.RuleRefsHaveFile(refs))
 		} else {
 			srsOptionsRow.Hide()
 		}
@@ -817,25 +818,6 @@ func ruleTargetName(body map[string]interface{}) string {
 	return a
 }
 
-// ruleHasNestedTarget — цель (outbound / action / method) стоит в
-// под-правиле группы: цель — только у корня (SPEC 188 §2).
-func ruleHasNestedTarget(body map[string]interface{}) bool {
-	found := false
-	corestate.WalkRuleTree(body, func(path []int, node map[string]interface{}, _ bool) bool {
-		if len(path) == 0 {
-			return true
-		}
-		for k := range node {
-			if corestate.IsRuleTargetKey(k) {
-				found = true
-				return false
-			}
-		}
-		return true
-	})
-	return found
-}
-
 // cloneRuleMap — глубокая копия тела (значения JSON).
 func cloneRuleMap(m map[string]interface{}) map[string]interface{} {
 	if m == nil {
@@ -944,19 +926,15 @@ func previewParts(rawParts func() ([]map[string]interface{}, bool, error)) []map
 	return parts
 }
 
-// conflictingRuleName — имя другого пользовательского правила с тем же
-// идентификатором (state.StableRuleID), что дало бы имя label; пусто — конфликта
-// нет. self — редактируемое правило, оно не сравнивается с собой.
+// conflictingRuleName — имя другого пользовательского правила, с которым
+// label дал бы один идентификатор; пусто — конфликта нет. self — редактируемое
+// правило, оно не сравнивается с собой.
 func conflictingRuleName(rules []*wizardmodels.RuleState, self *wizardmodels.RuleState, label string) string {
-	id := corestate.StableRuleID(corestate.Rule{Kind: corestate.RuleKindInline, Name: label})
+	var others []string
 	for _, rs := range rules {
-		if rs == nil || rs == self {
-			continue
-		}
-		other := strings.TrimSpace(rs.Rule.Label)
-		if other != "" && corestate.StableRuleID(corestate.Rule{Kind: corestate.RuleKindInline, Name: other}) == id {
-			return other
+		if rs != nil && rs != self {
+			others = append(others, rs.Rule.Label)
 		}
 	}
-	return ""
+	return corestate.RuleNameConflict(others, label)
 }

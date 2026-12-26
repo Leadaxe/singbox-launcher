@@ -126,27 +126,6 @@ func showEditPresetRefDialog(
 	// Колесо над полями двигает форму, а не уходит в поле.
 	wheel := components.NewWheelThrough()
 
-	isVarVisible := func(v *wizardtemplate.PresetVar) bool {
-		for _, ref := range v.If {
-			if !strings.EqualFold(getVarOrDefault(working, strings.TrimPrefix(ref, "@"), tplPreset), "true") {
-				return false
-			}
-		}
-		if len(v.IfOr) > 0 {
-			any := false
-			for _, ref := range v.IfOr {
-				if strings.EqualFold(getVarOrDefault(working, strings.TrimPrefix(ref, "@"), tplPreset), "true") {
-					any = true
-					break
-				}
-			}
-			if !any {
-				return false
-			}
-		}
-		return true
-	}
-
 	// JSON preview — просмотрщик JSON: обычный читаемый цвет, не disabled-grey,
 	// текст можно выделять и копировать. Изменять content юзер не может —
 	// JSONView только для чтения. Visual indicator "read-only" — иконка 🔒
@@ -172,7 +151,7 @@ func showEditPresetRefDialog(
 			if !ok {
 				continue
 			}
-			row.Hidden = !isVarVisible(v)
+			row.Hidden = !tplPreset.VarShown(v, working)
 			enabled := wizardbusiness.PresetVarEnabled(model, tplPreset, v, working)
 			if c := gateControls[v.Name]; c != nil {
 				if enabled {
@@ -476,7 +455,7 @@ func showEditPresetRefDialog(
 	}
 	saveButton.OnTapped = func() {
 		// SPEC 166: у text_list с `unique` дубли снимаются при сохранении.
-		uniqueTextListVars(tplPreset, working)
+		tplPreset.UniqueTextLists(working)
 		// SPEC 129 Н2–Н4 — общим правилом записи, а не своей копией: пустые,
 		// равные умолчанию и необъявленные имена не пишутся.
 		newVars, _, _ := corestate.NormalizeRecordVarMap(working,
@@ -686,28 +665,6 @@ func nodeRecordFieldLabel(name string) string {
 	return name
 }
 
-// uniqueTextListVars — дедуп значения text_list с `unique` в рабочей копии:
-// строки по одной, пустые отброшены, порядок первого появления (TEMPLATE_LANG
-// §2.1). Остальные переменные не трогаются.
-func uniqueTextListVars(tpl *wizardtemplate.Preset, working map[string]string) {
-	for _, v := range tpl.Vars {
-		if !v.Unique || v.Type != "text_list" {
-			continue
-		}
-		val, ok := working[v.Name]
-		if !ok {
-			continue
-		}
-		var lines []string
-		for _, line := range strings.Split(strings.ReplaceAll(val, "\r\n", "\n"), "\n") {
-			if t := strings.TrimSpace(line); t != "" {
-				lines = append(lines, t)
-			}
-		}
-		working[v.Name] = strings.Join(wizardtemplate.UniqueStrings(lines), "\n")
-	}
-}
-
 func warningsAsText(warns []build.ExpandWarning) string {
 	parts := make([]string, 0, len(warns))
 	for _, w := range warns {
@@ -718,56 +675,21 @@ func warningsAsText(warns []build.ExpandWarning) string {
 
 // getVarOrDefault — текущее значение или template default.
 func getVarOrDefault(working map[string]string, name string, tpl *wizardtemplate.Preset) string {
-	if v, ok := working[name]; ok && v != "" {
-		return v
-	}
-	for _, vv := range tpl.Vars {
-		if vv.Name == name {
-			return vv.Default
-		}
-	}
-	return ""
+	return tpl.FormValue(working, name)
 }
 
 // resolveDNSServerOptions — список доступных DNS-серверов для picker'а.
-// Учитывает explicit options whitelist, select="local"/"global" shortcut.
 func resolveDNSServerOptions(v *wizardtemplate.PresetVar, tpl *wizardtemplate.Preset, model *wizardmodels.WizardModel) []string {
-	if _, tags, ok := v.DecodeOptions(); ok && tags != nil {
-		return append([]string(nil), tags...)
-	}
-
-	var out []string
-
-	if v.Select == "local" {
-		for _, ds := range tpl.DNSServers {
-			out = append(out, ds.Tag)
-		}
-		sort.Strings(out)
-		return out
-	}
-
-	// "global" or omit → bundled ∪ template defaults.
-	for _, ds := range tpl.DNSServers {
-		out = append(out, ds.Tag)
-	}
+	var known []string
 	for _, raw := range model.DNSServers {
 		var srv map[string]interface{}
 		if err := json.Unmarshal(raw, &srv); err == nil {
 			if tag, ok := srv["tag"].(string); ok && tag != "" {
-				out = append(out, tag)
+				known = append(known, tag)
 			}
 		}
 	}
-	seen := make(map[string]bool, len(out))
-	dedup := make([]string, 0, len(out))
-	for _, t := range out {
-		if !seen[t] {
-			seen[t] = true
-			dedup = append(dedup, t)
-		}
-	}
-	sort.Strings(dedup)
-	return dedup
+	return tpl.DNSServerChoices(v, known)
 }
 
 // Ширина управления справа в строке формы пресета.
