@@ -269,6 +269,8 @@ type groupForm struct {
 	// вкладки «Members · N».
 	onMembersCount func(n int)
 
+	// was — группа, с которой окно открыто.
+	was     *corestate.AutoGroup
 	members []corestate.NodeLink
 	cands   []groupMemberCandidate
 	lookup  map[string]groupMemberCandidate
@@ -314,7 +316,7 @@ func (f *groupForm) Load(tag string, g *corestate.AutoGroup) {
 	f.tagEntry.SetText(tag)
 	f.tagEntry.OnChanged = handler
 
-	f.members = nil
+	f.was, f.members = g, nil
 	var strategy *corestate.AutoStrategy
 	if g != nil {
 		f.members = append([]corestate.NodeLink(nil), g.Members...)
@@ -325,17 +327,9 @@ func (f *groupForm) Load(tag string, g *corestate.AutoGroup) {
 	f.rebuildMembers()
 }
 
-// Collect читает форму в группу. Ручная группа — всегда urltest: ручной
-// selector — это Направление.
+// Collect читает форму в группу.
 func (f *groupForm) Collect() *corestate.AutoGroup {
-	g := &corestate.AutoGroup{
-		GroupType: "urltest",
-		Members:   append([]corestate.NodeLink(nil), f.members...),
-	}
-	if a := f.autoForm.Collect(); a != nil {
-		g.Strategy = *a
-	}
-	return g
+	return stateedit.GroupFromForm(f.was, f.members, f.autoForm.Collect())
 }
 
 // MembersTabTitle — заголовок вкладки состава: «Members · N».

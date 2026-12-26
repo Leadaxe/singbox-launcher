@@ -113,6 +113,16 @@ func GroupDirectionNames(d *configtypes.Direction) []string {
 	return []string{d.Tag}
 }
 
+// GroupFromForm — запись группы из окна: состав и автовыбор формы. was — группа,
+// с которой окно открыто.
+func GroupFromForm(was *state.AutoGroup, members []state.NodeLink, strategy *state.AutoStrategy) *state.AutoGroup {
+	g := &state.AutoGroup{GroupType: "urltest", Members: append([]state.NodeLink(nil), members...)}
+	if strategy != nil {
+		g.Strategy = *strategy
+	}
+	return g
+}
+
 // ── Цели членов ──────────────────────────────────────────────────
 
 // memberTargets — на что группа может сослаться в этом состоянии.
