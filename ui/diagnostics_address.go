@@ -61,7 +61,7 @@ type addressPage struct {
 	history  *diagHistoryBlock
 	scroll   *container.Scroll
 
-	routeAsked bool // путь этого адреса просили: он показан или считается
+	filling    bool // адрес ставит окно, а не человек: путь не считается
 	routeRun   int  // номер расчёта: новый отменяет прежний
 	routeStop  context.CancelFunc
 	routeShown string // что стоит в блоке «куда пойдёт», чтобы не рисовать то же
@@ -169,7 +169,9 @@ func newAddressPage(w *diagWindow) diagPage {
 		content: p.scroll,
 		shown: func() {
 			if w.site != "" && w.site != p.urlField.Text {
+				p.filling = true
 				p.urlField.SetText(w.site)
+				p.filling = false
 			}
 			if p.routeShown == "" {
 				p.resetRoute()
@@ -213,7 +215,7 @@ func (p *addressPage) addressEdited(text string) {
 	p.w.site = strings.TrimSpace(text)
 	p.edited()
 	p.resetRoute()
-	if picked {
+	if picked && !p.filling {
 		p.askRoute()
 	}
 }
@@ -247,9 +249,7 @@ func (p *addressPage) setProgram(path string) {
 	p.app = path
 	p.showProgram()
 	p.edited()
-	if p.routeAsked {
-		p.askRoute()
-	}
+	p.resetRoute()
 }
 
 func (p *addressPage) showProgram() {
@@ -295,10 +295,10 @@ func (p *addressPage) dropRoute() {
 	}
 }
 
-// resetRoute — прежний путь к новому адресу не относится: в блоке кнопка.
+// resetRoute — человек что-то поменял, прежний путь к этому не относится: в
+// блоке снова кнопка.
 func (p *addressPage) resetRoute() {
 	p.dropRoute()
-	p.routeAsked = false
 	if p.closed {
 		return
 	}
@@ -309,10 +309,14 @@ func (p *addressPage) resetRoute() {
 	case strings.TrimSpace(p.urlField.Text) == "":
 		p.showRouteText(locale.T("Enter a site to see where it goes"))
 	default:
-		p.showWhere("?", fynewidget.SettingsContent(container.NewVBox(
-			diagLeft(widget.NewButton(locale.T("Show the way"), p.askRoute)),
-			diagnosticsCaption(locale.T("The site is not opened, only a DNS query goes out")))))
+		p.showWhere("?", p.routeButton())
 	}
+}
+
+func (p *addressPage) routeButton() fyne.CanvasObject {
+	return fynewidget.SettingsContent(container.NewVBox(
+		diagLeft(widget.NewButton(locale.T("Show the way"), p.askRoute)),
+		diagnosticsCaption(locale.T("The site is not opened, only a DNS query goes out"))))
 }
 
 // askRoute считает путь; новый расчёт отменяет прежний.
@@ -327,7 +331,6 @@ func (p *addressPage) askRoute() {
 	}
 	setDiagError(p.errL, "")
 	p.dropRoute()
-	p.routeAsked = true
 	p.countRoute(p.routeRun, link)
 }
 
@@ -400,7 +403,7 @@ func (p *addressPage) showRoute(r nettools.RouteReport, owners map[string]core.R
 		if r.Outcome == nettools.OutcomeBusy {
 			note = locale.T("Too many checks at once, try again")
 		}
-		p.showWhere("!"+note, fynewidget.NewSettingsRow(locale.T("The way is not known"), note, nil))
+		p.showWhere("!"+note, fynewidget.NewSettingsRow(locale.T("The way is not known"), note, nil), p.routeButton())
 		return
 	}
 	name, note := locale.T("Through the VPN"), ""
@@ -708,7 +711,9 @@ func (p *addressPage) showSaved(e *diagHistoryEntry) {
 		return
 	}
 	p.headersField.SetText(s.Headers)
+	p.filling = true
 	p.urlField.SetText(s.Link)
+	p.filling = false
 	p.depth.SetSelectedIndex(s.Depth)
 	p.fresh.SetChecked(s.Fresh)
 	p.device.SetText(s.Device)
