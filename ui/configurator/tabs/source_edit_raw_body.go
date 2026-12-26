@@ -163,7 +163,7 @@ func appendRawBodySection(body *fyne.Container, subURL string, id subscription.S
 					// разовый запрос диагностики, а счётчики ошибок подписки
 					// ведёт fetch-конвейер, и подмешивать в них ручной
 					// просмотр значило бы портить её историю.
-					status.SetText(locale.Tf("Fetch failed: %s", err.Error()))
+					status.SetText(locale.Tf("Fetch failed: %s", subscription.FetchReasonText(err.Error(), subURL)))
 					return
 				}
 				// RawBody — байты ДО декодирования: «как есть» это именно они.

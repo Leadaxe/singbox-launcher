@@ -21,6 +21,7 @@ import (
 	"singbox-launcher/core/build"
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/nodeflow"
+	"singbox-launcher/core/config/subscription"
 	"singbox-launcher/core/state"
 	"singbox-launcher/core/template"
 	"singbox-launcher/internal/debuglog"
@@ -271,7 +272,7 @@ const subUpdateStatusErr = "err"
 // не было вовсе, вторая половина опускается — врать про несуществующую дату
 // хуже, чем не сказать.
 func lastFetchFailedReason(st *state.SubUpdateStatus) string {
-	msg := locale.T(strings.TrimSpace(st.LastErrorMsg))
+	msg := subscription.FetchReasonText(st.LastErrorMsg, st.URLAtFetch)
 	if msg == "" {
 		msg = locale.T(reportReasonNotStoredText)
 	}

@@ -11570,5 +11570,140 @@
   },
   "rewrite.%s: the name of an option is empty": {
     "value": "rewrite.%s: у настройки пустое имя"
+  },
+  "DNS error: cannot resolve hostname (%s)": {
+    "value": "имя сервера не найдено (%s)"
+  },
+  "DNS server %d: invalid JSON: %s": {
+    "value": "DNS-сервер %d: это не JSON: %s"
+  },
+  "DNS server %d: missing tag": {
+    "value": "DNS-сервер %d: нет тега"
+  },
+  "Network error: %s": {
+    "value": "%s"
+  },
+  "Network error: cannot connect to server": {
+    "value": "сервер не отвечает"
+  },
+  "Network timeout: connection timed out": {
+    "value": "сервер не ответил вовремя"
+  },
+  "Provider reports the device limit has been reached. Open the support link below to free a slot.": {
+    "value": "Провайдер сообщает, что достигнут предел числа устройств. Откройте ссылку поддержки ниже, чтобы освободить место."
+  },
+  "Request canceled": {
+    "value": "запрос отменён"
+  },
+  "Request timeout: operation took too long": {
+    "value": "сервер не ответил вовремя"
+  },
+  "Unknown network error": {
+    "value": "неизвестная ошибка сети"
+  },
+  "at least one DNS server is required": {
+    "value": "нужен хотя бы один DNS-сервер"
+  },
+  "at least one enabled DNS server is required": {
+    "value": "нужен хотя бы один включённый DNS-сервер"
+  },
+  "create request: %s": {
+    "value": "неверный адрес подписки: %s"
+  },
+  "decode subscription: %s": {
+    "value": "ответ — не подписка: %s"
+  },
+  "decoded content contains invalid UTF-8 sequences": {
+    "value": "внутри не текст"
+  },
+  "decoded content is empty": {
+    "value": "внутри пусто"
+  },
+  "default domain resolver %q must be an enabled server tag": {
+    "value": "резолвер адресов %q должен быть включённым DNS-сервером"
+  },
+  "dns rule %d: server %q is missing or disabled": {
+    "value": "DNS-правило %d: сервера %q нет или он выключен"
+  },
+  "dns.final %q must be an enabled server tag": {
+    "value": "DNS-сервер по умолчанию %q должен быть включённым сервером"
+  },
+  "duplicate DNS tag: %s": {
+    "value": "тег DNS-сервера повторяется: %s"
+  },
+  "empty subscription body": {
+    "value": "сервер подписки прислал пустой ответ"
+  },
+  "subscription: empty body": {
+    "value": "сервер подписки прислал пустой ответ"
+  },
+  "expected JSON object or array": {
+    "value": "нужен объект или список JSON"
+  },
+  "failed to decode base64 content: %s": {
+    "value": "в нём нет ни ссылок, ни base64 (%s)"
+  },
+  "fetch subscription: %s": {
+    "value": "подписка не загрузилась: %s"
+  },
+  "field \"rules\": expected JSON array": {
+    "value": "поле \"rules\" должно быть списком"
+  },
+  "line %d: expected JSON object": {
+    "value": "строка %d: нужен объект JSON"
+  },
+  "network error: %s": {
+    "value": "нет связи с сервером подписки: %s"
+  },
+  "read body: %s": {
+    "value": "ответ сервера подписки оборвался: %s"
+  },
+  "rules[%d]: expected JSON object": {
+    "value": "rules[%d]: нужен объект JSON"
+  },
+  "subscription URL returned JSON configuration instead of subscription list (base64 or plain text links)": {
+    "value": "по адресу лежит JSON-конфиг, а не список серверов"
+  },
+  "subscription body exceeds %d bytes": {
+    "value": "ответ сервера подписки больше %d байт"
+  },
+  "subscription body yielded no nodes (%d record(s) degraded)": {
+    "value": "в ответе нет ни одного годного сервера (не прочитано записей: %d)"
+  },
+  "subscription content is empty": {
+    "value": "ответ пуст"
+  },
+  "subscription parser returned no material": {
+    "value": "подписку не удалось разобрать"
+  },
+  "subscription provider reports HWID/device limit reached": {
+    "value": "провайдер сообщает, что достигнут предел числа устройств"
+  },
+  "subscription provider returned empty body with announce header": {
+    "value": "провайдер прислал сообщение вместо серверов"
+  },
+  "subscription server returned status %d": {
+    "value": "сервер подписки ответил кодом %d"
+  },
+  "subscription server returned status %d (client error)": {
+    "value": "сервер подписки ответил кодом %d (запрос не принят)"
+  },
+  "subscription server returned status %d (forbidden — provider blocked this request (token, IP, or region))": {
+    "value": "сервер подписки ответил кодом %d (доступ закрыт: провайдер не пускает по ключу, IP или региону)"
+  },
+  "subscription server returned status %d (gone — this subscription URL is retired)": {
+    "value": "сервер подписки ответил кодом %d (этот адрес подписки больше не действует)"
+  },
+  "subscription server returned status %d (not found — subscription URL may have moved)": {
+    "value": "сервер подписки ответил кодом %d (не найдено: адрес подписки мог смениться)"
+  },
+  "subscription server returned status %d (rate limited — try again later)": {
+    "value": "сервер подписки ответил кодом %d (слишком много запросов, попробуйте позже)"
+  },
+  "subscription server returned status %d (server error — subscription provider is having issues)": {
+    "value": "сервер подписки ответил кодом %d (неполадки у провайдера)"
+  },
+  "subscription server returned status %d (unauthorized — subscription token may have expired)": {
+    "value": "сервер подписки ответил кодом %d (доступ не подтверждён: срок ключа подписки мог истечь)"
   }
 }

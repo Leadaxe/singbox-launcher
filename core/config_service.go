@@ -158,7 +158,7 @@ func subscriptionsResultMessage(refresh subscriptionsRefresh, result *config.Out
 	switch {
 	case refresh.NoneRefreshed():
 		msg = locale.Tf("Subscriptions were not refreshed: 0/%d sources OK (%d failed). Last error: %s",
-			refresh.Total(), refresh.Failed, refresh.LastError)
+			refresh.Total(), refresh.Failed, refresh.lastReasonText())
 	case refresh.Total() == 0 || result == nil:
 		msg = locale.T("Subscriptions refreshed.")
 	case refresh.Failed == 0:
