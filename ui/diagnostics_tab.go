@@ -16,6 +16,7 @@ import (
 	"github.com/txthinking/socks5"
 
 	"singbox-launcher/core"
+	"singbox-launcher/core/services"
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
@@ -269,7 +270,13 @@ func CreateDiagnosticsTab(ac *core.AppController) fyne.CanvasObject {
 	if mesaBtn != nil {
 		actions.Add(mesaBtn)
 	}
+	tools := fynewidget.NewSettingsRow(locale.T("Checks and tools"),
+		locale.T("Where a site goes, which server opens it, DNS, network quality, exact time, keys."),
+		widget.NewButtonWithIcon(locale.T("Open"), icons.Diagnostics, func() {
+			openCoreDiagnosticsWindow(ac, core.CoreTarget{Scope: services.ScopeLocal}, locale.T("This computer"))
+		}))
 	return container.NewPadded(fynewidget.NewSettingsBlock("",
+		tools,
 		fynewidget.SettingsContent(actions),
 		ipServicesRow,
 	))
