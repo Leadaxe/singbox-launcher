@@ -77,7 +77,7 @@ func showPurgeDialog(ac *core.AppController, plan paths.PurgePlan, daemonHint st
 	intro := widget.NewLabel(locale.T("The following will be deleted. The program folder itself is not touched — delete it yourself afterwards."))
 	intro.Wrapping = fyne.TextWrapWord
 
-	list := container.NewVBox()
+	list, listRoot := fynewidget.NewSections()
 	checks := make([]*widget.Check, len(plan.Items))
 	oldCopyStays := false // источник миграции в защищённой папке пропущен
 	for i, it := range plan.Items {
@@ -153,7 +153,7 @@ func showPurgeDialog(ac *core.AppController, plan paths.PurgePlan, daemonHint st
 		list.Add(container.NewBorder(nil, nil, container.NewVBox(networkCheck), nil, lines))
 	}
 
-	scroll := container.NewVScroll(list)
+	scroll := container.NewVScroll(listRoot)
 	scroll.SetMinSize(fyne.NewSize(520, 240))
 
 	var bottom fyne.CanvasObject

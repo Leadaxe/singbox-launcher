@@ -313,7 +313,7 @@ func (f *chainForm) Content() fyne.CanvasObject {
 
 	advanced := fynewidget.NewFoldBlock(locale.T("Advanced"), interruptRow, fynewidget.SettingsContent(f.rewrite.Content()))
 	return container.New(fynewidget.CardsLayout(), fynewidget.GroupCards(append(head,
-		f.hopsBox, container.NewCenter(addBtn), widget.NewSeparator(), advanced.SettingsBlock))...)
+		f.hopsBox, container.NewCenter(addBtn), widget.NewSeparator(), advanced.Block))...)
 }
 
 // rebuildHops перерисовывает список позиций.

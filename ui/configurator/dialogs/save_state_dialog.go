@@ -31,6 +31,7 @@ import (
 
 	corestate "singbox-launcher/core/state"
 	internaldialogs "singbox-launcher/internal/dialogs"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
 )
@@ -110,9 +111,10 @@ func ShowSaveStateDialog(presenter *wizardpresentation.WizardPresenter, opts Sav
 
 	// Чекбокс «сделать текущим». Без state.json выбор мнимый: снимок сам по
 	// себе не даёт config.json (#122), поэтому чекбокс включён и заблокирован.
-	var makeCurrentCheck *widget.Check
+	var makeCurrentRow *fynewidget.SettingsRow
+	var makeCurrentCheck *fynewidget.Switch
 	if opts.OfferMakeCurrent {
-		makeCurrentCheck = widget.NewCheck(locale.T("Make it the current state and rebuild config"), nil)
+		makeCurrentRow, makeCurrentCheck = fynewidget.NewSwitchRow(locale.T("Make it the current state and rebuild config"), "", nil)
 		makeCurrentCheck.SetChecked(true)
 		if !presenter.GetStateStore().StateExists("") {
 			makeCurrentCheck.Disable()
@@ -143,16 +145,15 @@ func ShowSaveStateDialog(presenter *wizardpresentation.WizardPresenter, opts Sav
 	saveButton.Importance = widget.HighImportance
 
 	// Fields container
-	fieldsContainer := container.NewVBox(
-		widget.NewLabel(locale.T("State ID:")),
-		idEntry,
-		widget.NewLabel(locale.T("Comment:")),
-		container.NewScroll(commentEntry),
-		warningLabel,
-	)
-	if makeCurrentCheck != nil {
-		fieldsContainer.Add(makeCurrentCheck)
+	commentEntry.SetMinRowsVisible(3)
+	rows := []fyne.CanvasObject{
+		fynewidget.NewWideRow(locale.T("State ID:"), "", idEntry),
+		fynewidget.NewWideRow(locale.T("Comment:"), "", commentEntry),
 	}
+	if makeCurrentRow != nil {
+		rows = append(rows, makeCurrentRow)
+	}
+	fieldsContainer := container.NewVBox(fynewidget.NewSettingsBlock("", rows...), warningLabel)
 
 	// Buttons container (без cancelButton - он будет через dismissText)
 	buttonsContainer := container.NewHBox(

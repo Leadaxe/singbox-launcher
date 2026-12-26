@@ -132,6 +132,13 @@ func ReconcileDNSRuleOrder(m *WizardModel) {
 	for i := range m.PresetRefs {
 		if !presetSeen[i] && presetHasDNSRuleInModel(m, m.PresetRefs[i].Ref) {
 			at := state.PresetDNSSlotIndex(len(kept), presetRefNum(m.PresetRefs[i]), slotNum)
+			// Последним в блок, а не в конец списка: иначе блок съехал бы под
+			// правила, которые стоят ниже него.
+			for j := len(kept) - 1; at == len(kept) && j >= 0; j-- {
+				if kept[j].Kind == DNSSlotKindPresetRef {
+					at = j + 1
+				}
+			}
 			kept = append(kept, DNSRuleSlot{})
 			copy(kept[at+1:], kept[at:])
 			kept[at] = DNSRuleSlot{Kind: DNSSlotKindPresetRef, Index: i}

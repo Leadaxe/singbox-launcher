@@ -200,6 +200,7 @@
 | root `main` | Flags, layout, OpenGL check, controller, single instance, event loop. |
 | `contract` | The contract with LxBox: registry, schemas, corpus, documents; embeds the registry into the program. |
 | `contract/tools/gendocs` | Generates `contract/docs/generated` from the registry. |
+| `tools/idlemachine` | CI: a fake remote machine for the check of redraws at rest. |
 | `tools/l10n/l10n_check` | CI: every `locale.T` key has a translation, no extra ones. |
 | `tools/l10n/hardcoded_check` | CI: visible text does not go past `internal/locale`. |
 | `tools/paths_guard` | CI: nothing writes into AppDir. |
@@ -207,3 +208,21 @@
 | `tools/win7guard` | CI: common code has nothing newer than Go 1.20. |
 | `build/win7stub/go-fyne-pretty-view` | Empty replacement of the JSON-view library for the Windows 7 build. |
 | `third_party/fyne-tooltip` | Copy of the tooltip library (BSD-3-Clause) with one change: a tooltip appears after 1.5 seconds. |
+
+## The launcher at rest
+
+What the launcher does when nobody touches it, and what keeps it cheap (measured on 2026-12-26 with Fyne 2.8.5).
+
+**The rule: no change — no `Refresh`.** Fyne cannot repaint a part of a window: any `Refresh` or `SetText` of any object draws the whole window, and `Label.SetText` does not compare the text. A poll on a timer therefore compares the answer with what is on the screen and returns if they match. The list of servers does it in `refreshChangedRows` (`ui/proxy_list_panel.go`). The refresh icon of the **Remote** tab that faded all the time cost a third of a core because of this.
+
+**The floor is the main loop of Fyne.** It asks the system for events 60 times a second, for a hidden window too. Share of one core on an Apple M runner of GitHub Actions, 60 seconds, one or two measurements per line:
+
+| | Share |
+|---|---|
+| Empty Fyne window | 1.0–1.2 % |
+| Launcher, any tab, focused or not | 1.0–1.75 % |
+| Launcher, window hidden in the tray | 1.65 % |
+
+**The check.** `gh workflow run ci.yml --ref <branch> -f run_mode=idle` opens every section and counts the frames at rest, without a machine and with a fake one; it is a part of `run_mode=tests` too. How it works and how to see who redraws is written in `build/check_idle_redraws.py`.
+
+**Rejected: a fork of Fyne that waits for events instead of asking for them.** At rest the loop slept in `glfw.WaitEventsTimeout`, and events, `fyne.Do` and animations woke it. An empty window took 0.15 % instead of 1.1 %, the launcher in focus 0.47 % instead of 1.0–1.3 %. On Linux updates reached the screen in 10–12 ms and animations kept 60 frames a second. The tray, macOS, Windows and the sleep of the computer were not checked. The owner decided on 2026-12-26 that 1–1.5 % is acceptable: the gain is not worth a fork that has to be moved to every new Fyne.

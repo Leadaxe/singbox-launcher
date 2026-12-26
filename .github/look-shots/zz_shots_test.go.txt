@@ -14,6 +14,7 @@ import (
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
+	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
 	"singbox-launcher/api"
 	"singbox-launcher/core"
@@ -214,9 +215,32 @@ func TestZZ(t *testing.T) {
 				test.Pump(300 * time.Millisecond)
 				zzTapRow(x, "Subscription", "Подписка")
 				zzShot(t, x, pre+"sources-back")
+				zzTabs(x.Content()).SelectIndex(0)
+				wizard := x
+				for _, step := range []struct {
+					tab  int
+					text string
+				}{{0, "Add"}, {0, "Get free WARP servers"}, {2, "Add Rule"}, {2, "Add from library"}, {3, "Add"}, {3, "Add Rule"}, {4, "Add mixin"}, {5, "Add mixin"}, {6, "Add mixin"}} {
+					step := step
+					grab(fmt.Sprintf("open-%d-%s", step.tab, strings.ReplaceAll(step.text, " ", "")), func() {
+						zzTabs(wizard.Content()).SelectIndex(step.tab)
+						test.Pump(200 * time.Millisecond)
+						zzPress(wizard, locale.T(step.text))
+					})
+				}
+				zzTabs(x.Content()).SelectIndex(0)
 				zzBig(t, x, root)
 				break
 			}
+			dialogShot := func(name string, show func()) {
+				show()
+				test.Pump(300 * time.Millisecond)
+				zzShot(t, w, pre+name)
+				for w.Canvas().Overlays().Top() != nil {
+					w.Canvas().Overlays().Remove(w.Canvas().Overlays().Top())
+				}
+			}
+			dialogShot("dialog-ping", func() { showPingTestSettings(ac, func(string) {}) })
 			zzMachines(t, app, ac, pre)
 			d := services.RemoteDaemon{ID: "router", Name: "Router", Addr: "127.0.0.1:1", GOOS: "linux", GOARCH: "arm64"}
 			grab("source", func() { configurator.ShowConfigWizardOpenSource(w, "🇯🇵 Tokyo") })
@@ -285,6 +309,23 @@ func zzPaste(x fyne.Window, text string) {
 	}
 	for _, o := range objects {
 		if b, ok := o.(*widget.Button); ok && b.Text == locale.T("Add") {
+			b.OnTapped()
+			return
+		}
+	}
+}
+
+// zzPress presses the first button with these words.
+func zzPress(x fyne.Window, text string) {
+	for _, o := range test.LaidOutObjects(x.Content()) {
+		var b *widget.Button
+		switch v := o.(type) {
+		case *widget.Button:
+			b = v
+		case *ttwidget.Button:
+			b = &v.Button
+		}
+		if b != nil && b.Text == text && b.OnTapped != nil {
 			b.OnTapped()
 			return
 		}

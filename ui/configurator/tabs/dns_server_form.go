@@ -116,9 +116,10 @@ type dnsServerForm struct {
 	endpointSelect  *widget.Select
 	endpointEntry   *widget.Entry
 	endpointWidget  fyne.CanvasObject
-	acceptDefaultRs *widget.Check
+	acceptDefaultRs *fynewidget.Switch
 
-	rows    map[string]fyne.CanvasObject
+	rows    map[string]*fynewidget.SettingsRow
+	block   *fynewidget.SettingsBlock
 	content *fyne.Container
 
 	// base — тело сервера, загруженное в форму. Collect начинает С НЕГО и
@@ -161,7 +162,7 @@ type dnsServerForm struct {
 // (сервер, резолвящий собственное имя, вешает старт).
 func newDNSServerForm(p *wizardpresentation.WizardPresenter, selfTag string) *dnsServerForm {
 	f := &dnsServerForm{
-		rows:         map[string]fyne.CanvasObject{},
+		rows:         map[string]*fynewidget.SettingsRow{},
 		enabledByTag: dnsEnabledByTag(p.Model().DNSServers),
 		varValues:    dnsVarValuesFor(p.Model(), selfTag),
 	}
@@ -212,7 +213,7 @@ func newDNSServerForm(p *wizardpresentation.WizardPresenter, selfTag string) *dn
 	// а убирается совсем — погашенная кнопка занимает строку и предлагает
 	// действие, которого нет.
 	f.membersAddRow = container.NewHBox(f.membersAddBtn)
-	f.rows["members"] = dnsFormRow(locale.T("Members"),
+	f.rows["members"] = fynewidget.NewWideRow(locale.T("Members"), "",
 		container.NewVBox(f.membersBox, f.membersAddRow))
 	// Tailscale: endpoint — тег УЗЛА, а не DNS-сервера, поэтому список
 	// берётся из пула узлов, а не из model.DNSServers.
@@ -225,9 +226,8 @@ func newDNSServerForm(p *wizardpresentation.WizardPresenter, selfTag string) *dn
 		f.endpointEntry.SetPlaceHolder("tailscale") // l10n-exempt: sample tag
 		f.endpointWidget = f.endpointEntry
 	}
-	f.acceptDefaultRs = widget.NewCheck(locale.T("Also use the system resolvers"), nil)
 	f.rows["endpoint"] = dnsFormRow(locale.T("Tailnet node"), f.endpointWidget)
-	f.rows["accept_default_resolvers"] = dnsFormRow("", f.acceptDefaultRs)
+	f.rows["accept_default_resolvers"], f.acceptDefaultRs = fynewidget.NewSwitchRow(locale.T("Also use the system resolvers"), "", nil)
 
 	f.rows["mode"] = dnsFormRow(locale.T("Mode"), f.modeSelect)
 	f.rows["error_ttl"] = dnsFormRow(locale.T("Error TTL"), f.errorTTLEntry)
@@ -236,7 +236,7 @@ func newDNSServerForm(p *wizardpresentation.WizardPresenter, selfTag string) *dn
 	f.rows["type"] = dnsFormRow(locale.T("Type"), f.typeSelect)
 	f.rows["tag"] = dnsFormRow(locale.T("Tag"), f.tagEntry)
 
-	f.content = container.NewVBox(
+	f.block = fynewidget.NewSettingsBlock("",
 		f.rows["type"],
 		f.rows["tag"],
 		f.rows["server"], f.rows["port"], f.rows["path"], f.rows["sni"],
@@ -244,6 +244,7 @@ func newDNSServerForm(p *wizardpresentation.WizardPresenter, selfTag string) *dn
 		f.rows["members"], f.rows["mode"], f.rows["error_ttl"], f.rows["win_ttl"],
 		f.rows["endpoint"], f.rows["accept_default_resolvers"],
 	)
+	f.content = fynewidget.NewCards(f.block)
 
 	// Обработчик ПОСЛЕ установки значения.
 	f.typeSelect.SetSelected(dnsTypeUDP)
@@ -272,11 +273,7 @@ func (f *dnsServerForm) syncRows() {
 
 	show := func(key string, on bool) {
 		if o := f.rows[key]; o != nil {
-			if on {
-				o.Show()
-			} else {
-				o.Hide()
-			}
+			o.Hidden = !on
 		}
 	}
 	show("server", plain)
@@ -295,7 +292,7 @@ func (f *dnsServerForm) syncRows() {
 	show("mode", group)
 	show("error_ttl", group)
 	show("win_ttl", group)
-	f.content.Refresh()
+	f.block.Refresh()
 }
 
 // SetReadOnly блокирует поля формы, оставляя их читаемыми.
@@ -316,18 +313,13 @@ func (f *dnsServerForm) SetReadOnly() {
 		if !ok || row == nil {
 			return
 		}
-		border, ok := row.(*fyne.Container)
-		if !ok || len(border.Objects) == 0 {
-			return
-		}
 		if value == "" {
 			value = "—"
 		}
 		lbl := widget.NewLabel(value)
 		lbl.Wrapping = fyne.TextWrapWord
-		// Objects[0] у Border — центральный объект (само поле).
-		border.Objects[0] = lbl
-		border.Refresh()
+		row.SetControl(fynewidget.FixedWidth(sourceFieldWidth, lbl))
+		row.Refresh()
 	}
 
 	replace("server", f.serverEntry.Text)
@@ -700,11 +692,8 @@ func (f *dnsServerForm) pickMember(p *wizardpresentation.WizardPresenter, selfTa
 		}, w)
 }
 
-func dnsFormRow(label string, field fyne.CanvasObject) fyne.CanvasObject {
-	const labelWidth = 170 // «Имя сервера TLS (SNI)» в 150 налезало на поле
-	l := widget.NewLabel(label)
-	box := container.NewGridWrap(fyne.NewSize(labelWidth, l.MinSize().Height), l)
-	return container.NewBorder(nil, nil, box, nil, field)
+func dnsFormRow(label string, field fyne.CanvasObject) *fynewidget.SettingsRow {
+	return sourceFieldRow(label, field)
 }
 
 func orNone(s string) string {

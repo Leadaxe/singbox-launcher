@@ -9,6 +9,7 @@ import (
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
 
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 )
 
@@ -168,14 +169,14 @@ func shown(form *NodeForm, e *widget.Entry) bool {
 					return true
 				}
 			}
-		case *widget.Accordion:
-			for _, it := range v.Items {
-				if it.Open && inside(it.Detail) {
+		case *container.Scroll:
+			return inside(v.Content)
+		case *fynewidget.SettingsBlock, *fynewidget.SettingsRow:
+			for _, child := range test.WidgetRenderer(v.(fyne.Widget)).Objects() {
+				if inside(child) {
 					return true
 				}
 			}
-		case *container.Scroll:
-			return inside(v.Content)
 		}
 		return false
 	}

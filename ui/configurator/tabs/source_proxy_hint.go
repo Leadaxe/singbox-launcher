@@ -117,13 +117,12 @@ func addAsProxyContent(src *corestate.Source, link string) (fyne.CanvasObject, f
 	line(address)
 	line(locale.T("Replaces the subscription entry in the list."))
 	if !proxyOverTLS(link) {
-		return box, func() bool { return false }
+		return fynewidget.NewSettingsBlock("", fynewidget.SettingsContent(box)), func() bool { return false }
 	}
 	if wizardbusiness.ProxyCertCheckFailed(src) {
 		box.Add(fynewidget.NewLevelLabel(locale.T("The server certificate did not pass verification. While verification is on, this proxy will not connect."), widget.WarningImportance))
 	}
-	skip := widget.NewCheck(locale.T("Do not verify the certificate"), nil)
-	box.Add(skip)
-	line(locale.T("If turned on, someone on the network could pose as this proxy and see your username, password and unencrypted traffic."))
-	return box, func() bool { return skip.Checked }
+	row, skip := fynewidget.NewSwitchRow(locale.T("Do not verify the certificate"),
+		locale.T("If turned on, someone on the network could pose as this proxy and see your username, password and unencrypted traffic."), nil)
+	return fynewidget.NewSettingsBlock("", fynewidget.SettingsContent(box), row), func() bool { return skip.Checked }
 }

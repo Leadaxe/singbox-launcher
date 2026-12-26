@@ -421,7 +421,7 @@ func buildPairingTab(c *serviceTabCtx) fyne.CanvasObject {
 		serviceAdd(box, serviceVBox(
 			serviceStepTitle(serviceNumbered(2, locale.T("Paste what it printed"))),
 			c.v.wheel.Wrap(container.NewBorder(nil, nil, nil, f.btn, f.invite)),
-			f.advanced,
+			f.advanced.Block,
 			f.status,
 		))
 	}
@@ -501,19 +501,18 @@ func buildReferenceTab(c *serviceTabCtx) fyne.CanvasObject {
 	case !s.PassportAt.IsZero():
 		pathsTitle = locale.Tf(servicePathsAgoText, serviceSinceLabel(s.PassportAt))
 	}
-	paths := widget.NewForm(
-		serviceRefPath(locale.T("Core binary"), p.Executable),
-		serviceRefPath(locale.T("Service"), p.ServiceFile),
-		serviceRefPath(locale.T("State dir"), p.StateDir),
-		serviceRefPath(locale.T("Settings"), stateFile("daemon.json")),
-		serviceRefPath(locale.T("Last-good"), stateFile("last_good.json")),
-		serviceRefPath(locale.T("Log"), p.LogPath),
-	)
+	paths := fynewidget.NewInfoList()
+	paths.AddObject(locale.T("Core binary"), serviceRefPathValue(p.Executable))
+	paths.AddObject(locale.T("Service"), serviceRefPathValue(p.ServiceFile))
+	paths.AddObject(locale.T("State dir"), serviceRefPathValue(p.StateDir))
+	paths.AddObject(locale.T("Settings"), serviceRefPathValue(stateFile("daemon.json")))
+	paths.AddObject(locale.T("Last-good"), serviceRefPathValue(stateFile("last_good.json")))
+	paths.AddObject(locale.T("Log"), serviceRefPathValue(p.LogPath))
 	if p.ServiceBinary.Value != "" {
-		paths.Append(locale.T("Service binary"), serviceRefPathValue(p.ServiceBinary))
+		paths.AddObject(locale.T("Service binary"), serviceRefPathValue(p.ServiceBinary))
 	}
 	if p.InstallRecord.Value != "" {
-		paths.Append(locale.T("Install record"), serviceRefPathValue(p.InstallRecord))
+		paths.AddObject(locale.T("Install record"), serviceRefPathValue(p.InstallRecord))
 	}
 	// Каталоги демона (lx.53+): строка — только когда демон их сообщил.
 	for _, d := range []struct {
@@ -526,7 +525,7 @@ func buildReferenceTab(c *serviceTabCtx) fyne.CanvasObject {
 		{locale.T("Taildrop inbox"), p.TaildropDir},
 	} {
 		if d.path.Value != "" {
-			paths.Append(d.name, serviceRefPathValue(d.path))
+			paths.AddObject(d.name, serviceRefPathValue(d.path))
 		}
 	}
 
@@ -535,13 +534,12 @@ func buildReferenceTab(c *serviceTabCtx) fyne.CanvasObject {
 		tls = fmt.Sprintf("%t", *p.TLS)
 	}
 	keys := serviceDaemonJSONKeys(s.Running)
-	daemonJSON := widget.NewForm(
-		serviceRefValue(keys.listen, locale.T("where it answers"), p.Listen.Value),
-		serviceRefValue(keys.tls, locale.T("mTLS on/off"), tls),
-		serviceRefValue(keys.secret, locale.T("Bearer for tls:false"), locale.T("shown on the machine only")),
-		serviceRefValue(keys.logFile, locale.T("log path"), p.LogPath.Value),
-		serviceRefValue(keys.logMax, locale.T("rotation: size MB / backups / age h"), "1 / 1 / 24"),
-	)
+	daemonJSON := fynewidget.NewInfoList()
+	serviceRefValue(daemonJSON, keys.listen, locale.T("where it answers"), p.Listen.Value)
+	serviceRefValue(daemonJSON, keys.tls, locale.T("mTLS on/off"), tls)
+	serviceRefValue(daemonJSON, keys.secret, locale.T("Bearer for tls:false"), locale.T("shown on the machine only"))
+	serviceRefValue(daemonJSON, keys.logFile, locale.T("log path"), p.LogPath.Value)
+	serviceRefValue(daemonJSON, keys.logMax, locale.T("rotation: size MB / backups / age h"), "1 / 1 / 24")
 
 	liveLog := ttwidget.NewButton(locale.T("Live log window"), func() { c.v.src.OpenLiveLog(c.v.win) })
 	if !s.LiveLog {
@@ -553,10 +551,10 @@ func buildReferenceTab(c *serviceTabCtx) fyne.CanvasObject {
 
 	return serviceVBox(
 		serviceStepTitle(pathsTitle),
-		paths,
+		paths.Object(),
 		widget.NewSeparator(),
 		serviceStepTitle(locale.T(serviceDaemonJSONText)),
-		daemonJSON,
+		daemonJSON.Object(),
 		c.step(0, locale.T("Show it"), "", core.ServiceStepShowConfig, false),
 		widget.NewSeparator(),
 		serviceStepTitle(locale.T("Logs")),
@@ -586,10 +584,6 @@ func serviceDaemonJSONKeys(running string) daemonJSONKeys {
 }
 
 // serviceRefPath — строка пути: значение, пометка default и ⧉.
-func serviceRefPath(name string, p core.ServicePath) *widget.FormItem {
-	return widget.NewFormItem(name, serviceRefPathValue(p))
-}
-
 func serviceRefPathValue(p core.ServicePath) fyne.CanvasObject {
 	value := widget.NewLabel(p.Value)
 	value.Wrapping = fyne.TextWrapBreak
@@ -604,12 +598,12 @@ func serviceRefPathValue(p core.ServicePath) fyne.CanvasObject {
 }
 
 // serviceRefValue — ключ daemon.json: что он значит и значение у машины.
-func serviceRefValue(key, meaning, value string) *widget.FormItem {
+func serviceRefValue(list *fynewidget.InfoList, key, meaning, value string) {
 	text := meaning
 	if value != "" {
 		text += ":  " + value
 	}
 	l := widget.NewLabel(text)
 	l.Wrapping = fyne.TextWrapWord
-	return widget.NewFormItem(key, l)
+	list.AddObject(key, l)
 }

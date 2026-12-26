@@ -46,12 +46,28 @@ fynewidget.NewSettingsBlock(locale.T("Connection"),
 - `WithNote` adds an explanation to the whole block. A block of one row needs no title.
 - Change the explanation with `SetNote`: an empty one takes no space. A hidden row leaves neither space nor a line.
 - `SettingsContent` is a row of full width: a set of buttons, an error message.
+- `NewWideRow` is a name with a field under it, `NewSwitchRow` a name with a switch, `NewFoldBlock` a block opened by a click on its first row (put its `Block` into the window).
+
+## Window of blocks
+
+- The content of a window is a column of blocks: `NewCards(block, block)`. A window with a form and buttons at the bottom is wrapped in `container.NewPadded`.
+- `GroupCards` lays out a form that is already made of rows and `widget.Separator`: a separator ends a block.
+- When content appears as it arrives, as in the windows of a server and a machine, use `NewSections`: add and remove anything in `body`, put `root` into the window. The title of a section is `SectionHeader`.
+- Read-only details are `NewInfoBlock` or `NewInfoList`: dimmed names in a column, values that can be selected.
+- To hide a row, set `row.Hidden = true`, then call `block.Refresh()`.
+- New windows do not need `widget.Form` and `widget.Accordion`: rows and `NewFoldBlock` replace them.
+
+## Waiting bar and tooltip
+
+When you take a `widget.ProgressBarInfinite` off the screen, stop it: `StopWaitBar(bar)`, or `ClearBox(box)` instead of `box.RemoveAll()`. Otherwise it keeps moving and takes processor time.
+
+A tooltip appears after 1.5 seconds. A button with words needs no tooltip that repeats them.
 
 ## Switch or checkbox
 
-`fynewidget.Switch` is for a setting that acts at once. It is a `widget.Check` with another look: the same fields, `OnChanged` and the space key. A click on the name of the row switches it too.
+`fynewidget.Switch` is for any yes-or-no setting, also in a window where **Save** confirms it. It is a `widget.Check` with another look: the same fields, `OnChanged` and the space key. A click on the name of the row switches it too.
 
-A checkbox stays in lists where you choose items and where a button confirms the choice.
+A checkbox stays where you mark several values of a list.
 
 ## List row
 

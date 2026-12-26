@@ -599,7 +599,8 @@ func (v *hostView) content() fyne.CanvasObject {
 		v.archWarn,
 	)
 
-	body := container.NewVBox(
+	body, root := fynewidget.NewSections()
+	for _, o := range []fyne.CanvasObject{
 		machineHead,
 		v.errBar,
 		widget.NewSeparator(),
@@ -615,8 +616,10 @@ func (v *hostView) content() fyne.CanvasObject {
 		ifacesHead,
 		v.ifaces,
 		v.ifacesHint,
-	)
-	return components.WrapInScrollWithGutter(body)
+	} {
+		body.Add(o)
+	}
+	return components.WrapInScrollWithGutter(root)
 }
 
 // hostHead — ячейка шапки: та же фиксированная ширина, что у данных под ней.

@@ -245,7 +245,7 @@ func machineEditRePair(win fyne.Window, registry *services.RemoteRegistry,
 		fynewidget.NewWideRow(locale.T("Address"), "", wheel.Wrap(addrEntry)),
 		fynewidget.NewWideRow(locale.T("Secret"), "", wheel.Wrap(secretEntry)),
 		fynewidget.SettingsContent(container.NewBorder(nil, nil, nil, container.NewVBox(repairBtn), status)),
-	)
+	).Block
 }
 
 // machineEditCopyProfile — перенос настроек с ДРУГОЙ машины на эту.
@@ -331,14 +331,13 @@ func machineEditCopyProfile(ac *core.AppController, win fyne.Window,
 		status.SetText(locale.T("No other configured machine to copy from yet."))
 	}
 
-	inner := container.NewVBox(
-		hint,
-		container.NewBorder(nil, nil, nil, copyBtn, srcSelect),
-		status,
-	)
-	return widget.NewAccordion(
-		widget.NewAccordionItem(locale.T("Copy settings from another machine"), inner),
-	)
+	return fynewidget.NewFoldBlock(locale.T("Copy settings from another machine"),
+		fynewidget.SettingsContent(container.NewVBox(
+			hint,
+			container.NewBorder(nil, nil, nil, copyBtn, srcSelect),
+			status,
+		)),
+	).Block
 }
 
 // machineHasProfile — есть ли у машины сохранённое состояние визарда.

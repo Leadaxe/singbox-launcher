@@ -9,7 +9,7 @@ import (
 
 // FoldBlock — блок, строки которого открывает нажатие на его первую строку.
 type FoldBlock struct {
-	*SettingsBlock
+	Block *SettingsBlock // что ставят в окно
 	arrow *widget.Icon
 	rows  []fyne.CanvasObject
 	open  bool
@@ -20,7 +20,7 @@ func NewFoldBlock(title string, rows ...fyne.CanvasObject) *FoldBlock {
 	b := &FoldBlock{arrow: widget.NewIcon(icons.ChevronDown), rows: rows}
 	head := NewSettingsRow(title, "", b.arrow)
 	head.OnTapped = func() { b.SetOpen(!b.open) }
-	b.SettingsBlock = NewSettingsBlock("", append([]fyne.CanvasObject{head}, rows...)...)
+	b.Block = NewSettingsBlock("", append([]fyne.CanvasObject{head}, rows...)...)
 	for _, row := range rows {
 		row.Hide()
 	}
@@ -42,8 +42,11 @@ func (b *FoldBlock) SetOpen(open bool) {
 			row.Hide()
 		}
 	}
-	b.SettingsBlock.Refresh()
+	b.Block.Refresh()
 }
+
+// IsOpen — открыт ли блок.
+func (b *FoldBlock) IsOpen() bool { return b.open }
 
 // NewWideRow — строка с полем под именем во всю ширину.
 func NewWideRow(name, note string, field fyne.CanvasObject) *SettingsRow {

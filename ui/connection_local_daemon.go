@@ -65,18 +65,18 @@ func buildDaemonPanel(ac *core.AppController, win fyne.Window, onPaired func()) 
 	hintHelp.Importance = widget.LowImportance
 
 	// Параметр движка, а не службы: в окно Service не входит (SPEC 161 §4.2).
-	stopOnExitCheck := widget.NewCheck(locale.T("Stop VPN when quitting the launcher"), nil)
+	stopOnExitRow, stopOnExitCheck := fynewidget.NewSwitchRow(locale.T("Stop VPN when quitting the launcher"), "", nil)
 	stopOnExitCheck.SetChecked(locale.LoadSettings(binDir).DaemonStopVPNOnExit)
 	stopOnExitCheck.OnChanged = func(checked bool) {
 		if !saveSettings(win, binDir, func(s *locale.Settings) { s.DaemonStopVPNOnExit = checked }) {
-			setCheckQuietly(stopOnExitCheck, !checked)
+			setCheckQuietly(&stopOnExitCheck.Check, !checked)
 		}
 	}
 
 	view, dispose := buildServiceView(ac, win, newLocalServiceSource(ac, win, onPaired), serviceTabAuto)
 	top := container.NewVBox(
 		container.NewBorder(nil, nil, nil, hintHelp, hintShort),
-		stopOnExitCheck,
+		fynewidget.NewSettingsBlock("", stopOnExitRow),
 	)
 	return container.NewBorder(top, nil, nil, nil, view), dispose
 }

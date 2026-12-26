@@ -65,10 +65,9 @@ func TestSettingsRowDrawsControlSetAfterRefresh(t *testing.T) {
 func TestStopWaitBarBeforeItIsDrawn(t *testing.T) {
 	test.NewTempApp(t)
 	bar := widget.NewProgressBarInfinite()
-	bar.Hide()
-	bar.Show()
-	StopWaitBar(bar)
-	if bar.Running() || bar.Visible() {
-		t.Errorf("движется %v, видна %v", bar.Running(), bar.Visible())
+	bar.Show()       // уже видима: движется, но рисунка ещё нет
+	haltWaitBar(bar) // Hide сбросил бы признак движения, не остановив его
+	if bar.Running() {
+		t.Error("остановленная полоса движется")
 	}
 }

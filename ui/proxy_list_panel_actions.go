@@ -145,8 +145,7 @@ func showPingTestSettings(ac *core.AppController, say func(string)) {
 	for _, ep := range endpoints {
 		options = append(options, ep.URL)
 	}
-	presetHint := fynewidget.NewLabel("")
-	presetHint.Importance = widget.LowImportance
+	urlRow := fynewidget.NewSettingsRow(locale.T("Ping test URL"), "", nil)
 	updatePresetHint := func(text string) {
 		title := locale.T("Custom")
 		for _, ep := range endpoints {
@@ -155,12 +154,13 @@ func showPingTestSettings(ac *core.AppController, say func(string)) {
 				break
 			}
 		}
-		presetHint.SetText(title)
+		urlRow.SetNote(title)
 	}
 
 	urlEntry := widget.NewSelectEntry(options)
 	urlEntry.SetPlaceHolder("https://example.com/generate_204") // l10n-key // l10n-exempt: sample URL
 	urlEntry.SetText(currentURL)
+	urlRow.SetWide(urlEntry)
 	updatePresetHint(currentURL)
 	urlEntry.OnChanged = updatePresetHint
 
@@ -169,11 +169,6 @@ func showPingTestSettings(ac *core.AppController, say func(string)) {
 		parallelChosen = v
 	})
 	parallelSelect.SetSelected(parallelChosen)
-
-	parallelRow := container.NewHBox(
-		widget.NewLabel(locale.T("Parallel requests (ping all):")),
-		parallelSelect,
-	)
 
 	// Бюджет одиночной проверки. Показывается в секундах, хранится в
 	// миллисекундах: секунды читаются, а ядро и Clash принимают мс.
@@ -191,19 +186,10 @@ func showPingTestSettings(ac *core.AppController, say func(string)) {
 	})
 	timeoutSelect.SetSelected(timeoutChosen)
 
-	timeoutRow := container.NewHBox(
-		widget.NewLabel(locale.T("Single test timeout:")),
-		timeoutSelect,
-		widget.NewLabel(locale.T("s")),
-	)
-
-	content := container.NewVBox(
-		widget.NewLabel(locale.T("Ping test URL")),
-		urlEntry,
-		presetHint,
-		parallelRow,
-		timeoutRow,
-		widget.NewLabel(" "),
+	content := fynewidget.NewSettingsBlock("",
+		urlRow,
+		fynewidget.NewSettingsRow(locale.T("Parallel requests (ping all):"), "", fynewidget.FixedWidth(90, parallelSelect)),
+		fynewidget.NewSettingsRow(strings.TrimSuffix(locale.T("Single test timeout:"), ":")+", "+locale.T("s"), "", fynewidget.FixedWidth(90, timeoutSelect)),
 	)
 
 	d := dialog.NewCustomConfirm(locale.T("Ping test settings"), locale.T("Save"), locale.T("Cancel"), content, func(ok bool) {
@@ -240,6 +226,6 @@ func showPingTestSettings(ac *core.AppController, say func(string)) {
 
 		say(locale.Tf("Ping test URL updated: %s", newURL))
 	}, ac.UIService.MainWindow)
-
+	d.Resize(fyne.NewSize(440, 0))
 	d.Show()
 }
