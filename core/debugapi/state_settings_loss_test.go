@@ -122,7 +122,8 @@ func TestStateDNSPatchReachesConfig(t *testing.T) {
 			t.Errorf("%s: config has %+v, want %+v", step, got, want)
 		}
 		got := section()
-		if shown := (scalars{got["final"].(string), got["strategy"].(string), got["default_domain_resolver"].(string)}); shown != want {
+		text := func(key string) string { v, _ := got[key].(string); return v }
+		if shown := (scalars{text("final"), text("strategy"), text("default_domain_resolver")}); shown != want {
 			t.Errorf("%s: GET shows %+v, want %+v", step, shown, want)
 		}
 	}
