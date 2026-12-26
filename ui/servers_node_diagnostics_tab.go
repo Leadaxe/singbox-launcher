@@ -481,8 +481,9 @@ func stageResultText(result string) string {
 	return ""
 }
 
-// stageTree — стадии ядра деревом, каждая со своим исходом и ошибкой.
-func stageTree(stages map[uint32]services.ConnectionTestStage, res *services.ConnectionTestResult) *fyne.Container {
+// stageTree — стадии ядра деревом, каждая со своим исходом и ошибкой. attrs —
+// и с тем, что ядро сообщает о стадии: правило, откуда имя, режим группы.
+func stageTree(stages map[uint32]services.ConnectionTestStage, res *services.ConnectionTestResult, attrs bool) *fyne.Container {
 	children := map[uint32][]uint32{}
 	for id, st := range stages {
 		parent := st.Parent
@@ -537,6 +538,19 @@ func stageTree(stages map[uint32]services.ConnectionTestStage, res *services.Con
 			indent := canvas.NewRectangle(color.Transparent)
 			indent.SetMinSize(fyne.NewSize(float32(depth)*2*theme.IconInlineSize(), 0))
 			body.Add(container.NewBorder(nil, nil, indent, nil, row))
+			if attrs && len(st.Attrs) > 0 {
+				list := make([]string, 0, len(st.Attrs))
+				for k, v := range st.Attrs {
+					list = append(list, k+": "+v)
+				}
+				sort.Strings(list)
+				note := fynewidget.NewNote(strings.Join(list, "\n"))
+				note.SizeName = theme.SizeNameCaptionText
+				note.Selectable = true
+				gap := canvas.NewRectangle(color.Transparent)
+				gap.SetMinSize(fyne.NewSize(float32(depth+1)*2*theme.IconInlineSize(), 0))
+				body.Add(container.NewBorder(nil, nil, gap, nil, note))
+			}
 			if st.Result == services.StageFailed && st.Error != "" {
 				e := fynewidget.NewNote(strings.Repeat("    ", depth+1) + st.Error)
 				if failed {
@@ -596,7 +610,7 @@ func fillDiagnosticsStages(box *fyne.Container, stages map[uint32]services.Conne
 	if res != nil {
 		rootCause = res.RootCause
 	}
-	body := stageTree(stages, res)
+	body := stageTree(stages, res, false)
 
 	if res != nil {
 		if res.StagesTruncated {

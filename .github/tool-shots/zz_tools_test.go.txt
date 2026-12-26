@@ -172,15 +172,14 @@ func TestZZTools(t *testing.T) {
 		}
 		test.Pump(1500 * time.Millisecond)
 	}
-	unfold := func(w fyne.Window, nth int) {
+	unfold := func(w fyne.Window, name string) {
 		for _, o := range test.LaidOutObjects(w.Content()) {
-			if b, ok := o.(*widget.Button); ok && b.Text == "" && b.Icon == icons.ChevronDown {
-				if nth--; nth < 0 {
-					b.OnTapped()
-					return
-				}
+			if r, ok := o.(*fynewidget.SettingsRow); ok && r.Name.Text == name && r.OnTapped != nil {
+				r.OnTapped()
+				return
 			}
 		}
+		t.Error("no row", name)
 	}
 	depth := func(w fyne.Window, now, next int) {
 		zzPress(w, diagDepthName(now))
@@ -211,7 +210,8 @@ func TestZZTools(t *testing.T) {
 	}
 	w.Resize(fyne.NewSize(980, 1000))
 	zzSave(t, w, pre+"01-address-full")
-	unfold(w, 0)
+	unfold(w, locale.T("Through the VPN"))
+	unfold(w, locale.T("Response"))
 	zzSave(t, w, pre+"01b-address-way")
 	w.Resize(fyne.NewSize(980, 700))
 	depth(w, 0, 2)

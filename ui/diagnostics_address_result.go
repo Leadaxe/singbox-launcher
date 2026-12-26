@@ -14,7 +14,6 @@ import (
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
 
-	"singbox-launcher/core"
 	"singbox-launcher/core/nettools"
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/fynewidget"
@@ -50,6 +49,18 @@ func addressResultText(s addressSaved) (string, int) {
 		}
 		if checkPassed(s.Res) {
 			return locale.T("No records"), diagLevelWarning
+		}
+	}
+	if s.ErrText == "" && s.Res != nil && s.Res.RootCause != 0 {
+		// Этап — тем же словом, что строкой ниже, а не именем стадии ядра.
+		for step, part := range addressSteps(s.Stages) {
+			if hasCause(part, s.Res) {
+				text := locale.Tf("Failed at %s", stepName(step))
+				if e := part[s.Res.RootCause].Error; e != "" {
+					text += ": " + e
+				}
+				return text, diagLevelError
+			}
 		}
 	}
 	return urlCheckResultText(s.Res, s.Stages, s.ErrText)
@@ -304,6 +315,20 @@ const (
 	stepReply
 )
 
+func stepName(step int) string {
+	switch step {
+	case stepRoute:
+		return locale.T("Route")
+	case stepDNS:
+		return "DNS"
+	case stepConnection:
+		return locale.T("Connection")
+	case stepTLS:
+		return "TLS"
+	}
+	return locale.T("Response")
+}
+
 // addressSteps — стадии ядра по этапам: этап решает верхняя стадия ветки.
 func addressSteps(stages map[uint32]services.ConnectionTestStage) map[int]map[uint32]services.ConnectionTestStage {
 	out := map[int]map[uint32]services.ConnectionTestStage{}
@@ -399,7 +424,7 @@ func stagePart(part map[uint32]services.ConnectionTestStage, s addressSaved) fyn
 	if len(part) == 0 {
 		return nil
 	}
-	return stageTree(part, s.Res)
+	return stageTree(part, s.Res, true)
 }
 
 // stepRows — этап строкой: что получилось, время; стрелка раскрывает стадии.
@@ -408,10 +433,9 @@ func stepRows(step int, part map[uint32]services.ConnectionTestStage, s addressS
 	if u, err := url.Parse(s.Link); err == nil {
 		host = u.Hostname()
 	}
-	name, about := "", ""
+	about := ""
 	switch step {
 	case stepDNS:
-		name = "DNS"
 		dns := nettools.DNSOfStages(part)
 		if len(dns.Addresses) > 0 {
 			about = dns.Addresses[0]
@@ -420,7 +444,6 @@ func stepRows(step int, part map[uint32]services.ConnectionTestStage, s addressS
 			about = strings.TrimPrefix(about+" · "+*dns.Server, " · ")
 		}
 	case stepConnection:
-		name = locale.T("Connection")
 		if s.Way != nil && s.Way.Route != nil {
 			about = s.Way.Route.Exit
 		}
@@ -428,9 +451,8 @@ func stepRows(step int, part map[uint32]services.ConnectionTestStage, s addressS
 			about = firstSubject(part, "dial")
 		}
 	case stepTLS:
-		name, about = "TLS", host
+		about = host
 	case stepReply:
-		name = locale.T("Response")
 		if s.Res != nil && s.Res.Status > 0 {
 			about = fmt.Sprintf("%d · %s", s.Res.Status, paths.FormatBytes(int64(len(s.Res.Body))))
 		}
@@ -445,13 +467,13 @@ func stepRows(step int, part map[uint32]services.ConnectionTestStage, s addressS
 	case result == services.StageSkipped:
 		value = diagValue(locale.T("skipped"), widget.LowImportance)
 	}
-	detail := stageTree(part, s.Res)
+	detail := stageTree(part, s.Res, false)
 	if step == stepReply && s.Res != nil && s.Res.Status > 0 {
 		reply := container.NewVBox()
 		fillDiagnosticsResponse(reply, connTestReply(*s.Res), true, false)
 		detail = container.NewVBox(detail, reply)
 	}
-	return unfolding(name, about, value, detail, hasCause(part, s.Res), redraw)
+	return unfolding(stepName(step), about, value, detail, hasCause(part, s.Res), redraw)
 }
 
 func firstSubject(part map[uint32]services.ConnectionTestStage, kind string) string {

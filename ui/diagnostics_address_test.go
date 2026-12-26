@@ -11,12 +11,13 @@ import (
 
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/uitheme"
 )
 
 // TestFailedStageIsNotGreen — a stage that fell is red although the core named
 // another one the cause; on the way to a site that has opened it is not a refusal.
 func TestFailedStageIsNotGreen(t *testing.T) {
-	test.NewTempApp(t)
+	test.NewTempApp(t).Settings().SetTheme(uitheme.New("dark"))
 	stages := map[uint32]services.ConnectionTestStage{
 		1: {ID: 1, Kind: "app_dns", Result: services.StageFailed, Error: "refused"},
 		2: {ID: 2, Kind: "dial", Result: services.StageFailed},
