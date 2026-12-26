@@ -246,6 +246,8 @@ Switch on or off, read, change, move or delete one record; the others stay as th
 | GET | `/state/directions` | — | `{"directions":[{tag, enabled, type, source, preset?, main?, auto, include?, used_by, exit_count, exits_from, exits}], config_stale}`; `?tag=` — `{direction, body}`, the body after the template and presets are merged in |
 | DELETE | `/state/directions?tag=&target=` | — | Deletes a Direction with its `-auto`; what led to it moves to `target` |
 | PATCH | `/state/directions/enabled?tag=` | `{"enabled":bool}` | A Direction |
+| GET | `/state/vars` | — | The fields of the **Settings**, **Target** and **DNS** tabs, see [below](#settings-vars): `{"vars":[…], "warning"?}`; `?name=` — `{var}` |
+| PATCH | `/state/vars` | `{"vars":{"tun_mtu":"1400","strict_route":null}}` | Changes several fields at once, all or nothing; `null` — the default |
 | GET | `/state/mixins` | — | List in the order they are applied; `?id=` — `{mixin}` |
 | POST | `/state/mixins` | `{name?, enabled?, target, op, value}` | Adds to the end; 422 — path syntax, `op` or `value` |
 | PATCH | `/state/mixins?id=` | any of the same fields | Changes one mixin |
@@ -305,6 +307,16 @@ A target that is gone or off, a repeated member, an empty list, a taken `tag`, a
 curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   "$API/state/groups" -d '{"tag":"Backup path","members":[{"type":"node","tag":"NL"},{"type":"node","tag":"DE"}]}' | jq .group
 ```
+
+<a id="settings-vars"></a>**A field of the settings** in `/state/vars`:
+
+- `name`, `title`, `section`, `type` (`bool`, `int`, `text`, `interface`, `secret`, `outbound`, `text_list`), `options` with `other_values_allowed`; `tab` — where it stands: `Settings`, `Target` (a machine only) or `DNS`.
+- `value` — the saved choice, `null` — none; `effective` — what the config is built with; `default` — for this computer or machine. All values are strings, a list is one string with an item per line.
+- `visible: false` — this computer or machine has no such field; `enabled: false` — it cannot be changed now, for example while TUN is off. `why` says the reason. With `?name=` also `tooltip` and, for a field with a Direction or a DNS server, the tags to choose from.
+
+`PATCH` answers `vars` — the fields sent, `also_changed` — other fields whose value changed with them, `now_enabled` and `now_disabled`, `warning` — neither TUN nor the local proxy is on. A field that is off can be sent together with the one that switches it on. `null` on a secret makes a new random one. A wrong value, an unknown name, a field that is off or absent → `422` with `field: "vars.<name>"`, a value that is not a string → `400`. Addresses and times are not checked beforehand, as in the window. On macOS `tun` is not switched off while the core of this computer works.
+
+`/state/log-level` and the scalars of `/state/dns` are the same fields; only `PATCH /state/log-level` restarts the core.
 
 <a id="server-state"></a>**The state of a server** — the same fields in `/state/servers`, the nodes of a subscription, chains and auto groups, and for a machine:
 
@@ -941,6 +953,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 | `core/debugapi/state_endpoints.go` | `/state/full`, `/state/rules`, `/state/dns`, `/state/dns/rules`, `/state/outbounds/resolved` |
 | `core/debugapi/state_crud_endpoints.go` | [SPEC 160](../SPECS/160-F-C-STATE_API_CRUD/SPEC.md): `GET/POST/DELETE /state/servers` and `/state/folders`, `POST/DELETE` on `/state/rules`, `/state/dns/servers`, `/state/dns/rules` (shared tail: schema gate → mutex → load → edit → save → rebuild) |
 | `core/debugapi/state_item_endpoints.go` | One record of `/state/*`: `…/enabled`, subscriptions, chains, groups, Directions, one DNS server or rule; every row also under `/remote/machines/{id}` |
+| `core/debugapi/state_vars_endpoints.go` | `/state/vars`; the rules shared with the Configurator are in `core/stateedit/vars.go` and `core/template/settings_rows.go` |
 | `core/debugapi/state_copy_endpoints.go` | `POST /state/servers/copy`, `/state/folders/copy`; the copying itself is the Configurator's code (`ui/configurator/business/state_copy.go`), set by the UI through `AppController.StateCopies` |
 | `core/debugapi/state_move_endpoints.go` | Rename and move of a server, deletion of a folder with its servers kept, `/state/folders/fill`; the code is `ui/configurator/business/state_node_move.go` through `AppController.StateCopies` |
 | `core/debugapi/state_container_endpoints.go`, `state_order_endpoints.go`, `state_server_endpoints.go` | `PATCH` of a subscription, a folder and server settings, order, `/state/route`, restored Directions. What follows a rename is the Configurator's code (`ui/configurator/business/state_container.go`), set through `AppController.StateEdits` |

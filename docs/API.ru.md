@@ -246,6 +246,8 @@ curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application
 | GET | `/state/directions` | — | `{"directions":[{tag, enabled, type, source, preset?, main?, auto, include?, used_by, exit_count, exits_from, exits}], config_stale}`; `?tag=` — `{direction, body}`, тело после слияния с шаблоном и пресетами |
 | DELETE | `/state/directions?tag=&target=` | — | Удаляет Направление вместе с его `-auto`; всё, что на него вело, переходит на `target` |
 | PATCH | `/state/directions/enabled?tag=` | `{"enabled":bool}` | Направление |
+| GET | `/state/vars` | — | Поля вкладок **Settings**, **Target** и **DNS**, см. [ниже](#settings-vars): `{"vars":[…], "warning"?}`; `?name=` — `{var}` |
+| PATCH | `/state/vars` | `{"vars":{"tun_mtu":"1400","strict_route":null}}` | Меняет несколько полей сразу, всё или ничего; `null` — умолчание |
 | GET | `/state/mixins` | — | Список в порядке применения; `?id=` — `{mixin}` |
 | POST | `/state/mixins` | `{name?, enabled?, target, op, value}` | Добавляет в конец; 422 — синтаксис пути, `op` или `value` |
 | PATCH | `/state/mixins?id=` | любые из тех же полей | Меняет один миксин |
@@ -305,6 +307,16 @@ curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application
 curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   "$API/state/groups" -d '{"tag":"Backup path","members":[{"type":"node","tag":"NL"},{"type":"node","tag":"DE"}]}' | jq .group
 ```
+
+<a id="settings-vars"></a>**Поле настроек** в `/state/vars`:
+
+- `name`, `title`, `section`, `type` (`bool`, `int`, `text`, `interface`, `secret`, `outbound`, `text_list`), `options` и `other_values_allowed`; `tab` — где поле стоит: `Settings`, `Target` (только у машины) или `DNS`.
+- `value` — сохранённый выбор, `null` — его нет; `effective` — с чем собирается конфиг; `default` — умолчание этого компьютера или машины. Все значения — строки, список — одна строка, по пункту на строке.
+- `visible: false` — у этого компьютера или машины такого поля нет; `enabled: false` — сейчас его не изменить, например пока выключен TUN. Причина — в `why`. С `?name=` — ещё `tooltip`, а у поля с Направлением или DNS-сервером — теги, из которых выбирают.
+
+Ответ `PATCH`: `vars` — присланные поля, `also_changed` — другие поля, чьё значение сменилось вслед за ними, `now_enabled` и `now_disabled`, `warning` — выключены и TUN, и локальный прокси. Погасшее поле можно прислать вместе с тем, которое его включает. `null` у секрета придумывает новый случайный. Негодное значение, незнакомое имя, погасшее или отсутствующее поле → `422` с `field: "vars.<имя>"`, значение не строкой → `400`. Адреса и сроки заранее не проверяются, как и в окне. На macOS `tun` не выключается, пока работает ядро этого компьютера.
+
+`/state/log-level` и скаляры `/state/dns` — те же поля; ядро перезапускает только `PATCH /state/log-level`.
 
 <a id="состояние-сервера"></a>**Состояние сервера** — одни поля у `/state/servers`, узлов подписки, цепочек и авто-групп, и те же у машины:
 
@@ -933,6 +945,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 | `core/debugapi/state_endpoints.go` | `/state/full`, `/state/rules`, `/state/dns`, `/state/dns/rules`, `/state/outbounds/resolved` |
 | `core/debugapi/state_crud_endpoints.go` | [SPEC 160](../SPECS/160-F-C-STATE_API_CRUD/SPEC.md): `GET/POST/DELETE /state/servers` и `/state/folders`, `POST/DELETE` на `/state/rules`, `/state/dns/servers`, `/state/dns/rules` (общий хвост: гейт схемы → мьютекс → load → правка → save → пересборка) |
 | `core/debugapi/state_item_endpoints.go` | Одна запись `/state/*`: `…/enabled`, подписки, цепочки, группы, Направления, один DNS-сервер или правило; каждая строка есть и под `/remote/machines/{id}` |
+| `core/debugapi/state_vars_endpoints.go` | `/state/vars`; правила, общие с Конфигуратором, — `core/stateedit/vars.go` и `core/template/settings_rows.go` |
 | `core/debugapi/state_copy_endpoints.go` | `POST /state/servers/copy`, `/state/folders/copy`; копирует код Конфигуратора (`ui/configurator/business/state_copy.go`), который UI ставит через `AppController.StateCopies` |
 | `core/debugapi/state_move_endpoints.go` | Имя и место сервера, удаление папки с сохранением серверов, `/state/folders/fill`; код — `ui/configurator/business/state_node_move.go` через `AppController.StateCopies` |
 | `core/debugapi/state_container_endpoints.go`, `state_order_endpoints.go`, `state_server_endpoints.go` | `PATCH` подписки, папки и настроек сервера, порядок, `/state/route`, возврат Направлений. Что идёт за переименованием — код Конфигуратора (`ui/configurator/business/state_container.go`), он подключается через `AppController.StateEdits` |

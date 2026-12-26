@@ -423,6 +423,16 @@ var endpointDocs = map[string]endpointDoc{
 			must("after", "string or null", "key of the rule it goes right after; null — to the first place")),
 	},
 
+	"GET /state/vars": {
+		Description: "{\"vars\":[{name, title, section, tab, type, value, effective, default, options: [{value, title}], other_values_allowed, visible, enabled, why}], warning} — the fields of the Settings, Target and DNS tabs: TUN, the local proxy, IPv6, MTU, TLS fragmentation, sniff guard, URLTest, rule sets, Clash API, DNS cache and so on. value — the saved choice, null — not chosen; effective — what the config is built with; default — for this computer or machine. tab — Settings, Target (a machine only) or DNS. visible false — there is no such field here, enabled false — it cannot be changed now; why says the reason. Types: bool, int, text, interface, secret, outbound (tag), text_list (one string, an item per line). With name — {var} with its tooltip, and for a field with a Direction or a DNS server also the tags to choose from. warning — neither TUN nor the local proxy is on.",
+		Query:       []helpParam{query("name", false, "one field")},
+	},
+	"PATCH /state/vars": {
+		Description: "Changes fields of the Settings, Target and DNS tabs, all or nothing. Values are strings as in GET /state/vars, null returns the default (a secret gets a new random value). Answers {ok, changed, vars, also_changed, now_enabled, now_disabled, warning}: also_changed — other fields whose value changed with these, now_disabled — fields that stopped working. A field with enabled false can be changed in the same request that makes it available: {\"tun\":\"true\",\"tun_mtu\":\"1400\"}. 422 names the field in field (vars.<name>): no such setting, a value outside its list, not a number, not available now or not on this system. Addresses and times are not checked beforehand: see config_rebuild_error. On a Mac tun cannot be switched off while the VPN of this computer works. log_level here does not restart the core, PATCH /state/log-level does." + rebuiltNote + schemaNote,
+		Body: body(`{"vars":{"tun_mtu":"1400","strict_route":null}}`,
+			must("vars", "object", "name of a field → its new value, a string, or null for the default")),
+	},
+
 	"GET /state/subscriptions": {
 		Description: "{\"subscriptions\":[{id, name, url, enabled, nodes, nodes_enabled, tag_prefix, tag_postfix, replace, update_interval_hours, detour, identity, relays_in_directions, import_rules, import_rules_enabled, last_status, last_success_at, last_error}]}. With subscription — {subscription, nodes: [{tag, kind, type, enabled, off_by, off_reason, in_config, config_tag, not_in_config_because}], record, config_stale}. nodes_enabled counts the nodes switched on themselves, also when the whole subscription is off." + nodeStateNote + " One node is switched off with PATCH /state/servers/enabled?tag=<tag>&folder=<id of the subscription>.",
 		Query:       []helpParam{query("subscription", false, "id or name of one subscription")},

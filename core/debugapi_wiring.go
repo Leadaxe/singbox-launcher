@@ -1,6 +1,7 @@
 package core
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sync"
@@ -192,6 +193,12 @@ func (f *debugAPIFacade) LoadTemplate() (*template.TemplateData, error) {
 		return nil, errors.New("FileService not initialized")
 	}
 	return template.LoadTemplateData(f.ac.FileService.Layout)
+}
+
+func (f *debugAPIFacade) TunOffRefusal() string { return f.ac.TunOffRefusal(false) }
+
+func (f *debugAPIFacade) RemoveTunLeftovers(experimental json.RawMessage) error {
+	return f.ac.RemoveTunLeftovers(experimental)
 }
 
 // ApplyLogLevelAndReload — proxy to core.ApplyLogLevelAndReloadCore (the

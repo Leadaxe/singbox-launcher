@@ -16,6 +16,7 @@
 - **An imported group in which the server is chosen by hand stays such a group** after Save in its window and keeps its default server. Before, Save turned it into an auto group. Its window no longer shows the auto-select settings.
 - **An auto group can take the auto-select group of a Direction from the template**, for example `proxy-out-auto`: it is now in the list of members to add.
 - **The AI chat and the Debug API can rename and move your servers**: to a folder, out of it, between folders, and copy one to another folder; rules, groups, chains and detours follow. They can also delete a folder and keep its servers, and fill a folder from a subscription — on this computer and on a remote machine.
+- **The AI chat can now read and change the settings of the Configurator**: TUN and its fields, the local proxy, IPv6, MTU, TLS fragmentation, rule sets, Clash API, DNS cache and the rest of the Settings, Target and DNS tabs — on this computer and on a connected machine. Before, it could change only the log level. The same is available to scripts through the [Debug API](../API.md#settings-vars).
 
 ### Technical / Internal
 - Contract 1.1.272.
@@ -34,6 +35,7 @@
 - **Импортированная группа, где сервер выбирают вручную, остаётся такой** после Save в её окне и сохраняет сервер по умолчанию. Раньше Save превращал её в авто-группу. Настроек автовыбора в её окне больше нет.
 - **В авто-группу можно добавить группу автовыбора Направления из шаблона**, например `proxy-out-auto`: теперь она есть в списке при добавлении.
 - **AI-чат и Debug API умеют переименовывать и переносить ваши серверы**: в папку, из неё, между папками, а ещё копировать в другую папку; правила, группы, цепочки и detour идут следом. Могут и удалить папку, оставив её серверы, и наполнить папку из подписки — на этом компьютере и на удалённой машине.
+- **AI-чат теперь читает и меняет настройки Конфигуратора**: TUN и его поля, локальный прокси, IPv6, MTU, фрагментацию TLS, наборы правил, Clash API, кэш DNS и остальное на вкладках Settings, Target и DNS — на этом компьютере и на подключённой машине. Раньше он мог сменить только уровень журнала. То же доступно скриптам через [Debug API](../API.ru.md#settings-vars).
 
 ### Техническое / Внутреннее
 - Контракт 1.1.272.

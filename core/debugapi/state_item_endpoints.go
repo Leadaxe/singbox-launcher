@@ -83,6 +83,8 @@ func (s *Server) stateItemRows() []struct {
 
 		{"POST", "/rules/update-sets", ClassChange, "Download the rule sets of the rules again now", s.ruleSetsUpdate},
 		{"POST", "/dns/cache/clear", ClassChange, "Drop the cached DNS answers of the running core", s.dnsCacheClear},
+		{"GET", "/vars", ClassRead, "Fields of the Settings, Target and DNS tabs with their values; ?name= — one", s.varsGet},
+		{"PATCH", "/vars", ClassChange, "Change fields of the Settings, Target and DNS tabs, several at once", s.varsPatch},
 
 		{"GET", "/mixins", ClassRead, "List mixins in the order they are applied; ?id= — one", mixinsGet},
 		{"POST", "/mixins", ClassChange, "Add a mixin to the end of the list", s.mixinAdd},
