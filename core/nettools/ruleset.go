@@ -1,6 +1,7 @@
 package nettools
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -84,8 +85,8 @@ const ruleSetsAtOnce = 4
 type Resolver = func(ctx context.Context, name string) ([]netip.Addr, error)
 
 // FindRuleSets looks for the target in the sets. resolve — the addresses of a
-// domain: a set of networks knows no names. They are asked only when no set holds
-// the name itself: the question may go past the VPN.
+// domain: a set of networks knows no names. They are asked only when a
+// set with networks does not hold the name itself.
 func FindRuleSets(ctx context.Context, target Target, sets []RuleSetSource, resolve Resolver) RuleSetAnswer {
 	out := RuleSetAnswer{
 		Outcome: OutcomeOK, Target: target.String(), Kind: target.Kind(),
@@ -94,16 +95,24 @@ func FindRuleSets(ctx context.Context, target Target, sets []RuleSetSource, reso
 	var results []ruleSetFound
 	if target.Kind() == KindDomain {
 		results = searchRuleSets(ctx, target.Name, nil, sets)
-		hit := false
-		for _, r := range results {
-			hit = hit || r.hit.By != ""
+		again := make([]RuleSetSource, len(sets))
+		some := false
+		for i, r := range results {
+			again[i].Missing = r.err != nil || r.hit.By != "" || !r.hit.Networks
+			if !again[i].Missing {
+				again[i], some = sets[i], true
+			}
 		}
-		if !hit && ctx.Err() == nil {
+		if some && ctx.Err() == nil {
 			ips, err := resolve(ctx, target.Name)
 			if err != nil {
 				out.DNSError = err.Error()
 			} else {
-				results = searchRuleSets(ctx, target.Name, ips, sets)
+				for i, r := range searchRuleSets(ctx, target.Name, ips, again) {
+					if !again[i].Missing {
+						results[i] = r
+					}
+				}
 			}
 		}
 	} else {
@@ -174,6 +183,8 @@ type RuleSetHit struct {
 	By          string
 	IP          netip.Addr
 	Conditional bool
+	// Networks — the set has networks too: an address may be in it.
+	Networks bool
 }
 
 // MatchRuleSetJSON looks into a rule set in the source format of sing-box. The
@@ -246,6 +257,7 @@ type bestMatch struct {
 	ips    []netip.Addr
 	byName matchState
 	byIP   []matchState
+	nets   bool
 }
 
 func newBest(name string, ips []netip.Addr) *bestMatch {
@@ -253,6 +265,7 @@ func newBest(name string, ips []netip.Addr) *bestMatch {
 }
 
 func (b *bestMatch) take(rule map[string]json.RawMessage) error {
+	b.nets = b.nets || hasNetworks(rule)
 	probes := make([]probe, 0, len(b.ips)+1)
 	if b.name != "" {
 		probes = append(probes, probe{name: b.name})
@@ -285,7 +298,14 @@ func (b *bestMatch) hit() RuleSetHit {
 			out, state = RuleSetHit{By: KindIP, IP: b.ips[i], Conditional: s == matchMaybe}, s
 		}
 	}
+	out.Networks = b.nets
 	return out
+}
+
+// hasNetworks — the rule or a part of a logical one asks for a network.
+func hasNetworks(rule map[string]json.RawMessage) bool {
+	_, ok := rule["ip_cidr"]
+	return ok || bytes.Contains(rule["rules"], []byte(`"ip_cidr"`))
 }
 
 func bigger(a, b matchState) matchState {

@@ -34,6 +34,9 @@ func TestMatchRuleSet(t *testing.T) {
 		{"a port besides", `{"domain":"example.com","port":443}`, "example.com", nil, "domain" + cond},
 		{"a port besides and a foreign name", `{"domain":"example.net","port":443}`, "example.com", nil, ""},
 		{"only an app: nothing of the address", `{"process_name":"curl"}`, "example.com", ip("192.0.2.7"), ""},
+		{"only apps, or", `{"type":"logical","mode":"or","rules":[{"process_name":"curl"},{"process_path":"/bin/curl"}]}`, "example.com", ip("192.0.2.7"), ""},
+		{"only apps, and inside or, inverted", `{"type":"logical","mode":"or","rules":[{"type":"logical","mode":"and","rules":[{"process_name":"curl"},{"network":"udp"}]},{"package_name":"a","invert":true}]}`, "example.com", ip("192.0.2.7"), ""},
+		{"an app besides the address, and", `{"type":"logical","mode":"and","rules":[{"ip_cidr":"192.0.2.0/24"},{"process_name":"curl"}]}`, "example.com", ip("192.0.2.7"), "ip" + cond},
 		{"a sure rule wins over a condition", `{"domain":"example.com","port":443},{"domain_suffix":"com"}`, "example.com", nil, "domain"},
 		{"a sure address wins over a condition by the name", `{"domain":"example.com","port":443},{"ip_cidr":"192.0.2.0/24"}`, "example.com", ip("192.0.2.7"), "ip"},
 		{"everything but", `{"domain_suffix":"ru","invert":true}`, "example.com", nil, "domain"},
@@ -90,13 +93,16 @@ func TestFindRuleSets(t *testing.T) {
 		t.Fatalf("target %+v, %v", target, err)
 	}
 	got := FindRuleSets(context.Background(), target, sets, resolve)
-	if want := "names:domain absent:not_downloaded broken:unreadable"; names(got) != want || got.Checked != 3 || resolved != 0 {
+	if want := "names:domain nets:ip absent:not_downloaded broken:unreadable"; names(got) != want || got.Checked != 3 || resolved != 1 {
 		t.Errorf("got %q, checked %d, %d DNS queries, want %q", names(got), got.Checked, resolved, want)
 	}
-	// The addresses are asked only when the name gives nothing.
+	// Without networks where the name is not found the addresses are not asked.
+	if got = FindRuleSets(context.Background(), target, append([]RuleSetSource{set("both", `{"domain_suffix":"example.com","ip_cidr":"192.0.2.0/24"}`)}, sets[0], sets[2]), resolve); names(got) != "both:domain names:domain" || resolved != 1 {
+		t.Errorf("no networks: %q, %d DNS queries", names(got), resolved)
+	}
 	target.Name = "www.example.net"
 	got = FindRuleSets(context.Background(), target, sets, resolve)
-	if want := "nets:ip absent:not_downloaded broken:unreadable"; names(got) != want || got.Checked != 3 || resolved != 1 {
+	if want := "nets:ip absent:not_downloaded broken:unreadable"; names(got) != want || got.Checked != 3 || resolved != 2 {
 		t.Errorf("by the address: %q, checked %d, %d DNS queries, want %q", names(got), got.Checked, resolved, want)
 	}
 	dnsErr = errors.New("no answer")

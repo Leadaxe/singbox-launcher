@@ -316,9 +316,11 @@ func newRuleSetsPage(w *diagWindow) diagPage {
 		stop = cancel
 		run.SetText(locale.T("Searching…"))
 		run.Disable()
+		// Имя и для машины спрашивает этот компьютер.
+		resolve := nettools.AddressesInside(w.pastVPN(), w.ac.LocalProxyTransport())
 		go func() {
 			defer cancel()
-			r, err := w.ac.FindInRuleSets(ctx, w.target.MachineID, target, nettools.Addresses)
+			r, err := w.ac.FindInRuleSets(ctx, w.target.MachineID, target, resolve)
 			fyne.Do(func() {
 				stop = nil
 				if closed {
@@ -339,21 +341,11 @@ func newRuleSetsPage(w *diagWindow) diagPage {
 	var sync func()
 	entry, sync = w.newSiteEntry(find)
 	about := locale.T("“In the set” does not mean that the rule fires: the order of the rules and their other conditions decide too. The way of a site is on the “Address check” page.")
-	pastL := diagnosticsCaption("")
-	tellPast := func() {
-		text := ""
-		if w.pastVPN().SystemDNS {
-			text = locale.T("If the name is in no set, its addresses are asked past the VPN: your provider will see the site name")
-		}
-		setDiagNote(pastL, text)
-	}
-	tellPast()
 	return diagPage{
 		content: diagPageBody(wheel,
 			fynewidget.NewSettingsBlock("", diagField(wheel, locale.T("Site or IP"), entry)),
-			pastL, diagLeft(run), errL, out.Container, diagnosticsCaption(about)),
-		shown:      func() { sync(); tellPast() },
-		vpnChanged: tellPast,
+			diagLeft(run), errL, out.Container, diagnosticsCaption(about)),
+		shown: sync,
 		stop: func() {
 			closed = true
 			if stop != nil {
@@ -393,7 +385,10 @@ func ruleSetsResult(r nettools.RuleSetAnswer) []fyne.CanvasObject {
 		out = append(out, fynewidget.NewSettingsBlock("", rows...))
 	}
 	checked := locale.Tf("Sets checked: %d.", r.Checked)
-	if r.DNSError != "" {
+	switch {
+	case r.DNSError == nettools.ErrAddressesNotAsked.Error():
+		checked += " " + locale.T("Not checked by the addresses.")
+	case r.DNSError != "":
 		checked += " " + locale.T("DNS did not answer: only the name was checked, not its addresses.")
 	}
 	out = append(out, diagnosticsCaption(checked))
