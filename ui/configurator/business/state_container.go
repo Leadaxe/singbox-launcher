@@ -81,6 +81,9 @@ func foldTagsFree(m *wizardmodels.WizardModel, at int, before, after *corestate.
 		if had[tag] {
 			continue
 		}
+		if err := stateedit.AutoNameRefusal(m.GlobalOutbounds, tag, "replace.tag"); err != nil {
+			return err
+		}
 		if owner := ReplaceTagOwner(m, at, tag); owner != "" {
 			return &stateedit.FieldError{Field: "replace.tag", Msg: fmt.Sprintf(
 				"tag %q is already used by a %s: choose another replace.tag. Nothing was changed", tag, owner)}

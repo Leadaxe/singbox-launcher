@@ -378,6 +378,18 @@ func NewConfiguratorContent(parent fyne.Window, editPresenter OutboundEditPresen
 		}
 		// SPEC 058-R-N: запись — ссылка (тег и ref), тело живёт в шаблоне.
 		missing := stateedit.MissingTemplateDirections(model.GlobalOutbounds, templateGlobalOutbounds(model))
+		for _, d := range templateGlobalOutbounds(model) {
+			text := ""
+			for i := range missing {
+				if missing[i].Tag == d.Tag && d.Auto != nil {
+					text = wizardbusiness.AutoTakenText(model, d.Tag, "")
+				}
+			}
+			if text != "" {
+				dialog.ShowError(errors.New(text), parent)
+				return
+			}
+		}
 		model.GlobalOutbounds = append(model.GlobalOutbounds, missing...)
 		if len(missing) > 0 {
 			model.BumpRevision()

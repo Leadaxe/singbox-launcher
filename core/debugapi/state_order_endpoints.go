@@ -108,7 +108,7 @@ func (s *Server) routePatch(w http.ResponseWriter, r *http.Request, acc stateAcc
 		if err != nil {
 			return change{}, err
 		}
-		changed, err := stateedit.SetDefaultRoute(st, tag, targets(st, td))
+		changed, err := stateedit.SetDefaultRoute(st, td, tag, targets(st, td))
 		if err != nil {
 			return change{}, err
 		}

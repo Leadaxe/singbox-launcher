@@ -232,9 +232,9 @@ const unknownParseFailureReason = "the source produced no nodes (nothing left af
 // отчёта, а там место под одну фразу. Компактность гарантирована выше
 // (ParseFailureReasons), поэтому склейка не может разрастись.
 func sourceParseFailure(ps ProxySource, reasons []string) SourceExclusion {
-	label := strings.TrimSpace(ps.Label)
-	if label == "" {
-		label = strings.TrimSpace(ps.Source)
+	label := sourceDisplayName(ps, 0)
+	if strings.TrimSpace(ps.Label) == "" && strings.TrimSpace(ps.Source) == "" {
+		label = ""
 	}
 	reason := strings.Join(prependProviderAnnounce(ps.ProviderAnnounce, reasons), "; ")
 	if strings.TrimSpace(reason) == "" {

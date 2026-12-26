@@ -585,7 +585,8 @@ func (r *Registry) Warning(code string) (*WarningEntry, bool) {
 }
 
 // WarningText отдаёт заголовок и текст кода на языке lang ("ru" — русский,
-// всё прочее — английский), подставляя {path}, {value} и параметры.
+// всё прочее — английский), подставляя {path}, {value} и параметры. Подстановка, для
+// которой значения нет, из текста уходит: {имя} человеку не показывается.
 func (r *Registry) WarningText(code, lang string, params map[string]string) (title, text string, ok bool) {
 	w, found := r.warnings[code]
 	if !found {
@@ -620,14 +621,54 @@ func (r *Registry) WarningAdvice(code, lang string) (cause string, fixes []strin
 	return cause, out, true
 }
 
+// TextParams — подстановки текста кода: параметры записи, её путь и значение. Код
+// может ждать отвергнутое значение под своим именем ({method}): объявленный
+// параметр, которого в записи нет, берёт его, если такой один.
+func (r *Registry) TextParams(code, path, value string, params map[string]string) map[string]string {
+	out := make(map[string]string, len(params)+2)
+	for k, v := range params {
+		out[k] = v
+	}
+	// Явный параметр записи сильнее неявного.
+	if _, has := out["path"]; !has && path != "" {
+		out["path"] = path
+	}
+	if _, has := out["value"]; !has && value != "" {
+		out["value"] = value
+	}
+	w, ok := r.warnings[code]
+	if !ok || value == "" {
+		return out
+	}
+	missing := ""
+	for _, name := range w.Params {
+		if _, has := out[name]; has {
+			continue
+		}
+		if missing != "" {
+			return out
+		}
+		missing = name
+	}
+	if missing != "" {
+		out[missing] = value
+	}
+	return out
+}
+
+var textPlaceholder = regexp.MustCompile(` ?\{([a-z][a-z0-9_]*)\}`)
+
 func substitute(s string, params map[string]string) string {
-	if s == "" || len(params) == 0 {
+	if !strings.Contains(s, "{") {
 		return s
 	}
-	for k, v := range params {
-		s = strings.ReplaceAll(s, "{"+k+"}", v)
-	}
-	return s
+	return strings.TrimSpace(textPlaceholder.ReplaceAllStringFunc(s, func(m string) string {
+		space := strings.TrimSuffix(m, strings.TrimPrefix(m, " "))
+		if v, ok := params[strings.Trim(m, " {}")]; ok {
+			return space + v
+		}
+		return ""
+	}))
 }
 
 // CoreConfigFields — ключи config.json вне тел узлов с границей версии ядра

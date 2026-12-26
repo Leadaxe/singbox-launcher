@@ -193,7 +193,7 @@ func RenameRootNames(st *State, renames map[string]string) []string {
 		s := &st.Sources[p.Source]
 		name := s.NodeTagOrLabel()
 		if s.Kind == SourceKindFolder || s.Kind == SourceKindSubscription {
-			name = s.Name
+			name = s.DisplayName()
 		}
 		note(fmt.Sprintf("source %q", name))
 	}

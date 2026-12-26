@@ -250,7 +250,7 @@ func (req *warpManualReq) wireguard() (warp.RegisterOptions, error) {
 	}
 	if opts.Endpoint != "" {
 		if err := warp.CheckEndpoint(opts.Endpoint); err != nil {
-			return opts, warpRefuse("endpoint", "endpoint must be host:port, for example 162.159.192.1:2408")
+			return opts, warpRefuse("endpoint", "endpoint must be host or host:port with a port from 1 to 65535, for example 162.159.192.1:2408; without a port it is 2408")
 		}
 	}
 	if !opts.Obfuscate {

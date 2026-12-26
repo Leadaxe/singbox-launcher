@@ -47,6 +47,12 @@ func (s *Server) stateEdits() StateEdits {
 // readFields — присланные поля правки. Пустое тело и незнакомое поле — 400,
 // ответ уже написан.
 func readFields(w http.ResponseWriter, r *http.Request, method string, allowed ...string) (stateedit.Fields, bool) {
+	return readFieldsWith(w, r, method, false, nil, allowed)
+}
+
+// readFieldsWith — readFields; empty — пустое тело годится, silent — поля, которые
+// принимаются, но в подсказке не называются.
+func readFieldsWith(w http.ResponseWriter, r *http.Request, method string, empty bool, silent, allowed []string) (stateedit.Fields, bool) {
 	if !methodAllowed(w, r, method) {
 		return nil, false
 	}
@@ -59,11 +65,11 @@ func readFields(w http.ResponseWriter, r *http.Request, method string, allowed .
 		return refuse("invalid body: " + err.Error())
 	}
 	for name := range fields {
-		if !contains(allowed, name) {
+		if !contains(allowed, name) && !contains(silent, name) {
 			return refuse(fmt.Sprintf("unknown field %q: this command takes %s", name, strings.Join(allowed, ", ")))
 		}
 	}
-	if len(fields) == 0 {
+	if len(fields) == 0 && !empty {
 		return refuse("nothing to change: send one or more of " + strings.Join(allowed, ", "))
 	}
 	return fields, true
@@ -74,6 +80,9 @@ func readFields(w http.ResponseWriter, r *http.Request, method string, allowed .
 func linkField(fields stateedit.Fields) string {
 	if raw, ok := fields["detour"]; ok && string(bytes.TrimSpace(raw)) != "null" {
 		return stateedit.DetourField
+	}
+	if raw, ok := fields[stateedit.FoldField]; ok && string(bytes.TrimSpace(raw)) != "null" {
+		return stateedit.FoldField
 	}
 	return enabledField
 }

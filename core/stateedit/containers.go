@@ -42,7 +42,7 @@ func (f Fields) read(name string, out any, want string) error {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(out); err != nil {
-		return fieldErr(name, "%s must be %s or null: %s", name, want, err.Error())
+		return fieldErr(name, "%s must be %s or null%s", name, want, got(err))
 	}
 	return nil
 }
@@ -76,6 +76,7 @@ type ContainerFrom struct {
 func PatchContainer(from ContainerFrom, src *state.Source, f Fields) ([]string, error) {
 	sub := src.Kind == state.SourceKindSubscription
 	var warnings []string
+	f = f.changedOnly(containerValues(src), "replace")
 	if f.has("name") {
 		if err := patchName(from, src, f, sub); err != nil {
 			return nil, err
@@ -115,11 +116,15 @@ func PatchContainer(from ContainerFrom, src *state.Source, f Fields) ([]string, 
 	}
 	if f.has("detour") {
 		var ref *struct {
-			Tag    string `json:"tag"`
-			Folder string `json:"folder"`
+			Tag      string `json:"tag"`
+			Folder   string `json:"folder"`
+			FolderID string `json:"folder_id"` // имя из записи
 		}
 		if err := f.read("detour", &ref, `{"tag":…, "folder"?:…}`); err != nil {
 			return nil, err
+		}
+		if ref != nil && ref.Folder == "" {
+			ref.Folder = ref.FolderID
 		}
 		if src.Detour = nil; ref != nil {
 			blockTag := template.DefaultDirectionBlockTag
@@ -134,6 +139,27 @@ func PatchContainer(from ContainerFrom, src *state.Source, f Fields) ([]string, 
 		}
 	}
 	return warnings, nil
+}
+
+// containerValues — что стоит в полях правки сейчас, под их именами.
+func containerValues(src *state.Source) map[string]any {
+	now := map[string]any{
+		"name": src.Name, "tag_prefix": "", "tag_postfix": "", "replace": src.Replace, "detour": src.Detour,
+		"url": src.URL, "update_interval_hours": 0, "identity": src.Identity, "relays_in_directions": src.RelaysInDirections,
+		"import_rules": src.ImportRules, "import_rules_enabled": src.ImportRulesOn(),
+	}
+	if src.TagPolicy != nil {
+		now["tag_prefix"], now["tag_postfix"] = src.TagPolicy.Prefix, src.TagPolicy.Postfix
+	}
+	if src.Update != nil {
+		now["update_interval_hours"] = src.Update.IntervalHours
+	}
+	if r := src.Replace; r != nil && r.Strategy != nil {
+		shown := *r
+		shown.Strategy = autoView(r.Strategy)
+		now["replace"] = &shown
+	}
+	return now
 }
 
 func patchName(from ContainerFrom, src *state.Source, f Fields, sub bool) error {
@@ -174,7 +200,7 @@ func subscriptionURL(st *state.State, raw string, except int) (string, error) {
 	}
 	for i := range st.Sources {
 		if src := &st.Sources[i]; i != except && src.Kind == state.SourceKindSubscription && src.URL == url {
-			return "", fieldErr("url", "this address is already subscription %q (%s)", SubscriptionName(src), src.ID)
+			return "", fieldErr("url", "this address is already subscription %q (%s)", src.DisplayName(), src.ID)
 		}
 	}
 	return url, nil
@@ -254,7 +280,7 @@ func patchIdentity(src *state.Source, raw json.RawMessage) error {
 	}
 	var in map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &in); err != nil {
-		return fieldErr("identity", "identity must be an object or null: %s", err.Error())
+		return fieldErr("identity", "identity must be an object or null%s", got(err))
 	}
 	f := Fields{}
 	for k, v := range in {

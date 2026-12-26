@@ -52,7 +52,7 @@ const (
 	defaultFalse = "default false here: send true for a working record"
 	rebuiltNote  = " The local config.json is rebuilt after the save: config_rebuilt true, or false with config_rebuild_error — the edit itself is saved then, do not repeat it. The running core keeps the old config until it is restarted."
 	noRebuild    = " config.json is not rebuilt: follow with POST /action/rebuild-config."
-	circleNote   = " 422 — the path would come back to where it starts; the reason names every step of the circle, nothing is saved; also when a chain would drop out of the config because its server or group is already used by another chain."
+	circleNote   = " 422 — the path would come back to where it starts; the reason names every step of the circle, nothing is saved; also for a folder or a subscription shown as one group that would go through that group, itself or by way of a Direction or another group; also when a chain would drop out of the config because its server or group is already used by another chain."
 	detourNote   = " 422 also for a detour to a chain, to a target that is off or not in the config, and for one that leaves the main Direction without servers."
 	schemaNote   = " 409 with schema_found — the state file was written by a newer launcher."
 )
@@ -137,7 +137,7 @@ func nodeQuery(what string, required bool) []helpParam {
 }
 
 const (
-	groupMembersDoc = "the whole list in order: {\"type\":\"node\",\"tag\":\"…\"} — a separate server, a chain, another group or direct-out; {\"type\":\"node\",\"folder_id\":\"…\",\"tag\":\"…\"} — a server of a folder or a subscription, its own tag without the prefix; {\"type\":\"direction\",\"tag\":\"…\"} — a Direction or its -auto; {\"type\":\"folder\" or \"subscription\",\"folder_id\":\"…\",\"filter\":\"NL|DE\",\"invert\":false} — all its servers, or those whose name fits the regular expression (invert — does not fit); no tag here. The same folder may stand twice with different filters."
+	groupMembersDoc = "the whole list in order: {\"type\":\"node\",\"tag\":\"…\"} — a separate server, a chain, another group or direct-out; {\"type\":\"node\",\"folder_id\":\"…\",\"tag\":\"…\"} — a server of a folder or a subscription, its own tag without the prefix; {\"type\":\"direction\",\"tag\":\"…\"} — a Direction or its -auto; {\"type\":\"folder\" or \"subscription\",\"folder_id\":\"…\",\"filter\":\"NL|DE\",\"invert\":false} — all its servers, or those whose name fits the regular expression (invert — does not fit); /NL|DE/i and !/NL|DE/i are taken too and saved in this form; no tag here. The same folder may stand twice with different filters."
 	groupRefusals   = " 422 with field, for example {\"error\": \"members[1]: \\\"NL\\\" is switched off: switch it on first. Nothing was changed\", \"field\": \"members[1]\"}: an empty list, a target that is gone or off, a member twice, a taken tag, a wrong value. 422 with field members — the group would lead back to itself; the reason names every step of the circle. 400 — an unknown field."
 )
 
@@ -146,7 +146,7 @@ const autoSelectDoc = "how the server is picked; merged by fields, null — back
 
 var groupStrategyField = may("strategy", "object", autoSelectDoc)
 
-const directionRefusals = " 422 with field and the reason, nothing is saved: a taken tag, a wrong regular expression, an option that is a server, is not known or stands below this Direction in the list, filters or preferredDefault that fit only a server of a folder shown as one group, or a circle — the reason names every step of it. 400 — an unknown field."
+const directionRefusals = " 422 with field and the reason, nothing is saved: a taken tag (a name <Direction>-auto belongs to the auto-select of that Direction even while it is off; when something saved earlier has it, auto is refused until that is renamed), a wrong regular expression, an option that is a server, is not known or stands below this Direction in the list, filters or preferredDefault that fit only a server of a folder shown as one group, or a circle — the reason names every step of it. 400 — an unknown field."
 
 var directionBodyFields = []helpField{
 	may("filters", "object", "which servers it takes: {\"tag\": \"/NL|DE/i\"} — name fits the regular expression, \"!/NL|DE/i\" — all the others, without slashes — exactly this name. The name is the one in the config, with the prefix of the subscription. {\"tag\": null} — every server. Other keys (label, host, scheme, comment, flow) narrow it further; keys not sent stay"),
@@ -621,7 +621,7 @@ var endpointDocs = map[string]endpointDoc{
 			append([]helpField{may("tag", "string", "name; without it the first free vpn-N"), may("enabled", "boolean", defaultTrue)}, directionBodyFields...)...),
 	},
 	"PATCH /state/directions": {
-		Description: "Changes one Direction; only the fields sent are changed, a field sent as null goes back to the template or the preset, for a Direction of your own — to the value of a new one (auto: null switches auto-select off). Answers {ok, changed, direction, body, affected}; body has the same fields with their present values, changed_fields of direction — what was changed over the template. A new tag: rules, chains, groups, DNS servers, other Directions follow it, affected names them. 422 also for a new tag of a Direction of the template or of a preset. 409 — the main one or the only one that is on cannot be switched off." + directionRefusals + rebuiltNote + schemaNote,
+		Description: "Changes one Direction; only the fields sent are changed, a field sent as null goes back to the template or the preset, for a Direction of your own — to the value of a new one (auto: null switches auto-select off). Answers {ok, changed, direction, body, affected}; body has the same fields with their present values and can be sent back as it is (required, ref and disabled in it are not changed here), a value that is already there is not checked again; changed_fields of direction — what was changed over the template. A new tag: rules, chains, groups, DNS servers, other Directions follow it, affected names them. 422 also for a new tag of a Direction of the template or of a preset. 409 — the main one or the only one that is on cannot be switched off." + directionRefusals + rebuiltNote + schemaNote,
 		Query:       []helpParam{query("tag", true, "tag of the Direction")},
 		Body: body(`{"filters":{"tag":"!/RU/i"},"auto":{"mode":"balancer","pool":2}}`,
 			append([]helpField{may("tag", "string", "new name, only for a Direction of your own"), may("enabled", "boolean", "switch on or off"),
@@ -757,7 +757,7 @@ var endpointDocs = map[string]endpointDoc{
 	"PATCH /state/route": {
 		Description: "Sets the Default direction. Answers {ok, changed, final}. 422 lists the choices." + rebuiltNote + schemaNote,
 		Body: body(`{"final":"proxy-out"}`,
-			must("final", "string or null", "one of choices of GET /state/route; null — back to the template")),
+			must("final", "string or null", "one of choices of GET /state/route; the one already in effect — changed false; null — back to the template")),
 	},
 	"POST /state/rules/update-sets": {
 		Description: "Downloads all the rule sets of the rules again, not waiting for their period. Waits for the end. Answers {ok, total, added (the file was missing), updated, failed: [{url, error}]}: a set that failed keeps its previous file; one without a file stays out of the config with its rule. The sets of a machine reach it with its next deploy." + rebuiltNote,
@@ -832,7 +832,7 @@ var endpointDocs = map[string]endpointDoc{
 			may("subscription_send_hwid", "boolean", "send the device ID to the providers; some give no nodes without it"),
 			may("hwid", "string", "device ID, a UUID; null — a new random one: for the provider this is one more device"),
 			may("subscription_device_model_hashed", "boolean", "send a hash instead of the model of the computer"),
-			may("ping_test_url", "string", "address the servers are tested with"),
+			may("ping_test_url", "string", "address the servers are tested with, http:// or https://"),
 			may("ping_test_all_concurrency", "integer", "servers tested at once: 1, 5, 10, 20, 50 or 100"),
 			may("ping_test_timeout_ms", "integer", "how long one test may take"),
 			may("daemon_stop_vpn_on_exit", "boolean", "service engine: turn the VPN off when the launcher quits"),
@@ -919,7 +919,7 @@ var endpointDocs = map[string]endpointDoc{
 			may("folder", "string", "id or name of an existing folder; omitted — the root"),
 			may("forceNew", "boolean", "true — a new registration instead of the saved one, which it replaces; default false"),
 			may("licenseKey", "string", "wireguard: WARP+ license; omitted — free WARP. A saved registration without this license is replaced with a new one"),
-			may("endpoint", "string", "wireguard: host:port; omitted — a random address of Cloudflare, without obfuscation engage.cloudflareclient.com:2408"),
+			may("endpoint", "string", "wireguard: host or host:port, without a port 2408; omitted — a random address of Cloudflare, without obfuscation engage.cloudflareclient.com:2408"),
 			may("obfuscate", "boolean", "wireguard: AmneziaWG obfuscation; default true"),
 			may("preset", "string", "wireguard: WARP default (QUIC masquerade), Masquerade as DNS, Masquerade as STUN, Masquerade as SIP or Aggressive junk (jc 8); quicParams are applied over it"),
 			may("quicParams", "object", "wireguard: ip (quic, dns, stun, sip; default quic), sni — masquerade domain (default www.microsoft.com, \"\" — random), ib — browser, only with ip quic (default chrome), jc, jmin, jmax — junk packets (4, 40, 70)"),

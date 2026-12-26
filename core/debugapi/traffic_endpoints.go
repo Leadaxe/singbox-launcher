@@ -36,6 +36,7 @@ import (
 	"strings"
 	"time"
 
+	"singbox-launcher/core/stateedit"
 	tprof "singbox-launcher/internal/traffic"
 )
 
@@ -374,7 +375,7 @@ func decodeJSONBody(r *http.Request, dst any) error {
 		if errors.Is(err, io.EOF) {
 			return nil
 		}
-		return err
+		return stateedit.PlainJSON(err)
 	}
 	return nil
 }

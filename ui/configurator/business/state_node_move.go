@@ -64,6 +64,13 @@ func RenameNodeInState(st *corestate.State, td *template.TemplateData, at int, t
 		return &stateedit.FieldError{Field: "tag", Msg: msg + ". Nothing was changed"}
 	}
 	inFolder := src.Kind == corestate.SourceKindFolder
+	final, _ := corestate.NodeLinkFinalTag(src.TagPolicy, name)
+	if !inFolder {
+		final = name
+	}
+	if err := stateedit.AutoNameRefusal(st.Directions, final, "tag"); err != nil {
+		return nil, err
+	}
 	place := -1
 	if inFolder {
 		for j := range src.Nodes {

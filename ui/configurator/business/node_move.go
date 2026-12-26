@@ -136,6 +136,41 @@ func MoveNodeToFolder(m *wizardmodels.WizardModel, srcIndex int, rawTag, dstFold
 	return affected, err
 }
 
+// MoveNode — MoveNodeToFolder или, при пустом dstFolderID, MoveNodeToRoot; oldName и
+// newName — имя узла в конфиге до и после: префикс новой папки свой.
+func MoveNode(m *wizardmodels.WizardModel, srcIndex int, rawTag, dstFolderID string) (oldName, newName string, affected []string, err error) {
+	src, node, err := lookupNodeForMove(m, srcIndex, rawTag)
+	if err != nil {
+		return "", "", nil, err
+	}
+	oldName = NodeConfigName(src, node)
+	if dstFolderID == "" {
+		newName, affected, err = moveNodeToRoot(m, modelTargets(m), srcIndex, rawTag)
+		return oldName, newName, affected, err
+	}
+	raw, affected, err := moveNodeToFolder(m, modelRefs(m), srcIndex, rawTag, dstFolderID)
+	if err != nil {
+		return oldName, "", affected, err
+	}
+	link := corestate.NodeLink{FolderID: dstFolderID, Tag: raw}
+	if dst, moved := corestate.FindNodeByLink(m.Sources, link); moved != nil {
+		raw = NodeConfigName(dst, moved)
+	}
+	return oldName, raw, affected, nil
+}
+
+// NodeConfigName — имя узла в конфиге: у члена папки и подписки — с её префиксом и
+// постфиксом. Префикс с переменными знает только сборка, тогда имя сырое.
+func NodeConfigName(src *corestate.Source, node *corestate.Node) string {
+	if src.Kind != corestate.SourceKindFolder && src.Kind != corestate.SourceKindSubscription || node.Kind == corestate.SourceKindChain {
+		return strings.TrimSpace(node.Tag)
+	}
+	if final, ok := corestate.NodeLinkFinalTag(src.TagPolicy, src.NodeEmitTag(node)); ok {
+		return final
+	}
+	return node.Tag
+}
+
 // moveRefs — ссылки по имени, которые перенос переписывает или называет. NodeLink
 // лежат в sources[] и едут с моделью; имена же у окна в модели, а у Debug API —
 // в состоянии.

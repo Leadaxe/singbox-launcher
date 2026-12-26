@@ -27,6 +27,7 @@ import (
 	"strings"
 
 	corestate "singbox-launcher/core/state"
+	"singbox-launcher/core/stateedit"
 	wizardtemplate "singbox-launcher/core/template"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
@@ -339,6 +340,9 @@ func RootNodeTagTaken(model *wizardmodels.WizardModel, tag, exceptTag string) bo
 	exceptTag = strings.TrimSpace(exceptTag)
 	if model == nil || tag == "" || tag == exceptTag {
 		return false
+	}
+	if stateedit.AutoSelectOf(model.GlobalOutbounds, tag, "") != "" {
+		return true // и при выключенном автовыборе
 	}
 	owners := ModelTagOwners(model)
 	delete(owners, exceptTag)

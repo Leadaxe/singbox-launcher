@@ -462,8 +462,24 @@ func ShowEditDialog(
 		if editPresenter == nil {
 			return nil
 		}
+		if text := wizardbusiness.AutoNameText(editPresenter.Model(), tag, originalTag); text != "" && strings.TrimSpace(tag) != originalTag {
+			return errors.New(text)
+		}
 		if wizardbusiness.DirectionTagTaken(editPresenter.Model(), tag, originalTag) {
 			return fmt.Errorf(locale.T("tag %q is already taken — directions, nodes and service outbounds share one namespace"), strings.TrimSpace(tag))
+		}
+		return nil
+	}
+
+	// checkAutoFree — отказ включить автовыбор, чьё имя занято: группа не появилась
+	// бы. Уже включённый и прежнее имя сохранению не мешают.
+	checkAutoFree := func(cfg *config.Direction) error {
+		had := displayBody != nil && displayBody.Auto != nil && strings.TrimSpace(cfg.Tag) == originalTag
+		if editPresenter == nil || cfg.Auto == nil || had {
+			return nil
+		}
+		if text := wizardbusiness.AutoTakenText(editPresenter.Model(), strings.TrimSpace(cfg.Tag), originalTag); text != "" {
+			return errors.New(text)
 		}
 		return nil
 	}
@@ -539,6 +555,10 @@ func ShowEditDialog(
 				dialog.ShowError(err, dialogWin)
 				return
 			}
+			if err := checkAutoFree(&cfg); err != nil {
+				dialog.ShowError(err, dialogWin)
+				return
+			}
 			// Опции Направления — только объявленные корневые имена
 			// (NODE_LINK.md §8): узел в Направление кладёт фильтр, а
 			// неизвестное имя в конфиге не существует. Форма другого не
@@ -574,6 +594,10 @@ func ShowEditDialog(
 			return
 		}
 		if err := checkTagFree(cfg.Tag); err != nil {
+			dialog.ShowError(err, dialogWin)
+			return
+		}
+		if err := checkAutoFree(cfg); err != nil {
 			dialog.ShowError(err, dialogWin)
 			return
 		}
