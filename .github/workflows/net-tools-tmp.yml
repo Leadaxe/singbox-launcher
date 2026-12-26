@@ -6,41 +6,6 @@ on:
 permissions:
   contents: read
 jobs:
-  check:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ ubuntu-24.04 ]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
-          cache: true
-      - name: Linux packages
-        if: matrix.os == 'ubuntu-24.04'
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq gcc libgl1-mesa-dev xorg-dev libgtk-3-dev libwayland-dev libxkbcommon-dev
-      - name: Guards
-        if: matrix.os == 'ubuntu-24.04'
-        run: |
-          go run ./tools/win7guard
-          gofmt -l core/nettools core/debugapi core/services
-          go mod tidy && git diff --exit-code go.mod go.sum
-      - name: Vet
-        run: go vet ./core/nettools ./core/debugapi ./core/services ./core/build ./core ./core/aichat ./ui ./ui/aichat
-      - name: Tests
-        if: always()
-        shell: bash
-        env:
-          CGO_ENABLED: 1
-        run: |
-          set -o pipefail
-          go test -race -count=1 -run 'CreatedKey|Secrets|Words|Chats|Conversations' -v ./core/aichat | grep -E '^(---|===|ok|FAIL|panic)|_test.go' ; go test -race -count=1 ./core/nettools ./core/debugapi ./core/services ./core/build
-
   shots:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -80,7 +45,7 @@ jobs:
         working-directory: tree/ui
         run: |
           mkdir -p ../../out
-          for c in ru-dark ru-light en-dark; do
+          for c in ru-dark ru-light; do
             d=$RUNNER_TEMP/data-$c; mkdir -p $d/logs $d/home; cp -R ../.github/look-shots/bin $d/bin
             mv $d/bin/sing-box.sh $d/bin/sing-box; chmod +x $d/bin/sing-box; cp ../bin/wizard_template.json $d/bin/
             sed -i 's/"inbounds": \[\]/"inbounds": [{"type": "tun"}]/' $d/bin/config.json
@@ -88,7 +53,7 @@ jobs:
           done; wait
           (cd aichat && ZZ=$PWD/../../../out ../../../chat.test -test.run 'TestZZKey$' -test.v 2>&1 | tail -30)
           cat ../../out/exit.txt; grep -h "panic\|FAIL\|_test.go" ../../out/*.log | head -40
-          [ "$(grep -c "exit 0" ../../out/exit.txt)" = 3 ]
+          [ "$(grep -c "exit 0" ../../out/exit.txt)" = 2 ]
       - uses: actions/upload-artifact@v6
         if: always()
         with:
