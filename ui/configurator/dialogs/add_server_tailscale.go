@@ -21,6 +21,7 @@ import (
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/nodewarn"
 	"singbox-launcher/ui/configurator/tailscaledoc"
+	"singbox-launcher/ui/configurator/tailscalewidgets"
 )
 
 // addServerTailscaleNoteText — подсказка под полем ключа. Текст нормативный
@@ -52,6 +53,8 @@ func tailscaleTag(raw string) string {
 
 // tailscaleFields — виджеты варианта.
 type tailscaleFields struct {
+	awg        *tailscalewidgets.ProfileEditor
+	carriers   *tailscalewidgets.CarriersEditor
 	authKey    *widget.Entry
 	controlURL *widget.Entry
 	hostname   *widget.Entry
@@ -74,6 +77,8 @@ type tailscaleFields struct {
 // — им форма пересчитывает превью JSON.
 func buildTailscaleFields(onChange func()) *tailscaleFields {
 	t := &tailscaleFields{}
+	t.awg = tailscalewidgets.NewProfileEditor(onChange)
+	t.carriers = tailscalewidgets.NewCarriersEditor(nil, onChange)
 
 	// Ключ — секрет: password entry. Маскируется только показ; в теле узла и
 	// в бэкапе он лежит открыто, как ключи WireGuard («секреты в state — by
@@ -140,6 +145,7 @@ func buildTailscaleFields(onChange func()) *tailscaleFields {
 			toggle(locale.T("Accept routes advertised by other nodes"), t.acceptRts, tailscaledoc.SubnetRoutesURL),
 			toggle(locale.T("Allow Taildrop (send and receive files)"), t.taildrop, tailscaledoc.TaildropURL),
 		),
+		fynewidget.NewSettingsBlock("", t.awg.Box, t.carriers.Box),
 		t.roles,
 	)
 	t.syncExitRole()
@@ -164,14 +170,23 @@ func (t *tailscaleFields) syncExitRole() {
 func tailscaleDocument(tag string, t *tailscaleFields) ([]byte, error) {
 	tag = tailscaleTag(tag)
 	key := strings.TrimSpace(t.authKey.Text)
-	if key == "" {
-		return nil, fmt.Errorf("%s", locale.T("Auth key is required"))
-	}
 
 	endpoint := map[string]interface{}{
-		"type":     "tailscale",
-		"tag":      tag,
-		"auth_key": key,
+		"type": "tailscale",
+		"tag":  tag,
+	}
+	if key != "" {
+		endpoint["auth_key"] = key
+	}
+	profile, err := t.awg.Value()
+	if err != nil {
+		return nil, err
+	}
+	if profile != nil {
+		endpoint["awg"] = profile
+	}
+	if err := t.carriers.Apply(endpoint); err != nil {
+		return nil, err
 	}
 	putIfNotEmpty(endpoint, "control_url", t.controlURL.Text)
 	putIfNotEmpty(endpoint, "hostname", t.hostname.Text)

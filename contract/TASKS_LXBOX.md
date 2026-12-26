@@ -12417,3 +12417,7 @@ endpoint/wireguard[тег]: setup wireguard: … failed to parse I3: unknown tag
 5. Корпус `node_build/handshake_target_direction_`: `direct_first`, `direct_default`,
    `direct_nested`, `own_direct` — узел остаётся; новые `auto_direct`,
    `auto_direct_nested` — выпадает. Остальные прежние.
+
+## Tailscale AWG 1.15 и пути передачи данных — контракт 1.2.0
+
+Перенести `endpoints[].awg`, режим `underlay_mode`, атомарный гейт `fail_build` и поля `wireguard_dialer`, `derp_dialer`, `derp_region`, `derp_servers`, `disable_control_derp_servers`. Не снимать их по частям. Бэкап 5 требует поддержку и сохраняет локальную идентичность устройства при импорте. Поле `transport` в статусе добавлено без смены API 7.

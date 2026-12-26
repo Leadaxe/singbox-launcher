@@ -359,6 +359,9 @@ func hasNonSortablePreset(presets []template.Preset) bool {
 // же позиции: номер группы у части правила из нескольких частей (контракт
 // 1.1.215), иначе 0; части одной группы снимаются только вместе.
 func mergePresetsIntoRouteNamed(routeRaw json.RawMessage, ctx PresetMergeContext) (json.RawMessage, []string, []int, error) {
+	if err := validateTailscaleProtected(ctx); err != nil {
+		return nil, nil, nil, err
+	}
 	// SPEC 106: пустой список правил больше не повод выйти сразу — в шаблоне
 	// могут быть неотчуждаемые пресеты, которые обязан вернуть re-seed
 	// (D-050). Выходим, только если и правил нет, и сеять нечего.
@@ -482,6 +485,9 @@ func resolvedRouteRuleName(r ResolvedRouteRule) string {
 // Dangling rule_set refs в dns rules (kind=user и пресетных, SPEC 153)
 // чистятся через cleanDanglingDNSRule.
 func MergePresetsIntoDNS(dnsRaw json.RawMessage, ctx PresetMergeContext) (json.RawMessage, error) {
+	if err := validateTailscaleProtected(ctx); err != nil {
+		return nil, err
+	}
 	// ResolveDNS — единая точка резолва. Принимает state-like контекст
 	// (RulesV6 + DNS), строит ResolvedDNS на лету.
 	st := &state.State{Rules: ctx.Rules, DNS: ctx.DNS}

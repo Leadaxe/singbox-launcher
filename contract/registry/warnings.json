@@ -5,6 +5,50 @@
     "value"
   ],
   "warnings": {
+    "tailscale_awg_core_unsupported": {
+      "severity": "error",
+      "params": [
+        "reason"
+      ],
+      "title_en": "AWG/Tailscale is unavailable in this core",
+      "title_ru": "AWG/Tailscale недоступен в этом ядре",
+      "text_en": "The AWG profile requires a confirmed with_tailscale_awg capability ({reason}). The entire configuration was rejected and the previous configuration was retained.",
+      "text_ru": "Профилю AWG нужна подтверждённая capability with_tailscale_awg ({reason}). Конфигурация целиком отклонена, прежняя сохранена.",
+      "cause_en": "The new integration cannot be inferred from with_awg and with_tailscale alone. Removing an endpoint or profile field could leak protected traffic.",
+      "cause_ru": "Наличие with_awg и with_tailscale не доказывает поддержку интеграции. Удаление endpoint или поля профиля могло бы отправить защищённый трафик в fallback.",
+      "fix_en": [
+        "Use an engineering core with the with_tailscale_awg capability.",
+        "Keep the current configuration until a compatible core is available."
+      ],
+      "fix_ru": [
+        "Используйте engineering-сборку с capability with_tailscale_awg.",
+        "Сохраните текущую конфигурацию до установки совместимого ядра."
+      ],
+      "desc": "Atomic capability gate: an AWG profile is never pruned or downgraded. Missing or unknown with_tailscale_awg rejects the entire build before any node/field removal; last-good config stays on disk.",
+      "dart": "Next Android phase: implement fail_build before node/field removal.",
+      "go": "core/config/nodeflow/gate_fatal.go:NodeCoreBuildFailure; core/config/outbound_generator.go:GenerateOutboundsFromParserConfig"
+    },
+    "tailscale_data_dialer_core_unsupported": {
+      "severity": "error",
+      "params": [
+        "reason"
+      ],
+      "title_en": "Tailscale data dialer is unavailable in this core",
+      "title_ru": "Ядро не поддерживает отдельный путь передачи данных Tailscale",
+      "text_en": "This Tailscale data path requires a compatible 1.15 core ({reason}). The previous configuration was retained.",
+      "text_ru": "Для этого пути Tailscale нужно совместимое ядро 1.15 ({reason}). Прежняя конфигурация сохранена.",
+      "cause_en": "Removing a data dialer would change the path of protected traffic.",
+      "cause_ru": "Без отдельного параметра изменится путь защищённого трафика.",
+      "fix_en": [
+        "Use a core that supports Tailscale data dialers."
+      ],
+      "fix_ru": [
+        "Используйте ядро с поддержкой отдельных путей передачи данных Tailscale."
+      ],
+      "desc": "Atomic capability gate: an AWG profile is never pruned or downgraded. Missing or unknown with_tailscale_awg rejects the entire build before any node/field removal; last-good config stays on disk.",
+      "dart": "Next Android phase: implement fail_build before node/field removal.",
+      "go": "core/config/nodeflow/gate_fatal.go:NodeCoreBuildFailure; core/config/outbound_generator.go:GenerateOutboundsFromParserConfig"
+    },
     "transport_unsupported": {
       "severity": "warning",
       "params": [

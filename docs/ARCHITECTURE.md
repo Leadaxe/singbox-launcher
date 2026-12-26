@@ -1861,3 +1861,7 @@ news; the window is `ui/aichat/lxbox_page.go`, its state `Controller.LxBox`.
   beside it: that word is for L×Box. A feed without a record for the launcher does not replace the copy of the build. The
   hours of the VPN are counted once a minute by the loop of the poll (`newsTick`); after an update of the launcher and after
   reading the count begins again, so the messages do not come all at once.
+
+### 11.15 Tailscale AWG transport
+
+Tailscale AWG profiles are retained as atomic values during node generation. The control link remains a normal outbound link. The dedicated `wireguard_dialer` and `derp_dialer` options belong to the endpoint and pass through validation as complete values. The protected Tailscale preset binds CIDRs and DNS suffixes to the selected endpoint before it has live routes. Capability refusal happens before node pruning, preserving the previous running configuration.

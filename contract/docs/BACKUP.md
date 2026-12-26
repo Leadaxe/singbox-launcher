@@ -1746,3 +1746,8 @@ L×Box ставит имя названием подписки, лаунчер �
 subscription address», «This link has a subscription address instead of a
 server», «This link is too large», «This link is not supported by this app
 version».
+
+
+## Атомарные пути Tailscale
+
+Бэкап с профилем AWG, отдельным путём передачи данных Tailscale или пресетом защищённой сети пишет `lx_backup: 5` и `requires`. Файл без этих настроек остаётся в формате 4. Импорт читает ранний экспериментальный формат 3 с `requires` и обычный формат 3 без этого поля. Проверка обязательных возможностей выполняется до применения. Профиль переносится целиком, каталог состояния узла не экспортируется.

@@ -56,6 +56,7 @@ import (
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 	"singbox-launcher/ui/configurator/tailscaledoc"
+	"singbox-launcher/ui/configurator/tailscalewidgets"
 )
 
 // tailscaleBlockNoteText — пояснение под полями блока (ключ = английский
@@ -259,6 +260,49 @@ func newTailscaleBlock(
 		row.Switch = sw
 		return row
 	}
+	editAWG := widget.NewButton(locale.T("Edit AWG profile"), func() {
+		node := nodeRef()
+		if node == nil {
+			return
+		}
+		var ob map[string]interface{}
+		if err := json.Unmarshal(node.Body, &ob); err != nil {
+			dialog.ShowError(err, win)
+			return
+		}
+		editor := tailscalewidgets.NewProfileEditor(nil)
+		editor.Parent = win
+		editor.Load(ob["awg"])
+		carriers := tailscalewidgets.NewCarriersEditor(ob, nil)
+		dialog.ShowCustomConfirm(locale.T("AWG profile"), locale.T("Save"), locale.T("Cancel"), container.NewVScroll(container.NewVBox(editor.Box, carriers.Box)), func(save bool) {
+			if !save {
+				return
+			}
+			profile, err := editor.Value()
+			if err != nil {
+				dialog.ShowError(err, win)
+				return
+			}
+			if profile == nil {
+				delete(ob, "awg")
+			} else {
+				ob["awg"] = profile
+			}
+			if err := carriers.Apply(ob); err != nil {
+				dialog.ShowError(err, win)
+				return
+			}
+			scheme := tailscaleSchemeOfBody(ob)
+			fields := []string{"awg", "underlay_mode", "wireguard_dialer", "derp_dialer", "derp_region", "derp_servers", "disable_control_derp_servers"}
+			if err := wizardbusiness.BodyRefusalText(stateedit.WriteBody(node, scheme, ob, fields), nil); err != nil {
+				dialog.ShowError(err, win)
+				return
+			}
+			if onApplied != nil {
+				onApplied()
+			}
+		}, win)
+	})
 	commands := fynewidget.NewSettingsRow(locale.T("Accept clipboard and links from my devices"), "", b.commands)
 	autosave := fynewidget.NewSettingsRow(locale.T("Save received files to Downloads"), "", b.autosave)
 	// Буфер, ссылки и Downloads — этого компьютера, узлу удалённой машины они ни к чему.
@@ -268,6 +312,7 @@ func newTailscaleBlock(
 	// Переключатель роли стоит НАД тем, что от него зависит: скрытая им
 	// строка лежит ниже, и переключение не двигает его из-под курсора.
 	b.content = fynewidget.NewSettingsBlock(locale.T("Tailscale"),
+		editAWG,
 		documented(locale.T("Advertise this node as an exit node"), b.advExit, tailscaledoc.AdvertiseExitURL),
 		b.exitRow,
 		documented(locale.T("Accept routes advertised by other nodes"), b.acceptRts, tailscaledoc.SubnetRoutesURL),

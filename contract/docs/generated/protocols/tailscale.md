@@ -113,6 +113,34 @@ The node body itself — the sing-box JSON kept in the launcher state. The path 
   - Type: bool
   - Default: `false`
   - Only written when: core ≥ `1.14.4-lx.30-rc.2`
+- <a id="body-awg"></a>**`awg`** — Atomic AWG2/AWG3 peer-framing profile; validated by the core. Both peers must use a compatible profile.
+  - Type: json, secret
+  - Only written when: lx fork only, build tag `with_tailscale_awg`
+  - On a core that lacks it the whole node is dropped at build: `tailscale_awg_core_unsupported`
+- <a id="body-underlay-mode"></a>**`underlay_mode`** — Outer carrier mode: auto (UDP and DERP) or derp (TCP only); dedicated data dialers override the legacy shared detour.
+  - Type: string
+  - Only written when: lx fork only, build tag `with_tailscale_awg`
+  - On a core that lacks it the whole node is dropped at build: `tailscale_awg_core_unsupported`
+- <a id="body-wireguard-dialer"></a>**`wireguard_dialer`** — Dialer for peer UDP. A detour needs a UDP-capable outbound.
+  - Type: json
+  - Only written when: core ≥ `1.15.0-lx.1-rc.12`
+  - On a core that lacks it the whole node is dropped at build: `tailscale_data_dialer_core_unsupported`
+- <a id="body-derp-dialer"></a>**`derp_dialer`** — Dialer for relayed peer traffic. The control connection is configured independently.
+  - Type: json
+  - Only written when: core ≥ `1.15.0-lx.1-rc.12`
+  - On a core that lacks it the whole node is dropped at build: `tailscale_data_dialer_core_unsupported`
+- <a id="body-derp-region"></a>**`derp_region`** — Home DERP region from the control server map.
+  - Type: int
+  - Only written when: core ≥ `1.15.0-lx.1-rc.12`
+  - On a core that lacks it the whole node is dropped at build: `tailscale_data_dialer_core_unsupported`
+- <a id="body-derp-servers"></a>**`derp_servers`** — Explicit DERP server list for the endpoint.
+  - Type: json
+  - Only written when: core ≥ `1.15.0-lx.1-rc.12`
+  - On a core that lacks it the whole node is dropped at build: `tailscale_data_dialer_core_unsupported`
+- <a id="body-disable-control-derp-servers"></a>**`disable_control_derp_servers`** — Use the explicit DERP servers only.
+  - Type: bool
+  - Only written when: core ≥ `1.15.0-lx.1-rc.12`
+  - On a core that lacks it the whole node is dropped at build: `tailscale_data_dialer_core_unsupported`
 - <a id="body-detour"></a>**`detour`** — Tag of the outbound this connection is routed through.
   - Type: string, set by config build
 - <a id="body-bind-interface"></a>**`bind_interface`** — Network interface the connection is bound to.
@@ -189,5 +217,19 @@ Every code that can be raised on a node of this scheme, including the ones comin
 
 **Left out when the running core is too old**
 
+- `awg` — needs lx fork only, build tag `with_tailscale_awg`
+- `awg` — on a core that lacks it the whole node is dropped (`tailscale_awg_core_unsupported`)
+- `derp_dialer` — needs core ≥ `1.15.0-lx.1-rc.12`
+- `derp_dialer` — on a core that lacks it the whole node is dropped (`tailscale_data_dialer_core_unsupported`)
+- `derp_region` — needs core ≥ `1.15.0-lx.1-rc.12`
+- `derp_region` — on a core that lacks it the whole node is dropped (`tailscale_data_dialer_core_unsupported`)
+- `derp_servers` — needs core ≥ `1.15.0-lx.1-rc.12`
+- `derp_servers` — on a core that lacks it the whole node is dropped (`tailscale_data_dialer_core_unsupported`)
+- `disable_control_derp_servers` — needs core ≥ `1.15.0-lx.1-rc.12`
+- `disable_control_derp_servers` — on a core that lacks it the whole node is dropped (`tailscale_data_dialer_core_unsupported`)
 - `disable_taildrop` — needs core ≥ `1.14.4-lx.30-rc.2`
+- `underlay_mode` — needs lx fork only, build tag `with_tailscale_awg`
+- `underlay_mode` — on a core that lacks it the whole node is dropped (`tailscale_awg_core_unsupported`)
+- `wireguard_dialer` — needs core ≥ `1.15.0-lx.1-rc.12`
+- `wireguard_dialer` — on a core that lacks it the whole node is dropped (`tailscale_data_dialer_core_unsupported`)
 

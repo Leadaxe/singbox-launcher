@@ -137,6 +137,9 @@ func Export10(s *state.State, opts ExportOptions) (*Backup10, []Warning, error) 
 		b.Mixins[i].ID = ""
 	}
 
+	if err := markAtomicBackup(b); err != nil {
+		return nil, nil, err
+	}
 	return b, warnings, nil
 }
 
