@@ -9,6 +9,9 @@ import (
 	"strings"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/locale"
@@ -38,8 +41,15 @@ func reportAddSourcesResult(win fyne.Window, res wizardbusiness.AddSourcesResult
 	}
 	if len(parts) == 0 {
 		msg := locale.T(addNothingAddedText)
+		if len(res.Skipped) > 0 {
+			msg = ""
+		}
 		if res.Duplicates > 0 {
 			msg = locale.Tf("%d item(s) are already in the list.", res.Duplicates)
+		}
+		if len(res.Skipped) > 0 {
+			reportNotAdded(win, locale.T("Nothing added"), msg, res.Skipped)
+			return
 		}
 		dialogs.ShowAutoHideInfo(fyne.CurrentApp(), win, locale.T("Nothing added"), msg)
 		return
@@ -48,5 +58,25 @@ func reportAddSourcesResult(win fyne.Window, res wizardbusiness.AddSourcesResult
 	if res.Duplicates > 0 {
 		msg += " " + locale.Tf("%d item(s) skipped — already in the list.", res.Duplicates)
 	}
+	if len(res.Skipped) > 0 {
+		reportNotAdded(win, locale.T("Sources added"), msg, res.Skipped)
+		return
+	}
 	dialogs.ShowAutoHideInfo(fyne.CurrentApp(), win, locale.T("Sources added"), msg)
+}
+
+// reportNotAdded — что из вставленного не добавлено и почему. Окно закрывает
+// человек: причины читают, а не замечают. lead — строка об остальном, может быть
+// пустой.
+func reportNotAdded(win fyne.Window, title, lead string, skipped []wizardbusiness.SkippedInput) {
+	text := wizardbusiness.SkippedText(skipped)
+	if lead != "" {
+		text = lead + "\n\n" + locale.T("Not added:") + "\n" + text
+	}
+	body := widget.NewLabel(text)
+	body.Wrapping = fyne.TextWrapWord
+	body.Selectable = true
+	d := dialog.NewCustom(title, locale.T("OK"), container.NewVScroll(body), win)
+	d.Resize(fyne.NewSize(560, 320))
+	d.Show()
 }

@@ -18,10 +18,10 @@
 package config
 
 import (
-	"fmt"
 	"strings"
 
 	"singbox-launcher/core/config/configtypes"
+	"singbox-launcher/internal/usererr"
 )
 
 // ChainSupportProbe — hook уровня приложения (core.AppController): знает ли
@@ -62,34 +62,43 @@ func ChainSupportedByCore() (bool, string) { return chainSupported() }
 // пользователю в список Направлений, а сверять его с чужим текстом ошибки
 // ядра тому, кто читает лог, невозможно.
 func ChainEmitError(tag string, c *configtypes.SourceChain) string {
+	if err := ChainEmitRefusal(tag, c); err != nil {
+		return err.Error()
+	}
+	return ""
+}
+
+// ChainEmitRefusal — то же ошибкой: окно показывает её на своём языке
+// (locale.ErrText). nil — цепочка годна.
+func ChainEmitRefusal(tag string, c *configtypes.SourceChain) error {
 	if c == nil || len(c.Hops) == 0 {
-		return "chain is empty: no positions set"
+		return usererr.Userf("chain is empty: no positions set")
 	}
 	hops := c.Hops
 	if len(hops) < 2 {
-		return "chain has a single position: the core needs at least two"
+		return usererr.Userf("chain has a single position: the core needs at least two")
 	}
 	seen := make(map[string]bool, len(hops))
 	for i, hop := range hops {
 		if strings.TrimSpace(hop) == "" {
-			return fmt.Sprintf("position %d is empty", i+1)
+			return usererr.Userf("position %d is empty", i+1)
 		}
 		if hop == tag {
-			return fmt.Sprintf("position %d references the chain itself", i+1)
+			return usererr.Userf("position %d references the chain itself", i+1)
 		}
 		if seen[hop] {
 			// Маркер нерезолвимости снимается: человеку показывают тег
 			// позиции, а не служебный префикс сборки.
-			return fmt.Sprintf("position %d repeats %q", i+1, chainHopDisplayTag(hop))
+			return usererr.Userf("position %d repeats %q", i+1, chainHopDisplayTag(hop))
 		}
 		seen[hop] = true
 	}
 	for typeName := range c.Rewrite {
 		if strings.TrimSpace(typeName) == "" {
-			return "rewrite: empty outbound type name"
+			return usererr.Userf("rewrite: empty outbound type name")
 		}
 	}
-	return ""
+	return nil
 }
 
 // ChainOutboundObject собирает sing-box outbound типа `chain`.

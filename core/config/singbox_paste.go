@@ -19,6 +19,7 @@ import (
 
 	"singbox-launcher/core/config/subscription"
 	"singbox-launcher/core/state"
+	"singbox-launcher/internal/usererr"
 )
 
 // PastedSingboxNode — узел вставленного документа, готовый лечь в состояние.
@@ -36,6 +37,7 @@ type PastedSingboxNode struct {
 type PastedSingboxSkip struct {
 	Tag    string
 	Reason string
+	Err    error // та же причина: окно переводит её само
 }
 
 // MaterializePastedSingboxNodes — узлы верхнего уровня разбора и их цепочки →
@@ -126,31 +128,30 @@ func MaterializePastedSingboxNodes(nodes []*ParsedNode) ([]PastedSingboxNode, []
 
 	// Годность: узел ложится, если материализовался сам и ложится тот, через
 	// кого он звонит. Цепочки конечны (парсер режет кольца), глубина ≤ 8.
-	var usable func(key string, depth int) (bool, string)
-	usable = func(key string, depth int) (bool, string) {
+	var usable func(key string, depth int) error
+	usable = func(key string, depth int) error {
 		e := byKey[key]
 		if e.err != nil {
-			return false, e.err.Error()
+			return e.err
 		}
 		if e.detour == "" {
-			return true, ""
+			return nil
 		}
 		if depth > 16 {
-			return false, "detour chain too deep"
+			return usererr.Userf("detour chain too deep")
 		}
-		ok, why := usable(e.detour, depth+1)
-		if !ok {
-			return false, fmt.Sprintf("detour %q not added: %s", byKey[e.detour].tag, why)
+		if why := usable(e.detour, depth+1); why != nil {
+			return usererr.Userf("detour %q not added: %s", byKey[e.detour].tag, why)
 		}
-		return true, ""
+		return nil
 	}
 
 	var out []PastedSingboxNode
 	var skipped []PastedSingboxSkip
 	for _, key := range order {
 		e := byKey[key]
-		if ok, why := usable(key, 0); !ok {
-			skipped = append(skipped, PastedSingboxSkip{Tag: e.tag, Reason: why})
+		if why := usable(key, 0); why != nil {
+			skipped = append(skipped, PastedSingboxSkip{Tag: e.tag, Reason: why.Error(), Err: why})
 			continue
 		}
 		pn := PastedSingboxNode{Tag: e.tag, Material: e.mat}

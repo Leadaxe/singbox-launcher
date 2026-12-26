@@ -244,6 +244,27 @@ func applyParseResult(
 // (SPEC 119). Без этой пары вставка руками теряла комментарии блока ровно
 // так же, как их терял разбор тела подписки.
 func classifyInputLines(input string, timing interface{ LogTiming(string, time.Duration) }) (subscriptions []string, connections []string, rawOf []string) {
+	c := classifyInput(input, timing)
+	return c.subscriptions, c.connections, c.rawOf
+}
+
+// classifiedInput — строки ввода по видам.
+type classifiedInput struct {
+	subscriptions, connections, rawOf []string
+	// lineOf — номер строки ввода у connections[i]; у блока .conf — его начала.
+	lineOf []int
+	// skipped — строки и блоки, которые ничем не стали.
+	skipped []SkippedInput
+}
+
+func classifyInput(input string, timing interface{ LogTiming(string, time.Duration) }) classifiedInput {
+	var c classifiedInput
+	var starts []int // начала блоков .conf: тот же признак, что у ExtractWGConfBlocks
+	for i, line := range strings.Split(input, "\n") {
+		if strings.EqualFold(strings.TrimSpace(line), "[interface]") {
+			starts = append(starts, i+1)
+		}
+	}
 	splitStartTime := time.Now()
 
 	// SPEC 076: pasted [Interface]/[Peer] conf text (WireGuard/AmneziaWG .conf)
@@ -255,24 +276,32 @@ func classifyInputLines(input string, timing interface{ LogTiming(string, time.D
 	input, confBlocks := subscription.ExtractWGConfBlocks(input)
 	confURIs := make([]string, 0, len(confBlocks))
 	confRaws := make([]string, 0, len(confBlocks))
-	for _, block := range confBlocks {
+	confLines := make([]int, 0, len(confBlocks))
+	for i, block := range confBlocks {
+		at := 0
+		if i < len(starts) {
+			at = starts[i]
+		}
 		uri, err := subscription.ConvertWGConfText(block)
 		if err != nil {
 			debuglog.WarnLog("Parser: skipping pasted [Interface]/[Peer] block: %v", err)
+			c.skipped = append(c.skipped, SkippedInput{Line: at, Err: err})
 			continue
 		}
 		confURIs = append(confURIs, uri)
 		confRaws = append(confRaws, block)
+		confLines = append(confLines, at)
 	}
 
 	lines := strings.Split(input, "\n")
 	debuglog.DebugLog("applyURLToParserConfig: Split input into %d lines", len(lines))
 
-	subscriptions = make([]string, 0)
-	connections = make([]string, 0)
-	rawOf = make([]string, 0)
+	subscriptions := make([]string, 0)
+	connections := make([]string, 0)
+	rawOf := make([]string, 0)
+	var unknown []SkippedInput
 
-	for _, line := range lines {
+	for i, line := range lines {
 		line = strings.TrimSpace(line)
 		if line == "" {
 			continue
@@ -287,15 +316,21 @@ func classifyInputLines(input string, timing interface{ LogTiming(string, time.D
 			connections = append(connections, line)
 			// Исходник ссылки — она сама; отдельного raw у неё нет.
 			rawOf = append(rawOf, "")
+			c.lineOf = append(c.lineOf, i+1)
+		} else if !strings.HasPrefix(line, "#") {
+			unknown = append(unknown, SkippedInput{Line: i + 1, Scheme: linkScheme(line), Err: unrecognized(line)})
 		}
 	}
 	connections = append(connections, confURIs...)
 	rawOf = append(rawOf, confRaws...)
+	c.lineOf = append(c.lineOf, confLines...)
+	c.skipped = append(unknown, c.skipped...)
 
 	timing.LogTiming("classify lines", time.Since(splitStartTime))
 	debuglog.DebugLog("applyURLToParserConfig: Classified lines: %d subscriptions, %d connections",
 		len(subscriptions), len(connections))
-	return subscriptions, connections, rawOf
+	c.subscriptions, c.connections, c.rawOf = subscriptions, connections, rawOf
+	return c
 }
 
 // SerializeParserConfig serializes ParserConfig to JSON string.

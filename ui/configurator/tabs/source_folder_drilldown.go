@@ -1007,6 +1007,13 @@ func applyAddedSourcesToFolderNamed(
 		dialog.ShowError(locale.LocalErr(err), guiState.Window)
 		return false
 	}
+	if len(res.Skipped) > 0 {
+		if res.Added > 0 {
+			presenter.SourcesChanged(wizardpresentation.SourcesChange{})
+		}
+		reportFolderNotAdded(guiState.Window, res)
+		return res.Added > 0
+	}
 	if res.Added == 0 {
 		if res.SkippedSubscriptions > 0 {
 			dialog.ShowError(

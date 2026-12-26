@@ -84,17 +84,19 @@ func carveSingboxJSONMulti(body string, kind subscription.BodyKind) ([]singboxJS
 	// SPEC 206: цель detour — хоп цепочки владельца, а не узел верхнего
 	// уровня. Каждый хоп ложится своим узлом, владелец звонит через него.
 	pasted, skipped := config.MaterializePastedSingboxNodes(res.Nodes)
+	var refused []singboxJSONNode
 	for _, s := range skipped {
 		debuglog.WarnLog("Parser: skipping pasted outbound %q: %s", s.Tag, s.Reason)
+		refused = append(refused, singboxJSONNode{Label: s.Tag, Err: s.Err})
+	}
+	for _, t := range res.UnsupportedTypes {
+		refused = append(refused, singboxJSONNode{Err: usererr.Userf("unsupported outbound type %q", t)})
 	}
 	nodes := make([]singboxJSONNode, 0, len(pasted))
 	for _, p := range pasted {
 		nodes = append(nodes, singboxJSONNode{Label: p.Tag, Mat: p.Material, Detour: p.Detour})
 	}
-	if len(nodes) == 0 {
-		return nil, true, usererr.Userf("no outbounds found")
-	}
-	return nodes, true, nil
+	return append(nodes, refused...), true, nil
 }
 
 // singboxJSONNode — узел, вынутый из вставленного JSON: подпись для списка
@@ -108,6 +110,8 @@ type singboxJSONNode struct {
 	// Detour — Label другого узла этой же вставки, через который узел
 	// звонит; "" — напрямую.
 	Detour string
+	// Err — запись документа, которая не ложится, и почему; остального нет.
+	Err error
 }
 
 // NodeInputDroppedText — сообщение (ключ locale.T) о несохранённом остатке

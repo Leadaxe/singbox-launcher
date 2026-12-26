@@ -27,6 +27,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -73,6 +74,8 @@ type parsedSourceInput struct {
 	// положить, решает вызывающий: корень — новым источником, папка —
 	// узлами (вложенных папок нет).
 	Containers []corestate.Source
+	// Skipped — что из ввода не легло, с причинами.
+	Skipped []SkippedInput
 }
 
 // parseSourceInput — текст → узлы. Единственный разбор на все пути Add.
@@ -149,12 +152,24 @@ func parseSourceInput(input string, fallbackIndex int) (*parsedSourceInput, erro
 	}
 
 	var conns, rawOf []string
+	var lineOf []int
 	if !isJSON {
-		res.Subscriptions, conns, rawOf = classifyInputLines(input, silentTiming{})
+		c := classifyInput(input, silentTiming{})
+		res.Subscriptions, conns, rawOf, lineOf, res.Skipped = c.subscriptions, c.connections, c.rawOf, c.lineOf, c.skipped
 	}
-	if len(res.Subscriptions) == 0 && len(conns) == 0 && len(jsonNodes) == 0 {
-		return nil, usererr.Userf("no valid URLs to add")
+	if len(res.Subscriptions) == 0 && len(conns) == 0 && len(jsonNodes) == 0 && (looksLikeJSON(input) || len(res.Skipped) == 0) {
+		return nil, nothingToAdd(input)
 	}
+	// У единственной строки номер лишний.
+	defer func() {
+		if strings.Contains(strings.TrimSpace(input), "\n") {
+			sort.SliceStable(res.Skipped, func(i, j int) bool { return res.Skipped[i].Line < res.Skipped[j].Line })
+			return
+		}
+		for i := range res.Skipped {
+			res.Skipped[i].Line = 0
+		}
+	}()
 
 	for i, uri := range conns {
 		// Строка `vpn://` — контейнер Amnezia: ВСЕ его WG/AWG-узлы, тем же
@@ -166,6 +181,7 @@ func parseSourceInput(input string, fallbackIndex int) (*parsedSourceInput, erro
 			mats, vErr := config.MaterializeVPNLinkNodes(uri)
 			if vErr != nil {
 				debuglog.WarnLog("AddSources: vpn:// link not parsed: %v — nodes not added", vErr)
+				res.Skipped = append(res.Skipped, SkippedInput{Line: lineOf[i], Scheme: linkScheme(uri), Err: vErr})
 				continue
 			}
 			for _, m := range mats {
@@ -209,6 +225,7 @@ func parseSourceInput(input string, fallbackIndex int) (*parsedSourceInput, erro
 		mat, matErr := config.MaterializeServerNode(material, nil)
 		if matErr != nil {
 			debuglog.WarnLog("AddSources: URI %q not parsed: %v — node not added", uri, matErr)
+			res.Skipped = append(res.Skipped, SkippedInput{Line: lineOf[i], Scheme: linkScheme(uri), Err: matErr})
 			continue
 		}
 		res.Nodes = append(res.Nodes, corestate.Node{
@@ -229,6 +246,10 @@ func parseSourceInput(input string, fallbackIndex int) (*parsedSourceInput, erro
 	}
 
 	for _, jn := range jsonNodes {
+		if jn.Err != nil {
+			res.Skipped = append(res.Skipped, SkippedInput{Name: jn.Label, Err: jn.Err})
+			continue
+		}
 		// Имя из JSON-узла — тег outbound'а: под ним узел знают правила и
 		// фильтры Направлений.
 		tag := jn.Label
@@ -243,6 +264,7 @@ func parseSourceInput(input string, fallbackIndex int) (*parsedSourceInput, erro
 			mat, matErr = config.MaterializeServerNode("", jn.ConfigJSON)
 			if matErr != nil {
 				debuglog.WarnLog("AddSources: JSON node %q not parsed: %v — node not added", tag, matErr)
+				res.Skipped = append(res.Skipped, SkippedInput{Name: tag, Err: matErr})
 				continue
 			}
 		}
@@ -302,6 +324,17 @@ func pastedDetours(parsed *parsedSourceInput, placed []*corestate.Node, folderID
 	}
 }
 
+// labelRefusalText — отказ записи отчёта словами реестра на языке окна; кода в
+// реестре нет — машинная строка.
+func labelRefusalText(r linkmap.RecordLink) string {
+	if reg, err := registry.Get(); err == nil {
+		if _, t, ok := reg.WarningText(r.Code, locale.GetLang(), map[string]string{"field": r.Field}); ok && strings.TrimSpace(t) != "" {
+			return t
+		}
+	}
+	return subscription.LabelRecordRefusal(r)
+}
+
 // parseLabelRecordInput — узел на запись отчёта: тело из ссылки записи, она
 // же происхождение; имя — подпись, которую ссылка несёт в контейнере;
 // предупреждения записи — на узел. Ни одного узла — ошибка с причинами
@@ -312,11 +345,13 @@ func parseLabelRecordInput(recs []linkmap.RecordLink, res *parsedSourceInput, ne
 	for _, r := range recs {
 		if r.Refused() {
 			refused = append(refused, subscription.LabelRecordRefusal(r))
+			res.Skipped = append(res.Skipped, SkippedInput{Err: errors.New(labelRefusalText(r))})
 			continue
 		}
 		mat, err := config.MaterializeServerNode(r.Link, nil)
 		if err != nil {
 			refused = append(refused, locale.ErrText(err))
+			res.Skipped = append(res.Skipped, SkippedInput{Err: err})
 			continue
 		}
 		tag := ""
@@ -355,12 +390,7 @@ func parseLabelRecordInput(recs []linkmap.RecordLink, res *parsedSourceInput, ne
 			if !r.Refused() {
 				continue
 			}
-			text := subscription.LabelRecordRefusal(r)
-			if reg, err := registry.Get(); err == nil {
-				if _, t, ok := reg.WarningText(r.Code, locale.GetLang(), map[string]string{"field": r.Field}); ok && strings.TrimSpace(t) != "" {
-					text = t
-				}
-			}
+			text := labelRefusalText(r)
 			if !containsText(texts, text) {
 				texts = append(texts, text)
 			}
