@@ -119,7 +119,7 @@ func writtenTaildropOwnDir(cfgPath, tag string, remote bool) bool {
 // — транспорта этой больше нет: вкладка гаснет до вида без данных, команды
 // отвечают «not available» и в другую машину не уходят.
 func tailscaleNetworkTab(ac *core.AppController, win fyne.Window, tag, cfgPath string, scope services.ProxyScope) fyne.CanvasObject {
-	box := container.NewVBox()
+	box, root := fynewidget.NewSections()
 	// Ядро окна — то же, что у остальных секций окна узла (nodeWindowTarget).
 	target, bound := nodeWindowTarget(scope)
 	canSave := bound && ac.CanSaveTailscaleExitNode(target.MachineID, tag)
@@ -227,7 +227,7 @@ func tailscaleNetworkTab(ac *core.AppController, win fyne.Window, tag, cfgPath s
 			refresh()
 		}
 	}()
-	return withScrollGutter(box)
+	return withScrollGutter(root)
 }
 
 // tailscaleNetworkKey — показываемое содержимое статуса строкой: ключ

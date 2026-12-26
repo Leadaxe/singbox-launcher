@@ -43,7 +43,7 @@ func openConnectCoreRunning(ac *core.AppController, t core.CoreTarget) bool {
 }
 
 func openConnectNetworkTab(ac *core.AppController, win fyne.Window, tag string, scope services.ProxyScope) fyne.CanvasObject {
-	box := container.NewVBox()
+	box, root := fynewidget.NewSections()
 	target, bound := nodeWindowTarget(scope)
 	var last string
 	// fix — блок ошибки сертификата (SPEC 196); трогается только в UI-потоке.
@@ -99,7 +99,7 @@ func openConnectNetworkTab(ac *core.AppController, win fyne.Window, tag string, 
 			refresh()
 		}
 	}()
-	return withScrollGutter(box)
+	return withScrollGutter(root)
 }
 
 // ocRow — строка вкладки: подпись и значение.

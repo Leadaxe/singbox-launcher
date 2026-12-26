@@ -224,6 +224,7 @@ func addWireGuardSection(ac *core.AppController, target core.CoreTarget, body *f
 		return
 	}
 	box := container.NewVBox()
+	body.Add(widget.NewSeparator())
 	body.Add(box)
 
 	go func() {
@@ -316,7 +317,6 @@ func buildWireGuardSection(source func() (services.EndpointSource, bool), box *f
 		}()
 	}
 
-	box.Add(widget.NewSeparator())
 	// Одна строка: заголовок, состояние, выключатель.
 	box.Add(container.NewBorder(nil, nil,
 		container.NewHBox(sectionHeader(locale.T("WireGuard")), stateMark), btn, stateText))

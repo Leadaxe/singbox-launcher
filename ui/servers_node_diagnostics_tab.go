@@ -117,7 +117,7 @@ func urlViaOutboundSourceFor(ac *core.AppController, target core.CoreTarget) (se
 
 // nodeDiagnosticsTab — содержимое вкладки Diagnostics.
 func nodeDiagnosticsTab(ac *core.AppController, target core.CoreTarget, bound bool, win fyne.Window, proxy api.ProxyInfo, node *wizardbusiness.ConfigNode, scope services.ProxyScope) fyne.CanvasObject {
-	body := container.NewVBox()
+	body, root := fynewidget.NewSections()
 	wheel := components.NewWheelThrough()
 
 	// Цепочка: позиции и послойный замер — только там, где ядро отвечает по
@@ -154,7 +154,7 @@ func nodeDiagnosticsTab(ac *core.AppController, target core.CoreTarget, bound bo
 			buildNodeSTUNCheck(ac, target, body, wheel, proxy.Name, group)
 		}
 	}
-	return wheelScrollGutter(body, wheel)
+	return wheelScrollGutter(root, wheel)
 }
 
 // buildDiagnosticsCheck — секции Check, Stages и Response.
