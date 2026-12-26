@@ -44,7 +44,7 @@ const (
 	serviceDesktopCoreText    = "On %s the service is installed on the machine itself: run the core's `lxd --service=install` there as administrator — it installs or updates the service in place."
 	serviceNewerCoreText      = "This core stays: the launcher does not replace it with an older one."
 	serviceKeptCoreText       = "The service core %s is newer than the launcher core %s: it stays, Install or update the service does not replace it."
-	serviceLocalCoreText      = "Launcher core %s (required %s). The service runs its own copy of it; download a newer core on the Core tab of the dashboard, then install or update the service."
+	serviceLocalCoreText      = "Launcher core %s (required %s). The service runs its own copy of it; download a newer core on the Local tab, then install or update the service."
 	serviceLocalUpdateText    = "The service updates itself: Update downloads the new core and restarts the service. Progress and the log are in the Daemon command row above."
 	serviceLocalNoUpdateText  = "This service cannot update itself yet (its core is older than 1.14.8-lx.52 or it was installed without the update command): install or update it once below with a core of 1.14.8-lx.52 or newer, after that Update works from here."
 	serviceRepairWhenText     = "Re-pair when the error says \"certificate changed\" or \"not paired\", the service was reinstalled or its state dir was wiped."

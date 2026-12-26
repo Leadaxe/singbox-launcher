@@ -2131,7 +2131,8 @@ func showSourceEditWindowAt(
 			return
 		}
 		src := model.Sources[i]
-		if len(src.Nodes) == 0 {
+		container := src.Kind == wizardmodels.SourceKindFolder || src.Kind == wizardmodels.SourceKindSubscription
+		if container && len(src.Nodes) == 0 {
 			setJSONText("")
 			// SPEC 116 W4: пустая папка — законное состояние, а не «ещё не
 			// обновляли»: сети за ней нет и обновлять её нечем.
