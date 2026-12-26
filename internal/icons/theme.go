@@ -13,10 +13,33 @@ func Theme(base fyne.Theme) fyne.Theme { return setTheme{base} }
 type setTheme struct{ fyne.Theme }
 
 func (t setTheme) Icon(name fyne.ThemeIconName) fyne.Resource {
+	if name == theme.IconNameArrowDropDown && t.dark() {
+		return selectArrowDark
+	}
 	if icon, ok := standard[name]; ok {
 		return icon
 	}
 	return t.Theme.Icon(name)
+}
+
+// selectArrowDark — та же стрелка списка другим объектом. При смене темы Fyne
+// обходит только видимое, а потом widget.Icon с прежним объектом не
+// перерисовывает: на скрытой вкладке стрелка осталась бы цвета прежней темы, то
+// есть невидимой.
+var selectArrowDark = themed("chevron-down")
+
+// dark — текст светлее фона.
+func (t setTheme) dark() bool {
+	app := fyne.CurrentApp()
+	if app == nil {
+		return false
+	}
+	v := app.Settings().ThemeVariant()
+	light := func(name fyne.ThemeColorName) uint32 {
+		r, g, b, _ := t.Theme.Color(name, v).RGBA()
+		return r + g + b
+	}
+	return light(theme.ColorNameForeground) > light(theme.ColorNameBackground)
 }
 
 // standard — чем набор отвечает на имена значков Fyne.
