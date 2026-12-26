@@ -738,12 +738,26 @@ func ApplyCanonicalNodeLinks(
 			}
 		}
 		edges := passEdgesByTag(live)
+		detourOf := make(map[string]string, len(live))
+		for _, n := range live {
+			if d := nodeDetourTarget(n); d != "" {
+				detourOf[n.Tag] = d
+			}
+		}
 		for _, g := range groups {
+			leftOut := &GroupLeftOut{Group: g.Tag}
 			for _, member := range groupMemberTags(g) {
 				if !chainPassesThrough(member, g.Tag, edges, make(map[string]bool, 4)) {
 					continue
 				}
 				dropMember(g, member, locale.T(emitMemberRingReasonText))
+				if via := detourOf[member]; via != "" {
+					// Сервер цел и подключается через эту группу: отчёт сложит такие
+					// записи в одну строку на группу.
+					leftOut.Add(member, via)
+					last := &warnings[len(warnings)-1]
+					leftOut.SourceID, last.LeftOut = last.SourceID, leftOut
+				}
 				edges[g.Tag] = groupMemberTags(g)
 			}
 		}

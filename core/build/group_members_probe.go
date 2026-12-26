@@ -8,6 +8,7 @@ import (
 	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/core/state"
 	"singbox-launcher/core/template"
+	"singbox-launcher/internal/debuglog"
 )
 
 // DirectionServerCount — сколько серверов собралось бы в Направлении tag: члены
@@ -107,6 +108,13 @@ func DirectionIssues(st *state.State, td *template.TemplateData) map[string][]co
 	for _, issue := range res.DirectionIssues {
 		out[issue.Tag] = append(out[issue.Tag], issue)
 	}
+	for _, g := range leftOutOf(res, opts.SystemTags) {
+		for i := range st.Directions {
+			if d := &st.Directions[i]; g.Group == d.Tag || g.Group == d.AutoTag() {
+				out[d.Tag] = append(out[d.Tag], config.DirectionIssue{Tag: d.Tag, Kind: config.DirectionLeftOut, LeftOut: g})
+			}
+		}
+	}
 	return out
 }
 
@@ -122,6 +130,26 @@ func DirectionIssues(st *state.State, td *template.TemplateData) map[string][]co
 // Перезапись detour цепочкой (правило 7) не учитывается: она зависит от
 // версии ядра цели и состав Направлений не меняет.
 func GroupMembersAfterSanitize(outbounds, endpoints, systemTags []string, tag string) ([]string, bool) {
+	sanitized, _ := sanitizeGenerated(outbounds, endpoints, systemTags, debuglog.WarnLog)
+	if sanitized == nil {
+		return nil, false
+	}
+	for _, raw := range sanitized.Outbounds {
+		_, jsonPart := splitEntryComment(string(raw))
+		var ob struct {
+			Tag       string   `json:"tag"`
+			Outbounds []string `json:"outbounds"`
+		}
+		if json.Unmarshal([]byte(strings.TrimRight(strings.TrimSpace(jsonPart), ",")), &ob) != nil || ob.Tag != tag {
+			continue
+		}
+		return ob.Outbounds, true
+	}
+	return nil, false
+}
+
+// sanitizeGenerated — выход генератора после последнего рубежа и его потери.
+func sanitizeGenerated(outbounds, endpoints, systemTags []string, warn warnFunc) (*ParsedCache, graphLosses) {
 	cache := &ParsedCache{}
 	for _, list := range []struct {
 		in  []string
@@ -138,20 +166,5 @@ func GroupMembersAfterSanitize(outbounds, endpoints, systemTags []string, tag st
 	for _, t := range systemTags {
 		finalTags[t] = true
 	}
-	sanitized, _ := sanitizeOutboundGraph(cache, finalTags, false)
-	if sanitized == nil {
-		return nil, false
-	}
-	for _, raw := range sanitized.Outbounds {
-		_, jsonPart := splitEntryComment(string(raw))
-		var ob struct {
-			Tag       string   `json:"tag"`
-			Outbounds []string `json:"outbounds"`
-		}
-		if json.Unmarshal([]byte(strings.TrimRight(strings.TrimSpace(jsonPart), ",")), &ob) != nil || ob.Tag != tag {
-			continue
-		}
-		return ob.Outbounds, true
-	}
-	return nil, false
+	return sanitizeGraph(cache, finalTags, nil, false, warn)
 }

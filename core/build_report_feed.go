@@ -129,7 +129,16 @@ func FeedBuildReportFromParser(gen config.BuildGeneration, res *config.OutboundG
 	// что в момент рождения предупреждения источник был известен точно.
 	// Теперь ULID едет в SourceID, и строка Sources встаёт с ⚠ у виновника —
 	// ровно как у деградаций подписки (fetch_degraded).
+	leftOut := map[*config.GroupLeftOut]bool{}
 	for _, w := range res.EmissionWarnings {
+		if w.LeftOut != nil {
+			// Одна строка на группу, а не на сервер.
+			if !leftOut[w.LeftOut] {
+				leftOut[w.LeftOut] = true
+				entries = append(entries, w.LeftOut.ReportEntry())
+			}
+			continue
+		}
 		subject := strings.TrimSpace(w.SourceLabel)
 		if subject == "" {
 			subject = strings.TrimSpace(w.DirectionTag)
@@ -311,6 +320,9 @@ func FeedBuildReportFromBuild(gen config.BuildGeneration, res build.Result) {
 	config.AddDroppedNodes(gen, res.DroppedNodes)
 	FeedBuildReportFromDetourStripped(gen, res.DetourStripped)
 	FeedBuildReportFromGraphWarnings(gen, res.GraphWarnings)
+	for _, g := range res.LeftOut {
+		config.AddBuildReportEntries(gen, []config.BuildReportEntry{g.ReportEntry()})
+	}
 	FeedBuildReportFromRouteLosses(gen, res)
 	FeedBuildReportFromTemplate(gen, res.TemplateWarnings)
 }

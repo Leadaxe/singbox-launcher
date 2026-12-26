@@ -27,6 +27,7 @@ import (
 	"sort"
 	"strings"
 
+	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/nodeflow"
 	"singbox-launcher/core/mixin"
 	corestate "singbox-launcher/core/state"
@@ -154,6 +155,9 @@ type Result struct {
 	// SPEC 189): цепочка снята конфликтом перехвата, поля сокета сняты с узлов
 	// позиций ≥ 1.
 	GraphWarnings []GraphWarning
+
+	// LeftOut — серверы, вынутые из групп, через которые они сами подключаются.
+	LeftOut []config.GroupLeftOut
 
 	// DroppedNodes — записи, снятые последним рубежом: финальный тег → почему.
 	DroppedNodes map[string]string
@@ -328,6 +332,7 @@ func buildWithoutMixins(ctx BuildContext) (Result, error) {
 	res.ExcludedSources = losses.excluded
 	res.DetourStripped = losses.stripped
 	res.GraphWarnings = losses.warnings
+	res.LeftOut = losses.leftOut
 	res.DroppedNodes = losses.dropped
 	res.RuleTargetsMissing = losses.route.rules
 	res.RouteFinalLost = losses.route.final

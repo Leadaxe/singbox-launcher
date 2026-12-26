@@ -3224,6 +3224,9 @@
   "Direction %q takes no servers: %q is in %q, which is shown as one group. Choose the group %q in the node filter.": {
     "value": "Направление %q не берёт ни одного сервера: %q лежит в %q, а она показана одной группой. Выберите в отборе узлов группу %q."
   },
+  "Not in the group %q: %s. They connect through this group themselves (Detour: %s). If you need them in it, choose another Detour for them.": {
+    "value": "В группу %q не вошли: %s. Они сами подключаются через эту группу (Detour: %s). Если они нужны в ней, выберите для них другой Detour."
+  },
   "Now the traffic of this Direction is blocked.": {
     "value": "Сейчас трафик этого Направления блокируется."
   },

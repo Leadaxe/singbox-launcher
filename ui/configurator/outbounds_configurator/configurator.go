@@ -183,6 +183,13 @@ func NewConfiguratorContent(parent fyne.Window, editPresenter OutboundEditPresen
 					Tapped: func() { dialog.ShowInformation(name, full, parent) }})
 				row.ToolTip += "\n" + full
 			}
+			// Сведение, а не сбой: цвет обычный. Живёт, пока жив отчёт сборки.
+			if n, texts := config.LeftOutOfDirection(model.MachineID, r.Outbound.Tag); n > 0 {
+				full := strings.Join(texts, "\n")
+				details.Part(fynewidget.RowPart{Text: locale.Tf("left out: %d", n), ToolTip: full,
+					Tapped: func() { dialog.ShowInformation(name, full, parent) }})
+				row.ToolTip += "\n" + full
+			}
 			row.SetName(icon, name, "")
 			row.SetDetails(details...)
 
