@@ -499,6 +499,17 @@ func ShowEditDialog(
 		return true
 	}
 
+	// patternRefused — выражение отбора не читается: причина показана, сохранять
+	// нельзя. Уже сохранённое такое выражение форма показывает как есть.
+	patternRefused := func(cfg *config.Direction) bool {
+		text := stateedit.BadPatternText(cfg)
+		if text == "" {
+			return false
+		}
+		dialog.ShowError(errors.New(text), dialogWin)
+		return true
+	}
+
 	save := func() {
 		// Route by editSource (where user actually typed) instead of currentTab.
 		// Save from Preview tab must use whatever was last edited, not always
@@ -528,7 +539,7 @@ func ShowEditDialog(
 					return
 				}
 			}
-			if linkRefused(cfg) {
+			if patternRefused(&cfg) || linkRefused(cfg) {
 				return
 			}
 			renameRefs(cfg.Tag)
@@ -554,7 +565,7 @@ func ShowEditDialog(
 			dialog.ShowError(err, dialogWin)
 			return
 		}
-		if linkRefused(*cfg) {
+		if patternRefused(cfg) || linkRefused(*cfg) {
 			return
 		}
 		renameRefs(cfg.Tag)

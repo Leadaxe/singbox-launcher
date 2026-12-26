@@ -351,6 +351,15 @@ func TestDirectionsThroughAPI(t *testing.T) {
 			t.Errorf("%s %s %s: field %q, %q; want %q, %q", tc.method, tc.path, tc.body, field, msg, tc.field, tc.want)
 		}
 	}
+	// Окно отказывает в негодном выражении тем же текстом; годное и литерал проходит.
+	bad := stateedit.DirectionForm{Tag: "ours", Filter: "(NL"}.Body(nil)
+	if got := stateedit.BadPatternText(&bad); got != `Node filter: "(NL" is not a valid regular expression. Nothing was changed` {
+		t.Errorf("refusal of the window: %q", got)
+	}
+	good := stateedit.DirectionForm{Tag: "ours", Filter: "NL|DE", Default: "NL"}.Body(nil)
+	if got := stateedit.BadPatternText(&good); got != "" {
+		t.Errorf("a valid expression is refused: %q", got)
+	}
 	if after, err := os.ReadFile(f.path); err != nil || string(after) != string(before) {
 		t.Errorf("state.json changed by a refused edit (%v)", err)
 	}

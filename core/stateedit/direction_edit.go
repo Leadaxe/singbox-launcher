@@ -17,6 +17,7 @@ import (
 	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/core/state"
 	"singbox-launcher/core/template"
+	"singbox-launcher/internal/locale"
 )
 
 // Поля правки Направления.
@@ -231,6 +232,33 @@ func checkDirectionOption(name, key string, v interface{}) error {
 	return nil
 }
 
+// badPatternText — отказ у API и у окна (ключ локали — английский текст).
+const badPatternText = "%s: %q is not a valid regular expression. Nothing was changed"
+
+// BadPatternText — отказ окна сохранить Направление d с выражением, которое не
+// читается: сборка пропустила бы его и взяла все серверы. Пусто — можно. Поле
+// названо, как в форме, выражение — как набрано.
+func BadPatternText(d *configtypes.Direction) string {
+	check := func(name string, patterns map[string]interface{}) string {
+		keys := make([]string, 0, len(patterns))
+		for key := range patterns {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		for _, key := range keys {
+			if pattern, ok := patterns[key].(string); ok && !configtypes.PatternCompiles(pattern) {
+				body, _, _ := configtypes.DirectionFilterBody(pattern)
+				return locale.Tf(badPatternText, name, body)
+			}
+		}
+		return ""
+	}
+	if text := check(locale.T("Node filter"), d.Filters); text != "" || d.Type == "urltest" {
+		return text // у urltest умолчания нет, поле в форме закрыто
+	}
+	return check(locale.T("Default node"), d.PreferredDefault)
+}
+
 // checkNodePattern — отбор узлов: `/выражение/i` или точное имя, с `!` впереди —
 // все остальные. Негодное выражение сборка пропускает, как будто его нет.
 func checkNodePattern(name, key string, v interface{}) error {
@@ -246,7 +274,7 @@ func checkNodePattern(name, key string, v interface{}) error {
 	case !isRegex && strings.HasPrefix(strings.TrimPrefix(pattern, "!"), "/"):
 		return fieldErr(name, "%s: %q starts with / and must end with /i, for example \"/NL|DE/i\". Nothing was changed", name, pattern)
 	case !configtypes.PatternCompiles(pattern):
-		return fieldErr(name, "%s: %q is not a valid regular expression. Nothing was changed", name, pattern)
+		return fieldErr(name, badPatternText, name, pattern)
 	}
 	return nil
 }
