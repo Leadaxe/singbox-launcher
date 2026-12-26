@@ -593,7 +593,9 @@ func serviceRefPathValue(p core.ServicePath) fyne.CanvasObject {
 		mark.Importance = widget.LowImportance
 		right.Add(mark)
 	}
-	right.Add(NewCopyButton("Copy the path", func() (string, bool) { return p.Value, p.Value != "" }))
+	copyBtn := NewCopyButton("Copy the path", func() (string, bool) { return p.Value, p.Value != "" })
+	copyBtn.Importance = widget.LowImportance
+	right.Add(copyBtn)
 	return container.NewBorder(nil, nil, nil, right, value)
 }
 

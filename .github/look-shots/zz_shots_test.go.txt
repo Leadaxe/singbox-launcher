@@ -276,7 +276,11 @@ func TestZZ(t *testing.T) {
 						if x == w || x.Content() == nil || x.Title() == "SystrayMonitor" {
 							continue
 						}
-						x.Resize(x.Content().MinSize())
+						for x.Canvas().Overlays().Top() != nil {
+							x.Canvas().Overlays().Remove(x.Canvas().Overlays().Top())
+						}
+						least := x.Content().MinSize()
+						x.Resize(fyne.NewSize(fyne.Max(least.Width, 440), fyne.Max(least.Height, 620)))
 						n := fmt.Sprintf("%s%s-%02d-%s", pre, kind, i, zzName.ReplaceAllString(x.Title(), "_"))
 						tabs := zzTabs(x.Content())
 						if tabs == nil {

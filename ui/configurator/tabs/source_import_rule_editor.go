@@ -119,7 +119,7 @@ func openImportRuleEditor(
 		onClosed()
 	})
 	e.changed()
-	e.win.Resize(fyne.NewSize(760, 520))
+	e.win.Resize(fyne.NewSize(760, 620))
 	fynewidget.CenterOnScreen(e.win)
 	e.win.Show()
 	return e

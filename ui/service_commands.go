@@ -129,7 +129,7 @@ func newServiceCommandBar(v *serviceView) *serviceCommandBar {
 	b.toggle.Hide()
 
 	left := container.NewHBox(widget.NewLabel(locale.T("Daemon command:")), fynewidget.FitSelect(b.sel), b.run)
-	row := container.NewBorder(nil, nil, left, b.toggle, b.outcome)
+	row := container.NewBorder(nil, nil, container.NewCenter(left), b.toggle, b.outcome)
 	b.box = container.NewVBox(row, b.cmdText, b.logScroll)
 	return b
 }
