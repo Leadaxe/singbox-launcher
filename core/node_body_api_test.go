@@ -282,7 +282,9 @@ func TestServerBodyThroughTheAPI(t *testing.T) {
 	}
 	// Транспорт сменился: ключей прежнего нет.
 	patch("/state/servers?tag=V", object{"body": object{"flow": nil, "transport": object{"type": "ws", "path": "/ws"}}})
-	patch("/state/servers?tag=V", object{"body": object{"transport": object{"type": "grpc", "service_name": "g"}}})
+	if out = patch("/state/servers?tag=V", object{"body": object{"transport": object{"type": "grpc", "service_name": "g"}}}); out["removed"] != nil || out["warnings"] != nil {
+		t.Errorf("another transport: %v", out)
+	}
 	if o := built(f.path, "V"); !reflect.DeepEqual(o["transport"], object{"type": "grpc", "service_name": "g"}) || o["flow"] != nil {
 		t.Errorf("transport: %v, flow %v", o["transport"], o["flow"])
 	}

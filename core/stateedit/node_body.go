@@ -346,12 +346,12 @@ func replacesValue(reg *registry.Registry, w state.NodeWarning) bool {
 func mergeForm(reg *registry.Registry, scheme string, ob, patch map[string]interface{}) {
 	fields := reg.FormFields(scheme)
 	for _, ff := range fields {
-		if !ff.Discriminator {
+		if !ff.Discriminator || !strings.Contains(ff.Path, ".") {
 			continue
 		}
 		if v, sent := sentAt(patch, ff.Path); sent {
 			if now, _ := registry.FormValue(ob, ff.Path); v == nil || !equalJSON(now, v) {
-				registry.DeleteFormValue(ob, ff.VariantOf)
+				registry.DeleteFormValue(ob, ff.Path[:strings.LastIndexByte(ff.Path, '.')])
 			}
 		}
 	}
