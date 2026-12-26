@@ -74,6 +74,9 @@ type RuleSetSource struct {
 	Match func(ctx context.Context, name string, ips []netip.Addr) (RuleSetHit, error)
 }
 
+// RuleSetsTimeout — a whole search.
+const RuleSetsTimeout = time.Minute
+
 // ruleSetsAtOnce — sets read at the same time: each is a run of the core.
 const ruleSetsAtOnce = 4
 

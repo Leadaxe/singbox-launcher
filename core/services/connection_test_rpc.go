@@ -89,9 +89,10 @@ type ConnectionTestSource interface {
 
 // Глубина проверки — как ConnectionTestDepth ядра.
 const (
-	DepthHTTP  = ""      // до ответа сайта
-	DepthDNS   = "dns"   // только запросы DNS программы
-	DepthRoute = "route" // DNS и выбор пути, без соединения
+	DepthHTTP    = ""        // до ответа сайта
+	DepthConnect = "connect" // до соединения с сайтом, без запроса
+	DepthRoute   = "route"   // DNS и выбор пути, без соединения
+	DepthDNS     = "dns"     // только запросы DNS программы
 )
 
 // ConnectionProbe — что и от чьего имени проверить.
@@ -105,6 +106,8 @@ type ConnectionProbe struct {
 	// правила по IP не решаются.
 	AppDNS bool
 	UDP    bool
+	// Fresh — мимо кэша DNS и с новыми соединениями.
+	Fresh bool
 	// Источник: путь программы и адрес устройства в сети.
 	ProcessPath string
 	SourceIP    string
@@ -174,6 +177,7 @@ func ConnectionProbeRPC(ctx context.Context, client daemonpb.StartedServiceClien
 		Link:        probe.URL,
 		OutboundTag: tag,
 		AppDNS:      probe.AppDNS,
+		Fresh:       probe.Fresh,
 		Depth:       daemonpb.ConnectionTestDepth_DEPTH_HTTP,
 		Timeout:     uint32(timeout / time.Millisecond),
 		MaxBytes:    connectionTestMaxBytes(tag),
@@ -182,6 +186,8 @@ func ConnectionProbeRPC(ctx context.Context, client daemonpb.StartedServiceClien
 	switch probe.Depth {
 	case DepthDNS:
 		request.Depth = daemonpb.ConnectionTestDepth_DEPTH_DNS
+	case DepthConnect:
+		request.Depth = daemonpb.ConnectionTestDepth_DEPTH_CONNECT
 	case DepthRoute:
 		request.Depth = daemonpb.ConnectionTestDepth_DEPTH_ROUTE
 	}

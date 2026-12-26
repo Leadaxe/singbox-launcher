@@ -9683,5 +9683,476 @@
   },
   "Copy the UUID": {
     "value": "Копировать UUID"
+  },
+  "Full": {
+    "value": "Полностью"
+  },
+  "Connection only": {
+    "value": "Только соединение"
+  },
+  "Connects to the server and sends nothing to the site": {
+    "value": "Соединяется с сервером, сайту ничего не шлёт"
+  },
+  "The rule and the server, without a connection": {
+    "value": "Правило и сервер, без соединения"
+  },
+  "Only the DNS answer": {
+    "value": "Только ответ DNS"
+  },
+  "Opens the site and shows its answer": {
+    "value": "Открывает сайт и показывает его ответ"
+  },
+  "Depth": {
+    "value": "Глубина"
+  },
+  "“Connection only” sends no data, so rules by domain are not matched. Take “Full” to see the route of a rule by domain.": {
+    "value": "«Только соединение» не отправляет данных, поэтому правила по домену не срабатывают. Чтобы увидеть маршрут правила по домену, выберите «Полностью»."
+  },
+  "Rules may depend on the program": {
+    "value": "Правила могут зависеть от программы"
+  },
+  "Device in its network": {
+    "value": "Устройство в её сети"
+  },
+  "Rules may depend on the device. Empty — any.": {
+    "value": "Правила могут зависеть от устройства. Пусто — любое."
+  },
+  "Headers": {
+    "value": "Заголовки"
+  },
+  "From scratch": {
+    "value": "С нуля"
+  },
+  "Bypass the DNS cache and open new connections": {
+    "value": "Мимо кэша DNS, с новыми соединениями"
+  },
+  "Site": {
+    "value": "Сайт"
+  },
+  "Any program": {
+    "value": "Любая программа"
+  },
+  "Enter a site to see where it goes": {
+    "value": "Введите сайт, чтобы увидеть путь"
+  },
+  "In the classic mode the core does not tell the route. Switch to the daemon mode to see it.": {
+    "value": "В классическом режиме ядро не называет путь. Чтобы его увидеть, включите режим демона."
+  },
+  "Start the VPN to see where it goes": {
+    "value": "Запустите VPN, чтобы увидеть путь"
+  },
+  "Finding the way…": {
+    "value": "Ищем путь…"
+  },
+  "Where it goes": {
+    "value": "Куда пойдёт"
+  },
+  "Too many checks at once, try again": {
+    "value": "Слишком много проверок сразу, повторите позже"
+  },
+  "The way is not known": {
+    "value": "Путь узнать не удалось"
+  },
+  "Through the VPN": {
+    "value": "Через VPN"
+  },
+  "Blocked": {
+    "value": "Заблокировано"
+  },
+  "Directly, without the VPN": {
+    "value": "Напрямую, без VPN"
+  },
+  "By default": {
+    "value": "По умолчанию"
+  },
+  "No rule matched": {
+    "value": "Ни одно правило не совпало"
+  },
+  "Answered by %s": {
+    "value": "Ответил %s"
+  },
+  "Address from DNS": {
+    "value": "Адрес от DNS"
+  },
+  "In the rule sets": {
+    "value": "Есть в наборах правил"
+  },
+  "Rule not checked": {
+    "value": "Правило не проверено"
+  },
+  "Rules by IP were not checked: the address is not known": {
+    "value": "Правила по IP не проверены: адрес неизвестен"
+  },
+  "This program does not go through the VPN. The way shown is conditional": {
+    "value": "Эта программа не идёт через VPN. Показанный путь условный"
+  },
+  "Resolve cycle: the address of a server is resolved through itself": {
+    "value": "Цикл резолва: адрес сервера резолвится через него же"
+  },
+  "UDP 443 is rejected: browsers go over to TCP": {
+    "value": "UDP 443 отклоняется: браузеры переходят на TCP"
+  },
+  "Check now": {
+    "value": "Проверить"
+  },
+  "Opens · %d ms": {
+    "value": "Открывается · %d мс"
+  },
+  "Name or path of a program": {
+    "value": "Имя или путь программы"
+  },
+  "The DNS server is https://…, tls://name, an IP or IP:port": {
+    "value": "DNS-сервер — это https://…, tls://имя, IP или IP:порт"
+  },
+  "A machine asks only DNS servers of the form https://…": {
+    "value": "Машина спрашивает только DNS-серверы вида https://…"
+  },
+  "Asking…": {
+    "value": "Спрашиваем…"
+  },
+  "Asking DNS…": {
+    "value": "Спрашиваем DNS…"
+  },
+  "Who owns it": {
+    "value": "Кому принадлежит"
+  },
+  "Asking the registry…": {
+    "value": "Спрашиваем реестр…"
+  },
+  "Look up": {
+    "value": "Узнать"
+  },
+  "The name goes to the DNS of your network, to the DNS of the VPN, to the chosen server and to the registry of its zone.": {
+    "value": "Имя получают DNS вашей сети, DNS в VPN, выбранный сервер и реестр зоны."
+  },
+  "The name goes to the DNS of the machine's core, to the chosen server and, from this computer, to the registry of its zone.": {
+    "value": "Имя получают DNS ядра машины, выбранный сервер и, с этого компьютера, реестр зоны."
+  },
+  "Site or IP": {
+    "value": "Сайт или IP"
+  },
+  "DNS server to compare with": {
+    "value": "DNS-сервер для сравнения"
+  },
+  "The system of another machine cannot be asked": {
+    "value": "Систему другой машины спросить нельзя"
+  },
+  "The answers are the same": {
+    "value": "Ответы одинаковые"
+  },
+  "The answers differ": {
+    "value": "Ответы разные"
+  },
+  "Usual for big sites: their addresses change. This is not a sign of a replaced answer.": {
+    "value": "У больших сайтов это обычно: адреса меняются. Подмены это не означает."
+  },
+  "Looks like a replaced answer": {
+    "value": "Похоже на подмену"
+  },
+  "Nothing to compare": {
+    "value": "Сравнить не с чем"
+  },
+  "%s is an address of a private network, a site cannot be there": {
+    "value": "%s — адрес частной сети, сайта там быть не может"
+  },
+  "%s is a stub, a site cannot be there": {
+    "value": "%s — заглушка, сайта там быть не может"
+  },
+  "%s answers with a certificate of another site": {
+    "value": "%s отвечает с сертификатом другого сайта"
+  },
+  "%s is given to programs by the core (FakeIP), this is not a replaced answer": {
+    "value": "%s выдаёт программам ядро (FakeIP), это не подмена"
+  },
+  "Chosen server": {
+    "value": "Выбранный сервер"
+  },
+  "Network of the computer, without the VPN": {
+    "value": "Сеть компьютера, без VPN"
+  },
+  "What the system gets": {
+    "value": "Что получает система"
+  },
+  "What programs get through the VPN": {
+    "value": "Что получают программы через VPN"
+  },
+  "No records": {
+    "value": "Записей нет"
+  },
+  "%d s": {
+    "value": "%d с"
+  },
+  "No records: %s": {
+    "value": "Записей нет: %s"
+  },
+  "With the VPN on, the core takes over requests to port 53: the answer may be its own.": {
+    "value": "При включённом VPN запросы на порт 53 перехватывает ядро: ответ мог дать не сервер, а оно."
+  },
+  "Start the VPN to see it": {
+    "value": "Запустите VPN, чтобы увидеть ответ"
+  },
+  "In the classic mode the core does not tell its answer": {
+    "value": "В классическом режиме ядро свой ответ не называет"
+  },
+  "No answer in time": {
+    "value": "Нет ответа в срок"
+  },
+  "No answer": {
+    "value": "Нет ответа"
+  },
+  "The registry did not answer": {
+    "value": "Реестр не ответил"
+  },
+  "Not registered: nobody owns it": {
+    "value": "Не зарегистрирован, владельца нет"
+  },
+  "Hidden by the registry": {
+    "value": "Реестр не показывает"
+  },
+  "Domain": {
+    "value": "Домен"
+  },
+  "Owner": {
+    "value": "Владелец"
+  },
+  "Registrar": {
+    "value": "Регистратор"
+  },
+  "Created on": {
+    "value": "Создан"
+  },
+  "Updated on": {
+    "value": "Обновлён"
+  },
+  "Expires on": {
+    "value": "Истекает"
+  },
+  "Name servers": {
+    "value": "Серверы имён"
+  },
+  "Range": {
+    "value": "Диапазон"
+  },
+  "Country": {
+    "value": "Страна"
+  },
+  "Up to %d: the selected one, then the fastest": {
+    "value": "До %d: выбранный, затем самые быстрые"
+  },
+  "The selected server does not change. A check takes a few kilobytes per server.": {
+    "value": "Выбранный сервер не меняется. Проверка тратит несколько килобайт на сервер."
+  },
+  "The VPN is off: only the direct way is checked. Start the VPN to try the servers.": {
+    "value": "VPN выключен: проверится только прямой путь. Чтобы проверить серверы, запустите VPN."
+  },
+  "In the classic mode the core tells only whether an https site answers and how fast. An Auto group may change the server by itself for a moment after the check.": {
+    "value": "В классическом режиме ядро говорит только, отвечает ли сайт https и за сколько. Автогруппа после проверки может на время сама сменить сервер."
+  },
+  "In the classic mode only https sites can be checked.": {
+    "value": "В классическом режиме проверяются только сайты https."
+  },
+  "Update the core to check sites through servers.": {
+    "value": "Чтобы проверять сайты через серверы, обновите ядро."
+  },
+  "Opens through %d of %d": {
+    "value": "Открывается через %d из %d"
+  },
+  "Does not open through any server": {
+    "value": "Не открывается ни через один сервер"
+  },
+  "Checked %d of %d": {
+    "value": "Проверено %d из %d"
+  },
+  "Directly, without a server": {
+    "value": "Напрямую, без сервера"
+  },
+  "Servers not checked: %d.": {
+    "value": "Не проверено серверов: %d."
+  },
+  "no": {
+    "value": "нет"
+  },
+  "yes": {
+    "value": "да"
+  },
+  "Answer %d": {
+    "value": "Ответ %d"
+  },
+  "The site refused: %d": {
+    "value": "Сайт отказал: %d"
+  },
+  "The name was not found": {
+    "value": "Имя не найдено"
+  },
+  "No way out": {
+    "value": "Нет выхода"
+  },
+  "The server did not answer": {
+    "value": "Сервер не ответил"
+  },
+  "No connection": {
+    "value": "Нет соединения"
+  },
+  "The site broke off TLS": {
+    "value": "Сайт оборвал TLS"
+  },
+  "The site sent no answer": {
+    "value": "Сайт не прислал ответ"
+  },
+  "Searching…": {
+    "value": "Ищем…"
+  },
+  "“In the set” does not mean that the rule fires: the order of the rules and their other conditions decide too. The way of a site is on the “Address check” page.": {
+    "value": "«Есть» не означает, что правило сработает: решают ещё порядок правил и их другие условия. Путь сайта показывает «Проверка адреса»."
+  },
+  "In none of the sets": {
+    "value": "Ни в одном наборе"
+  },
+  "Found in sets: %d": {
+    "value": "Найден в наборах: %d"
+  },
+  "By the address %s": {
+    "value": "По адресу %s"
+  },
+  "The address is in the set": {
+    "value": "Адрес есть в наборе"
+  },
+  "The name is in the set": {
+    "value": "Имя есть в наборе"
+  },
+  "In the set": {
+    "value": "Есть"
+  },
+  "Partly": {
+    "value": "Частично"
+  },
+  "The set also asks for something else: a port, a program or a network": {
+    "value": "У набора есть и другие условия: порт, программа или сеть"
+  },
+  "Sets checked: %d.": {
+    "value": "Проверено наборов: %d."
+  },
+  "DNS did not answer: only the name was checked, not its addresses.": {
+    "value": "DNS не ответил: проверено только имя, без адресов."
+  },
+  "Not downloaded": {
+    "value": "Не скачан"
+  },
+  "The file cannot be read": {
+    "value": "Файл не читается"
+  },
+  "Not checked: %s": {
+    "value": "Не проверены: %s"
+  },
+  "blocked": {
+    "value": "блокировка"
+  },
+  "rule is off": {
+    "value": "правило выключено"
+  },
+  "The core of a machine does not tell its clock. The clock of this computer is checked in the Diagnostics window of the Local tab.": {
+    "value": "Ядро машины свои часы не показывает. Часы этого компьютера проверяет окно «Диагностика» на вкладке «Локально»."
+  },
+  "Asking for the exact time…": {
+    "value": "Узнаём точное время…"
+  },
+  "Check again": {
+    "value": "Проверить ещё раз"
+  },
+  "The time is asked from time.cloudflare.com, time.google.com and pool.ntp.org; if they are silent, from the sites of Cloudflare, Google and Yandex.": {
+    "value": "Время спрашивается у time.cloudflare.com, time.google.com и pool.ntp.org, а если они молчат — у сайтов Cloudflare, Google и Яндекса."
+  },
+  "The exact time is not known": {
+    "value": "Точное время узнать не удалось"
+  },
+  "No time server answered. Check the network and repeat the check.": {
+    "value": "Ни один сервер времени не ответил. Проверьте сеть и повторите."
+  },
+  "The clock is right": {
+    "value": "Часы идут верно"
+  },
+  "The clock is wrong": {
+    "value": "Часы идут неверно"
+  },
+  "From %s": {
+    "value": "По %s"
+  },
+  "From the site %s, accurate to a second": {
+    "value": "С сайта %s, точность до секунды"
+  },
+  "A part of the servers will not connect: Shadowsocks 2022 allows 30 seconds.": {
+    "value": "Часть серверов не подключится: Shadowsocks 2022 допускает 30 секунд."
+  },
+  "On the computer": {
+    "value": "На компьютере"
+  },
+  "Exact time": {
+    "value": "Точное время"
+  },
+  "Difference": {
+    "value": "Разница"
+  },
+  "Open System Settings → General → Date & Time and turn on “Set time and date automatically”.": {
+    "value": "Откройте Системные настройки → Основные → Дата и время и включите автоматическую установку даты и времени."
+  },
+  "Open Settings → Time & language → Date & time, turn on “Set time automatically” and press “Sync now”.": {
+    "value": "Откройте Параметры → Время и язык → Дата и время, включите автоматическую установку времени и нажмите «Синхронизировать»."
+  },
+  "Turn on time synchronization: timedatectl set-ntp true": {
+    "value": "Включите синхронизацию времени: timedatectl set-ntp true"
+  },
+  "under a second": {
+    "value": "меньше секунды"
+  },
+  "%d min %d s": {
+    "value": "%d мин %d с"
+  },
+  "behind by %s": {
+    "value": "отстают на %s"
+  },
+  "ahead by %s": {
+    "value": "спешат на %s"
+  },
+  "A private key is 32 bytes in base64, 44 characters.": {
+    "value": "Закрытый ключ — 32 байта в base64, 44 знака."
+  },
+  "New pair": {
+    "value": "Новая пара"
+  },
+  "This computer makes the keys and saves them nowhere: copy them before you close the window.": {
+    "value": "Ключи создаёт этот компьютер и нигде не сохраняет: скопируйте их, прежде чем закрыть окно."
+  },
+  "Public key from a private one": {
+    "value": "Открытый ключ по закрытому"
+  },
+  "New UUID": {
+    "value": "Новый UUID"
+  },
+  "It serves as the key of a VLESS, VMess or TUIC server. It is saved nowhere.": {
+    "value": "Служит ключом сервера VLESS, VMess или TUIC. Нигде не сохраняется."
+  },
+  "Enter a site or an IP address": {
+    "value": "Введите сайт или IP-адрес"
+  },
+  "Address check": {
+    "value": "Проверка адреса"
+  },
+  "Which server opens it": {
+    "value": "Через какой сервер открывается"
+  },
+  "Which rule set holds it": {
+    "value": "В каком наборе правил"
+  },
+  "DNS and WHOIS": {
+    "value": "DNS и WHOIS"
+  },
+  "NAT and UDP": {
+    "value": "NAT и UDP"
+  },
+  "Keys and time": {
+    "value": "Ключи и время"
+  },
+  "WireGuard keys": {
+    "value": "Ключи WireGuard"
   }
 }
