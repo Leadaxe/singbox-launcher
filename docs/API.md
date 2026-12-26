@@ -226,6 +226,7 @@ Switch on or off, read, change, move or delete one record; the others stay as th
 | PATCH | `/state/servers/enabled?tag=&folder=` | `{"enabled":bool}` | A root server, a folder member or a node of a subscription (`folder` — id or name of the folder or subscription) |
 | POST | `/state/servers/copy?tag=&folder=` | optional `{"name":"…", "to":"<folder>"\|null}` | Copies one server like **Duplicate** in the Configurator; no link or key in the request or the reply. The copy is the next row, off, named `X #2` or as given; a subscription node is copied as a single root server. `201`: `{ok, from, tag, folder?, enabled:false}` — `tag` is the name of the copy, `folder` the id of the folder it is in. With `to` the copy goes to another folder or, with `null`, out of folders: it is on when the original is and keeps its name if it is free |
 | PATCH | `/state/servers?tag=&folder=` | `{"tag":"…"}` | Renames a server, a root one or a member of a folder; sent alone. Reply: `server`, `previous`, `affected`, `dangling` |
+| PATCH | `/state/servers?tag=&folder=` | `{"body":{…}, "replace_body"?:bool, "force"?:bool}` or `{"raw":"…", "force"?:bool}` | Changes what is [inside a server](#server-body) without deleting it. Reply: `server`, `warnings?`, `removed?`, `raw_extras_dropped?` |
 | POST | `/state/servers/move?tag=&folder=` | `{"to":"<folder>"\|null}` | Moves a server, a chain or a group of yours to a folder (`folder` in the query is where it is now) or, with `null`, out of folders. Reply: `from`, `tag` — the name in the new place, `folder?`, `affected`, `dangling`, `warnings?` |
 | PATCH | `/state/folders/enabled?folder=` | `{"enabled":bool}` | A whole folder |
 | POST | `/state/folders/copy?folder=` | optional `{"name":"…", "tag_prefix":"…"}` | Copies a folder with its servers like **Duplicate…**: the next row, off; name and prefix with `#2` or as given. Links between its servers lead to the copies; chains and the fold are not copied. `201`: `{ok, from, folder, name, tag_prefix, servers, enabled:false}` — `folder` is the id of the copy, `servers` how many were copied. A subscription → `422` |
@@ -270,6 +271,20 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/
 ```
 
 After a rename and a move, `affected` lists where links were changed and `dangling` those by name that still hold the old one: `route_final`, Directions and `download_detour` cannot name a server of a folder. `warnings` says when the path changed with the detour of the folder. A taken name, a missing folder, a node of a subscription, a circle → `422` with `field`; nothing is changed.
+
+<a id="server-body"></a>**Inside a server** — `body` or `raw` of `PATCH /state/servers`, sent without other settings. The name, place, detour, switches and links stay; the name after `#` in a link is not taken. It is what the window of the server does: the fields of its form, **Apply JSON**, **Origin** with **Regen**, AmneziaWG and the role in Tailscale.
+
+- Read first: `GET /state/servers?tag=&folder=` → `record.body` — the content, `record.origin.raw` — the link, `.conf` or JSON it was made from, `editable.fields` — `[{path, type, values?, required?, min?, max?, when?}]`, `editable.note` — for a node of a subscription: the change lasts until its next update.
+- `{"body":{…}}` — the fields to change: an object is merged, a list (`peers`) is replaced whole, `null` removes a field. Another `transport.type` starts the transport anew. Obfuscation of AmneziaWG goes off with `null` on each of its fields. `advertise_exit_node: true` of a Tailscale server removes its `exit_node`.
+- `{"body":{…}, "replace_body":true}` — the whole body as sent; a key the app does not know stays and is named in `warnings`.
+- `{"raw":"…"}` — a new share link, `.conf`, `.ovpn` or JSON; the body is made from it. The same `raw` again drops the edits made since.
+
+After a change of `body` a server of yours no longer keeps its link or `.conf`, as in the window. `warnings` — what the app thinks of the new body; `removed` — other fields its rules took out with this change; `raw_extras_dropped` — parts of a document that do not belong to the server were not kept. A value that does not suit → `422` with the reason, nothing is changed; another type of server → `409`, unless `"force":true`.
+
+```bash
+curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  "$API/state/servers?tag=NL" -d '{"body":{"server":"new.example.com","tls":{"server_name":"www.example.com"}}}' | jq .server
+```
 
 #### Change a source, the order, the default Direction
 

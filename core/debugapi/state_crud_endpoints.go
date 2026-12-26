@@ -186,6 +186,10 @@ func (s *Server) stateServersWith(w http.ResponseWriter, r *http.Request, acc st
 		writeJSON(w, http.StatusOK, out)
 
 	case http.MethodPatch:
+		if bodyNames(r, stateedit.BodyField) || bodyNames(r, stateedit.RawField) {
+			s.serverBodyPatch(w, r, acc)
+			return
+		}
 		if bodyNames(r, "tag") {
 			s.serverRename(w, r, acc)
 			return
