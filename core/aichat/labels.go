@@ -1679,6 +1679,30 @@ func (l *secretLabels) present(text string, links, made bool, name func(KeyRef) 
 	})
 }
 
+// moveCreated — a text for the disk when the table of its labels is not kept any
+// more: a key made in the chat goes into the new table, the person has it nowhere
+// else; the others become a word. "" — there is no such key in it.
+func (l *secretLabels) moveCreated(text string, to *secretLabels) string {
+	moved := false
+	out := l.labelRe.ReplaceAllStringFunc(text, func(m string) string {
+		k, ok := l.shownRef(l.labelRe.FindStringSubmatch(m)[1])
+		if !ok || k.value == "" {
+			return "[key]"
+		}
+		moved = true
+		to.mu.Lock()
+		defer to.mu.Unlock()
+		s := to.register(keyID{value: k.value}, keyOwner{origin: OriginOther}, nil)
+		s.Created = k.ref.Created
+		to.show(s)
+		return to.label(s)
+	})
+	if !moved {
+		return ""
+	}
+	return out
+}
+
 // keysPath — the command that makes keys; the names of the fields of its answer
 // with a secret in them.
 const keysPath = "/diagnostics/keys"

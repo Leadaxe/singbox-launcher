@@ -578,6 +578,11 @@ func (c *talk) begin() {
 	c.arm()
 	c.id = "c_" + randomString(conversationAlphabet, 24)
 	c.useLabels(newSecretLabels())
+	for _, e := range c.entries {
+		if e.labels != nil {
+			e.fileText = e.labels.moveCreated(e.text, c.labels)
+		}
+	}
 	c.consent = kindSet{}
 	c.seq = 1
 	c.epoch++

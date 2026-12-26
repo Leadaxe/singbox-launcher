@@ -268,6 +268,9 @@ type entry struct {
 	seq      int
 	reported bool
 	labels   *secretLabels
+	// fileText — the text for the disk of a record from before the break: a key made
+	// in the chat has a label of the present table there, see moveCreated.
+	fileText string
 
 	state CardState
 	what  []DataKind
@@ -754,7 +757,9 @@ func (e *entry) file(current *secretLabels) (entryFile, bool) {
 		}
 		// A record from before the break has a label table of its own, not kept.
 		if e.labels != nil && e.labels != current {
-			f.Text = e.labels.present(e.text, false, false, func(KeyRef) string { return "[key]" })
+			if f.Text = e.fileText; f.Text == "" {
+				f.Text = e.labels.present(e.text, false, false, func(KeyRef) string { return "[key]" })
+			}
 		}
 	}
 	for _, r := range e.results {
