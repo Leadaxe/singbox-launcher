@@ -147,7 +147,9 @@ func (p *addressPage) showResult(s addressSaved) {
 				out = append(out, diagnosticsCaption(locale.T("Too many stages — the tree is incomplete.")))
 			}
 			for _, f := range s.Res.Findings {
-				out = append(out, stageFinding(f))
+				if s.shows(f.Code) {
+					out = append(out, stageFinding(f))
+				}
 			}
 		}
 	}
@@ -266,7 +268,7 @@ func whereRows(s addressSaved, route map[uint32]services.ConnectionTestStage, re
 		rows = append(rows, row)
 	}
 	for _, f := range r.Findings {
-		if text := diagFinding(f); text != "" {
+		if text := diagFinding(f); text != "" && s.shows(f) {
 			rows = append(rows, fynewidget.NewSettingsRow(text, "", nil))
 		}
 	}
@@ -279,6 +281,15 @@ const unknownRulesShown = 5
 type diagUnknown struct {
 	reason string
 	rules  []string
+}
+
+// findingQUICRejected — UDP 443 не пускает правило.
+const findingQUICRejected = "quic_rejected"
+
+// shows — вывод ядра относится к итогу: у адреса, заблокированного целиком,
+// переходить на TCP некуда.
+func (s addressSaved) shows(code string) bool {
+	return code != findingQUICRejected || !s.blocked()
 }
 
 // diagUnknownRules — правила, исход которых ядро назвать не может, по причинам:
@@ -324,7 +335,7 @@ func diagFinding(code string) string {
 		return locale.T("This program does not go through the VPN. The way shown is conditional")
 	case "resolve_cycle":
 		return locale.T("Resolve cycle: the address of a server is resolved through itself")
-	case "quic_rejected":
+	case findingQUICRejected:
 		return locale.T("UDP 443 is rejected: browsers go over to TCP")
 	}
 	return ""
