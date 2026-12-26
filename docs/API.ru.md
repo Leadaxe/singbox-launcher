@@ -408,7 +408,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" "$API/action/start"
 
 | | Служба (`daemon`) | Обычный (`classic`) |
 |---|---|---|
-| `method` | `connection_test` — проверка вкладки **URL check** окна Diagnostics | `clash_delay` — замер задержки Clash API с этим адресом |
+| `method` | `connection_test` — проверка инструмента **Проверка адреса** окна «Диагностика» | `clash_delay` — замер задержки Clash API с этим адресом |
 | Без `outbound` | по правилам маршрутизации, как обычный трафик | через `route.final` из `config.json`; правила не применяются |
 | Ответ | `outcome` (`ok`, `failed`, `timeout`, `busy`), `failed_stage` (`dns`, `route`, `tunnel`, `connect`, `tls`, `http`), `error`, `http_status`, `elapsed_ms`, `route:{direction, exit, direct, blocked}`, `findings`, `advice` | `outcome` (`ok`, `failed`, `timeout`), `error`, `elapsed_ms`, `route:{direction, exit}`, `rules_applied:false`, `exit_works`, `advice` |
 | Что значит `ok` | сервер ответил с кодом `http_status` | сервер ответил по HTTPS; код неизвестен |

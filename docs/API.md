@@ -408,7 +408,7 @@ The settings of this computer under a name and the way back to them without rest
 
 | | Service (`daemon`) | Classic (`classic`) |
 |---|---|---|
-| `method` | `connection_test` — the check behind **URL check** in the Diagnostics window | `clash_delay` — the delay measurement of the Clash API with this address |
+| `method` | `connection_test` — the check behind **Address check** in the Diagnostics window | `clash_delay` — the delay measurement of the Clash API with this address |
 | Without `outbound` | by the routing rules, like ordinary traffic | through `route.final` of `config.json`; the rules are not applied |
 | Answer | `outcome` (`ok`, `failed`, `timeout`, `busy`), `failed_stage` (`dns`, `route`, `tunnel`, `connect`, `tls`, `http`), `error`, `http_status`, `elapsed_ms`, `route:{direction, exit, direct, blocked}`, `findings`, `advice` | `outcome` (`ok`, `failed`, `timeout`), `error`, `elapsed_ms`, `route:{direction, exit}`, `rules_applied:false`, `exit_works`, `advice` |
 | `ok` means | the server answered with `http_status` | the server answered over HTTPS; the status is unknown |
