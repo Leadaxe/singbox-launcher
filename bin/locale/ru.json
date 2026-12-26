@@ -2085,9 +2085,6 @@
   "Endpoint": {
     "value": "Endpoint"
   },
-  "Masquerade": {
-    "value": "Маскировка"
-  },
   "Protocol (ip)": {
     "value": "Протокол (ip)"
   },
@@ -2496,9 +2493,6 @@
   },
   "Connection settings: core engine and daemon pairing": {
     "value": "Настройки подключения: движок ядра и сопряжение с демоном"
-  },
-  "RES": {
-    "value": "RES"
   },
   "%s — resources": {
     "value": "%s — ресурсы"

@@ -244,10 +244,10 @@ func TestZZ(t *testing.T) {
 			zzMachines(t, app, ac, pre)
 			d := services.RemoteDaemon{ID: "router", Name: "Router", Addr: "127.0.0.1:1", GOOS: "linux", GOARCH: "arm64"}
 			grab("source", func() { configurator.ShowConfigWizardOpenSource(w, "🇯🇵 Tokyo") })
-			grab("chain", func() { configurator.ShowConfigWizardOpenSource(w, "chain-1") })
-			grab("folder", func() { configurator.ShowConfigWizardOpenSource(w, "Личные") })
-			grab("sub", func() { configurator.ShowConfigWizardOpenSource(w, "Proton NL") })
-			grab("auto", func() { configurator.ShowConfigWizardOpenSource(w, "g-failover") })
+			grab("chain", func() { zzCloseEditor(app, w); configurator.ShowConfigWizardOpenSource(w, "chain-1") })
+			grab("folder", func() { zzCloseEditor(app, w); configurator.ShowConfigWizardOpenSource(w, "Личные") })
+			grab("sub", func() { zzCloseEditor(app, w); configurator.ShowConfigWizardOpenSource(w, "Proton NL") })
+			grab("auto", func() { zzCloseEditor(app, w); configurator.ShowConfigWizardOpenSource(w, "g-failover") })
 			grab("rows", func() { zzRows(app) })
 			grab("profiler", func() { zzProfiler(ac) })
 			grab("service", func() { OpenConnectionWindow(ac, func() {}) })
@@ -273,7 +273,7 @@ func TestZZ(t *testing.T) {
 				wins := app.Driver().AllWindows()
 				again := func(kind string) {
 					for i, x := range wins {
-						if x == w || x.Title() == "SystrayMonitor" {
+						if x == w || x.Content() == nil || x.Title() == "SystrayMonitor" {
 							continue
 						}
 						x.Resize(x.Content().MinSize())
@@ -364,6 +364,18 @@ func zzPress(x fyne.Window, text string) {
 		if b != nil && b.Text == text && b.OnTapped != nil {
 			b.OnTapped()
 			return
+		}
+	}
+}
+
+// zzCloseEditor closes the window of a source: only one is open at a time.
+func zzCloseEditor(app fyne.App, main fyne.Window) {
+	for _, x := range app.Driver().AllWindows() {
+		if x == main || x.Content() == nil {
+			continue
+		}
+		if t := zzTabs(x.Content()); t != nil && len(t.Items) < 6 && !strings.Contains(x.Title(), "onfigurator") {
+			x.Close()
 		}
 	}
 }
