@@ -2112,7 +2112,7 @@
   "Create new keys (fresh Cloudflare registration)": {
     "value": "Создать новые ключи (новая регистрация в Cloudflare)"
   },
-  "By default the node reuses the registration you already have, so H2 and H3 share one key. Tick this if you need a new account — the old one is replaced.": {
+  "By default the node reuses the registration you already have, so H2 and H3 share one key. Turn this on if you need a new account — the old one is replaced.": {
     "value": "По умолчанию узел собирается на уже выданной регистрации — так H2 и H3 сидят на одном ключе. Включите, если нужен новый аккаунт: старый будет заменён."
   },
   "Node info…": {

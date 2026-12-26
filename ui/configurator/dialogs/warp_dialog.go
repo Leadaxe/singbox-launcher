@@ -36,7 +36,7 @@ import (
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
 const (
 	warpJunkNoteText    = "jc/jmin/jmax add standalone junk packets (safe with WARP). Packet padding (s1–s4) and magic headers (h1–h4) are fixed to WARP-compatible values — a plain-WireGuard WARP server drops any other padding, breaking the handshake."
-	warpNewKeysNoteText = "By default the node reuses the registration you already have, so H2 and H3 share one key. Tick this if you need a new account — the old one is replaced."
+	warpNewKeysNoteText = "By default the node reuses the registration you already have, so H2 and H3 share one key. Turn this on if you need a new account — the old one is replaced."
 )
 
 // ShowAddWarpDialog открывает мастер «Get WARP» с вкладками Auto (SPEC 191,

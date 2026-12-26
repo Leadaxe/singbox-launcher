@@ -133,12 +133,10 @@ type serviceView struct {
 
 	root   *fyne.Container
 	header *fyne.Container
-	// acc — Troubleshooting. Секции (AccordionItem) создаются один раз, их
-	// флаг Open живёт в самих элементах и переживает Refresh: перестройка
-	// меняет только Title и содержимое прокрутки секции.
-	acc   *widget.Accordion
+	// folds — секции Troubleshooting: открыта одна или ни одной. Создаются один
+	// раз, перестройка меняет только заголовок и содержимое.
+	folds map[serviceTab]*fynewidget.FoldBlock
 	order []serviceTab
-	items map[serviceTab]*widget.AccordionItem
 	// bodies — содержимое секций. Своей прокрутки у секции нет: она растёт на
 	// полную высоту, а прокручивается окно целиком.
 	bodies map[serviceTab]*fyne.Container
@@ -161,7 +159,7 @@ type serviceView struct {
 func newServiceView(ac *core.AppController, win fyne.Window, src serviceSource, tab serviceTab) *serviceView {
 	v := &serviceView{
 		ac: ac, win: win, src: src, wantTab: tab,
-		items:    make(map[serviceTab]*widget.AccordionItem),
+		folds:    make(map[serviceTab]*fynewidget.FoldBlock),
 		bodies:   make(map[serviceTab]*fyne.Container),
 		sections: make(map[string]*fynewidget.FoldBlock),
 		wheel:    components.NewWheelThrough(),
@@ -177,26 +175,28 @@ func newServiceView(ac *core.AppController, win fyne.Window, src serviceSource, 
 	if v.rows.Uninstall != nil {
 		v.order = append(v.order, serviceTabUninstall)
 	}
-	v.acc = widget.NewAccordion()
-	v.acc.MultiOpen = false
+	folds := fynewidget.NewCards()
 	for _, t := range v.order {
+		t := t
 		body := container.NewStack()
 		if t == serviceTabUninstall {
 			// Uninstall — готовая панель локального источника, не зависит от
 			// снапшота и не перестраивается.
 			body.Add(v.rows.Uninstall)
 		}
-		item := widget.NewAccordionItem(serviceTabName(t), fynewidget.NewFramedPanel(body))
-		v.items[t], v.bodies[t] = item, body
-		v.acc.Items = append(v.acc.Items, item)
+		fold := fynewidget.NewFoldBlock(serviceTabName(t), fynewidget.SettingsContent(body))
+		fold.OnOpen = func() { v.selectTab(t) }
+		v.folds[t], v.bodies[t] = fold, body
+		folds.Add(fold.Block)
 	}
 	v.initSelect = widget.NewSelect(serviceInitOptions(), nil)
 	v.stateLabel = fynewidget.NewLevelLabel("", widget.MediumImportance)
 	v.cmdBar = newServiceCommandBar(v)
-	v.header = container.NewVBox()
+	header, headerRoot := fynewidget.NewSections()
+	v.header = header
 	// Одна прокрутка на всё окно, место под её полосу — колонкой справа.
 	scroll := container.NewVScroll(container.NewBorder(nil, nil, nil, components.NewScrollGutter(),
-		container.NewVBox(v.header, v.acc)))
+		container.NewVBox(headerRoot, folds)))
 	v.wheel.SetScroll(scroll)
 	v.root = container.NewStack(scroll)
 
@@ -267,12 +267,8 @@ func (v *serviceView) render() {
 		if d := titles[t]; d != "" {
 			title = d
 		}
-		v.items[t].Title = title
+		v.folds[t].SetTitle(title)
 	}
-	// Refresh не трогает AccordionItem.Open: раскрытая секция остаётся
-	// раскрытой (Fyne 2.8 widget/accordion.go — флаг живёт в элементе).
-	v.acc.Refresh()
-
 	if !v.autoSelected && s.Loaded {
 		v.autoSelected = true
 		t := v.wantTab
@@ -289,14 +285,9 @@ func (v *serviceView) selectTab(t serviceTab) {
 	if t == serviceTabAuto {
 		_, t = serviceDiagnosis(v.snap)
 	}
-	if t == serviceTabNone {
-		v.acc.CloseAll()
-		return
-	}
-	for i, ot := range v.order {
-		if ot == t {
-			v.acc.Open(i)
-			return
+	for ot, fold := range v.folds {
+		if fold.IsOpen() != (ot == t) {
+			fold.SetOpen(ot == t)
 		}
 	}
 }
@@ -351,9 +342,9 @@ func (v *serviceView) renderHeader() {
 	}
 	objs = append(objs, widget.NewSeparator(), v.cmdBar.object(), widget.NewSeparator())
 	if ssh, remote := v.src.SSH(); remote {
-		objs = append(objs, serviceStepTitle(locale.Tf("Troubleshooting · commands run via ssh %s", ssh.String())))
+		objs = append(objs, fynewidget.SectionHeader(locale.Tf("Troubleshooting · commands run via ssh %s", ssh.String())))
 	} else {
-		objs = append(objs, serviceStepTitle(locale.T("Troubleshooting · commands run on this computer")))
+		objs = append(objs, fynewidget.SectionHeader(locale.T("Troubleshooting · commands run on this computer")))
 	}
 	v.header.Objects = objs
 	v.header.Refresh()
@@ -468,7 +459,7 @@ func (v *serviceView) section(key, title string, content fyne.CanvasObject) fyne
 		block.SetOpen(old.IsOpen())
 	}
 	v.sections[key] = block
-	return block.Block
+	return fynewidget.NewFramedPanel(block.Block)
 }
 
 // coreDownload — шаг скачивания ядра под платформу машины (один на окно;
