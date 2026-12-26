@@ -18,12 +18,17 @@ type RowSelection struct {
 	// Key — ключ выделенного элемента; nil — ничего не выделено.
 	Key interface{}
 
-	row *ListRow
+	row  *ListRow
+	rows map[interface{}]*ListRow
 }
 
 // Add подключает строку элемента key: нажатие выделяет её, правая кнопка
 // выделяет и открывает меню с действиями строки.
 func (s *RowSelection) Add(row *ListRow, key interface{}) {
+	if s.rows == nil {
+		s.rows = make(map[interface{}]*ListRow)
+	}
+	s.rows[key] = row
 	row.Selected = key != nil && s.Key == key
 	if row.Selected {
 		s.row = row
@@ -32,6 +37,13 @@ func (s *RowSelection) Add(row *ListRow, key interface{}) {
 	row.OnSecondary = func(e *fyne.PointEvent) {
 		s.choose(row, key)
 		row.ShowMenu(e.AbsolutePosition)
+	}
+}
+
+// Select выделяет строку элемента key, если она есть в списке.
+func (s *RowSelection) Select(key interface{}) {
+	if row := s.rows[key]; row != nil {
+		s.choose(row, key)
 	}
 }
 
