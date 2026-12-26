@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"strings"
 
-	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/core/config/importrules"
 	"singbox-launcher/core/config/subscription"
 	"singbox-launcher/core/state"
@@ -326,23 +325,26 @@ func patchFold(from ContainerFrom, src *state.Source, raw json.RawMessage) error
 		rep.Tag = from.DefaultFoldTag(src, from.At)
 	}
 	if len(in.Auto) > 0 {
-		rep.Strategy = nil
-		if err := (Fields{"replace.auto": in.Auto}).read("replace.auto", &rep.Strategy, "an object with the settings of the auto group"); err != nil {
+		def := newAutoSelect("")
+		cur := def
+		if rep.Strategy != nil && !isNull(in.Auto) {
+			cur = *rep.Strategy
+		}
+		var req AutoSelectRequest
+		if err := (Fields{"replace.auto": in.Auto}).read("replace.auto", &req, "an object with the settings of the auto group"); err != nil {
 			return err
 		}
+		next, err := req.merge(from.Template, "replace.auto.", def, cur)
+		if err != nil {
+			return err
+		}
+		rep.Strategy = &next
 	}
 	if rep.Mode == state.FolderReplaceManual {
 		rep.Strategy = nil
 	} else if rep.Strategy == nil {
-		rep.Strategy = &state.AutoStrategy{}
-	}
-	if rep.Strategy != nil {
-		switch rep.Strategy.Mode {
-		case "", configtypes.AutoModeFastest, configtypes.AutoModeBalancer, configtypes.AutoModeHold, configtypes.AutoModeFailover:
-		default:
-			return fieldErr("replace.auto.mode", "auto.mode must be %s, %s, %s or %s, got %q", configtypes.AutoModeFastest,
-				configtypes.AutoModeBalancer, configtypes.AutoModeHold, configtypes.AutoModeFailover, rep.Strategy.Mode)
-		}
+		fresh := newAutoSelect("")
+		rep.Strategy = &fresh
 	}
 	src.Replace = &rep
 	return nil

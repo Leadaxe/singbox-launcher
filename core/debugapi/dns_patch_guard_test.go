@@ -42,8 +42,12 @@ func TestPatchStateDNS_EmptyBodyDoesNotClear(t *testing.T) {
 				t.Fatalf("patch: %v", err)
 			}
 			_ = resp.Body.Close()
-			if resp.StatusCode != http.StatusUnprocessableEntity {
-				t.Errorf("status = %d, want 422", resp.StatusCode)
+			want := http.StatusUnprocessableEntity
+			if name == "only unknown" { // незнакомое поле называют раньше, чем нехватку
+				want = http.StatusBadRequest
+			}
+			if resp.StatusCode != want {
+				t.Errorf("status = %d, want %d", resp.StatusCode, want)
 			}
 			if ff.savedState != nil {
 				t.Error("SaveState must NOT be called on a keyless body (state was wiped)")

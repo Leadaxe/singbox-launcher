@@ -2,6 +2,7 @@ package debugapi
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -165,6 +166,77 @@ func TestStateDNSPatchReachesConfig(t *testing.T) {
 	}
 	if !kept {
 		t.Error("PATCH /state/dns lost a variable of another setting")
+	}
+}
+
+// TestDNSSectionSentBackAsRead — прочитанный раздел DNS принимается обратно и
+// ничего не меняет, пустой тоже; незнакомое поле — отказ с именем, без записи.
+func TestDNSSectionSentBackAsRead(t *testing.T) {
+	ff, srv := shippedAPI(t)
+	api := srv.Handler()
+	section := func() string {
+		t.Helper()
+		status, raw := serve(t, api, "GET", "/state/dns", "", nil)
+		if status != 200 {
+			t.Fatalf("GET /state/dns: %d %s", status, raw)
+		}
+		return raw
+	}
+	stored := func() state.DNSOptions {
+		t.Helper()
+		st, err := state.Load(ff.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st.DNS
+	}
+	back := func() {
+		t.Helper()
+		read := section()
+		if status, answer := serve(t, api, "PATCH", "/state/dns", read, nil); status != 200 {
+			t.Fatalf("the section sent back as read: %d %s\n%s", status, answer, read)
+		}
+	}
+	// Первое сохранение заводит серверы шаблона, поэтому сверяется второе.
+	if err := state.UpdateOrCreate(ff.path, func(*state.State) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	back()
+	const removed = "google_doh"
+	if err := state.Update(ff.path, func(st *state.State) error {
+		kept := []state.DNSServer{{Kind: state.DNSServerKindUser, Tag: "mine", Enabled: true, Body: map[string]interface{}{"type": "udp", "server": "192.0.2.53"}}}
+		for _, srv := range st.DNS.Servers {
+			if srv.Tag != removed {
+				kept = append(kept, srv)
+			}
+		}
+		st.DNS.Servers = kept
+		st.DNS.Rules = []state.DNSRule{{Kind: state.DNSRuleKindUser, ID: "R1", Name: "lan", Enabled: true,
+			Body: map[string]interface{}{"domain_suffix": []interface{}{"lan"}, "server": "mine"}}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	was := stored()
+	back()
+	if now := stored(); !reflect.DeepEqual(was, now) {
+		t.Errorf("sent back as read, the section changed:\nwas %+v\nnow %+v", was, now)
+	}
+	if len(was.TemplateCatalog) == 0 || strings.Contains(fmt.Sprint(was.Servers), removed+" ") {
+		t.Errorf("the test needs a catalog and a removed template server: %+v", was)
+	}
+	read, before := section(), stored()
+	for body, name := range map[string]string{
+		`{"servers":[],"rules":[],"fnal":"mine"}`:                                    "fnal",
+		`{"servers":[],"rules":[],"Final":"mine"}`:                                   "Final",
+		`{"servers":[{"kind":"user","tag":"a","body":{},"enabld":true}],"rules":[]}`: "enabld",
+	} {
+		if status, answer := serve(t, api, "PATCH", "/state/dns", body, nil); status != 400 || !strings.Contains(answer, "unknown field") || !strings.Contains(answer, name) {
+			t.Errorf("%s: %d %s, want 400 with %s", body, status, answer, name)
+		}
+	}
+	if section() != read || !reflect.DeepEqual(before, stored()) {
+		t.Error("a refused change was written")
 	}
 }
 
