@@ -18,8 +18,8 @@ import (
 // Отказы в опциях: Debug API отдаёт их как есть, окно — переводом (ключ локали —
 // английский текст).
 const (
-	DirectionOptionNodeText    = "node %q cannot be added to a Direction directly — use a filter"
-	DirectionOptionUnknownText = "option %q not found"
+	DirectionOptionNodeText    = "node %q cannot be added to a Direction directly — use a filter" // l10n-key
+	DirectionOptionUnknownText = "option %q not found"                                            // l10n-key
 )
 
 // RootNames — откуда берутся корневые имена.
