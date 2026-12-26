@@ -113,7 +113,7 @@ type addServersReq struct {
 }
 
 func (s *Server) handleStateServers(w http.ResponseWriter, r *http.Request) {
-	s.stateServersWith(w, r, s.localStateAccess())
+	s.stateServersWith(w, r, s.localStateAccess(r))
 }
 
 func (s *Server) stateServersWith(w http.ResponseWriter, r *http.Request, acc stateAccess) {
@@ -332,7 +332,7 @@ type addFolderReq struct {
 }
 
 func (s *Server) handleStateFolders(w http.ResponseWriter, r *http.Request) {
-	s.stateFoldersWith(w, r, s.localStateAccess())
+	s.stateFoldersWith(w, r, s.localStateAccess(r))
 }
 
 func (s *Server) stateFoldersWith(w http.ResponseWriter, r *http.Request, acc stateAccess) {
@@ -558,7 +558,7 @@ type addDNSServerReq struct {
 }
 
 func (s *Server) handleStateDNSServers(w http.ResponseWriter, r *http.Request) {
-	s.stateDNSServersWith(w, r, s.localStateAccess())
+	s.stateDNSServersWith(w, r, s.localStateAccess(r))
 }
 
 func (s *Server) stateDNSServersWith(w http.ResponseWriter, r *http.Request, acc stateAccess) {

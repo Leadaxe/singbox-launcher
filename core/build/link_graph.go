@@ -417,12 +417,12 @@ func (g *LinkGraph) reaching(to string) map[string]bool {
 	return seen
 }
 
-// FoldRing — папка или подписка source, чей сервер ходит через её же свёртку Tag:
-// сам, через другое Направление или группу. Ring — звенья от этого сервера.
+// FoldRing — папка или подписка source, чей сервер ходит через её же свёртку Tag: сам,
+// через другое Направление или группу. Rings — звенья от каждого такого сервера.
 type FoldRing struct {
 	Source int
 	Tag    string
-	Ring   []RingStep
+	Rings  [][]RingStep
 }
 
 // FoldRings — такие свёртки; sources — записи состояния, из которого построен
@@ -449,16 +449,18 @@ func (g *LinkGraph) FoldRings(sources []state.Source) []FoldRing {
 			tags = append(tags, tags[0]+"-auto")
 		}
 		for _, tag := range tags {
+			ring := FoldRing{Source: i, Tag: tag}
 			for _, node := range g.folded[i] {
 				start := g.byTag[node]
 				if tag == "" || g.byTag[tag] == nil || start == nil || start.isGroup() || start.isChain() {
 					continue
 				}
 				if path := findRing([]*graphEntry{start}, view, tag); path != nil {
-					ring := append(ringSteps(path), RingStep{From: tag, To: node})
-					out = append(out, FoldRing{Source: i, Tag: tag, Ring: g.withoutTwins(ring)})
-					break
+					ring.Rings = append(ring.Rings, g.withoutTwins(append(ringSteps(path), RingStep{From: tag, To: node})))
 				}
+			}
+			if len(ring.Rings) > 0 {
+				out = append(out, ring)
 			}
 		}
 	}

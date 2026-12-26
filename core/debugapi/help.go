@@ -98,8 +98,22 @@ const (
 // bodyParamsNote — у команд, где работает withBodyParams.
 const bodyParamsNote = " Query parameters may be sent in the address or in a JSON body; the address wins, an unknown field → 400."
 
+// coreCheckNote — слова о проверке ядром (state_core_check.go): правило одно, и строка
+// справки следует за ним сама.
+func coreCheckNote(e apiEndpoint) string {
+	switch {
+	case e.Method == http.MethodGet || e.Method == http.MethodDelete || coreCheckExempt[e.Method+" "+e.Path] != "":
+	case strings.HasPrefix(e.Path, "/state/") && strings.HasSuffix(e.Path, "/enabled"):
+		return coreOnNote
+	case strings.HasPrefix(e.Path, "/state/"), e.Path == "/warp":
+		return coreNote
+	}
+	return ""
+}
+
 func docOf(e apiEndpoint) endpointDoc {
 	if doc, ok := endpointDocs[e.Method+" "+e.Path]; ok {
+		doc.Description += coreCheckNote(e)
 		return doc
 	}
 	local := strings.TrimPrefix(e.Path, remoteMachinePrefix)
@@ -118,7 +132,6 @@ func docOf(e apiEndpoint) endpointDoc {
 		return endpointDoc{}
 	}
 	text := strings.Replace(doc.Description, rebuiltNote, "", 1)
-	text = strings.Replace(strings.Replace(text, coreNote, "", 1), coreOnNote, "", 1) // ядра машины рядом нет
 	text = strings.Replace(text, noRebuild, "", 1) + remoteMirrorNote
 	if e.Method != http.MethodGet {
 		text += remoteMirrorBuild

@@ -212,10 +212,27 @@ func (g *LinkGuard) emptiedFold(st *state.State, folds []build.FoldRing) []build
 			}
 		}
 		if !stale {
-			return f.Ring
+			return g.changedRing(f)
 		}
 	}
 	return nil
+}
+
+// changedRing — круг того сервера, который правка и завела в свёртку: остальные ходили
+// через неё и раньше. Виновата сама свёртка — первый.
+func (g *LinkGuard) changedRing(f build.FoldRing) []build.RingStep {
+	before := map[string]bool{}
+	for _, old := range build.NewLinkGraph(g.st, g.td, true).FoldRings(g.st.Sources) {
+		for _, ring := range old.Rings {
+			before[ring[0].From] = true
+		}
+	}
+	for _, ring := range f.Rings {
+		if !before[ring[0].From] {
+			return ring
+		}
+	}
+	return f.Rings[0]
 }
 
 // moreLeadTo — основные Направления (обязательные по шаблону), на которые после

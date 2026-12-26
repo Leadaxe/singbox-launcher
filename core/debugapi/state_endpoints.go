@@ -71,15 +71,20 @@ type stateAccess struct {
 	// сборки к нему относится: "" или id машины.
 	configPath string
 	owner      string
+	// check — проверка правки ядром (state_core_check.go), unchecked — update без
+	// неё; nil — проверки у этой команды нет.
+	check     *coreCheck
+	unchecked stateUpdateFunc
 }
 
 // localStateAccess — доступ к state.json локального визарда через facade
 // (запись взводит dirty-маркеры StateService — SPEC 050 invariant 3).
 // Успешная запись извещает открытое окно Конфигуратора (SPEC 160 §E):
 // здесь — единственное место, через которое пишут все локальные
-// PATCH/POST/DELETE /state/* и POST /backup/import.
-func (s *Server) localStateAccess() stateAccess {
-	return stateAccess{
+// PATCH/POST/DELETE /state/* и POST /backup/import. Здесь же правка команды r
+// получает проверку ядром.
+func (s *Server) localStateAccess(r *http.Request) stateAccess {
+	return s.checkByCore(stateAccess{
 		load:   s.facade.LoadState,
 		update: s.notifyingUpdate(s.facade.UpdateState, constants.ConfigTargetLocal, ""),
 		write:  s.facade.UpdateState,
@@ -87,7 +92,7 @@ func (s *Server) localStateAccess() stateAccess {
 		local:  true,
 
 		configPath: s.facade.GetConfigPath(),
-	}
+	}, r)
 }
 
 type stateUpdateFunc = func(create bool, mutate func(*state.State) error) error
@@ -204,7 +209,7 @@ func guardStateSchema(w http.ResponseWriter, acc stateAccess) bool {
 // is a local debug surface, not a contract: it tracks the schema without
 // backward-compatibility promises (the transfer contract is LX Backup).
 func (s *Server) handleStateFull(w http.ResponseWriter, r *http.Request) {
-	s.stateFullWith(w, r, s.localStateAccess())
+	s.stateFullWith(w, r, s.localStateAccess(r))
 }
 
 func (s *Server) stateFullWith(w http.ResponseWriter, r *http.Request, acc stateAccess) {
@@ -245,7 +250,7 @@ type patchRulesReq struct {
 }
 
 func (s *Server) handleStateRules(w http.ResponseWriter, r *http.Request) {
-	s.stateRulesWith(w, r, s.localStateAccess())
+	s.stateRulesWith(w, r, s.localStateAccess(r))
 }
 
 func (s *Server) stateRulesWith(w http.ResponseWriter, r *http.Request, acc stateAccess) {
@@ -327,6 +332,9 @@ func (s *Server) stateRulesWith(w http.ResponseWriter, r *http.Request, acc stat
 			if err := stateedit.CheckNewRuleTargets(st, s.editTemplate(), old, req.Rules); err != nil {
 				return err
 			}
+			if err := stateedit.CheckNewRules(st, s.editTemplate(), s.recordVarDeclsFor(st), req.Rules, req.Mode == "append"); err != nil {
+				return err
+			}
 			switch req.Mode {
 			case "replace":
 				next = req.Rules
@@ -373,7 +381,7 @@ func (s *Server) stateRulesWith(w http.ResponseWriter, r *http.Request, acc stat
 // остаются. We don't merge the lists — mirrors PUT /state/dns/servers semantics from SPEC 050.
 // Callers wanting field-level edits should GET → mutate → PATCH.
 func (s *Server) handleStateDNS(w http.ResponseWriter, r *http.Request) {
-	s.stateDNSWith(w, r, s.localStateAccess())
+	s.stateDNSWith(w, r, s.localStateAccess(r))
 }
 
 // dnsSection — секция DNS в ответе: final, strategy и default_domain_resolver —
@@ -532,7 +540,7 @@ type patchDNSRulesReq struct {
 //
 // SPEC 050 контракт: bad JSON → 400, парсинг текста → 422, save → 200.
 func (s *Server) handleStateDNSRules(w http.ResponseWriter, r *http.Request) {
-	s.stateDNSRulesWith(w, r, s.localStateAccess())
+	s.stateDNSRulesWith(w, r, s.localStateAccess(r))
 }
 
 func (s *Server) stateDNSRulesWith(w http.ResponseWriter, r *http.Request, acc stateAccess) {
@@ -637,7 +645,7 @@ func (s *Server) stateDNSRulesWith(w http.ResponseWriter, r *http.Request, acc s
 // view. Template load failures map to 500 (no usable template = nothing
 // meaningful to resolve against).
 func (s *Server) handleStateOutboundsResolved(w http.ResponseWriter, r *http.Request) {
-	s.stateOutboundsResolvedWith(w, r, s.localStateAccess())
+	s.stateOutboundsResolvedWith(w, r, s.localStateAccess(r))
 }
 
 func (s *Server) stateOutboundsResolvedWith(w http.ResponseWriter, r *http.Request, acc stateAccess) {

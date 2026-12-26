@@ -1,6 +1,7 @@
 package stateedit
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
@@ -417,6 +418,68 @@ func lostRuleTargets(r state.Rule, known map[string]bool) []string {
 		}
 	}
 	return lost
+}
+
+// CheckNewRules — новые правила присланного списка, теми же проверками, что у
+// AddRule: имя свободно, условие есть, настройки годны. Правило, которое уже стоит в
+// настройках таким же, не судится. add — список дописывается, а не заменяет прежний.
+// Поле отказа — rules[i]….
+func CheckNewRules(st *state.State, td *template.TemplateData, decls *state.RecordVarDecls, sent []state.Rule, add bool) error {
+	print := func(r state.Rule) string {
+		r.Num, r.Enabled = nil, false // передвинуть и включить — не новое правило
+		if raw, err := json.Marshal(r); err == nil {
+			var plain interface{}
+			if json.Unmarshal(raw, &plain) == nil { // порядок ключей тела не важен
+				raw, _ = json.Marshal(plain)
+			}
+			return string(raw)
+		}
+		return ""
+	}
+	stood := map[string]int{}
+	others := *st
+	others.Rules = nil
+	if add {
+		others.Rules = append(others.Rules, st.Rules...)
+	} else {
+		for _, r := range st.Rules {
+			stood[print(r)]++
+		}
+	}
+	var fresh []int
+	for i, r := range sent {
+		if key := print(r); stood[key] > 0 {
+			stood[key]--
+			others.Rules = append(others.Rules, r)
+		} else {
+			fresh = append(fresh, i)
+		}
+	}
+	for _, i := range fresh {
+		r, err := sent[i], error(nil)
+		switch {
+		case r.Kind != state.RuleKindPreset:
+			err = checkAddedRule(&others, td, decls, &r)
+		case td != nil:
+			for _, o := range others.Rules {
+				if o.Kind == state.RuleKindPreset && o.Ref == r.Ref {
+					err = refuseRule("ref", "preset %q is already in rules", r.Ref)
+				}
+			}
+			if err == nil && presetOf(td, r.Ref) != nil {
+				err = checkAddedPreset(&others, td, &r)
+			}
+		}
+		var fe *FieldError
+		if errors.As(err, &fe) {
+			return fieldErr(fmt.Sprintf("rules[%d].%s", i, fe.Field), "rules[%d] %q: %s", i, ruleKey(sent[i]), fe.Msg)
+		}
+		if err != nil {
+			return err
+		}
+		others.Rules = append(others.Rules, r)
+	}
+	return nil
 }
 
 // CheckNewRuleTargets — цели правил next, которые встанут вместо прежних old:

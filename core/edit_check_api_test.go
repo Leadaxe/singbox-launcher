@@ -46,6 +46,7 @@ func (f *fakeCore) check(_, path string) error {
 			Rules    []object `json:"rules"`
 			Strategy string   `json:"strategy"`
 		} `json:"dns"`
+		Inbounds  []object `json:"inbounds"`
 		Outbounds []object `json:"outbounds"`
 		Route     struct {
 			Rules []object `json:"rules"`
@@ -62,11 +63,16 @@ func (f *fakeCore) check(_, path string) error {
 		rows []object
 	}{{"dns.servers", cfg.DNS.Servers}, {"dns.rules", cfg.DNS.Rules}, {"outbounds", cfg.Outbounds}, {"route.rules", cfg.Route.Rules}} {
 		for i, row := range list.rows {
-			for _, key := range []string{"servr", "domian", "domian_suffix", "foo_unknown"} {
+			for _, key := range []string{"servr", "domian", "domian_suffix", "foo_unknown", "zzz_key"} {
 				if _, bad := row[key]; bad {
 					return fatal("decode config at %s: %s[%d].%s: json: unknown field %q", path, list.name, i, key, key)
 				}
 			}
+		}
+	}
+	for i, in := range cfg.Inbounds {
+		if in["type"] == "tun" && strings.Contains(fmt.Sprint(in["address"]), "abc") {
+			return fatal("decode config at %s: inbounds[%d].address: netip.ParsePrefix(\"abc\"): no '/'", path, i)
 		}
 	}
 	if cfg.DNS.Strategy == "zzz" {
@@ -180,7 +186,7 @@ func (l *editLab) refused(method, path, body, field string, words ...string) {
 	was := l.file()
 	code, out := l.call(method, path, body)
 	text, _ := out["error"].(string)
-	if code != 422 || out["field"] != field || !strings.Contains(text, "Nothing was changed") {
+	if named, _ := out["field"].(string); code != 422 || named != field || !strings.Contains(text, "Nothing was changed") {
 		l.Errorf("%s %s %s: %d %v, want 422 on %s", method, path, body, code, out, field)
 	}
 	for _, w := range words {
@@ -217,6 +223,9 @@ func TestEditRejectedByCoreIsNotSaved(t *testing.T) {
 		{"rules appended", "PATCH", "/state/rules", `{"mode":"append","rules":[{"kind":"inline","name":"R","enabled":true,"body":{"domain":["a"],"domian_suffix":["a"],"outbound":"proxy-out"}}]}`, "rules", `unknown field "domian_suffix"`},
 		{"chain rewrite, a value", "PATCH", "/state/chains?tag=c9", `{"rewrite":{"shadowsocks":{"method":"zzz"}}}`, "rewrite", "unknown method: zzz"},
 		{"chain rewrite, a type", "PATCH", "/state/chains?tag=c9", `{"rewrite":{"shadowsocks":{"server_port":"abc"}}}`, "rewrite", "server_port"},
+		{"direction added", "POST", "/state/directions", `{"tag":"nd","addOutbounds":["direct-out"],"options":{"zzz_key":1}}`, "", `unknown field "zzz_key"`},
+		{"direction changed", "PATCH", "/state/directions?tag=proxy-out", `{"options":{"zzz_key":1}}`, "options", `unknown field "zzz_key"`},
+		{"setting", "PATCH", "/state/vars", `{"vars":{"tun_address":"abc"}}`, "vars.tun_address", "ParsePrefix"},
 		{"server body", "PATCH", "/state/servers?tag=q-ss", `{"body":{"type":"shadowsocks","server":"192.0.2.7","server_port":8388,"method":"aes-256-gcm","password":"p","foo_unknown":1},"replace_body":true}`, "body", "foo_unknown"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -278,6 +287,10 @@ func TestEditCheckBlamesOnlyTheEdit(t *testing.T) {
 	saved("no core", "b1")
 	l.ac.FileService.SingboxPath = path
 	saved("the previous config was rejected too", "b2")
+	_, out = l.call("PATCH", "/state/vars", `{"vars":{"tun_mtu":"1300"}}`)
+	if text, _ := out["config_rebuild_error"].(string); !strings.Contains(text, `servr: json: unknown field "servr"`) || strings.Contains(text, "WARN") || strings.Contains(text, "FATAL") {
+		t.Errorf("the reason of the build: %q", text)
+	}
 	l.call("DELETE", "/state/dns/servers?tag=b1", "")
 	l.ok("DELETE", "/state/dns/servers?tag=b2", "")
 	l.core.timeout = true
@@ -489,5 +502,19 @@ func TestCoreCheckOfSwitchingOnAndAdding(t *testing.T) {
 	cfg, _ = os.ReadFile(l.configPath)
 	if s := string(cfg); strings.Contains(s, `"google_udp"`) || strings.Contains(s, `"cloudflare_udp"`) {
 		t.Error("a DNS server through reject or drop is in the config: the window may offer them")
+	}
+}
+
+// TestReasonBeforeWarnings — причина отказа стоит перед предупреждениями ядра.
+func TestReasonBeforeWarnings(t *testing.T) {
+	const old = "WARN[0000] legacy one is deprecated\nWARN[0000] legacy two is deprecated"
+	for in, want := range map[string]string{
+		old + "\nFATAL[0000] decode config: bad\nline two": "FATAL[0000] decode config: bad\nline two\n" + old,
+		"FATAL[0000] bad": "FATAL[0000] bad",
+		"killed":          "killed",
+	} {
+		if got := reasonFirst(in); got != want {
+			t.Errorf("%q → %q, want %q", in, got, want)
+		}
 	}
 }

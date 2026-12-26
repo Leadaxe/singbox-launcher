@@ -89,7 +89,7 @@ func (s *Server) warpEndpoints() []apiEndpoint {
 	for _, row := range s.warpRows() {
 		handle := row.handle
 		eps = append(eps, apiEndpoint{row.method, row.path, row.class, true, row.summary,
-			func(w http.ResponseWriter, r *http.Request) { handle(w, r, s.localStateAccess()) }})
+			func(w http.ResponseWriter, r *http.Request) { handle(w, r, s.localStateAccess(r)) }})
 	}
 	return eps
 }
@@ -157,6 +157,7 @@ func (s *Server) warpAccounts(acc stateAccess) warp.Accounts {
 		}
 		return *st.WarpAccounts
 	}
+	acc = s.withoutCoreCheck(acc) // регистрация в конфиг не идёт
 	save := func(set func(*state.WarpAccountsSection)) error {
 		return s.saveWarp(acc, func(st *state.State) error {
 			if st.WarpAccounts == nil {

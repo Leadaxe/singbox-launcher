@@ -273,7 +273,10 @@ func (s *Server) folderFill(w http.ResponseWriter, r *http.Request, acc stateAcc
 		writeCopyUnavailable(w)
 		return
 	}
-	s.changeItemField(w, acc, "subscription", func(st *state.State) (change, error) {
+	// Негодный узел подписки папку не портит: его выключит сборка.
+	id := ""
+	own := ownNodes{has: func(l state.NodeLink) bool { return id != "" && l.FolderID == id }}
+	s.changeItemField(w, s.coreCheckedNodes(acc, "subscription", own), "subscription", func(st *state.State) (change, error) {
 		at, err := stateedit.FolderPlace(st, r.URL.Query().Get("folder"))
 		if err != nil {
 			return change{}, err
@@ -285,7 +288,8 @@ func (s *Server) folderFill(w http.ResponseWriter, r *http.Request, acc stateAcc
 		if err != nil {
 			return change{}, err
 		}
-		id, before := st.Sources[at].ID, len(st.Sources[at].Nodes)
+		id = st.Sources[at].ID
+		before := len(st.Sources[at].Nodes)
 		changed, warnings, err := copies.Fill(st, s.editTemplate(), id, sub.ID)
 		if err != nil {
 			return change{}, err

@@ -30,7 +30,7 @@ func (s *Server) directionAdd(w http.ResponseWriter, r *http.Request, acc stateA
 	if !ok {
 		return
 	}
-	s.changeGroup(w, acc, func(st *state.State) (change, error) {
+	s.changeGroup(w, s.coreChecked(acc, onlyField(fields)), func(st *state.State) (change, error) {
 		view, body, err := stateedit.AddDirection(st, s.editTemplate(), fields)
 		if err != nil {
 			return change{}, err
@@ -48,7 +48,7 @@ func (s *Server) directionPatch(w http.ResponseWriter, r *http.Request, acc stat
 		return
 	}
 	old := strings.TrimSpace(r.URL.Query().Get("tag"))
-	s.changeGroup(w, acc, func(st *state.State) (change, error) {
+	s.changeGroup(w, s.coreChecked(acc, onlyField(fields)), func(st *state.State) (change, error) {
 		res, err := stateedit.PatchDirection(st, s.editTemplate(), old, fields)
 		if err != nil {
 			return change{}, err
