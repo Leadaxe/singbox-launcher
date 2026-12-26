@@ -343,10 +343,11 @@ func TestNodeMoveKeepsThePath(t *testing.T) {
 		if err := seed(st); err != nil {
 			return err
 		}
+		st.Sources = append(st.Sources, state.NewServerSource("Exit", body("e.example.com")))
 		st.Vars = append(st.Vars, state.SettingVar{Name: "route_final", Value: "Alpha"})
 		for i := range st.Sources {
 			if st.Sources[i].ID == "WORK" {
-				st.Sources[i].Detour = &state.NodeLink{Tag: "Bravo"}
+				st.Sources[i].Detour = &state.NodeLink{Tag: "Exit"}
 				st.Sources[i].Nodes = append(st.Sources[i].Nodes, state.Node{Kind: state.SourceKindServer, Tag: "ts", Enabled: true, Body: json.RawMessage(`{"type":"tailscale"}`)})
 			}
 		}
