@@ -282,7 +282,16 @@ A request goes out when you press the button of a tool; **Exact time** also chec
 | **Exact time** | `time.cloudflare.com`, `time.google.com`, `pool.ntp.org`; if they are silent, the sites of Cloudflare, Google and Yandex | A request for the time |
 | **WireGuard keys**, **UUID** | Nobody: this computer makes them | — |
 
-With the VPN on, the direct request of **Which server opens it** goes past it. The requests of **DNS and WHOIS** go past it when TUN is off; on macOS with TUN, the request to a DNS server in the local network. The page says so before you press. Without TUN the requests of **Exact time** go past it too, they hold no name of a site.
+With the VPN on, the direct request of **Which server opens it** goes past it. The page says so before you press.
+
+When TUN is off, all the requests of **DNS and WHOIS** but the one to the DNS of the core go past the VPN too: to the DNS server of the system, to the chosen server, to the registry, and the check of the certificate. On macOS with TUN on, the request to the DNS server of the system goes past it if that server is in the local network. The name of the site in these requests:
+
+- the provider sees it with a DNS server without encryption (like `8.8.8.8`), with a registry asked by WHOIS and in the check of the certificate;
+- the provider does not see it with an encrypted DNS server (`https://…`, `tls://…`) and with a registry asked by RDAP.
+
+Without TUN the requests of **Exact time** go past the VPN too, they hold no name of a site.
+
+The AI assistant makes the same checks. With the VPN on it does not open the site directly and does not ask the DNS server of the system past the VPN until you ask to compare with the network without the VPN. When TUN is off, its requests to the chosen DNS server and to the registry go past the VPN too, and in the classic mode, when it checks where a site goes, it takes the address from the DNS of the system.
 
 The keys of the **WireGuard keys** screen are saved nowhere. A key made by the AI assistant is kept in the conversation on this computer: [what is kept on the computer](docs/AI_CHAT.md#what-is-kept-on-the-computer).
 
