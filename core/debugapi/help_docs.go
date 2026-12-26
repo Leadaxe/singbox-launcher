@@ -176,7 +176,7 @@ var endpointDocs = map[string]endpointDoc{
 		Query:       []helpParam{query("wait", false, "seconds, 1..60, instead of 10")},
 	},
 	"POST /action/ping-all": {
-		Description: "Measures the delay of every node of the group shown on the Servers tab, like its test button. Results appear in GET /proxies (Delay).",
+		Description: "Measures the delay of every node of the group shown above the servers, like the Test button there. Results appear in GET /proxies (Delay).",
 	},
 	"POST /action/rebuild-config": {
 		Description: "Builds config.json from the saved state if it changed; does not restart the core. {\"ok\":true} — built or nothing to do; 500 with config_rebuilt false — the build failed or the core rejected the new config, the previous file stays.",
@@ -594,7 +594,7 @@ var endpointDocs = map[string]endpointDoc{
 		},
 	},
 	"POST /proxies/switch": {
-		Description: "Selects the exit of a Direction in the running core of this computer, like a click on the Servers tab; the choice is kept until the launcher exits. Answers {ok, group, name, previous, changed}. 409 — the core is not running, 404 — the group has no such member, 502 — the core refused (a group that picks its exit itself cannot be switched). Groups and current exits: GET /assistant/overview.",
+		Description: "Selects the exit of a Direction in the running core of this computer, like Use on a server of the Local tab; the choice is kept until the launcher exits. Answers {ok, group, name, previous, changed}. 409 — the core is not running, 404 — the group has no such member, 502 — the core refused (a group that picks its exit itself cannot be switched). Groups and current exits: GET /assistant/overview.",
 		Body:        body(`{"group":"proxy-out","name":"JP-01"}`, switchFields...),
 	},
 	"POST /assistant/check-url": {

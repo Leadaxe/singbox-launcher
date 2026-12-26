@@ -9,17 +9,50 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
+	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 )
 
 // revealDuration — длительность выезда блока «Ещё». Короткая: это подсказка
 // «раскрылось вот это», а не эффект ради эффекта.
 const revealDuration = 180 * time.Millisecond
 
-// withCornerDot кладёт цветную точку в правый верхний угол кнопки. Точка —
-// canvas.Circle, кликов не ловит, поэтому нажатия и подсказка уходят кнопке.
-func withCornerDot(obj fyne.CanvasObject, fill color.Color) fyne.CanvasObject {
-	return container.New(&cornerDotLayout{size: 8}, obj, canvas.NewCircle(fill))
+// dottedButton — кнопка с цветной точкой в правом верхнем углу. Точка —
+// canvas.Circle, кликов не ловит: нажатия и подсказка уходят кнопке.
+type dottedButton struct {
+	*ttwidget.Button
+	box *fyne.Container
+	dot *canvas.Circle
+}
+
+func newDottedButton(btn *ttwidget.Button) *dottedButton {
+	b := &dottedButton{Button: btn, dot: canvas.NewCircle(color.Transparent)}
+	b.dot.Hide()
+	b.box = container.New(&cornerDotLayout{size: 8}, btn, b.dot)
+	return b
+}
+
+// set — цвет точки ("" — точки нет), подсказка и доступность.
+func (b *dottedButton) set(dot fyne.ThemeColorName, tip string, enabled bool) {
+	b.dot.Hidden = dot == ""
+	if dot != "" {
+		b.dot.FillColor = theme.Color(dot)
+	}
+	b.dot.Refresh()
+	b.SetToolTip(tip)
+	setEnabled(b.Button, enabled)
+}
+
+// setEnabled не трогает кнопку, если она уже такая: Enable и Disable
+// перерисовывают её.
+func setEnabled(o fyne.Disableable, on bool) {
+	switch {
+	case on && o.Disabled():
+		o.Enable()
+	case !on && !o.Disabled():
+		o.Disable()
+	}
 }
 
 // cornerDotLayout: первый объект занимает всю площадь, второй — круг
@@ -37,36 +70,18 @@ func (l *cornerDotLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
 	objects[1].Move(fyne.NewPos(size.Width-l.size-3, 3))
 }
 
-// dotLayout рисует единственный объект кругом фиксированного диаметра,
-// центрируя его по вертикали в выданной площади.
-//
-// Нужен, потому что canvas.Circle сообщает MinSize 1×1 и растягивается на всю
-// ячейку: и GridWrap, и Center давали точку размером с иконку. Здесь размер
-// задаёт раскладка, а не сам объект.
-type dotLayout struct{ size float32 }
-
-func (d *dotLayout) MinSize([]fyne.CanvasObject) fyne.Size {
-	// Ширина с полем справа — маркер не должен липнуть к имени.
-	return fyne.NewSize(d.size+6, d.size)
-}
-
-func (d *dotLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
-	for _, o := range objects {
-		o.Resize(fyne.NewSize(d.size, d.size))
-		o.Move(fyne.NewPos(0, (size.Height-d.size)/2))
-	}
-}
-
 // newRevealBox оборачивает содержимое в контейнер, который «выезжает» по
 // высоте от нуля до своей минимальной.
 //
 // Fyne не анимирует появление объектов сам: без этого блок возникает рывком,
 // и связь между нажатой стрелкой и тем, что раскрылось, теряется — особенно
 // когда машин в списке несколько.
-func newRevealBox(content fyne.CanvasObject) fyne.CanvasObject {
-	box := &revealBox{content: content}
+//
+// Выезжает он от animate, то есть от нажатия на стрелку: перерисовка строки
+// при ответе машины раскрытый блок не трогает.
+func newRevealBox(content fyne.CanvasObject) *revealBox {
+	box := &revealBox{content: content, progress: 1}
 	box.ExtendBaseWidget(box)
-	box.animate()
 	return box
 }
 

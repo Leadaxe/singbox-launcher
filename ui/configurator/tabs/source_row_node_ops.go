@@ -210,6 +210,7 @@ func showSourceContainerContextMenu(
 	shortLabel string,
 	pe *fyne.PointEvent,
 	onOpen func(),
+	extra ...*fyne.MenuItem,
 ) {
 	if presenter == nil || guiState == nil || guiState.Window == nil || pe == nil {
 		return
@@ -232,6 +233,8 @@ func showSourceContainerContextMenu(
 			showSourceEditWindow(presenter, guiState, guiState.Window, sourceIndex, shortLabel)
 		}),
 	}
+	// extra — остальное, что умеет строка: обновить, поддержка, ошибка.
+	items = append(items, extra...)
 	// «Rename…» — у папки: имя у неё своё и ни на что не ссылается
 	// (ссылки идут по ULID), правится сразу, без окна источника. У подписки
 	// имя приезжает от провайдера — пункта нет.

@@ -501,7 +501,7 @@ func ShowAddRuleDialog(presenter *wizardpresentation.WizardPresenter, editRule *
 	ruleNameBlock := container.NewVBox(widget.NewLabel(locale.T("Rule Name:")), wheelEntry(ctx.wheel, labelEntry))
 	// У правила со своим действием Direction нет: вместо выбора — строка о
 	// действии (решение 12.12: действие из JSON сохраняется как написано).
-	ownActionNote := widget.NewLabel("")
+	ownActionNote := fynewidget.NewLabel("")
 	ownActionNote.Wrapping = fyne.TextWrapWord
 	ownActionNote.Importance = widget.LowImportance
 	// partsOutMode — выбор Direction показан для частей с `@outbound`: в нём

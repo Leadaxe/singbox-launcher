@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core/netiface"
 	wizardtemplate "singbox-launcher/core/template"
@@ -13,11 +14,11 @@ import (
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
-// newInterfaceHintLabel — строка-расшифровка под полем интерфейса. Курсив, как
-// у прочих пояснений в конфигураторе; текст переписывается на каждый ввод.
+// newInterfaceHintLabel — строка-расшифровка под полем интерфейса. Приглушена, как
+// прочие пояснения; текст переписывается на каждый ввод.
 func newInterfaceHintLabel() *fynewidget.IconLabel {
 	l := fynewidget.NewIconLabel(nil, "")
-	l.Label.TextStyle = fyne.TextStyle{Italic: true}
+	l.Label.Importance = widget.LowImportance
 	l.Label.Wrapping = fyne.TextWrapWord
 	return l
 }

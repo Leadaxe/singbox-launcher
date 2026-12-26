@@ -1040,6 +1040,20 @@ func (t *daemonProxyTransport) RuleStats() (services.RuleStatsSnapshot, error) {
 	return services.RuleStatsRPC(ctx, client)
 }
 
+// StartedAt — момент запуска ядра службы; нулевое время — ядро его не отдало.
+func (t *daemonProxyTransport) StartedAt() (time.Time, error) {
+	client, ctx, cancel, err := t.rpc()
+	if err != nil {
+		return time.Time{}, err
+	}
+	defer cancel()
+	resp, err := client.GetStartedAt(ctx, &emptypb.Empty{})
+	if err != nil || resp.GetStartedAt() <= 0 {
+		return time.Time{}, err
+	}
+	return time.UnixMilli(resp.GetStartedAt()), nil
+}
+
 // GetURLViaOutbound implements services.URLViaOutboundSource.
 func (t *daemonProxyTransport) GetURLViaOutbound(tag, url string, headers []services.HTTPHeader) (services.URLViaOutboundResult, error) {
 	client, err := t.b.grpcClient()

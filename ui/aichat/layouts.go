@@ -10,6 +10,8 @@ import (
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
+
+	"singbox-launcher/internal/uitheme"
 )
 
 // settle gives o the width and the height its texts take at this width. The
@@ -78,7 +80,8 @@ type panelStyle struct {
 }
 
 var (
-	cardStyle   = panelStyle{fill: theme.ColorNameInputBackground, stroke: theme.ColorNameInputBorder, strokeWidth: 1}
+	cardStyle   = panelStyle{fill: uitheme.ColorCard}
+	fieldStyle  = panelStyle{fill: theme.ColorNameInputBackground, stroke: theme.ColorNameInputBorder, strokeWidth: 1} // a text to read or to copy
 	dangerStyle = panelStyle{fill: theme.ColorNameError, fillAlpha: 28, stroke: theme.ColorNameError, strokeWidth: 1.5}
 	bubbleStyle = panelStyle{fill: theme.ColorNamePrimary, fillAlpha: 56}
 	toastStyle  = panelStyle{fill: theme.ColorNameOverlayBackground, stroke: theme.ColorNameInputBorder, strokeWidth: 1}
@@ -113,7 +116,7 @@ func (l *panelLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
 		l.bg.StrokeColor = theme.Color(l.style.stroke)
 		l.bg.StrokeWidth = l.style.strokeWidth
 	}
-	l.bg.CornerRadius = 2 * theme.InputRadiusSize()
+	l.bg.CornerRadius = theme.Size("cardRadius")
 	l.bg.Resize(size)
 	l.bg.Refresh()
 	objects[1].Move(fyne.NewPos(l.pad, l.pad))

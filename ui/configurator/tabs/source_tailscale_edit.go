@@ -52,6 +52,7 @@ import (
 	"singbox-launcher/core/config/nodeflow"
 	"singbox-launcher/core/config/registry"
 	corestate "singbox-launcher/core/state"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/nodewarn"
 	wizardmodels "singbox-launcher/ui/configurator/models"
@@ -392,7 +393,7 @@ func newTailscaleBlock(
 		b.autosave.Hide()
 	}
 
-	note := widget.NewLabel(locale.T(tailscaleBlockNoteText))
+	note := fynewidget.NewLabel(locale.T(tailscaleBlockNoteText))
 	note.Wrapping = fyne.TextWrapWord
 	note.Importance = widget.LowImportance
 

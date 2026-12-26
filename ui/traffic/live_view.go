@@ -17,6 +17,7 @@ import (
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	tprof "singbox-launcher/internal/traffic"
+	"singbox-launcher/internal/uitheme"
 )
 
 // liveView is the system-wide stream tab. Maintains an in-memory ring of
@@ -551,7 +552,7 @@ func liveHeaderRow() fyne.CanvasObject {
 	row := newLiveRow().(*fyne.Container)
 	parts := liveRowParts(row)
 	text, ob, up, down := parts.text, parts.outbound, parts.up, parts.down
-	bold := fyne.TextStyle{Bold: true}
+	bold := uitheme.Heading
 	text.Label.TextStyle, ob.TextStyle, up.TextStyle, down.TextStyle = bold, bold, bold, bold
 	text.SetText(locale.T("EVENT"))
 	ob.SetText(locale.T("OUTBOUND"))

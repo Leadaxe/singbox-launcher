@@ -204,11 +204,11 @@ func newSourceIdentityBlock(srcRef func() *corestate.Source) *sourceIdentityBloc
 	b.relaysInfo = widget.NewLabel("")
 	b.relaysInfo.Wrapping = fyne.TextWrapWord
 
-	relaysHint := widget.NewLabel(locale.T(sourceRelaysHintText))
+	relaysHint := fynewidget.NewLabel(locale.T(sourceRelaysHintText))
 	relaysHint.Wrapping = fyne.TextWrapWord
 	relaysHint.Importance = widget.LowImportance
 
-	hint := widget.NewLabel(locale.T(sourceIdentityHintText))
+	hint := fynewidget.NewLabel(locale.T(sourceIdentityHintText))
 	hint.Wrapping = fyne.TextWrapWord
 	hint.Importance = widget.LowImportance
 

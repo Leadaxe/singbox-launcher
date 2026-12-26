@@ -189,6 +189,7 @@
 | `internal/nodewarn` | Node warnings in the user's language: texts from the registry, icons, a section for windows. Imports `core/state` (violation V7). |
 | `ui/components` | The overlay that brings a child window forward on a click (`ClickRedirect`), scrollbar gutter, wheel forwarding. |
 | `internal/icons` | The icon set of the launcher and its theme: `Theme` replaces the standard Fyne icons, `LocalState` draws the core state on the Local tab. The SVG files are written by `tools/icons/make.py`, not by hand: Fyne recolors only a filled outline. Imported by `core/uiservice` too. |
+| `internal/uitheme` | The theme of all windows: colors, corner radii, Noto Sans Medium instead of bold. The icons come from `internal/icons`. The rules are in [UI_STYLE.md](UI_STYLE.md). |
 
 ---
 

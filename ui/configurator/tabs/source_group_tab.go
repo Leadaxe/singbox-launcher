@@ -31,6 +31,7 @@ import (
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 	"singbox-launcher/ui/configurator/autogroupform"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
@@ -477,7 +478,7 @@ func (f *groupForm) rebuildMembers() {
 		if cand.Where != "" {
 			kindText += " · " + cand.Where
 		}
-		kind := widget.NewLabel(kindText)
+		kind := fynewidget.NewLabel(kindText)
 		kind.Importance = widget.LowImportance
 		var edit *ttwidget.Button
 		if link.IsContainerLink() && !missing {
@@ -525,7 +526,7 @@ func (f *groupForm) rebuildMembers() {
 		f.membersBox.Add(row)
 	}
 	if len(f.members) == 0 {
-		empty := widget.NewLabel(locale.T("No members yet — add at least one. An empty group is not put into the config."))
+		empty := fynewidget.NewLabel(locale.T("No members yet — add at least one. An empty group is not put into the config."))
 		empty.Importance = widget.LowImportance
 		empty.Wrapping = fyne.TextWrapWord
 		f.membersBox.Add(empty)
@@ -721,7 +722,7 @@ func (f *groupForm) pickMember() {
 				} else {
 					icon.SetResource(detourChevronRight)
 				}
-				label.Label.TextStyle = fyne.TextStyle{Bold: true}
+				label.Label.TextStyle = uitheme.Heading
 				label.Label.Importance = widget.MediumImportance
 				label.Set(nil, title(row.branch))
 				return
@@ -903,8 +904,8 @@ func foldGroupTags(s *wizardmodels.Source) []string {
 
 // sourceRowSubtitle — вторая строка источника в списке Sources, в том же
 // виде, что подзаголовок в списке серверов: у сервера — «протокол·транспорт·
-// защита», у группы — режим и состав, у папки — что это папка, у свёрнутой
-// папки или подписки — какими узлами она стоит в конфиге.
+// защита», у группы — режим и состав, у свёрнутой папки или подписки — какими
+// узлами она стоит в конфиге.
 func sourceRowSubtitle(src *wizardmodels.Source, sources []wizardmodels.Source) string {
 	if src == nil {
 		return ""
@@ -921,14 +922,8 @@ func sourceRowSubtitle(src *wizardmodels.Source, sources []wizardmodels.Source) 
 	case corestate.SourceKindAuto:
 		text = groupRowSubtitle(src, sources)
 	case corestate.SourceKindFolder, corestate.SourceKindSubscription:
-		if src.Kind == corestate.SourceKindFolder {
-			text = "\U0001F4C1 " + locale.T("folder")
-		}
 		if tags := foldGroupTags(src); len(tags) > 0 {
-			if text != "" {
-				text += " · "
-			}
-			text += locale.Tf("folded into %d node(s): %s", len(tags), strings.Join(tags, ", "))
+			text = locale.Tf("folded into %d node(s): %s", len(tags), strings.Join(tags, ", "))
 		}
 	}
 	// Обрезка по числу знаков: строка рисуется canvas.Text без переноса, и

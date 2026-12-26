@@ -19,6 +19,7 @@ import (
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 )
 
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
@@ -167,7 +168,7 @@ func buildLocalEngineTab(ac *core.AppController, win fyne.Window, onChanged func
 	// она занимает всю оставшуюся высоту (Border), а не встраивается в общую
 	// прокрутку — вложенная прокрутка сжала бы вкладки до их минимума.
 	top := container.NewVBox(
-		widget.NewLabelWithStyle(locale.T("Core engine"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
+		widget.NewLabelWithStyle(locale.T("Core engine"), fyne.TextAlignLeading, uitheme.Heading),
 		radio,
 		widget.NewSeparator(),
 	)

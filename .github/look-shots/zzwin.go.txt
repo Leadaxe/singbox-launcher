@@ -1,0 +1,61 @@
+//go:build idlecheck
+
+package main
+
+import (
+	"fmt"
+	"net/http"
+	"strconv"
+
+	"fyne.io/fyne/v2"
+
+	"singbox-launcher/core"
+	"singbox-launcher/ui/aichat"
+	"singbox-launcher/ui/configurator"
+)
+
+// /zz?open=wizard|chat — open a window; /zz?window=<part of the title>&tab=i&w=&h= —
+// a tab and the size of a window. Prints the titles, the sizes and the tabs.
+func init() {
+	http.HandleFunc("/zz", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		num := func(k string) int {
+			n, err := strconv.Atoi(q.Get(k))
+			if err != nil {
+				return -1
+			}
+			return n
+		}
+		fyne.DoAndWait(func() {
+			ac := core.GetController()
+			main := ac.UIService.MainWindow
+			switch q.Get("open") {
+			case "wizard":
+				configurator.ShowConfigWizard(main)
+			case "chat":
+				aichat.Open(ac.UIService.Application, ac.AIChat())
+			}
+			all := fyne.CurrentApp().Driver().AllWindows()
+			i := num("window") // 0 — the main one, then in the order they were opened
+			if q.Get("window") == "last" {
+				i = len(all) - 1
+			}
+			if i >= 0 && i < len(all) {
+				x := all[i]
+				if tabs := findTabs(x.Canvas().Content()); tabs != nil && num("tab") >= 0 && num("tab") < len(tabs.Items) {
+					tabs.SelectIndex(num("tab"))
+				}
+				if num("w") > 0 {
+					x.Resize(fyne.NewSize(float32(num("w")), float32(num("h"))))
+				}
+			}
+			for _, x := range all {
+				n := 0
+				if tabs := findTabs(x.Canvas().Content()); tabs != nil {
+					n = len(tabs.Items)
+				}
+				fmt.Fprintf(w, "%q %v min %v scale %v tabs %d\n", x.Title(), x.Canvas().Size(), x.Content().MinSize(), x.Canvas().Scale(), n)
+			}
+		})
+	})
+}

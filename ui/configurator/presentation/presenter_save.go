@@ -50,6 +50,7 @@ import (
 	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
+	"singbox-launcher/internal/uitheme"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 )
 
@@ -647,7 +648,7 @@ func (p *WizardPresenter) showRemoteExportDialog(outPath string, losses []wizard
 		scroll := container.NewVScroll(list)
 		scroll.SetMinSize(fyne.NewSize(0, 180))
 		title := widget.NewLabel(locale.T("Build warnings:"))
-		title.TextStyle.Bold = true
+		title.TextStyle = uitheme.Heading
 		body.Add(title)
 		body.Add(scroll)
 		height = 480

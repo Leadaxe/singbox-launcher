@@ -667,7 +667,6 @@ func createNavigationButtons(presenter *wizardpresentation.WizardPresenter, guiS
 	guiState.CloseButton = widget.NewButton(locale.T("Close"), func() {
 		handleCloseButton(presenter, guiState, guiState.Window)
 	})
-	guiState.CloseButton.Importance = widget.HighImportance
 
 	guiState.PrevButton = widget.NewButton(locale.T("Prev"), func() {
 		if *currentTabIndex > 0 {
@@ -675,7 +674,6 @@ func createNavigationButtons(presenter *wizardpresentation.WizardPresenter, guiS
 			tabs.Select(tabs.Items[*currentTabIndex])
 		}
 	})
-	guiState.PrevButton.Importance = widget.HighImportance
 
 	guiState.NextButton = widget.NewButton(locale.T("Next"), func() {
 		if *currentTabIndex < len(tabs.Items)-1 {

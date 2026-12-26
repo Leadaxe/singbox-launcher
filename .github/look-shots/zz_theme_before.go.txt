@@ -1,0 +1,75 @@
+package ui
+
+import (
+	"strings"
+	"testing"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/driver/desktop"
+	"fyne.io/fyne/v2/test"
+	"fyne.io/fyne/v2/theme"
+	"fyne.io/fyne/v2/widget"
+
+	"singbox-launcher/core"
+	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
+)
+
+func zzTheme(mode string) fyne.Theme {
+	if mode == "dark" {
+		return icons.Theme(theme.DarkTheme())
+	}
+	return icons.Theme(theme.LightTheme())
+}
+
+func zzProfiler(ac *core.AppController) { trafficWindowManager(ac, func() {}).Show() }
+
+func zzRows(fyne.App) {}
+
+func zzFind(x fyne.Window, names ...string) *fynewidget.SecondaryTapWrap {
+	for _, o := range test.LaidOutObjects(x.Content()) {
+		w, ok := o.(*fynewidget.SecondaryTapWrap)
+		if !ok {
+			continue
+		}
+		for _, c := range test.LaidOutObjects(w) {
+			if l, ok := c.(*widget.RichText); ok {
+				for _, n := range names {
+					if strings.Contains(l.String(), n) {
+						return w
+					}
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func zzHasRow(x fyne.Window, name string) bool { return zzFind(x, name) != nil }
+
+func zzTapRow(x fyne.Window, names ...string) {
+	if w := zzFind(x, names...); w != nil {
+		w.OnPrimary(0)
+	}
+}
+
+func zzHoverRow(x fyne.Window, name string) {
+	if w := zzFind(x, name); w != nil {
+		if h, ok := w.Content.(*fynewidget.HoverRow); ok {
+			h.MouseIn(&desktop.MouseEvent{})
+		}
+	}
+}
+
+func zzAsideRow(fyne.Window, string) {}
+
+func zzToggle(x fyne.Window, name string) {
+	for _, c := range test.LaidOutObjects(zzFind(x, name)) {
+		if b, ok := c.(*widget.Check); ok {
+			b.SetChecked(!b.Checked)
+			return
+		}
+	}
+}
+
+func zzMachines(*testing.T, fyne.App, *core.AppController, string) {}

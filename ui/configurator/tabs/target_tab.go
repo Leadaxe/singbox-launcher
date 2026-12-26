@@ -8,6 +8,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	wizardtemplate "singbox-launcher/core/template"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
 )
@@ -38,20 +39,12 @@ func CreateTargetTab(presenter *wizardpresentation.WizardPresenter) fyne.CanvasO
 
 		// Вкладка существует только в удалённом режиме (см. createWizardTabs),
 		// поэтому ветвления по цели здесь больше нет.
-		intro := widget.NewLabel(locale.T(targetIntroRemoteText))
-		intro.Wrapping = fyne.TextWrapWord
-		box.Add(intro)
-
-		hint := widget.NewLabel(locale.T(targetHintRemoteText))
-		hint.Wrapping = fyne.TextWrapWord
-		hint.Importance = widget.LowImportance
-		box.Add(hint)
+		box.Add(fynewidget.NewNote(locale.T(targetIntroRemoteText)))
+		box.Add(fynewidget.NewNote(locale.T(targetHintRemoteText)))
 
 		// --- Платформа целевой машины: только для remote.
 		// Для local платформа всегда runtime'а — выбирать нечего.
 		if tgt.IsRemote() {
-			box.Add(widget.NewSeparator())
-
 			platformSelect := widget.NewSelect([]string{"linux", "darwin", "windows"}, nil)
 			platformSelect.SetSelected(tgt.GOOS)
 			platformSelect.OnChanged = func(goos string) {
@@ -74,9 +67,9 @@ func CreateTargetTab(presenter *wizardpresentation.WizardPresenter) fyne.CanvasO
 				presenter.SetTargetPlatform(model.Target.Normalized().GOOS, goarch)
 			}
 
-			box.Add(widget.NewForm(
-				widget.NewFormItem(locale.T("Target OS"), platformSelect),
-				widget.NewFormItem(locale.T("Target architecture"), archSelect),
+			box.Add(fynewidget.NewSettingsBlock("",
+				fynewidget.NewSettingsRow(locale.T("Target OS"), "", fynewidget.FitSelect(platformSelect)),
+				fynewidget.NewSettingsRow(locale.T("Target architecture"), "", fynewidget.FitSelect(archSelect)),
 			))
 
 			note := widget.NewLabel(locale.T(targetRemoteNoteText))
@@ -103,15 +96,16 @@ func CreateTargetTab(presenter *wizardpresentation.WizardPresenter) fyne.CanvasO
 				// чтобы к первому клику по «+» список уже был: сама функция
 				// ничего не ждёт (SPEC 113-E M6).
 				WarmUpInterfaceHints(model)
-				box.Add(widget.NewSeparator())
 				vi := wizardtemplate.VarIndex(td.Vars)
 				resolved := wizardtemplate.ResolveTemplateVarsFor(td.Vars, model.SettingsVars, td.RawTemplate, tgt)
 				gs := presenter.GUIState()
+				var rows []fyne.CanvasObject
 				for _, vd := range targetVars {
 					rowEnabled := wizardtemplate.VarUISatisfiedFor(vd, vi, resolved, tgt)
-					box.Add(buildSettingsVarRow(presenter, model, td, vd,
+					rows = append(rows, buildSettingsVarRow(presenter, model, td, vd,
 						wizardtemplate.VarDisplayTitle(vd), wizardtemplate.VarDisplayTooltip(vd), rowEnabled, gs))
 				}
+				box.Add(fynewidget.NewSettingsBlock("", rows...))
 			}
 		}
 

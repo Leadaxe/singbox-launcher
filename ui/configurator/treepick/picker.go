@@ -12,6 +12,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
@@ -20,6 +21,7 @@ import (
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 )
 
@@ -48,8 +50,11 @@ type Picker struct {
 
 	// Title — заголовок окна выбора (пусто — без заголовка).
 	Title string
+	// OnHover — мышь вошла в поле или вышла: строка списка под ним остаётся
+	// подсвеченной.
+	OnHover func(bool)
 
-	btn    *widget.Button
+	btn    *pickerButton
 	label  *fynewidget.IconLabel
 	veil   *canvas.Rectangle // погашенный вид, см. Disable
 	widget fyne.CanvasObject
@@ -61,7 +66,7 @@ type Picker struct {
 
 // fitMaxWidth — потолок ширины NewFit: длинное имя обрезается, а не
 // раздувает строку.
-const fitMaxWidth = 260
+const fitMaxWidth = 170
 
 // NewFit — пикер, который сам держит ширину по самой длинной подписи опций
 // (для строк в HBox, где Select раньше давал её сам).
@@ -178,13 +183,37 @@ func New(win fyne.Window, none string) *Picker {
 	// самой кнопки не обрезается, и длинное имя узла раздувало бы окно.
 	p.label = fynewidget.NewIconLabel(nil, none)
 	p.label.Label.Truncation = fyne.TextTruncateEllipsis
-	p.btn = widget.NewButton("", p.show)
+	p.btn = &pickerButton{p: p}
+	p.btn.OnTapped = p.show
+	p.btn.ExtendBaseWidget(p.btn)
 	_, arrow := SmallIcon(ChevronDown)
 	arrowBox := container.NewHBox(arrow, Spacer(theme.Padding()))
 	p.veil = canvas.NewRectangle(color.Transparent)
 	p.veil.Hide()
 	p.widget = container.NewStack(p.btn, container.NewBorder(nil, nil, nil, arrowBox, p.label), p.veil)
 	return p
+}
+
+// pickerButton — кнопка поля; сообщает пикеру о мыши.
+type pickerButton struct {
+	widget.Button
+	p *Picker
+}
+
+// MouseIn implements desktop.Hoverable.
+func (b *pickerButton) MouseIn(e *desktop.MouseEvent) {
+	b.Button.MouseIn(e)
+	if b.p.OnHover != nil {
+		b.p.OnHover(true)
+	}
+}
+
+// MouseOut implements desktop.Hoverable.
+func (b *pickerButton) MouseOut() {
+	b.Button.MouseOut()
+	if b.p.OnHover != nil {
+		b.p.OnHover(false)
+	}
 }
 
 // Spacer — пустое место заданной ширины.
@@ -438,7 +467,7 @@ func (p *Picker) show() {
 			label.Label.Truncation = fyne.TextTruncateEllipsis
 			_, iconBox := SmallIcon(nil)
 			left := container.NewHBox(Spacer(indentW), iconBox)
-			detail := widget.NewLabel("")
+			detail := fynewidget.NewLabel("")
 			detail.Importance = widget.LowImportance
 			mode := ttwidget.NewIcon(nil)
 			modeBox := container.NewCenter(container.NewGridWrap(fyne.NewSquareSize(IconSize), mode))
@@ -466,7 +495,7 @@ func (p *Picker) show() {
 				default:
 					icon.SetResource(ChevronRight)
 				}
-				label.Label.TextStyle = fyne.TextStyle{Bold: true}
+				label.Label.TextStyle = uitheme.Heading
 				label.Label.Importance = widget.MediumImportance
 				label.SetMarked(branchTitle(row.branch))
 				return
@@ -492,7 +521,7 @@ func (p *Picker) show() {
 				mode.SetResource(icon)
 				mode.SetToolTip(icons.MarkTip(d))
 				modeBox.Hidden = icon == nil
-				right.Objects[1].(*widget.Label).SetText(text)
+				right.Objects[1].(*fynewidget.Label).SetText(text)
 				right.Show()
 				c.Refresh() // ширина правой колонки — по её новому тексту
 			}

@@ -39,6 +39,14 @@ This release downloads/bundles a prebuilt `sing-box.exe` (Windows) / `sing-box` 
 **Source:** [https://github.com/fyne-io/fyne](https://github.com/fyne-io/fyne)  
 **License:** BSD-3-Clause
 
+## Noto Sans
+
+The launcher contains the font file `NotoSans-Medium.ttf`.
+
+**Source:** [https://github.com/notofonts/latin-greek-cyrillic](https://github.com/notofonts/latin-greek-cyrillic)  
+**License:** SIL Open Font License 1.1, text in [OFL.txt](../internal/uitheme/font/OFL.txt)  
+**Copyright:** Copyright 2022 The Noto Project Authors
+
 ---
 
 **Note:** this project (`singbox-launcher`) is distributed under the **GNU General Public License v3.0**. Full text — [LICENSE](../LICENSE); commercial and dual licensing — [LICENSING.md](../LICENSING.md).

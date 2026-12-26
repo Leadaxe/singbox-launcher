@@ -1,0 +1,276 @@
+# Temporary: pictures of every window before and after the common style.
+name: Look pictures
+
+on:
+  push:
+    branches: [ claude/common-style-147682 ]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: look-shots
+  cancel-in-progress: true
+
+jobs:
+  shots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [ after ]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: head
+      - uses: actions/checkout@v6
+        if: matrix.side == 'before'
+        with:
+          ref: 6913d5f66ac9dfe50b55a41d49953e0d21753a8f
+          fetch-depth: 1
+          path: tree
+      - if: matrix.side == 'after'
+        run: cp -R head tree
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: tree/go.mod
+          cache-dependency-path: tree/go.sum
+      - name: Headers
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc libgl1-mesa-dev xorg-dev libgtk-3-dev libwayland-dev libxkbcommon-dev > /dev/null
+      - name: Test driver with frames
+        working-directory: tree
+        run: |
+          go mod download fyne.io/fyne/v2
+          cp -R "$(go list -m -f '{{.Dir}}' fyne.io/fyne/v2)" ../fyne && chmod -R u+w ../fyne
+          cp ../head/.github/look-shots/zz_live.go.txt ../fyne/test/zz_live.go
+          sed -i 's/DoFromGoroutine(f func(), _ bool) {/DoFromGoroutine(f func(), wait bool) {\n\tzzDo(f, wait)\n\treturn/' ../fyne/test/driver.go
+          sed -n '/) DoFromGoroutine/,/^}/p' ../fyne/test/driver.go
+          go mod edit -replace fyne.io/fyne/v2=../fyne
+          cp ../head/.github/look-shots/zz_shots_test.go.txt ui/zz_shots_test.go
+          cp ../head/.github/look-shots/zz_main_test.go.txt ui/zz_main_test.go
+          cp ../head/.github/look-shots/zz_lists_test.go.txt ui/zz_lists_test.go
+          cp ../head/.github/look-shots/zz_readme_test.go.txt ui/zz_readme_test.go
+          cp ../head/.github/look-shots/zz_theme_${{ matrix.side }}.go.txt ui/zz_theme_test.go
+          cp ../head/.github/look-shots/zz_chat_test.go.txt ui/aichat/zz_chat_test.go
+      - name: Build
+        working-directory: tree
+        run: go test -c -o ../ui.test ./ui && go test -c -o ../chat.test ./ui/aichat
+      - name: Pictures
+        working-directory: tree/ui
+        run: |
+          mkdir -p ../../out
+          pids=""
+          for part in windows main lists; do for c in en-true en-false ru-true ru-false; do
+            d=$RUNNER_TEMP/data-$part-$c; mkdir -p $d/logs $d/home; cp -R ../../head/.github/look-shots/bin $d/bin
+            mv $d/bin/sing-box.sh $d/bin/sing-box; chmod +x $d/bin/sing-box; cp ../bin/wizard_template.json $d/bin/
+            (ZZ=$PWD/../../out ZZDATA=$d ZZONE=$c ZZPART=$part timeout 600 ../../ui.test -test.run "$([ $part = lists ] && echo 'TestZZLists$' || echo 'TestZZ$')" -test.v > ../../out/$part-$c.log 2>&1; echo "$part $c exit $?" >> ../../out/exit.txt) &
+          done; done
+          d=$RUNNER_TEMP/data-readme; mkdir -p $d/logs $d/home; cp -R ../../head/.github/look-shots/bin $d/bin; cp ../../head/.github/look-shots/readme-state.json $d/bin/wizard_states/state.json
+          mv $d/bin/sing-box.sh $d/bin/sing-box; chmod +x $d/bin/sing-box; cp ../bin/wizard_template.json $d/bin/
+          sed -i 's/with_lxd/with_lxd,with_xhttp,with_chain/; s/lx.60/lx.61/' $d/bin/sing-box
+          (ZZ=$PWD/../../out ZZDATA=$d ZZONE=en-true ZZPART=readme timeout 600 ../../ui.test -test.run 'TestZZ$' -test.v > ../../out/readme.log 2>&1; echo "readme exit $?" >> ../../out/exit.txt) &
+          wait
+          cat ../../out/exit.txt; grep -h "PANIC\|panic\|FAIL\|Error\|TIME\|no window\|min " ../../out/*.log | head -60
+          [ "$(grep -c "exit 0" ../../out/exit.txt)" = 13 ]
+      - name: Pictures of the chat
+        if: always()
+        working-directory: tree/ui/aichat
+        run: |
+          mkdir -p ../../../out; rm -f ../../../chat.txt
+          for l in ru en; do for p in 0 1 2 3; do
+            (ZZ=$PWD/../../../out ZZLANG=$l ZZPART=$p timeout 600 ../../../chat.test -test.run 'TestZZChat$' -test.v > ../../../out/chat-$l-$p.log 2>&1; echo "chat $l $p exit $?" >> ../../../chat.txt) &
+          done; done; wait
+          cat ../../../chat.txt; grep -h "panic\|FAIL\|_test.go" ../../../out/chat-*.log | head -30
+          [ "$(grep -c "exit 0" ../../../chat.txt)" = 8 ]
+      - name: Tests of what changed
+        if: always() && matrix.side == 'after'
+        working-directory: tree/ui
+        run: |
+          ../../ui.test -test.run 'TestLinkHandlerCheckShowsTheSystem|Heartbeat|Machine|Marker|Verdict|TestUpdateRunningStatusSurvivesNilController|TestGroupDetails|TestNodeSubtitleFormat|TestPoolBadges|TestLeadingFlag|TestMinSizeBox|TestNetworks|Refresh' -test.v
+          cd .. && go test ./ui/configurator/tabs -count=1 -run 'FolderDrill|CopyHighlight|NewRow|NoteSourceRows|IsTelegramURL|NodeInFolder|Reorder|PreviewRow|PreviewWarn'
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: look-${{ matrix.side }}
+          path: out
+          retention-days: 3
+
+  race:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [ after ]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: head
+      - uses: actions/checkout@v6
+        if: matrix.side == 'before'
+        with:
+          ref: 6913d5f66ac9dfe50b55a41d49953e0d21753a8f
+          fetch-depth: 1
+          path: tree
+      - if: matrix.side == 'after'
+        run: cp -R head tree
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: tree/go.mod
+          cache-dependency-path: tree/go.sum
+      - name: Headers
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc libgl1-mesa-dev xorg-dev libgtk-3-dev libwayland-dev libxkbcommon-dev > /dev/null
+      - name: Test driver with frames
+        working-directory: tree
+        run: |
+          go mod download fyne.io/fyne/v2
+          cp -R "$(go list -m -f '{{.Dir}}' fyne.io/fyne/v2)" ../fyne && chmod -R u+w ../fyne
+          cp ../head/.github/look-shots/zz_live.go.txt ../fyne/test/zz_live.go
+          sed -i 's/DoFromGoroutine(f func(), _ bool) {/DoFromGoroutine(f func(), wait bool) {\n\tzzDo(f, wait)\n\treturn/' ../fyne/test/driver.go
+          sed -n '/) DoFromGoroutine/,/^}/p' ../fyne/test/driver.go
+          go mod edit -replace fyne.io/fyne/v2=../fyne
+          cp ../head/.github/look-shots/zz_shots_test.go.txt ui/zz_shots_test.go
+          cp ../head/.github/look-shots/zz_main_test.go.txt ui/zz_main_test.go
+          cp ../head/.github/look-shots/zz_lists_test.go.txt ui/zz_lists_test.go
+          cp ../head/.github/look-shots/zz_readme_test.go.txt ui/zz_readme_test.go
+          cp ../head/.github/look-shots/zz_theme_${{ matrix.side }}.go.txt ui/zz_theme_test.go
+      - name: Build
+        working-directory: tree
+        run: |
+          go test -race -c -o ../ui.test ./ui
+          (cd ../head && go build -race -tags idlecheck -o ../launcher . && go build -tags idlecheck -o ../machine ./tools/idlemachine)
+      - name: Races
+        if: always()
+        working-directory: tree/ui
+        run: |
+          mkdir -p ../../out
+          run() { # name part direct test
+            d=$RUNNER_TEMP/data-$1; mkdir -p $d/logs $d/home; cp -R ../../head/.github/look-shots/bin $d/bin
+            mv $d/bin/sing-box.sh $d/bin/sing-box; chmod +x $d/bin/sing-box; cp ../bin/wizard_template.json $d/bin/
+            GORACE="history_size=5" ZZ=$PWD/../../out ZZRACE=1 ZZDATA=$d ZZONE=en-true ZZPART=$2 ZZDIRECT=$3 timeout 900 ../../ui.test -test.run "$4" -test.v > ../../out/$1.log 2>&1
+            echo "$1 exit $? races $(grep -c 'WARNING: DATA RACE' ../../out/$1.log)" >> ../../out/exit.txt
+          }
+          run windows windows "" 'TestZZ$' & run main main "" 'TestZZ$' & run lists lists "" 'TestZZLists$' &
+          wait
+          cat ../../out/exit.txt
+          ! grep -v "exit 0 races 0" ../../out/exit.txt
+      - name: Races of the real window with a connected machine
+        if: always()
+        working-directory: head
+        run: |
+          sudo apt-get install -y -qq xvfb > /dev/null; mkdir -p ../out
+          GORACE="history_size=5 halt_on_error=0 log_path=$PWD/../out/live-race" timeout 900 xvfb-run -a -s "-screen 0 1280x900x24" \
+            python3 build/check_idle_redraws.py ../launcher ../machine --seconds 20 > ../out/live.log 2>&1; echo "check exit $?" >> ../out/live.log
+          tail -40 ../out/live.log; echo "races: $(cat ../out/live-race* 2>/dev/null | grep -c 'WARNING: DATA RACE')"
+          cat ../out/live-race* 2>/dev/null | head -120
+          grep -q "check exit 0" ../out/live.log && ! ls ../out/live-race* 2>/dev/null
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: race
+          path: out
+          retention-days: 3
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Build
+        shell: pwsh
+        env:
+          CGO_ENABLED: 1
+        run: |
+          Copy-Item .github\look-shots\zzwin.go.txt zzwin.go
+          # The launcher starts itself again with Mesa while the first one still holds the port.
+          (Get-Content idlecheck.go -Raw).Replace('go func() { panic(http.ListenAndServe(addr, mux)) }()', 'go func() { for { _ = http.ListenAndServe(addr, mux) } }()') | Set-Content idlecheck.go
+          go build -tags idlecheck -ldflags "-H windowsgui -X singbox-launcher/internal/constants.AppVersion=v2.5.0" -o new.exe .
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Pictures
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v2.5.0 -p "*win64-full.zip" -D dl
+          New-Item -ItemType Directory -Force out | Out-Null
+          foreach ($v in @(@("ru","1"), @("en","1"), @("ru","1.5"))) {
+            $name = "$($v[0])-$($v[1])"; "=== $name"
+            Expand-Archive (Get-ChildItem dl\*.zip).FullName "app-$name"
+            $exe = (Get-ChildItem "app-$name" -Recurse -Filter singbox-launcher*.exe | Select-Object -First 1).FullName
+            $root = Split-Path $exe
+            Copy-Item new.exe $exe -Force
+            Copy-Item .github\look-shots\bin $root -Recurse -Force
+            Set-Content "$root\bin\settings.json" ('{"lang":"' + $v[0] + '","first_run_notice_shown":true}')
+            New-Item -ItemType Directory -Force "$root\bin\locale" | Out-Null
+            Copy-Item bin\locale\*.json "$root\bin\locale" -Force
+            Copy-Item bin\wizard_template.json "$root\bin" -Force
+            $env:FYNE_SCALE = $v[1]
+            ./.github/look-shots/shoot.ps1 -Exe $exe -Out "$pwd\out" -Pre $name *>&1 | Tee-Object "out\$name.log"
+            Copy-Item "$root\logs" "out\logs-$name" -Recurse -ErrorAction SilentlyContinue
+          }
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: windows
+          path: out
+          retention-days: 3
+
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Headers
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc libgl1-mesa-dev xorg-dev libgtk-3-dev libwayland-dev libxkbcommon-dev > /dev/null
+      - run: go build ./...
+      - run: go test ./internal/fynewidget ./ui/configurator/... ./core/aichat
+        if: always()
+      - run: go run ./tools/win7guard
+      - run: go run ./tools/l10n/l10n_check --strict
+      - run: go run ./tools/l10n/hardcoded_check
+
+  crash:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Headers
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc libgl1-mesa-dev xorg-dev libgtk-3-dev libwayland-dev libxkbcommon-dev > /dev/null
+      - name: The tests pass
+        run: |
+          go test ./internal/fynewidget -count=1 -v | grep -E "^(---|ok|FAIL|PASS|panic)|_test.go"
+          go test ./ui -run 'TestMachineRow' -count=1 -v | grep -E "^(---|ok|FAIL|PASS|panic)|_test.go"
+      - name: The same tests fail on the rows as they were
+        run: |
+          git show 47552d290:internal/fynewidget/list_row.go > internal/fynewidget/list_row.go
+          git show 47552d290:internal/fynewidget/settings_block.go > internal/fynewidget/settings_block.go
+          for t in TestListRowGetsPartsBeforeItsRefresh TestHiddenListRowIsFilledAndShown TestSettingsRowDrawsControlSetAfterRefresh; do
+            if go test ./internal/fynewidget -run "^$t$" -count=1 > out.txt 2>&1; then echo "$t PASSES ON THE OLD CODE"; bad=1; else echo "$t fails as it should: $(grep -m1 -E 'panic:|_test.go' out.txt)"; fi
+          done
+          if go test ./ui -run '^TestMachineRowConnectsOnScreen$' -count=1 > out.txt 2>&1; then echo "machine PASSES ON THE OLD CODE"; bad=1; else echo "machine fails as it should: $(grep -m1 -E 'panic:|_test.go' out.txt)"; fi
+          [ -z "$bad" ]

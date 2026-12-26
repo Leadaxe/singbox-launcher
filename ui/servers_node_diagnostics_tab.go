@@ -36,6 +36,7 @@ import (
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 	"singbox-launcher/ui/components"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 )
@@ -131,7 +132,7 @@ func nodeDiagnosticsTab(ac *core.AppController, target core.CoreTarget, bound bo
 	}
 
 	note := func(text string, imp widget.Importance) {
-		l := widget.NewLabel(text)
+		l := fynewidget.NewLabel(text)
 		l.Wrapping = fyne.TextWrapWord
 		l.Importance = imp
 		body.Add(l)
@@ -817,7 +818,7 @@ func fillDiagnosticsResponse(box *fyne.Container, res services.URLViaOutboundRes
 
 	// Цепочка редиректов: каждый хоп — статус, адрес → Location.
 	for _, r := range res.Redirects {
-		l := widget.NewLabel(fmt.Sprintf("%d · %s → %s", r.Status, r.Link, r.Location))
+		l := fynewidget.NewLabel(fmt.Sprintf("%d · %s → %s", r.Status, r.Link, r.Location))
 		l.Wrapping = fyne.TextWrapBreak
 		l.Importance = widget.LowImportance
 		box.Add(l)
@@ -830,7 +831,7 @@ func fillDiagnosticsResponse(box *fyne.Container, res services.URLViaOutboundRes
 	copyBtn := fynewidget.NewIconButton(theme.ContentCopyIcon(), locale.T("Copy"), func() { setClipboard(copyText) })
 	copyBtn.Importance = widget.LowImportance
 	framed := func(content fyne.CanvasObject) fyne.CanvasObject {
-		bg := canvas.NewRectangle(theme.Color(theme.ColorNameInputBackground))
+		bg := canvas.NewRectangle(theme.Color(uitheme.ColorCard))
 		bg.CornerRadius = theme.InputRadiusSize()
 		return container.NewStack(bg, content,
 			container.NewBorder(container.NewHBox(layout.NewSpacer(), copyBtn), nil, nil, nil))
@@ -860,8 +861,8 @@ func diagnosticsBodyText(b []byte) string {
 	return strings.ToValidUTF8(string(b), "\uFFFD")
 }
 
-func diagnosticsCaption(text string) *widget.Label {
-	l := widget.NewLabel(text)
+func diagnosticsCaption(text string) *fynewidget.Label {
+	l := fynewidget.NewLabel(text)
 	l.Importance = widget.LowImportance
 	l.Wrapping = fyne.TextWrapWord
 	return l
@@ -871,7 +872,7 @@ func diagnosticsCaption(text string) *widget.Label {
 // обрезается многоточием, а не переносится: в строке с заголовком перенос
 // схлопнул бы её в столбик.
 func diagnosticsHeader(title, caption string) fyne.CanvasObject {
-	c := widget.NewLabel(caption)
+	c := fynewidget.NewLabel(caption)
 	c.Importance = widget.LowImportance
 	c.Truncation = fyne.TextTruncateEllipsis
 	return container.NewBorder(nil, nil, sectionHeader(title), nil, c)

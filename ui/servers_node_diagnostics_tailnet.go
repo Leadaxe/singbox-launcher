@@ -21,6 +21,7 @@ import (
 	"singbox-launcher/core"
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 )
 
@@ -126,7 +127,7 @@ func tailnetPeerDetails(p services.TailscalePeer, now time.Time) string {
 // buildTailnetSection — тело секции по ответу ядра.
 func buildTailnetSection(box *fyne.Container, st services.TailscaleStatus, ok bool, err error, now time.Time) {
 	note := func(text string, imp widget.Importance) {
-		l := widget.NewLabel(text)
+		l := fynewidget.NewLabel(text)
 		l.Wrapping = fyne.TextWrapWord
 		l.Importance = imp
 		box.Add(l)

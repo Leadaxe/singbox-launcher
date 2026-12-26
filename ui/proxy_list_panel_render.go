@@ -72,18 +72,27 @@ func nodeWarningsFor(ac *core.AppController, tag string, scope services.ProxySco
 // proxyRowData — всё, от чего зависит вид строки списка. Строка рисуется из
 // него же, поэтому сравнение с показанным не пропускает перемен.
 type proxyRowData struct {
-	info     api.ProxyInfo
-	subtitle string
-	warns    []state.NodeWarning
+	info api.ProxyInfo
+	// modeMark — знак режима группы (icons.Mark…); "" — это сервер.
+	modeMark string
+	// details — куски строки подробностей.
+	details []string
+	warns   []state.NodeWarning
+	// pinging — идёт замер этой строки; pingError — причина прошлой ошибки.
+	pinging   bool
+	pingError string
 	// endpointWord / endpointOff — состояние WG/AWG-узла.
 	endpointWord string
 	endpointOff  bool
 	// ocSuffix / ocPending — вход openconnect.
 	ocSuffix  string
 	ocPending bool
+	ocError   bool
 	noExit    bool
 	active    bool
 	selected  bool
+	// manySelected — выделено несколько строк.
+	manySelected bool
 	// networks / networksWord / networksTone — строка NETWORKS.
 	networks     bool
 	networksWord string
@@ -98,10 +107,11 @@ type shownProxyRow struct {
 
 // serversProxyContextMenu is the ПКМ menu for one proxy row: type line + copy link actions.
 //
+// use — переключиться на этот сервер; nil там, где выбирать нечего.
 // retest — принудительный замер этой строки (тот же путь, что клик по числу
 // задержки). nil у вызывающих, которым замерять нечем: пункт тогда не
 // показывается вовсе, а не стоит мёртвым.
-func serversProxyContextMenu(ac *core.AppController, status *widget.Label, win fyne.Window, proxy api.ProxyInfo, scope services.ProxyScope, retest func()) *fyne.Menu {
+func serversProxyContextMenu(ac *core.AppController, status *widget.Label, win fyne.Window, proxy api.ProxyInfo, scope services.ProxyScope, use, retest func()) *fyne.Menu {
 	cfgPath := effectiveNodeConfigPath(ac, scope)
 	// Первая строка — ПОДПИСЬ с типом outbound'а, а не действие. Без
 	// Disabled она подсвечивалась под курсором и закрывала меню по клику,
@@ -114,7 +124,10 @@ func serversProxyContextMenu(ac *core.AppController, status *widget.Label, win f
 	typeLine := fyne.NewMenuItem(configtypes.BodyProtocolDisplay(proxy.ContextMenuTypeLine(locale.T("Unknown type")), nodeBody), nil)
 	typeLine.Disabled = true
 	items := []*fyne.MenuItem{typeLine}
-	// Принудительный замер — первым действием: у группы urltest он тот же
+	if use != nil {
+		items = append(items, fyne.NewMenuItem(locale.T("Use this server"), use))
+	}
+	// Принудительный замер: у группы urltest он тот же
 	// url-тест, что ядро гоняет по интервалу, и человеку нужен именно он,
 	// когда результат протух, а ждать следующего цикла незачем.
 	if retest != nil {

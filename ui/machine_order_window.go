@@ -113,7 +113,7 @@ func (p *machineListPanel) showMachineOrderWindow() {
 func machineOrderRow(group *fynewidget.DragReorderGroup, idx int, d services.RemoteDaemon) fyne.CanvasObject {
 	name := widget.NewLabel(d.Name)
 	name.Truncation = fyne.TextTruncateEllipsis
-	addr := widget.NewLabel(d.Addr)
+	addr := fynewidget.NewLabel(d.Addr)
 	addr.Importance = widget.LowImportance
 	handle := fynewidget.NewDragHandle(group, idx, nil)
 	row := container.NewBorder(nil, nil, handle, addr, name)

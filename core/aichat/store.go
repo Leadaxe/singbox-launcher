@@ -211,7 +211,7 @@ func (s *store) readHeads() map[string]chatHead {
 	}
 	for _, f := range list {
 		key := strings.TrimSuffix(f.Name(), ".json")
-		if key == f.Name() || !chatNameRe.MatchString(key) {
+		if key == f.Name() || key == authorKey || !chatNameRe.MatchString(key) {
 			continue
 		}
 		head, err := readHead(filepath.Join(s.dir, chatsDirName, f.Name()))
@@ -275,6 +275,15 @@ func (s *store) read(name string, out any) bool {
 	return true
 }
 
+// unknownIn — the fields of a file of a later build.
+func (s *store) unknownIn(name string, known any) map[string]json.RawMessage {
+	data, err := os.ReadFile(filepath.Join(s.dir, name))
+	if err != nil {
+		return nil
+	}
+	return unknownFields(data, known)
+}
+
 func (s *store) writeDevice(st deviceState) {
 	data := withFields(marshalText(st.file()), st.extra)
 	s.put(deviceFileName, func() []byte { return data })
@@ -294,6 +303,9 @@ func (s *store) eraseAll() (failed error) {
 	}
 	for _, f := range list {
 		name := filepath.Join(chatsDirName, f.Name())
+		if isOurFile(name) {
+			continue
+		}
 		if head, err := readHead(filepath.Join(s.dir, name)); err == nil && head.foreign() {
 			continue
 		}
@@ -314,7 +326,7 @@ func (s *store) eraseChats() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for name := range s.pending {
-		if name != deviceFileName {
+		if name != deviceFileName && !isOurFile(name) {
 			delete(s.pending, name)
 		}
 	}

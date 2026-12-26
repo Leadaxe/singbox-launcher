@@ -925,20 +925,8 @@ func (c *talk) checkOwn(own ownModel, current func() bool) (m ModelCheck, more b
 // register binds this computer to the chat server; no code — for an own model.
 // used — spent of the limit of the code.
 func (c *Controller) register(code string) (used int, result ActivateResult) {
-	if c.device.Token == "" {
-		token, err := newToken()
-		if err != nil {
-			return 0, ActivateResult{Code: "storage", Message: err.Error()}
-		}
-		// The token goes to the disk before the request: the answer may be lost,
-		// and the repeat must go with the same one.
-		c.device.Token = token
-		c.store.writeDevice(c.device)
-		c.outside(func() { err = c.store.flush() })
-		if err != nil {
-			c.device.Token = ""
-			return 0, ActivateResult{Code: "storage", Message: err.Error()}
-		}
+	if err := c.ensureToken(); err != nil {
+		return 0, ActivateResult{Code: "storage", Message: err.Error()}
 	}
 	var r *reply
 	at, token, app, relay := c.address(), c.device.Token, c.app(), c.now.route.relay

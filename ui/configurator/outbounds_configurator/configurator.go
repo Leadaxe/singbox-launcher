@@ -9,17 +9,14 @@ package outbounds_configurator
 
 import (
 	"errors"
-	"image/color"
 	"strings"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
-	"singbox-launcher/core/build"
 	"singbox-launcher/core/config"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
@@ -27,7 +24,6 @@ import (
 	"singbox-launcher/ui/components"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
-	wizardutils "singbox-launcher/ui/configurator/utils"
 
 	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 )
@@ -53,6 +49,7 @@ type OutboundEditPresenter interface {
 // The returned refresh function rebuilds the list from the current model (call after outbounds change outside the list, e.g. Sources → Edit).
 func NewConfiguratorContent(parent fyne.Window, editPresenter OutboundEditPresenter, onApply func()) (fyne.CanvasObject, func()) {
 	listContent := container.NewVBox()
+	var selection fynewidget.RowSelection
 
 	var refreshList func()
 	refreshList = func() {
@@ -68,7 +65,7 @@ func NewConfiguratorContent(parent fyne.Window, editPresenter OutboundEditPresen
 		// preset update patches; orphan entries дропаются. Idempotent.
 		wizardbusiness.SyncPresetDirections(model)
 		rows := collectRowsForUI(model)
-		items := make([]fyne.CanvasObject, 0, len(rows)+2)
+		items := make([]fyne.CanvasObject, 0, len(rows))
 
 		// SPEC 109: перетаскивание вместо ↑/↓ — тот же механизм, что на
 		// Rules и DNS. Порядок Направлений для КОНФИГА не значим (генератор
@@ -103,14 +100,7 @@ func NewConfiguratorContent(parent fyne.Window, editPresenter OutboundEditPresen
 		for rowIdx, r := range rows {
 			r := r
 			rowIdx := rowIdx
-			var row *fynewidget.HoverRow
-			rowGetter := func() *fynewidget.HoverRow { return row }
 
-			// SPEC 104: строка начинается с ИМЕНИ Направления, тег — рядом
-			// в скобках, но только когда имя задано: иначе вышло бы
-			// «vpn-1 (vpn-1)». Тег остаётся видимым при любом раскладе — на
-			// него ссылаются правила, и прятать его значило бы заставить
-			// пользователя гадать, что выбирать в списке целей.
 			// Для ссылочных записей (ref != "") имя, тип и Auto живут в
 			// шаблоне/пресете, в state лежит тонкая оболочка — берём
 			// merged-тело, как это делает редактор. Иначе `proxy-out` с
@@ -125,50 +115,38 @@ func NewConfiguratorContent(parent fyne.Window, editPresenter OutboundEditPresen
 			// (контракт 0.9.0). Прежде здесь стояло «имя (тег)», и одна и
 			// та же запись читалась в списке одним именем, а в выпадашке
 			// целей правил — другим.
-			rawLine := shown.DisplayName()
+			name := strings.ToValidUTF8(shown.DisplayName(), "")
+			row := fynewidget.NewListRow()
+			row.Off = r.Outbound.Disabled
+			icon := icons.Switch
+			var details fynewidget.RowDetails
 			// Тип показываем только у самостоятельных urltest-групп шаблона:
 			// у Направления он всегда selector, и писать это в каждой
 			// строке — шум.
 			if shown.Type == "urltest" {
-				rawLine += " [" + shown.Type + "]"
+				icon = icons.Auto
+				details.Data(shown.Type)
 			}
 			if shown.Auto != nil {
-				rawLine += " " + locale.T("· auto")
+				details.Words(locale.T("Auto"))
 			}
-			if r.Outbound.Disabled {
-				rawLine = locale.T("(off)") + " " + rawLine
-			}
-			rawLine = strings.ToValidUTF8(rawLine, "")
-			displayLine := wizardutils.TruncateStringEllipsis(rawLine, wizardutils.MaxLabelRunes, "...")
-
-			// Add transparent padding on the right so the list scrollbar has a visual strip.
-			rightPadding := components.NewScrollGutter()
-
-			nameLabel := ttwidget.NewLabel(displayLine)
-			nameLabel.Wrapping = fyne.TextWrapOff
-			nameLabel.Truncation = fyne.TextTruncateEllipsis
-			if r.IsPreset {
-				nameLabel.SetToolTip(rawLine + " — " + r.PresetLabel)
-			} else {
-				nameLabel.SetToolTip(rawLine)
-			}
-
-			// Замок — запись шаблона или пресета, карандаш — с правкой
-			// пользователя.
-			nameLine := []fyne.CanvasObject{nameLabel}
-			if r.IsRequired || r.IsPreset {
-				nameLine = append(nameLine, fynewidget.RowIcon(icons.Lock))
-			}
-			if r.IsPreset {
-				preset := widget.NewLabel(r.PresetLabel)
-				preset.Truncation = fyne.TextTruncateEllipsis
-				nameLine = append(nameLine, preset)
+			row.ToolTip = name
+			switch {
+			case r.IsPreset:
+				details.Words(locale.T("from the library"))
+				details.Data(r.PresetLabel)
+				row.ToolTip += " — " + r.PresetLabel
+			case r.IsTemplate:
+				details.Words(locale.T("from the template"))
 			}
 			if r.HasUserPatch && (r.IsTemplate || r.IsPreset) {
-				nameLine = append(nameLine, fynewidget.RowIcon(icons.Edit))
+				details.Words(locale.T("changed by you"))
 			}
-
-			var leftArrows, rightControls *fyne.Container
+			if r.IsRequired {
+				row.ToolTip += "\n" + locale.T("Required by the template: it cannot be deleted.")
+			}
+			row.SetName(icon, name, "")
+			row.SetDetails(details...)
 
 			// SPEC 057-R-N + SPEC 109: preset rows — natural slice members с
 			// ref. Перетаскивание двигает элемент слайса целиком, поэтому
@@ -176,7 +154,7 @@ func NewConfiguratorContent(parent fyne.Window, editPresenter OutboundEditPresen
 			// Edit button — доступен для всех rows включая preset/required.
 			// Для preset: scope locked, Ref/Updates preserved (sync-managed
 			// metadata, не должны wipe'нуться юзерским body edit).
-			editBtn := fynewidget.NewHoverForwardButtonWithIcon(locale.TN(1, "Edit"), theme.DocumentCreateIcon(), func() {
+			editDirection := func() {
 				rowsNow := collectRowsForUI(editPresenter.Model())
 				if rowIdx >= len(rowsNow) {
 					return
@@ -207,9 +185,9 @@ func NewConfiguratorContent(parent fyne.Window, editPresenter OutboundEditPresen
 						onApply()
 					}
 				})
-			}, rowGetter)
+			}
 
-			delBtn := fynewidget.NewHoverForwardButtonWithIcon(locale.T("Del"), theme.DeleteIcon(), func() {
+			deleteDirection := func() {
 				rowsNow := collectRowsForUI(editPresenter.Model())
 				if rowIdx >= len(rowsNow) || rowsNow[rowIdx].IsPreset || rowsNow[rowIdx].IsRequired {
 					return
@@ -230,71 +208,48 @@ func NewConfiguratorContent(parent fyne.Window, editPresenter OutboundEditPresen
 						onApply()
 					}
 				})
-			}, rowGetter)
+			}
 
-			// Reset button — clear USER patch для referenced entries (SPEC 058-R-N).
-			// После Reset body возвращается к live template/preset defaults
-			// (без USER override). Создаём всегда для referenced (чтобы row layout
-			// не прыгал), но disable если HasUserPatch=false — нечего ресетить.
-			// Для direct entries вообще не создаём (нет base для reset).
-			var resetBtn *fynewidget.HoverForwardButton
-			if r.IsTemplate || r.IsPreset {
-				resetBtn = fynewidget.NewHoverForwardButtonWithIcon(locale.TN(1, "Reset"), theme.ViewRefreshIcon(), func() {
-					rowsNow := collectRowsForUI(editPresenter.Model())
-					if rowIdx >= len(rowsNow) {
-						return
-					}
-					r2 := rowsNow[rowIdx]
-					if !(r2.IsTemplate || r2.IsPreset) || !r2.IsGlobal || r2.IndexInSlice < 0 {
-						return
-					}
-					model := editPresenter.Model()
-					if model == nil || r2.IndexInSlice >= len(model.GlobalOutbounds) {
-						return
-					}
-					// Strip USER patch из Updates[]; preset patches preserve.
-					model.GlobalOutbounds[r2.IndexInSlice].Updates = build.UpsertUserPatch(
-						model.GlobalOutbounds[r2.IndexInSlice].Updates,
-						nil,
-						false, // Reset снимает патч целиком — признак не при чём
-					)
-					model.BumpRevision()
-					refreshList()
-					if onApply != nil {
-						onApply()
-					}
-				}, rowGetter)
-				resetBtn.Importance = widget.LowImportance
-				fynewidget.SetToolTipSafe(resetBtn, locale.T("Reset — clear your changes, revert to defaults"))
-				if !r.HasUserPatch {
-					resetBtn.Disable()
+			// Reset — снять правку пользователя у записи шаблона или пресета
+			// (SPEC 058-R-N): тело возвращается к их живым умолчаниям. Кнопки
+			// нет, пока снимать нечего.
+			resetDirection := func() {
+				rowsNow := collectRowsForUI(editPresenter.Model())
+				if rowIdx >= len(rowsNow) {
+					return
+				}
+				model := editPresenter.Model()
+				if !resetUserPatch(model, rowsNow[rowIdx]) {
+					return
+				}
+				model.BumpRevision()
+				refreshList()
+				if onApply != nil {
+					onApply()
 				}
 			}
 
-			dragHandle := fynewidget.NewDragHandle(dragGroup, rowIdx, rowGetter)
-			leftArrows = container.NewHBox(dragHandle)
-			// fixedWidthBtn — обёртка, фиксирующая минимальную ширину кнопки
-			// (Reset > Del по тексту; без фиксации колонка действий "прыгает"
-			// между rows). Stack комбинирует MinSize: max(sizer, btn).
-			fixedWidthBtn := func(btn fyne.CanvasObject) fyne.CanvasObject {
-				sizer := canvas.NewRectangle(color.Transparent)
-				sizer.SetMinSize(fyne.NewSize(78, 0))
-				return container.NewStack(sizer, btn)
-			}
+			// Reset — у любой записи шаблона или пресета с правкой пользователя;
+			// Delete нет у обязательных и у записей пресета.
+			locked := r.IsPreset || r.IsRequired
+			reset := row.AddAction("", theme.ViewRefreshIcon(), locale.T("Reset — clear your changes, revert to defaults"), resetDirection)
+			reset.MenuText = locale.TN(1, "Reset")
+			reset.Unavailable = !canReset(r)
+			row.AddAction("", theme.DocumentCreateIcon(), locale.T("Edit"), editDirection)
+			row.AddAction("", theme.DeleteIcon(), locale.T("Delete"), deleteDirection).Unavailable = locked
+
 			// SPEC 104: выключение Направления — свойство записи, а не
 			// форма: выключенное не материализуется и не предлагается целью
 			// правил, но остаётся в списке со всеми настройками.
 			// Служебные группы подписок (isLocal) не выключаются — их
 			// жизненным циклом управляет сама подписка.
-			var enableCheck *widget.Check
 			if r.IsGlobal {
-				// Обработчик вешаем ПОСЛЕ SetChecked, а не в конструкторе:
-				// widget.Check.SetChecked зовёт OnChanged, тот перестраивает
-				// список, новая строка снова зовёт SetChecked — и главный
-				// поток уходит в бесконечную рекурсию (окно замирает).
-				enableCheck = widget.NewCheck("", nil)
-				enableCheck.SetChecked(!r.Outbound.Disabled)
-				enableCheck.OnChanged = func(on bool) {
+				// Состояние — полем, а не SetChecked: тот зовёт OnChanged, тот
+				// перестраивает список, и главный поток уходит в бесконечную
+				// рекурсию (окно замирает).
+				enable := fynewidget.NewSwitch(nil)
+				enable.Checked = !r.Outbound.Disabled
+				enable.OnChanged = func(on bool) {
 					model := editPresenter.Model()
 					if model == nil {
 						return
@@ -315,8 +270,8 @@ func NewConfiguratorContent(parent fyne.Window, editPresenter OutboundEditPresen
 							after.GlobalOutbounds[idx].Disabled = false
 						})
 						if refusal != "" {
-							enableCheck.Checked = false // SetChecked позвал бы этот же обработчик
-							enableCheck.Refresh()
+							enable.Checked = false // SetChecked позвал бы этот же обработчик
+							enable.Refresh()
 							dialog.ShowError(errors.New(refusal), parent)
 							return
 						}
@@ -328,31 +283,21 @@ func NewConfiguratorContent(parent fyne.Window, editPresenter OutboundEditPresen
 						onApply()
 					}
 				}
-				fynewidget.SetToolTipSafe(enableCheck, locale.T(outboundEnableTooltipText))
+				enable.SetToolTip(locale.T(outboundEnableTooltipText))
+				row.AddAlways(enable)
 			}
 
-			switch {
-			case r.IsPreset || r.IsRequired:
-				// Locked rows: Edit + Reset, без Del.
-				rightControls = container.NewHBox(editBtn, fixedWidthBtn(resetBtn), rightPadding)
-			default:
-				// Regular: Edit + Del.
-				rightControls = container.NewHBox(editBtn, fixedWidthBtn(delBtn), rightPadding)
-			}
-			if enableCheck != nil {
-				leftArrows.Add(enableCheck)
-			}
-
-			rowInner := container.NewBorder(nil, nil, leftArrows, rightControls, fynewidget.NewTextLine(nameLine...))
-			row = fynewidget.NewHoverRow(rowInner, fynewidget.HoverRowConfig{})
-			row.WireTooltipLabelHover(nameLabel)
+			grip := fynewidget.NewDragHandle(dragGroup, rowIdx, nil)
+			grip.SetToolTip(locale.T("Drag to reorder"))
+			row.SetGrip(grip)
+			selection.Add(row, r.Outbound.Tag)
 			// Регистрируем КАЖДУЮ строку, а не только перетаскиваемую:
 			// вычисление точки вставки просматривает полосы всех строк.
 			dragGroup.Register(rowIdx, row)
 			items = append(items, row)
 		}
-		listContent.Objects = items
-		listContent.Refresh()
+		listContent.RemoveAll()
+		listContent.Add(fynewidget.NewSettingsBlock("", items...))
 	}
 
 	refreshList()
@@ -429,11 +374,11 @@ func NewConfiguratorContent(parent fyne.Window, editPresenter OutboundEditPresen
 	// скроллить) — над списком образовывалась мёртвая зона. Список живёт в
 	// общем скролле вкладки Outbounds.
 	rightTopButtons := container.NewHBox(restoreBtn, addBtn)
-	top := container.NewBorder(nil, nil, nil, rightTopButtons, widget.NewLabel(locale.T("Directions:")))
+	top := container.NewBorder(nil, nil, nil, rightTopButtons, fynewidget.NewNote(locale.T("Directions")))
 	return container.NewBorder(
 		top,
 		nil,
-		nil, nil,
+		nil, components.NewScrollGutter(),
 		listContent,
 	), refreshList
 }

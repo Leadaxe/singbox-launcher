@@ -37,6 +37,7 @@
 | [ARCHITECTURE.ru.md](ARCHITECTURE.ru.md) | Модель слоёв, архитектурные решения, карта проекта |
 | [ARCHITECTURE_PACKAGES.ru.md](ARCHITECTURE_PACKAGES.ru.md) | По строке на Go-пакет: за что он отвечает |
 | [DATA_FLOW.ru.md](DATA_FLOW.ru.md) | Схемы потоков Конфигуратора: загрузка, сохранение, сборка, переключение пресетов |
+| [UI_STYLE.ru.md](UI_STYLE.ru.md) | Вид окон: тема, пояснения, синяя кнопка, блок настроек |
 | [WIZARD_STATE.ru.md](WIZARD_STATE.ru.md) | `state.json`: версии схемы, поля, миграции |
 | [API.ru.md](API.ru.md) | Локальный Debug API с примерами curl |
 | [TEST_README.ru.md](TEST_README.ru.md) | Как устроены и запускаются тесты |

@@ -23,7 +23,9 @@ import (
 	"singbox-launcher/core"
 	"singbox-launcher/core/warp"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
 )
 
@@ -59,7 +61,7 @@ type warpStepRow struct {
 	// (владелец 21.12.2026: «тут прелоадер нужен»).
 	spin   *widget.Activity
 	title  *widget.Label
-	detail *widget.Label
+	detail *fynewidget.Label
 	box    *fyne.Container
 }
 
@@ -67,7 +69,7 @@ func newWarpStepRow(title string) *warpStepRow {
 	r := &warpStepRow{
 		icon:   widget.NewIcon(theme.RadioButtonIcon()),
 		title:  widget.NewLabel(title),
-		detail: widget.NewLabel(""),
+		detail: fynewidget.NewLabel(""),
 		spin:   widget.NewActivity(),
 	}
 	r.spin.Hide()
@@ -158,7 +160,7 @@ func newWarpQuickStartTab(presenter *wizardpresentation.WizardPresenter, onAdd W
 		l.Wrapping = fyne.TextWrapWord
 		l.Hide()
 	}
-	t.result.TextStyle = fyne.TextStyle{Bold: true}
+	t.result.TextStyle = uitheme.Heading
 	t.result.Wrapping = fyne.TextWrapWord
 	t.result.Hide()
 

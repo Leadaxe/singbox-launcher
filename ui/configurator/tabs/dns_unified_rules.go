@@ -17,12 +17,8 @@ import (
 	"strings"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
-	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
-	"fyne.io/fyne/v2/widget"
-	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
 	"singbox-launcher/core/build"
 	corestate "singbox-launcher/core/state"
@@ -37,44 +33,45 @@ import (
 )
 
 // buildUnifiedDNSRuleRows — обходит model.DNSRuleOrder и рендерит per-row
-// widget в dnsRulesBox. Drag ↑↓, enable, edit (для user), delete (для user),
-// View JSON (для preset) — всё в одной строке через HoverRow.
+// строку. Порядок, enable, edit и delete (для user), View (для preset).
 func buildUnifiedDNSRuleRows(
 	presenter *wizardpresentation.WizardPresenter,
 	model *wizardmodels.WizardModel,
 	parentWindow fyne.Window,
-	dnsRulesBox *fyne.Container,
+	selection *fynewidget.RowSelection,
 	refreshAll func(),
-) {
+) *rowList {
 	// Drag group for this rebuild; discarded together with the rows it tracks
 	// (same lifecycle as the Rules tab group — see CreateRulesTab).
 	dragGroup := fynewidget.NewDragReorderGroup(func(from, to int) {
 		moveDNSSlot(presenter, model, from, to, refreshAll)
 	})
+	rows := &rowList{selection: selection, group: dragGroup}
 	// DNS-зеркала правил (SPEC 172) — строки только для чтения на том месте,
 	// где их поставит сборка. В перетаскивании не участвуют: группа считает
 	// место по зарегистрированным строкам.
 	mirrors := ruleDNSMirrorRowsByPos(model)
 	for slotIdx, slot := range model.DNSRuleOrder {
 		for _, cr := range mirrors[slotIdx] {
-			buildRuleDNSMirrorRow(model, dnsRulesBox, cr)
+			buildRuleDNSMirrorRow(model, rows, cr)
 		}
 		switch slot.Kind {
 		case wizardmodels.DNSSlotKindUser:
 			if slot.Index < 0 || slot.Index >= len(model.DNSUserRules) {
 				continue
 			}
-			buildSingleDNSUserRuleRow(presenter, model, parentWindow, dnsRulesBox, slot.Index, slotIdx, refreshAll, dragGroup)
+			buildSingleDNSUserRuleRow(presenter, model, parentWindow, rows, slot.Index, slotIdx, refreshAll)
 		case wizardmodels.DNSSlotKindPresetRef:
 			if slot.Index < 0 || slot.Index >= len(model.PresetRefs) {
 				continue
 			}
-			buildSingleDNSPresetRuleRow(presenter, model, parentWindow, dnsRulesBox, slot.Index, slotIdx, refreshAll, dragGroup)
+			buildSingleDNSPresetRuleRow(presenter, model, parentWindow, rows, slot.Index, slotIdx, refreshAll)
 		}
 	}
 	for _, cr := range mirrors[len(model.DNSRuleOrder)] {
-		buildRuleDNSMirrorRow(model, dnsRulesBox, cr)
+		buildRuleDNSMirrorRow(model, rows, cr)
 	}
+	return rows
 }
 
 // ruleDNSMirrorRowsByPos — включённые правила с действующим DNS-зеркалом,
@@ -202,19 +199,26 @@ func ruleDNSServerUsers(model *wizardmodels.WizardModel, tag string) []string {
 
 // buildRuleDNSMirrorRow — строка DNS-зеркала правила: только для чтения,
 // правится в окне правила на вкладке Rules.
-func buildRuleDNSMirrorRow(model *wizardmodels.WizardModel, dnsRulesBox *fyne.Container, cr *wizardmodels.RuleState) {
+func buildRuleDNSMirrorRow(model *wizardmodels.WizardModel, rows *rowList, cr *wizardmodels.RuleState) {
 	text, warn := ruleDNSMirrorRowText(model, cr)
-	label := ttwidget.NewLabel(cr.Rule.Label + "  ·  " + text)
-	label.Truncation = fyne.TextTruncateClip
-	label.SetToolTip(locale.T("From the rule's DNS options. Edit the rule on the Rules tab."))
-	line := []fyne.CanvasObject{fynewidget.RowIcon(icons.Clip)}
+	row := fynewidget.NewListRow()
+	row.SetName(icons.Clip, cr.Rule.Label, "")
+	tip := locale.T("From the rule's DNS options. Edit the rule on the Rules tab.")
+	row.ToolTip = cr.Rule.Label + "\n" + text + "\n" + tip
+	part := fynewidget.RowPart{Text: text, ToolTip: text + "\n" + tip}
 	if warn {
-		line = append(line, fynewidget.RowIcon(icons.Warning))
+		part.Color = theme.ColorNameWarning
 	}
-	check := widget.NewCheck("", nil)
-	check.SetChecked(true)
-	check.Disable()
-	finalizeRow(dnsRulesBox, buildRowDragLead(nil, check), buildRowEditDelCluster(nil, nil), fynewidget.NewTextLine(append(line, label)...), label)
+	var details fynewidget.RowDetails
+	details.Part(part)
+	details.Words(locale.T("from a rule"))
+	row.SetDetails(details...)
+
+	enable := fynewidget.NewSwitch(nil)
+	enable.Checked = true
+	enable.Disable()
+	row.AddAlways(enable)
+	rows.add(row, cr, -1, false)
 }
 
 // dnsUserRuleNote — что ядро 1.15 не возьмёт из DNS-правила человека; пусто — всё.
@@ -223,35 +227,41 @@ func dnsUserRuleNote(model *wizardmodels.WizardModel, body map[string]interface{
 }
 
 // buildSingleDNSUserRuleRow — один tile для DNSUserRules[userIdx].
-// → prefix + summary (server + match fields). Edit ✏ открывает диалог,
-// Delete 🗑 убирает запись и slot.
+// Edit открывает диалог, Delete убирает запись и slot.
 func buildSingleDNSUserRuleRow(
 	presenter *wizardpresentation.WizardPresenter,
 	model *wizardmodels.WizardModel,
 	parentWindow fyne.Window,
-	dnsRulesBox *fyne.Container,
+	rows *rowList,
 	userIdx, slotIdx int,
 	refreshAll func(),
-	dragGroup *fynewidget.DragReorderGroup,
 ) {
 	ur := &model.DNSUserRules[userIdx]
 
-	var row *fynewidget.HoverRow
-	rowGetter := func() *fynewidget.HoverRow { return row }
+	open := func() { showEditUserDNSRuleDialog(presenter, parentWindow, userIdx, refreshAll) }
 
-	title, tooltip := dnsRuleSummary(ur.Body)
-	// Карандаш в начале — правило пользователя; у правила пресета там цепь.
-	label := ttwidget.NewLabel(title)
-	label.Truncation = fyne.TextTruncateClip
-	if tooltip != "" {
-		label.SetToolTip(tooltip)
+	name, kind := dnsRuleTitle(ur.Body)
+	row := fynewidget.NewListRow()
+	row.SetName(theme.ListIcon(), name, "")
+	row.ToolTip = dnsRuleJSON(ur.Body)
+	row.Off = !ur.Enabled
+	var details fynewidget.RowDetails
+	if note := dnsUserRuleNote(model, ur.Body); note != "" {
+		details.Part(fynewidget.RowPart{Text: note, Color: theme.ColorNameWarning, ToolTip: note, Tapped: open})
 	}
+	if server := dnsJSONStringField(ur.Body, "server"); server != "" {
+		details.Words(locale.Tf("server %s", server))
+	}
+	details.Data(kind)
+	row.SetDetails(details...)
 
 	// Per-row enable toggle. DNSUserRule.Enabled — disabled → skip emit на Save.
-	enableCh := widget.NewCheck("", nil)
-	enableCh.Checked = ur.Enabled
-	enableCh.OnChanged = func(on bool) {
+	enable := fynewidget.NewSwitch(nil)
+	enable.Checked = ur.Enabled
+	enable.OnChanged = func(on bool) {
 		ur.Enabled = on
+		row.Off = !on
+		row.Refresh()
 		// Sync DNSRulesText (deprecated derived view) для совместимости с
 		// raw-JSON editor toggle.
 		model.DNSRulesText = wizardmodels.DNSUserRulesToText(model.DNSUserRules)
@@ -259,12 +269,8 @@ func buildSingleDNSUserRuleRow(
 		presenter.MarkAsChanged()
 	}
 
-	editBtn := fynewidget.NewHoverForwardButtonWithIcon("", theme.DocumentCreateIcon(), func() {
-		showEditUserDNSRuleDialog(presenter, parentWindow, userIdx, refreshAll)
-	}, rowGetter)
-	editBtn.Importance = widget.LowImportance
-
-	delBtn := fynewidget.NewHoverForwardButtonWithIcon("", theme.DeleteIcon(), func() {
+	row.AddAction("", theme.DocumentCreateIcon(), locale.T("Edit"), open)
+	row.AddAction("", theme.DeleteIcon(), locale.T("Delete"), func() {
 		dialog.ShowConfirm(
 			locale.T("Confirmation"),
 			locale.T("Delete this DNS rule?"),
@@ -276,6 +282,7 @@ func buildSingleDNSUserRuleRow(
 				if deletedIdx < 0 || deletedIdx >= len(model.DNSUserRules) {
 					return
 				}
+				rows.selection.Key = nil // ключ — номер правила, за удалённым они сдвинутся
 				model.DNSUserRules = append(model.DNSUserRules[:deletedIdx], model.DNSUserRules[deletedIdx+1:]...)
 				wizardmodels.CompactDNSRuleOrderIndices(model, wizardmodels.DNSSlotKindUser, deletedIdx)
 				model.DNSRulesText = wizardmodels.DNSUserRulesToText(model.DNSUserRules)
@@ -286,37 +293,20 @@ func buildSingleDNSUserRuleRow(
 			},
 			parentWindow,
 		)
-	}, rowGetter)
-	delBtn.Importance = widget.LowImportance
-
-	dragHandle := fynewidget.NewDragHandle(dragGroup, slotIdx, rowGetter)
-	setTooltip(dragHandle, locale.T("Drag to reorder"))
-
-	// Shared row scaffolding (see row_scaffold.go).
-	leftLead := buildRowDragLead(dragHandle, enableCh)
-	right := buildRowEditDelCluster(editBtn, delBtn)
-	// Предупреждение — под именем правила, внутри его строки: само имя обрезается,
-	// а текст нужен целиком.
-	var center fyne.CanvasObject = fynewidget.NewTextLine(fynewidget.RowIcon(icons.Edit), label)
-	if text := dnsUserRuleNote(model, ur.Body); text != "" {
-		note := fynewidget.NewLevelLabel(text, widget.WarningImportance)
-		center = container.New(layout.NewCustomPaddedVBoxLayout(-2*theme.InnerPadding()+theme.Padding()), center, note)
-	}
-	row = finalizeDragRow(dnsRulesBox, dragGroup, slotIdx, leftLead, right, center, label)
+	})
+	row.AddAlways(enable)
+	rows.add(row, fmt.Sprintf("dns rule:%d", userIdx), slotIdx, true)
 }
 
 // buildSingleDNSPresetRuleRow — один tile для preset-ref DNS rule.
-// 🔗 prefix + preset label. 🔒 если route-preset был required в template
-// (зеркало template.dns_options.servers[].required). Read-only body
-// (через View JSON dialog).
+// Тело только для чтения (окно View).
 func buildSingleDNSPresetRuleRow(
 	presenter *wizardpresentation.WizardPresenter,
 	model *wizardmodels.WizardModel,
 	parentWindow fyne.Window,
-	dnsRulesBox *fyne.Container,
+	rows *rowList,
 	refIdx, slotIdx int,
 	refreshAll func(),
-	dragGroup *fynewidget.DragReorderGroup,
 ) {
 	pr := model.PresetRefs[refIdx]
 
@@ -336,19 +326,24 @@ func buildSingleDNSPresetRuleRow(
 		return
 	}
 
-	var row *fynewidget.HoverRow
-	rowGetter := func() *fynewidget.HoverRow { return row }
-
 	presetLabel := tplPreset.Label
 	if presetLabel == "" {
 		presetLabel = tplPreset.ID
 	}
-	labelText := presetLabel
+	row := fynewidget.NewListRow()
+	row.SetName(icons.Link, presetLabel, "")
+	row.ToolTip = presetLabel
+	row.Off = !pr.Enabled || !pr.IsDNSRuleEnabled()
+	var details fynewidget.RowDetails
+	details.Words(locale.T("from the library"))
 	// LxBox §578, SPEC 166: у пресета с обходом узлов (for_each_node /
 	// for_each_node_do) строка называет узлы, прошедшие его #filter.
 	if served := wizardbusiness.PresetServedTags(model, tplPreset, pr.Vars); served != nil {
-		labelText += "  ·  " + wizardbusiness.PresetServedNodesLabel(served)
+		nodes := wizardbusiness.PresetServedNodesLabel(served)
+		details.Data(nodes)
+		row.ToolTip += "\n" + nodes
 	}
+	row.SetDetails(details...)
 
 	// Resolve dns_rule body для tooltip + View JSON. SPEC 085.1: пресет может
 	// нести несколько DNS-правил под одним slot'ом — для summary берём первое
@@ -363,45 +358,34 @@ func buildSingleDNSPresetRuleRow(
 		}
 	}
 
-	titleLabel := ttwidget.NewLabel(labelText)
-	titleLabel.Truncation = fyne.TextTruncateClip
 	if ruleBody != nil {
-		_, tooltip := dnsRuleSummary(ruleBody)
-		if tooltip != "" {
-			titleLabel.SetToolTip(tooltip)
-		}
+		row.ToolTip += "\n" + dnsRuleJSON(ruleBody)
 	}
 
 	// Enable toggle. Pulls from PresetRefState.DNSRuleEnabled (default true).
 	// Если pr.Enabled == false на уровне route — preset выключен глобально,
 	// dns_rule тоже не активен. В таком случае дизейблим чекбокс с тултипом.
-	enableCh := widget.NewCheck("", nil)
-	enableCh.Checked = pr.IsDNSRuleEnabled() && pr.Enabled
-	enableCh.OnChanged = func(on bool) {
+	enable := fynewidget.NewSwitch(nil)
+	enable.Checked = pr.IsDNSRuleEnabled() && pr.Enabled
+	enable.OnChanged = func(on bool) {
 		pr.SetDNSRuleEnabled(on)
+		row.Off = !on
+		row.Refresh()
 		presenter.MarkAsChanged()
 	}
 	if !pr.Enabled {
-		enableCh.Disable()
+		enable.Disable()
 	}
 
-	// View JSON кнопка (read-only inspect).
-	viewBtn := fynewidget.NewHoverForwardButtonWithIcon("", theme.SearchIcon(), func() {
+	row.AddAction("", theme.SearchIcon(), locale.T("View"), func() {
 		body := ruleBody
 		if body == nil {
 			body = map[string]interface{}{}
 		}
 		showBundledDNSRuleDetailsDialog(parentWindow, tplPreset, body)
-	}, rowGetter)
-	viewBtn.Importance = widget.LowImportance
-
-	dragHandle := fynewidget.NewDragHandle(dragGroup, slotIdx, rowGetter)
-	setTooltip(dragHandle, locale.T("Drag to reorder"))
-
-	// Shared row scaffolding (see row_scaffold.go). View-only row: no edit/del.
-	leftLead := buildRowDragLead(dragHandle, enableCh)
-	right := container.NewHBox(viewBtn)
-	row = finalizeDragRow(dnsRulesBox, dragGroup, slotIdx, leftLead, right, fynewidget.NewTextLine(fynewidget.RowIcon(icons.Link), titleLabel), titleLabel)
+	})
+	row.AddAlways(enable)
+	rows.add(row, "dns preset:"+pr.Ref, slotIdx, true)
 }
 
 // moveDNSSlot — переносит slot в DNSRuleOrder с позиции from на to

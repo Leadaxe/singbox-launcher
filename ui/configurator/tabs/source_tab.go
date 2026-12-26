@@ -34,6 +34,7 @@ import (
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/lxboxlink"
 	corestate "singbox-launcher/core/state"
+	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
@@ -43,7 +44,6 @@ import (
 	wizarddialogs "singbox-launcher/ui/configurator/dialogs"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
-	wizardutils "singbox-launcher/ui/configurator/utils"
 
 	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 )
@@ -699,14 +699,12 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 		sourcesTitleSwap.Refresh()
 		resetScrollOnModeChange("")
 		if len(m.Sources) == 0 {
-			emptyGutter := components.NewScrollGutter()
-			sourcesBox.Add(container.NewHBox(widget.NewLabel(locale.T("No sources defined in ParserConfig.")), layout.NewSpacer(), emptyGutter))
+			sourcesBox.Add(widget.NewLabel(locale.T("No sources defined in ParserConfig.")))
 			// SPEC 191: на пустом списке — WARP одной кнопкой: мастер на
 			// вкладке Auto, сценарий стартует сразу.
 			getWarp := widget.NewButtonWithIcon(locale.T("Get free WARP servers"), theme.DownloadIcon(), func() {
 				wizarddialogs.ShowAddWarpDialog(presenter, nil, applyAddedSources, warpQuickAdd, true)
 			})
-			getWarp.Importance = widget.HighImportance
 			sourcesBox.Add(container.NewHBox(getWarp, layout.NewSpacer()))
 			sourcesBox.Refresh()
 			return
@@ -716,590 +714,19 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 		// читается один раз на перерисовку списка, а не на строку.
 		defaultReload := locale.LoadSettings(m.DataDir.Bin()).DefaultSubscriptionReload
 
+		rows := &rootRows{
+			presenter: presenter, guiState: guiState, m: m, drill: drill,
+			dragGroup: dragGroup, defaultReload: defaultReload, refresh: refreshSourcesList,
+		}
 		for i := range m.Sources {
-			// IIFE so each row's closures capture the correct index (avoids loop variable capture bug)
-			func(sourceIndex int) {
-				var row *fynewidget.HoverRow
-				rowGetter := func() *fynewidget.HoverRow { return row }
-
-				srcPtr := &m.Sources[sourceIndex]
-				src := *srcPtr
-
-				isSubscription := src.Kind == corestate.SourceKindSubscription
-				isFolder := src.Kind == corestate.SourceKindFolder
-				meta := diagOf(&src)
-				sourceID := src.ID
-
-				// Label / tooltip data из v5 Source (canonical).
-				// SPEC 052 phase 8: для подписки приоритет — profile_title (читабельно
-				// для человека), URL уходит в tooltip + Edit-окно. Для server —
-				// label или URI fragment.
-				label := ""
-				if isFolder {
-					// SPEC 116 §O5 (вердикт А): строку папки НЕ декорируем —
-					// ни метки, ни иконки. Отличие от подписки читается само:
-					// у папки нет URL в подстроке и нет кнопки обновления.
-					//
-					// Имя папки живёт в Source.Name (не в Label — это
-					// контейнер, а не узел); своего имени пользователь мог
-					// ещё не дать только у папок из чужого состояния.
-					label = strings.TrimSpace(src.Name)
-					if label == "" {
-						label = locale.Tf("Source %d", sourceIndex+1)
-					}
-				} else if isSubscription {
-					if t := strings.TrimSpace(meta.profileTitle()); t != "" {
-						label = t
-					} else if src.Name != "" {
-						label = src.Name
-					} else {
-						label = src.URL
-					}
-				} else {
-					// Подпись, а при её отсутствии — тег узла: у server и
-					// chain тег и есть то имя, под которым источник знают
-					// правила, и показывать вместо него «Source N» значит
-					// прятать единственный опознавательный признак.
-					label = src.Label
-					if label == "" {
-						label = src.Tag
-					}
-					if label == "" && src.Origin != nil {
-						label = src.Origin.Raw
-					}
-					if label == "" {
-						// Fallback: первый node tag из preview (если есть).
-						if m.NodePoolBySource != nil &&
-							sourceIndex < len(m.NodePoolBySource) &&
-							len(m.NodePoolBySource[sourceIndex]) > 0 {
-							first := m.NodePoolBySource[sourceIndex][0]
-							if first.Tag != "" {
-								label = first.Tag
-							} else if first.Label != "" {
-								label = first.Label
-							}
-						}
-					}
-					if label == "" {
-						label = locale.Tf("Source %d", sourceIndex+1)
-					}
-				}
-				// Счётчик узлов: подписка на полсотни серверов, у которой
-				// половина выключена галками, выглядит в списке так же,
-				// как полная. Показываем «сколько пойдёт в конфиг», а при
-				// расхождении — и сколько всего.
-				// Счётчик — только у КОНТЕЙНЕРОВ (папка, подписка): там он
-				// говорит о составе. У узловых источников (server — включая
-				// WG/AWG INI, chain, auto) узел ровно один, и «1 nodes» /
-				// «0 of 1 nodes» не сообщают ничего: сущность одна, а её
-				// включённость видна по галке и приглушённому тексту.
-				// У цепочки состав её позиций показан отдельной меткой
-				// «[chain: N]» — счётчик рядом с ней был лишним блоком.
-				singleNode := src.Kind != corestate.SourceKindFolder &&
-					src.Kind != corestate.SourceKindSubscription
-				c, ok := m.SourceNodeCounts[sourceIndex]
-				if m.SourceNodeCounts == nil && !singleNode {
-					// Кэша ещё нет: он считается при ПЕРЕХОДЕ на вкладку, а
-					// Sources открыта первой, и перехода не случается — папка
-					// с узлами показывала «0 nodes». Состав лежит в самой
-					// записи, счёт дешёвый — берём его здесь.
-					c.Total = len(src.Nodes)
-					for i := range src.Nodes {
-						if src.Nodes[i].Enabled {
-							c.Enabled++
-						}
-					}
-					ok = c.Total > 0
-				}
-				if ok && c.Total > 0 && !singleNode {
-					if c.Enabled == c.Total {
-						label += "  " + locale.Tf("· %d nodes", c.Total)
-					} else {
-						label += "  " + locale.Tf("· %d of %d nodes", c.Enabled, c.Total)
-					}
-				} else if isFolder {
-					// SPEC 116 A1: у пустой папки счётчик показывается явным
-					// «0 nodes», а не пропадает. Пустота папки — это её
-					// нормальное начальное состояние (только что создали,
-					// ещё не наполнили), и молчание строки читалось бы как
-					// «счётчик ещё не посчитан».
-					label += "  " + locale.Tf("· %d nodes", 0)
-				}
-
-				// SPEC 110: цепочку видно по строке — иначе она неотличима
-				// от сервера, а ведёт себя иначе. Если ядро её не умеет,
-				// вместо метки идёт предупреждение: узел в конфиг не
-				// попадёт, и узнать об этом по факту пропавшего маршрута —
-				// худший из способов.
-				if src.Kind == corestate.SourceKindChain {
-					if supported, _ := config.ChainSupportedByCore(); supported {
-						label += "  " + locale.Tf("[chain: %d]", len(src.Hops))
-					} else {
-						label += "  " + locale.T("[chain] core has no chain support")
-					}
-				}
-				label = wizardutils.TruncateStringEllipsis(label, wizardutils.MaxLabelRunes, "...")
-				shortLabel := label
-
-				// SPEC 112-B часть B: источник, выпавший из конфига
-				// fail-closed (detour-хоп не разрешился), обязан быть виден
-				// ЗДЕСЬ. Раньше исключение уходило только в лог, а строка
-				// продолжала показывать галку и «N nodes» — парадокс Proton
-				// NL: настройка на месте, трафика нет. Пометка живёт, пока
-				// живёт причина: реестр целиком переписывается каждой
-				// сборкой, и чистая сборка её снимает.
-				exclusionReason := config.ExcludedSourceReason(sourceID)
-				// SPEC 115 §3: у источника, который в конфиг попал, но
-				// потерял часть узлов на последнем рубеже, — МЯГКАЯ пометка,
-				// не ⚠-исключение. Разница содержательная: исключённый
-				// источник не работает вовсе, а этот работает урезанным, и
-				// показать второе как первое значило бы объявить потерянным
-				// то, что живо.
-				//
-				// До первой сборки и после правки модели реестр пуст, и обе
-				// пометки молчат — раскраска не имеет права врать о
-				// конфигурации, которую никто не собирал.
-				droppedNodes, droppedReason := config.DroppedNodesForSource(sourceID)
-				// SPEC 115: источник, не давший конфигу ни одного узла
-				// (не фетчнулся, или разобрался в ноль). Раньше это жило
-				// одним WARN в логе — «source returned zero nodes» — и
-				// пользователь не видел НИЧЕГО: строка показывала галку и
-				// счётчик узлов от прошлой удачной сборки. Пометка та же
-				// ⚠, что у исключения, но причина принципиально другая:
-				// чинить надо саму подписку, а не ссылку на узел.
-				parseFailedReason := config.ParseFailedSourceReason(sourceID)
-				// SPEC 116 A1: ПУСТАЯ ПАПКА — не сбой. У подписки ноль узлов
-				// значит «что-то не так с провайдером»; у папки это воля
-				// пользователя: он её создал и ещё не наполнил. Сборка
-				// считает контейнер без узлов не давшим ни одного (общее
-				// правило генератора), но объявлять папку сломанной здесь
-				// нельзя — чинить в ней нечего.
-				if isFolder && len(src.Nodes) == 0 {
-					parseFailedReason = ""
-				}
-				// SPEC 116 W12 фикс 3: деградации ЭМИССИИ этого источника
-				// (выпавший член Auto, нерезолвнутая позиция цепочки, снятое
-				// умолчание, столкновение тегов). Раньше они уходили в отчёт
-				// «Итога» без адресата, и строка списка про них молчала —
-				// починить их можно только зная, у кого именно.
-				emitWarnings := config.EmitWarningsForSource(sourceID)
-
-				fullURL := src.URL
-				var tagPrefix, tagPostfix string
-				if src.TagPolicy != nil {
-					tagPrefix = src.TagPolicy.Prefix
-					tagPostfix = src.TagPolicy.Postfix
-				}
-
-				// W13, обкатка: тултип показывает ТОЛЬКО заполненные поля.
-				// Раньше три строки печатались всегда, и у папки (URL нет,
-				// политики нет) под курсором висело «URL: / tag_prefix: /
-				// tag_postfix:» — три пустых двоеточия вместо подсказки.
-				// Пустой тултип не показывается вовсе: рамка без текста
-				// читается как сбой отрисовки.
-				var tooltipLines []string
-				addTip := func(key, val string) {
-					if strings.TrimSpace(val) != "" {
-						tooltipLines = append(tooltipLines, fmt.Sprintf("%s: %s", key, val))
-					}
-				}
-				addTip("URL", fullURL)
-				addTip("tag_prefix", tagPrefix)
-				addTip("tag_postfix", tagPostfix)
-				if src.Replace != nil && strings.TrimSpace(src.Replace.Tag) != "" {
-					tooltipLines = append(tooltipLines,
-						fmt.Sprintf("replace: %s (%s)", src.Replace.Tag, src.Replace.Mode))
-				}
-				if metaTip := metaTooltip(meta); metaTip != "" {
-					tooltipLines = append(tooltipLines, "—— meta ——", metaTip)
-				}
-				tooltipText := strings.Join(tooltipLines, "\n")
-
-				// Тёзке сборка даёт «Имя #2»: строка показывает имя записи, а
-				// рядом — под каким именем сервер стоит в конфиге.
-				shownLabel := shortLabel
-				if inConfig := wizardbusiness.RootServerConfigTag(m, sourceIndex); inConfig != "" {
-					shownLabel += "  ·  " + locale.Tf("in config: %s", inConfig)
-				}
-				sourceLabel := ttwidget.NewLabel(shownLabel)
-				sourceLabel.Wrapping = fyne.TextWrapOff
-				sourceLabel.Truncation = fyne.TextTruncateEllipsis
-
-				// SPEC 052 phase 8: type indicator убран как визуальный шум — тип
-				// и так читается из URL (https://) vs URI (vless://, wireguard://);
-				// в Edit-окне есть Overview tab с явным "Type: Subscription/Server".
-				var leftBlock fyne.CanvasObject
-				var prefixLabel *ttwidget.Label
-				if pfx := strings.TrimSpace(tagPrefix); pfx != "" {
-					pfxShow := wizardutils.TruncateStringEllipsis(pfx, 24, "...")
-					prefixLabel = ttwidget.NewLabel(pfxShow)
-					prefixLabel.Importance = widget.MediumImportance
-					if pfxShow != pfx {
-						prefixLabel.SetToolTip(pfx)
-					}
-					leftBlock = prefixLabel
-				}
-				_ = tagPostfix
-				var sourceLabelLine fyne.CanvasObject = sourceLabel
-				if src.Kind == corestate.SourceKindChain {
-					if supported, _ := config.ChainSupportedByCore(); !supported {
-						sourceLabelLine = fynewidget.NewTextLine(sourceLabel, fynewidget.RowIcon(icons.Warning))
-					}
-				}
-				var rowCenter fyne.CanvasObject = container.NewBorder(nil, nil, leftBlock, nil, sourceLabelLine)
-
-				// Enable/disable toggle — persists to Source.Enabled.
-				// Dim the label importance so disabled rows are visibly inactive.
-				enableCheck := widget.NewCheck("", nil)
-				enableCheck.SetChecked(srcPtr.Enabled)
-				if !srcPtr.Enabled {
-					sourceLabel.Importance = widget.LowImportance
-					if prefixLabel != nil {
-						prefixLabel.Importance = widget.LowImportance
-					}
-				}
-				enableCheck.OnChanged = func(enabled bool) {
-					m := presenter.Model()
-					if sourceIndex >= len(m.Sources) {
-						return
-					}
-					if enabled {
-						refusal := wizardbusiness.SwitchOnRefusal(m, func(after *wizardmodels.WizardModel) {
-							after.Sources[sourceIndex].Enabled = true
-						})
-						if refusal != "" {
-							enableCheck.Checked = false // SetChecked позвал бы этот же обработчик
-							enableCheck.Refresh()
-							dialog.ShowError(errors.New(refusal), guiState.Window)
-							return
-						}
-					}
-					// Через единый сеттер узла: включение рукой стирает
-					// вердикт ядра (SPEC 132, PARSING_PRINCIPLES §9.4).
-					m.Sources[sourceIndex].Node.SetNodeEnabled(enabled)
-					// Shared mutation chain (marks dirty, re-derives, refreshes
-					// outbound options + list). The MarkAsChanged rationale and
-					// the previously-missing RefreshOutboundOptions live there.
-					presenter.SourcesChanged(wizardpresentation.SourcesChange{})
-				}
-
-				// Кнопки копирования в строке НЕТ (обкатка заход 3): у папки
-				// копировать нечего — URL у неё не бывает, и кнопка молча ничего
-				// не делала; у подписки URL виден в её окне, а «Copy JSON» есть
-				// в меню строки по правому клику — этого достаточно.
-				sourceLabel.SetToolTip(tooltipText)
-
-				editBtn := fynewidget.NewHoverForwardButtonWithIcon("", theme.DocumentCreateIcon(), func() {
-					presenter.MergeGUIToModel()
-					m := presenter.Model()
-					if m == nil || sourceIndex >= len(m.Sources) {
-						return
-					}
-					showSourceEditWindow(presenter, guiState, guiState.Window, sourceIndex, shortLabel)
-				}, rowGetter)
-				editBtn.Importance = widget.LowImportance
-				fynewidget.SetToolTipSafe(editBtn, locale.T("Edit"))
-
-				folderNodeCount := 0
-				if isFolder {
-					folderNodeCount = len(src.Nodes)
-				}
-				delBtn := fynewidget.NewHoverForwardButtonWithIcon("", theme.DeleteIcon(), func() {
-					showSourceRowDeleteDialog(
-						presenter, guiState, sourceIndex, sourceID, shortLabel, folderNodeCount)
-				}, rowGetter)
-				delBtn.Importance = widget.LowImportance
-				fynewidget.SetToolTipSafe(delBtn, locale.T("Del"))
-
-				// SPEC 052 phase 8: статус из subtitle (⚠ при err); badge на главной
-				// строке убран как избыточный. Refresh-icon только для подписок.
-				var refreshBtn *fynewidget.HoverForwardButton
-				if isSubscription && sourceID != "" {
-					refreshBtn = fynewidget.NewHoverForwardButtonWithIcon("", theme.ViewRefreshIcon(), func() {
-						refreshOneSourceFromUI(presenter, guiState, sourceID)
-					}, rowGetter)
-					refreshBtn.Importance = widget.LowImportance
-					fynewidget.SetToolTipSafe(refreshBtn, locale.T("Fetch this subscription now"))
-				}
-
-				// SPEC 061 Phase 3: warning / announce icon-button — persistent affordance to
-				// open the source-error dialog when meta carries an error or a
-				// provider announce. Placed to the LEFT of copy/edit so the
-				// row's edit/delete cluster keeps a stable visual position.
-				var noticeBtn *fynewidget.HoverForwardButton
-				if isSubscription && meta != nil && (meta.lastStatus() == "err" || (meta.providerAnnounce() != nil && !meta.providerAnnounce().IsEmpty())) {
-					icon := fyne.Resource(icons.Warning)
-					tooltipKey := "Subscription update failed — click for details" // l10n-key
-					if meta.lastStatus() != "err" {
-						// Success-with-notice path: provider sent content + announce.
-						icon = icons.Announce
-						tooltipKey = "Provider sent a notice — click to read" // l10n-key
-					}
-					srcLabel := shortLabel
-					// Снимок обеих половин диагностики — диалог рисуется
-					// вне владельца модели, разделять указатели нельзя.
-					diagCopy := &wizarddialogs.SourceDiag{}
-					if src.Meta != nil {
-						diagCopy.Meta = *src.Meta
-					}
-					if src.UpdateStatus != nil {
-						diagCopy.Status = *src.UpdateStatus
-					}
-					noticeBtn = fynewidget.NewHoverForwardButtonWithIcon("", icon, func() {
-						wizarddialogs.ShowSourceErrorDialog(guiState.Window, srcLabel, diagCopy)
-					}, rowGetter)
-					noticeBtn.Importance = widget.LowImportance
-					fynewidget.SetToolTipSafe(noticeBtn, locale.T(tooltipKey))
-				}
-
-				// Порядок — обычный порядок слайса model.Sources; сохраняется
-				// в state.connections.sources на Save (и подписки, и прямые
-				// серверы живут в одном слайсе).
-				dragHandle := fynewidget.NewDragHandle(dragGroup, sourceIndex, rowGetter)
-
-				rowGutter := components.NewScrollGutter()
-				rightControlsItems := []fyne.CanvasObject{}
-				if noticeBtn != nil {
-					rightControlsItems = append(rightControlsItems, noticeBtn)
-				}
-				// SPEC 069 feature: provider support / web-page link — small inline
-				// icon in the info panel (TG plane / link), tooltip = URL, click opens.
-				// No extra row height; nil for sources without a support URL.
-				if supportBtn := supportLinkButton(meta, rowGetter); supportBtn != nil {
-					rightControlsItems = append(rightControlsItems, supportBtn)
-				}
-				// У СТРОКИ-УЗЛА карандаша и копирования нет: обе команды
-				// живут внутри его окна, которое открывается кликом по
-				// строке. Иконка, дублирующая клик, занимала место и делала
-				// строку узла шумнее строки контейнера, где клик значит
-				// другое (провал в состав) и кнопки поэтому нужны.
-				//
-				// Правое меню строки остаётся: там есть то, чего в окне нет
-				// (копировать тег, перенос в папку).
-				if !sourceRowNodeOpsAllowed(src.Kind) {
-					rightControlsItems = append(rightControlsItems, editBtn)
-				}
-				if refreshBtn != nil {
-					rightControlsItems = append(rightControlsItems, refreshBtn)
-				}
-				rightControlsItems = append(rightControlsItems, delBtn)
-				// Pack the action icons tightly (tightHBox with a negative gap),
-				// then keep the scroll gutter separated at the right edge with the
-				// normal HBox padding so it still reserves the scrollbar strip.
-				rightControls := container.NewHBox(
-					container.New(tightHBox{spacing: rowIconGap}, rightControlsItems...),
-					rowGutter,
-				)
-				// Guideline (Rules tab): ручка перетаскивания идёт ЛЕВЕЕ галки
-				// включения, кнопки действий остаются справа.
-				leftLead := container.NewHBox(dragHandle, fynewidget.CheckLeadingWrap(enableCheck))
-				titleRow := container.NewBorder(nil, nil, leftLead, rightControls, rowCenter)
-
-				// Subtitle row: meta inline (nodes / interval / fetched / quota / expires).
-				// tightVBox — custom layout без theme.Padding между title/subtitle
-				// (стандартный VBox / Border даёт ~12px воздуха, slишком много).
-				//
-				// Отступ дополнительных строк равен ширине ведущего кластера
-				// (ручка + галка) — тогда они начинаются ровно под заголовком,
-				// который в titleRow тоже стоит за leftLead. Хардкод тут уже
-				// ломался при смене состава кластера.
-				leftPad := func() fyne.CanvasObject {
-					pad := canvas.NewRectangle(color.Transparent)
-					pad.SetMinSize(fyne.NewSize(leftLead.MinSize().Width, 0))
-					return pad
-				}
-				lines := []fyne.CanvasObject{titleRow}
-				if isSubscription {
-					if parts := formatSourceSubtitle(meta, srcPtr.Update, defaultReload); len(parts) > 0 {
-						lines = append(lines, container.NewBorder(nil, nil, leftPad(), nil, fynewidget.NewCaptionLine(parts)))
-					}
-				}
-				// Вторая строка «что это»: у сервера протокол, у группы режим
-				// и состав, у папки и свёртки — их вид. Тот же плотный вид,
-				// что у подзаголовка в списке серверов (слово владельца
-				// 01.12.2026).
-				if subtitle := sourceRowSubtitle(srcPtr, m.Sources); subtitle != "" {
-					icon, text := icons.SplitMark(subtitle)
-					lines = append(lines, container.NewBorder(nil, nil, leftPad(), nil,
-						fynewidget.NewCaptionLine([]fynewidget.CaptionPart{{Icon: icon, Tip: icons.MarkTip(subtitle), Text: text}})))
-				}
-				if exclusionReason != "" {
-					// Wrapping обязателен: Label без него отдаёт всю строку как
-					// min-width и раздувает окно визарда на весь экран
-					// (fyne-ловушка). Причина бывает длинной — имя источника
-					// плюс имя ненайденного узла.
-					warn := fynewidget.NewIconLabel(icons.Warning, locale.Tf("Excluded from the config: %s", exclusionReason))
-					warn.Label.Wrapping = fyne.TextWrapWord
-					warn.Label.Importance = widget.WarningImportance
-					warn.Label.TextStyle = fyne.TextStyle{Italic: true}
-					lines = append(lines, container.NewBorder(nil, nil, leftPad(), nil, warn))
-				} else if parseFailedReason != "" {
-					// После исключения, но ДО «снято N»: источник без узлов
-					// снятых узлов не имеет, а исключение (ссылка не
-					// разрешилась) ближе к корню, если случилось и то и другое.
-					empty := fynewidget.NewIconLabel(icons.Warning, locale.Tf("No nodes from this source: %s", parseFailedReason))
-					empty.Label.Wrapping = fyne.TextWrapWord
-					empty.Label.Importance = widget.WarningImportance
-					empty.Label.TextStyle = fyne.TextStyle{Italic: true}
-					lines = append(lines, container.NewBorder(nil, nil, leftPad(), nil, empty))
-				} else if droppedNodes > 0 {
-					// else if: источник, выпавший целиком, узлов уже не имеет —
-					// вторая строка про «снято N» рядом с «исключён» была бы
-					// про один и тот же факт дважды.
-					dropped := fynewidget.NewIconLabel(icons.Warning, locale.Tf("%d node(s) dropped: %s", droppedNodes, droppedReason))
-					dropped.Label.Wrapping = fyne.TextWrapWord
-					dropped.Label.Importance = widget.MediumImportance
-					dropped.Label.TextStyle = fyne.TextStyle{Italic: true}
-					lines = append(lines, container.NewBorder(nil, nil, leftPad(), nil, dropped))
-				}
-				if hint := proxyHintLine(srcPtr, func() {
-					showAddAsProxyDialog(presenter, guiState, sourceID)
-				}); hint != nil {
-					lines = append(lines, container.NewBorder(nil, nil, leftPad(), nil, hint))
-				}
-				// Эмиссионные деградации — ОТДЕЛЬНОЙ строкой, а не в общей
-				// цепочке else if: источник, потерявший члена группы, при этом
-				// вполне может быть и урезанным на последнем рубеже, и это
-				// разные факты. Мягкая пометка: узлы источник дал, работает он
-				// частично.
-				for _, w := range emitWarnings {
-					// Причина уже переведена движком — здесь только знак.
-					emitLabel := fynewidget.NewIconLabel(icons.Warning, w)
-					emitLabel.Label.Wrapping = fyne.TextWrapWord
-					emitLabel.Label.Importance = widget.MediumImportance
-					emitLabel.Label.TextStyle = fyne.TextStyle{Italic: true}
-					lines = append(lines, container.NewBorder(nil, nil, leftPad(), nil, emitLabel))
-				}
-				// SPEC 131 §6: деградации КОНВЕЙЕРА — своей строкой и ПОСЛЕ
-				// эмиссионных. Порядок не случаен: выше живут факты про
-				// источник целиком (исключён, не дал узлов, урезан на
-				// сборке), а здесь — про содержимое его узлов, которое
-				// раскрывается построчно в контейнере.
-				//
-				// Одна сводная строка, а не строка на узел: у CIDR-подписки
-				// узлов бывает 500+, и список деградаций накрыл бы список
-				// источников целиком (тот же довод, по которому причины
-				// отбраковки уехали из Preview в Overview).
-				if warned := sourceWarnedNodes(&src); warned > 0 {
-					wl := fynewidget.NewIconLabel(icons.Warning, locale.Tf("%d node(s) with warnings", warned))
-					wl.Label.Wrapping = fyne.TextWrapWord
-					wl.Label.Importance = widget.MediumImportance
-					wl.Label.TextStyle = fyne.TextStyle{Italic: true}
-					lines = append(lines, container.NewBorder(nil, nil, leftPad(), nil, wl))
-				}
-				// Подстрока подтянута к имени: строка заголовка выше своего
-				// текста (галка, кнопки), и без подтяжки зазор выходил вдвое
-				// больше, чем в списке серверов (слово владельца 01.12.2026).
-				const sourceRowSubtitlePull = 9
-				var rowInner fyne.CanvasObject = titleRow
-				if len(lines) > 1 {
-					rowInner = container.New(tightVBox{pullFirst: sourceRowSubtitlePull}, lines...)
-				}
-
-				// Подсветка строки — половина перехода «показать источник» из
-				// отчёта «Итога» (SPEC 115 §3): прокрутки мало, в списке из
-				// сорока подписок глаз без выделения не находит нужную.
-				rowSourceID := sourceID
-				// Новая строка (Duplicate, Add, папка, цепочка…) подсвечена
-				// (new_rows.go → copy_highlight.go); в корне адрес — ULID.
-				copyKey := rowKey{id: sourceID}
-				rowInner = withCopyHighlight(rowInner, copyKey)
-				row = fynewidget.NewHoverRow(rowInner, fynewidget.HoverRowConfig{
-					IsSelected: func() bool {
-						return rowSourceID != "" && rowSourceID == revealedSourceID
-					},
-				})
-				// SPEC 116 W13: правый клик по строке ВЕРХНЕГО узла —
-				// «Move to…» / «Copy to…». Механика W2 и
-				// диалоги W5 берутся целиком (source_row_node_ops.go), здесь
-				// только точка входа.
-				//
-				// Обёртка снаружи HoverRow, а не внутри: Fyne отдаёт событие
-				// САМОМУ ГЛУБОКОМУ подходящему объекту (FindObjectAtPositionMatching
-				// перезаписывает найденное по мере спуска). Снаружи HoverRow
-				// остаётся глубже и продолжает получать hover сам, а правый
-				// клик достаётся обёртке — она единственная SecondaryTappable
-				// на этой ветке. Внутри обёртка перехватила бы hover и
-				// погасила подсветку строки.
-				var rowOuter fyne.CanvasObject = row
-				if drillContainerKind(src.Kind) {
-					// SPEC 116 W13 (требование Саши дословно): «нажать на папку
-					// и в том же окне, не меняя интерфейса, провалиться в
-					// папку». Заход 2 распространил то же на ПОДПИСКУ: у неё
-					// тоже не узел, а состав, и смотреть на него строкой
-					// контейнера негде. Права над узлами при этом другие, и
-					// знает о них модель (previewNodeOps.nodeOpsAllowed), а не
-					// эта развилка.
-					//
-					// Клик по СТРОКЕ, не по иконкам действий: кнопки
-					// (copy/edit/del/↻) лежат глубже обёртки и получают свой
-					// tap сами — Fyne отдаёт событие самому глубокому
-					// подходящему объекту, и до обёртки оно не доходит.
-					//
-					// Та же обёртка снаружи HoverRow, что у меню верхнего узла:
-					// внутри она перехватила бы hover и погасила подсветку.
-					enterID := sourceID
-					wrap := fynewidget.NewSecondaryTapWrap(row)
-					// Обкатка, заход 3: ЛЕВЫЙ клик — провал в состав (как у
-					// всех строк-контейнеров с W13), ПРАВЫЙ — меню Open / Edit /
-					// Copy JSON / Delete. Один механизм на папку и подписку.
-					openContainer := func() {
-						if strings.TrimSpace(enterID) == "" {
-							return
-						}
-						drill.enter(enterID)
-						refreshSourcesList()
-					}
-					menuIndex := sourceIndex
-					menuLabel := shortLabel
-					wrap.OnPrimary = func(fyne.KeyModifier) {
-						openContainer()
-					}
-					wrap.OnSecondary = func(pe *fyne.PointEvent) {
-						showSourceContainerContextMenu(
-							presenter, guiState, menuIndex, menuLabel, pe, openContainer)
-					}
-					rowOuter = wrap
-				} else if sourceRowNodeOpsAllowed(src.Kind) {
-					// Адрес узла в корне: у корневого пространства тег-политики
-					// нет, поэтому сырой тег равен финальному.
-					rawTag := src.NodeTagOrLabel()
-					rowIndex := sourceIndex
-					rowKind := src.Kind
-					rowLabel := shortLabel
-					wrap := fynewidget.NewSecondaryTapWrap(row)
-					// ЛЕВЫЙ клик открывает узел — как в составе папки, где он
-					// это делает с W13. Раньше строка узла в корне на клик не
-					// отвечала вовсе, и одно и то же действие в двух списках
-					// работало по-разному: в папке кликом, в корне только
-					// карандашом.
-					wrap.OnPrimary = func(fyne.KeyModifier) {
-						presenter.MergeGUIToModel()
-						mm := presenter.Model()
-						if mm == nil || rowIndex >= len(mm.Sources) {
-							return
-						}
-						showSourceEditWindow(presenter, guiState, guiState.Window, rowIndex, rowLabel)
-					}
-					wrap.OnSecondary = func(pe *fyne.PointEvent) {
-						showSourceRowNodeContextMenu(
-							presenter, guiState, rowIndex, rowKind, rawTag, rowLabel, pe)
-					}
-					rowOuter = wrap
-				}
-				if rowSourceID != "" && rowSourceID == revealedSourceID {
-					revealedRow = rowOuter
-				}
-				markCopyHighlightRow(rowOuter, copyKey)
-				// Регистрируем КАЖДУЮ строку: вычисление точки вставки
-				// просматривает полосы всех строк, не только перетаскиваемой.
-				dragGroup.Register(sourceIndex, rowOuter)
-				row.WireTooltipLabelHover(sourceLabel)
-				if prefixLabel != nil {
-					row.WireTooltipLabelHover(prefixLabel)
-				}
-				sourcesBox.Add(rowOuter)
-			}(i)
+			row := rows.build(i)
+			if id := m.Sources[i].ID; id != "" && id == revealedSourceID {
+				revealedRow = row
+			}
+			// Регистрируем КАЖДУЮ строку: вычисление точки вставки
+			// просматривает полосы всех строк, не только перетаскиваемой.
+			dragGroup.Register(i, row)
+			sourcesBox.Add(row)
 		}
 
 		sourcesBox.Refresh()
@@ -1310,7 +737,10 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 	refreshSourcesList()
 	guiState.RefreshSourcesList = refreshSourcesList
 
-	sourcesScroll := container.NewVScroll(sourcesBox)
+	// Строки лежат на фоне блока; полоса прокрутки рисуется поверх содержимого,
+	// и место под неё справа держит gutter.
+	sourcesScroll := container.NewVScroll(container.NewBorder(nil, nil, nil, components.NewScrollGutter(),
+		fynewidget.NewSettingsBlock("", sourcesBox)))
 	sourcesScroll.SetMinSize(fyne.NewSize(0, 80))
 	// Связываем указатель: до этой строки пересборки уже могли отработать
 	// (первый вызов идёт выше), и сброс там просто ничего не делал — на
@@ -1336,6 +766,7 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 		// оставшись внутри папки, список показал бы её состав и молча
 		// проигнорировал переход.
 		drill.leave()
+		drill.sel.key = revealedSourceID
 		folderDrillReorder = nil
 		refreshSourcesList()
 		if revealedRow == nil {
@@ -1354,10 +785,8 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 	// Sources list fills remaining tab height (preview all servers moved to a
 	// separate window).
 	//
-	// Внешнего ScrollGutter здесь НЕТ (обкатка заход 3): полосу прокрутки
-	// резервируют сами строки — и корневые (rowGutter), и строки drill-down.
-	// Второй отступ снаружи складывался с первым и отодвигал весь список от
-	// правого края на двойную ширину полосы.
+	// Внешнего ScrollGutter здесь НЕТ: место под полосу держит содержимое
+	// прокрутки, второй отступ отодвинул бы список на двойную ширину.
 	listBlock := container.NewBorder(
 		sourcesHeader,
 		nil,
@@ -1384,6 +813,299 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 	split.SetOffset(0)
 
 	return split
+}
+
+// rootRows строит строки источников корня.
+type rootRows struct {
+	presenter     *wizardpresentation.WizardPresenter
+	guiState      *wizardpresentation.GUIState
+	m             *wizardmodels.WizardModel
+	drill         *folderDrillState
+	dragGroup     *fynewidget.DragReorderGroup
+	defaultReload string
+	refresh       func()
+}
+
+// name — как источник зовут в строке и в окнах.
+//
+// У папки своё имя (Source.Name), у подписки — имя от провайдера, своё или
+// адрес. У сервера, цепочки и группы — подпись, а без неё тег: под ним
+// источник знают правила, и «Source N» вместо него прятал бы единственный
+// опознавательный признак.
+func (r *rootRows) name(i int) string {
+	src := &r.m.Sources[i]
+	first := func(names ...string) string {
+		for _, n := range names {
+			if n = strings.TrimSpace(n); n != "" {
+				return n
+			}
+		}
+		return locale.Tf("Source %d", i+1)
+	}
+	switch src.Kind {
+	case corestate.SourceKindFolder:
+		return first(src.Name)
+	case corestate.SourceKindSubscription:
+		return first(diagOf(src).profileTitle(), src.Name, src.URL)
+	}
+	origin, tag, label := "", "", ""
+	if src.Origin != nil {
+		origin = src.Origin.Raw
+	}
+	if pool := r.m.NodePoolBySource; i < len(pool) && len(pool[i]) > 0 {
+		tag, label = pool[i][0].Tag, pool[i][0].Label
+	}
+	return first(src.Label, src.Tag, origin, tag, label)
+}
+
+// warnings — предупреждения источника: куски строки и полные тексты для
+// подсказки. Они живут, пока живёт причина: реестр сборки переписывается
+// каждой сборкой, до первой сборки и после правки он пуст и молчит.
+func (r *rootRows) warnings(i int, name string, open func()) (parts []fynewidget.RowPart, texts []string) {
+	src := &r.m.Sources[i]
+	add := func(text string, color fyne.ThemeColorName, full string, tapped func()) {
+		if tapped == nil {
+			tapped = func() { dialogs.ShowInfo(r.guiState.Window, name, full) }
+		}
+		parts = append(parts, fynewidget.RowPart{Text: text, Color: color, ToolTip: full, Tapped: tapped})
+		texts = append(texts, full)
+	}
+
+	chainRefused := false
+	if src.Kind == corestate.SourceKindChain {
+		if supported, _ := config.ChainSupportedByCore(); !supported {
+			chainRefused = true // отсюда же и «не дал серверов»
+			add(locale.T("this core cannot build chains"), theme.ColorNameError,
+				locale.T("[chain] core has no chain support"), open)
+		}
+	}
+	dropped, droppedReason := config.DroppedNodesForSource(src.ID)
+	// Пустая папка — не сбой: её создали и ещё не наполнили.
+	parseFailed := config.ParseFailedSourceReason(src.ID)
+	if chainRefused || (src.Kind == corestate.SourceKindFolder && len(src.Nodes) == 0) {
+		parseFailed = ""
+	}
+	// Одно из трёх: источник вне конфига серверов не даёт, а не давший ни
+	// одного ничего и не терял.
+	if reason := config.ExcludedSourceReason(src.ID); reason != "" {
+		add(locale.T("not in the config"), theme.ColorNameWarning, locale.Tf("Excluded from the config: %s", reason), nil)
+	} else if parseFailed != "" {
+		add(locale.T("gave no servers"), theme.ColorNameWarning, locale.Tf("No nodes from this source: %s", parseFailed), nil)
+	} else if dropped > 0 {
+		add(locale.Tf("left out: %d", dropped), theme.ColorNameWarning, locale.Tf("%d node(s) dropped: %s", dropped, droppedReason), nil)
+	}
+	if meta := diagOf(src); src.Kind == corestate.SourceKindSubscription && meta.lastStatus() == "err" {
+		text := locale.T("update failed")
+		if n := meta.errorCount(); n > 1 {
+			text = locale.Tf("update failed ×%d", n)
+		}
+		add(text, theme.ColorNameWarning, locale.T("Subscription update failed — click for details"), r.fetchDetails(i, name))
+	}
+	// Источник работает частично: выпал член группы, не нашлась позиция
+	// цепочки. Причины уже переведены сборкой.
+	if emitted := config.EmitWarningsForSource(src.ID); len(emitted) > 0 {
+		add(locale.Tf("config build: %s", warningsText(len(emitted))), theme.ColorNameWarning, strings.Join(emitted, "\n"), nil)
+	}
+	// Содержимое серверов: по строкам видно в папке, у сервера — в его окне.
+	if n := sourceWarnedNodes(src); n > 0 {
+		add(warningsText(n), theme.ColorNameWarning, locale.Tf("%d node(s) with warnings", n), open)
+	}
+	return parts, texts
+}
+
+// fetchDetails открывает окно последнего обновления подписки: ошибка или
+// сообщение провайдера. Диагностика копируется: окно рисуется вне владельца
+// модели.
+func (r *rootRows) fetchDetails(i int, name string) func() {
+	src := &r.m.Sources[i]
+	diag := &wizarddialogs.SourceDiag{}
+	if src.Meta != nil {
+		diag.Meta = *src.Meta
+	}
+	if src.UpdateStatus != nil {
+		diag.Status = *src.UpdateStatus
+	}
+	return func() { wizarddialogs.ShowSourceErrorDialog(r.guiState.Window, name, diag) }
+}
+
+// tooltip — заполненные поля источника. Пустых «URL:» под курсором не бывает.
+func (r *rootRows) tooltip(src *corestate.Source, facts, warnings []string) string {
+	var lines []string
+	add := func(key, val string) {
+		if strings.TrimSpace(val) != "" {
+			lines = append(lines, fmt.Sprintf("%s: %s", key, val))
+		}
+	}
+	add("URL", src.URL)
+	if src.TagPolicy != nil {
+		add("tag_prefix", src.TagPolicy.Prefix)
+		add("tag_postfix", src.TagPolicy.Postfix)
+	}
+	if src.Replace != nil && strings.TrimSpace(src.Replace.Tag) != "" {
+		lines = append(lines, fmt.Sprintf("replace: %s (%s)", src.Replace.Tag, src.Replace.Mode))
+	}
+	for _, f := range facts {
+		if f != "" {
+			lines = append(lines, f)
+		}
+	}
+	if tip := metaTooltip(diagOf(src)); tip != "" {
+		lines = append(lines, "—— meta ——", tip)
+	}
+	return strings.Join(append(lines, warnings...), "\n")
+}
+
+// build — строка источника i.
+func (r *rootRows) build(i int) fyne.CanvasObject {
+	src := &r.m.Sources[i]
+	id, name, meta := src.ID, r.name(i), diagOf(src)
+	isSub := src.Kind == corestate.SourceKindSubscription
+	isFolder := src.Kind == corestate.SourceKindFolder
+
+	edit := func() {
+		r.presenter.MergeGUIToModel()
+		m := r.presenter.Model()
+		if m == nil || i >= len(m.Sources) {
+			return
+		}
+		showSourceEditWindow(r.presenter, r.guiState, r.guiState.Window, i, name)
+	}
+	// Клик по контейнеру проваливается в состав, по узлу — открывает его окно.
+	open := edit
+	if isSub || isFolder {
+		open = func() {
+			if strings.TrimSpace(id) == "" {
+				return
+			}
+			r.drill.enter(id)
+			r.refresh()
+		}
+	}
+
+	spec := sourceRowSpec{
+		Key: id, Name: name, On: src.Enabled, OnOpen: open,
+		Drag: r.dragGroup, Index: i, CopyKey: rowKey{id: id},
+	}
+	parts, warnings := r.warnings(i, name, open)
+
+	// Факты: состав, сведения подписки, описание сервера или группы.
+	var facts []string
+	switch src.Kind {
+	case corestate.SourceKindFolder:
+		spec.Icon, spec.IconTip = icons.Folder, locale.T("folder")
+	case corestate.SourceKindSubscription:
+		spec.Icon, spec.IconTip = icons.Download, locale.T("subscription")
+	case corestate.SourceKindChain:
+		spec.Icon, spec.IconTip = icons.Nodes, locale.T("Chain")
+		facts = append(facts, locale.Tf("servers in the chain: %d", len(src.Hops)))
+	}
+	if isSub || isFolder {
+		// Кэш счёта считается при переходе на вкладку, а Sources открыта
+		// первой: пока его нет, счёт берётся из самой записи.
+		on, total := nodesOn(src), len(src.Nodes)
+		if c, ok := r.m.SourceNodeCounts[i]; ok {
+			on, total = c.Enabled, c.Total
+		}
+		if total > 0 || isFolder {
+			facts = append(facts, serversText(on, total))
+		}
+	}
+	if isSub {
+		facts = append(facts, subscriptionFacts(meta, src.Update, r.defaultReload)...)
+	}
+	description := sourceRowSubtitle(src, r.m.Sources)
+	if icon, text := icons.SplitMark(description); icon != nil {
+		spec.Icon, spec.IconTip, description = icon, icons.MarkTip(description), text
+	} else if src.Kind == corestate.SourceKindAuto {
+		spec.Icon = icons.Auto
+	}
+	facts = append(facts, spacedDots(description))
+	// Тёзке сборка даёт «Имя #2»: строка показывает имя записи, а рядом — под
+	// каким именем сервер стоит в конфиге.
+	if inConfig := wizardbusiness.RootServerConfigTag(r.m, i); inConfig != "" {
+		facts = append(facts, locale.Tf("in config: %s", inConfig))
+	}
+
+	var menu []*fyne.MenuItem
+	if hint := proxyHintPart(src, func() { showAddAsProxyDialog(r.presenter, r.guiState, id) }); hint.Text != "" {
+		parts = append(parts, hint)
+		menu = append(menu, fyne.NewMenuItem(hint.Text, hint.Tapped))
+	}
+	if isSub && meta != nil {
+		notice := meta.providerAnnounce() != nil && !meta.providerAnnounce().IsEmpty()
+		if notice && meta.lastStatus() != "err" {
+			parts = append(parts, fynewidget.RowPart{
+				Text: locale.T("Provider message"), Color: theme.ColorNameHyperlink,
+				Tapped: r.fetchDetails(i, name), ToolTip: locale.T("Provider sent a notice — click to read"),
+			})
+			menu = append(menu, fyne.NewMenuItem(locale.T("Provider message"), r.fetchDetails(i, name)))
+		} else if meta.lastStatus() == "err" {
+			menu = append(menu, fyne.NewMenuItem(locale.T("Update error"), r.fetchDetails(i, name)))
+		}
+	}
+	for _, f := range facts {
+		parts = append(parts, fynewidget.RowPart{Text: f})
+	}
+	spec.Details = parts
+	spec.ToolTip = r.tooltip(src, facts, warnings)
+
+	spec.OnSwitch = func(enabled bool) bool {
+		m := r.presenter.Model()
+		if i >= len(m.Sources) {
+			return false
+		}
+		if enabled {
+			refusal := wizardbusiness.SwitchOnRefusal(m, func(after *wizardmodels.WizardModel) {
+				after.Sources[i].Enabled = true
+			})
+			if refusal != "" {
+				dialog.ShowError(errors.New(refusal), r.guiState.Window)
+				return false
+			}
+		}
+		// Через единый сеттер узла: включение рукой стирает вердикт ядра
+		// (SPEC 132, PARSING_PRINCIPLES §9.4).
+		m.Sources[i].Node.SetNodeEnabled(enabled)
+		r.presenter.SourcesChanged(wizardpresentation.SourcesChange{})
+		return true
+	}
+
+	action := func(icon fyne.Resource, tip string, do func()) {
+		spec.Actions = append(spec.Actions, sourceRowAction{Icon: icon, Tip: tip, Do: do})
+	}
+	if icon, link, openLink, ok := supportLink(meta); ok {
+		action(icon, link, openLink)
+		menu = append(menu, fyne.NewMenuItem(locale.T("Support page"), openLink))
+	}
+	if isSub && id != "" {
+		fetch := func() { refreshOneSourceFromUI(r.presenter, r.guiState, id) }
+		action(icons.Refresh, locale.T("Fetch this subscription now"), fetch)
+		menu = append(menu, fyne.NewMenuItem(locale.T("Fetch now"), fetch))
+	}
+	// Окно узла открывает клик по строке, контейнеру нужна своя кнопка.
+	if isSub || isFolder {
+		action(icons.Edit, locale.T("Edit"), edit)
+	}
+	inFolder := 0
+	if isFolder {
+		inFolder = len(src.Nodes)
+	}
+	action(icons.Delete, locale.T("Del"), func() {
+		showSourceRowDeleteDialog(r.presenter, r.guiState, i, id, name, inFolder)
+	})
+
+	if isSub || isFolder {
+		spec.OnMenu = func(pe *fyne.PointEvent) {
+			showSourceContainerContextMenu(r.presenter, r.guiState, i, name, pe, open, menu...)
+		}
+	} else {
+		// У корня тег-политики нет: сырой тег равен финальному.
+		kind, rawTag := src.Kind, src.NodeTagOrLabel()
+		spec.OnMenu = func(pe *fyne.PointEvent) {
+			showSourceRowNodeContextMenu(r.presenter, r.guiState, i, kind, rawTag, name, pe)
+		}
+	}
+	return newSourceRow(spec, &r.drill.sel)
 }
 
 // rowOffsetInBox — вертикальное смещение строки внутри вертикального

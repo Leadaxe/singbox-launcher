@@ -64,7 +64,7 @@ func newRefsField(ctx *ruleFormCtx, label string, initial []string, onChange fun
 	})
 	title := widget.NewLabel(label)
 	title.Truncation = fyne.TextTruncateEllipsis
-	hint := widget.NewLabel(locale.T(ruleRefsHintText))
+	hint := fynewidget.NewLabel(locale.T(ruleRefsHintText))
 	hint.Wrapping = fyne.TextWrapWord
 	hint.Importance = widget.LowImportance
 	f.box = container.NewVBox(

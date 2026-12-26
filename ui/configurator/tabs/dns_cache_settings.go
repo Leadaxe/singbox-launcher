@@ -5,8 +5,6 @@ import (
 	"strings"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/canvas"
-	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/api"
@@ -15,6 +13,7 @@ import (
 	"singbox-launcher/core/services"
 	wizardtemplate "singbox-launcher/core/template"
 	"singbox-launcher/internal/dialogs"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
 )
@@ -27,7 +26,8 @@ import (
 //
 // Подписи — литералы каталога переводов (те же, что title/tooltip переменных
 // в шаблоне), чтобы их видел l10n_check.
-func buildDNSCacheSettings(presenter *wizardpresentation.WizardPresenter) fyne.CanvasObject {
+// first — строки, которые стоят в том же блоке выше настроек кэша.
+func buildDNSCacheSettings(presenter *wizardpresentation.WizardPresenter, first ...fyne.CanvasObject) fyne.CanvasObject {
 	programmatic := false
 
 	setVar := func(name, value string) {
@@ -51,7 +51,6 @@ func buildDNSCacheSettings(presenter *wizardpresentation.WizardPresenter) fyne.C
 		return "false"
 	}
 
-	capLabel := newTooltipLabel(locale.T("DNS cache size"), "")
 	capEntry := widget.NewEntry()
 	capEntry.Validator = func(s string) error {
 		if build.ValidDNSCacheCapacity(s) {
@@ -65,27 +64,24 @@ func buildDNSCacheSettings(presenter *wizardpresentation.WizardPresenter) fyne.C
 		}
 		setVar(build.VarDNSCacheCapacity, strings.TrimSpace(s))
 	}
-	capHint := widget.NewLabel(locale.T("Number of cached answers."))
-	capHint.Importance = widget.LowImportance
-	capWidth := canvas.NewRectangle(nil)
-	capWidth.SetMinSize(fyne.NewSize(110, 0))
-	capRow := container.NewHBox(capLabel, container.NewStack(capWidth, capEntry), capHint)
+	capRow := fynewidget.NewSettingsRow(locale.T("DNS cache size"), locale.T("Number of cached answers."),
+		fynewidget.FixedWidth(110, capEntry))
 
-	optimisticCheck := widget.NewCheck(locale.T("Serve stale answers"), func(b bool) {
+	optimisticCheck := fynewidget.NewSwitch(func(b bool) {
 		if programmatic {
 			return
 		}
 		setVar(build.VarDNSOptimistic, boolStr(b))
 	})
-	optimisticHint := widget.NewLabel(locale.T("Answer from cache at once and refresh in the background."))
-	optimisticHint.Importance = widget.LowImportance
-	optimisticRow := container.NewHBox(optimisticCheck, optimisticHint)
-	storeCheck := widget.NewCheck(locale.T("Keep DNS cache after restart"), func(b bool) {
+	optimisticRow := fynewidget.NewSettingsRow(locale.T("Serve stale answers"),
+		locale.T("Answer from cache at once and refresh in the background."), optimisticCheck)
+	storeCheck := fynewidget.NewSwitch(func(b bool) {
 		if programmatic {
 			return
 		}
 		setVar(build.VarDNSStoreCache, boolStr(b))
 	})
+	storeRow := fynewidget.NewSettingsRow(locale.T("Keep DNS cache after restart"), "", storeCheck)
 
 	refresh := func() {
 		mod := presenter.Model()
@@ -109,7 +105,7 @@ func buildDNSCacheSettings(presenter *wizardpresentation.WizardPresenter) fyne.C
 		}
 		showIf(capRow, build.VarDNSCacheCapacity)
 		showIf(optimisticRow, build.VarDNSOptimistic)
-		showIf(storeCheck, build.VarDNSStoreCache)
+		showIf(storeRow, build.VarDNSStoreCache)
 		capEntry.SetText(value(build.VarDNSCacheCapacity))
 		optimisticCheck.SetChecked(value(build.VarDNSOptimistic) == "true")
 		storeCheck.SetChecked(value(build.VarDNSStoreCache) == "true")
@@ -119,18 +115,16 @@ func buildDNSCacheSettings(presenter *wizardpresentation.WizardPresenter) fyne.C
 	}
 	refresh()
 
-	clearBtn := widget.NewButton(locale.T("Clear DNS cache"), func() {
+	clearBtn := widget.NewButton(locale.T("Clear"), func() {
 		showClearDNSCache(presenter)
 	})
-	clearHint := widget.NewLabel(locale.T("Drops cached answers of the running core, including those kept after restart."))
-	clearHint.Importance = widget.LowImportance
-
-	return container.NewVBox(
+	return fynewidget.NewSettingsBlock("", append(first,
 		capRow,
 		optimisticRow,
-		storeCheck,
-		container.NewHBox(clearBtn, clearHint),
-	)
+		storeRow,
+		fynewidget.NewSettingsRow(locale.T("Clear DNS cache"),
+			locale.T("Drops cached answers of the running core, including those kept after restart."), clearBtn),
+	)...)
 }
 
 // showClearDNSCache — кнопка «Clear DNS cache» (SPEC 147, issue #158): после

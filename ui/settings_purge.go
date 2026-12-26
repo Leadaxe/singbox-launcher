@@ -13,6 +13,7 @@ import (
 	"singbox-launcher/core"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/paths"
 )
@@ -95,13 +96,13 @@ func showPurgeDialog(ac *core.AppController, plan paths.PurgePlan, daemonHint st
 		lines := container.NewVBox(text)
 		if len(it.Files) > 0 {
 			// Env: удаляется только перечисленное, сам каталог остаётся.
-			only := widget.NewLabel(locale.Tf("Only: %s", strings.Join(it.FileNames(), ", ")))
+			only := fynewidget.NewLabel(locale.Tf("Only: %s", strings.Join(it.FileNames(), ", ")))
 			only.Wrapping = fyne.TextWrapWord
 			only.Importance = widget.LowImportance
 			lines.Add(only)
 		}
 		if it.Note != "" {
-			note := widget.NewLabel(purgeNoteText(it.Note))
+			note := fynewidget.NewLabel(purgeNoteText(it.Note))
 			note.Wrapping = fyne.TextWrapWord
 			note.Importance = widget.LowImportance
 			lines.Add(note)

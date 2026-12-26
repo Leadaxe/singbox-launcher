@@ -59,7 +59,7 @@ Subscriptions, servers, rules and DNS settings move between the phone and the co
 - **Tailscale** — the launcher joins your tailnet as a node: **Add server → Tailscale** builds a `tailscale` endpoint (auth key, control URL, hostname, ephemeral, accept routes, exit node). The node runs inside the core; the Tailscale app is not needed. The auth key is one-off: it is consumed at first login, after which the node identity lives in the node's state directory: in classic mode under `bin/tailscale/`, named after the tag; in daemon mode the `lxd` daemon keeps each node in its own folder. Requires a core built with `with_tailscale` — `1.14.0-lx.31` or newer; on an older core such a node is dropped with a warning in the build report instead of failing the whole config.
   - **Preset "Tailscale networks"** serves every Tailscale node in the config, subscription nodes included: tailnet addresses go through the node, tailnet names are resolved by the node's own MagicDNS. A node is excluded by its **Skip Tailscale presets** switch.
   - **Exit node**: a node with `exit_node` set is an ordinary exit and can be picked in a Direction. A node without it gives access to the tailnet only.
-  - **NETWORKS** — the last item of the group list on the Servers tab — lists the nodes without an exit and shows their state: starting, running, sign-in needed, stopped.
+  - **NETWORKS** — the last item of the group list above the servers — lists the nodes without an exit and shows their state: starting, running, sign-in needed, stopped.
   - **Network tab** of the node window: state, sign in and log out, this device, devices of the tailnet, exit node choice (**Save choice** writes it into your own node), ping of a device with the path (direct or relay).
   - **Taildrop and clipboard** — with **Allow Taildrop (send and receive files)** on in the node settings, the node's Network tab has a **Files** section: received files with their size and sender, **Save** to Downloads, **Delete**. A device's **…** menu has **Send file…** and **Send text…** (into that device's clipboard, or a link to open there). On the node's Settings tab, **Accept clipboard and links from my devices** and **Save received files to Downloads** control what comes in, and **Send double copy to** picks one device: copying the same text twice within a second sends it there (macOS and Windows; text from a password manager is not sent). Taildrop is off by default on every node.
   - NETWORKS and the Network tab commands work with the local daemon engine (the macOS daemon or the 64-bit Windows service) and with a connected Remote machine. On Remote, **Save choice** writes into that machine's own node and rebuilds its config; send it with **Deploy config**. The local classic engine has neither.
@@ -130,7 +130,7 @@ Subscriptions, servers, rules and DNS settings move between the phone and the co
 - **Network Quality** — a Diagnostics tab that loads the link down and up for up to 20 s by the routing rules or through a node or group, and shows download/upload speed, RPM under load and idle latency. Needs daemon mode or a remote machine.
 - **Diagnostics history** — the last 20 runs of URL check, STUN [UDP] and Network Quality per core in the **History** block; a row opens the saved result without a new request. Kept until the launcher quits.
 - **Rule match counts** — the Traffic profiler's **By rule** tab lists every route and DNS rule of the running core with its matches and traffic, plus the final of each list; **Show never matched** adds the rules that never fired. Clicking a route rule opens Live filtered by it. Needs daemon mode or a remote machine.
-- **Core runtime window** — the **⇄** button above the server list: the core's Directions, **Nodes** with every node's delay as the core measures it, Endpoints, and **Effective config** — the config as the core runs it. In the server list a delay measured by the core is shown muted with `~` until the launcher pings the node itself.
+- **Core runtime window** — **⋮ → Core runtime…** above the server list: the core's Directions, **Nodes** with every node's delay as the core measures it, Endpoints, and **Effective config** — the config as the core runs it. In the server list a delay measured by the core is shown muted with `~` until the launcher pings the node itself.
 - **IP-check tools** — STUN (UDP) and HTTPS providers (2ip.ru, ip.wtf and others) for external IP verification; ip.wtf shows the exit address with its country, city and provider.
 
 ### Reliability
@@ -151,6 +151,7 @@ Subscriptions, servers, rules and DNS settings move between the phone and the co
 
 ### Power tools
 
+- **L×Box chat** — news of the launcher and messages to a person, not an AI: a question, an idea, a complaint. No promo code or key is needed.
 - **AI chat** — an optional assistant in the launcher: it finds why a site does not open, explains your rules and changes the settings, on this computer and on connected machines. It works with a promo code or with your own key: Google or any service with an API of the OpenAI format. [How it works](docs/AI_CHAT.md) · [AI Policy](docs/AI_POLICY.md)
 - **Mixins** — your own edits of the finished config, applied last on every build: a path, an action and a JSON value. [Description](docs/MIXINS.md)
 - **Debug API** — local HTTP API (about 70 local methods plus the `/remote/*` and `/daemon/*` groups; bearer-auth, off by default) for state read/write, action triggers, traffic capture control. See [Headless control plane](#headless-control-plane--debug-api).
@@ -170,7 +171,7 @@ Subscriptions, servers, rules and DNS settings move between the phone and the co
 1. Download from [GitHub Releases](https://github.com/Leadaxe/singbox-launcher/releases) and install (see [Installation](#installation)).
 2. Open the app → **Local** tab → click **Download** to fetch the matching `sing-box` binary (and `wintun.dll` on Windows). The core is the `sing-box-lx` fork from its GitHub Releases — on every platform, including the Windows 7 32-bit `legacy-windows-7` build (with a GitHub-proxy mirror fallback if GitHub is blocked).
 3. Click **Configurator** → paste your subscription URL on the **Sources** tab → look through Directions / Rules / DNS / Settings / Final → **Save**. Which rule presets to tick: [what each preset does](#declarative-routing-with-preset-bundles).
-4. Back on **Local** → **Start**. Servers are in the same tab's left column; monitor traffic via the **Traffic profiler** button under Start/Stop.
+4. Back on **Local** → **Start**. Servers are in the same tab's left column; monitor traffic via **Traffic profiler** at the bottom of the right column.
 
 ### Command-line flags
 
@@ -295,7 +296,7 @@ Keyboard shortcuts (work regardless of which tab is focused, unless a text field
 | --- | --- |
 | `⌘R` / `Ctrl+R` | Reconnect (kill sing-box for restart — supervisor auto-recovers) |
 | `⌘U` / `Ctrl+U` | Update subscriptions |
-| `⌘P` / `Ctrl+P` | Ping all proxies (same as the ping-all button above the server list) |
+| `⌘P` / `Ctrl+P` | Ping all proxies (same as the **Test** button above the server list) |
 
 ### Headless control plane — Debug API
 

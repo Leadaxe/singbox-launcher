@@ -34,7 +34,7 @@ type ownPage struct {
 	keyNote  *grayText
 	listLine *fyne.Container
 	models   *modelsView
-	via      *widget.Check // through the L×Box server
+	via      *fynewidget.Switch // through the L×Box server
 	viaRow   fyne.CanvasObject
 	consent  fyne.CanvasObject
 	needs    *grayText // what is missing
@@ -89,7 +89,7 @@ func newOwnPage(w *chatWindow) *ownPage {
 	p.address.SetPlaceHolder("https://example.com/v1") // l10n-exempt: a sample of an address
 	p.builtIn = wrapped("")
 	p.builtIn.Selectable = true
-	p.fixed = newPanel(cardStyle, 0, p.builtIn)
+	p.fixed = newPanel(fieldStyle, 0, p.builtIn)
 	p.key = newLineEntry(p.entered)
 	p.key.Password = true
 	p.key.OnChanged = p.address.OnChanged
@@ -104,13 +104,13 @@ func newOwnPage(w *chatWindow) *ownPage {
 		p.keep()
 	}, func() { p.relayout() })
 
-	p.via = widget.NewCheck(locale.T("Go through the L×Box server"), func(on bool) {
+	p.via = fynewidget.NewSwitch(func(on bool) {
 		if !p.filling {
 			p.setVia(on)
 		}
 	})
-	p.viaRow = newColumn(-theme.InnerPadding(), p.via, container.NewBorder(nil, nil, gap(theme.IconInlineSize()), nil,
-		hint(locale.T("Turn on if the service does not answer from your country. The key passes through the server."))))
+	p.viaRow = fynewidget.NewSettingsBlock("", fynewidget.NewSettingsRow(locale.T("Go through the L×Box server"),
+		locale.T("Turn on if the service does not answer from your country. The key passes through the server."), p.via))
 
 	p.consent = consent(locale.T(activateConsentText))
 	p.check = widget.NewButton(locale.T("Check connection"), p.runCheck)
@@ -537,7 +537,7 @@ func (p *ownPage) showList(in chatcore.OwnInput, list chatcore.ModelList) {
 // askRemove deletes the key of the service on the screen, connected or not.
 func (p *ownPage) askRemove() {
 	in, connected := p.input(), p.attached
-	text := locale.T(removeKeyOffText)
+	text := locale.T(removeKeyOffText) + " " + locale.T(lxBoxStaysText)
 	switch {
 	case !connected:
 		text = locale.T("The chat does not use this key, the conversation stays.")

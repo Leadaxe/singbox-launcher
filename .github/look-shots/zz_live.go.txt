@@ -1,0 +1,114 @@
+package test
+
+import (
+	"bytes"
+	"runtime"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/internal/driver/common"
+)
+
+var (
+	zzDirty bool
+	zzLive  = map[fyne.Window]*common.Canvas{}
+	zzRoot  = map[fyne.Window]fyne.CanvasObject{}
+)
+
+var zzRefreshes int64
+
+// Refreshes — сколько раз окно просили перерисовать.
+func Refreshes() int64 { return atomic.LoadInt64(&zzRefreshes) }
+
+func (c *canvas) Refresh(o fyne.CanvasObject) { zzDirty = true; atomic.AddInt64(&zzRefreshes, 1); c.WindowlessCanvas.Refresh(o) }
+
+type zzImpl struct{ *canvas }
+
+func (z zzImpl) MinSize() fyne.Size { return z.Content().MinSize() }
+
+// LiveFrames repeats what the loop of the desktop driver does with a dirty
+// canvas: EnsureMinSize once a frame, the next frame only if it is dirty again.
+func LiveFrames(w fyne.Window, max int) int {
+	c, ok := zzLive[w]
+	if !ok {
+		c = &common.Canvas{}
+		c.Initialize(zzImpl{w.Canvas().(*canvas)}, func() {})
+		c.SetContentTreeAndFocusMgr(w.Content())
+		zzLive[w] = c
+		zzDirty = true
+	}
+	// The window has got another content: the old one must not lay out the parts
+	// they share.
+	if root := w.Content(); zzRoot[w] != root {
+		c.SetContentTreeAndFocusMgr(root)
+		zzRoot[w] = root
+		zzDirty = true
+	}
+	n := 0
+	for zzDirty && n < max {
+		zzDirty = false
+		c.EnsureMinSize()
+		n++
+	}
+	return n
+}
+
+// The driver of tests runs fyne.Do where it was called, so two goroutines draw at
+// once. The desktop driver puts it in a queue which the main goroutine empties.
+// After SetMain the driver of tests does the same: SetMain names the goroutine,
+// Pump empties the queue.
+var (
+	zzMain  string
+	zzMu    sync.Mutex
+	zzQueue []func()
+)
+
+func zzGoroutine() string {
+	b := make([]byte, 40)
+	b = b[:runtime.Stack(b, false)]
+	return string(bytes.Fields(b)[1])
+}
+
+func SetMain() {
+	zzMu.Lock()
+	zzMain = zzGoroutine()
+	zzMu.Unlock()
+}
+
+func zzDo(f func(), wait bool) {
+	me := zzGoroutine()
+	zzMu.Lock()
+	if zzMain == "" || zzMain == me {
+		zzMu.Unlock()
+		f()
+		return
+	}
+	done := make(chan struct{})
+	zzQueue = append(zzQueue, func() { f(); close(done) })
+	zzMu.Unlock()
+	if wait {
+		<-done
+	}
+}
+
+// Pump runs the queue for d, as the loop of the desktop driver.
+func Pump(d time.Duration) {
+	for end := time.Now().Add(d); ; {
+		zzMu.Lock()
+		var f func()
+		if len(zzQueue) > 0 {
+			f, zzQueue = zzQueue[0], zzQueue[1:]
+		}
+		zzMu.Unlock()
+		if f != nil {
+			f()
+			continue
+		}
+		if !time.Now().Before(end) {
+			return
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+}

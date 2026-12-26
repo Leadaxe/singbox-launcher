@@ -11,12 +11,13 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
 	corestate "singbox-launcher/core/state"
 	"singbox-launcher/internal/fynewidget"
-	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/uitheme"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
 )
@@ -30,17 +31,18 @@ func addAsProxyText(link string) string {
 
 func proxyOverTLS(link string) bool { return strings.HasPrefix(link, "proxy-https://") }
 
-// proxyHintLine — строка под именем подписки; nil — подсказывать нечего.
-func proxyHintLine(src *corestate.Source, onTap func()) fyne.CanvasObject {
+// proxyHintPart — предложение в строке подписки; пустое — предлагать нечего.
+func proxyHintPart(src *corestate.Source, onTap func()) fynewidget.RowPart {
 	link, ok := wizardbusiness.FailedSubscriptionProxy(src)
 	if !ok {
-		return nil
+		return fynewidget.RowPart{}
 	}
-	question := fynewidget.NewIconLabel(icons.Warning, locale.T("Is this a proxy, not a subscription?"))
-	question.Label.Importance = widget.WarningImportance
-	add := widget.NewHyperlink(addAsProxyText(link), nil)
-	add.OnTapped = onTap
-	return container.NewHBox(question, add)
+	return fynewidget.RowPart{
+		Text:    addAsProxyText(link),
+		Color:   theme.ColorNameHyperlink,
+		Tapped:  onTap,
+		ToolTip: locale.T("Is this a proxy, not a subscription?"),
+	}
 }
 
 // showAddAsProxyDialog — подтверждение; до Add ничего не меняется.
@@ -99,7 +101,7 @@ func addAsProxyContent(src *corestate.Source, link string) (fyne.CanvasObject, f
 		name = u.Fragment
 	}
 	if name != "" {
-		line(name).TextStyle = fyne.TextStyle{Bold: true}
+		line(name).TextStyle = uitheme.Heading
 	}
 	port := u.Port()
 	if port == "" {

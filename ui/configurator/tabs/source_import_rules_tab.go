@@ -65,7 +65,7 @@ func newImportRulesTab(
 			t.syncBanner()
 		}
 	}
-	hint := widget.NewLabel(locale.T(importRulesHintText))
+	hint := fynewidget.NewLabel(locale.T(importRulesHintText))
 	hint.Wrapping = fyne.TextWrapWord
 	hint.Importance = widget.LowImportance
 
@@ -125,7 +125,7 @@ func (t *importRulesTab) rebuild() {
 	rules := t.rules()
 	t.rows.Objects = nil
 	if len(rules) == 0 {
-		empty := widget.NewLabel(locale.T(importRulesEmptyText))
+		empty := fynewidget.NewLabel(locale.T(importRulesEmptyText))
 		empty.Wrapping = fyne.TextWrapWord
 		empty.Importance = widget.LowImportance
 		t.rows.Add(empty)
@@ -150,7 +150,7 @@ func (t *importRulesTab) row(i int, r importrules.Rule, total int) fyne.CanvasOb
 		t.setRules(rules)
 	}
 
-	summary := ttwidget.NewLabel(r.Summary())
+	summary := fynewidget.NewTipLabel(r.Summary())
 	summary.Truncation = fyne.TextTruncateEllipsis
 	summary.SetToolTip(r.Summary())
 	if !r.Enabled {
@@ -345,7 +345,7 @@ func importRulesTrail(n *wizardmodels.Node) fyne.CanvasObject {
 	for _, c := range n.RuleChanges {
 		text += "\n" + c
 	}
-	l := widget.NewLabel(text)
+	l := fynewidget.NewLabel(text)
 	l.Wrapping = fyne.TextWrapBreak
 	l.Importance = widget.LowImportance
 	return l

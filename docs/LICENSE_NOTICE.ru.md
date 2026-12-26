@@ -39,6 +39,14 @@ This release downloads/bundles a prebuilt `sing-box.exe` (Windows) / `sing-box` 
 **Источник:** [https://github.com/fyne-io/fyne](https://github.com/fyne-io/fyne)  
 **Лицензия:** BSD-3-Clause
 
+## Noto Sans
+
+В лаунчер встроен файл шрифта `NotoSans-Medium.ttf`.
+
+**Источник:** [https://github.com/notofonts/latin-greek-cyrillic](https://github.com/notofonts/latin-greek-cyrillic)  
+**Лицензия:** SIL Open Font License 1.1, текст в [OFL.txt](../internal/uitheme/font/OFL.txt)  
+**Авторские права:** Copyright 2022 The Noto Project Authors
+
 ---
 
 **Примечание:** Этот проект (`singbox-launcher`) распространяется под **GNU General Public License v3.0**. Полный текст — [LICENSE](../LICENSE); коммерческая лицензия и dual licensing — [LICENSING.md](../LICENSING.md).

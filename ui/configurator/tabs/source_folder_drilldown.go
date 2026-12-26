@@ -105,7 +105,6 @@ import (
 	"errors"
 	"fmt"
 	"image/color"
-	"strconv"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -121,21 +120,12 @@ import (
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/nodewarn"
 	"singbox-launcher/ui/components"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
-	wizardutils "singbox-launcher/ui/configurator/utils"
 )
-
-// folderDrillBackGap — неразрывный пробел между иконкой возврата и именем.
-//
-// U+00A0, а не обычный пробел: имя и знак возврата — одна подпись одной
-// строки, и перенос между ними оторвал бы стрелку от того, куда она ведёт.
-// Текстовой «←» здесь больше нет: глифа U+2190 в шрифте Fyne нет, и обкатка
-// показала на его месте «�» (заход 2, пункт 2). Знак возврата рисует
-// `theme.NavigateBackIcon()` — иконка, а не символ.
-const folderDrillBackGap = " "
 
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
 const (
@@ -152,6 +142,9 @@ const (
 	// обязательно — выключенное поле без объяснения читается как поломка.
 	subDrillHintText = "Nodes of a subscription come from the provider and cannot be added by hand — an entry added here would be gone on the next update. Use “Duplicate to servers” on a node to take it for yourself."
 )
+
+// folderDrillSummaryNames — сколько серверов называет окно сводки.
+const folderDrillSummaryNames = 20
 
 // folderDrillState — состояние вкладки «мы внутри контейнера».
 //
@@ -198,6 +191,9 @@ type folderDrillState struct {
 	// (source_node_row.go), поэтому одного замера хватает на весь список; 0 =
 	// «ещё не мерили», тогда окно строится от начала.
 	rowHeight float32
+
+	// sel — выделенная строка: ULID источника в корне, адрес узла внутри.
+	sel rowSelection
 
 	// rebuilding — идёт перестройка окна. Защита от повторного входа:
 	// перестройка трогает содержимое того же VScroll, чей OnScrolled её и
@@ -270,6 +266,9 @@ func (d *folderDrillState) enter(folderID string) {
 	d.announceOpen = false
 }
 func (d *folderDrillState) leave() {
+	if d.folderID != "" {
+		d.sel.key = d.folderID // в корне видно, откуда вышли
+	}
 	d.folderID = ""
 	d.announceOpen = false
 	// Кэш и окно — про КОНКРЕТНЫЙ состав: следующий вход может быть в другой
@@ -385,28 +384,6 @@ func buildFolderDrillRows(m *wizardmodels.WizardModel, folderID string) (folderD
 	return out, true
 }
 
-// folderDrillBackLabel — текст первой строки режима: вид и имя контейнера.
-//
-// Знак возврата — ИКОНКА слева от подписи (см. folderDrillBackGap), поэтому в
-// тексте остаётся неразрывный пробел, слово вида («Folder:»/«Subscription:»)
-// и имя. Вид нужен потому, что имя ПОДПИСКИ по умолчанию — её URL: без
-// префикса шапка выглядела бы адресной строкой, а не «где я». Обрезается
-// только ИМЯ, тем же `TruncateStringEllipsis` и той же длиной, что имена
-// источников в корне: строка возврата стоит в том же списке и обязана вести
-// себя как его строка, а не расширять окно длинным именем.
-func folderDrillBackLabel(kind corestate.SourceKind, name string) string {
-	word := locale.T("Folder")
-	if kind == corestate.SourceKindSubscription {
-		word = locale.T("Subscription")
-	}
-	n := strings.TrimSpace(name)
-	if n == "" {
-		return folderDrillBackGap + word
-	}
-	return folderDrillBackGap + word + ": " +
-		wizardutils.TruncateStringEllipsis(n, wizardutils.MaxLabelRunes, "...")
-}
-
 // newFolderDrillNodeOps — контекст операций над узлом контейнера для СПИСКА.
 //
 // Отличается от оконного ровно двумя вещами, обе те же, что в
@@ -448,8 +425,7 @@ func newFolderDrillNodeOps(
 //
 // Объявление провайдера — под шапкой, СВЁРНУТОЕ (кнопка 📢): оно бывает
 // многострочным и в развёрнутом виде оттеснило бы состав, ради которого сюда
-// заходят. Кнопки съедают свой клик сами (лежат глубже обёртки), клик по
-// остальной строке — выход в корень.
+// заходят. Клик по остальной строке — выход в корень.
 func folderDrillHeader(
 	presenter *wizardpresentation.WizardPresenter,
 	guiState *wizardpresentation.GUIState,
@@ -462,63 +438,82 @@ func folderDrillHeader(
 	onToggleAnnounce func(),
 	onLeave func(),
 ) fyne.CanvasObject {
-	kind := src.Kind
-	lbl := widget.NewLabel(folderDrillBackLabel(kind, name))
-	lbl.Wrapping = fyne.TextWrapOff
-	lbl.Truncation = fyne.TextTruncateEllipsis
-	lbl.TextStyle = fyne.TextStyle{Bold: true}
-
 	meta := diagOf(src)
 	announce := sourcePreviewAnnounceText(meta)
+	isSub := src.Kind == corestate.SourceKindSubscription
 
-	var rowGetter func() *fynewidget.HoverRow
-	var row *fynewidget.HoverRow
-	rowGetter = func() *fynewidget.HoverRow { return row }
-
-	rightItems := make([]fyne.CanvasObject, 0, 5)
-
-	// Сводка ошибок состава — В ШАПКЕ, а не только у строк: сломанные записи
-	// могут стоять глубоко в списке, и без сводки состав выглядит здоровым,
-	// пока не проскроллишь до них (обкатка, заход 3).
-	if warnCount > 0 {
-		w := fynewidget.NewIconLabel(icons.Warning, fmt.Sprintf("%d %s", warnCount, locale.T("node error(s)")))
-		w.Label.Importance = widget.WarningImportance
-		rightItems = append(rightItems, w)
-	}
-
-	// SPEC 131 §6: узлы, у которых конвейер что-то снял или привёл. Отдельным
-	// счётчиком от «node error(s)», а не слагаемым к нему: отбракованная
-	// запись в конфиг не поедет вовсе, а этот узел поедет — просто не таким,
-	// каким его прислал провайдер. Сложить их в одно число значило бы
-	// объявить сломанным то, что работает.
-	if warned := previewRowsWarned(rows); warned > 0 {
-		w := fynewidget.NewIconTipLabel(icons.Warning, strconv.Itoa(warned))
-		w.SetToolTip(locale.Tf("%d node(s) with warnings", warned))
-		rightItems = append(rightItems, w)
-	}
-
-	// 📢 — только когда объявление есть: кнопка, за которой пусто, обещала бы
-	// содержимое, которого нет.
-	if announce != "" {
-		icon := theme.MenuExpandIcon()
-		if announceOpen {
-			icon = theme.MenuDropDownIcon()
+	row := fynewidget.NewListRow()
+	row.SetName(theme.NavigateBackIcon(), name, "")
+	row.OnTapped = func(fyne.KeyModifier) {
+		if onLeave != nil {
+			onLeave()
 		}
-		btn := fynewidget.NewHoverForwardButtonWithIcon("", icon, func() {
-			if onToggleAnnounce != nil {
-				onToggleAnnounce()
+	}
+	row.OnTappedAside = func() {} // промах мимо кнопки из папки не выводит
+
+	// Сводка предупреждений состава — в шапке: сломанные записи могут стоять
+	// глубоко в списке. Два числа, а не сумма: неразобранная запись в конфиг
+	// не попадёт, а сервер с предупреждением попадёт — просто не таким, каким
+	// его прислал провайдер. Нажатие называет их поимённо.
+	var parts []fynewidget.RowPart
+	summary := func(text, full string, color fyne.ThemeColorName, pick func(previewRow) bool) {
+		parts = append(parts, fynewidget.RowPart{Text: text, Color: color, ToolTip: full, Tapped: func() {
+			lines := []string{full}
+			for _, r := range rows {
+				if pick(r) && len(lines) <= folderDrillSummaryNames {
+					_, text := icons.SplitMark(previewRowSubtitle(r))
+					lines = append(lines, previewRowTitle(r)+" — "+text)
+				}
 			}
-		}, rowGetter)
-		btn.Importance = widget.LowImportance
-		fynewidget.SetToolTipSafe(btn, locale.T("Provider message"))
-		rightItems = append(rightItems, btn)
+			dialogs.ShowInfo(guiState.Window, name, strings.Join(lines, "\n"))
+		}})
 	}
-
-	if support := supportLinkButton(meta, rowGetter); support != nil {
-		rightItems = append(rightItems, support)
+	if warnCount > 0 {
+		summary(errorsText(warnCount), locale.Tf("%d node(s) with errors", warnCount), theme.ColorNameError, func(r previewRow) bool {
+			return previewRowsBroken([]previewRow{r}) > 0
+		})
 	}
+	if warned := previewRowsWarned(rows); warned > 0 {
+		summary(warningsText(warned), locale.Tf("%d node(s) with warnings", warned), theme.ColorNameWarning,
+			func(r previewRow) bool { return nodewarn.HasProblems(r.Warnings) })
+	}
+	// Вид контейнера словом: имя подписки по умолчанию — её адрес.
+	kind := locale.T("Folder")
+	facts := []string{serversText(nodesOn(src), len(src.Nodes))}
+	if isSub {
+		kind = locale.T("Subscription")
+		facts = append(facts, subscriptionFacts(meta, src.Update, "")...)
+	}
+	for _, f := range append([]string{kind}, facts...) {
+		parts = append(parts, fynewidget.RowPart{Text: f})
+	}
+	row.SetDetails(parts...)
+	row.ToolTip = strings.TrimSpace(kind + ": " + name + "\n" + strings.Join(facts, "\n"))
+	row.SetLead(locale.T("Back to the sources"), nil)
 
-	editBtn := fynewidget.NewHoverForwardButtonWithIcon("", theme.DocumentCreateIcon(), func() {
+	button := func(icon fyne.Resource, tip string, do func()) {
+		b := fynewidget.NewIconButton(icon, tip, do)
+		b.Importance = widget.LowImportance
+		row.AddAlways(b)
+	}
+	// Сообщение провайдера — только когда оно есть.
+	if announce != "" {
+		icon := icons.ChevronDown
+		if announceOpen {
+			icon = icons.ChevronUp
+		}
+		button(icon, locale.T("Provider message"), onToggleAnnounce)
+	}
+	if icon, link, open, ok := supportLink(meta); ok {
+		button(icon, link, open)
+	}
+	// Обновить — только у подписки: URL есть у неё, а не у папки.
+	if id := src.ID; isSub && strings.TrimSpace(id) != "" {
+		button(icons.Refresh, locale.T("Fetch this subscription now"), func() {
+			refreshOneSourceFromUI(presenter, guiState, id)
+		})
+	}
+	button(icons.Edit, locale.T("Edit"), func() {
 		presenter.MergeGUIToModel()
 		m := presenter.Model()
 		if m == nil || sourceIndex < 0 || sourceIndex >= len(m.Sources) {
@@ -526,58 +521,21 @@ func folderDrillHeader(
 		}
 		showSourceEditWindow(presenter, guiState, guiState.Window, sourceIndex,
 			wizardbusiness.SourceDisplayName(m.Sources[sourceIndex]))
-	}, rowGetter)
-	editBtn.Importance = widget.LowImportance
-	fynewidget.SetToolTipSafe(editBtn, locale.T("Edit"))
-	rightItems = append(rightItems, editBtn)
-
-	// ↻ — только у подписки: URL есть у неё, а не у папки.
-	if kind == corestate.SourceKindSubscription && strings.TrimSpace(src.ID) != "" {
-		id := src.ID
-		fetchBtn := fynewidget.NewHoverForwardButtonWithIcon("", theme.ViewRefreshIcon(), func() {
-			refreshOneSourceFromUI(presenter, guiState, id)
-		}, rowGetter)
-		fetchBtn.Importance = widget.LowImportance
-		fynewidget.SetToolTipSafe(fetchBtn, locale.T("Fetch this subscription now"))
-		rightItems = append(rightItems, fetchBtn)
-	}
-
-	// Полоса прокрутки списка рисуется ПОВЕРХ строк, поэтому её ширина
-	// резервируется в самой строке — тем же ScrollGutter, что у строк корня
-	// (source_tab.go). Без него скроллбар ложился на иконки справа (обкатка
-	// заход 3). Кнопки пакуются вплотную, а gutter отделён обычным отступом
-	// HBox — как в корне.
-	rightControls := container.NewHBox(
-		container.New(tightHBox{spacing: rowIconGap}, rightItems...),
-		components.NewScrollGutter(),
-	)
-
-	// Слева — стрелка выхода и мастер-галка состава (когда есть что
-	// переключать). Галка стоит в колонке галок строк: заголовок таблицы с
-	// «выбрать всё» читается без объяснений. Свой клик она съедает сама, как
-	// кнопки справа; клик по остальной строке — выход.
-	leftItems := []fyne.CanvasObject{widget.NewIcon(theme.NavigateBackIcon())}
+	})
+	// Галка «все сразу» стоит над колонкой переключателей. Она галка, а не
+	// переключатель: у неё три состояния.
 	if master := folderDrillMasterCheck(presenter, guiState, src.ID, rows); master != nil {
-		leftItems = append(leftItems, master)
+		row.AddAlways(master)
 	}
-	row = fynewidget.NewHoverRow(
-		container.NewBorder(nil, nil, container.NewHBox(leftItems...), rightControls, lbl),
-		fynewidget.HoverRowConfig{IsSelected: func() bool { return false }},
-	)
-	wrap := fynewidget.NewSecondaryTapWrap(row)
-	wrap.OnPrimary = func(fyne.KeyModifier) {
-		if onLeave != nil {
-			onLeave()
-		}
-	}
+	header := container.NewBorder(nil, nil, nil, components.NewScrollGutter(), row)
 
 	if announce == "" || !announceOpen {
-		return wrap
+		return header
 	}
-	msg := widget.NewLabel(announce)
+	msg := fynewidget.NewLabel(announce)
 	msg.Wrapping = fyne.TextWrapWord
 	msg.Importance = widget.LowImportance
-	return container.NewVBox(wrap, msg)
+	return container.NewVBox(header, msg)
 }
 
 // folderDrillNodeRow — строка одного узла контейнера внутри списка Sources.
@@ -596,23 +554,34 @@ func folderDrillNodeRow(
 	guiState *wizardpresentation.GUIState,
 	ops *previewNodeOps,
 	dragGroup *fynewidget.DragReorderGroup,
+	sel *rowSelection,
 	folderID string,
 	rowIndex int,
 	pr previewRow,
 ) fyne.CanvasObject {
 	identity := pr.RawTag
+	open := func() { showPreviewNodeEditWindow(pr, identity, ops) }
 
-	spec := sourceNodeRowSpec{
-		Title:        previewRowTitle(pr),
-		Subtitle:     previewRowSubtitle(pr),
-		SubtitleWarn: previewRowWarn(pr),
-		SubtitleInfo: pr.Warnings,
-		Service:      pr.Service,
-		ToolTip:      previewRowToolTip(pr),
-		OnOpen:       func() { showPreviewNodeEditWindow(pr, identity, ops) },
+	spec := sourceRowSpec{
+		Name:    previewRowTitle(pr),
+		ToolTip: previewRowToolTip(pr),
+		Index:   rowIndex,
+		OnOpen:  open,
 		OnMenu: func(pe *fyne.PointEvent) {
 			showPreviewRowContextMenu(guiState.Window, pr, identity, ops, pe)
 		},
+		Actions: []sourceRowAction{{Icon: icons.Info, Tip: locale.T("Node info…"), Do: open}},
+	}
+	if identity != "" {
+		spec.Key = folderID + "/" + identity
+	}
+	spec.Icon, spec.IconTip, spec.Details = previewRowDetails(pr, folderDrillDescription(presenter, folderID, rowIndex, pr))
+	for i := range spec.Details {
+		// Предупреждение открывает окно сервера: там оно целиком.
+		if spec.Details[i].Color != "" {
+			spec.Details[i].Tapped = open
+			spec.Details[i].ToolTip = spec.ToolTip
+		}
 	}
 	// Копия узла папки ложится в ту же папку; у подписки копия уходит в
 	// корень, и адрес с ULID подписки с ней не совпадёт.
@@ -620,56 +589,51 @@ func folderDrillNodeRow(
 		spec.CopyKey = rowKey{scope: folderID, name: identity}
 	}
 
-	// Галка. Неразобранная запись включению не подлежит (собирать из неё
-	// нечего); узел без идентичности пометить некуда — отметка поехала бы на
-	// соседа при следующем обновлении. Оба исхода те же, что в списке Preview.
+	// Переключатель. Неразобранная запись включению не подлежит (собирать из
+	// неё нечего); узел без идентичности пометить некуда — отметка поехала бы
+	// на соседа при следующем обновлении.
 	if pr.Unsupported || identity == "" {
-		spec.Checked = !pr.Unsupported
-		spec.CheckDisabled = true
-		spec.Dimmed = true
+		spec.On, spec.SwitchDisabled = !pr.Unsupported, true
 	} else {
-		enabled := folderDrillNodeEnabled(presenter, folderID, identity)
-		spec.Checked = enabled
-		spec.Dimmed = !enabled
-		spec.OnCheckChanged = func(on bool) {
+		spec.On = folderDrillNodeEnabled(presenter, folderID, identity)
+		spec.OnSwitch = func(on bool) bool {
 			if on && !folderDrillMaySwitchOn(presenter, guiState, folderID, identity) {
-				guiState.RefreshSourcesList() // вернуть галку как была
-				return
+				return false
 			}
-			if !folderDrillSetNodeEnabled(presenter, folderID, identity, on) {
-				return
+			if folderDrillSetNodeEnabled(presenter, folderID, identity, on) {
+				presenter.SourcesChanged(wizardpresentation.SourcesChange{})
 			}
-			presenter.SourcesChanged(wizardpresentation.SourcesChange{})
+			return true
 		}
 	}
 
-	// Захват — только там, где порядок принадлежит пользователю (папка): у
-	// подписки его задаёт тело провайдера, и перестановка потерялась бы на
-	// первом же обновлении. nil → шаблон ставит распорку той же ширины.
-	//
-	// Корзина — только у узла ПАПКИ: в подписке у строки остаётся одна галка
-	// (обкатка заход 3), состав там принадлежит провайдеру. Карандаша нет ни
-	// у кого — окно открывает клик по строке, как в корне.
+	// Порядок и корзина — только у узла ПАПКИ: состав и порядок подписки
+	// принадлежат провайдеру.
 	if ops != nil && ops.nodeOpsAllowed() && identity != "" {
-		spec.OnDelete = func() { ops.showDeleteDialog(identity) }
+		spec.Actions = append(spec.Actions, sourceRowAction{
+			Icon: icons.Delete, Tip: locale.T("Del"), Do: func() { ops.showDeleteDialog(identity) },
+		})
 	}
-
-	var wrap fyne.CanvasObject
-	var row *fynewidget.HoverRow
 	if ops != nil && ops.reorderAllowed() {
-		// Захват держит ссылку на строку (проброс hover), а строка ещё не
-		// собрана — отсюда отложенный getter.
-		var built *fynewidget.HoverRow
-		spec.Drag = fynewidget.NewDragHandle(dragGroup, rowIndex,
-			func() *fynewidget.HoverRow { return built })
-		wrap, row = newSourceNodeRow(spec)
-		built = row
-	} else {
-		wrap, row = newSourceNodeRow(spec)
+		spec.Drag = dragGroup
 	}
-	_ = row
-	markCopyHighlightRow(wrap, spec.CopyKey)
-	return wrap
+	return newSourceRow(spec, sel)
+}
+
+// folderDrillDescription — чем описывает себя выключенный узел: эмиссия его не
+// выпустила, и строка состава узнаёт это из записи.
+func folderDrillDescription(
+	presenter *wizardpresentation.WizardPresenter, folderID string, rowIndex int, pr previewRow,
+) string {
+	m := presenter.Model()
+	if pr.Node != nil || pr.Unsupported || m == nil {
+		return ""
+	}
+	idx := folderDrillIndex(m.Sources, folderID)
+	if idx < 0 || rowIndex >= len(m.Sources[idx].Nodes) || m.Sources[idx].Nodes[rowIndex].Tag != pr.RawTag {
+		return ""
+	}
+	return sourceRowSubtitle(&corestate.Source{Node: m.Sources[idx].Nodes[rowIndex]}, m.Sources)
 }
 
 // applyFolderDrillChrome переключает ОБВЯЗКУ вкладки между корнем и
@@ -807,7 +771,7 @@ func renderFolderDrillRows(
 		if input.Kind == corestate.SourceKindSubscription {
 			text = locale.T("No nodes yet — refresh this subscription in the sources list.")
 		}
-		hint := widget.NewLabel(text)
+		hint := fynewidget.NewLabel(text)
 		hint.Wrapping = fyne.TextWrapWord
 		hint.Importance = widget.LowImportance
 		sourcesBox.Add(hint)
@@ -907,7 +871,7 @@ func fillFolderDrillWindow(
 	rows := make([]fyne.CanvasObject, 0, end-start)
 	for i := start; i < end; i++ {
 		rowObj := folderDrillNodeRow(
-			presenter, guiState, ops, dragGroup, drill.folderID, i, input.Rows[i])
+			presenter, guiState, ops, dragGroup, &drill.sel, drill.folderID, i, input.Rows[i])
 		if reorderable {
 			// Индекс АБСОЛЮТНЫЙ — номер узла в контейнере, а не в окне:
 			// точка вставки и applyReorder адресуют полный состав.

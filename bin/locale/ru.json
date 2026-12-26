@@ -86,9 +86,6 @@
   "The core on this machine is not running. Press Start in its row.": {
     "value": "Ядро на этой машине не запущено. Нажмите «Запустить» в её строке."
   },
-  "reachable": {
-    "value": "доступна"
-  },
   "Edit name, address and platform": {
     "value": "Изменить имя, адрес и платформу"
   },
@@ -223,8 +220,8 @@
   "User-Agent:": {
     "value": "User-Agent:"
   },
-  "Custom User-Agent sent on subscription fetches. Leave empty to use the default: %s": {
-    "value": "Пользовательский User-Agent для обновлений подписок. Пусто — будет использован стандартный: %s"
+  "Sent when subscriptions are updated. Empty: the default one.": {
+    "value": "Отправляется при обновлении подписок. Пусто — стандартный."
   },
   "Reset to default": {
     "value": "Сбросить на стандартный"
@@ -256,23 +253,11 @@
   "This will generate a new UUID and the next subscription fetch will register a new device with HWID-binding providers — consuming one of your allowed device slots. The previous ID stays counted until you remove it via the provider's management bot. Continue?": {
     "value": "Создастся новый UUID — следующее обновление подписки зарегистрирует новое устройство у HWID-binding провайдеров, заняв один из ваших доступных слотов. Старый ID будет учитываться пока ты не удалишь его через бота управления провайдера. Продолжить?"
   },
-  "Language": {
-    "value": "Язык"
-  },
   "Connection": {
     "value": "Подключение"
   },
-  "Core Status": {
-    "value": "Статус ядра"
-  },
-  "Error: sing-box not found": {
-    "value": "Ошибка: sing-box не найден"
-  },
   "Restarting...": {
     "value": "Перезапуск..."
-  },
-  "Running": {
-    "value": "Работает"
   },
   "Start": {
     "value": "Запустить",
@@ -305,35 +290,17 @@
   "Starting...": {
     "value": "Запуск..."
   },
-  "Refreshing subscriptions": {
-    "value": "Обновление подписок"
-  },
   "Update subscriptions (%s+U)": {
     "value": "Обновить подписки (%s+U)"
   },
   "Restart sing-box (%s+R)": {
     "value": "Перезапустить sing-box (%s+R)"
   },
-  "State edited — restart sing-box to apply": {
-    "value": "Состояние изменено — перезапустите sing-box"
-  },
   "Auto-update subscriptions": {
     "value": "Автообновление подписок"
   },
   "Auto-ping on connect": {
     "value": "Автопинг после подключения"
-  },
-  "(subs: just now)": {
-    "value": "(подписки: только что)"
-  },
-  "(subs: %dm ago)": {
-    "value": "(подписки: %d мин назад)"
-  },
-  "(subs: %dh ago)": {
-    "value": "(подписки: %d ч назад)"
-  },
-  "(subs: %dd ago)": {
-    "value": "(подписки: %d д назад)"
   },
   "Debug API (localhost)": {
     "value": "Debug API (локальный)"
@@ -386,9 +353,6 @@
   "Configurator": {
     "value": "Конфигуратор"
   },
-  "Download Config Template": {
-    "value": "Скачать шаблон конфига"
-  },
   "Sing-box": {
     "value": "Sing-box"
   },
@@ -400,9 +364,6 @@
   },
   "Extract the binary into the bin folder.\n\n": {
     "value": "Распакуйте файл в папку bin.\n\n"
-  },
-  "You can download with the button above, or manually from:": {
-    "value": "Вы можете скачать кнопкой выше или вручную по ссылке:"
   },
   "Checking...": {
     "value": "Проверка..."
@@ -756,9 +717,6 @@
   "Status: Not checked": {
     "value": "Статус: Не проверен"
   },
-  "Click 'Load Proxies'": {
-    "value": "Нажмите «Загрузить прокси»"
-  },
   "Loading proxies for '%s'...": {
     "value": "Загрузка прокси для «%s»..."
   },
@@ -789,44 +747,11 @@
   "API is disabled: config error": {
     "value": "API отключён: ошибка конфига"
   },
-  "Delay error: %s": {
-    "value": "Ошибка задержки: %s"
-  },
-  "Delay: %d ms for %s": {
-    "value": "Задержка: %d мс для %s"
-  },
-  "Selected: %s": {
-    "value": "Выбран: %s"
-  },
-  "Selected: %d proxies": {
-    "value": "Выбрано прокси: %d"
-  },
-  "No proxy selected": {
-    "value": "Ничего не выбрано"
-  },
   "Switch error: %s": {
     "value": "Ошибка переключения: %s"
   },
-  "Switched '%s' to %s": {
-    "value": "Переключено «%s» на %s"
-  },
-  "Sorted by name (A-Z)": {
-    "value": "Сортировка по имени (А-Я)"
-  },
-  "Sorted by name (Z-A)": {
-    "value": "Сортировка по имени (Я-А)"
-  },
-  "Sorted by delay (fastest first)": {
-    "value": "Сортировка по задержке (быстрые первыми)"
-  },
-  "Sorted by delay (slowest first)": {
-    "value": "Сортировка по задержке (медленные первыми)"
-  },
   "No proxies to ping": {
     "value": "Нет прокси для пинга"
-  },
-  "Total / Available: %d / %d": {
-    "value": "Всего / доступно: %d / %d"
   },
   "Pinging %d proxies...": {
     "value": "Пинг %d прокси..."
@@ -837,50 +762,14 @@
   "Ping test completed for %d proxies": {
     "value": "Пинг-тест завершён для %d прокси"
   },
-  "Selected group '%s'. Last used proxy: %s": {
-    "value": "Выбрана группа «%s». Последний прокси: %s"
-  },
-  "Selected group '%s'.": {
-    "value": "Выбрана группа «%s»."
-  },
   "Ping test URL updated: %s": {
     "value": "URL пинг-теста обновлён: %s"
   },
   "Ping": {
     "value": "Пинг"
   },
-  "test": {
-    "value": "тест"
-  },
   "Hide servers with ping errors": {
     "value": "Скрыть серверы с ошибкой пинга"
-  },
-  "Show all servers": {
-    "value": "Показать все серверы"
-  },
-  "Sort by name (toggle A–Z / Z–A)": {
-    "value": "Сортировка по имени (↑А…Я / ↓Я…А)"
-  },
-  "Sort by ping delay (toggle fastest first / slowest first)": {
-    "value": "Сортировка по задержке (↑быстрее / ↓медленнее)"
-  },
-  "Ping all proxies in this group": {
-    "value": "Пинг всех прокси в группе"
-  },
-  "Ping test URL and parallel requests": {
-    "value": "URL пинг-теста и число параллельных запросов"
-  },
-  "Copy share links for all rows visible now, in current list order (one URI per line; hidden ping-error rows are skipped; excludes selector, urltest, direct).": {
-    "value": "Share-ссылки для всех сейчас видимых строк, в порядке списка (строка = URI; скрытые из-за ошибки пинга не попадают; без selector, urltest, direct)."
-  },
-  "Copy share links for selected proxies only (multiple selection), in current list order (same URI rules as the default copy).": {
-    "value": "Share-ссылки только для выделенных прокси (несколько выбрано), в порядке списка (те же правила URI, что у обычного копирования)."
-  },
-  "Nothing to export (no rows match the current view).": {
-    "value": "Нечего экспортировать (в текущем виде списка нет строк)."
-  },
-  "Nothing to export (no selected rows in the current view).": {
-    "value": "Нечего экспортировать (нет выделенных строк в текущем виде)."
   },
   "Preparing export…": {
     "value": "Готовим экспорт…"
@@ -896,12 +785,6 @@
   },
   "Select selector group": {
     "value": "Выберите группу селектора"
-  },
-  "Selector group:": {
-    "value": "Группа селектора:"
-  },
-  "Reload the selector groups from the core": {
-    "value": "Перечитать selector-группы у ядра"
   },
   "Ping test settings": {
     "value": "Настройки пинг-теста"
@@ -1129,12 +1012,7 @@
     "value": "Преобразовать в пользовательское"
   },
   "Edit": {
-    "value": "Изменить",
-    "special": {
-      "1": {
-        "value": "Редакт."
-      }
-    }
+    "value": "Изменить"
   },
   "Del": {
     "value": "Удалить"
@@ -1449,15 +1327,6 @@
   "Chain": {
     "value": "Цепочка"
   },
-  "[chain: %d]": {
-    "value": "[цепочка: %d]"
-  },
-  "· %d nodes": {
-    "value": "· %d узлов"
-  },
-  "· %d of %d nodes": {
-    "value": "· %d из %d узлов"
-  },
   "[chain] core has no chain support": {
     "value": "[цепочка] ядро не умеет цепочки"
   },
@@ -1620,17 +1489,14 @@
   "Include this server in the generated sing-box DNS config. Disabled servers stay in the list and in state; rules and Final must use enabled tags only.": {
     "value": "Включить этот сервер в итоговый sing-box DNS. Отключённые остаются в списке и в state; в правилах и Final допускаются только включённые теги."
   },
-  "This row comes from template config.dns: it cannot be edited, removed, or toggled here. The checkbox shows inclusion in the generated DNS config (from saved state / template); when included, dns_options for the same tag can override the skeleton body.": {
-    "value": "Строка из config.dns шаблона: нельзя редактировать, удалить или переключать галочку здесь. Галочка показывает, попадает ли сервер в итоговый DNS (из state/шаблона); при включении для того же тега тело может браться из dns_options шаблона."
+  "This server comes from the template and is always on: it cannot be turned off, edited or deleted.": {
+    "value": "Сервер из шаблона, он всегда включён: выключить, изменить или удалить его нельзя."
   },
   "This DNS server cannot be edited (template config.dns).": {
     "value": "Этот DNS-сервер нельзя редактировать (config.dns шаблона)."
   },
   "No DNS rules.": {
     "value": "Нет DNS-правил."
-  },
-  "upd": {
-    "value": "upd"
   },
   "Template file bin/%s not found.": {
     "value": "Файл шаблона bin/%s не найден."
@@ -1674,8 +1540,8 @@
   "Drag to reorder": {
     "value": "Перетащите, чтобы изменить порядок"
   },
-  "Rule-set file not downloaded — this rule won't work until the SRS is fetched. The launcher is downloading it in the background; you can also click upd to retry.": {
-    "value": "Файл rule-set не скачан — это правило не будет работать пока SRS не загружен. Launcher скачивает в фоне; можно нажать upd для ручного retry."
+  "Rule-set file not downloaded — this rule won't work until the SRS is fetched. The launcher is downloading it in the background; you can also click Download to retry.": {
+    "value": "Набор правил не скачан: пока его нет, правило не работает. Лаунчер скачивает его сам; можно нажать «Скачать» и попробовать ещё раз."
   },
   "Default direction": {
     "value": "Направление по умолчанию"
@@ -1892,12 +1758,6 @@
   "A paired urltest group named <tag>-auto with the same nodes as this direction. It is offered as the first option and becomes the default unless a default node is set.": {
     "value": "Парная группа urltest с именем <tag>-auto и тем же составом узлов. Предлагается первой опцией и становится умолчанием, если узел по умолчанию не задан."
   },
-  "· auto": {
-    "value": "· авто"
-  },
-  "(off)": {
-    "value": "(выкл)"
-  },
   "Include this direction in the config. A switched-off direction keeps its settings but is not built and cannot be picked as a rule target.": {
     "value": "Включать направление в конфиг. Выключенное сохраняет настройки, но не собирается и не предлагается целью правил."
   },
@@ -1975,9 +1835,6 @@
   },
   "failed to open documentation": {
     "value": "не удалось открыть документацию"
-  },
-  "Directions:": {
-    "value": "Направления:"
   },
   "Packets travel top to bottom: the first hop is next to you, the last one is the address the site sees.": {
     "value": "Пакет идёт сверху вниз: первый хоп — от вас, последний — тот, чей адрес видит сайт."
@@ -2116,9 +1973,6 @@
   },
   "Rebuild & restart sing-box": {
     "value": "Пересобрать и перезапустить sing-box"
-  },
-  "Rebuild & start sing-box": {
-    "value": "Пересобрать и запустить sing-box"
   },
   "Switch state…": {
     "value": "Сменить state…"
@@ -2319,7 +2173,7 @@
     "value": "Копировать тег"
   },
   "fastest": {
-    "value": "быстрейший"
+    "value": "самый быстрый"
   },
   "Selection mode": {
     "value": "Режим отбора"
@@ -3165,8 +3019,8 @@
   "Restore template-defined outbounds that were deleted (e.g. auto-proxy-out, vpn ①, vpn ②). Existing entries unchanged.": {
     "value": "Восстанавливает удалённые outbound'ы шаблона (например, auto-proxy-out, vpn ①, vpn ②). Остальные записи не меняются."
   },
-  "Read-only preset DNS server. Toggle on/off via checkbox.": {
-    "value": "Пресетный DNS-сервер, только чтение. Включить/выключить — чекбоксом."
+  "Read-only preset DNS server. Turn it on or off with the switch in the list.": {
+    "value": "DNS-сервер из библиотеки, только для чтения. Включить или выключить его можно переключателем в списке."
   },
   "Read-only. Edit via preset variables (Rules tab → Edit). For custom DNS rules use the Extra rules editor below.": {
     "value": "Только чтение. Правится через переменные пресета (вкладка «Правила» → Изменить). Для своих DNS-правил используйте редактор ниже."
@@ -3439,7 +3293,7 @@
     "value": "на этой машине не найден"
   },
   "empty — follow system default route": {
-    "value": "пусто — системный маршрут по умолчанию"
+    "value": "пусто — маршрут по умолчанию"
   },
   "The machine answers. Click to see the exchange log.": {
     "value": "Машина отвечает. Нажмите, чтобы посмотреть журнал обмена."
@@ -3498,11 +3352,11 @@
   "Default max nodes:": {
     "value": "Максимум узлов по умолчанию:"
   },
-  "Used when a subscription has neither its own schedule nor a profile-update-interval header. Go-duration form: 4h, 30m. Empty — built-in default (%s).": {
-    "value": "Применяется, когда у подписки нет ни своего расписания, ни заголовка profile-update-interval. Форма Go-длительности: 4h, 30m. Пусто — встроенное умолчание (%s)."
+  "Used when a subscription has no schedule of its own. For example: 4h, 30m. Empty: %s.": {
+    "value": "Для подписок без своего расписания. Например: 4h, 30m. Пусто — %s."
   },
-  "Used when a subscription has no max_nodes of its own — providers do not send this one in headers. It is a real parse limit, not a badge: nodes past it are not read at all. Empty — the hard ceiling (%d).": {
-    "value": "Применяется, когда у подписки нет своего max_nodes — этот заголовок провайдеры не присылают. Это настоящий предел разбора, а не бейдж: узлы сверх него не читаются вовсе. Пусто — аварийный потолок (%d)."
+  "Used when a subscription has no limit of its own. Servers above this number are not read. Empty: %d.": {
+    "value": "Для подписок без своего предела. Серверы сверх этого числа не читаются. Пусто — %d."
   },
   "Update interval %q is not a duration — use forms like 4h or 30m.": {
     "value": "Интервал обновления %q не длительность — пишите в форме 4h или 30m."
@@ -3816,8 +3670,19 @@
   "no working members": {
     "value": "нет живых членов"
   },
-  "node error(s)": {
-    "value": "ошибок узлов"
+  "%d node(s) with errors": {
+    "value": "узлов с ошибками: %d"
+  },
+  "1 error": {
+    "value": "1 ошибка"
+  },
+  "%d errors": {
+    "value": {
+      "one": "%d ошибка",
+      "few": "%d ошибки",
+      "many": "%d ошибок",
+      "other": "%d ошибки"
+    }
   },
   "Regen": {
     "value": "Пересобрать"
@@ -4146,17 +4011,11 @@
   "For your information: %d node(s)": {
     "value": "К сведению: узлов %d"
   },
-  "Filters…": {
-    "value": "Фильтры…"
-  },
   "Filters": {
     "value": "Фильтры"
   },
   "Filters — %d / %d shown": {
     "value": "Фильтры — показано %d / %d"
-  },
-  "Filter: %d of %d shown": {
-    "value": "Фильтр: показано %d из %d"
   },
   "Emoji": {
     "value": "Эмодзи"
@@ -4416,11 +4275,11 @@
   "The service runs a different core (%s) than the launcher (%s). Install or update the service to switch it to the launcher core.": {
     "value": "Служба запускает другое ядро (%s), не ядро лаунчера (%s). Установите или обновите службу, чтобы перевести её на ядро лаунчера."
   },
-  "The launcher core (%s) is older than %s and cannot install a root-owned service. Update the core first: Local tab → Download/Reinstall v%s, then install or update the service.": {
-    "value": "Версия ядра лаунчера (%s) ниже %s: оно не умеет ставить службу на копию, принадлежащую root. Сначала обновите ядро: вкладка «Локально» → «Скачать/Переустановить v%s», затем установите или обновите службу."
+  "The launcher core (%s) is older than %s and cannot install a root-owned service. Update the core to v%s first: Local tab → Core, then install or update the service.": {
+    "value": "Версия ядра лаунчера (%s) ниже %s: оно не умеет ставить службу на копию, принадлежащую root. Сначала обновите ядро до v%s: вкладка «Локально» → «Ядро», затем установите или обновите службу."
   },
-  "The launcher core (%s) is not a numbered sing-box-lx release, so the launcher cannot confirm it installs a root-owned service. Update the core first: Local tab → Download/Reinstall v%s, then install or update the service.": {
-    "value": "Ядро лаунчера (%s) — не нумерованный релиз sing-box-lx, и лаунчер не может убедиться, что оно ставит службу на копию, принадлежащую root. Сначала обновите ядро: вкладка «Локально» → «Скачать/Переустановить v%s», затем установите или обновите службу."
+  "The launcher core (%s) is not a numbered sing-box-lx release, so the launcher cannot confirm it installs a root-owned service. Update the core to v%s first: Local tab → Core, then install or update the service.": {
+    "value": "Ядро лаунчера (%s) — не нумерованный релиз sing-box-lx, и лаунчер не может убедиться, что оно ставит службу на копию, принадлежащую root. Сначала обновите ядро до v%s: вкладка «Локально» → «Ядро», затем установите или обновите службу."
   },
   "The service has no core binary to run. Install or update the service to restore it.": {
     "value": "У службы нет бинаря ядра для запуска. Установите или обновите службу, чтобы восстановить его."
@@ -4802,9 +4661,6 @@
   },
   "MagicDNS name": {
     "value": "Имя MagicDNS"
-  },
-  "NETWORKS: %d nodes": {
-    "value": "NETWORKS: узлов %d"
   },
   "No devices in this network.": {
     "value": "В этой сети нет устройств."
@@ -5384,9 +5240,6 @@
   "the daemon does not answer": {
     "value": "демон не отвечает"
   },
-  "unreachable": {
-    "value": "недоступен"
-  },
   "uptime %s": {
     "value": "работает %s"
   },
@@ -5928,7 +5781,12 @@
     "value": "Обфускация"
   },
   "Off": {
-    "value": "Выкл."
+    "value": "Выкл.",
+    "special": {
+      "1": {
+        "value": "Выключено"
+      }
+    }
   },
   "Obfuscation password": {
     "value": "Пароль обфускации"
@@ -6269,8 +6127,11 @@
   "Mode:": {
     "value": "Режим:"
   },
-  "Update interval, hours (empty — default, 0 — never):": {
-    "value": "Период обновления, часы (пусто — по умолчанию, 0 — никогда):"
+  "Update interval, hours": {
+    "value": "Интервал обновления, часов"
+  },
+  "Empty: the default. 0: never.": {
+    "value": "Пусто — по умолчанию, 0 — никогда."
   },
   "Last updated: %s": {
     "value": "Обновлено: %s"
@@ -6517,12 +6378,6 @@
   },
   "The chain is not in the config: open it to see what to fix.": {
     "value": "Цепочки нет в конфиге: откройте её, чтобы увидеть, что исправить."
-  },
-  "Open chain": {
-    "value": "Открыть цепочку"
-  },
-  "Hide until the config changes": {
-    "value": "Скрыть до изменения конфига"
   },
   "Enter an http or https address.": {
     "value": "Введите адрес http или https."
@@ -6863,10 +6718,10 @@
     "value": "balancer"
   },
   "hold": {
-    "value": "hold"
+    "value": "держать до отказа"
   },
   "failover": {
-    "value": "failover"
+    "value": "приоритетный failover"
   },
   "Lowest URL-test delay. Switches when another node is faster by more than tolerance.": {
     "value": "Наименьшая задержка URL-теста. Переключается, когда другой узел быстрее больше чем на допуск."
@@ -8017,9 +7872,6 @@
   "Verbose logs (debug) fills the DNS tab: without it you still\nsee connections and their hosts, but no DNS queries, CNAME chains\nor failures. Toggling restarts sing-box, so active connections\nreset — use it while diagnosing, then turn it back off.": {
     "value": "«Подробные логи (debug)» наполняет вкладку DNS: без этой галки видны\nсоединения и их хосты, но не запросы DNS, цепочки CNAME\nи ошибки. Переключение перезапускает sing-box, и активные соединения\nсбрасываются — включайте на время диагностики, потом выключайте."
   },
-  "[restart %d/%d]": {
-    "value": "[перезапуск %d/%d]"
-  },
   "already added": {
     "value": "уже добавлен"
   },
@@ -9140,7 +8992,7 @@
     "value": "Включите, если сервис не отвечает из вашей страны. Ключ проходит через сервер."
   },
   "The key stays on this device unless “Go through the L×Box server” is on. The conversation is kept on our server for 30 days.": {
-    "value": "Ключ остаётся на устройстве, если не включена галка «Ходить через сервер L×Box». Переписка хранится на нашем сервере 30 дней."
+    "value": "Ключ остаётся на устройстве, если не включено «Ходить через сервер L×Box». Переписка хранится на нашем сервере 30 дней."
   },
   "pool of %d servers": {
     "value": {
@@ -9431,5 +9283,393 @@
   },
   "answering…": {
     "value": "отвечает…"
+  },
+  "%[2]d of %[1]d servers": {
+    "value": {
+      "one": "%[2]d из %[1]d сервера",
+      "few": "%[2]d из %[1]d серверов",
+      "many": "%[2]d из %[1]d серверов",
+      "other": "%[2]d из %[1]d серверов"
+    }
+  },
+  "%d servers": {
+    "value": {
+      "one": "%d сервер",
+      "few": "%d сервера",
+      "many": "%d серверов",
+      "other": "%d сервера"
+    }
+  },
+  "1 server": {
+    "value": "1 сервер"
+  },
+  "%d warnings": {
+    "value": {
+      "one": "%d предупреждение",
+      "few": "%d предупреждения",
+      "many": "%d предупреждений",
+      "other": "%d предупреждения"
+    }
+  },
+  "1 warning": {
+    "value": "1 предупреждение"
+  },
+  "Back to the sources": {
+    "value": "Назад к источникам"
+  },
+  "Core did not start": {
+    "value": "Ядро не запустилось"
+  },
+  "Core is running": {
+    "value": "Ядро работает"
+  },
+  "Core is stopped": {
+    "value": "Ядро остановлено"
+  },
+  "Exchange log": {
+    "value": "Журнал обмена"
+  },
+  "Machine answers": {
+    "value": "Машина отвечает"
+  },
+  "Support page": {
+    "value": "Поддержка провайдера"
+  },
+  "Update error": {
+    "value": "Ошибка обновления"
+  },
+  "config build: %s": {
+    "value": "сборка конфига: %s"
+  },
+  "gave no servers": {
+    "value": "не дал серверов"
+  },
+  "has a note": {
+    "value": "есть пояснение"
+  },
+  "left out: %d": {
+    "value": "не вошло: %d"
+  },
+  "not in the config": {
+    "value": "не в конфиге"
+  },
+  "older than required": {
+    "value": "старее требуемого"
+  },
+  "servers in the chain: %d": {
+    "value": "серверов в цепочке: %d"
+  },
+  "this core cannot build chains": {
+    "value": "это ядро не умеет цепочки"
+  },
+  "update failed ×%d": {
+    "value": "не обновилась ×%d"
+  },
+  "update failed": {
+    "value": "не обновилась"
+  },
+  "updates every %s": {
+    "value": "обновляется каждые %s"
+  },
+  "%d d %d h": {
+    "value": "%d д %d ч"
+  },
+  "%d h %d min": {
+    "value": "%d ч %d мин"
+  },
+  "%d min": {
+    "value": "%d мин"
+  },
+  "%d saved": {
+    "value": "Сохранено: %d"
+  },
+  "%s · %s is available": {
+    "value": "%s · есть %s"
+  },
+  "Balancer over %d": {
+    "value": "Balancer на %d"
+  },
+  "By name, A to Z": {
+    "value": "По имени, А–Я"
+  },
+  "By name, Z to A": {
+    "value": "По имени, Я–А"
+  },
+  "By ping, fastest first": {
+    "value": "По пингу, быстрые первыми"
+  },
+  "By ping, slowest first": {
+    "value": "По пингу, медленные первыми"
+  },
+  "Changes are not applied yet": {
+    "value": "Изменения ещё не применены"
+  },
+  "Config is up to date · %s": {
+    "value": "Конфиг собран · %s"
+  },
+  "Copy links of %d selected": {
+    "value": "Копировать ссылки выделенных: %d"
+  },
+  "Copy server links": {
+    "value": "Копировать ссылки серверов"
+  },
+  "Core is not installed": {
+    "value": "Ядро не установлено"
+  },
+  "Core runtime…": {
+    "value": "Состояние ядра…"
+  },
+  "Download template": {
+    "value": "Скачать шаблон"
+  },
+  "Failover, one of %d": {
+    "value": "Приоритетный failover, один из %d"
+  },
+  "Fastest of %d": {
+    "value": "Самый быстрый из %d"
+  },
+  "Hide": {
+    "value": "Скрыть"
+  },
+  "Hold, one of %d": {
+    "value": "Держать до отказа, один из %d"
+  },
+  "In use": {
+    "value": "Используется"
+  },
+  "Last used server: %s": {
+    "value": "Последний выбранный сервер: %s"
+  },
+  "Manual choice, one of %d": {
+    "value": "Ручной выбор, один из %d"
+  },
+  "No config yet": {
+    "value": "Конфига ещё нет"
+  },
+  "No config yet: add a subscription or a server": {
+    "value": "Конфига ещё нет: добавьте подписку или сервер"
+  },
+  "Not installed": {
+    "value": "Не установлено"
+  },
+  "Open settings": {
+    "value": "Открыть настройки"
+  },
+  "Ping all servers of this group (%s+P)": {
+    "value": "Замерить все серверы группы (%s+P)"
+  },
+  "Reload groups": {
+    "value": "Перечитать группы"
+  },
+  "Restart to apply the changes": {
+    "value": "Перезапустите, чтобы применить изменения"
+  },
+  "Restart": {
+    "value": "Перезапуск"
+  },
+  "Search and filters…": {
+    "value": "Поиск и фильтры…"
+  },
+  "Selector group": {
+    "value": "Группа выбора"
+  },
+  "Showing %d of %d": {
+    "value": "Показано %d из %d"
+  },
+  "Sort": {
+    "value": "Сортировка"
+  },
+  "Subscriptions updated at %s": {
+    "value": "Подписки обновлены %s"
+  },
+  "Test settings…": {
+    "value": "Настройки замера…"
+  },
+  "The VPN still works on the previous settings.": {
+    "value": "VPN пока работает на прежних настройках."
+  },
+  "The button in the Core row downloads it. To do it by hand, take it from:": {
+    "value": "Его скачает кнопка в строке «Ядро». Вручную — отсюда:"
+  },
+  "The button in the Wintun row downloads it. To do it by hand, take it from:": {
+    "value": "Его скачает кнопка в строке Wintun. Вручную — отсюда:"
+  },
+  "The core has failed": {
+    "value": "Ядро остановилось с ошибкой"
+  },
+  "The service core is old": {
+    "value": "Ядро службы устарело"
+  },
+  "The service is not answering": {
+    "value": "Служба не отвечает"
+  },
+  "There are no servers to copy in this list.": {
+    "value": "В этом списке нет серверов для копирования."
+  },
+  "Wintun is missing": {
+    "value": "Нет Wintun"
+  },
+  "just started": {
+    "value": "только что"
+  },
+  "restarted after a crash": {
+    "value": "перезапущено после сбоя"
+  },
+  "from the template": {
+    "value": "из шаблона"
+  },
+  "from the library": {
+    "value": "из библиотеки"
+  },
+  "changed by you": {
+    "value": "изменено вами"
+  },
+  "through %s": {
+    "value": "через %s"
+  },
+  "server %s": {
+    "value": "сервер %s"
+  },
+  "broken preset": {
+    "value": "пресет не найден"
+  },
+  "The template no longer has this preset: the rule does nothing. Delete it.": {
+    "value": "Этого пресета больше нет в шаблоне: правило ничего не делает. Удалите его."
+  },
+  "rule sets are not downloaded": {
+    "value": "наборы не скачаны"
+  },
+  "choose a Direction": {
+    "value": "выберите Направление"
+  },
+  "has settings": {
+    "value": "есть настройки"
+  },
+  "a rule needs it": {
+    "value": "нужен правилу"
+  },
+  "no enabled servers": {
+    "value": "нет включённых серверов"
+  },
+  "from a rule": {
+    "value": "из правила"
+  },
+  "(empty rule)": {
+    "value": "(пустое правило)"
+  },
+  "%d more": {
+    "value": "Ещё %d"
+  },
+  "Show less": {
+    "value": "Свернуть"
+  },
+  "1 day": {
+    "value": "1 день"
+  },
+  "%d days": {
+    "value": {
+      "one": "%d день",
+      "few": "%d дня",
+      "many": "%d дней",
+      "other": "%d дня"
+    }
+  },
+  "%d years": {
+    "value": {
+      "one": "%d год",
+      "few": "%d года",
+      "many": "%d лет",
+      "other": "%d года"
+    }
+  },
+  "%d Jan": {
+    "value": "%d янв"
+  },
+  "%d Feb": {
+    "value": "%d фев"
+  },
+  "%d Mar": {
+    "value": "%d мар"
+  },
+  "%d Apr": {
+    "value": "%d апр"
+  },
+  "%d May": {
+    "value": "%d мая"
+  },
+  "%d Jun": {
+    "value": "%d июн"
+  },
+  "%d Jul": {
+    "value": "%d июл"
+  },
+  "%d Aug": {
+    "value": "%d авг"
+  },
+  "%d Sep": {
+    "value": "%d сен"
+  },
+  "%d Oct": {
+    "value": "%d окт"
+  },
+  "%d Nov": {
+    "value": "%d ноя"
+  },
+  "%d Dec": {
+    "value": "%d дек"
+  },
+  "The L×Box chat stays.": {
+    "value": "Чат «L×Box» останется."
+  },
+  "Your messages will be sent to the L×Box server.": {
+    "value": "Ваши сообщения будут уходить на сервер L×Box."
+  },
+  "An AI checks the message: it rewrites a rude one.": {
+    "value": "Сообщение проверит ИИ: грубое он перепишет."
+  },
+  "A person answers, not an AI, so not at once.": {
+    "value": "Отвечает человек, не ИИ, поэтому не сразу."
+  },
+  "Write to L×Box?": {
+    "value": "Написать в L×Box?"
+  },
+  "I agree": {
+    "value": "Согласен"
+  },
+  "Write": {
+    "value": "Написать"
+  },
+  "A person answers here, not an AI": {
+    "value": "Здесь отвечает человек, не ИИ"
+  },
+  "Messages are not accepted right now.": {
+    "value": "Сейчас сообщения не принимаются."
+  },
+  "You can't write from this device.": {
+    "value": "Писать с этого устройства нельзя."
+  },
+  "Sending…": {
+    "value": "Отправляется…"
+  },
+  "Sent. A person will answer, not at once": {
+    "value": "Отправлено. Ответит человек, не сразу"
+  },
+  "%d of %d characters": {
+    "value": "%d из %d знаков"
+  },
+  "Stop the correspondence": {
+    "value": "Прекратить переписку"
+  },
+  "Stop the correspondence?": {
+    "value": "Прекратить переписку?"
+  },
+  "No more answers will come. The messages stay on this computer; on the server they are kept for up to 30 days. To write again, you will need to agree once more.": {
+    "value": "Ответы больше не придут. Сообщения останутся на этом компьютере, а на сервере они хранятся до 30 дней. Чтобы написать снова, нужно будет ещё раз согласиться."
+  },
+  "No connection to the server. Nothing has changed.": {
+    "value": "Нет связи с сервером. Ничего не изменилось."
+  },
+  "News come here. Write if you have a question, an idea or something does not work.": {
+    "value": "Сюда приходят новости. Напишите, если есть вопрос, идея или что-то не работает."
   }
 }

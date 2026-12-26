@@ -2,16 +2,11 @@ package tabs
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 	"time"
 
-	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/theme"
 	"singbox-launcher/core/config/registry"
 	corestate "singbox-launcher/core/state"
-	"singbox-launcher/internal/fynewidget"
-	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 )
 
@@ -232,29 +227,45 @@ func humanizeBytes(n int64) string {
 	}
 }
 
-// humanizeDuration — "5m" / "2h" / "3 days" / "12 days".
+// humanizeDuration — «5m» / «2h» / «12 days» / «2 years» на языке интерфейса.
+// До двух лет — в днях: «1 year» скрыл бы до года срока подписки.
 func humanizeDuration(d time.Duration) string {
 	if d < 0 {
 		d = -d
 	}
+	days := int(d.Hours() / 24)
 	switch {
 	case d < time.Minute:
-		return fmt.Sprintf("%ds", int(d.Seconds()))
+		return locale.Tf("%ds", int(d.Seconds()))
 	case d < time.Hour:
-		return fmt.Sprintf("%dm", int(d.Minutes()))
-	case d < 24*time.Hour:
-		return fmt.Sprintf("%dh", int(d.Hours()))
-	case d < 365*24*time.Hour:
-		days := int(d.Hours() / 24)
-		return fmt.Sprintf("%d days", days)
-	default:
-		years := d.Hours() / 24 / 365
-		return fmt.Sprintf("%.1f years", years)
+		return locale.Tf("%dm", int(d.Minutes()))
+	case days < 1:
+		return locale.Tf("%dh", int(d.Hours()))
+	case days == 1:
+		return locale.T("1 day")
+	case days < 2*365:
+		return locale.Plural("%d days", days)
 	}
+	return locale.Plural("%d years", days/365)
 }
 
-// metaTooltip собирает многострочный tooltip для meta-info. "Status: ok"
-// не дублируется (subtitle и так показывает fetched-time + ⚠ при ошибках).
+// intervalText — период обновления («6h», «30m») на языке интерфейса; что не
+// разобралось или не делится нацело, показывается как записано.
+func intervalText(raw string) string {
+	d, err := time.ParseDuration(raw)
+	switch {
+	case err != nil || d <= 0:
+		return raw
+	case d%time.Hour == 0:
+		return locale.Tf("%dh", int(d/time.Hour))
+	case d < time.Hour && d%time.Minute == 0:
+		return locale.Tf("%dm", int(d/time.Minute))
+	}
+	return raw
+}
+
+// metaTooltip — сведения подписки, которых нет среди subscriptionFacts: они
+// стоят в той же подсказке выше.
 func metaTooltip(meta *sourceDiag) string {
 	if meta == nil {
 		return ""
@@ -262,15 +273,6 @@ func metaTooltip(meta *sourceDiag) string {
 	lines := []string{}
 	if t := meta.profileTitle(); t != "" {
 		lines = append(lines, "Title: "+t)
-	}
-	if fetched := formatLastFetched(meta); fetched != "" {
-		lines = append(lines, "Fetched: "+fetched)
-	}
-	if quota := formatQuota(meta); quota != "" {
-		lines = append(lines, "Quota: "+quota)
-	}
-	if expires := formatExpire(meta); expires != "" {
-		lines = append(lines, "Expires: "+expires)
 	}
 	if n := meta.nodesCount(); n > 0 {
 		lines = append(lines, fmt.Sprintf("Nodes: %d", n))
@@ -290,48 +292,25 @@ func metaTooltip(meta *sourceDiag) string {
 	return strings.Join(lines, "\n")
 }
 
-// formatSourceSubtitle — вторая строка подписки: ошибка, число узлов, период
-// обновления, когда скачана, трафик, срок. Каждая часть — со своим значком.
-//
-// Пусто, если сказать нечего (новая подписка без meta). Ошибка идёт первой,
-// чтобы её было видно сразу.
-func formatSourceSubtitle(meta *sourceDiag, update *corestate.UpdateSpec, defaultReload string) []fynewidget.CaptionPart {
+// subscriptionFacts — чем подписка описывает себя в строке: когда скачана,
+// трафик, срок, период обновления. Пусто у новой подписки без meta.
+func subscriptionFacts(meta *sourceDiag, update *corestate.UpdateSpec, defaultReload string) []string {
 	if meta == nil {
 		return nil
 	}
-	var parts []fynewidget.CaptionPart
-	add := func(icon fyne.Resource, text string) {
-		parts = append(parts, fynewidget.CaptionPart{Icon: icon, Text: text})
+	var facts []string
+	if meta.lastAttemptAt() != "" {
+		facts = append(facts, formatLastFetched(meta))
 	}
-	dim := func(icon fyne.Resource) fyne.Resource { return icons.Colored(icon, theme.ColorNamePlaceHolder) }
-
-	if meta.lastStatus() == "err" {
-		text := ""
-		if c := meta.errorCount(); c > 0 {
-			text = strconv.Itoa(c)
-		}
-		add(icons.Warning, text)
-	}
-	if n := meta.nodesCount(); n > 0 {
-		add(dim(icons.Nodes), strconv.Itoa(n))
-	}
+	facts = append(facts, formatQuota(meta), formatExpire(meta))
 	interval := defaultReload
 	if update != nil && update.IntervalHours > 0 {
 		interval = fmt.Sprintf("%dh", update.IntervalHours)
 	}
 	if interval != "" {
-		add(dim(icons.Refresh), interval)
+		facts = append(facts, locale.Tf("updates every %s", intervalText(interval)))
 	}
-	if fetched := formatLastFetched(meta); fetched != "" && meta.lastAttemptAt() != "" {
-		add(dim(icons.Waiting), fetched)
-	}
-	if quota := formatQuota(meta); quota != "" {
-		add(dim(icons.Storage), quota)
-	}
-	if expires := formatExpire(meta); expires != "" {
-		add(dim(icons.Calendar), expires)
-	}
-	return parts
+	return facts
 }
 
 // fetchWarningTexts — per-record деградации последнего fetch'а строками

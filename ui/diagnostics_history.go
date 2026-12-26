@@ -16,6 +16,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 )
@@ -140,7 +141,7 @@ func (b *diagHistoryBlock) refresh() {
 		mark := widget.NewIcon(diagLevelIcon(e.Level))
 		title := widget.NewLabel(e.Title)
 		title.Truncation = fyne.TextTruncateEllipsis
-		sub := widget.NewLabel(e.At.Format("15:04") + " · " + e.Result)
+		sub := fynewidget.NewLabel(e.At.Format("15:04") + " · " + e.Result)
 		sub.Importance = widget.LowImportance
 		sub.Truncation = fyne.TextTruncateEllipsis
 		btn := widget.NewButton("", func() {
@@ -174,16 +175,4 @@ func diagLevelIcon(level int) fyne.Resource {
 		return icons.Stop
 	}
 	return icons.Error
-}
-
-func diagLevelImportance(level int) widget.Importance {
-	switch level {
-	case diagLevelSuccess:
-		return widget.SuccessImportance
-	case diagLevelWarning:
-		return widget.WarningImportance
-	case diagLevelStopped:
-		return widget.LowImportance
-	}
-	return widget.DangerImportance
 }

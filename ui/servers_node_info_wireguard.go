@@ -375,8 +375,9 @@ type wireGuardPeerRows struct {
 }
 
 type wireGuardPeerRow struct {
-	mark              *widget.Icon
-	addr, age, rx, tx *widget.Label
+	mark         *widget.Icon
+	addr, rx, tx *widget.Label
+	age          *fynewidget.Label
 	// copyAddr — адрес последнего опроса для «Copy address»; пусто — пункта нет.
 	copyAddr string
 }
@@ -456,12 +457,12 @@ func (r *wireGuardPeerRows) newRow(key string) (*wireGuardPeerRow, fyne.CanvasOb
 	row := &wireGuardPeerRow{
 		mark: widget.NewIcon(nil),
 		addr: widget.NewLabel(""),
-		age:  widget.NewLabel(""),
+		age:  fynewidget.NewLabel(""),
 		rx:   widget.NewLabel(""),
 		tx:   widget.NewLabel(""),
 	}
 	row.age.Importance = widget.LowImportance
-	keyLabel := widget.NewLabel(shortPeerKey(key))
+	keyLabel := fynewidget.NewLabel(shortPeerKey(key))
 	keyLabel.Importance = widget.LowImportance
 
 	var more *ttwidget.Button

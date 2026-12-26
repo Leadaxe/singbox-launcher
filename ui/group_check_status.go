@@ -154,7 +154,7 @@ type groupCheckWidgets struct {
 	// паритет с L×Box). nil — строка без индикатора.
 	nextSpin  *widget.Activity
 	rows      map[string]*widget.Label // строка участника (имя)
-	delays    map[string]*widget.Label
+	delays    map[string]*fynewidget.Label
 	penalties map[string]*fynewidget.IconLabel
 }
 

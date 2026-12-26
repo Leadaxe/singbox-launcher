@@ -2,11 +2,10 @@ package ui
 
 import (
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core"
 	"singbox-launcher/internal/dialogs"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/linkscheme"
 	"singbox-launcher/internal/locale"
 )
@@ -32,9 +31,8 @@ func buildLinkHandlerBlock(ac *core.AppController) (fyne.CanvasObject, func()) {
 // linkHandlerBlock — то же без контроллера. async уводит вызовы системы с
 // UI-потока: окно UAC и xdg-mime ждут.
 func linkHandlerBlock(ctl linkHandlerControl, showError func(error), async func(func())) (fyne.CanvasObject, func()) {
-	check := widget.NewCheck(locale.T(openLinksText), nil)
-	hint := widget.NewLabel("")
-	hint.Hide()
+	check := fynewidget.NewSwitch(nil)
+	row := fynewidget.NewSettingsRow(locale.T(openLinksText), "", check)
 
 	var show func(core.LinkHandlerState)
 	apply := func(on bool) {
@@ -54,24 +52,12 @@ func linkHandlerBlock(ctl linkHandlerControl, showError func(error), async func(
 		check.OnChanged = nil
 		check.SetChecked(st.Holder == linkscheme.HolderThis)
 		check.OnChanged = apply
-		text := linkHandlerHint(st)
-		// Пояснение — серым, как у соседей. «Открывает другая программа» —
-		// сообщение, оно обычным цветом. Путь переносится где угодно, фразы —
-		// по словам.
-		hint.Importance = widget.LowImportance
-		if st.Holder == linkscheme.HolderOther && !st.Locked {
-			hint.Importance = widget.MediumImportance
-		}
-		hint.Wrapping = fyne.TextWrapWord
+		// Путь переносится где угодно, фразы — по словам.
+		row.Note.Wrapping = fyne.TextWrapWord
 		if st.Holder == linkscheme.HolderOther && !st.Handler.SystemChoice {
-			hint.Wrapping = fyne.TextWrapBreak
+			row.Note.Wrapping = fyne.TextWrapBreak
 		}
-		hint.SetText(text)
-		if text == "" {
-			hint.Hide()
-		} else {
-			hint.Show()
-		}
+		row.SetNote(linkHandlerHint(st))
 		if st.Locked || st.Permanent {
 			check.Disable()
 		} else {
@@ -86,7 +72,7 @@ func linkHandlerBlock(ctl linkHandlerControl, showError func(error), async func(
 		})
 	}
 	refresh()
-	return container.NewVBox(check, hint), refresh
+	return row, refresh
 }
 
 // linkHandlerHint — подсказка под галкой; "" — подсказывать нечего.

@@ -27,6 +27,7 @@ import (
 	"singbox-launcher/internal/jsonfmt"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/nodewarn"
+	"singbox-launcher/internal/uitheme"
 	"singbox-launcher/ui/components"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
@@ -82,7 +83,7 @@ func previewParseReasonsBlock(reasons []string) fyne.CanvasObject {
 	head := widget.NewLabel(locale.T("Why nodes were rejected:"))
 	head.Wrapping = fyne.TextWrapWord
 	head.Importance = widget.WarningImportance
-	head.TextStyle = fyne.TextStyle{Bold: true}
+	head.TextStyle = uitheme.Heading
 	items = append(items, head)
 	for _, reason := range reasons {
 		lbl := widget.NewLabel("• " + reason)
@@ -1221,7 +1222,7 @@ func showSourceEditWindowAt(
 			// не «URI»: у JSON-узла в поле выше лежит объект, и звать его URI
 			// значило бы повторить ту же ложь, что и подпись поля.
 			if scratch.Origin != nil && scratch.Origin.IsJSON() {
-				manualNote := widget.NewLabel(locale.T("A manual config_json is set — the origin above is ignored at build time (see the JSON tab). Regen from raw rebuilds the node from it."))
+				manualNote := fynewidget.NewLabel(locale.T("A manual config_json is set — the origin above is ignored at build time (see the JSON tab). Regen from raw rebuilds the node from it."))
 				manualNote.Wrapping = fyne.TextWrapWord
 				manualNote.Importance = widget.LowImportance
 				settingsContent.Add(manualNote)
@@ -1485,7 +1486,7 @@ func showSourceEditWindowAt(
 				previewListHost.Objects = nil
 				if needsFetch {
 					previewStatus.SetText(locale.T("Subscription has not been fetched yet"))
-					hint := widget.NewLabel(locale.T(sourcePreviewNoCacheHintText))
+					hint := fynewidget.NewLabel(locale.T(sourcePreviewNoCacheHintText))
 					hint.Wrapping = fyne.TextWrapWord
 					hint.Importance = widget.LowImportance
 					fetchBtn := widget.NewButtonWithIcon(
@@ -1524,7 +1525,7 @@ func showSourceEditWindowAt(
 				// Overview, где живёт вся диагностика fetch'а.
 				if err == nil {
 					if len(rows) == 0 {
-						lbl := widget.NewLabel(locale.T("No servers found."))
+						lbl := fynewidget.NewLabel(locale.T("No servers found."))
 						lbl.Importance = widget.LowImportance
 						// Spacer below pushes label to top instead of centering blank space.
 						previewListHost.Add(container.NewVBox(lbl, layout.NewSpacer()))

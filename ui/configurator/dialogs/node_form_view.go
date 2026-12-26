@@ -21,6 +21,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core/config"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/ui/components"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
@@ -161,8 +162,8 @@ func (o *NodeForm) changed() {
 }
 
 // hintLabel — пояснение под строкой.
-func hintLabel(text string) *widget.Label {
-	l := widget.NewLabel(text)
+func hintLabel(text string) *fynewidget.Label {
+	l := fynewidget.NewLabel(text)
 	l.Wrapping = fyne.TextWrapWord
 	l.Importance = widget.LowImportance
 	return l

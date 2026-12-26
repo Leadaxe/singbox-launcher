@@ -287,8 +287,12 @@ func TestInterfacePickSingleFlightPerMachine(t *testing.T) {
 	resetInterfaceCacheForTest(t)
 	var calls int32
 	release := make(chan struct{})
-	SetRemoteInterfaceProvider(func(string) ([]RemoteRawIface, bool) {
-		atomic.AddInt32(&calls, 1)
+	SetRemoteInterfaceProvider(func(machineID string) ([]RemoteRawIface, bool) {
+		// Фоновый запрос соседнего теста мог не успеть взять своего провайдера
+		// и придёт сюда со своей машиной.
+		if machineID == "busy" {
+			atomic.AddInt32(&calls, 1)
+		}
 		<-release
 		return []RemoteRawIface{{Name: "wan", Up: true, Addrs: []string{"10.0.0.1/24"}}}, true
 	})

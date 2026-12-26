@@ -3,6 +3,8 @@ package core
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"fmt"
 	"net"
 	"net/http"
 	"sync"
@@ -59,6 +61,7 @@ func (ac *AppController) AIChat() *aichat.Controller {
 			VPNOn:    func() bool { return ac.RunningState != nil && ac.RunningState.IsRunning() },
 			Device:   ac.aiChatDevice,
 			Path:     ac.aiChatPath,
+			News:     fetchChatNews,
 		},
 		Guard:          ac.newChatGuard(),
 		Transport:      newAIChatRoundTripper(aiChatTransport(), ac.aiChatProxy, true).tellingWay(ac.aiChatWay),
@@ -76,6 +79,24 @@ func (ac *AppController) AIChat() *aichat.Controller {
 		})
 	}
 	return aiChat
+}
+
+// fetchChatNews — the news of the L×Box chat, by the way of the check for a new
+// version of the launcher: at every start, from GitHub, then from its mirror.
+func fetchChatNews() ([]byte, error) {
+	var last error
+	for _, address := range []string{aichat.NewsURL, "https://ghfast.top/" + aichat.NewsURL} {
+		data, status, err := GetURLBytes(context.Background(), address, NetworkRequestTimeout)
+		switch {
+		case err != nil:
+			last = err
+		case status != http.StatusOK || !json.Valid(data):
+			last = fmt.Errorf("HTTP %d, not a feed", status)
+		default:
+			return data, nil
+		}
+	}
+	return nil, last
 }
 
 // aiChatMachines — the list of the Remote tab from the disk.

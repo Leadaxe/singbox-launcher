@@ -16,6 +16,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/platform"
@@ -401,7 +402,7 @@ func ShowActions(window fyne.Window, title, message string, actions []Action, di
 		content := container.NewVBox(messageScroll(msgLabel, message))
 		for _, act := range actions {
 			if act.Disabled && act.Hint != "" {
-				hint := widget.NewLabel(act.Hint)
+				hint := fynewidget.NewLabel(act.Hint)
 				hint.Wrapping = fyne.TextWrapWord
 				hint.Importance = widget.LowImportance
 				content.Add(hint)
