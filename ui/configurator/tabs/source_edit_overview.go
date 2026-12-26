@@ -3,12 +3,15 @@ package tabs
 import (
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/layout"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core/config/subscription"
@@ -32,7 +35,7 @@ import (
 //
 // Возвращает (rootCanvas, refresh).
 func buildOverviewTab(presenter *wizardpresentation.WizardPresenter, sourceAt func() int, nodeLink corestate.NodeLink) (fyne.CanvasObject, func()) {
-	body := container.NewVBox()
+	body := container.New(layout.NewCustomPaddedVBoxLayout(theme.InnerPadding()))
 	scroll := container.NewVScroll(body)
 	scroll.SetMinSize(fyne.NewSize(0, sourceEditSettingsScrollMinH))
 	// Scrollbar gutter справа — чтобы контент не прижимался к скролл-баре.
@@ -65,31 +68,31 @@ func buildOverviewTab(presenter *wizardpresentation.WizardPresenter, sourceAt fu
 		src := m.Sources[at]
 
 		// === Identity ===
-		body.Add(sectionHeader(locale.T("Status")))
+		card := addInfoCard(body, locale.T("Status"))
 		// Тип — по виду источника. Раньше их было два и подпись сводилась к
 		// «подписка или сервер»; в v7 видов пять, и назвать цепочку
 		// подпиской значило бы соврать в первой же строке обзора.
 		typeLabel := sourceKindLabel(src.Kind)
-		body.Add(kvRow(locale.T("Type"), typeLabel))
-		body.Add(kvRow(locale.T("ID"), src.ID))
+		card.Add(locale.T("Type"), typeLabel)
+		card.Add(locale.T("ID"), src.ID)
 		if src.URL != "" {
-			body.Add(kvRow(locale.T("URL"), src.URL))
+			card.Add(locale.T("URL"), src.URL)
 		}
 		if src.Origin != nil && src.Origin.Raw != "" {
-			body.Add(kvRow(locale.T("Origin"), src.Origin.Raw))
+			card.Add(locale.T("Origin"), src.Origin.Raw)
 		}
 		// Тег и подпись — разные строки: раньше их роль делило одно поле,
 		// и по обзору нельзя было понять, на что сошлётся правило.
 		if tag := src.Tag; tag != "" {
-			body.Add(kvRow(locale.T("Node tag"), tag))
+			card.Add(locale.T("Node tag"), tag)
 		}
 		if src.Name != "" {
-			body.Add(kvRow(locale.T("Name"), src.Name))
+			card.Add(locale.T("Name"), src.Name)
 		}
 		if src.Label != "" {
-			body.Add(kvRow(locale.T("Label"), src.Label))
+			card.Add(locale.T("Label"), src.Label)
 		}
-		body.Add(kvRow(locale.T("Enabled"), boolStr(src.Enabled)))
+		card.Add(locale.T("Enabled"), yesNo(src.Enabled))
 
 		// Диагностика fetch'а есть только у подписки: внешним владельцем
 		// состава больше никто не обладает. Остальным видам показываем их
@@ -97,14 +100,12 @@ func buildOverviewTab(presenter *wizardpresentation.WizardPresenter, sourceAt fu
 		// обновлять папку или цепочку неоткуда, и такая подпись отправляла
 		// бы пользователя искать кнопку, которой нет.
 		if src.Kind != corestate.SourceKindSubscription {
-			body.Add(widget.NewSeparator())
 			lbl := fynewidget.NewLabel(locale.T("Server source — meta is not collected (only fetched per subscription)."))
 			lbl.Importance = widget.LowImportance
 			lbl.Wrapping = fyne.TextWrapWord
 			body.Add(lbl)
 			if len(src.Nodes) > 0 {
-				body.Add(widget.NewSeparator())
-				body.Add(sectionHeader(sourceNodesHeader(src.Nodes)))
+				body.Add(fynewidget.NewSettingsBlock("", fynewidget.NewSettingsRow(sourceNodesHeader(src.Nodes), "", nil)))
 			}
 			appendStorageRecordSection(body, src)
 			body.Refresh()
@@ -113,7 +114,6 @@ func buildOverviewTab(presenter *wizardpresentation.WizardPresenter, sourceAt fu
 
 		meta := diagOf(&src)
 		if meta == nil {
-			body.Add(widget.NewSeparator())
 			lbl := fynewidget.NewLabel(locale.T("No meta yet — press Refresh to fetch this subscription."))
 			lbl.Importance = widget.LowImportance
 			lbl.Wrapping = fyne.TextWrapWord
@@ -124,27 +124,27 @@ func buildOverviewTab(presenter *wizardpresentation.WizardPresenter, sourceAt fu
 		}
 
 		// === Status (fetch history) ===
-		body.Add(kvRow(locale.T("Last status"), formatStatusBadge(meta)))
+		card.Add(locale.T("Last status"), formatStatusBadge(meta))
 		if at := meta.lastAttemptAt(); at != "" {
-			body.Add(kvRow(locale.T("Last fetched"),
-				fmt.Sprintf("%s (%s)", at, formatLastFetched(meta))))
+			card.Add(locale.T("Last fetched"),
+				fmt.Sprintf("%s (%s)", localTime(at), formatLastFetched(meta)))
 		}
 		if st := src.UpdateStatus; st != nil {
 			if st.HTTPStatusCode > 0 {
-				body.Add(kvRow(locale.T("HTTP status"), fmt.Sprintf("%d", st.HTTPStatusCode)))
+				card.Add(locale.T("HTTP status"), fmt.Sprintf("%d", st.HTTPStatusCode))
 			}
 			if st.RawBodyBytes > 0 {
-				body.Add(kvRow(locale.T("Body size"), humanizeBytes(st.RawBodyBytes)))
+				card.Add(locale.T("Body size"), humanizeBytes(st.RawBodyBytes))
 			}
 		}
 		if meta.nodesCount() > 0 {
-			body.Add(kvRow(locale.T("Nodes fetched"), formatNodesCount(meta, 0)))
+			card.Add(locale.T("Nodes fetched"), strconv.Itoa(meta.nodesCount()))
 		}
 		if c := meta.errorCount(); c > 0 {
-			body.Add(kvRow(locale.T("Error count"), fmt.Sprintf("%d", c)))
+			card.Add(locale.T("Error count"), fmt.Sprintf("%d", c))
 		}
 		if msg := meta.lastErrorMsg(); msg != "" {
-			body.Add(kvRow(locale.T("Last error"), locale.T(msg)))
+			card.Add(locale.T("Last error"), locale.T(msg))
 		}
 
 		// === Headers ===
@@ -155,23 +155,22 @@ func buildOverviewTab(presenter *wizardpresentation.WizardPresenter, sourceAt fu
 		hasHeaders := hdr.ProfileTitle != "" || hdr.ProfileUpdateIntervalHours > 0 ||
 			hdr.SupportURL != "" || hdr.ProfileWebPageURL != "" || hdr.ContentDispositionFilename != ""
 		if hasHeaders {
-			body.Add(widget.NewSeparator())
-			body.Add(sectionHeader(locale.T("Subscription metadata (HTTP headers)")))
+			card = addInfoCard(body, locale.T("Subscription metadata (HTTP headers)"))
 			if hdr.ProfileTitle != "" {
-				body.Add(kvRow(locale.T("Profile title"), hdr.ProfileTitle))
+				card.Add(locale.T("Profile title"), hdr.ProfileTitle)
 			}
 			if hdr.ProfileUpdateIntervalHours > 0 {
-				body.Add(kvRow(locale.T("Update interval"),
-					fmt.Sprintf("%dh", hdr.ProfileUpdateIntervalHours)))
+				card.Add(locale.T("Update interval"),
+					fmt.Sprintf("%dh", hdr.ProfileUpdateIntervalHours))
 			}
 			if hdr.SupportURL != "" {
-				body.Add(kvRow(locale.T("Support URL"), hdr.SupportURL))
+				card.Add(locale.T("Support URL"), hdr.SupportURL)
 			}
 			if hdr.ProfileWebPageURL != "" {
-				body.Add(kvRow(locale.T("Web page"), hdr.ProfileWebPageURL))
+				card.Add(locale.T("Web page"), hdr.ProfileWebPageURL)
 			}
 			if hdr.ContentDispositionFilename != "" {
-				body.Add(kvRow(locale.T("Content-Disposition filename"), hdr.ContentDispositionFilename))
+				card.Add(locale.T("Content-Disposition filename"), hdr.ContentDispositionFilename)
 			}
 		}
 
@@ -187,37 +186,35 @@ func buildOverviewTab(presenter *wizardpresentation.WizardPresenter, sourceAt fu
 		// обязан быть краток). Отдельной секцией, а не строкой в блоке
 		// заголовков: это обращение к пользователю, а не техническое поле.
 		if msg := providerAnnounceText(meta); msg != "" {
-			body.Add(widget.NewSeparator())
-			body.Add(sectionHeader(locale.T("Provider message")))
-			body.Add(kvRow(locale.T("Announcement"), msg))
+			card = addInfoCard(body, locale.T("Provider message"))
+			card.Add(locale.T("Announcement"), msg)
 			if a := meta.providerAnnounce(); a != nil && a.URL != "" {
-				body.Add(kvRow(locale.T("Announcement URL"), a.URL))
+				card.Add(locale.T("Announcement URL"), a.URL)
 			}
 		}
 
 		// === Quota ===
 		if ui := meta.userInfo(); ui != nil && (ui.TotalBytes > 0 || ui.ExpireUnix > 0) {
-			body.Add(widget.NewSeparator())
-			body.Add(sectionHeader(locale.T("Traffic quota")))
+			card = addInfoCard(body, locale.T("Traffic quota"))
 			if ui.TotalBytes > 0 {
 				used := ui.UploadBytes + ui.DownloadBytes
 				remaining := ui.TotalBytes - used
 				if remaining < 0 {
 					remaining = 0
 				}
-				body.Add(kvRow(locale.TN(1, "Used"), humanizeBytes(used)))
-				body.Add(kvRow(locale.T("Total"), humanizeBytes(ui.TotalBytes)))
-				body.Add(kvRow(locale.T("Remaining"), humanizeBytes(remaining)))
+				card.Add(locale.TN(1, "Used"), humanizeBytes(used))
+				card.Add(locale.T("Total"), humanizeBytes(ui.TotalBytes))
+				card.Add(locale.T("Remaining"), humanizeBytes(remaining))
 				if pct := quotaPercentage(meta); pct > 0 {
 					bar := widget.NewProgressBar()
 					bar.SetValue(pct)
-					body.Add(bar)
+					card.AddObject("", bar)
 				}
 			}
 			if ui.ExpireUnix > 0 {
 				expireAt := time.Unix(ui.ExpireUnix, 0)
-				body.Add(kvRow(locale.T("Expires"),
-					fmt.Sprintf("%s (%s)", expireAt.Format("2006-01-02 15:04"), formatExpire(meta))))
+				card.Add(locale.T("Expires"),
+					fmt.Sprintf("%s (%s)", expireAt.Format("2006-01-02 15:04"), formatExpire(meta)))
 			}
 		}
 
@@ -229,7 +226,6 @@ func buildOverviewTab(presenter *wizardpresentation.WizardPresenter, sourceAt fu
 		// записи не привязывается: обрезка капом, потери при merge,
 		// нерезолвнутые члены групп.
 		if reasons := fetchWarningTexts(src.UpdateStatus); len(reasons) > 0 {
-			body.Add(widget.NewSeparator())
 			if block := previewParseReasonsBlock(reasons); block != nil {
 				body.Add(block)
 			}
@@ -245,8 +241,7 @@ func buildOverviewTab(presenter *wizardpresentation.WizardPresenter, sourceAt fu
 		// он дублировал вкладку Preview хуже неё самой (без галок, без
 		// операций, без причин), а состав узнают там. Осталась строка счёта,
 		// и в ней неразобранные записи названы отдельным слагаемым.
-		body.Add(widget.NewSeparator())
-		body.Add(sectionHeader(sourceNodesHeader(src.Nodes)))
+		body.Add(fynewidget.NewSettingsBlock("", fynewidget.NewSettingsRow(sourceNodesHeader(src.Nodes), "", nil)))
 
 		// === Сырой ответ подписки по требованию ===
 		//
@@ -281,9 +276,6 @@ func buildOverviewTab(presenter *wizardpresentation.WizardPresenter, sourceAt fu
 // Раньше этот снапшот был вкладкой JSON; переехал сюда, когда вкладка JSON
 // стала показывать распакованный sing-box outbound.
 func appendStorageRecordSection(body *fyne.Container, src any) {
-	body.Add(widget.NewSeparator())
-	body.Add(sectionHeader(locale.T("Storage record (state.json)")))
-
 	text := ""
 	if b, err := json.MarshalIndent(src, "", "  "); err != nil {
 		text = err.Error()
@@ -299,32 +291,32 @@ func appendStorageRecordSection(body *fyne.Container, src any) {
 		entry.Object(),
 	))
 	entryScroll.SetMinSize(fyne.NewSize(0, 240))
-	body.Add(entryScroll)
+	body.Add(fynewidget.NewSettingsBlock(locale.T("Storage record (state.json)"), fynewidget.SettingsContent(entryScroll)))
 }
 
 // appendNodeOverview — сводка узла контейнера: его вид, тег, включённость и запись узла внутри контейнера в state.json. Полей
 // контейнера (ID, имя, состав) у узла нет — их и не показываем.
 func appendNodeOverview(body *fyne.Container, node corestate.Node) {
-	body.Add(sectionHeader(locale.T("Status")))
-	body.Add(kvRow(locale.T("Type"), sourceKindLabel(node.Kind)))
+	card := addInfoCard(body, locale.T("Status"))
+	card.Add(locale.T("Type"), sourceKindLabel(node.Kind))
 	if node.Origin != nil && node.Origin.Raw != "" {
-		body.Add(kvRow(locale.T("Origin"), node.Origin.Raw))
+		card.Add(locale.T("Origin"), node.Origin.Raw)
 	}
 	if tag := node.Tag; tag != "" {
-		body.Add(kvRow(locale.T("Node tag"), tag))
+		card.Add(locale.T("Node tag"), tag)
 	}
-	body.Add(kvRow(locale.T("Enabled"), boolStr(node.Enabled)))
+	card.Add(locale.T("Enabled"), yesNo(node.Enabled))
 	appendStorageRecordSection(body, node)
 }
 
-// sectionHeader — bold-section-header label.
-func sectionHeader(text string) *widget.Label {
-	l := widget.NewLabel(text)
+// sectionHeader — заголовок раздела, тем же видом, что у блока настроек.
+func sectionHeader(text string) *fynewidget.Label {
+	l := fynewidget.NewLabel(text)
 	l.TextStyle = uitheme.Heading
+	l.Importance = widget.LowImportance
 	return l
 }
 
-// kvRow — label "Key: Value" с соответствующим стилем.
 // providerAnnounceText — сообщение провайдера из метаданных источника; пусто,
 // если провайдер ничего не присылал.
 //
@@ -338,15 +330,27 @@ func providerAnnounceText(meta *sourceDiag) string {
 	return meta.providerAnnounce().AnnounceMessage()
 }
 
-func kvRow(key, value string) fyne.CanvasObject {
-	if value == "" {
-		value = "—"
+// addInfoCard добавляет блок сведений; строки кладут в отданный список.
+func addInfoCard(body *fyne.Container, title string) *fynewidget.InfoList {
+	block, list := fynewidget.NewInfoBlock(title)
+	body.Add(block)
+	return list
+}
+
+// localTime — время записи по часам этого компьютера; непонятное — как есть.
+func localTime(at string) string {
+	t, err := time.Parse(time.RFC3339, at)
+	if err != nil {
+		return at
 	}
-	keyLabel := fynewidget.NewLabel(key + ":")
-	keyLabel.Importance = widget.LowImportance
-	valueLabel := widget.NewLabel(value)
-	valueLabel.Wrapping = fyne.TextWrapBreak
-	return container.NewBorder(nil, nil, keyLabel, nil, valueLabel)
+	return t.Local().Format("2006-01-02 15:04")
+}
+
+func yesNo(on bool) string {
+	if on {
+		return locale.T("Yes")
+	}
+	return locale.T("No")
 }
 
 func boolStr(b bool) string {

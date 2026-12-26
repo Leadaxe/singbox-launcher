@@ -284,25 +284,25 @@ func writeTailscaleBody(node *wizardmodels.Node, ob map[string]interface{}) erro
 // перечитывание из узла. Отдельный тип по той же причине, что и awgBlock:
 // состояние блока живёт своей жизнью и перечитывается после Regen.
 type tailscaleBlock struct {
-	advExit  *widget.Check
+	advExit  *fynewidget.Switch
 	exitNode *widget.Entry
 	// acceptRts — «Accept routes» под строкой Exit node; от роли выхода не зависит.
-	acceptRts *widget.Check
-	taildrop  *widget.Check
+	acceptRts *fynewidget.Switch
+	taildrop  *fynewidget.Switch
 	// Настройки Taildrop записи узла (SPEC 179): действуют при разрешённом Taildrop.
-	commands   *widget.Check
-	autosave   *widget.Check
+	commands   *fynewidget.Switch
+	autosave   *fynewidget.Switch
 	doubleCopy *widget.Select
 	// doubleCopyRow скрыт, когда жеста нет: удалённая машина, платформа без него.
-	doubleCopyRow fyne.CanvasObject
+	doubleCopyRow *fynewidget.SettingsRow
 	// doubleCopyChoices — устройства работающего узла; ok=false — жеста нет.
 	doubleCopyChoices func() ([]corestate.TaildropPeer, bool)
 	// doubleCopyPeers — подпись варианта выбора → устройство.
 	doubleCopyPeers map[string]corestate.TaildropPeer
 	// exitRow — строка, которую гасит галка «быть выходом».
-	exitRow fyne.CanvasObject
+	exitRow *fynewidget.SettingsRow
 	// content — всё, что блок добавляет в форму, одним объектом.
-	content *fyne.Container
+	content *fynewidget.SettingsBlock
 	// syncing — идёт программная запись значений; обработчики не считают её
 	// правкой пользователя.
 	syncing bool
@@ -347,14 +347,14 @@ func newTailscaleBlock(
 		}
 	}
 	b.exitNode.OnChanged = func(string) { commit() }
-	b.advExit = widget.NewCheck(locale.T("Advertise this node as an exit node"), func(bool) {
+	b.advExit = fynewidget.NewSwitch(func(bool) {
 		b.syncExitRole()
 		commit()
 	})
 
-	b.acceptRts = widget.NewCheck(locale.T("Accept routes advertised by other nodes"), func(bool) { commit() })
+	b.acceptRts = fynewidget.NewSwitch(func(bool) { commit() })
 
-	b.taildrop = widget.NewCheck(locale.T("Allow Taildrop (send and receive files)"), func(bool) {
+	b.taildrop = fynewidget.NewSwitch(func(bool) {
 		b.syncTaildrop()
 		commit()
 	})
@@ -372,10 +372,10 @@ func newTailscaleBlock(
 			onApplied()
 		}
 	}
-	b.commands = widget.NewCheck(locale.T("Accept clipboard and links from my devices"), func(on bool) {
+	b.commands = fynewidget.NewSwitch(func(on bool) {
 		recordEdit(func(n *wizardmodels.Node) { n.DisableTaildropCommands = !on })
 	})
-	b.autosave = widget.NewCheck(locale.T("Save received files to Downloads"), func(on bool) {
+	b.autosave = fynewidget.NewSwitch(func(on bool) {
 		recordEdit(func(n *wizardmodels.Node) { n.DisableTaildropAutosave = !on })
 	})
 	b.doubleCopy = widget.NewSelect(nil, func(choice string) {
@@ -386,31 +386,30 @@ func newTailscaleBlock(
 			}
 		})
 	})
-	b.doubleCopyRow = container.NewBorder(nil, nil, widget.NewLabel(locale.T("Send double copy to")), nil, b.doubleCopy)
-	// Буфер, ссылки и Downloads — этого компьютера, узлу удалённой машины они ни к чему.
-	if remoteTarget {
-		b.commands.Hide()
-		b.autosave.Hide()
+	field := func(o fyne.CanvasObject) fyne.CanvasObject { return fynewidget.FixedWidth(sourceFieldWidth, o) }
+	b.doubleCopyRow = fynewidget.NewSettingsRow(locale.T("Send double copy to"), "", field(b.doubleCopy))
+	documented := func(name string, sw *fynewidget.Switch, url string) *fynewidget.SettingsRow {
+		row := fynewidget.NewSettingsRow(name, "", container.NewHBox(container.NewCenter(tailscaledoc.Button(url)), sw))
+		row.Switch = sw
+		return row
 	}
-
-	note := fynewidget.NewLabel(locale.T(tailscaleBlockNoteText))
-	note.Wrapping = fyne.TextWrapWord
-	note.Importance = widget.LowImportance
-
-	b.exitRow = container.NewBorder(nil, nil, widget.NewLabel(locale.T("Exit node")), tailscaledoc.Button(tailscaledoc.UseExitNodeURL), b.exitNode)
-	// Галка-переключатель роли стоит НАД тем, что от неё зависит: скрытая ею
-	// строка лежит ниже, и переключение не двигает саму галку под курсором.
-	b.content = container.NewVBox(
-		sectionHeader(locale.T("Tailscale")),
-		tailscaledoc.With(b.advExit, tailscaledoc.AdvertiseExitURL),
+	commands := fynewidget.NewSettingsRow(locale.T("Accept clipboard and links from my devices"), "", b.commands)
+	autosave := fynewidget.NewSettingsRow(locale.T("Save received files to Downloads"), "", b.autosave)
+	// Буфер, ссылки и Downloads — этого компьютера, узлу удалённой машины они ни к чему.
+	commands.Hidden, autosave.Hidden = remoteTarget, remoteTarget
+	b.exitRow = fynewidget.NewSettingsRow(locale.T("Exit node"), "", container.NewHBox(
+		container.NewCenter(tailscaledoc.Button(tailscaledoc.UseExitNodeURL)), field(b.exitNode)))
+	// Переключатель роли стоит НАД тем, что от него зависит: скрытая им
+	// строка лежит ниже, и переключение не двигает его из-под курсора.
+	b.content = fynewidget.NewSettingsBlock(locale.T("Tailscale"),
+		documented(locale.T("Advertise this node as an exit node"), b.advExit, tailscaledoc.AdvertiseExitURL),
 		b.exitRow,
-		tailscaledoc.With(b.acceptRts, tailscaledoc.SubnetRoutesURL),
-		tailscaledoc.With(b.taildrop, tailscaledoc.TaildropURL),
-		b.commands,
-		b.autosave,
+		documented(locale.T("Accept routes advertised by other nodes"), b.acceptRts, tailscaledoc.SubnetRoutesURL),
+		documented(locale.T("Allow Taildrop (send and receive files)"), b.taildrop, tailscaledoc.TaildropURL),
+		commands,
+		autosave,
 		b.doubleCopyRow,
-		note,
-	)
+	).WithNote(locale.T(tailscaleBlockNoteText))
 	return b
 }
 
@@ -452,10 +451,12 @@ func (b *tailscaleBlock) loadDoubleCopy(current *corestate.TaildropPeer) {
 		peers, supported = b.doubleCopyChoices()
 	}
 	if !supported {
-		b.doubleCopyRow.Hide()
+		b.doubleCopyRow.Hidden = true
+		b.content.Refresh()
 		return
 	}
-	b.doubleCopyRow.Show()
+	b.doubleCopyRow.Hidden = false
+	b.content.Refresh()
 	none := locale.T("Not selected")
 	options := []string{none}
 	b.doubleCopyPeers = map[string]corestate.TaildropPeer{}
@@ -503,9 +504,6 @@ func (b *tailscaleBlock) syncTaildrop() {
 // syncExitRole гасит строку чужого выхода, пока узел сам анонсируется
 // выходом: ядро обе роли разом не принимает (см. шапку файла).
 func (b *tailscaleBlock) syncExitRole() {
-	if b.advExit.Checked {
-		b.exitRow.Hide()
-		return
-	}
-	b.exitRow.Show()
+	b.exitRow.Hidden = b.advExit.Checked
+	b.content.Refresh()
 }

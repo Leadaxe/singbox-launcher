@@ -69,9 +69,6 @@ type ListRow struct {
 	// HoverOnly — выделение кнопок действий не открывает: выделено несколько
 	// строк, и действие у каждой читалось бы как общее.
 	HoverOnly bool
-	// Nested — строка внутри списка, у которой своего места в нём нет: стоит с
-	// отступом.
-	Nested bool
 
 	icon     fyne.Resource
 	lead     RowPart // подсказка и нажатие значка
@@ -544,14 +541,6 @@ func (d *listRowRenderer) leadWidth() float32 {
 	return listRowLead + listRowGap
 }
 
-// inset — левое поле строки.
-func (d *listRowRenderer) inset() float32 {
-	if d.r.Nested {
-		return listRowInset + listRowLead + listRowGap
-	}
-	return listRowInset
-}
-
 func (d *listRowRenderer) MinSize() fyne.Size {
 	h := listRowHeight
 	lines := fyne.MeasureText("M", theme.TextSize(), fyne.TextStyle{Bold: true}).Height +
@@ -569,7 +558,7 @@ func (d *listRowRenderer) MinSize() fyne.Size {
 		}
 	}
 	// Остальные действия в минимум не входят: они ложатся на место текста.
-	return fyne.NewSize(listRowInset+d.inset()+d.leadWidth()+listRowMinText+always+d.valueWidth(), h)
+	return fyne.NewSize(2*listRowInset+d.leadWidth()+listRowMinText+always+d.valueWidth(), h)
 }
 
 func (d *listRowRenderer) Layout(size fyne.Size) {
@@ -589,7 +578,7 @@ func (d *listRowRenderer) Layout(size fyne.Size) {
 		g.Move(fyne.NewPos(0, 0))
 		g.Resize(fyne.NewSize(listRowGrip, size.Height))
 	}
-	x := d.inset()
+	x := listRowInset
 	d.icon.Move(fyne.NewPos(x+(listRowLead-listRowIcon)/2, (size.Height-listRowIcon)/2))
 	d.icon.Resize(fyne.NewSquareSize(listRowIcon))
 	if b := d.r.leadAction; b != nil {

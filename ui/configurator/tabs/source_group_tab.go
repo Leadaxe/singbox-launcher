@@ -405,7 +405,7 @@ func (f *groupForm) Build() {
 
 	// Content формы автовыбора ставит на селект режима СВОЙ обработчик
 	// (видимость блока пула) — наш вешается после и зовёт его первым.
-	autoContent := f.autoForm.Content(nil, widget.NewLabel(locale.T("Auto-select mode")))
+	autoContent := f.autoForm.Content("", locale.T("Auto-select mode"))
 	syncMode := f.autoForm.ModeSelect.OnChanged
 	f.autoForm.ModeSelect.OnChanged = func(s string) {
 		if syncMode != nil {
@@ -414,9 +414,8 @@ func (f *groupForm) Build() {
 		f.changed()
 	}
 
-	f.settingsView = container.NewVBox(
-		chainFormRow(locale.T("Group name"), f.tagEntry),
-		widget.NewSeparator(),
+	f.settingsView = fynewidget.NewCards(
+		fynewidget.NewSettingsBlock("", sourceFieldRow(locale.T("Group name"), f.tagEntry)),
 		autoContent,
 	)
 	f.membersView = container.NewVBox(

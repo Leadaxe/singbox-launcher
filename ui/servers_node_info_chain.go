@@ -104,6 +104,7 @@ func addChainSection(ac *core.AppController, target core.CoreTarget, body *fyne.
 		return
 	}
 	chainBox := container.NewVBox()
+	body.Add(widget.NewSeparator())
 	body.Add(chainBox)
 
 	go func(chainTag string) {
@@ -131,7 +132,6 @@ func newChainErrLabel() *widget.Label {
 
 // buildChainSection рисует позиции и кнопку замера.
 func buildChainSection(ac *core.AppController, target core.CoreTarget, box *fyne.Container, win fyne.Window, info core.ChainInfo) {
-	box.Add(widget.NewSeparator())
 	box.Add(sectionHeader(locale.Tf("Chain positions (%d)", len(info.Positions))))
 
 	n := len(info.Positions)

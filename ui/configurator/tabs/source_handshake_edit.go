@@ -5,9 +5,9 @@ package tabs
 
 import (
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
 
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardmodels "singbox-launcher/ui/configurator/models"
@@ -62,9 +62,8 @@ func handshakeNote(r wizardbusiness.HandshakeRow) (text string, imp widget.Impor
 }
 
 type handshakeBlock struct {
-	content fyne.CanvasObject
+	content *fynewidget.SettingsRow
 	picker  *treepick.Picker
-	note    *widget.Label
 	none    string
 	row     wizardbusiness.HandshakeRow
 }
@@ -82,9 +81,7 @@ func newHandshakeBlock(win fyne.Window, onPick func(*wizardmodels.NodeLink)) *ha
 		}
 		onPick(link)
 	}
-	b.note = widget.NewLabel("")
-	b.note.Wrapping = fyne.TextWrapWord
-	b.content = container.NewVBox(widget.NewLabel(locale.T(handshakeTitleText)), b.picker.Widget(), b.note)
+	b.content = sourceFieldRow(locale.T(handshakeTitleText), b.picker.Widget())
 	return b
 }
 
@@ -102,8 +99,11 @@ func (b *handshakeBlock) show(r wizardbusiness.HandshakeRow) bool {
 	} else {
 		b.picker.Disable()
 	}
-	b.note.Importance = imp
-	b.note.SetText(text)
+	if imp == widget.MediumImportance {
+		imp = widget.LowImportance
+	}
+	b.content.Note.Importance = imp
+	b.content.SetNote(text)
 	b.content.Show()
 	return true
 }

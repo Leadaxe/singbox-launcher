@@ -360,6 +360,14 @@ func showEditPresetRefDialog(
 		servedRow.SetNote(presetServedNodesText(wizardbusiness.PresetServedNodes(model, tplPreset, vars), presetSource))
 	}
 
+	dnsOn := pr.IsDNSRuleEnabled()
+	if tplPreset.PresetHasDNSRule() {
+		row, sw := fynewidget.NewSwitchRow(locale.T("DNS part of the rule"),
+			locale.T("DNS requests that match this rule go the way the rule says. Off: only the traffic follows the rule."),
+			func(on bool) { dnsOn = on })
+		sw.SetChecked(dnsOn)
+		formContent.Add(fynewidget.NewSettingsBlock("", row))
+	}
 	// SPEC 185: настройки наборов — только у пресета с remote rule_set.
 	var srsOptionsForm *dialogs.RuleSetOptionsForm
 	if len(presetRefSRSEntries(pr, tplPreset)) > 0 {
@@ -473,6 +481,9 @@ func showEditPresetRefDialog(
 		newVars, _, _ := corestate.NormalizeRecordVarMap(working,
 			wizardtemplate.PresetRecordVarDecls(tplPreset), "")
 		pr.Vars = newVars
+		if dnsOn != pr.IsDNSRuleEnabled() {
+			pr.SetDNSRuleEnabled(dnsOn)
+		}
 		if srsOptionsForm != nil {
 			pr.SrsOptions = srsOptionsForm.Value()
 		}

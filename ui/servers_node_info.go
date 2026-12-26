@@ -60,7 +60,7 @@ func showNodeInfoWindow(ac *core.AppController, proxy api.ProxyInfo, cfgPath str
 	win := fyne.CurrentApp().NewWindow(
 		locale.Tf("Node: %s", proxy.DisplayOrName()))
 
-	body := container.NewVBox()
+	body, root := fynewidget.NewSections()
 
 	// Шапка: то, что видно в списке.
 	body.Add(sectionHeader(locale.T("General")))
@@ -103,7 +103,7 @@ func showNodeInfoWindow(ac *core.AppController, proxy api.ProxyInfo, cfgPath str
 		// Узла нет в конфиге: гонка перегенерации либо служебный outbound.
 		body.Add(widget.NewLabel(locale.T("This node is not present in the current config.json.")))
 		addWarnSection()
-		finishNodeInfoWindow(win, body)
+		finishNodeInfoWindow(win, root)
 		return
 	}
 
@@ -390,7 +390,7 @@ func showNodeInfoWindow(ac *core.AppController, proxy api.ProxyInfo, cfgPath str
 	jsonTab := nodeInfoJSONTab(ac, target, bound, proxy.Name, prettyNodeJSON(node.Raw))
 
 	tabs := container.NewAppTabs(
-		container.NewTabItem(locale.T("Details"), withScrollGutter(body)),
+		container.NewTabItem(locale.T("Details"), withScrollGutter(root)),
 	)
 	if networkTab != nil {
 		tabs.Append(container.NewTabItem(locale.T("Network"), networkTab))
@@ -544,7 +544,7 @@ func wheelScrollGutter(body fyne.CanvasObject, wheel *components.WheelThrough) *
 
 // finishNodeInfoWindow показывает окно без вкладок — используется, когда узла
 // нет в конфиге и показывать в JSON-вкладке нечего.
-func finishNodeInfoWindow(win fyne.Window, body *fyne.Container) {
+func finishNodeInfoWindow(win fyne.Window, body fyne.CanvasObject) {
 	win.SetContent(fynetooltip.AddWindowToolTipLayer(withScrollGutter(body), win.Canvas()))
 	win.Resize(fyne.NewSize(620, 400))
 	fynewidget.CenterOnScreen(win)
@@ -748,11 +748,7 @@ func poolSlotSubline(slot services.PoolSlot) fyne.CanvasObject {
 	return line
 }
 
-func sectionHeader(text string) *widget.Label {
-	l := widget.NewLabel(text)
-	l.TextStyle = uitheme.Heading
-	return l
-}
+func sectionHeader(text string) *fynewidget.Label { return fynewidget.SectionHeader(text) }
 
 // nodeInfoKeyColumnWidth — ширина колонки с названиями полей.
 //

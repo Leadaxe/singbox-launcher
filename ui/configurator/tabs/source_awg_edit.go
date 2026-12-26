@@ -389,16 +389,15 @@ func clearAWGSettings(node *wizardmodels.Node) error {
 // жизнью и переиспользуется двумя её местами — перестройкой раскладки и
 // обновлением после Regen.
 type awgBlock struct {
-	check   *widget.Check
+	check   *fynewidget.Switch
 	domain  *widget.Entry
 	browser *widget.Select
 	jc      *widget.Entry
 	jmin    *widget.Entry
 	jmax    *widget.Entry
-	note    *fynewidget.Label
 	rows    []fyne.CanvasObject
 	// content — всё, что блок добавляет в форму, одним объектом.
-	content *fyne.Container
+	content *fynewidget.SettingsBlock
 	// syncing — идёт программная запись значений; обработчики не считают её
 	// правкой пользователя.
 	syncing bool
@@ -424,10 +423,6 @@ func newAWGBlock(
 	b.jc = awgNumEntry()
 	b.jmin = awgNumEntry()
 	b.jmax = awgNumEntry()
-
-	b.note = fynewidget.NewLabel(locale.T(awgBlockNoteText))
-	b.note.Wrapping = fyne.TextWrapWord
-	b.note.Importance = widget.LowImportance
 
 	// Правка полей пишется в узел сразу, без отдельной кнопки: узел и так
 	// живёт в рабочей копии до Save окна, и вторая кнопка «применить» внутри
@@ -458,7 +453,7 @@ func newAWGBlock(
 	b.jmin.OnChanged = func(string) { commit() }
 	b.jmax.OnChanged = func(string) { commit() }
 
-	b.check = widget.NewCheck(locale.T("AmneziaWG obfuscation"), func(on bool) {
+	b.check = fynewidget.NewSwitch(func(on bool) {
 		if b.syncing {
 			return
 		}
@@ -486,30 +481,18 @@ func newAWGBlock(
 		commit()
 	})
 
-	// Одна строка на весь блок:
-	//
-	//	id [apteka.ru        ] ib [chrome ▾] jc [3] jmin [1] jmax [3]
-	//
-	// Тянется только домен — он один переменной длины. Остальное прижато к
-	// своему содержимому: числа узкие по своей разрядности (awgNumCell),
-	// выпадающий список — по подписи. В Border
-	// растягивается ровно центр, поэтому домен стоит там, а всё прочее ушло
-	// в правый край одной HBox-лентой.
 	// Имена полей AmneziaWG (id/ib/jc/jmin/jmax) — ключи протокола, а не
 	// подписи: ровно так они пишутся в .conf и в awg://. Перевод увёл бы
 	// подпись от того, что пользователь ищет в своём конфиге.
-	tail := container.NewHBox(
-		widget.NewLabel("ib"), b.browser, // l10n-exempt
-		widget.NewLabel("jc"), awgNumCell(b.jc, awgJCDigits), // l10n-exempt
-		widget.NewLabel("jmin"), awgNumCell(b.jmin, awgJSizeDigits), // l10n-exempt
-		widget.NewLabel("jmax"), awgNumCell(b.jmax, awgJSizeDigits), // l10n-exempt
-	)
 	b.rows = []fyne.CanvasObject{
-		// l10n-exempt
-		container.NewBorder(nil, nil, widget.NewLabel("id"), tail, b.domain),
-		b.note,
+		sourceFieldRow("id", b.domain),                                            // l10n-exempt
+		fynewidget.NewSettingsRow("ib", "", fynewidget.FitSelect(b.browser)),      // l10n-exempt
+		fynewidget.NewSettingsRow("jc", "", awgNumCell(b.jc, awgJCDigits)),        // l10n-exempt
+		fynewidget.NewSettingsRow("jmin", "", awgNumCell(b.jmin, awgJSizeDigits)), // l10n-exempt
+		fynewidget.NewSettingsRow("jmax", "", awgNumCell(b.jmax, awgJSizeDigits)), // l10n-exempt
 	}
-	b.content = container.NewVBox(append([]fyne.CanvasObject{b.check}, b.rows...)...)
+	b.content = fynewidget.NewSettingsBlock("", append([]fyne.CanvasObject{
+		fynewidget.NewSettingsRow(locale.T("AmneziaWG obfuscation"), locale.T(awgBlockNoteText), b.check)}, b.rows...)...)
 	return b
 }
 
@@ -579,6 +562,7 @@ func (b *awgBlock) setRowsVisible(on bool) {
 		}
 		row.Hide()
 	}
+	b.content.Refresh()
 }
 
 // awgDetourConflictNote — предупреждение для узла, у которого есть и detour,

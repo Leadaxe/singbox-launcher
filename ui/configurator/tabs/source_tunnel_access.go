@@ -4,16 +4,12 @@ import (
 	"encoding/json"
 	"strings"
 
-	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
-
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
-	"singbox-launcher/internal/uitheme"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
@@ -55,22 +51,17 @@ func tunnelAccessBlock(m *wizardmodels.WizardModel, link wizardmodels.NodeLink, 
 	debuglog.DebugLog("tunnelAccessBlock: node %q type %s", link.Tag, typ)
 	// Подписи переводятся на месте вызова: сканер l10n резолвит константы
 	// файла только в аргументе locale.T.
-	check := func(text, tip string, field *bool) fyne.CanvasObject {
-		c := ttwidget.NewCheck(text, func(on bool) { *field = on })
-		c.SetChecked(*field)
-		c.SetToolTip(tip)
-		return c
+	row := func(text, tip string, field *bool) fyne.CanvasObject {
+		r, sw := fynewidget.NewSwitchRow(text, tip, nil)
+		sw.Checked = *field
+		sw.OnChanged = func(on bool) { *field = on }
+		return r
 	}
-	title := widget.NewLabel(locale.T(tunnelAccessTitle))
-	title.TextStyle = uitheme.Heading
-	hint := fynewidget.NewLabel(locale.T(tunnelAccessHint))
-	hint.Wrapping = fyne.TextWrapWord
-	hint.Importance = widget.LowImportance
-	return container.NewVBox(title, hint,
-		check(locale.T(allowLocalText), locale.T(allowLocalTip), &node.AllowLocal),
-		check(locale.T(allowLanText), locale.T(allowLanTip), &node.AllowLan),
-		check(locale.T(allowGatewayText), locale.T(allowGatewayTip), &node.AllowGateway),
-	)
+	return fynewidget.NewSettingsBlock(locale.T(tunnelAccessTitle),
+		row(locale.T(allowLocalText), locale.T(allowLocalTip), &node.AllowLocal),
+		row(locale.T(allowLanText), locale.T(allowLanTip), &node.AllowLan),
+		row(locale.T(allowGatewayText), locale.T(allowGatewayTip), &node.AllowGateway),
+	).WithNote(locale.T(tunnelAccessHint))
 }
 
 // Подписи переключателя поля записи own_routes (SPEC 180, D-144).
@@ -95,27 +86,21 @@ func tunnelRoutesBlock(m *wizardmodels.WizardModel, link wizardmodels.NodeLink, 
 	if !tunnelIngressTypes[nodeBodyType(node)] {
 		return nil
 	}
-	title := widget.NewLabel(locale.T(ownRoutesTitle))
-	title.TextStyle = uitheme.Heading
 	notice := widget.NewLabel(locale.T(ownRoutesDefaultRoute))
 	notice.Wrapping = fyne.TextWrapWord
 	notice.Importance = widget.WarningImportance
 	takesAll := wireguardAnnouncesDefaultRoute(node)
-	showNotice := func(on bool) {
-		if on && takesAll {
-			notice.Show()
-		} else {
-			notice.Hide()
-		}
-	}
-	c := ttwidget.NewCheck(locale.T(ownRoutesText), func(on bool) {
+	noticeRow := fynewidget.SettingsContent(notice)
+	noticeRow.Hidden = !node.OwnRoutes || !takesAll
+	row, sw := fynewidget.NewSwitchRow(locale.T(ownRoutesText), locale.T(ownRoutesTip), nil)
+	block := fynewidget.NewSettingsBlock(locale.T(ownRoutesTitle), row, noticeRow)
+	sw.Checked = node.OwnRoutes
+	sw.OnChanged = func(on bool) {
 		node.OwnRoutes = on
-		showNotice(on)
-	})
-	c.SetChecked(node.OwnRoutes)
-	c.SetToolTip(locale.T(ownRoutesTip))
-	showNotice(node.OwnRoutes)
-	return container.NewVBox(title, c, notice)
+		noticeRow.Hidden = !on || !takesAll
+		block.Refresh()
+	}
+	return block
 }
 
 // wireguardAnnouncesDefaultRoute — среди allowed_ips пиров WireGuard-узла

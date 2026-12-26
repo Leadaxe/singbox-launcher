@@ -16,7 +16,6 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 	fynetooltip "github.com/dweymouth/fyne-tooltip"
-	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/configtypes"
@@ -460,8 +459,7 @@ func showSourceEditWindowAt(
 	if isFolderSource {
 		foldCheckKey = "Fold this folder into a group" // l10n-key
 	}
-	foldCheck := ttwidget.NewCheck(locale.T(foldCheckKey), nil)
-	foldCheck.SetToolTip(locale.T("Its nodes are replaced by a single entry in the directions list. Pick what to fold into on the Group tab."))
+	foldRow, foldCheck := fynewidget.NewSwitchRow(locale.T(foldCheckKey), locale.T("Its nodes are replaced by a single entry in the directions list. Pick what to fold into on the Group tab."), nil)
 
 	// Вкладка «Группа»: во что именно сворачивать. Отдельно от галки
 	// намеренно (S2) — галка отвечает на «сворачивать ли», а расклад с его
@@ -628,8 +626,7 @@ func showSourceEditWindowAt(
 	detourNone := locale.T("(none — direct)")
 	detourSelect := newDetourTreePicker(win, detourNone)
 	detourSelect.Title = locale.T("Detour server (chain)")
-	detourHint := widget.NewLabel(locale.T(sourceDetourHintText))
-	detourHint.Wrapping = fyne.TextWrapWord
+	detourRow := fynewidget.NewSettingsRow(detourSelect.Title, locale.T(sourceDetourHintText), fynewidget.FixedWidth(sourceFieldWidth, detourSelect.Widget()))
 	detourChoices := map[string]wizardbusiness.DetourChoice{}
 	detourOnChanged := func(sel string) {
 		p := srcRef()
@@ -822,7 +819,7 @@ func showSourceEditWindowAt(
 	// оставляло её без единственной своей настройки — имени. Веток три, и
 	// новый вид контейнера обязан заводить свою, а не доставаться ветке
 	// подписки по остаточному принципу.
-	settingsContent := container.NewVBox()
+	settingsContent := container.New(fynewidget.CardsLayout())
 	if inSubscription {
 		settingsContent.Add(subscriptionEditNote())
 		if trail := importRulesTrail(&scratch.Node); trail != nil {
@@ -833,10 +830,8 @@ func showSourceEditWindowAt(
 	// подсказка переменных». Он одинаков у подписки и папки по построению:
 	// тег-политика — свойство контейнера, а не источника состава.
 	tagPolicyBlock := func() {
-		settingsContent.Add(widget.NewLabel(locale.T("Tag prefix")))
-		settingsContent.Add(wheel.Wrap(prefixEntry))
-		settingsContent.Add(widget.NewLabel(locale.T("Tag postfix")))
-		settingsContent.Add(wheel.Wrap(postfixEntry))
+		settingsContent.Add(sourceFieldRow(locale.T("Tag prefix"), wheel.Wrap(prefixEntry)))
+		settingsContent.Add(sourceFieldRow(locale.T("Tag postfix"), wheel.Wrap(postfixEntry)))
 		// Список переменных — прямо под полями, а не за иконкой «?» и
 		// не в доках: их семь, они конкретны, и без них поля префикса —
 		// пустое приглашение угадывать. Подсказка одна на оба поля:
@@ -963,9 +958,7 @@ func showSourceEditWindowAt(
 	_ = originEditing
 
 	detourBlock := func() {
-		settingsContent.Add(widget.NewLabel(locale.T("Detour server (chain)")))
-		settingsContent.Add(detourSelect.Widget())
-		settingsContent.Add(detourHint)
+		settingsContent.Add(detourRow)
 	}
 
 	// Блок обфускации AmneziaWG (source_awg_edit.go). Живёт СРАЗУ ПОСЛЕ
@@ -1029,10 +1022,10 @@ func showSourceEditWindowAt(
 		handshakeUI.show(wizardbusiness.HandshakeRowOf(presenter.Model(), &scratch, folderID, nodeTagAtOpen, handshakeUI.none))
 		if handshakeUI.row.Applies && handshakeUI.row.Set && scratch.Detour == nil {
 			detourSelect.Disable()
-			detourHint.SetText(locale.T(handshakeBlocksDetourText))
+			detourRow.SetNote(locale.T(handshakeBlocksDetourText))
 		} else {
 			detourSelect.Enable()
-			detourHint.SetText(locale.T(sourceDetourHintText))
+			detourRow.SetNote(locale.T(sourceDetourHintText))
 		}
 	}
 	awgUI := newAWGBlock(func() *wizardmodels.Node { return &scratch.Node }, win, afterFormWrite)
@@ -1105,6 +1098,10 @@ func showSourceEditWindowAt(
 		}
 		return awgEditableNode(&scratch.Node)
 	}
+	// wrapCards — готовые блоки под слоем колеса.
+	wrapCards := func(o fyne.CanvasObject) fyne.CanvasObject {
+		return fynewidget.AsCards(wheel.Wrap(o))
+	}
 	rebuildSettingsLayout := func() {
 		settingsContent.Objects = settingsContent.Objects[:0]
 		// Вид — ОБЩИЙ для всего окна (`view`), а не пересчитанный по строке
@@ -1124,12 +1121,11 @@ func showSourceEditWindowAt(
 			// skip[] — состав папки принадлежит пользователю, сети за ним
 			// нет, и показывать настройки закачки, которой не будет, значит
 			// обещать несуществующее поведение.
-			settingsContent.Add(widget.NewLabel(locale.T("Folder name")))
-			settingsContent.Add(wheel.Wrap(nameEntry))
+			settingsContent.Add(sourceFieldRow(locale.T("Folder name"), wheel.Wrap(nameEntry)))
 			settingsContent.Add(widget.NewSeparator())
 			tagPolicyBlock()
 			settingsContent.Add(widget.NewSeparator())
-			settingsContent.Add(foldCheck)
+			settingsContent.Add(foldRow)
 			settingsContent.Add(widget.NewSeparator())
 			detourBlock()
 
@@ -1141,8 +1137,7 @@ func showSourceEditWindowAt(
 			// остался legacy-входом миграции (v6→v7 переносил его в Name/Tag) и
 			// новой записи не получает. Второе имя рядом с тегом только путало:
 			// правишь подпись — а в конфиге и в ссылках стоит тег.
-			settingsContent.Add(widget.NewLabel(locale.T("Node tag")))
-			settingsContent.Add(wheel.Wrap(nodeTagEntry))
+			settingsContent.Add(sourceFieldRow(locale.T("Node tag"), wheel.Wrap(nodeTagEntry)))
 			settingsContent.Add(widget.NewSeparator())
 			detourBlock()
 			refreshHandshake()
@@ -1166,7 +1161,7 @@ func showSourceEditWindowAt(
 			if tailscaleEditableNode(&scratch.Node) {
 				settingsContent.Add(widget.NewSeparator())
 				tsUI.load(&scratch.Node)
-				settingsContent.Add(wheel.Wrap(tsUI.content))
+				settingsContent.Add(wrapCards(tsUI.content))
 			}
 			if formUI := formUIFor(nodeFormEditableNode(&scratch.Node)); formUI != nil {
 				settingsContent.Add(widget.NewSeparator())
@@ -1176,7 +1171,7 @@ func showSourceEditWindowAt(
 			if awgVisibleFor() {
 				settingsContent.Add(widget.NewSeparator())
 				awgUI.load(&scratch.Node)
-				settingsContent.Add(wheel.Wrap(awgUI.content))
+				settingsContent.Add(wrapCards(awgUI.content))
 			} else if awgConflictsWithDetour() {
 				// Узел приехал С обфускацией И с detour — так бывает у ссылки
 				// от провайдера или у состояния, собранного до этой формы.
@@ -1236,8 +1231,7 @@ func showSourceEditWindowAt(
 			// До ревизии ветки auto не было вовсе, и она молча доставалась
 			// подписке: пользователь видел поле «Subscription URL» у группы,
 			// которая ничего не качает (дыра Д3).
-			settingsContent.Add(widget.NewLabel(locale.T("Node tag")))
-			settingsContent.Add(wheel.Wrap(nodeTagEntry))
+			settingsContent.Add(sourceFieldRow(locale.T("Node tag"), wheel.Wrap(nodeTagEntry)))
 			settingsContent.Add(widget.NewSeparator())
 			detourBlock()
 
@@ -1245,8 +1239,7 @@ func showSourceEditWindowAt(
 			// Неразобранная запись: тела нет, править нечего. Показываем то,
 			// что о ней известно, — тег и исходник; Detour ей неприменим
 			// типом (features/sources.md §Unsupported).
-			settingsContent.Add(widget.NewLabel(locale.T("Node tag")))
-			settingsContent.Add(wheel.Wrap(nodeTagEntry))
+			settingsContent.Add(sourceFieldRow(locale.T("Node tag"), wheel.Wrap(nodeTagEntry)))
 			settingsContent.Add(widget.NewSeparator())
 			settingsContent.Add(widget.NewLabel(locale.T("Origin")))
 			uriSizeRect := canvas.NewRectangle(color.Transparent)
@@ -1255,23 +1248,22 @@ func showSourceEditWindowAt(
 
 		case v.isSub:
 			// Подписка: URL + Tag prefix/postfix + свёртка + Detour.
-			settingsContent.Add(widget.NewLabel(locale.T("Subscription URL")))
-			settingsContent.Add(wheel.Wrap(urlEntry))
+			urlRow := fynewidget.NewSettingsRow(locale.T("Subscription URL"), "", nil)
+			urlRow.SetWide(wheel.Wrap(urlEntry))
+			settingsContent.Add(urlRow)
 			settingsContent.Add(widget.NewSeparator())
-			settingsContent.Add(sectionHeader(locale.T("Subscription identification")))
-			settingsContent.Add(wheel.Wrap(identityBlock.content))
+			settingsContent.Add(wrapCards(identityBlock.content))
 			settingsContent.Add(widget.NewSeparator())
 			tagPolicyBlock()
 			settingsContent.Add(widget.NewSeparator())
-			settingsContent.Add(foldCheck)
+			settingsContent.Add(foldRow)
 			settingsContent.Add(widget.NewSeparator())
 			detourBlock()
 
 		default:
 			// Вид, которого реестр не знает. Не молчим и не подсовываем чужую
 			// форму: показываем тег — единственное, что есть у всякой строки.
-			settingsContent.Add(widget.NewLabel(locale.T("Node tag")))
-			settingsContent.Add(wheel.Wrap(nodeTagEntry))
+			settingsContent.Add(sourceFieldRow(locale.T("Node tag"), wheel.Wrap(nodeTagEntry)))
 		}
 
 		// Раздел «Уведомления» — ПОСЛЕДНИМ блоком формы, под всеми
@@ -1293,6 +1285,7 @@ func showSourceEditWindowAt(
 			settingsContent.Add(widget.NewSeparator())
 			settingsContent.Add(warn)
 		}
+		settingsContent.Objects = fynewidget.GroupCards(settingsContent.Objects)
 		settingsContent.Refresh()
 	}
 	rebuildSettingsAfterDetour = rebuildSettingsLayout

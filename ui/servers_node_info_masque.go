@@ -103,6 +103,7 @@ func addMasqueSection(ac *core.AppController, target core.CoreTarget, body *fyne
 		return st, ok
 	}
 	box := container.NewVBox()
+	body.Add(widget.NewSeparator())
 	body.Add(box)
 	go func() {
 		st, ok := read()
@@ -143,7 +144,6 @@ func buildMasqueSection(read func() (services.MasqueStatus, bool), box *fyne.Con
 		}
 		rows.Refresh()
 	}
-	box.Add(widget.NewSeparator())
 	box.Add(container.NewBorder(nil, nil, container.NewHBox(sectionHeader(locale.T("Tunnel")), mark), nil, state))
 	box.Add(rows)
 	apply(initial)
