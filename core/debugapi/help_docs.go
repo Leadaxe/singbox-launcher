@@ -61,7 +61,12 @@ const (
 var (
 	enabledBody     = body(`{"enabled":false}`, must("enabled", "boolean", "true — on, false — off"))
 	dnsRuleKeyQuery = query("key", true, "key of the rule from GET /state/dns/rules, or its name")
-	targetQuery     = query("target", false, "where rules, the default route and DNS servers that led to it go: a Direction that is on or direct-out; omitted — the main Direction")
+	ruleQuery       = []helpParam{
+		query("num", false, "num of the rule from GET /state/rules"),
+		query("name", false, "name of an inline or srs rule"),
+		query("ref", false, "preset id of a preset rule"),
+	}
+	targetQuery = query("target", false, "where rules, the default route and DNS servers that led to it go: a Direction that is on or direct-out; omitted — the main Direction")
 )
 
 // Инструменты /diagnostics/* — у этого компьютера и у машины одни.
@@ -218,7 +223,7 @@ var endpointDocs = map[string]endpointDoc{
 			withEnabled(defaultTrue, ruleRecordFields)...),
 	},
 	"PATCH /state/rules": {
-		Description: "Replaces the whole rule list or appends to it. With mode replace every rule left out of the list is lost: read GET /state/rules first and send all of them back. For one rule use POST or DELETE, to switch one off — PATCH /state/rules/enabled. Answers {ok, diff_summary}." + noRebuild + schemaNote,
+		Description: "Replaces the whole rule list or appends to it. With mode replace every rule left out of the list is lost: read GET /state/rules first and send all of them back. To change one rule use PATCH /state/rule, to move it — POST /state/rules/move, to add or delete one — POST or DELETE, to switch one off — PATCH /state/rules/enabled. Answers {ok, diff_summary}. 422 — a rule with an outbound that does not exist or without a target, field rules[i].body.outbound; one that stood in the list before does not get in the way." + noRebuild + schemaNote,
 		Body: body(`{"mode":"append","rules":[{"kind":"inline","name":"Work","enabled":true,"body":{"domain_suffix":["corp.example"],"outbound":"direct-out"}}]}`,
 			must("mode", "string", "replace or append"),
 			must("rules", "array of rule records", "the same record as in POST /state/rules (kind, name, ref, num, body, vars, …), but enabled is false when omitted")),
@@ -316,6 +321,30 @@ var endpointDocs = map[string]endpointDoc{
 			query("ref", false, "preset id of a preset rule"),
 		},
 		Body: enabledBody,
+	},
+	"GET /state/rule": {
+		Description: "{rule: the saved record, can_move, preset (only for a ready rule): {title, always_on, rule_sets, dns_rule, vars: [{name, title, type, value, default, options, off_because}]}}. preset.vars — every field of the window of the rule; rule.vars holds only those that differ from the default. options — the only values it takes. off_because — the field does nothing until another one is on. rule_sets — srs_mode, update_interval_hours and download_detour apply. dns_rule — its DNS part is switched with PATCH /state/dns/rules/enabled?key=<dns_rule>. Exactly one of the parameters; 409 with nums — several match.",
+		Query:       ruleQuery,
+	},
+	"PATCH /state/rule": {
+		Description: "Changes one routing rule; only the fields sent are changed, the rest of the rule and the other rules stay. null — back to the default. Answers {ok, changed, rule}. A rule read with GET may be sent back; its kind, ref, id and num must stay. 422 with field: an outbound, a DNS server or a rule set file that does not exist, no conditions, a taken name; for a ready rule — a field its window does not have or a value not in options. 404 — no such rule, 409 with nums — several match. New rule sets are not downloaded by this call." + rebuiltNote + schemaNote,
+		Query:       ruleQuery,
+		Body: body(`{"body":{"domain_suffix":["youtube.com","ytimg.com"],"outbound":"proxy-out"}}`,
+			may("name", "string", "new name; only your own rule (inline, srs)"),
+			may("enabled", "boolean", "switch on or off; the fixed preset at the head of the list is always on"),
+			may("body", "object", "inline and srs: conditions and target, merged into the body key by key; a list is replaced whole, null removes a key. outbound takes the place of action and the other way round: {\"action\":\"reject\"} blocks. Rule sets — refs. A list of objects replaces the whole body: a rule of several parts, and the only form for a rule that already has them"),
+			may("vars", "object", "ready rule: its fields by name from preset.vars of GET /state/rule, strings, for example {\"outbound\":\"direct-out\"}; the fields not sent stay. A rule of several parts: only outbound, the Direction of the parts with \"@outbound\""),
+			may("dns", "object", "inline and srs, DNS for the domains of the rule, merged field by field: enabled with serverTag — a DNS server of its own (it must be on), or fixedIps — these addresses as the answer, one takes the place of the other; blockHttps (boolean) — no ECH"),
+			may("resolve", "object", "inline and srs, IP version: {\"strategy\": \"prefer_ipv4\" | \"prefer_ipv6\" | \"ipv4_only\" | \"ipv6_only\" | null}"),
+			may("srs_mode", "string", "a rule with rule sets: local — the launcher downloads them, remote — the core does; null — the common setting"),
+			may("update_interval_hours", "integer", "a rule with rule sets: update period, 0 — never, null — the common setting"),
+			may("download_detour", "string", "a rule with rule sets: outbound tag they are downloaded through, null — the common setting")),
+	},
+	"POST /state/rules/move": {
+		Description: "Moves one routing rule: the first matching rule wins. Answers {ok, changed, order: [{num, name or ref}]}: num of the moved rule and of some neighbours is new. 422 — a preset fixed at the head of the list; no rule stands above it. If such a preset has the field move_enabled, set it to \"true\" with PATCH /state/rule first." + rebuiltNote + schemaNote,
+		Body: body(`{"rule":"YouTube","after":null}`,
+			must("rule", "integer or string", "num of the rule from GET /state/rules, the name of your own rule or the id (ref) of a preset"),
+			must("after", "integer, string or null", "the rule it goes right after, the same way; null — to the first place it may take")),
 	},
 	"GET /state/dns/servers": {
 		Description: "{\"servers\":[{tag, index, kind, enabled, required, off_by, used_by: [{kind, name}], turn_off_needs_target, record}]} in the order of the list; with tag — {\"server\": {…}}. enabled — is it really on; off_by: server (itself), source (the preset rule that brings it is off), both. used_by — what needs the server: final, default_domain_resolver, dns_rule (key), rule, group, server, preset. turn_off_needs_target true — switching it off needs ?target=.",

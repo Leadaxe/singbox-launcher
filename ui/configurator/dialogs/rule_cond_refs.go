@@ -8,8 +8,6 @@ package dialogs
 import (
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -148,46 +146,21 @@ func (f *refsField) pickFile(ctx *ruleFormCtx) {
 	})
 }
 
-// ruleRefsHaveFile — среди ссылок есть набор-файл (SPEC 187: режим всегда
-// local, выбор режима заперт).
-func ruleRefsHaveFile(refs []string) bool {
-	for _, r := range refs {
-		r = strings.TrimSpace(r)
-		if srstag.IsFileRef(r) || srstag.IsAbsPath(r) {
-			return true
-		}
-	}
-	return false
-}
-
-// normalizeRuleSetRef приводит строку поля наборов к ссылке (SPEC 187):
-// абсолютный путь становится file://-ссылкой, а файл по file://-ссылке
-// проверяется — он должен существовать и быть набором своего формата. URL
-// возвращается как есть.
+// normalizeRuleSetRef — services.RuleSetRef с причиной отказа на языке окна.
 func normalizeRuleSetRef(line string) (string, error) {
-	ref := line
-	if srstag.IsAbsPath(line) {
-		r, err := srstag.FileRefFromPath(line)
-		if err != nil {
-			return "", ruleSetFileError(line, err)
-		}
-		ref = r
-	}
-	if !srstag.IsFileRef(ref) {
+	ref, err := services.RuleSetRef(line)
+	var bad *services.RuleSetRefError
+	switch {
+	case err == nil:
 		return ref, nil
+	case !errors.As(err, &bad):
+		return "", err
+	case errors.Is(err, services.ErrRuleSetFileMissing):
+		return "", fmt.Errorf("%s: %s", locale.T("Rule-set file not found"), bad.Path)
+	case errors.Is(err, services.ErrRuleSetFileFormat):
+		return "", fmt.Errorf("%s: %s", locale.T("Not a rule-set file (.srs or .json expected)"), bad.Path)
 	}
-	p, err := srstag.PathFromFileRef(ref)
-	if err != nil {
-		return "", ruleSetFileError(line, err)
-	}
-	path := filepath.FromSlash(p)
-	if info, statErr := os.Stat(path); statErr != nil || info.IsDir() {
-		return "", fmt.Errorf("%s: %s", locale.T("Rule-set file not found"), path)
-	}
-	if err := services.ValidateRuleSetFile(path, srstag.FormatFromRef(ref)); err != nil {
-		return "", fmt.Errorf("%s: %s", locale.T("Not a rule-set file (.srs or .json expected)"), path)
-	}
-	return ref, nil
+	return "", ruleSetFileError(bad.Path, err)
 }
 
 // ruleSetFileError — понятная ошибка пути набора.

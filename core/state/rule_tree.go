@@ -189,6 +189,25 @@ func walkRuleNode(node map[string]interface{}, path []int, fn func([]int, map[st
 	return true
 }
 
+// RuleHasNestedTarget — цель (outbound / action / method) стоит в под-правиле
+// группы: цель — только у корня (SPEC 188 §2).
+func RuleHasNestedTarget(body map[string]interface{}) bool {
+	found := false
+	WalkRuleTree(body, func(path []int, node map[string]interface{}, _ bool) bool {
+		if len(path) == 0 {
+			return true
+		}
+		for k := range node {
+			if IsRuleTargetKey(k) {
+				found = true
+				return false
+			}
+		}
+		return true
+	})
+	return found
+}
+
 // nodeRefs — ссылки простого узла в порядке записи; пустые выброшены.
 // Строка вместо списка читается как одна ссылка (терпимость к рукописному).
 func nodeRefs(node map[string]interface{}) []string {

@@ -39,6 +39,9 @@ func (s *Server) stateItemRows() []struct {
 		handle                       stateHandler
 	}{
 		{"PATCH", "/rules/enabled", ClassChange, "Switch one rule on or off (?num=|name=|ref=)", s.enabledWith(s.enableRule)},
+		{"GET", "/rule", ClassRead, "One routing rule with the fields of its window (?num=|name=|ref=)", s.ruleGet},
+		{"PATCH", "/rule", ClassChange, "Change one routing rule (?num=|name=|ref=)", s.rulePatch},
+		{"POST", "/rules/move", ClassChange, "Move a routing rule", s.ruleMove},
 		{"PATCH", "/servers/enabled", ClassChange, "Switch one server on or off (?tag=&folder=)", s.enabledWith(enableNode(state.SourceKindServer, "server"))},
 		{"POST", "/servers/copy", ClassChange, "Copy one server, its key stays here (?tag=&folder=)", s.serverCopy},
 		{"POST", "/folders/copy", ClassChange, "Copy a folder with its servers (?folder=)", s.folderCopy},
@@ -246,23 +249,15 @@ func switched(key string, view any, name string, on, changed bool) change {
 }
 
 func (s *Server) enableRule(st *state.State, q url.Values, on bool) (change, error) {
-	sel := stateedit.RuleSelector{Name: q.Get("name"), Ref: q.Get("ref")}
-	if raw := q.Get("num"); raw != "" {
-		n, err := strconv.Atoi(raw)
-		if err != nil {
-			return change{}, &stateedit.FieldError{Field: "num", Msg: "num must be an integer"}
-		}
-		sel.Num = &n
+	sel, err := ruleSelector(q)
+	if err != nil {
+		return change{}, err
 	}
 	rule, changed, err := stateedit.SetRuleEnabled(st, s.editTemplate(), sel, on)
 	if err != nil {
 		return change{}, err
 	}
-	name := rule.Name
-	if rule.Kind == state.RuleKindPreset {
-		name = rule.Ref
-	}
-	return switched("rule", rule, name, on, changed), nil
+	return switched("rule", rule, ruleTitle(rule), on, changed), nil
 }
 
 func enableNode(kind state.SourceKind, key string) enableOp {
