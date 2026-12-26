@@ -178,9 +178,9 @@ func NewApp(window fyne.Window, controller *core.AppController) *App {
 		app.remotePanel.AutoRefresh().SetTabActive(item == app.clashAPITab)
 		// Состояния WG/AWG-узлов — у панели на экране; после смены транспорта
 		// выше, чтобы опрос шёл в ядро своей области.
-		app.localPanel.EndpointPoll().SetTabActive(item == coreTabItem)
+		app.localPanel.SetTabActive(item == coreTabItem)
 		app.dashboard.SetTabActive(item == coreTabItem)
-		app.remotePanel.EndpointPoll().SetTabActive(item == app.clashAPITab)
+		app.remotePanel.SetTabActive(item == app.clashAPITab)
 		switch item {
 		case coreTabItem:
 			app.localPanel.RefreshEndpointStates(controller)
@@ -262,9 +262,9 @@ func NewApp(window fyne.Window, controller *core.AppController) *App {
 	// неактивна, а окно — видимо (режим -tray скроет его сам, дёрнув
 	// OnWindowHidden). Тикер поднимется при первом заходе на Remote.
 	app.remotePanel.AutoRefresh().SetWindowVisible(true)
-	app.localPanel.EndpointPoll().SetWindowVisible(true)
-	app.remotePanel.EndpointPoll().SetWindowVisible(true)
-	app.localPanel.EndpointPoll().SetTabActive(true)
+	app.localPanel.SetWindowVisible(true)
+	app.remotePanel.SetWindowVisible(true)
+	app.localPanel.SetTabActive(true)
 	app.dashboard.SetWindowVisible(true)
 	app.dashboard.SetTabActive(true)
 	app.localPanel.RefreshEndpointStates(controller)
@@ -292,9 +292,9 @@ func NewApp(window fyne.Window, controller *core.AppController) *App {
 				prevShown()
 			}
 			app.remotePanel.AutoRefresh().SetWindowVisible(true)
-			app.localPanel.EndpointPoll().SetWindowVisible(true)
+			app.localPanel.SetWindowVisible(true)
 			app.dashboard.SetWindowVisible(true)
-			app.remotePanel.EndpointPoll().SetWindowVisible(true)
+			app.remotePanel.SetWindowVisible(true)
 			// Тот же признак нужен страховке: диалог предела за скрытым окном
 			// остановил бы её цикл навсегда (SPEC 132 §6.2).
 			app.setWindowVisible(true)
@@ -305,9 +305,9 @@ func NewApp(window fyne.Window, controller *core.AppController) *App {
 				prevHidden()
 			}
 			app.remotePanel.AutoRefresh().SetWindowVisible(false)
-			app.localPanel.EndpointPoll().SetWindowVisible(false)
+			app.localPanel.SetWindowVisible(false)
 			app.dashboard.SetWindowVisible(false)
-			app.remotePanel.EndpointPoll().SetWindowVisible(false)
+			app.remotePanel.SetWindowVisible(false)
 			app.setWindowVisible(false)
 		}
 	}
