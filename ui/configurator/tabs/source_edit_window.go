@@ -2145,6 +2145,11 @@ func showSourceEditWindowAt(
 		}
 		emitted := wizardbusiness.SourceNodesAsBuilt(model, i)
 		text, status := renderUnpackedNodes(emitted.Nodes, wizardbusiness.TailscaleRemoteRootOf(model))
+		if !container && len(emitted.Nodes) == 1 {
+			// Авто-группа: состав подставит сборка, без него эмиттер группу не
+			// выпускает; показываем то же, что «Copy JSON» строки.
+			text, status = previewNodeJSON(emitted.Nodes[0]), ""
+		}
 		setJSONText(text)
 		jsonStatus.SetMarked(status)
 	}
