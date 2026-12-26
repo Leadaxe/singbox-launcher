@@ -12366,3 +12366,9 @@ endpoint/wireguard[тег]: setup wireguard: … failed to parse I3: unknown tag
 
 Кейсы: `node_build/handshake_ipv6_core_rc12`, `_core_rc13`, `_core_release`, `_no_own`,
 `_domain`; `authored/hard_chain_one_server_dropped`, `hard_internal_type_dropped`.
+
+## 267. Контракт 1.1.273 — текст отказа от ссылки у WireGuard с несколькими пирами (26.12.2026)
+
+`registry/protocols/wireguard.json`, `emit.refuse_when[].why`: русская фраза переведена на
+английский, её видит человек, когда копирует ссылку такого сервера. Условие (`peers`,
+`len_gt: 1`) и поведение прежние. Действий от L×Box не нужно.

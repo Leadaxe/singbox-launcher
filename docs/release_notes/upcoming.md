@@ -33,7 +33,7 @@
 - **The chain window no longer says that a rename breaks the positions of other chains**: they follow the new name.
 
 ### Technical / Internal
-- Contract 1.1.272.
+- Contract 1.1.273.
 
 ## RU
 ### Основное
@@ -66,4 +66,4 @@
 - **Окно цепочки больше не пишет, что переименование ломает позиции других цепочек**: они идут за новым именем.
 
 ### Техническое / Внутреннее
-- Контракт 1.1.272.
+- Контракт 1.1.273.
