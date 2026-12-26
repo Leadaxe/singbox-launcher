@@ -304,6 +304,7 @@ func sanitizeGraph(cache *ParsedCache, finalTags map[string]bool, static []json.
 		dropCoded(e, "handshake_detour_unavailable", map[string]string{"tag": e.tag, "target": e.handshakeDetour()}, why)
 	}
 
+	leftOut := &ringLosses{byTag: byTag, members: map[string][]ringLoss{}}
 	terminals, staticMembers := exitMap(static, entries)
 
 	// Fixpoint: каждое исправление может открыть следующее. Верхняя граница —
@@ -322,7 +323,7 @@ func sanitizeGraph(cache *ParsedCache, finalTags map[string]bool, static []json.
 		if pruneChainLeavesUnderGroups(entries, byTag, warn) {
 			changed = true
 		}
-		if breakDependencyCycle(entries, byTag, !changed, drop, dropDetourCarrier, dropHandshake, warn) {
+		if breakDependencyCycle(entries, byTag, !changed, drop, dropDetourCarrier, dropHandshake, leftOut.note, warn) {
 			changed = true
 		}
 		if !changed && dropHandshakeWithoutExit(entries, terminals, staticMembers, dropHandshake) {
@@ -352,6 +353,7 @@ func sanitizeGraph(cache *ParsedCache, finalTags map[string]bool, static []json.
 	}
 	losses.warnings = warnings
 	losses.dropped = dropped
+	losses.leftOut = leftOut.groups(cache.NodeOrigins)
 	return out, losses
 }
 
@@ -362,6 +364,7 @@ type graphLosses struct {
 	warnings []GraphWarning
 	dropped  map[string]string // тег снятой записи → почему
 	route    routeLosses
+	leftOut  []config.GroupLeftOut
 }
 
 // sanitizeEntryRefs — правила 1–3 для одной записи. Возвращает true, если
@@ -601,7 +604,7 @@ func walkRings(starts []*graphEntry, byTag map[string]*graphEntry, to string, cu
 // ссылки уже разобраны (calm); выброс записи
 // и опустевшая группа меняют граф сильнее, и на них обход останавливается.
 // true — что-то изменилось: фикспойнт вызовет снова, пока колец не останется.
-func breakDependencyCycle(entries []*graphEntry, byTag map[string]*graphEntry, calm bool, drop, dropDetourCarrier, dropHandshake func(*graphEntry, string), warn warnFunc) bool {
+func breakDependencyCycle(entries []*graphEntry, byTag map[string]*graphEntry, calm bool, drop, dropDetourCarrier, dropHandshake func(*graphEntry, string), note func(ring []graphRef, cut graphRef), warn warnFunc) bool {
 	left := map[*graphEntry]int{}
 	changed := false
 	ring := walkRings(entries, byTag, "", func(ring []graphRef) int {
@@ -625,12 +628,14 @@ func breakDependencyCycle(entries []*graphEntry, byTag map[string]*graphEntry, c
 		left[g]--
 		changed = true
 		warnMemberRing(breaks[0], warn)
+		note(ring, breaks[0])
 		return ringIndex(ring, breaks[0])
 	})
 	if ring == nil {
 		return changed
 	}
 	for _, found := range ringBreaks(ring) {
+		note(ring, found)
 		breakRing(found, drop, dropDetourCarrier, dropHandshake, warn)
 	}
 	return true

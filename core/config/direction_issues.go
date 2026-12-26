@@ -39,6 +39,9 @@ const (
 	DirectionFoldedFilter
 	// DirectionFoldedDefault — то же с сервером по умолчанию.
 	DirectionFoldedDefault
+	// DirectionLeftOut — часть серверов в него не вошла: они сами подключаются
+	// через него. Ставит build.DirectionIssues, в отчёте своя запись.
+	DirectionLeftOut
 )
 
 // DirectionIssue — одна невыполненная настройка.
@@ -50,6 +53,7 @@ type DirectionIssue struct {
 	Folder  string   // имя папки или подписки
 	Group   string   // чем она стоит в конфиге
 	Left    []string // что осталось в Направлении без серверов
+	LeftOut GroupLeftOut
 }
 
 // Text — причина словами: по-английски (Debug API) или на языке окна.
@@ -63,6 +67,8 @@ func (i DirectionIssue) Text(localized bool) string {
 		return linkText(issueBadFilterText, i.Tag, i.Pattern)
 	case DirectionBadDefault:
 		return linkText(issueBadDefaultText, i.Tag, i.Pattern)
+	case DirectionLeftOut:
+		return i.LeftOut.Text(localized)
 	case DirectionFoldedDefault:
 		return linkText(issueFoldedDefaultText, i.Tag, i.Server, i.Folder, i.Group)
 	}

@@ -286,6 +286,7 @@ type BrokenMember struct {
 // FillBrokenMembers называет в list членов без цели.
 func FillBrokenMembers(st *state.State, td *template.TemplateData, list []NodeDetail) {
 	targets := newMemberTargets(st, td)
+	leftOut := build.MembersLeftOut(st, td)
 	for i := range list {
 		for _, m := range list[i].Members {
 			why := ""
@@ -297,12 +298,19 @@ func FillBrokenMembers(st *state.State, td *template.TemplateData, list []NodeDe
 					at.FolderID = list[i].FolderID // свой контейнер группы
 				}
 				why = targets.problem(at)
+				if via := leftOut[build.MemberOf{Group: groupLink(&list[i]), Member: configtypes.NodeLink{FolderID: at.FolderID, Tag: at.Tag}}]; why == "" && via != "" && at.AddressesNode() {
+					why = fmt.Sprintf("it connects through this group itself (detour %q): choose another detour for it if you need it here", via)
+				}
 			}
 			if why != "" {
 				list[i].BrokenMembers = append(list[i].BrokenMembers, BrokenMember{m, why})
 			}
 		}
 	}
+}
+
+func groupLink(v *NodeDetail) configtypes.NodeLink {
+	return configtypes.NodeLink{FolderID: v.FolderID, Tag: v.Tag}
 }
 
 // groupMembers проверяет присланный состав и приводит его к форме записи. Член,

@@ -95,6 +95,9 @@ type EmissionWarning struct {
 	// остаётся запасным текстом (лог, строка Sources).
 	Code   string
 	Params map[string]string
+	// LeftOut — все серверы, которых не взяла эта авто-группа, потому что они
+	// подключаются через неё; один на записи всех этих серверов.
+	LeftOut *GroupLeftOut
 }
 
 // registryWarningText — текст кода реестра на текущем языке UI с
