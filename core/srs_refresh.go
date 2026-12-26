@@ -12,6 +12,7 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -21,6 +22,7 @@ import (
 	"github.com/muhammadmuzzammil1998/jsonc"
 
 	"singbox-launcher/core/build"
+	"singbox-launcher/core/debugapi"
 	"singbox-launcher/core/services"
 	"singbox-launcher/core/state"
 	"singbox-launcher/core/template"
@@ -78,6 +80,8 @@ type srsRefreshOpts struct {
 	onlyMissing bool
 	// ignoreBackoff — не учитывать паузу после неудачи (повтор, VPN-событие).
 	ignoreBackoff bool
+	// force — качать всё, не глядя на период: просьба человека.
+	force bool
 }
 
 // srsRefreshResult — итог обхода.
@@ -85,6 +89,7 @@ type srsRefreshResult struct {
 	appeared int // файлов не было — появились (конфиг стоит пересобрать)
 	updated  int // существующие файлы заменены
 	failed   int
+	failures []debugapi.RuleSetFailure
 }
 
 // refreshFiles качает наборы плана: отсутствующие всегда, существующие —
@@ -104,8 +109,8 @@ func (t *srsRefreshTracker) refreshFiles(ctx context.Context, fetches []build.Ru
 		// SPEC 187: file://-набор сверяется с исходником на каждом обходе —
 		// сравнение размера и времени бесплатно, период к нему не применяется
 		// (0 по-прежнему выключает автообновление).
-		stale := exists && !opts.onlyMissing && f.IntervalHours > 0 &&
-			(srstag.IsFileRef(f.URL) || now.Sub(mod) >= time.Duration(f.IntervalHours)*time.Hour)
+		stale := exists && !opts.onlyMissing && (opts.force || f.IntervalHours > 0 &&
+			(srstag.IsFileRef(f.URL) || now.Sub(mod) >= time.Duration(f.IntervalHours)*time.Hour))
 		if exists && !stale {
 			continue
 		}
@@ -139,6 +144,7 @@ func (t *srsRefreshTracker) refreshFiles(ctx context.Context, fetches []build.Ru
 			switch {
 			case err != nil:
 				res.failed++
+				res.failures = append(res.failures, debugapi.RuleSetFailure{URL: j.fetch.URL, Error: err.Error()})
 				debuglog.WarnLog("srs refresh: %s: %v (previous file kept)", j.fetch.URL, err)
 			case !j.exists:
 				res.appeared++
@@ -260,6 +266,30 @@ func (ac *AppController) machineRuleSetsNewer(machineID, configPath string) bool
 // файлы — дело Deploy (сравнение по SHA-256).
 func (ac *AppController) RefreshMachineRuleSets(machineID string) {
 	ac.refreshMachineRuleSets(machineID, srsSweepDeadline, srsRefreshOpts{})
+}
+
+// UpdateRuleSetsNow качает заново все наборы профиля: этого компьютера
+// (machineID "") или машины. Наборы машины зальёт её Deploy.
+func (ac *AppController) UpdateRuleSetsNow(machineID string) (debugapi.RuleSetsUpdate, error) {
+	if ac == nil || ac.FileService == nil || ac.ctx == nil {
+		return debugapi.RuleSetsUpdate{}, errors.New("launcher is not initialized")
+	}
+	fetches, dir, err := ac.ruleSetPlan(machineID)
+	if err != nil {
+		return debugapi.RuleSetsUpdate{}, err
+	}
+	ctx, cancel := context.WithTimeout(ac.ctx, srsSweepDeadline)
+	defer cancel()
+	res := ac.autoUpdate.ruleSets.refreshFiles(ctx, fetches, dir, srsRefreshOpts{ignoreBackoff: true, force: true})
+	if machineID == "" {
+		if res.appeared > 0 && ac.StateService != nil {
+			ac.markConfigOutdated()
+		}
+		if res.appeared+res.updated > 0 {
+			ac.noteRuleSetsUpdated()
+		}
+	}
+	return debugapi.RuleSetsUpdate{Total: len(fetches), Added: res.appeared, Updated: res.updated, Failed: res.failures}, nil
 }
 
 func (ac *AppController) refreshMachineRuleSets(machineID string, deadline time.Duration, opts srsRefreshOpts) srsRefreshResult {

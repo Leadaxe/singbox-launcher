@@ -364,6 +364,8 @@ func (ac *AppController) enableDebugAPIGroups(s *debugapi.Server) {
 		s.EnableDaemon(df)
 	}
 	s.EnableStateCopies(func() debugapi.StateCopies { return ac.StateCopies })
+	s.EnableStateEdits(func() debugapi.StateEdits { return ac.StateEdits })
+	s.EnableLauncherActions(ac.debugAPILauncherActions())
 	s.EnableMixinPreview(ac.configBeforeMixins)
 	s.EnableRuleSets(ac.FindInRuleSets)
 	// Инспектор окон Fyne: стек overlay-ев и фокус, аварийная очистка

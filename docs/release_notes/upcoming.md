@@ -8,6 +8,9 @@
 - **Handshake detour of a WARP server with an IPv6 address** works on core `1.15.0-lx.1-rc.13` or newer, installed by hand; the server needs an IPv6 address of its own.
 - **AI chat and Debug API: a change of the default DNS server, of the DNS strategy or of the resolver of server addresses made with the whole DNS section now works.** Before, the answer was “done”, but the config kept the old choice if it had been saved in the Configurator. Reading the section now shows what the config is built with.
 - **The assistant is told that importing a record of a subscription or a folder you already have replaces all its settings.** The example in its reference suggested a short record, which would erase the prefix, the update interval, the group and the HWID.
+- **AI chat and Debug API can change what only the windows could.** For this computer and for a remote machine: the address, update interval, prefix, group, detour, identity and import rules of a subscription; the name, prefix, group and detour of a folder; the order of sources, servers in a folder and Directions; the Default direction; deleted Directions of the template; the settings of WireGuard, OpenVPN, OpenConnect and Tailscale servers, a saved Tailscale exit node, the certificate of an OpenConnect server; a download of rule sets now; clearing the DNS cache. Rules and chains follow a renamed group, as in the window.
+- **Common settings through the Debug API:** auto-update and defaults of subscriptions, device ID, ping test, language and translations, Dock icon, start with Windows, stop of the VPN on quit, a download of the template. For machines — their order, secret and import from another copy of the launcher.
+- **A system or architecture of a machine changed through the Debug API now reaches its config.** Before, the build kept the one saved in the settings of the machine.
 
 ### Technical / Internal
 - Contract 1.1.272.
@@ -18,6 +21,9 @@
 - **Handshake detour у сервера WARP с адресом IPv6** работает на ядре `1.15.0-lx.1-rc.13` или новее, поставленном руками; серверу нужен собственный адрес IPv6.
 - **AI-чат и Debug API: смена сервера DNS по умолчанию, стратегии DNS или резолвера адресов серверов через раздел DNS целиком теперь действует.** Раньше ответ был «готово», а в конфиге оставался прежний выбор, если его сохранил Конфигуратор. Чтение раздела теперь показывает то, с чем собирается конфиг.
 - **Помощница знает: импорт записи подписки или папки, которая у вас уже есть, заменяет все её настройки.** Пример в её справке подсказывал короткую запись, а с ней пропали бы префикс, период обновления, группа и HWID.
+- **AI-чат и Debug API умеют менять то, что раньше меняли только окна.** На этом компьютере и на удалённой машине: адрес, период обновления, префикс, группу, detour, идентификацию и правила импорта подписки; имя, префикс, группу и detour папки; порядок источников, серверов в папке и Направлений; Default direction; удалённые Направления шаблона; настройки серверов WireGuard, OpenVPN, OpenConnect и Tailscale, сохранённый выход Tailscale, сертификат сервера OpenConnect; загрузку наборов правил сейчас; сброс кэша DNS. Правила и цепочки идут за переименованной группой, как в окне.
+- **Общие настройки через Debug API:** автообновление и умолчания подписок, ID устройства, проверка серверов, язык и переводы, значок в Dock, запуск вместе с Windows, остановка VPN при выходе, загрузка шаблона. У машин — их порядок, секрет и перенос из другой копии лаунчера.
+- **Система или архитектура машины, изменённая через Debug API, теперь доходит до её конфига.** Раньше сборка брала прежнюю из настроек машины.
 
 ### Техническое / Внутреннее
 - Контракт 1.1.272.
