@@ -6708,9 +6708,6 @@
   "Connected · since %s": {
     "value": "Подключено · с %s"
   },
-  "How the paired auto group picks a node. The line under the mode says how the selected mode works.": {
-    "value": "Как парная автогруппа выбирает узел. Строка под режимом говорит, как работает выбранный."
-  },
   "load balance pool": {
     "value": "пул балансировки"
   },

@@ -819,7 +819,7 @@ func showSourceEditWindowAt(
 	// оставляло её без единственной своей настройки — имени. Веток три, и
 	// новый вид контейнера обязан заводить свою, а не доставаться ветке
 	// подписки по остаточному принципу.
-	settingsContent := container.New(layout.NewCustomPaddedVBoxLayout(theme.InnerPadding()))
+	settingsContent := container.New(fynewidget.CardsLayout())
 	if inSubscription {
 		settingsContent.Add(subscriptionEditNote())
 		if trail := importRulesTrail(&scratch.Node); trail != nil {
@@ -1098,6 +1098,10 @@ func showSourceEditWindowAt(
 		}
 		return awgEditableNode(&scratch.Node)
 	}
+	// wrapCards — готовые блоки под слоем колеса.
+	wrapCards := func(o fyne.CanvasObject) fyne.CanvasObject {
+		return fynewidget.AsCards(wheel.Wrap(o))
+	}
 	rebuildSettingsLayout := func() {
 		settingsContent.Objects = settingsContent.Objects[:0]
 		// Вид — ОБЩИЙ для всего окна (`view`), а не пересчитанный по строке
@@ -1157,17 +1161,17 @@ func showSourceEditWindowAt(
 			if tailscaleEditableNode(&scratch.Node) {
 				settingsContent.Add(widget.NewSeparator())
 				tsUI.load(&scratch.Node)
-				settingsContent.Add(wheel.Wrap(tsUI.content))
+				settingsContent.Add(wrapCards(tsUI.content))
 			}
 			if formUI := formUIFor(nodeFormEditableNode(&scratch.Node)); formUI != nil {
 				settingsContent.Add(widget.NewSeparator())
 				formUI.load(&scratch.Node)
-				settingsContent.Add(formUI.content) // уже из блоков, см. sourceSettingsCards
+				settingsContent.Add(formUI.content)
 			}
 			if awgVisibleFor() {
 				settingsContent.Add(widget.NewSeparator())
 				awgUI.load(&scratch.Node)
-				settingsContent.Add(wheel.Wrap(awgUI.content))
+				settingsContent.Add(wrapCards(awgUI.content))
 			} else if awgConflictsWithDetour() {
 				// Узел приехал С обфускацией И с detour — так бывает у ссылки
 				// от провайдера или у состояния, собранного до этой формы.
@@ -1248,7 +1252,7 @@ func showSourceEditWindowAt(
 			urlRow.SetWide(wheel.Wrap(urlEntry))
 			settingsContent.Add(urlRow)
 			settingsContent.Add(widget.NewSeparator())
-			settingsContent.Add(fynewidget.NewSettingsBlock(locale.T("Subscription identification"), fynewidget.SettingsContent(wheel.Wrap(identityBlock.content))))
+			settingsContent.Add(wrapCards(identityBlock.content))
 			settingsContent.Add(widget.NewSeparator())
 			tagPolicyBlock()
 			settingsContent.Add(widget.NewSeparator())
@@ -1281,7 +1285,7 @@ func showSourceEditWindowAt(
 			settingsContent.Add(widget.NewSeparator())
 			settingsContent.Add(warn)
 		}
-		settingsContent.Objects = sourceSettingsCards(settingsContent.Objects)
+		settingsContent.Objects = fynewidget.GroupCards(settingsContent.Objects)
 		settingsContent.Refresh()
 	}
 	rebuildSettingsAfterDetour = rebuildSettingsLayout

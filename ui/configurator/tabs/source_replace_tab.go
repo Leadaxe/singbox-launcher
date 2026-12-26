@@ -20,7 +20,6 @@ import (
 	"strings"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core/state"
@@ -74,9 +73,6 @@ func newReplaceTab(model *wizardmodels.WizardModel, sourceAt func() int, onChang
 	t.tagEntry.SetPlaceHolder(locale.T("Group tag"))
 	t.autoForm = autogroupform.New(replaceAutoChoices(model))
 
-	hint := widget.NewLabel(locale.T("The source arrives as one entry instead of every node. Its nodes stay in the config as that group's members."))
-	hint.Wrapping = fyne.TextWrapWord
-
 	t.tagsLabel = fynewidget.NewLabel("")
 	t.tagsLabel.Wrapping = fyne.TextWrapWord
 	t.tagsLabel.Importance = widget.LowImportance
@@ -89,18 +85,15 @@ func newReplaceTab(model *wizardmodels.WizardModel, sourceAt func() int, onChang
 	t.takenLabel.Importance = widget.WarningImportance
 	t.takenLabel.Hide()
 
-	autoModeLabel := widget.NewLabel(locale.T("Auto-select mode"))
-	t.autoBlock = container.NewVBox(
-		widget.NewSeparator(),
-		t.autoForm.Content(nil, autoModeLabel),
-	)
-
-	t.content = container.NewVBox(
-		hint,
-		autogroupform.TextRow(locale.T("Fold into"), t.modeSelect),
-		autogroupform.TextRow(locale.T("Tag"), t.tagEntry),
-		t.tagsLabel,
-		t.takenLabel,
+	t.autoBlock = fynewidget.AsCards(t.autoForm.Content("", locale.T("Auto-select mode")))
+	t.content = fynewidget.NewCards(
+		fynewidget.NewNote(locale.T("The source arrives as one entry instead of every node. Its nodes stay in the config as that group's members.")),
+		fynewidget.NewSettingsBlock("",
+			autogroupform.TextRow(locale.T("Fold into"), t.modeSelect),
+			autogroupform.TextRow(locale.T("Tag"), t.tagEntry),
+			fynewidget.SettingsContent(t.tagsLabel),
+			fynewidget.SettingsContent(t.takenLabel),
+		),
 		t.autoBlock,
 	)
 

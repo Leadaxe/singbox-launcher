@@ -24,7 +24,6 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core/config"
@@ -220,7 +219,7 @@ func newNodeFormBlock(
 	b.form = form
 	_, ob := nodeFormBodyOf(nodeRef())
 	b.title = sectionHeader(nodeFormTitle(scheme, ob))
-	b.content = newSourceCards(layout.NewVBoxLayout(),
+	b.content = fynewidget.NewCards(
 		b.title,
 		form.Object(),
 		b.status,

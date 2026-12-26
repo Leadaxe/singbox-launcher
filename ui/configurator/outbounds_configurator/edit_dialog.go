@@ -122,7 +122,7 @@ func ShowEditDialog(
 	// включает парную группу `<tag>-auto`, настройки которой живут на
 	// отдельной вкладке. Смешивать это с типом записи было бы неверно —
 	// у Направления тип всегда selector.
-	autoTwinCheck := widget.NewCheck(locale.T("Add auto-select (paired <tag>-auto group)"), nil)
+	autoTwinCheck := fynewidget.NewSwitch(nil)
 	autoTwinCheck.SetChecked(displayBody != nil && displayBody.Auto != nil)
 
 	// SPEC 104: Направление с автогруппой — та же настройка urltest, только
@@ -359,9 +359,6 @@ func ShowEditDialog(
 	// `<tag>-auto`. Виджеты и разметка живут в autogroupform: та же форма
 	// нужна вкладке «Группа» свёрнутой подписки, и вторая её реализация
 	// разъехалась бы с этой на первой же правке.
-	autoModeLabel := ttwidget.NewLabel(locale.T("Auto-select mode"))
-	autoModeLabel.SetToolTip(locale.T("How the paired auto group picks a node. The line under the mode says how the selected mode works."))
-
 	autoForm := autogroupform.New(autogroupform.Choices{
 		Interval:  autogroupform.VarChoices{Labels: intervalLabels, LabelToValue: intervalLabelToValue},
 		Tolerance: autogroupform.VarChoices{Labels: toleranceLabels, LabelToValue: toleranceLabelToValue},
@@ -371,13 +368,7 @@ func ShowEditDialog(
 		autoForm.Load(displayBody.Auto)
 	}
 
-	// Подсказка ОБЯЗАНА переноситься: у Label без Wrapping минимальная
-	// ширина равна длине строки, и она растягивает всё содержимое — поля
-	// уезжают за правый край окна.
-	autoHint := widget.NewLabel(locale.T(outboundAutoTabHintText))
-	autoHint.Wrapping = fyne.TextWrapWord
-
-	autoTabContent := autoForm.Content(autoHint, autoModeLabel)
+	autoTabContent := autoForm.Content(locale.T(outboundAutoTabHintText), locale.T("Auto-select mode"))
 
 	templateAndTarget := func() (*template.TemplateData, template.TargetSpec) {
 		if editPresenter != nil {
@@ -602,17 +593,23 @@ func ShowEditDialog(
 
 	// Колесо над полями двигает форму; список других тегов листается сам.
 	wheel := components.NewWheelThrough()
-	form := container.NewVBox(
-		widget.NewLabel(locale.T("Tag")),
-		wheel.Wrap(tagEntry),
-		autoTwinCheck,
-		widget.NewLabel(locale.T("Node filter (regular expression body; empty = every node)")),
-		wheel.Wrap(filterValBox),
-		widget.NewLabel(locale.T("Default node (regular expression; first match wins)")),
-		wheel.Wrap(container.NewBorder(nil, nil, defKeyLabel, nil, defValEntry)),
-		widget.NewLabel(locale.T("Extra options offered in the picker")),
-		container.NewHBox(directCheck, blockCheck),
-		scrollOther,
+	wideRow := func(name string, field fyne.CanvasObject) fyne.CanvasObject {
+		row := fynewidget.NewSettingsRow(name, "", nil)
+		row.SetWide(field)
+		return row
+	}
+	form := fynewidget.NewCards(
+		fynewidget.NewSettingsBlock("",
+			fynewidget.NewSettingsRow(locale.T("Tag"), "", fynewidget.FixedWidth(autogroupform.FieldWidth, wheel.Wrap(tagEntry))),
+			fynewidget.NewSettingsRow(locale.T("Add auto-select (paired <tag>-auto group)"), "", autoTwinCheck),
+		),
+		fynewidget.NewSettingsBlock("",
+			wideRow(locale.T("Node filter (regular expression body; empty = every node)"), wheel.Wrap(filterValBox)),
+			wideRow(locale.T("Default node (regular expression; first match wins)"), wheel.Wrap(container.NewBorder(nil, nil, defKeyLabel, nil, defValEntry))),
+		),
+		fynewidget.NewSettingsBlock("",
+			wideRow(locale.T("Extra options offered in the picker"), container.NewVBox(container.NewHBox(directCheck, blockCheck), scrollOther)),
+		),
 	)
 	// Right margin inside scroll so the scrollbar does not overlap form elements
 	const scrollbarGap = 20
