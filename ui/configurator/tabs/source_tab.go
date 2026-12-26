@@ -1064,10 +1064,14 @@ func (r *rootRows) build(i int) fyne.CanvasObject {
 				return false
 			}
 		}
+		foldNotice := wizardbusiness.WatchFolds(m)
 		// Через единый сеттер узла: включение рукой стирает вердикт ядра
 		// (SPEC 132, PARSING_PRINCIPLES §9.4).
 		m.Sources[i].Node.SetNodeEnabled(enabled)
 		r.presenter.SourcesChanged(wizardpresentation.SourcesChange{})
+		if enabled {
+			showFoldNotice(r.guiState.Window, foldNotice(m))
+		}
 		return true
 	}
 

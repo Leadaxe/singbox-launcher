@@ -13,7 +13,7 @@ import (
 
 // Ключ локали — английский текст.
 const (
-	leftOutOfGroupText = "Not in the group %q: %s. They connect through this group themselves (Detour: %s). If you need them in it, choose another Detour for them."
+	leftOutOfGroupText = "Not in the group %q: %s. They connect through this group themselves (Detour: %s). If this is what you want, nothing needs to be done. If you need them in the group, choose another Detour for them."
 	leftOutMoreText    = "and %d more"
 )
 
@@ -48,10 +48,6 @@ func (g GroupLeftOut) Text(localized bool) string {
 	if localized {
 		linkText = locale.Tf
 	}
-	names := g.Members
-	if rest := len(names) - leftOutShown; rest > 0 {
-		names = append(append([]string(nil), names[:leftOutShown]...), linkText(leftOutMoreText, rest))
-	}
 	var via []string
 	seen := map[string]bool{}
 	for _, v := range g.Via {
@@ -60,7 +56,19 @@ func (g GroupLeftOut) Text(localized bool) string {
 			via = append(via, v)
 		}
 	}
-	return linkText(leftOutOfGroupText, g.Group, strings.Join(names, ", "), strings.Join(via, ", "))
+	return linkText(leftOutOfGroupText, g.Group, ShortNames(g.Members, localized), strings.Join(via, ", "))
+}
+
+// ShortNames — имена через запятую, не больше leftOutShown, остальные числом.
+func ShortNames(names []string, localized bool) string {
+	linkText := fmt.Sprintf
+	if localized {
+		linkText = locale.Tf
+	}
+	if rest := len(names) - leftOutShown; rest > 0 {
+		names = append(append([]string(nil), names[:leftOutShown]...), linkText(leftOutMoreText, rest))
+	}
+	return strings.Join(names, ", ")
 }
 
 // ReportEntry — та же потеря записью отчёта сборки.

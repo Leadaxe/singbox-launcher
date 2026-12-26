@@ -3224,8 +3224,32 @@
   "Direction %q takes no servers: %q is in %q, which is shown as one group. Choose the group %q in the node filter.": {
     "value": "Направление %q не берёт ни одного сервера: %q лежит в %q, а она показана одной группой. Выберите в отборе узлов группу %q."
   },
-  "Not in the group %q: %s. They connect through this group themselves (Detour: %s). If you need them in it, choose another Detour for them.": {
-    "value": "В группу %q не вошли: %s. Они сами подключаются через эту группу (Detour: %s). Если они нужны в ней, выберите для них другой Detour."
+  "Not in the group %q: %s. They connect through this group themselves (Detour: %s). If this is what you want, nothing needs to be done. If you need them in the group, choose another Detour for them.": {
+    "value": "В группу %q не вошли: %s. Они сами подключаются через эту группу (Detour: %s). Если так задумано, делать ничего не нужно. Если они нужны в группе, выберите для них другой Detour."
+  },
+  "The servers of %[1]s connect through %[2]s, so the group itself is not part of it and is left out of the config.": {
+    "value": "Серверы группы %[1]s подключаются через %[2]s, поэтому сама группа туда не входит и в конфиг не попадает."
+  },
+  "The servers of %[1]s connect through %[3]s, so the group itself is not part of %[2]s.": {
+    "value": "Серверы группы %[1]s подключаются через %[3]s, поэтому сама группа в %[2]s не входит."
+  },
+  "Rules with the target %s will go another way.": {
+    "value": "Правила с целью %s пойдут другим путём."
+  },
+  "The servers stay in the config and connect through %s.": {
+    "value": "Серверы остаются в конфиге и подключаются через %s."
+  },
+  "Nothing is left in the group these servers connect through, so they will connect directly: %s.": {
+    "value": "В группе, через которую подключаются эти серверы, ничего не остаётся, и они пойдут напрямую: %s."
+  },
+  "If this is what you want, nothing needs to be done.": {
+    "value": "Если так задумано, делать ничего не нужно."
+  },
+  "Tag %[1]q is the name of the auto-select of Direction %[2]q. It is off now; while the group has this name, auto-select cannot be switched on.": {
+    "value": "%[1]q — это имя автовыбора Направления %[2]q. Сейчас он выключен; пока имя носит эта группа, включить его нельзя."
+  },
+  "Not brought back:": {
+    "value": "Не возвращены:"
   },
   "Now the traffic of this Direction is blocked.": {
     "value": "Сейчас трафик этого Направления блокируется."

@@ -213,6 +213,7 @@ func (t *replaceTab) updateTagsHint() {
 
 // updateTakenWarning — предупреждение о теге, который уже носит кто-то другой.
 func (t *replaceTab) updateTakenWarning(tags []string) {
+	reserved := "" // имя выключенного автовыбора: слабее остальных
 	for _, tag := range tags {
 		owner := wizardbusiness.ReplaceTagOwner(t.model, t.sourceAt(), tag)
 		if owner == "" {
@@ -221,7 +222,8 @@ func (t *replaceTab) updateTakenWarning(tags []string) {
 		var msg string
 		switch owner {
 		case wizardbusiness.ReservedAutoOwner:
-			msg = wizardbusiness.AutoNameText(t.model, tag, "")
+			reserved = wizardbusiness.FoldAutoNameText(t.model, tag)
+			continue
 		case "node":
 			msg = locale.Tf("Tag %q is already used by a node: the node will get a numeric suffix in the config.", tag)
 		case "folder replacement":
@@ -232,6 +234,11 @@ func (t *replaceTab) updateTakenWarning(tags []string) {
 			msg = locale.Tf("Tag %q is already used by a Direction: the swap group will not be built until the tag is free.", tag)
 		}
 		t.takenLabel.SetText(msg)
+		t.takenLabel.Show()
+		return
+	}
+	if reserved != "" {
+		t.takenLabel.SetText(reserved)
 		t.takenLabel.Show()
 		return
 	}

@@ -116,6 +116,15 @@ func showNodeRefsRepointedDialog(parent fyne.Window, affected []string) {
 	dialog.ShowCustom(locale.T("Links updated"), locale.T("OK"), content, parent)
 }
 
+// showFoldNotice — сохранено, но группа папки или подписки в конфиг либо в Направление
+// не попадёт (wizardbusiness.WatchFolds). Пустой текст — говорить не о чем.
+func showFoldNotice(parent fyne.Window, text string) {
+	if parent == nil || text == "" {
+		return
+	}
+	dialog.ShowInformation(locale.T("Warning"), text, parent)
+}
+
 // showStaleSelectionDialog предупреждает о протухании ручного выбора в
 // селекторах живого ядра (SPEC 118 Т8, features/directions.md §10).
 //

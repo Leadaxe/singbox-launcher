@@ -321,11 +321,15 @@ func NewConfiguratorContent(parent fyne.Window, editPresenter OutboundEditPresen
 							return
 						}
 					}
+					foldNotice := wizardbusiness.WatchFolds(model)
 					model.GlobalOutbounds[idx].Disabled = !on
 					model.BumpRevision()
 					refreshList()
 					if onApply != nil {
 						onApply()
+					}
+					if text := foldNotice(model); text != "" {
+						dialog.ShowInformation(locale.T("Warning"), text, parent)
 					}
 				}
 				enable.SetToolTip(locale.T(outboundEnableTooltipText))
@@ -384,26 +388,30 @@ func NewConfiguratorContent(parent fyne.Window, editPresenter OutboundEditPresen
 			return
 		}
 		// SPEC 058-R-N: запись — ссылка (тег и ref), тело живёт в шаблоне.
-		missing := stateedit.MissingTemplateDirections(model.GlobalOutbounds, templateGlobalOutbounds(model))
+		auto := map[string]bool{}
 		for _, d := range templateGlobalOutbounds(model) {
-			text := ""
-			for i := range missing {
-				if missing[i].Tag == d.Tag && d.Auto != nil {
-					text = wizardbusiness.AutoTakenText(model, d.Tag, "")
-				}
-			}
-			if text != "" {
-				dialog.ShowError(errors.New(text), parent)
-				return
-			}
+			auto[d.Tag] = auto[d.Tag] || d.Auto != nil
 		}
-		model.GlobalOutbounds = append(model.GlobalOutbounds, missing...)
-		if len(missing) > 0 {
+		// То, чьё имя автовыбора занято, остаётся удалённым, остальные возвращаются.
+		var back []config.Direction
+		var left []string
+		for _, d := range stateedit.MissingTemplateDirections(model.GlobalOutbounds, templateGlobalOutbounds(model)) {
+			if text := wizardbusiness.AutoTakenText(model, d.Tag, ""); auto[d.Tag] && text != "" {
+				left = append(left, text)
+				continue
+			}
+			back = append(back, d)
+		}
+		if len(back) > 0 {
+			model.GlobalOutbounds = append(model.GlobalOutbounds, back...)
 			model.BumpRevision()
 			refreshList()
 			if onApply != nil {
 				onApply()
 			}
+		}
+		if len(left) > 0 {
+			dialog.ShowInformation(locale.T("Warning"), locale.T("Not brought back:")+"\n"+strings.Join(left, "\n"), parent)
 		}
 	})
 	restoreBtn.Importance = widget.LowImportance

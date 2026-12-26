@@ -3,6 +3,7 @@ package core_test
 import (
 	"encoding/json"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -102,9 +103,10 @@ func qaServer(tag string) state.Node {
 }
 
 // TestFolderThroughItsOwnGroup — папка и подписка, показанные одной группой, не
-// идут через эту же группу: ни прямо, ни через её автовыбор, ни через другое
-// Направление или группу, в каком бы порядке это ни включали. Один сервер из
-// нескольких идёт: его сборка вынимает из группы.
+// идут прямо через эту же группу или её автовыбор, в каком бы порядке это ни
+// включали. Через Направление или группу, куда она входит, — идут, как в 2.5.1, и
+// ответ говорит, что станет с группой. Один сервер из нескольких идёт: его сборка
+// вынимает из группы.
 func TestFolderThroughItsOwnGroup(t *testing.T) {
 	both := &state.FolderReplace{Mode: state.FolderReplaceBoth, Tag: "Fold"}
 	for _, kind := range []string{"folder", "subscription"} {
@@ -115,17 +117,19 @@ func TestFolderThroughItsOwnGroup(t *testing.T) {
 			off     bool
 			body    string
 			ok      bool
+			warn    string // конец предупреждения; через — имя, которое осталось у серверов
+			through string
 		}{
 			{name: "its group", replace: both, body: `{"detour":{"tag":"Fold"}}`},
 			{name: "its auto-select", replace: both, body: `{"detour":{"tag":"Fold-auto"}}`},
 			{name: "its selector", replace: &state.FolderReplace{Mode: state.FolderReplaceManual, Tag: "Fold"}, body: `{"detour":{"tag":"Fold"}}`},
 			{name: "switched off", replace: both, off: true, body: `{"detour":{"tag":"Fold"}}`},
-			{name: "a Direction with the group", replace: both, body: `{"detour":{"tag":"mine"}}`},
-			{name: "the main Direction", replace: both, body: `{"detour":{"tag":"proxy-out"}}`},
-			{name: "a group with the group", replace: both, body: `{"detour":{"tag":"grp"}}`},
+			{name: "a Direction with the group", replace: both, body: `{"detour":{"tag":"mine"}}`, ok: true, warn: `The servers stay in the config and connect through "mine". If this is what you want, nothing needs to be done.`, through: "mine"},
+			{name: "the main Direction", replace: both, body: `{"detour":{"tag":"proxy-out"}}`, ok: true, warn: `The servers stay in the config and connect through "proxy-out". If this is what you want, nothing needs to be done.`, through: "proxy-out"},
+			{name: "a group with the group", replace: both, body: `{"detour":{"tag":"grp"}}`, ok: true, warn: `so they will connect directly: a, b.`},
 			{name: "the group after detour", detour: "Fold", body: `{"replace":{"mode":"both","tag":"Fold"}}`},
-			{name: "the group after detour to a Direction", detour: "mine", body: `{"replace":{"mode":"both","tag":"Fold"}}`},
-			{name: "both at once", body: `{"replace":{"mode":"both","tag":"Fold"},"detour":{"tag":"mine"}}`},
+			{name: "the group after detour to a Direction", detour: "mine", body: `{"replace":{"mode":"both","tag":"Fold"}}`, ok: true, warn: `The servers stay in the config and connect through "mine". If this is what you want, nothing needs to be done.`, through: "mine"},
+			{name: "both at once", body: `{"replace":{"mode":"both","tag":"Fold"},"detour":{"tag":"mine"}}`, ok: true, warn: `The servers stay in the config and connect through "mine". If this is what you want, nothing needs to be done.`, through: "mine"},
 			{name: "another server", replace: both, body: `{"detour":{"tag":"hop"}}`, ok: true},
 			{name: "an old circle beside", replace: both, detour: "Fold", body: `{"tag_prefix":"x:"}`, ok: true},
 			{name: "the old circle is broken", replace: both, detour: "Fold", body: `{"detour":null}`, ok: true},
@@ -149,7 +153,22 @@ func TestFolderThroughItsOwnGroup(t *testing.T) {
 				})
 				at := "/state/" + kind + "s?" + kind + "=Work"
 				if tc.ok {
-					b.call(200, "PATCH", at, tc.body)
+					said, _ := b.call(200, "PATCH", at, tc.body)["warnings"].([]any)
+					if tc.warn == "" && len(said) > 0 || tc.warn != "" && (len(said) != 1 || !strings.HasSuffix(said[0].(string), tc.warn) ||
+						!strings.HasPrefix(said[0].(string), `The servers of "Fold" connect through "`)) {
+						t.Errorf("warnings: %q", said)
+					}
+					if c := b.built(); tc.warn != "" {
+						if detour, _ := c.get("a")["detour"].(string); c.get("a") == nil || c.get("Fold") != nil || detour != tc.through {
+							t.Errorf("config: %v, server %v", c.tags(), c.get("a"))
+						}
+						// Сказанное не повторяется при другой правке, а прямой круг и теперь — отказ.
+						if again := b.call(200, "PATCH", at, `{"name":"Work 2"}`)["warnings"]; again != nil {
+							t.Errorf("said again: %v", again)
+						}
+						b.call(422, "PATCH", strings.Replace(at, "=Work", "=Work%202", 1), `{"detour":{"tag":"Fold"}}`)
+						return
+					}
 					if c := b.built(); tc.name == "another server" && (c.get("Fold") == nil || c.get("a")["detour"] != "hop") {
 						t.Errorf("config: %v, server %v", c.tags(), c.get("a"))
 					}
@@ -179,9 +198,33 @@ func TestFolderThroughItsOwnGroup(t *testing.T) {
 	b.call(422, "PATCH", "/state/servers?tag=b&folder=Work", `{"detour":{"tag":"Fold"}}`)
 }
 
+// TestFoldOfEndpointsThroughDirection — у серверов WireGuard сборка рвёт тот же круг в
+// другом месте: предупреждение говорит то, что вышло в конфиге.
+func TestFoldOfEndpointsThroughDirection(t *testing.T) {
+	const key = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+	b := newQABench(t, func(st *state.State) {
+		src := state.NewFolderSource("Work")
+		for _, tag := range []string{"a", "b"} {
+			src.Nodes = append(src.Nodes, state.Node{Kind: state.SourceKindServer, Tag: tag, Enabled: true, Body: json.RawMessage(`{"type":"wireguard","address":["10.0.0.2/32"],"private_key":"` + key + `",
+				"peers":[{"address":"192.0.2.1","port":51820,"public_key":"` + key + `","allowed_ips":["0.0.0.0/0"]}]}`)})
+		}
+		src.Replace = &state.FolderReplace{Mode: state.FolderReplaceManual, Tag: "Fold"}
+		st.Sources = []state.Source{src, {ID: "HOP", Node: qaServer("hop")}}
+		st.Directions = append(st.Directions, configtypes.Direction{Tag: "mine", Type: "selector", AddOutbounds: []string{"Fold", "direct-out"},
+			Filters: map[string]interface{}{"tag": "/^hop$/i"}})
+	})
+	said, _ := b.call(200, "PATCH", "/state/folders?folder=Work", `{"detour":{"tag":"mine"}}`)["warnings"].([]any)
+	c := b.built()
+	mine, _ := json.Marshal(c.get("mine")["outbounds"])
+	want := `The servers of "Fold" connect through "mine", so the group itself is not part of "mine".`
+	if len(said) != 1 || !strings.HasPrefix(said[0].(string), want) || c.get("Fold") == nil || strings.Contains(string(mine), "Fold") {
+		t.Errorf("warnings %q, mine %s, Fold %v", said, mine, c.get("Fold"))
+	}
+}
+
 // TestAutoSelectNameIsReserved — имя `<Направление>-auto` не достаётся никому и при
 // выключенном автовыборе: ни Направлению, ни группе, ни цепочке, ни серверу, ни
-// папке одной группой. Сохранённое раньше остаётся, а включить автовыбор при нём
+// папке одной группой — ей можно, с предупреждением. Сохранённое раньше остаётся, а включить автовыбор при нём
 // нельзя, и отказ говорит почему.
 func TestAutoSelectNameIsReserved(t *testing.T) {
 	seed := func(st *state.State) {
@@ -204,7 +247,6 @@ func TestAutoSelectNameIsReserved(t *testing.T) {
 			{"POST", "/state/chains", `{"tag":"` + name + `","hops":[{"tag":"a"},{"tag":"b"}]}`, "tag"},
 			{"PATCH", "/state/servers?tag=a", `{"tag":"` + name + `"}`, "tag"},
 			{"PATCH", "/state/servers?tag=w1&folder=Work", `{"tag":"` + name + `"}`, "tag"},
-			{"PATCH", "/state/folders?folder=Work", `{"replace":{"mode":"manual","tag":"` + name + `"}}`, "replace.tag"},
 			{"PATCH", "/state/folders?folder=Work", `{"replace":{"mode":"both","tag":"` + dir + `"}}`, "replace.tag"},
 		} {
 			out := b.call(422, c.method, c.path, c.body)
@@ -212,6 +254,14 @@ func TestAutoSelectNameIsReserved(t *testing.T) {
 				t.Errorf("%s %s: %v", c.path, c.body, out)
 			}
 		}
+		said, _ := b.call(200, "PATCH", "/state/folders?folder=Work", `{"replace":{"mode":"manual","tag":"`+name+`"}}`)["warnings"].([]any)
+		if len(said) != 1 || !strings.HasPrefix(said[0].(string), `Tag "`+name+`" is the name of the auto-select of Direction "`+dir+`". It is off now`) {
+			t.Errorf("%s as the name of a group: %q", name, said)
+		}
+		if b.built().get(name) == nil {
+			t.Errorf("the group %s is not in the config", name)
+		}
+		b.call(200, "PATCH", "/state/folders?folder=Work", `{"replace":null}`)
 	}
 	out := b.call(200, "POST", "/state/servers", `{"input":"socks5://9.9.9.9:1080#CDN-auto"}`)
 	if added, _ := json.Marshal(out["added"]); !strings.Contains(string(added), "CDN-auto #2") {
@@ -248,6 +298,61 @@ func TestAutoSelectNameIsReserved(t *testing.T) {
 	if c := b.built(); c.get("CDN-auto")["type"] != "urltest" {
 		t.Errorf("auto-select after the name was freed: %v", c.get("CDN-auto"))
 	}
+}
+
+// TestRestoreSkipsTakenName — Направление шаблона, чьё имя автовыбора занято,
+// пропускается с причиной, остальные возвращаются.
+func TestRestoreSkipsTakenName(t *testing.T) {
+	b := newQABench(t, func(st *state.State) { st.Sources = []state.Source{{ID: "A", Node: qaServer("a")}} })
+	var pc configtypes.ParserConfig
+	if err := json.Unmarshal([]byte(b.f.td.ParserConfig), &pc); err != nil {
+		t.Fatal(err)
+	}
+	withAuto, missing := "", len(pc.ParserConfig.Outbounds)-1
+	for i := range pc.ParserConfig.Outbounds {
+		if d := &pc.ParserConfig.Outbounds[i]; d.Tag != "proxy-out" && withAuto == "" {
+			withAuto, d.Auto = d.Tag, &configtypes.DirectionAuto{}
+		}
+	}
+	raw, err := json.Marshal(pc)
+	if err != nil || missing < 2 {
+		t.Fatal(missing, err)
+	}
+	b.f.td.ParserConfig = string(raw)
+	if err := state.UpdateOrCreate(b.f.path, func(st *state.State) error {
+		st.Sources[0].Tag = withAuto + "-auto"
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	out := b.call(200, "POST", "/state/directions/restore", "")
+	restored, _ := out["restored"].([]any)
+	skipped, _ := out["skipped"].([]any)
+	if len(restored) != missing-1 || len(skipped) != 1 || skipped[0].(map[string]any)["tag"] != withAuto ||
+		!strings.HasSuffix(skipped[0].(map[string]any)["reason"].(string), `rename or delete what is called "`+withAuto+`-auto" first.`) {
+		t.Errorf("restore: %v", out)
+	}
+	if again := b.call(200, "POST", "/state/directions/restore", ""); again["changed"] != false || again["skipped"] == nil {
+		t.Errorf("restore again: %v", again)
+	}
+	b.call(422, "POST", "/state/directions/restore?tag="+url.QueryEscape(withAuto), "")
+}
+
+// TestBadFilterDoesNotBlockOtherEdits — негодное выражение, которое уже стоит, другой
+// правке Направления не мешает; новое негодное — отказ.
+func TestBadFilterDoesNotBlockOtherEdits(t *testing.T) {
+	b := newQABench(t, func(st *state.State) {
+		st.Sources = []state.Source{{ID: "A", Node: qaServer("a")}}
+		st.Directions = append(st.Directions, configtypes.Direction{Tag: "mine", Type: "selector", Filters: map[string]interface{}{"tag": "/(?!NL/i"}})
+	})
+	const at = "/state/directions?tag=mine"
+	for _, body := range []string{`{"addOutbounds":["direct-out"]}`, `{"filters":{"tag":"/(?!NL/i","host":"192.0.2.1"}}`, `{"filters":{"tag":"!/(?!NL/i"}}`} {
+		out := b.call(200, "PATCH", at, body)
+		if said, _ := out["direction"].(map[string]any)["warnings"].([]any); len(said) != 1 {
+			t.Errorf("%s: %v", body, out)
+		}
+	}
+	b.call(422, "PATCH", at, `{"filters":{"tag":"/(?!DE/i"}}`)
 }
 
 // TestReadBackIsNoChange — прочитанное, присланное обратно, ничего не меняет и не

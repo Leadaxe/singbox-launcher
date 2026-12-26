@@ -122,6 +122,36 @@ func AutoNameRefusal(dirs []configtypes.Direction, name, field string) error {
 	return nil
 }
 
+// Имя группы папки или подписки, которое принадлежит автовыбору Направления: это
+// предупреждение, а не запрет (решение владельца 26.09.2026). Ключ локали —
+// английский текст.
+const (
+	foldAutoFreeText = "Tag %[1]q is the name of the auto-select of Direction %[2]q. It is off now; while the group has this name, auto-select cannot be switched on."
+	foldAutoHeldText = "Tag %q is already used by a Direction: the swap group will not be built until the tag is free."
+)
+
+// FoldAutoNameText — что будет, если группу папки или подписки назвать name: имя
+// принадлежит автовыбору. Пусто — не принадлежит. dirs — тела после слияния с
+// шаблоном: там виден и автовыбор Направления шаблона.
+func FoldAutoNameText(dirs []configtypes.Direction, name string, localized bool) string {
+	linkText := fmt.Sprintf
+	if localized {
+		linkText = locale.Tf
+	}
+	name = strings.TrimSpace(name)
+	for i := range dirs {
+		d := &dirs[i]
+		if d.Tag == "" || d.AutoTag() != name {
+			continue
+		}
+		if d.Auto != nil {
+			return linkText(foldAutoHeldText, name)
+		}
+		return linkText(foldAutoFreeText, name, d.Tag)
+	}
+	return ""
+}
+
 // autoTakenText — отказ включить автовыбор у API и у окна (ключ локали — английский
 // текст).
 const autoTakenText = "Auto-select of %[1]q needs the name %[2]q, and it is already taken: rename or delete what is called %[2]q first." // l10n-key
