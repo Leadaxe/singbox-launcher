@@ -905,6 +905,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 | `core/debugapi/state_endpoints.go` | `/state/full`, `/state/rules`, `/state/dns`, `/state/dns/rules`, `/state/outbounds/resolved` |
 | `core/debugapi/state_crud_endpoints.go` | [SPEC 160](../SPECS/160-F-C-STATE_API_CRUD/SPEC.md): `GET/POST/DELETE /state/servers` and `/state/folders`, `POST/DELETE` on `/state/rules`, `/state/dns/servers`, `/state/dns/rules` (shared tail: schema gate → mutex → load → edit → save → rebuild) |
 | `core/debugapi/state_item_endpoints.go` | One record of `/state/*`: `…/enabled`, subscriptions, chains, groups, Directions, one DNS server or rule; every row also under `/remote/machines/{id}` |
+| `core/debugapi/state_vars_endpoints.go` | `/state/vars`; the rules shared with the Configurator are in `core/stateedit/vars.go` and `core/template/settings_rows.go` |
 | `core/debugapi/state_copy_endpoints.go` | `POST /state/servers/copy`, `/state/folders/copy`; the copying itself is the Configurator's code (`ui/configurator/business/state_copy.go`), set by the UI through `AppController.StateCopies` |
 | `core/debugapi/mutation_log.go` | The mutation log: one launcher-log line per `POST`/`PATCH`/`PUT`/`DELETE` |
 | `core/stateedit/` | State edit operations behind the endpoints: `servers.go` (add from input with an optional detour, delete with link cleanup), `folders.go` (create, delete with or without nodes), `rules.go`, `dns.go`, `dns_records.go` (one DNS record), `nodes.go`, `directions.go`, `subscriptions.go` |

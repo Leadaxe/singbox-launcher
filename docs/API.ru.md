@@ -267,6 +267,16 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/
   "$API/state/groups" -d '{"tag":"Backup path","members":[{"type":"node","tag":"NL"},{"type":"node","tag":"DE"}]}' | jq .group
 ```
 
+<a id="settings-vars"></a>**Поле настроек** в `/state/vars`:
+
+- `name`, `title`, `section`, `type` (`bool`, `int`, `text`, `interface`, `secret`, `outbound`, `text_list`), `options` и `other_values_allowed`; `tab` — где поле стоит: `Settings`, `Target` (только у машины) или `DNS`.
+- `value` — сохранённый выбор, `null` — его нет; `effective` — с чем собирается конфиг; `default` — умолчание этого компьютера или машины. Все значения — строки, список — одна строка, по пункту на строке.
+- `visible: false` — у этого компьютера или машины такого поля нет; `enabled: false` — сейчас его не изменить, например пока выключен TUN. Причина — в `why`. С `?name=` — ещё `tooltip`, а у поля с Направлением или DNS-сервером — теги, из которых выбирают.
+
+Ответ `PATCH`: `vars` — присланные поля, `also_changed` — другие поля, чьё значение сменилось вслед за ними, `now_enabled` и `now_disabled`, `warning` — выключены и TUN, и локальный прокси. Погасшее поле можно прислать вместе с тем, которое его включает. `null` у секрета придумывает новый случайный. Негодное значение, незнакомое имя, погасшее или отсутствующее поле → `422` с `field: "vars.<имя>"`, значение не строкой → `400`. Адреса и сроки заранее не проверяются, как и в окне. На macOS `tun` не выключается, пока работает ядро этого компьютера.
+
+`/state/log-level` и скаляры `/state/dns` — те же поля; ядро перезапускает только `PATCH /state/log-level`.
+
 <a id="состояние-сервера"></a>**Состояние сервера** — одни поля у `/state/servers`, узлов подписки, цепочек и авто-групп, и те же у машины:
 
 - `enabled` — включён ли на деле: он сам и его папка или подписка. `off_by` — что выключено: `server`, `source` (папка или подписка), `both`. `off_reason` — почему его выключил не человек: слова ядра или разбора. `enabled` в `record` — только отметка самого сервера.
@@ -887,6 +897,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 | `core/debugapi/state_endpoints.go` | `/state/full`, `/state/rules`, `/state/dns`, `/state/dns/rules`, `/state/outbounds/resolved` |
 | `core/debugapi/state_crud_endpoints.go` | [SPEC 160](../SPECS/160-F-C-STATE_API_CRUD/SPEC.md): `GET/POST/DELETE /state/servers` и `/state/folders`, `POST/DELETE` на `/state/rules`, `/state/dns/servers`, `/state/dns/rules` (общий хвост: гейт схемы → мьютекс → load → правка → save → пересборка) |
 | `core/debugapi/state_item_endpoints.go` | Одна запись `/state/*`: `…/enabled`, подписки, цепочки, группы, Направления, один DNS-сервер или правило; каждая строка есть и под `/remote/machines/{id}` |
+| `core/debugapi/state_vars_endpoints.go` | `/state/vars`; правила, общие с Конфигуратором, — `core/stateedit/vars.go` и `core/template/settings_rows.go` |
 | `core/debugapi/state_copy_endpoints.go` | `POST /state/servers/copy`, `/state/folders/copy`; копирует код Конфигуратора (`ui/configurator/business/state_copy.go`), который UI ставит через `AppController.StateCopies` |
 | `core/debugapi/mutation_log.go` | Журнал мутаций: строка в логе лаунчера на каждый `POST`/`PATCH`/`PUT`/`DELETE` |
 | `core/stateedit/` | Операции правки состояния за точками: `servers.go` (добавление из ввода, удаление со снятием ссылок), `rules.go`, `dns.go`, `dns_records.go` (одна запись DNS), `nodes.go`, `directions.go`, `subscriptions.go` |
