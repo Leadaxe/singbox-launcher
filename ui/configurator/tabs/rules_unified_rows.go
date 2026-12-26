@@ -360,7 +360,8 @@ func addPresetSRSButton(
 		// К списку URL добавляем КАТАЛОГ, куда файлы лягут: профилей теперь
 		// несколько (свой и по одному на машину), и по одному «скачано» не
 		// понять, чей это набор.
-		btn.SetToolTip(tip + "\n\n" + srsTargetDirHint(model) + srsLastUpdatedHint(model, entries))
+		// Подсказка — у строки, а не у кнопки: там она закрывала бы список.
+		row.ToolTip += "\n\n" + tip + "\n\n" + srsTargetDirHint(model) + srsLastUpdatedHint(model, entries)
 	}
 	showSRSState(btn, srsStateOf(model, entries))
 	show := func(state srsState) {

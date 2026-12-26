@@ -66,7 +66,7 @@ type Picker struct {
 
 // fitMaxWidth — потолок ширины NewFit: длинное имя обрезается, а не
 // раздувает строку.
-const fitMaxWidth = 260
+const fitMaxWidth = 170
 
 // NewFit — пикер, который сам держит ширину по самой длинной подписи опций
 // (для строк в HBox, где Select раньше давал её сам).

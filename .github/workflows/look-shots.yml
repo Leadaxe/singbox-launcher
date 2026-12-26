@@ -245,3 +245,32 @@ jobs:
       - run: go run ./tools/win7guard
       - run: go run ./tools/l10n/l10n_check --strict
       - run: go run ./tools/l10n/hardcoded_check
+
+  crash:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Headers
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc libgl1-mesa-dev xorg-dev libgtk-3-dev libwayland-dev libxkbcommon-dev > /dev/null
+      - name: The tests pass
+        run: |
+          go test ./internal/fynewidget -count=1 -v | grep -E "^(---|ok|FAIL|PASS|panic)|_test.go"
+          go test ./ui -run 'TestMachineRow' -count=1 -v | grep -E "^(---|ok|FAIL|PASS|panic)|_test.go"
+      - name: The same tests fail on the rows as they were
+        run: |
+          git show 47552d290:internal/fynewidget/list_row.go > internal/fynewidget/list_row.go
+          git show 47552d290:internal/fynewidget/settings_block.go > internal/fynewidget/settings_block.go
+          for t in TestListRowGetsPartsBeforeItsRefresh TestHiddenListRowIsFilledAndShown TestSettingsRowDrawsControlSetAfterRefresh; do
+            if go test ./internal/fynewidget -run "^$t$" -count=1 > out.txt 2>&1; then echo "$t PASSES ON THE OLD CODE"; bad=1; else echo "$t fails as it should: $(grep -m1 -E 'panic:|_test.go' out.txt)"; fi
+          done
+          if go test ./ui -run '^TestMachineRowConnectsOnScreen$' -count=1 > out.txt 2>&1; then echo "machine PASSES ON THE OLD CODE"; bad=1; else echo "machine fails as it should: $(grep -m1 -E 'panic:|_test.go' out.txt)"; fi
+          [ -z "$bad" ]

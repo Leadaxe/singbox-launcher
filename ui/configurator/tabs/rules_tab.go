@@ -698,9 +698,11 @@ func addCustomRuleSRSButton(
 ) *fynewidget.RowButton {
 	btn := row.AddAction(locale.T("Download"), icons.Download, "", nil)
 	btn.Importance = widget.LowImportance
+	// Ссылки и дата — в подсказке строки: у кнопки она закрывала бы список.
+	name := row.ToolTip
 	setTip := func() {
 		if t := srsEntriesTooltip(srsEntries); t != "" {
-			btn.SetToolTip(t + srsLastUpdatedHint(model, srsEntries) + srsMissingSourceHint(srsEntries))
+			row.ToolTip = name + "\n\n" + t + srsLastUpdatedHint(model, srsEntries) + srsMissingSourceHint(srsEntries)
 		}
 	}
 	setTip()

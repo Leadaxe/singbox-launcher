@@ -82,6 +82,7 @@ type ListRow struct {
 
 	actions []*RowButton
 	always  []fyne.CanvasObject
+	stale   bool // данные новее рисунка, см. listRowRenderer.update
 	grip    *DragHandle
 
 	hovered, focused bool
@@ -110,6 +111,7 @@ func NewListRow() *ListRow {
 // слово синим за именем («In use»).
 func (r *ListRow) SetName(icon fyne.Resource, name, mark string) {
 	r.icon, r.flag, r.name, r.mark = icon, "", name, mark
+	r.stale = true
 }
 
 // SetLead — подсказка и нажатие значка (или эмодзи на его месте).
@@ -131,7 +133,7 @@ func (r *ListRow) SetServer(name, mark string) {
 // SetDetails — строка подробностей; куски разделяет точка. Пустые куски
 // пропускаются.
 func (r *ListRow) SetDetails(parts ...RowPart) {
-	r.details = r.details[:0]
+	r.details, r.stale = r.details[:0], true
 	for _, p := range parts {
 		if p.Text != "" || p.Icon != nil {
 			r.details = append(r.details, p)
@@ -140,7 +142,9 @@ func (r *ListRow) SetDetails(parts ...RowPart) {
 }
 
 // SetValue — число справа (задержка); minWidth держит колонку ровной.
-func (r *ListRow) SetValue(value RowPart, minWidth float32) { r.value, r.valueMin = value, minWidth }
+func (r *ListRow) SetValue(value RowPart, minWidth float32) {
+	r.value, r.valueMin, r.stale = value, minWidth, true
+}
 
 // AddAction — кнопка действия. Вызывается при создании строки; что она делает
 // и видна ли, меняют у возвращённой кнопки (OnTapped, Unavailable).
@@ -443,6 +447,7 @@ func (d *listRowRenderer) tint(name fyne.ThemeColorName, alpha uint8) color.Colo
 // update переносит состояние строки в её рисунок; размеры считает Layout.
 func (d *listRowRenderer) update() {
 	r, th := d.r, d.r.Theme()
+	r.stale = false
 	radius := th.Size(theme.SizeNameSelectionRadius)
 
 	d.back.CornerRadius = radius
@@ -558,7 +563,7 @@ func (d *listRowRenderer) MinSize() fyne.Size {
 func (d *listRowRenderer) Layout(size fyne.Size) {
 	// Строку могут разложить раньше её Refresh: блок раскладывает строки сразу,
 	// как только сменились их данные, а рисунки новых частей заводит update.
-	if len(d.details) < len(d.r.details) {
+	if d.r.stale {
 		d.update()
 	}
 	d.back.Resize(size)
