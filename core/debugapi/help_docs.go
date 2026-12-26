@@ -785,7 +785,7 @@ var endpointDocs = map[string]endpointDoc{
 		Description: "{\"settings\":{…}} — the common settings as they act now, under the names of PATCH /settings, and languages — the languages of the interface that are here. A setting this system does not have is absent. User-Agent — GET /settings/user-agent.",
 	},
 	"PATCH /settings": {
-		Description: "Changes the common settings of the launcher; only the fields sent, nothing is changed when one of them is refused (422 names it). Answers {ok, settings}. They act at once; the language — fully after the launcher is started again; an open Settings tab shows the old values until then too. null brings back the built-in value.",
+		Description: "Changes the common settings of the launcher; only the fields sent, nothing is changed when one of them is refused (422 names it). Answers {ok, settings}. They act at once; the language — fully after the launcher is started again; the Settings tab shows the new values when it is selected. null brings back the built-in value.",
 		Body: body(`{"default_subscription_reload":"4h","ping_test_timeout_ms":3000}`,
 			may("subscription_auto_update_disabled", "boolean", "true — subscriptions are not updated by themselves"),
 			may("default_subscription_reload", "string", "update period of subscriptions without their own: 4h, 30m"),

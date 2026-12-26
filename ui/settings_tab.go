@@ -155,7 +155,7 @@ func BuildSettingsContent(ac *core.AppController) (fyne.CanvasObject, func()) {
 	// руками в state.json; с v7 это настройки приложения — одни на все
 	// профили мастера, — и место им здесь, рядом с остальным поведением
 	// лаунчера.
-	subDefaultRows := subscriptionDefaultRows(ac, binDir)
+	subDefaultRows, refreshSubDefaults := subscriptionDefaultRows(ac, binDir)
 
 	// ---- Language section --------------------------------------------------
 	langSelect := widget.NewSelect(locale.LangDisplayNames(), nil)
@@ -163,6 +163,15 @@ func BuildSettingsContent(ac *core.AppController) (fyne.CanvasObject, func()) {
 
 	downloadLocalesBtn := ttwidget.NewButtonWithIcon("", icons.Download, nil)
 	downloadLocalesBtn.SetToolTip(locale.T("Download translations"))
+
+	refreshLang := func() {
+		names, name := locale.LangDisplayNames(), locale.LangDisplayName(locale.GetLang())
+		if len(names) == len(langSelect.Options) && name == langSelect.Selected {
+			return
+		}
+		langSelect.Options, langSelect.Selected = names, name
+		langSelect.Refresh()
+	}
 
 	langSelect.OnChanged = func(selected string) {
 		code := locale.LangCodeByDisplayName(selected)
@@ -215,7 +224,7 @@ func BuildSettingsContent(ac *core.AppController) (fyne.CanvasObject, func()) {
 		container.NewHBox(fynewidget.FitSelect(langSelect), downloadLocalesBtn))
 
 	// ---- Subscription identification (SPEC 061 Phase 4) -------------------
-	subIDBlock := buildSubscriptionIdentificationBlock(ac, binDir)
+	subIDBlock, refreshSubID := buildSubscriptionIdentificationBlock(ac, binDir)
 
 	// ---- Debug API (переехал из Diagnostics tab) ---------------------------
 	// Это launcher-wide setting (порт + токен персистятся в bin/settings.json),
@@ -244,13 +253,25 @@ func BuildSettingsContent(ac *core.AppController) (fyne.CanvasObject, func()) {
 	}
 	linksRow, refreshLinks := buildLinkHandlerBlock(ac)
 	connRows = append(connRows, linksRow)
+	refreshElevate := func(locale.Settings) {}
+	if core.ElevateAtStartSupported {
+		var row fyne.CanvasObject
+		row, refreshElevate = elevateOnStartRow(ac, binDir)
+		connRows = append(connRows, row)
+	}
 	refreshRest := refresh
 	refresh = func() {
 		refreshRest()
 		refreshLinks()
-	}
-	if core.ElevateAtStartSupported {
-		connRows = append(connRows, elevateOnStartRow(ac, binDir))
+		// Настройки могли сменить через Debug API: вкладка показывает записанное.
+		st := locale.LoadSettings(binDir)
+		setCheckQuietly(&autoUpdateCheck.Check, ac.StateService.IsAutoUpdateEnabled())
+		setCheckQuietly(&autoPingCheck.Check, ac.StateService.IsAutoPingAfterConnectEnabled())
+		setEntryQuietly(uaEntry, st.SubscriptionUserAgent)
+		refreshLang()
+		refreshSubDefaults(st)
+		refreshSubID(st)
+		refreshElevate(st)
 	}
 
 	subRows := append([]fyne.CanvasObject{
@@ -275,7 +296,7 @@ func BuildSettingsContent(ac *core.AppController) (fyne.CanvasObject, func()) {
 // elevateOnStartRow — переключатель авто-повышения при старте с TUN
 // (дополнение 24.09 к SPEC 139): settings.json elevate_on_start_for_tun, по
 // умолчанию включено. Применяется со следующего запуска.
-func elevateOnStartRow(ac *core.AppController, binDir string) fyne.CanvasObject {
+func elevateOnStartRow(ac *core.AppController, binDir string) (fyne.CanvasObject, func(locale.Settings)) {
 	check := fynewidget.NewSwitch(nil)
 	cur := locale.LoadSettings(binDir)
 	check.SetChecked(cur.ShouldElevateOnStartForTun())
@@ -285,7 +306,20 @@ func elevateOnStartRow(ac *core.AppController, binDir string) fyne.CanvasObject 
 		}
 	}
 	return fynewidget.NewSettingsRow(locale.T("Ask for administrator rights at start when TUN is enabled"),
-		locale.T("Off: the launcher starts without rights and asks when you press Start"), check)
+			locale.T("Off: the launcher starts without rights and asks when you press Start"), check), func(st locale.Settings) {
+			setCheckQuietly(&check.Check, st.ShouldElevateOnStartForTun())
+		}
+}
+
+// setEntryQuietly показывает в поле записанное значение; запись его не повторяет.
+func setEntryQuietly(e *widget.Entry, text string) {
+	if e.Text == text {
+		return
+	}
+	onChanged := e.OnChanged
+	e.OnChanged = nil
+	e.SetText(text)
+	e.OnChanged = onChanged
 }
 
 // autostartRows — автозапуск (SPEC 139 §8): «Start with Windows» и строка
@@ -366,7 +400,9 @@ func autostartRows(ac *core.AppController) ([]fyne.CanvasObject, func()) {
 //
 // Пустое поле = встроенный дефолт; он и стоит плейсхолдером, чтобы «пусто»
 // не читалось как «ноль» или «выключено».
-func subscriptionDefaultRows(ac *core.AppController, binDir string) []fyne.CanvasObject {
+//
+// Второе значение перечитывает поля при выборе вкладки.
+func subscriptionDefaultRows(ac *core.AppController, binDir string) ([]fyne.CanvasObject, func(locale.Settings)) {
 	st := locale.LoadSettings(binDir)
 
 	reloadEntry := widget.NewEntry()
@@ -375,9 +411,13 @@ func subscriptionDefaultRows(ac *core.AppController, binDir string) []fyne.Canva
 
 	maxNodesEntry := widget.NewEntry()
 	maxNodesEntry.SetPlaceHolder(strconv.Itoa(configtypes.MaxNodesPerSubscription))
-	if st.DefaultSubscriptionMaxNodes > 0 {
-		maxNodesEntry.SetText(strconv.Itoa(st.DefaultSubscriptionMaxNodes))
+	maxNodesText := func(st locale.Settings) string {
+		if st.DefaultSubscriptionMaxNodes > 0 {
+			return strconv.Itoa(st.DefaultSubscriptionMaxNodes)
+		}
+		return ""
 	}
+	maxNodesEntry.SetText(maxNodesText(st))
 
 	// Ошибка ввода показывается строкой под полями, а не диалогом: диалог
 	// на каждый недописанный «4» посреди набора «4h» — это модальное окно
@@ -459,15 +499,25 @@ func subscriptionDefaultRows(ac *core.AppController, binDir string) []fyne.Canva
 
 	// SPEC 116 W12 фикс 6: поля — ПО СОДЕРЖИМОМУ: внутри живут «4h» и «300».
 	return []fyne.CanvasObject{
-		fynewidget.NewSettingsRow(locale.T("Default update interval:"),
-			locale.Tf("Used when a subscription has no schedule of its own. For example: 4h, 30m. Empty: %s.", subscriptionDefaultReloadFallback),
-			fynewidget.FixedWidth(90, reloadEntry)),
-		reloadErr,
-		fynewidget.NewSettingsRow(locale.T("Default max nodes:"),
-			locale.Tf("Used when a subscription has no limit of its own. Servers above this number are not read. Empty: %d.", configtypes.MaxNodesPerSubscription),
-			fynewidget.FixedWidth(90, maxNodesEntry)),
-		maxNodesErr,
-	}
+			fynewidget.NewSettingsRow(locale.T("Default update interval:"),
+				locale.Tf("Used when a subscription has no schedule of its own. For example: 4h, 30m. Empty: %s.", subscriptionDefaultReloadFallback),
+				fynewidget.FixedWidth(90, reloadEntry)),
+			reloadErr,
+			fynewidget.NewSettingsRow(locale.T("Default max nodes:"),
+				locale.Tf("Used when a subscription has no limit of its own. Servers above this number are not read. Empty: %d.", configtypes.MaxNodesPerSubscription),
+				fynewidget.FixedWidth(90, maxNodesEntry)),
+			maxNodesErr,
+		}, func(st locale.Settings) {
+			// Негодное введённое уступает записанному вместе со своей ошибкой.
+			if reloadEntry.Text != st.DefaultSubscriptionReload {
+				setEntryQuietly(reloadEntry, st.DefaultSubscriptionReload)
+				setReloadErr("")
+			}
+			if text := maxNodesText(st); maxNodesEntry.Text != text {
+				setEntryQuietly(maxNodesEntry, text)
+				setMaxNodesErr("")
+			}
+		}
 }
 
 // subscriptionDefaultReloadFallback — встроенный дефолт интервала
@@ -515,7 +565,9 @@ func debounceSettingsWrite(save func(string)) func(string) {
 //
 // Layout: stack of rows in a VBox, each row a Border / HBox so labels
 // stay left, controls fill right.
-func buildSubscriptionIdentificationBlock(ac *core.AppController, binDir string) fyne.CanvasObject {
+//
+// Второе значение перечитывает блок при выборе вкладки.
+func buildSubscriptionIdentificationBlock(ac *core.AppController, binDir string) (fyne.CanvasObject, func(locale.Settings)) {
 	st := locale.LoadSettings(binDir)
 	// Lazy-generate HWID on first open so the entry isn't blank for a
 	// first-time visit; persist immediately so the row's current display
@@ -629,10 +681,23 @@ func buildSubscriptionIdentificationBlock(ac *core.AppController, binDir string)
 		hwidField)
 
 	return fynewidget.NewSettingsBlock(locale.T("Subscription identification"),
-		sendHWIDRow,
-		hashModelRow,
-		hwidRow,
-	)
+			sendHWIDRow,
+			hashModelRow,
+			hwidRow,
+		), func(st locale.Settings) {
+			on := st.ShouldSendHWID()
+			setCheckQuietly(&sendHWIDCheck.Check, on)
+			setCheckQuietly(&hashModelCheck.Check, st.SubscriptionDeviceModelHashed)
+			switch {
+			case on && hashModelCheck.Disabled():
+				hashModelCheck.Enable()
+			case !on && !hashModelCheck.Disabled():
+				hashModelCheck.Disable()
+			}
+			if st.HWID != "" {
+				setEntryQuietly(hwidEntry, st.HWID)
+			}
+		}
 }
 
 // buildDebugAPIRow renders the local HTTP Debug API toggle + token copy.

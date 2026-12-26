@@ -56,6 +56,34 @@ func (ac *AppController) CopyMachineProfile(srcID, dstID string) error {
 	return nil
 }
 
+// SetMachinePlatform меняет систему и архитектуру машины в списке машин и в её
+// профиле и извещает открытый Конфигуратор: без второго сборка брала бы прежние.
+func (ac *AppController) SetMachinePlatform(id, goos, goarch string) error {
+	if ac == nil || ac.FileService == nil {
+		return errors.New("file service not initialized")
+	}
+	path := platform.GetWizardStatePathFor(ac.FileService.Layout.Data, constants.ConfigTargetRemote, id)
+	if err := state.CheckSchemaCompatible(path); err != nil && !errors.Is(err, state.ErrSchemaFileMissing) {
+		return err
+	}
+	if err := services.NewRemoteRegistry(ac.FileService.Layout.Data).SetPlatform(id, goos, goarch); err != nil {
+		return err
+	}
+	written := false
+	err := state.Update(path, func(st *state.State) error {
+		err := services.SetProfilePlatform(st, &goos, &goarch)
+		written = err == nil
+		return err
+	})
+	if errors.Is(err, state.ErrNotFound) {
+		return nil // машину ещё не настраивали
+	}
+	if err == nil && written {
+		ac.publishStateWritten(events.StateSourceAppSetting, []string{"external"}, constants.ConfigTargetRemote, id)
+	}
+	return err
+}
+
 // savedStatePath — файл именованного состояния. Имя берётся из списка файлов
 // каталога и может не проходить ValidateStateID (файл положили руками), но
 // увести за пределы каталога не должно.

@@ -36,6 +36,8 @@
 - **The built config of a machine is no longer listed among its saved states**, where it could be loaded or deleted by mistake.
 - **The AI chat and the Debug API can send a file, a text or a link to a device of your tailnet**, like **Send file…** and **Send text…** — through this computer (service mode) or a connected machine. See the [Debug API](../API.md#taildrop).
 - **Portable mode can be switched through the Debug API** (Windows x64/ARM64, Linux). The data moves and the launcher restarts, as after the switch on the Settings tab.
+- **The Edit window of a machine changes the system and architecture its config is built for.** Before, the build kept the ones saved in the settings of the machine.
+- **The Settings tab shows the values changed through the AI chat or the Debug API** as soon as you open it. Before, it showed the old ones until the launcher was restarted.
 
 ### Technical / Internal
 - Contract 1.1.272.
@@ -74,6 +76,8 @@
 - **Собранный конфиг машины больше не стоит в списке её сохранённых состояний**: оттуда его можно было по ошибке загрузить или удалить.
 - **AI-чат и Debug API умеют послать файл, текст или ссылку устройству вашей tailnet**, как **Send file…** и **Send text…**, — через этот компьютер (режим службы) или подключённую машину. Подробнее — [Debug API](../API.ru.md#taildrop).
 - **Переносимый режим можно переключить через Debug API** (Windows x64/ARM64, Linux). Данные переезжают, и лаунчер перезапускается, как после переключателя на вкладке Settings.
+- **Окно Edit машины меняет систему и архитектуру, под которые собирается её конфиг.** Раньше сборка брала прежние — из настроек машины.
+- **Вкладка Settings показывает значения, изменённые через AI-чат или Debug API**, как только вы её откроете. Раньше до перезапуска лаунчера на ней стояли старые.
 
 ### Техническое / Внутреннее
 - Контракт 1.1.272.
