@@ -177,6 +177,9 @@ func StampBodyType(scheme string, body []byte, outbound map[string]interface{}) 
 	return stampBodyType(scheme, body, outbound)
 }
 
+// StateWarnings — коды разбора и санитайзера записями состояния.
+func StateWarnings(in []configtypes.Warning) []state.NodeWarning { return stateWarnings(in) }
+
 // materializeParsedNodeBody — тело разобранного узла плюс ПОЛНЫЙ набор его
 // кодов: сначала парсерные (что маппер уже снял на входе), затем
 // санитайзерные (что сняли правила реестра).
