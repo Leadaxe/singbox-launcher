@@ -257,18 +257,6 @@ curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application
 | PATCH | `/state/dns/rules/enabled?key=\|index=` | `{"enabled":bool}` | DNS-правило, пресетное тоже |
 | POST | `/state/dns/rules/move` | `{"rule":"<key>", "after":"<key>"\|null}` | Ставит правило сразу после другого; `null` — первым. Ответ: `order:[key]` |
 
-<a id="auto-groups"></a>**Тело авто-группы** — поля одни у `GET`, `POST` и `PATCH`:
-
-- `members` — весь список; порядок значим в режиме `failover`. `{"type":"node","tag"}` — отдельный сервер, цепочка, другая группа или `direct-out`; с `folder_id` — сервер папки или подписки; `{"type":"direction","tag"}`; `{"type":"folder"|"subscription","folder_id","filter"?,"invert"?}` — все её серверы или те, чьё имя подходит под регулярное выражение.
-- `strategy` — `mode` (`failover`, `fastest`, `hold`, `balancer`), `url`, `interval`, `tolerance`, `idle_timeout`, `interrupt_exist_connections`; только у `balancer` — `pool`, `pool_tolerance`, `sticky_hash` (`[]` — выключено). `null` возвращает поле к значению новой группы в Конфигураторе: режим `failover`, проверка из общих настроек.
-
-Цели нет или она выключена, член повторяется, список пуст, `tag` занят, группа привела бы обратно к себе → `422` с `field` и причиной; незнакомое поле → `400`.
-
-```bash
-curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-  "$API/state/groups" -d '{"tag":"Backup path","members":[{"type":"node","tag":"NL"},{"type":"node","tag":"DE"}]}' | jq .group
-```
-
 После переименования и переноса `affected` называет, где переписаны ссылки, а `dangling` — ссылки по имени, оставшиеся на прежнем: `route_final`, Направления и `download_detour` сервер папки назвать не могут. `warnings` говорит, что путь сменился вместе с detour папки. Занятое имя, нет папки, узел подписки, круг → `422` с `field`; ничего не меняется.
 
 #### Изменить источник, порядок, маршрут по умолчанию
@@ -287,6 +275,18 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/
 | GET/PATCH | `/state/route` | `{"final":"<тег>"\|null}` | **Default direction**; `GET` отдаёт ещё `choices` |
 | POST | `/state/rules/update-sets` | — | Качает наборы правил заново сейчас. Ответ: `total`, `added`, `updated`, `failed:[{url, error}]` |
 | POST | `/state/dns/cache/clear` | — | Сбрасывает кэш DNS работающего ядра; `409` с причиной |
+
+<a id="auto-groups"></a>**Тело авто-группы** — поля одни у `GET`, `POST` и `PATCH`:
+
+- `members` — весь список; порядок значим в режиме `failover`. `{"type":"node","tag"}` — отдельный сервер, цепочка, другая группа или `direct-out`; с `folder_id` — сервер папки или подписки; `{"type":"direction","tag"}`; `{"type":"folder"|"subscription","folder_id","filter"?,"invert"?}` — все её серверы или те, чьё имя подходит под регулярное выражение.
+- `strategy` — `mode` (`failover`, `fastest`, `hold`, `balancer`), `url`, `interval`, `tolerance`, `idle_timeout`, `interrupt_exist_connections`; только у `balancer` — `pool`, `pool_tolerance`, `sticky_hash` (`[]` — выключено). `null` возвращает поле к значению новой группы в Конфигураторе: режим `failover`, проверка из общих настроек.
+
+Цели нет или она выключена, член повторяется, список пуст, `tag` занят, группа привела бы обратно к себе → `422` с `field` и причиной; незнакомое поле → `400`.
+
+```bash
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  "$API/state/groups" -d '{"tag":"Backup path","members":[{"type":"node","tag":"NL"},{"type":"node","tag":"DE"}]}' | jq .group
+```
 
 <a id="состояние-сервера"></a>**Состояние сервера** — одни поля у `/state/servers`, узлов подписки, цепочек и авто-групп, и те же у машины:
 

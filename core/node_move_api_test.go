@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"singbox-launcher/core"
-	"singbox-launcher/core/build"
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/core/debugapi"
@@ -22,24 +21,6 @@ import (
 	"singbox-launcher/internal/platform"
 	"singbox-launcher/ui/configurator/business"
 )
-
-// moveFacade — настоящий state.json и настоящий шаблон.
-type moveFacade struct {
-	debugapi.ControllerFacade
-	path string
-	td   *template.TemplateData
-}
-
-func (f *moveFacade) GetLayout() paths.Layout                       { return paths.Layout{} }
-func (f *moveFacade) GetConfigPath() string                         { return "" }
-func (f *moveFacade) IsRunning() bool                               { return false }
-func (f *moveFacade) LoadState() (*state.State, error)              { return state.Load(f.path) }
-func (f *moveFacade) LoadTemplate() (*template.TemplateData, error) { return f.td, nil }
-func (f *moveFacade) RebuildConfigIfDirty() error                   { return nil }
-func (f *moveFacade) NotifyStateChanged(target, machineID string)   {}
-func (f *moveFacade) UpdateState(_ bool, mutate func(*state.State) error) error {
-	return state.Update(f.path, mutate)
-}
 
 // TestNodeMoveKeepsThePath — сервер, на который ссылаются правило, DNS-сервер,
 // группа, цепочка и detour, переименовывают и переносят через API: каждый раз
@@ -54,7 +35,7 @@ func TestNodeMoveKeepsThePath(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	f := &moveFacade{path: filepath.Join(t.TempDir(), "state.json"), td: td}
+	f := &buildFacade{path: filepath.Join(t.TempDir(), "state.json"), td: td}
 	srv, err := debugapi.NewServer(f)
 	if err != nil {
 		t.Fatal(err)
@@ -162,18 +143,8 @@ func TestNodeMoveKeepsThePath(t *testing.T) {
 	}
 	buildNow := func() built {
 		t.Helper()
-		st := load(f.path)
-		layout := paths.Layout{Data: paths.DataDir(t.TempDir())}
-		snap, _, err := core.BuildSnapshotFromState(st, layout, nil, td)
-		if err != nil {
-			t.Fatal(err)
-		}
-		res, err := build.Build(core.StateBuildInputs(st, snap, td, layout.Data))
-		if err != nil {
-			t.Fatal(err)
-		}
 		var cfg built
-		if err := json.Unmarshal(res.ConfigJSON, &cfg); err != nil {
+		if err := json.Unmarshal(core.BuildSavedState(t, f.path, td), &cfg); err != nil {
 			t.Fatal(err)
 		}
 		return cfg

@@ -214,13 +214,14 @@ func TestFolderPatchMovesTargets(t *testing.T) {
 func TestReorderAndDefaultRoute(t *testing.T) {
 	folder := state.NewFolderSource("Work")
 	folder.Nodes = []state.Node{editServer("DE"), editServer("NL"), editServer("FR")}
-	root := state.NewServerSource("root", editServer("root").Body) // без id: адресуется тегом
+	root := state.NewServerSource("root", editServer("root").Body)
+	root.ID = "ROOT"
 	b := newEditBench(t, func(st *state.State) {
 		st.Sources = []state.Source{folder, root}
 		st.Directions = []configtypes.Direction{{Tag: "proxy-out", Ref: configtypes.RefTemplate}, {Tag: "mine", Type: "selector", AddOutbounds: []string{"direct-out"}}}
 	})
 	before := b.state()
-	if out := b.call(200, "POST", "/state/sources/reorder", `{"order":["root","`+folder.ID+`"]}`); out["changed"] != true {
+	if out := b.call(200, "POST", "/state/sources/reorder", `{"order":["ROOT","`+folder.ID+`"]}`); out["changed"] != true {
 		t.Errorf("sources: %v", out)
 	}
 	b.call(200, "POST", "/state/folders/reorder?folder=Work", `{"order":["FR","DE","NL"]}`)
@@ -234,7 +235,7 @@ func TestReorderAndDefaultRoute(t *testing.T) {
 	if st.Directions[0].Tag != "mine" || st.Directions[1].Tag != "proxy-out" {
 		t.Errorf("order of Directions: %+v", st.Directions)
 	}
-	for _, body := range []string{`{"order":["root"]}`, `{"order":["root","root"]}`} {
+	for _, body := range []string{`{"order":["ROOT"]}`, `{"order":["ROOT","ROOT"]}`} {
 		if out := b.call(422, "POST", "/state/sources/reorder", body); out["field"] != "order" {
 			t.Errorf("%s: %v", body, out)
 		}
