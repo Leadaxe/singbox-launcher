@@ -152,7 +152,7 @@ func (p *machineListPanel) deployBuilt(d services.RemoteDaemon) {
 	// предупреждение с «Deploy anyway» (SPEC 161 §4.3): старое ядро может
 	// отвергнуть конфиг и откатиться на last-good. Запрета нет.
 	version := p.health[d.ID].Version
-	if core.CompareCoreVersion(version, constants.RequiredCoreVersion) == core.CoreVersionOlder && d.CoreWarnAck != version {
+	if core.MachineCoreOlder(version) && d.CoreWarnAck != version {
 		p.confirmDeployOldCore(d, version, config)
 		return
 	}
@@ -220,7 +220,7 @@ func rejectedResourceLines(items []string) string {
 // в записи машины, и смена ядра возвращает предупреждение.
 func (p *machineListPanel) confirmDeployOldCore(d services.RemoteDaemon, version string, config []byte) {
 	win := p.ac.UIService.MainWindow
-	text := fynewidget.NewLevelLabel(locale.Tf(machinesDeployOldCoreText, d.Name, version, constants.RequiredCoreVersion), widget.WarningImportance)
+	text := fynewidget.NewLevelLabel(locale.Tf(machinesDeployOldCoreText, d.Name, version, core.MachineRequiredCore(version)), widget.WarningImportance)
 	ack := widget.NewCheck(locale.Tf("Don't ask again for %s on this machine", core.CoreBuildShort(version)), nil)
 
 	var dlg dialog.Dialog

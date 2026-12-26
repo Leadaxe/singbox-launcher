@@ -55,7 +55,7 @@ func TestConfigFollowsTheCoreThatRunsIt(t *testing.T) {
 		}
 		return res.ConfigJSON
 	}
-	const old, now = "1.14.11-lx.61", "1.15.0-lx.1-rc.12"
+	const old, now = "1.14.11-lx.61", "1.15.0-lx.1-rc.13"
 	check := func(name string, cfg []byte, version string) {
 		t.Helper()
 		if dir := os.Getenv("CORE_LINE_DUMP"); dir != "" {

@@ -318,9 +318,8 @@ func (ac *AppController) enableDebugAPIGroups(s *debugapi.Server) {
 			Registry: registry,
 			Pool:     services.NewTransportPool(registry),
 			DataDir:  ac.FileService.Layout.Data,
-			CoreOutdated: func(running string) bool {
-				return CompareCoreVersion(running, constants.RequiredCoreVersion) == CoreVersionOlder
-			},
+			CoreRequired: MachineRequiredCore,
+			CoreOutdated: MachineCoreOlder,
 			// SPEC 164: ручной прогон авто-деплоя.
 			AutoDeployRun: func(d services.RemoteDaemon, force bool) services.MachineAutoDeployOutcome {
 				return ac.AutoDeployMachine(d, "api", force)

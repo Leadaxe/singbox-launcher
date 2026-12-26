@@ -10,7 +10,6 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core"
-	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/locale"
 )
@@ -32,6 +31,7 @@ const (
 type targetCoreDownload struct {
 	ac           *core.AppController
 	win          fyne.Window
+	version      string // какое ядро качать (core.MachineCoreTarget)
 	goos, goarch string
 	btn          *widget.Button
 	bar          *widget.ProgressBar
@@ -51,14 +51,14 @@ type targetCoreDownload struct {
 
 // newTargetCoreDownload строит шаг и в фоне проверяет, не скачано ли ядро
 // раньше (файл и сайдкар в ~/Downloads совпали — сразу ✓, без сети).
-func newTargetCoreDownload(ac *core.AppController, win fyne.Window, goos, goarch, platform string, packed bool, onReady func()) *targetCoreDownload {
-	d := &targetCoreDownload{ac: ac, win: win, goos: goos, goarch: goarch, platform: platform, packed: packed, onReady: onReady}
+func newTargetCoreDownload(ac *core.AppController, win fyne.Window, version, goos, goarch, platform string, packed bool, onReady func()) *targetCoreDownload {
+	d := &targetCoreDownload{ac: ac, win: win, version: version, goos: goos, goarch: goarch, platform: platform, packed: packed, onReady: onReady}
 	d.bar = widget.NewProgressBar()
 	d.bar.Hide()
 	d.result = widget.NewLabel("")
 	d.result.Wrapping = fyne.TextWrapWord
 	d.result.Hide()
-	d.btn = widget.NewButton(locale.Tf("Download %s", constants.RequiredCoreVersion), d.start)
+	d.btn = widget.NewButton(locale.Tf("Download %s", version), d.start)
 	d.btn.Importance = widget.HighImportance
 
 	if platform == "" && core.SingboxAssetSuffixFor(goos, goarch) == "" {
@@ -67,7 +67,7 @@ func newTargetCoreDownload(ac *core.AppController, win fyne.Window, goos, goarch
 		return d
 	}
 	go func() {
-		got, ok := core.CheckTargetCore(constants.RequiredCoreVersion, goos, goarch, platform, packed)
+		got, ok := core.CheckTargetCore(version, goos, goarch, platform, packed)
 		if !ok {
 			return
 		}
@@ -83,8 +83,8 @@ func newTargetCoreDownload(ac *core.AppController, win fyne.Window, goos, goarch
 
 // matches — шаг собран под эту платформу (машине могли поменять платформу,
 // а ядро на ней — со сжатого на обычное и обратно).
-func (d *targetCoreDownload) matches(goos, goarch string, packed bool) bool {
-	return d.goos == goos && d.goarch == goarch && d.packed == packed
+func (d *targetCoreDownload) matches(version, goos, goarch string, packed bool) bool {
+	return d.version == version && d.goos == goos && d.goarch == goarch && d.packed == packed
 }
 
 // path — путь скачанного ядра для шага загрузки; "" — ещё нет.
@@ -114,7 +114,7 @@ func (d *targetCoreDownload) start() {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), serviceCoreDownloadTimeout)
 		defer cancel()
-		got, err := d.ac.DownloadCoreForTarget(ctx, constants.RequiredCoreVersion, d.goos, d.goarch, d.platform, d.packed, progress)
+		got, err := d.ac.DownloadCoreForTarget(ctx, d.version, d.goos, d.goarch, d.platform, d.packed, progress)
 		fyne.Do(func() {
 			d.busy = false
 			d.btn.Enable()

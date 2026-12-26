@@ -232,8 +232,28 @@ func TestRealCoreMachineUpdate(t *testing.T) {
 		t.Fatalf("check on the machine: %s", out)
 	}
 	step(swap, ServiceStepCoreSwap)
+	// The config on the machine is written for the previous line: Deploy writes it
+	// for the core that answers now.
+	redeploy := func(when, version string) {
+		t.Helper()
+		if !swap.OtherLine {
+			return
+		}
+		waitRealCore(t, when+": the daemon answers", 60*time.Second, func() bool {
+			h := registry.HealthWithin(id, 5*time.Second)
+			return h.Err == "" && h.Version == version
+		})
+		h := registry.HealthWithin(id, 5*time.Second)
+		t.Logf("%s, before Deploy: core %s, %s", when, h.CoreStatus, h.LastError)
+		if deployed, err = registry.Deploy(id, config); err != nil {
+			t.Fatalf("%s: deploy: %v", when, err)
+		}
+	}
+	redeploy("after Swap", constants.RequiredCoreVersion)
 	works("after Swap", constants.RequiredCoreVersion)
-	step(swap, ServiceStepCoreRollback)
+	// The window builds the command when the machine already names the new version.
+	step(recipes(constants.RequiredCoreVersion, ""), ServiceStepCoreRollback)
+	redeploy("after Roll back", previous)
 	works("after Roll back", previous)
 
 	// 2. The Update button: the command of the daemon. It takes the last stable
@@ -255,11 +275,15 @@ func TestRealCoreMachineUpdate(t *testing.T) {
 		}
 		return c
 	}
-	if c := command("check-update"); !strings.Contains(c.Log, constants.RequiredCoreVersion) {
-		t.Errorf("check-update does not offer %s", constants.RequiredCoreVersion)
+	updated := constants.RequiredCoreVersion
+	if !SelfUpdateReachesRequired() {
+		updated = previous // a pre-release is not offered: the machine stays
+	}
+	if c := command("check-update"); !strings.Contains(c.Log, updated) || strings.Contains(c.Log, constants.RequiredCoreVersion) != (updated == constants.RequiredCoreVersion) {
+		t.Errorf("check-update offers something else than %s", updated)
 	}
 	command("update")
-	works("after Update", constants.RequiredCoreVersion)
+	works("after Update", updated)
 	machine, _, _ = registry.Get(id)
 	if machine.Passport == nil || machine.Passport.Packed != packed {
 		t.Errorf("packed after the update: %+v, want %v", machine.Passport, packed)

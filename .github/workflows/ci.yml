@@ -221,15 +221,14 @@ jobs:
       # The way of a core to people: downloaded, started and stopped by the code of
       # the launcher; put on a machine, this runner over ssh, in place of the previous
       # one by the commands of the Service window, and taken back.
-      # REAL_CORE_PREVIOUS — the pin of the release before, changed with the pin.
-      # REAL_CORE_NEXT — a core of the next line that people install by hand.
+      # REAL_CORE_PREVIOUS — the pin of the release before, changed with the pin;
+      # machines may stay on it.
       - name: The pinned core, downloaded, started and put on a machine
         if: matrix.os == 'ubuntu-24.04'
         env:
           CGO_ENABLED: 1
           REAL_CORE_TEST: 1
-          REAL_CORE_PREVIOUS: 1.14.10-lx.60
-          REAL_CORE_NEXT: 1.15.0-lx.1-rc.12
+          REAL_CORE_PREVIOUS: 1.14.11-lx.61
         shell: bash
         run: |
           set -euo pipefail
@@ -243,7 +242,7 @@ jobs:
           printf 'Host 127.0.0.1\n  StrictHostKeyChecking accept-new\n' >> ~/.ssh/config && chmod 600 ~/.ssh/config
           sudo systemctl start ssh
           ssh "$USER@127.0.0.1" 'sudo -n true && echo ssh works'
-          REAL_CORE_MACHINE="$USER@127.0.0.1" go test ./core -run '^(TestRealCoreDownload|TestRealCoreRun|TestRealCoreAWGPacketLine|TestRealCoreRejectedNode|TestRealCoreMachineUpdate)$' -count=1 -v -timeout 15m
+          REAL_CORE_MACHINE="$USER@127.0.0.1" go test ./core -run '^(TestRealCoreDownload|TestRealCoreRun|TestRealCoreMove|TestRealCoreAWGPacketLine|TestRealCoreRejectedNode|TestRealCoreMachineUpdate)$' -count=1 -v -timeout 15m
 
       - name: Clean previous coverage files (Linux/macOS)
         if: matrix.os != 'windows-latest'

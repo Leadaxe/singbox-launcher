@@ -9,7 +9,6 @@ import (
 
 	"singbox-launcher/core"
 	"singbox-launcher/core/services"
-	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/lxdclient"
@@ -286,8 +285,8 @@ func machineServiceVerdict(h services.RemoteHealth, live machineLiveness, connec
 		}
 		return serviceLevelDown, err, locale.T(serviceDownTip)
 	}
-	if core.CompareCoreVersion(h.Version, constants.RequiredCoreVersion) == core.CoreVersionOlder {
-		running, required := core.CoreVersionPairLabels(h.Version, constants.RequiredCoreVersion)
+	if core.MachineCoreOlder(h.Version) {
+		running, required := core.CoreVersionPairLabels(h.Version, core.MachineRequiredCore(h.Version))
 		level, line, tip = serviceLevelCore, locale.Tf(serviceCoreOlderLineText, running, required), locale.T(serviceCoreOlderTip)
 	}
 	// Выключенное демоном из-за папки (path_problems) — красная точка на ⚙,

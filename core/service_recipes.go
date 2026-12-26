@@ -307,9 +307,11 @@ type ServiceRecipes struct {
 	// ScratchPath — куда его положить. Пусто вне Linux.
 	ScratchScript string
 	ScratchPath   string
-	// BackupPath — куда core_swap копирует текущее ядро (его же берёт
-	// core_rollback). Пусто вне Linux.
+	// BackupPath — куда core_swap копирует текущее ядро. Пусто вне Linux.
 	BackupPath string
+	// OtherLine — заливаемое ядро другой линии (1.14 → 1.15): шаг проверки не
+	// сверяет с ним текущий конфиг, он написан для прежнего ядра.
+	OtherLine bool
 	// Unsupported — рецептов под эту init-систему нет (openrc): Steps
 	// пустые, окно пишет строку «no recipes for openrc» (SPEC 162 §4.1).
 	Unsupported bool
@@ -463,8 +465,13 @@ func (b *recipeBuilder) linux() {
 	}
 	b.add(upload)
 	// check при успехе молчит — OK в конце и есть «проверка прошла».
+	b.out.OtherLine = otherCoreLine(b.in.Running, MachineCoreTarget(b.in.Running))
+	check := " version && " + CoreUploadPath + " check -c " + lastGoodFile + " && echo OK"
+	if b.out.OtherLine {
+		check = " version && echo OK"
+	}
 	b.add(ServiceStep{ID: ServiceStepCoreCheck, Command: "chmod +x " + CoreUploadPath + " && sha256sum " + CoreUploadPath + " && " +
-		CoreUploadPath + " version && " + CoreUploadPath + " check -c " + lastGoodFile + " && echo OK", NeedsRoot: true}, p.StateDir)
+		CoreUploadPath + check, NeedsRoot: true}, p.StateDir)
 	backup := b.backupPath(procd, exeRaw)
 	b.out.BackupPath = backup
 	// После start — версия нового бинаря и состояние службы (procd: running,
@@ -478,7 +485,14 @@ func (b *recipeBuilder) linux() {
 		NeedsRoot: true}, p.Executable)
 	// Сначала stop: в файл работающего ядра cp не пишет («Text file busy»). А до
 	// stop — есть ли что возвращать: без копии служба осталась бы стоять.
-	b.add(ServiceStep{ID: ServiceStepCoreRollback, Command: "ls -l " + PosixQuote(backup) + " && " + initCmd("stop") + " && cp " + PosixQuote(backup) + " " + exe + " && " + initCmd("start"), NeedsRoot: true}, p.Executable)
+	// Копия — самая свежая: после замены на машине уже новая версия, и по ней
+	// имя прежней копии не узнать.
+	backups := PosixQuote("/root/sing-box") + ".*.bak"
+	if !procd {
+		backups = exe + ".*.bak"
+	}
+	b.add(ServiceStep{ID: ServiceStepCoreRollback, Command: "b=$(ls -t " + backups + " | head -n 1) && [ -n \"$b\" ] && ls -l \"$b\" && " +
+		initCmd("stop") + " && cp \"$b\" " + exe + " && " + initCmd("start"), NeedsRoot: true}, p.Executable)
 
 	// Установка с нуля и удаление службы.
 	if procd {

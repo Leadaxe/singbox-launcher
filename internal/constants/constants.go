@@ -197,7 +197,13 @@ const SingboxCoreRepo = "Leadaxe/sing-box-lx" // core for all platforms (XHTTP +
 // `sing-box version`, so the strict-equality reinstall check still holds.
 // Manually bumped per release; source-of-truth here. See
 // docs/RELEASE_PROCESS.md §5.1.
-const RequiredCoreVersion = "1.14.11-lx.61"
+const RequiredCoreVersion = "1.15.0-lx.1-rc.13"
+
+// RequiredCoreVersion114 — the last core of the 1.14 line. A machine (router,
+// server) may stay on 1.14: its config is written for that core, so such a
+// machine is out of date only against its own line. Moving it to the pinned
+// core is a person's decision.
+const RequiredCoreVersion114 = "1.14.11-lx.61"
 
 // AppVersion — git describe output. Set by build scripts via -ldflags.
 //

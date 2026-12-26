@@ -54,8 +54,10 @@ type RemoteAPI struct {
 	UIDisconnect func() error
 	UIState      func() (id, name string, active bool, err error)
 
-	// CoreOutdated — ядро running старее требуемого лаунчером
-	// (constants.RequiredCoreVersion) по правилам core.CompareCoreVersion;
+	// CoreRequired — против какой версии судится ядро running (линия 1.14 —
+	// против последнего 1.14). nil — constants.RequiredCoreVersion.
+	CoreRequired func(running string) string
+	// CoreOutdated — ядро running старее требуемого (CoreRequired) по правилам core.CompareCoreVersion;
 	// неразборчивая версия — false. Замыкание, потому что debugapi не
 	// импортирует core (цикл). nil — core_outdated всегда false.
 	CoreOutdated func(running string) bool
@@ -584,6 +586,10 @@ func (s *Server) handleRemoteHealth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h := s.remote.Registry.Health(id)
+	required := constants.RequiredCoreVersion
+	if s.remote.CoreRequired != nil {
+		required = s.remote.CoreRequired(h.Version)
+	}
 	outdated := s.remote.CoreOutdated != nil && h.Version != "" && s.remote.CoreOutdated(h.Version)
 	var tls any
 	if h.TLS != nil {
@@ -614,7 +620,7 @@ func (s *Server) handleRemoteHealth(w http.ResponseWriter, r *http.Request) {
 		"listen":         emptyToNil(h.Listen),
 		"tls":            tls,
 		"uptime_seconds": uptime,
-		"core_required":  constants.RequiredCoreVersion,
+		"core_required":  required,
 		"core_outdated":  outdated,
 	})
 }

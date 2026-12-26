@@ -65,7 +65,7 @@ func startNamedSite(t *testing.T, name string) int {
 func TestRealCoreAWGPacketLine(t *testing.T) {
 	requireRealCoreTest(t)
 	versions := []string{""}
-	if v := os.Getenv("REAL_CORE_NEXT"); v != "" {
+	if v := os.Getenv("REAL_CORE_PREVIOUS"); v != "" {
 		versions = append(versions, v)
 	}
 	const good = "<b 0x000100002112a442><r 12>"

@@ -8,6 +8,8 @@ import (
 	"os"
 	"strconv"
 	"strings"
+
+	"singbox-launcher/internal/constants"
 )
 
 // Версии ядра форка и их сравнение. Файл без build-тега: сравнение нужно и
@@ -147,6 +149,46 @@ func CompareCoreVersion(running, required string) CoreVersionVerdict {
 		return CoreVersionNewer
 	}
 	return CoreVersionCurrent
+}
+
+// MachineRequiredCore — против какой версии судить ядро машины: линия 1.14 —
+// против последнего ядра 1.14 (конфиг ей пишется в её форме), остальные —
+// против закреплённого.
+func MachineRequiredCore(running string) string {
+	if b, ok := parseCoreBuild(running); ok && b.base[0] == 1 && b.base[1] == 14 {
+		return constants.RequiredCoreVersion114
+	}
+	return constants.RequiredCoreVersion
+}
+
+// MachineCoreOlder — ядро машины старее последнего в своей линии.
+func MachineCoreOlder(running string) bool {
+	return CompareCoreVersion(running, MachineRequiredCore(running)) == CoreVersionOlder
+}
+
+// MachineCoreTarget — какое ядро ставит ручная замена на машине: отставшей в
+// своей линии — последнее этой линии, остальным — закреплённое.
+func MachineCoreTarget(running string) string {
+	if MachineCoreOlder(running) {
+		return MachineRequiredCore(running)
+	}
+	return constants.RequiredCoreVersion
+}
+
+// otherCoreLine — у версий разная база апстрима по первым двум числам: конфиг
+// одной линии ядро другой может не загрузить. Не разобрать — нет.
+func otherCoreLine(a, b string) bool {
+	x, okX := parseCoreBuild(a)
+	y, okY := parseCoreBuild(b)
+	return okX && okY && (x.base[0] != y.base[0] || x.base[1] != y.base[1])
+}
+
+// SelfUpdateReachesRequired — дойдёт ли `lxd update` службы до закреплённого
+// ядра: команда берёт только обычные выпуски, пре-релиз закреплённой линии
+// ставят из ядра лаунчера.
+func SelfUpdateReachesRequired() bool {
+	b, ok := parseCoreBuild(constants.RequiredCoreVersion)
+	return ok && !b.pre
 }
 
 // CoreBuildShort — короткое имя сборки форка для строк UI: "1.14.2-lx.11" →

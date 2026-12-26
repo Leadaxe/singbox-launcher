@@ -801,3 +801,71 @@ func runRealCore(t *testing.T, version string) {
 		}
 	}
 }
+
+// TestRealCoreMove — a person with the previous core presses Update on Local, then
+// puts the previous core back: each start writes the config for the core that is
+// there, and the traffic goes.
+func TestRealCoreMove(t *testing.T) {
+	requireRealCoreTest(t)
+	previous := previousRealCore(t)
+	captureLauncherLog(t)
+	app := fynetest.NewApp()
+	t.Cleanup(app.Quit)
+	l := newRealCoreLauncher(t)
+	ac := l.ac
+	s, info := realCoreRunState(t, freeRealCorePort(t), freeRealCorePort(t))
+	if err := s.Save(l.statePath); err != nil {
+		t.Fatal(err)
+	}
+	logFile, err := os.Create(ac.FileService.ChildLogPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ac.FileService.ChildLogFile = logFile
+	t.Cleanup(func() { _ = logFile.Close() })
+	if ac.APIService, err = services.NewAPIService(l.configPath, ac.RunningState.IsRunning, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	ac.StateService.MarkConfigStale()
+	t.Cleanup(ac.ProcessService.Stop)
+	for _, version := range []string{previous, constants.RequiredCoreVersion, previous} {
+		installRealCore(t, ac, version)
+		if runtime.GOOS == "linux" {
+			if out, err := exec.Command("sh", "-c", platform.GetSetCapCommand(ac.FileService.SingboxPath)).CombinedOutput(); err != nil {
+				t.Fatalf("setcap: %v\n%s", err, out)
+			}
+		}
+		if runtime.GOOS == "windows" && classicElevatedUsesCopy() {
+			for i := 0; i < 2; i++ {
+				if out, err := exec.Command(ac.FileService.SingboxPath, "lxd", "--service=copy").CombinedOutput(); err != nil {
+					t.Fatalf("copy: %v\n%s", err, out)
+				}
+			}
+		}
+		runs := ac.coreVersionForBuildGate() // Windows keeps a newer protected copy
+		if err := ac.ProcessService.Start(); err != nil {
+			t.Fatalf("start on %s: %v", version, err)
+		}
+		got := ""
+		waitRealCore(t, "traffic on "+version, 40*time.Second, func() bool {
+			got, err = askThroughProxy(info.mixed, 5*time.Second)
+			return err == nil && strings.HasPrefix(got, "exit-")
+		})
+		raw, err := os.ReadFile(l.configPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, inNewForm := parseNewLine(runs)
+		if strings.Contains(string(raw), `"masque-client"`) != inNewForm {
+			t.Errorf("core %s: the config has the form of another core", runs)
+		}
+		t.Logf("installed %s, runs %s: the request went to %s, new form %v", version, runs, got, inNewForm)
+		ac.Backend().StopVPN()
+		waitRealCore(t, "stopped", 20*time.Second, func() bool { return !ac.RunningState.IsRunning() })
+	}
+}
+
+func parseNewLine(version string) (coreBuild, bool) {
+	b, ok := parseCoreBuild(version)
+	return b, ok && (b.base[0] > 1 || b.base[1] >= 15)
+}
