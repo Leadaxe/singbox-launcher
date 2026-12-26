@@ -34,8 +34,9 @@ import (
 
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
 const (
-	warpJunkNoteText    = "jc/jmin/jmax add standalone junk packets (safe with WARP). Packet padding (s1–s4) and magic headers (h1–h4) are fixed to WARP-compatible values — a plain-WireGuard WARP server drops any other padding, breaking the handshake."
-	warpNewKeysNoteText = "By default the node reuses the registration you already have, so H2 and H3 share one key. Turn this on if you need a new account — the old one is replaced."
+	warpJunkNoteText       = "jc/jmin/jmax add standalone junk packets (safe with WARP). Packet padding (s1–s4) and magic headers (h1–h4) are fixed to WARP-compatible values — a plain-WireGuard WARP server drops any other padding, breaking the handshake."
+	warpLicenseRefusedText = "Cloudflare did not accept the license key: the server was added with free WARP."
+	warpNewKeysNoteText    = "By default the node reuses the registration you already have, so H2 and H3 share one key. Turn this on if you need a new account — the old one is replaced."
 )
 
 // ShowAddWarpDialog открывает мастер «Get WARP» с вкладками Auto (SPEC 191,
@@ -395,7 +396,7 @@ func getWarp(win fyne.Window, onURI func(string), get func() (warp.Node, error))
 		if node.RegFailed {
 			err = withRegLines(err, node.Report)
 		}
-		fyne.Do(func() { finishWarp(win, loading, onURI, node.URI, err) })
+		fyne.Do(func() { finishWarp(win, loading, onURI, node, err) })
 	}()
 }
 
@@ -470,14 +471,18 @@ func showWarpProgress(win fyne.Window) *dialog.CustomDialog {
 	return d
 }
 
-func finishWarp(win fyne.Window, loading *dialog.CustomDialog, onURI func(string), uri string, err error) {
+func finishWarp(win fyne.Window, loading *dialog.CustomDialog, onURI func(string), node warp.Node, err error) {
 	loading.Hide()
 	if err != nil {
 		dialog.ShowError(fmt.Errorf("%s: %w", locale.T("WARP registration failed"), err), win)
 		return
 	}
-	onURI(uri)
-	dialog.ShowInformation(locale.T("WARP added"), locale.T("The WARP node was added to Sources. Click Add-list / rebuild to use it."), win)
+	onURI(node.URI)
+	text := locale.T("The WARP node was added to Sources. Click Add-list / rebuild to use it.")
+	if node.LicenseRefused {
+		text += "\n\n" + locale.T(warpLicenseRefusedText)
+	}
+	dialog.ShowInformation(locale.T("WARP added"), text, win)
 }
 
 // ---- small helpers ----

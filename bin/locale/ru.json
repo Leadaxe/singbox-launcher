@@ -2074,6 +2074,9 @@
   "WARP added": {
     "value": "WARP добавлен"
   },
+  "Cloudflare did not accept the license key: the server was added with free WARP.": {
+    "value": "Cloudflare не принял лицензионный ключ: сервер добавлен с бесплатным WARP."
+  },
   "The WARP node was added to Sources. Click Add-list / rebuild to use it.": {
     "value": "Узел WARP добавлен в «Источники». Нажмите добавление в список / пересборку, чтобы использовать."
   },
