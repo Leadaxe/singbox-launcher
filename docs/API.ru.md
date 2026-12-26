@@ -380,6 +380,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" --data-binary @lx-backup.json 
 | POST | `/action/stop?wait=` | Останавливает sing-box; запуск, который ещё готовится, отменяет. Ждёт остановки до 10 с, `wait=1..60` меняет срок: `{"ok":true,"already_stopped","waited_ms"}`. `504 {"error":{"code":"not_stopped","message"},"state","reason","waited_ms"}` — ядро ещё работает либо открыто окно пароля |
 | POST | `/action/ping-all` | Запускает ping всех прокси. **Caveat:** silent no-op если UIService не инициализирован (headless edge-case) |
 | POST | `/action/rebuild-config` | Пересобирает `config.json`, если состояние менялось после прошлой сборки или файла нет. `{"ok":true}` — собран либо пересобирать нечего; `500 {"error":"…","config_rebuilt":false}` — сборка не удалась, Default direction использовать нельзя либо ядро отвергло новый конфиг; прежний `config.json`, если он был, остаётся на диске |
+| GET | `/config/built` | Собранный `config.json` этого компьютера как есть; работающее ядро остаётся на том, с которым запущено. `404` — ещё ничего не собрано. У машины — `/remote/machines/{id}/config/built` |
 
 ```bash
 # Обновить подписки и пересобрать config

@@ -700,20 +700,29 @@ func (s *Server) handleRemoteConfigActive(w http.ResponseWriter, r *http.Request
 
 // handleRemoteConfigBuilt — GET: локально собранный config.json машины.
 func (s *Server) handleRemoteConfigBuilt(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "GET required"})
+	if !methodAllowed(w, r, http.MethodGet) {
 		return
 	}
-	id, ok := s.remoteMachineID(w, r)
-	if !ok {
-		return
+	if id, ok := s.remoteMachineID(w, r); ok {
+		writeBuiltConfig(w, platform.GetRemoteConfigPathFor(s.remote.DataDir, id),
+			"built config does not exist yet — configure the machine first (wizard Save)")
 	}
-	raw, err := os.ReadFile(platform.GetRemoteConfigPathFor(s.remote.DataDir, id))
+}
+
+// handleConfigBuilt — GET /config/built: собранный config.json этого компьютера.
+func (s *Server) handleConfigBuilt(w http.ResponseWriter, r *http.Request) {
+	if methodAllowed(w, r, http.MethodGet) {
+		writeBuiltConfig(w, s.facade.GetConfigPath(), "built config does not exist yet — build it with POST /action/rebuild-config")
+	}
+}
+
+// writeBuiltConfig отдаёт собранный конфиг как есть; missing — ответ, когда его
+// нет.
+func writeBuiltConfig(w http.ResponseWriter, path, missing string) {
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			writeJSON(w, http.StatusNotFound, map[string]any{
-				"error": "built config does not exist yet — configure the machine first (wizard Save)",
-			})
+			writeJSON(w, http.StatusNotFound, map[string]any{"error": missing})
 			return
 		}
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})

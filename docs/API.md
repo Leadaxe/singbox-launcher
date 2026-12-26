@@ -380,6 +380,7 @@ A command that has only query parameters (`wait` here, `deploy`, `force_refresh`
 | POST | `/action/stop?wait=` | Stops sing-box; a start that is still being prepared is cancelled. Waits until the core has stopped, up to 10 s, `wait=1..60` changes the limit: `{"ok":true,"already_stopped","waited_ms"}`. `504 {"error":{"code":"not_stopped","message"},"state","reason","waited_ms"}` — it still runs, or a password prompt is open |
 | POST | `/action/ping-all` | Latency-tests every proxy. **Caveat:** a silent no-op when UIService is not initialized (a headless edge case) |
 | POST | `/action/rebuild-config` | Rebuilds `config.json` when the state has changed since the last build or the file is missing. `{"ok":true}` — built, or nothing to rebuild; `500 {"error":"…","config_rebuilt":false}` — the build failed, no Default direction is usable, or the core rejected the new config; the previous `config.json`, if there was one, stays on disk |
+| GET | `/config/built` | The built `config.json` of this computer as it is; a running core works with the one it was started with. `404` — nothing is built yet. For a machine — `/remote/machines/{id}/config/built` |
 
 ```bash
 # Refresh subscriptions and rebuild the config

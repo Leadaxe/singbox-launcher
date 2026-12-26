@@ -611,6 +611,9 @@ var endpointDocs = map[string]endpointDoc{
 			must("user_agent", "string", "\"\" returns the default")),
 	},
 
+	"GET /config/built": {
+		Description: "The built config.json of this computer as it is: what of the settings really got into the config — DNS strategy and resolvers, rules, servers. Large. A running core works with the config it was started with. 404 — nothing is built yet: POST /action/rebuild-config.",
+	},
 	"GET /settings": {
 		Description: "{\"settings\":{…}} — the common settings as they act now, under the names of PATCH /settings, and languages — the languages of the interface that are here. A setting this system does not have is absent. User-Agent — GET /settings/user-agent.",
 	},

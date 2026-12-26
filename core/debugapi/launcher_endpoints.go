@@ -60,6 +60,7 @@ func (s *Server) EnableLauncherActions(a LauncherActions) { s.launcher = a }
 
 func (s *Server) launcherEndpoints() []apiEndpoint {
 	return []apiEndpoint{
+		{"GET", "/config/built", ClassRead, true, "Locally built config of this computer", s.handleConfigBuilt},
 		{"GET", "/settings", ClassRead, true, "Common settings of the launcher", s.settingsGet},
 		{"PATCH", "/settings", ClassChange, true, "Change common settings of the launcher", s.settingsPatch},
 		{"POST", "/settings/translations/download", ClassChange, true, "Download the translations of the interface", s.translationsDownload},
