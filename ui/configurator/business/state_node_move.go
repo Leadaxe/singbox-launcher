@@ -169,7 +169,7 @@ func FillFolderInState(st *corestate.State, td *template.TemplateData, folderID,
 	res, err := FillFolderFromSubscription(m, folderID, subID)
 	if errors.Is(err, ErrSubscriptionNotFetched) {
 		return false, nil, &stateedit.FieldError{Field: "subscription", Msg: fmt.Sprintf(
-			"subscription %q has no nodes yet: update it with POST /action/update-subs, then fill the folder. Nothing was changed", res.SubName)}
+			"subscription %q has no nodes yet: update it with POST /state/subscriptions/refresh, then fill the folder. Nothing was changed", res.SubName)}
 	}
 	if err != nil {
 		return false, nil, err

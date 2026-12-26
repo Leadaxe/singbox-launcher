@@ -241,7 +241,7 @@ func patchSubscription(from ContainerFrom, src *state.Source, f Fields) ([]strin
 		src.SetImportRulesOn(on == nil || *on)
 	}
 	if src.ImportRulesStale() && (f.has("import_rules") || f.has("import_rules_enabled")) {
-		warnings = append(warnings, "the import rules begin to act at the next update of the subscription: POST /action/update-subs")
+		warnings = append(warnings, "the import rules begin to act at the next update of the subscription: POST /state/subscriptions/refresh")
 	}
 	return warnings, nil
 }

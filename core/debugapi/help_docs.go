@@ -463,7 +463,7 @@ var endpointDocs = map[string]endpointDoc{
 		Query:       []helpParam{query("subscription", false, "id or name of one subscription")},
 	},
 	"POST /state/subscriptions": {
-		Description: "Adds a subscription. Answers {ok, subscription}. It has no nodes yet: download them with POST /action/update-subs (for a remote machine — POST /remote/machines/{id}/auto-deploy/run). 422: not an http(s) address, the address is already there, the name is taken." + rebuiltNote + schemaNote,
+		Description: "Adds a subscription. Answers {ok, subscription}. It has no nodes yet: download them with POST /state/subscriptions/refresh. 422: not an http(s) address, the address is already there, the name is taken." + rebuiltNote + schemaNote,
 		Body: body(`{"url":"https://provider.example/sub/abc","name":"Provider"}`,
 			must("url", "string", "address of the subscription"),
 			may("name", "string", "own name; omitted — the one the provider sends"),
@@ -472,7 +472,7 @@ var endpointDocs = map[string]endpointDoc{
 			may("enabled", "boolean", defaultTrue)),
 	},
 	"PATCH /state/subscriptions": {
-		Description: "Changes a subscription, a new address too: its nodes and the other settings stay. Answers {ok, changed, subscription, affected, warnings?}. A new address, interval, identity and import rules act from the next update: POST /action/update-subs." + containerNote + circleNote + rebuiltNote + schemaNote,
+		Description: "Changes a subscription, a new address too: its nodes and the other settings stay. Answers {ok, changed, subscription, affected, warnings?}. A new address, interval, identity and import rules act from the next update: POST /state/subscriptions/refresh." + containerNote + circleNote + rebuiltNote + schemaNote,
 		Query:       []helpParam{query("subscription", true, "id or name of the subscription")},
 		Body: body(`{"update_interval_hours":6}`, append([]helpField{
 			may("url", "string", "new address, http or https"),
@@ -482,6 +482,13 @@ var endpointDocs = map[string]endpointDoc{
 			may("import_rules", "array or null", "replaces the list of import rules, the records are as in GET /state/subscriptions; warnings names those that do nothing"),
 			may("import_rules_enabled", "boolean", "are the import rules applied"),
 		}, containerFields...)...),
+	},
+	"POST /state/subscriptions/refresh": {
+		Description: "Downloads one subscription again, a switched off one too, and takes its nodes into the settings; the others are not touched. Answers {ok, changed, subscription, added, removed, config_rebuilt}: added and removed — tags of the nodes that came and went, changed false — the provider sent the same. Without wait it answers when the download is over. 502 {error, subscription} — not downloaded, with the reason; the previous nodes stay. 504 {error: {code: \"still_loading\", message}} — the time of wait is over, the download goes on: read GET /state/subscriptions?subscription= later. 409 — the subscription was deleted, switched off or got another address meanwhile." + rebuiltNote + schemaNote,
+		Query: []helpParam{
+			query("subscription", true, "id or name of the subscription"),
+			query("wait", false, "seconds, 1..60: answer not later than that"),
+		},
 	},
 	"DELETE /state/subscriptions": {
 		Description: "Deletes a subscription with all its nodes and the links to them. Answers {ok, deleted: {id, name, nodes_removed, links_removed, directions_updated, dangling}}; dangling lists what still names it and needs fixing. Its address is lost. To keep it, switch it off instead." + rebuiltNote,

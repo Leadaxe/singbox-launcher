@@ -41,10 +41,13 @@ type Autostart struct {
 
 // LauncherActions — действия лаунчера, которых нет у состояния; их даёт core.
 type LauncherActions struct {
-	UpdateRuleSets   func(machineID string) (RuleSetsUpdate, error)
-	ClearDNSCache    func(machineID string) error
-	DownloadTemplate func() (path string, err error)
-	DownloadLocales  func() (count int, err error)
+	UpdateRuleSets func(machineID string) (RuleSetsUpdate, error)
+	// RefreshSubscription загружает одну сохранённую подписку и заносит ответ в
+	// состояние; ErrSubscriptionGone — за время загрузки она стала другой.
+	RefreshSubscription func(machineID, id string) (SubscriptionRefresh, error)
+	ClearDNSCache       func(machineID string) error
+	DownloadTemplate    func() (path string, err error)
+	DownloadLocales     func() (count int, err error)
 	// SettingsChanged — записанные настройки начинают действовать, как после
 	// переключателя окна.
 	SettingsChanged func(before, after locale.Settings)

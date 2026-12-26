@@ -55,6 +55,7 @@ func (s *Server) stateItemRows() []struct {
 		{"GET", "/subscriptions", ClassRead, "List subscriptions; ?subscription= — one with its nodes", s.subscriptionsGet},
 		{"POST", "/subscriptions", ClassChange, "Add a subscription", s.subscriptionAdd},
 		{"PATCH", "/subscriptions", ClassChange, "Change a subscription: address, interval, name, prefix, group, detour, identity, import rules (?subscription=)", s.subscriptionPatch},
+		{"POST", "/subscriptions/refresh", ClassChange, "Download one subscription again (?subscription=&wait=)", s.subscriptionRefresh},
 		{"DELETE", "/subscriptions", ClassDangerous, "Delete a subscription with its nodes (?subscription=)", s.subscriptionDelete},
 		{"PATCH", "/subscriptions/enabled", ClassChange, "Switch a subscription on or off (?subscription=)", s.enabledWith(enableSubscription)},
 
