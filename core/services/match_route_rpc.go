@@ -46,6 +46,8 @@ type RouteMatch struct {
 	Action       string
 	Outbound     string
 	Chain        []string // Outbound и путь через группы до узла
+	RuleSet      string   // набор, по которому сработало правило
+	RuleSets     []string // все наборы конфига с этой целью
 	Addresses    []string
 	DNSServer    string
 	DNSRule      string
@@ -79,7 +81,7 @@ func MatchRouteRPC(ctx context.Context, client daemonpb.StartedServiceClient, q 
 	}
 	out := RouteMatch{
 		Error: r.GetError(), Index: int(r.GetRuleIndex()), Rule: r.GetRule(), Action: r.GetAction(),
-		Outbound: r.GetOutbound(), Chain: r.GetChain(), Addresses: r.GetAddresses(),
+		Outbound: r.GetOutbound(), Chain: r.GetChain(), RuleSet: r.GetRuleSet(), RuleSets: r.GetRuleSets(), Addresses: r.GetAddresses(),
 		DNSServer: r.GetDnsServer(), DNSRule: r.GetDnsRule(), DNSError: r.GetDnsError(),
 	}
 	for _, n := range r.GetNotEvaluated() {

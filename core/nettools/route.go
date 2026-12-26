@@ -98,14 +98,18 @@ type PathStep struct {
 // RouteReport — where an address goes. Rule and Route nil — only the core knows
 // and it cannot be asked.
 type RouteReport struct {
-	Outcome  string     `json:"outcome"`
-	DNS      RouteDNS   `json:"dns"`
-	Rule     *RouteRule `json:"rule"`
-	Route    *RouteView `json:"route"`
-	Path     []PathStep `json:"path"`
-	Findings []string   `json:"findings"`
-	Error    string     `json:"error"`
-	Advice   string     `json:"advice"`
+	Outcome string     `json:"outcome"`
+	DNS     RouteDNS   `json:"dns"`
+	Rule    *RouteRule `json:"rule"`
+	Route   *RouteView `json:"route"`
+	Path    []PathStep `json:"path"`
+	// RuleSet — the set the rule fired by; nil — not by a set. RuleSets — all the
+	// sets of the config that hold the address; nil — this core does not tell.
+	RuleSet  *string  `json:"rule_set"`
+	RuleSets []string `json:"rule_sets"`
+	Findings []string `json:"findings"`
+	Error    string   `json:"error"`
+	Advice   string   `json:"advice"`
 }
 
 // RouteQuery — what goes and from whom.
@@ -178,8 +182,10 @@ func NewRouteDecider(core services.ProxyTransport, tun bool) RouteDecider {
 	}
 }
 
-// findingNotEvaluated — a rule the core could not decide on, with the reason.
-const findingNotEvaluated = "rule_not_evaluated"
+// FindingNotEvaluated begins a finding about a rule the core could not decide on:
+// the reason and then the rule. The reason goes first: the AI chat may hide the
+// end of the line together with a name of a Wi-Fi network in the rule.
+const FindingNotEvaluated = "rule_not_evaluated"
 
 func matchRoute(ctx context.Context, src services.RouteMatchSource, probe services.ConnectionProbeSource, lookup GroupLookup, tun bool, q RouteQuery) (RouteReport, error) {
 	out := emptyRoute()
@@ -212,7 +218,7 @@ func matchRoute(ctx context.Context, src services.RouteMatchSource, probe servic
 		out.DNS = probeDNS(ctx, probe, q)
 	}
 	for _, n := range r.NotEvaluated {
-		out.Findings = append(out.Findings, fmt.Sprintf("%s: %d %s: %s", findingNotEvaluated, n.Index, n.Rule, n.Reason))
+		out.Findings = append(out.Findings, fmt.Sprintf("%s: %s: %s", FindingNotEvaluated, n.Reason, n.Rule))
 	}
 	if r.Error != "" {
 		out.Outcome, out.Error = OutcomeFailed, r.Error
@@ -220,6 +226,7 @@ func matchRoute(ctx context.Context, src services.RouteMatchSource, probe servic
 			return out, nil
 		}
 	}
+	out.RuleSet, out.RuleSets = known(r.RuleSet), append([]string{}, r.RuleSets...)
 	out.Rule = &RouteRule{Action: r.Action, Final: r.Index < 0}
 	if !out.Rule.Final {
 		out.Rule.Index, out.Rule.Text = &r.Index, &r.Rule
@@ -310,6 +317,12 @@ func ProbeRoute(src services.ConnectionProbeSource, lookup GroupLookup, tun bool
 		view := RouteOf(stages.list(), "")
 		out.Route = &view
 		out.Rule = ruleOf(*route, src)
+		if out.Rule.Text != nil {
+			// Only a rule of one set tells which one it was.
+			if m := oneRuleSetRe.FindStringSubmatch(*out.Rule.Text); m != nil {
+				out.RuleSet = &m[1]
+			}
+		}
 		switch {
 		case view.Blocked:
 			out.Advice = "A routing rule blocks this address."
@@ -421,6 +434,8 @@ func memberByName(list []api.ProxyInfo, name string) *api.ProxyInfo {
 
 // GroupLookup — the members of a group and its choice (services.GroupLookup).
 type GroupLookup = func(group string) ([]api.ProxyInfo, string, error)
+
+var oneRuleSetRe = regexp.MustCompile(`(?:^| )rule_set=([^\s\[\]]+)(?: |$)`)
 
 var ruleIndexRe = regexp.MustCompile(`^route\[(\d+)\] ?(.*)$`)
 

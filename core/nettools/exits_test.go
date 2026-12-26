@@ -242,7 +242,7 @@ func TestRoute(t *testing.T) {
 	if got.Outcome != OutcomeOK || *got.DNS.Server != "dns-remote" || *got.DNS.Rule != "dns[2] domain=site.example => route(dns-remote)" || strings.Join(got.DNS.Addresses, " ") != "192.0.2.1" {
 		t.Errorf("dns: %+v", got.DNS)
 	}
-	if got.Rule.Action != "route" || got.Rule.Final || *got.Rule.Text != "rule_set=geosite-site" || *got.Rule.Index != 4 {
+	if got.Rule.Action != "route" || got.Rule.Final || *got.Rule.Text != "rule_set=geosite-site" || *got.Rule.Index != 4 || *got.RuleSet != "geosite-site" || got.RuleSets != nil {
 		t.Errorf("rule: %+v", got.Rule)
 	}
 	if *got.Route != (RouteView{Direction: "proxy-out", Exit: "s07"}) || fmt.Sprint(got.Path) != "[{proxy-out selector} {auto urltest} {s07 vless}]" || len(got.Findings) != 1 {
@@ -291,6 +291,7 @@ func TestRoute(t *testing.T) {
 	f.hook = nil
 	m := &matchingCore{fakeCore: f, answer: services.RouteMatch{
 		Index: 2, Rule: "domain=site.example", Action: "route", Outbound: "proxy-out", Chain: []string{"proxy-out", "auto", "s07"},
+		RuleSet: "site", RuleSets: []string{"site", "all"},
 		Addresses: []string{"192.0.2.1"}, DNSServer: "dns-remote", DNSRule: "final",
 		NotEvaluated: []services.RouteRuleUnknown{{Index: 1, Rule: "ip_cidr=10.0.0.0/8", Reason: "the address is not known"}},
 	}}
@@ -299,7 +300,7 @@ func TestRoute(t *testing.T) {
 		t.Errorf("match asked %+v", m.asked)
 	}
 	if *got.Rule.Index != 2 || *got.Route != (RouteView{Direction: "proxy-out", Exit: "s07"}) || *got.DNS.Server != "dns-remote" || len(got.Path) != 3 ||
-		fmt.Sprint(got.Findings) != "[rule_not_evaluated: 1 ip_cidr=10.0.0.0/8: the address is not known]" {
+		fmt.Sprint(got.Findings) != "[rule_not_evaluated: the address is not known: ip_cidr=10.0.0.0/8]" || *got.RuleSet != "site" || len(got.RuleSets) != 2 {
 		t.Errorf("match: %+v %+v %+v", got, got.Rule, got.Route)
 	}
 	m.answer = services.RouteMatch{Index: -1, Rule: "final", Action: "route", Outbound: DirectOutbound}
