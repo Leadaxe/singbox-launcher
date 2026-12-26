@@ -173,6 +173,8 @@ type AppController struct {
 	// StateCopies — копия сервера и папки для Debug API: код Конфигуратора,
 	// ставит UI при старте; пусто — headless, вызов отвечает 503.
 	StateCopies debugapi.StateCopies
+	// StateEdits — правки подписки и папки для Debug API, на тех же условиях.
+	StateEdits debugapi.StateEdits
 }
 
 // RunningState - structure for tracking the VPN's running state.

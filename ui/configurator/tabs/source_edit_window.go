@@ -523,7 +523,6 @@ func showSourceEditWindowAt(
 		}
 		chainTabBody.built = chainTabBody.Content()
 		chainTabBody.nodesKnown = chainNodesKnown(presenter.Model())
-		chainTabBody.SetReferencedBy(chainReferencedBy(presenter.Model()))
 		chainTabBody.SetTag(scratch.NodeTagOrLabel())
 		// Загружаем из РАБОЧЕЙ копии: форма и дальше живёт на буфере, а не
 		// на записи модели (Cancel — без следов, риск Р4).
@@ -585,7 +584,7 @@ func showSourceEditWindowAt(
 		if !foldCheck.Checked {
 			p.Replace = nil
 		} else {
-			p.Replace = foldTabBody.Collect(defaultReplaceTag(p, at()))
+			p.Replace = foldTabBody.Collect(wizardbusiness.DefaultReplaceTag(p, at()))
 		}
 		foldTabBody.updateTagsHint()
 		if syncFoldTabVisible != nil {
@@ -608,7 +607,7 @@ func showSourceEditWindowAt(
 		foldCheck.OnChanged = nil
 		foldCheck.SetChecked(p.Replace != nil)
 		foldCheck.OnChanged = func(bool) { applyFoldFromForm() }
-		foldTabBody.Load(p.Replace, defaultReplaceTag(p, at()))
+		foldTabBody.Load(p.Replace, wizardbusiness.DefaultReplaceTag(p, at()))
 	}
 
 	// SPEC 077 + SPEC 101 (ключ — SPEC 112): detour (proxy-chain) picker —
@@ -1887,7 +1886,11 @@ func showSourceEditWindowAt(
 			// Отвергаем правку, на которой ядро не стартует: показать
 			// ошибку здесь дешевле, чем дать сохранить и обнаружить, что
 			// VPN не поднимается.
-			if reason := config.ChainEmitError(scratch.NodeTagOrLabel(), c); reason != "" {
+			reason := config.ChainEmitError(scratch.NodeTagOrLabel(), c)
+			if reason == "" {
+				_, reason = config.ChainRewriteError(parsed.Rewrite)
+			}
+			if reason != "" {
 				dialog.ShowError(errors.New(reason), win)
 				return
 			}
@@ -2463,7 +2466,7 @@ func showSourceEditWindowAt(
 		// правка «зайти на Группу, поменять интервал, Save» молча терялась —
 		// applyFoldFromForm срабатывал лишь на галку и селект режима.
 		if p := srcRef(); p != nil && foldCheck.Checked {
-			p.Replace = foldTabBody.Collect(defaultReplaceTag(p, at()))
+			p.Replace = foldTabBody.Collect(wizardbusiness.DefaultReplaceTag(p, at()))
 		}
 		// Тег цепочки финализируется с формы: пустое поле = «тега нет»
 		// (откат на подпись через NodeTagOrLabel) — посимвольный обработчик

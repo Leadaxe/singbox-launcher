@@ -390,17 +390,9 @@ func rootNameOwnedElsewhere(model *wizardmodels.WizardModel, name string) bool {
 // Выбор в селекторах живого ядра по прежнему тегу протухает — об этом
 // предупреждает вызывающий (staleSelectionAfterEdit).
 func RenameFoldRefs(model *wizardmodels.WizardModel, before, after *corestate.FolderReplace) int {
-	if model == nil || before == nil || after == nil {
+	renames := corestate.FoldRenames(before, after)
+	if model == nil || len(renames) == 0 {
 		return 0
-	}
-	oldTag := strings.TrimSpace(before.Tag)
-	newTag := strings.TrimSpace(after.Tag)
-	if oldTag == "" || newTag == "" || oldTag == newTag {
-		return 0
-	}
-	renames := map[string]string{oldTag: newTag}
-	if before.Mode == corestate.FolderReplaceBoth && after.Mode == corestate.FolderReplaceBoth {
-		renames[oldTag+"-auto"] = newTag + "-auto"
 	}
 	_, count := editRootNameRefs(model, rootRenames(renames))
 	if count > 0 {

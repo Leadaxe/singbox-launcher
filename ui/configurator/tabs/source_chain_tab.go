@@ -31,17 +31,10 @@ import (
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/configtypes"
 	corestate "singbox-launcher/core/state"
+	"singbox-launcher/core/stateedit"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	wizardmodels "singbox-launcher/ui/configurator/models"
-)
-
-// Длинные тексты локализации: ключ = английский текст (SPEC 111).
-const (
-	chainConflictDetourEntryText = "The first position (%s) dials through its own detour — the real path is longer than shown: one more hop precedes it that is not in this list."
-	chainConflictForwardRefText  = "Chains %s are declared below this one in the sources list — a chain may only reference chains above it. Drag them higher, or this chain will not build."
-	chainConflictTagTakenText    = "The name “%s” is already taken by another node, Direction or chain — two outbounds with one tag cannot coexist, this chain will be dropped at build."
-	chainNoteDetourIgnoredText   = "Positions %s have their own detour — it does not apply inside a chain: a link always dials through the previous position. The path is exactly as shown."
 )
 
 // chainForm — состояние вкладки «Цепочка».
@@ -63,12 +56,9 @@ type chainForm struct {
 	built fyne.CanvasObject
 
 	tagEntry *widget.Entry
-	// originalTag — имя на момент открытия окна, и referencedBy — кто на
-	// него ссылается. Нужны, чтобы предупредить о разрыве ссылок при
-	// переименовании: цепочки указывают друг на друга по имени.
-	originalTag  string
-	referencedBy map[string][]string
-	interrupt    *fynewidget.Switch // interrupt_exist_connections (SPEC 124)
+	// originalTag — имя на момент открытия окна.
+	originalTag string
+	interrupt   *fynewidget.Switch // interrupt_exist_connections (SPEC 124)
 
 	// rewrite — таблица переопределений опций звена. Раньше эти настройки
 	// правились только на вкладке JSON, и форма их лишь проносила мимо
@@ -150,9 +140,6 @@ func (f *chainForm) SetCandidates(cands []chainHopCandidate, detourTags map[stri
 	f.nodesKnown = nodesKnown
 	f.rebuildHops()
 }
-
-// SetReferencedBy сообщает форме, кто ссылается на цепочки по имени.
-func (f *chainForm) SetReferencedBy(m map[string][]string) { f.referencedBy = m }
 
 // Tag — имя, введённое пользователем.
 func (f *chainForm) Tag() string {
@@ -288,7 +275,7 @@ func (f *chainForm) Content() fyne.CanvasObject {
 	f.tagEntry = widget.NewEntry()
 	f.tagEntry.SetPlaceHolder(locale.T("Directions and rules reference this name"))
 	f.tagEntry.OnChanged = func(string) {
-		// Предупреждение о разрыве ссылок живёт в списке позиций —
+		// Предупреждение о занятом имени живёт в списке позиций —
 		// перерисовываем его вместе с именем.
 		f.rebuildHops()
 		f.changed()
@@ -397,122 +384,22 @@ func (f *chainForm) blockingProblems() []string {
 	return config.ChainEditProblems(f.graph(), f.originalTag, config.ChainOutboundObject(f.Tag(), c))
 }
 
-// conflicts — что в текущем составе ядро не примет.
-//
-// Форма обязана предотвращать такие конфигурации, а не давать поймать их в
-// рантайме: ядро отвергает конфиг ЦЕЛИКОМ, и пользователь остаётся без
-// VPN, а не без одной цепочки.
+// conflicts — всё, что окно говорит о составе: сначала то, с чем Save откажет, за
+// ним предупреждения (stateedit.ChainDraft, общие с Debug API).
 func (f *chainForm) conflicts() []string {
-	var out []string
-
-	// Финальные теги позиций: множества reality/detour и типы протоколов
-	// ключуются именно ими (они считаются по эмитированному пулу).
-	tags := make([]string, len(f.hops))
-	for i, link := range f.hops {
-		tags[i] = f.displayTag(link)
+	d := stateedit.ChainDraft{Tag: f.Tag(), WasTag: f.originalTag}
+	for _, link := range f.hops {
+		c, ok := f.lookup[hopLinkKey(link)]
+		tag := f.displayTag(link)
+		d.Hops = append(d.Hops, stateedit.ChainHop{
+			Tag: tag, Chain: c.Kind == hopKindChain, Below: c.Below, Detoured: f.detourTags[tag],
+			// Пока узлы не разобраны, в кандидатах одни Направления, и позиция
+			// без кандидата ещё не потеряна.
+			Missing: f.nodesKnown && !ok,
+		})
 	}
-
-	// SPEC 189: ядро с перезаписью цепочки в detour (SPEC 165) отвергает
-	// весь конфиг на кольце, общем узле или группе двух цепочек, локальном
-	// порту узла внутри цепочки, занятом теге хопа и rewrite с detour.
-	// Решение владельца 26.11: клиент такого не допускает — показываем здесь
-	// той же проверкой, что снимет цепочку на сборке.
-	// Ядро цели здесь не различается: пин лаунчера — ядро с перезаписью, а
-	// машина на старом ядре получит те же цепочки после обновления.
-	out = append(out, f.blockingProblems()...)
-
-	// T5: вложенная цепочка допустима только первой позицией — звено это
-	// «узел через предыдущую позицию», а цепочка не узел.
-	var nested []string
-	for i := 1; i < len(f.hops); i++ {
-		if c, ok := f.lookup[hopLinkKey(f.hops[i])]; ok && c.Kind == hopKindChain {
-			nested = append(nested, tags[i])
-		}
-	}
-	if len(nested) > 0 {
-		out = append(out, locale.Tf("A nested chain (%s) is only allowed at the first position — move it to the top or remove it.", strings.Join(nested, ", ")))
-	}
-
-	// Ссылка «вперёд»: сборка разрешает цепочку-позицию только если та
-	// объявлена ВЫШЕ по списку источников (так циклы невозможны по
-	// построению). Форма это ограничение раньше не знала — цепочка молча
-	// деградировала на сборке с причиной «позиция не найдена».
-	var forward []string
-	for _, hop := range f.hops {
-		if c, ok := f.lookup[hopLinkKey(hop)]; ok && c.Kind == hopKindChain && c.Below {
-			forward = append(forward, c.Tag)
-		}
-	}
-	if len(forward) > 0 {
-		out = append(out, locale.Tf(chainConflictForwardRefText, strings.Join(forward, ", ")))
-	}
-
-	// Дубль имени: цепочка, названная как существующий узел, Направление
-	// или другая цепочка, даёт два outbound'а с одним тегом — сборка её
-	// деградирует, и предупредить нужно в момент переименования.
-	if tag := f.Tag(); tag != "" && tag != f.originalTag {
-		if _, taken := f.lookup[hopLinkKey(corestate.NodeLink{Tag: tag})]; taken {
-			out = append(out, locale.Tf(chainConflictTagTakenText, tag))
-		}
-	}
-
-	// Переименование рвёт ссылки: другие цепочки ставят эту позицией по
-	// ИМЕНИ, и после правки их позиция указывает в никуда. Тег Направления
-	// по этой причине вообще неизменяем (SPEC 104); здесь запрещать не
-	// стоит — имена автогенерируются, и первое переименование законно, —
-	// но предупредить обязаны.
-	if tag := f.Tag(); tag != "" && f.referencedBy != nil {
-		if users := f.referencedBy[f.originalTag]; len(users) > 0 && tag != f.originalTag {
-			out = append(out, locale.Tf("Chain %s is used as a position by: %s. After renaming, their position will point nowhere — fix those too.",
-				f.originalTag, strings.Join(users, ", ")))
-		}
-	}
-
-	// T7: узел со своим detour. Что произойдёт — зависит от ПОЗИЦИИ, и
-	// сказать одно и то же про обе значило бы соврать про одну из них
-	// (проверено на ядре 1.14.0-lx.27-rc.5):
-	//
-	//   позиция 1 (вход) — узел не клонируется и идёт как есть, вместе со
-	//     своим детуром. Реальный путь ДЛИННЕЕ показанного: перед первым
-	//     хопом добавляется ещё один, которого в списке нет;
-	//   позиция ≥ 2 (звено) — detour перезаписывается на предыдущую позицию
-	//     безусловно (`protocol/chain/transform.go:110`): поле одно, и
-	//     именно им цепочка выражает «через предыдущий хоп». Собственный
-	//     детур узла просто не применяется — путь ровно такой, как нарисован.
-	//
-	// Первое — предупреждение (пользователь получит не тот путь), второе —
-	// справка (всё работает, но настройка узла здесь не действует; советовать
-	// «уберите detour» бессмысленно, он и так игнорируется).
-	if len(tags) > 0 && f.detourTags[tags[0]] {
-		out = append(out, locale.Tf(chainConflictDetourEntryText, tags[0]))
-	}
-	var detouredLinks []string
-	for i := 1; i < len(tags); i++ {
-		if f.detourTags[tags[i]] {
-			detouredLinks = append(detouredLinks, tags[i])
-		}
-	}
-	if len(detouredLinks) > 0 {
-		out = append(out, locale.Tf(chainNoteDetourIgnoredText, strings.Join(detouredLinks, ", ")))
-	}
-
-	// Позиция, которой больше нет среди целей: ссылка в никуда.
-	//
-	// Только при готовом кэше узлов: пока он не разобран, в кандидатах одни
-	// Направления, и «позиций больше нет» было бы приговором рабочей
-	// цепочке.
-	var missing []string
-	if f.nodesKnown {
-		for i, hop := range f.hops {
-			if _, ok := f.lookup[hopLinkKey(hop)]; !ok {
-				missing = append(missing, tags[i])
-			}
-		}
-	}
-	if len(missing) > 0 {
-		out = append(out, locale.Tf("These positions are no longer among the available targets: %s. A chain with such a reference will not reach the config.", strings.Join(missing, ", ")))
-	}
-	return out
+	_, d.TagTaken = f.lookup[hopLinkKey(corestate.NodeLink{Tag: d.Tag})]
+	return append(f.blockingProblems(), d.Warnings(true)...)
 }
 
 // moveHop переставляет позицию (перетаскивание).

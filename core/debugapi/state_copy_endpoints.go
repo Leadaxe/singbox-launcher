@@ -4,6 +4,7 @@
 package debugapi
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -16,10 +17,21 @@ import (
 
 // StateCopies — копирование из Конфигуратора (ui/configurator/business). Пакет
 // его импортировать не может: business → core → debugapi. at — индекс
-// источника; name пусто и prefix nil — имена по умолчанию.
+// источника; name пусто и prefix nil — имена по умолчанию; to — id папки, пусто —
+// корень. Здесь же имя и место узла (state_move_endpoints.go): affected — где
+// переписаны ссылки.
 type StateCopies struct {
 	Server func(st *state.State, td *template.TemplateData, at int, tag, name string) (string, error)
 	Folder func(st *state.State, td *template.TemplateData, at int, name string, prefix *string) (int, error)
+	// ServerTo — копия в другое место.
+	ServerTo func(st *state.State, td *template.TemplateData, at int, tag, name, to string) (string, error)
+	Rename   func(st *state.State, td *template.TemplateData, at int, tag, name string) (affected []string, err error)
+	Move     func(st *state.State, td *template.TemplateData, at int, tag, to string) (name string, affected []string, err error)
+	// Extract выносит узлы папки at в корень: moved — пары «имя в папке → имя в
+	// корне».
+	Extract func(st *state.State, td *template.TemplateData, at int) (moved [][2]string, affected []string)
+	// Fill заливает узлы подписки subID в папку folderID.
+	Fill func(st *state.State, td *template.TemplateData, folderID, subID string) (changed bool, warnings []string, err error)
 }
 
 // EnableStateCopies подключает копирование. get читается на каждый вызов: UI
@@ -54,24 +66,33 @@ func (s *Server) serverCopy(w http.ResponseWriter, r *http.Request, acc stateAcc
 		return
 	}
 	var req struct {
-		Name *string `json:"name"`
+		Name *string         `json:"name"`
+		To   json.RawMessage `json:"to"`
 	}
 	err := decodeJSONBody(r, &req)
-	var name string
+	var name, to string
+	var elsewhere bool
 	if err == nil {
 		name, err = copyName(req.Name)
+	}
+	if err == nil {
+		to, elsewhere, err = destination(req.To)
 	}
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid body: " + err.Error()})
 		return
 	}
 	copies := s.stateCopies()
-	if copies.Server == nil {
+	if copies.Server == nil || elsewhere && copies.ServerTo == nil {
 		writeCopyUnavailable(w)
 		return
 	}
 	q := r.URL.Query()
 	tag := strings.TrimSpace(q.Get("tag"))
+	if elsewhere {
+		s.serverCopyTo(w, acc, tag, q.Get("folder"), name, to)
+		return
+	}
 	s.changeItem(w, acc, func(st *state.State) (change, error) {
 		at, err := stateedit.ServerPlace(st, tag, q.Get("folder"))
 		if err != nil {
@@ -88,6 +109,43 @@ func (s *Server) serverCopy(w http.ResponseWriter, r *http.Request, acc stateAcc
 		out := map[string]any{"from": tag, "tag": copied, "enabled": false}
 		if folder != "" {
 			out["folder"] = folder
+		}
+		return change{out: out, summary: fmt.Sprintf("servers: +1 %q, a copy of %q", copied, tag), changed: true, status: http.StatusCreated}, nil
+	})
+}
+
+// serverCopyTo — копия в папку to (пусто — в корень): включена, как оригинал.
+func (s *Server) serverCopyTo(w http.ResponseWriter, acc stateAccess, tag, folder, name, to string) {
+	s.changeItemField(w, acc, "to", func(st *state.State) (change, error) {
+		at, err := stateedit.NodePlace(st, tag, folder)
+		if err != nil {
+			return change{}, err
+		}
+		toID, err := destinationID(st, to)
+		if err != nil {
+			return change{}, err
+		}
+		through := stateedit.FolderDetour(&st.Sources[at], tag)
+		copied, err := s.stateCopies().ServerTo(st, s.editTemplate(), at, tag, name, toID)
+		if err != nil {
+			return change{}, err
+		}
+		if at, err = stateedit.NodePlace(st, copied, toID); err != nil {
+			return change{}, err
+		}
+		src := &st.Sources[at]
+		enabled := src.Enabled
+		for i := range src.Nodes {
+			if src.Nodes[i].Tag == copied {
+				enabled = src.Nodes[i].Enabled
+			}
+		}
+		out := map[string]any{"from": tag, "tag": copied, "enabled": enabled}
+		if text := stateedit.PathChange(copied, through, stateedit.FolderDetour(src, copied)); text != "" {
+			out["warnings"] = []string{text}
+		}
+		if toID != "" {
+			out["folder"] = toID
 		}
 		return change{out: out, summary: fmt.Sprintf("servers: +1 %q, a copy of %q", copied, tag), changed: true, status: http.StatusCreated}, nil
 	})

@@ -44,6 +44,19 @@ func TunStackStored(stored string) string {
 	return TunStackOwn
 }
 
+// TunStackGoOptions — выбор стека у цели с ядром 1.15+: хранимые значения и их
+// подписи.
+func TunStackGoOptions() (values, titles []string) {
+	return []string{TunStackOwn, TunStackSystem}, []string{TunStackGo, TunStackSystem}
+}
+
+// VarsForConfig — сохранённые значения переменных такими, какими их берёт
+// сборка: стек под ядро цели, негодный размер кэша DNS снят. Карту вызывающего
+// не меняет.
+func VarsForConfig(td *template.TemplateData, vars map[string]string, target template.TargetSpec) map[string]string {
+	return tunStackVarsForCore(td, sanitizeDNSCacheVars(vars, nil), target)
+}
+
 // tunStackVarsForCore — переменные сборки со стеком под ядро цели. Карта
 // состояния не правится: при отличии возвращается копия.
 func tunStackVarsForCore(td *template.TemplateData, vars map[string]string, target template.TargetSpec) map[string]string {

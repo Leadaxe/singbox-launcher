@@ -18,6 +18,7 @@ import (
 	"strings"
 
 	corestate "singbox-launcher/core/state"
+	"singbox-launcher/core/stateedit"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
@@ -76,16 +77,7 @@ func ModelReplaceTags(model *wizardmodels.WizardModel) []string {
 }
 
 // replaceTagsOf — теги свёртки одного источника; nil — не свёрнут.
-func replaceTagsOf(s *wizardmodels.Source) []string {
-	r := s.Replace
-	if r == nil || strings.TrimSpace(r.Tag) == "" {
-		return nil
-	}
-	if r.Mode == corestate.FolderReplaceBoth {
-		return []string{r.Tag, r.Tag + "-auto"}
-	}
-	return []string{r.Tag}
-}
+func replaceTagsOf(s *wizardmodels.Source) []string { return stateedit.FoldTags(s) }
 
 // ModelRootNodeTags — теги ВЕРХНИХ узлов (вне папок): server, chain, auto в
 // корне `sources[]`.

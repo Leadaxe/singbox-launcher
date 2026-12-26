@@ -13,6 +13,7 @@ import (
 
 	"singbox-launcher/core/build"
 	corestate "singbox-launcher/core/state"
+	"singbox-launcher/core/stateedit"
 	wizardtemplate "singbox-launcher/core/template"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/fynewidget"
@@ -24,60 +25,17 @@ import (
 	"singbox-launcher/ui/configurator/treepick"
 )
 
-// Длинные тексты локализации: ключ = английский текст (SPEC 111).
-const (
-	settingsNoInboundWarningText = "No inbound is enabled — sing-box will start, but won't accept any traffic. Turn on Enable TUN above, or Enable Proxy-in below."
-)
-
-// isRemote — конфиг готовится для другой машины. От этого зависит, где
-// показывать target-переменные: у удалённой машины есть своя вкладка Target,
-// у локальной её нет вовсе, и раздача в LAN настраивается здесь.
+// settingsVarVisible — рисует ли строку вкладка Settings; правило общее с Debug
+// API (wizardtemplate.SettingsVarVisible).
 func settingsVarVisible(v wizardtemplate.TemplateVar, goos string, isRemote bool) bool {
-	ui := strings.ToLower(strings.TrimSpace(v.WizardUI))
-	// internal (TEMPLATE_LANG §2.1, SPEC 166) — переменная только для сборки,
-	// строки в форме нет.
-	if ui == "hidden" || ui == "fix" || ui == wizardtemplate.WizardUIInternal {
-		return false
-	}
-	// SPEC 097: "target"-vars (gateway_mode и LAN-интерфейсы) рендерит вкладка
-	// Target — но она есть только у удалённой машины. В локальном режиме
-	// вкладки нет, и эти поля показываются здесь, иначе раздача в LAN стала бы
-	// недоступна вовсе.
-	//
-	// Порядок при этом сохраняется: от gateway_mode зависят default_value
-	// других полей, а дефолты резолвятся однопроходно сверху вниз — в шаблоне
-	// эти переменные объявлены первыми, поэтому и в списке Settings они выше
-	// зависимых.
-	if ui == wizardtemplate.WizardUITarget && isRemote {
-		return false
-	}
-	if len(v.Platforms) == 0 {
-		return true
-	}
-	for _, p := range v.Platforms {
-		if p == goos {
-			return true
-		}
-	}
-	return false
-}
-
-// noInboundConfigured — true when neither TUN nor mixed-proxy inbound is
-// effectively enabled (after resolver applies state + template defaults).
-// Triggers the SPEC 066 follow-up warning row in Settings tab.
-//
-// "false" / missing / non-"true" all count as off.
-func noInboundConfigured(resolved map[string]wizardtemplate.ResolvedVar) bool {
-	tunOn := resolved["tun"].Scalar == "true"
-	proxyOn := resolved["enable_proxy_in"].Scalar == "true"
-	return !tunOn && !proxyOn
+	return wizardtemplate.SettingsVarVisible(v, goos, isRemote)
 }
 
 // buildNoInboundWarningRow — orange ⚠ banner explaining the trap state.
 // Standalone row (no Reset button, no value), so it slots after the last
 // var-row regardless of layout. Locale key: wizard.settings.no_inbound_warning.
 func buildNoInboundWarningRow() fyne.CanvasObject {
-	lbl := fynewidget.NewLevelLabel(locale.T(settingsNoInboundWarningText), widget.WarningImportance)
+	lbl := fynewidget.NewLevelLabel(stateedit.NoInboundWarning(true), widget.WarningImportance)
 	return container.NewPadded(lbl)
 }
 
@@ -559,7 +517,7 @@ func CreateSettingsTab(presenter *wizardpresentation.WizardPresenter) fyne.Canva
 		// start with zero inbounds → no traffic ever reaches it, silently.
 		// Show a soft warning row when both resolve to false (we don't hard-
 		// block, so power users can still test weird configs).
-		if noInboundConfigured(resolved) {
+		if wizardtemplate.NoInboundConfigured(resolved) {
 			box.Add(buildNoInboundWarningRow())
 		}
 		box.Refresh()
@@ -655,8 +613,7 @@ func buildSettingsVarRow(presenter *wizardpresentation.WizardPresenter, model *w
 // из go и system, без выбора — go. Хранится имя, которое понимают обе линии
 // ядра, `go` — только подпись; прежний `mixed` показывается тем же go.
 func tunStackGoRow(vd wizardtemplate.TemplateVar, store varRowStore) (wizardtemplate.TemplateVar, string, varRowStore) {
-	vd.Options = []string{build.TunStackOwn, build.TunStackSystem}
-	vd.OptionTitles = []string{build.TunStackGo, build.TunStackSystem}
+	vd.Options, vd.OptionTitles = build.TunStackGoOptions()
 
 	values := make(map[string]string, len(store.values)+1)
 	for k, v := range store.values {

@@ -18,6 +18,7 @@ import (
 
 	"singbox-launcher/core/build"
 	"singbox-launcher/core/config"
+	"singbox-launcher/core/stateedit"
 	wizardtemplate "singbox-launcher/core/template"
 	"singbox-launcher/internal/locale"
 	wizardmodels "singbox-launcher/ui/configurator/models"
@@ -204,46 +205,9 @@ func collectActivePresetOutboundTags(model *wizardmodels.WizardModel) []string {
 			continue
 		}
 
-		// Build varsMap: user override или preset.vars[].Default.
-		varsMap := make(map[string]string, len(preset.Vars))
-		for _, v := range preset.Vars {
-			if val, has := ref.Vars[v.Name]; has && val != "" {
-				varsMap[v.Name] = val
-			} else {
-				varsMap[v.Name] = v.Default
-			}
-		}
-
-		for _, ob := range preset.Outbounds {
-			mode := ob.Mode
-			if mode == "" {
-				mode = "add"
-			}
-			if mode != "add" {
-				continue
-			}
-			if !evalPresetOutboundIf(ob.If, ob.IfOr, varsMap) {
-				continue
-			}
-			tag := ob.Tag
-			if strings.HasPrefix(tag, "@") {
-				if val, has := varsMap[tag[1:]]; has {
-					tag = val
-				}
-			}
-			if tag != "" {
-				out = append(out, tag)
-			}
-		}
+		out = append(out, stateedit.PresetDirectionTags(preset, ref.Vars)...)
 	}
 	return out
-}
-
-// evalPresetOutboundIf — preset outbound if/if_or activation. Delegates to the
-// shared template.EvalIf (single source of truth with the build pipeline) so UI
-// preview and server-side emit never diverge.
-func evalPresetOutboundIf(ifList, ifOrList []string, varsMap map[string]string) bool {
-	return wizardtemplate.EvalIf(ifList, ifOrList, varsMap)
 }
 
 type orderedOutboundTags struct {

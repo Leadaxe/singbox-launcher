@@ -1,6 +1,7 @@
 package core
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sync"
@@ -194,6 +195,12 @@ func (f *debugAPIFacade) LoadTemplate() (*template.TemplateData, error) {
 	return template.LoadTemplateData(f.ac.FileService.Layout)
 }
 
+func (f *debugAPIFacade) TunOffRefusal() string { return f.ac.TunOffRefusal(false) }
+
+func (f *debugAPIFacade) RemoveTunLeftovers(experimental json.RawMessage) error {
+	return f.ac.RemoveTunLeftovers(experimental)
+}
+
 // ApplyLogLevelAndReload — proxy to core.ApplyLogLevelAndReloadCore (the
 // helper extracted from ui/traffic_verbose.go in this SPEC). Resets active
 // connections.
@@ -364,12 +371,15 @@ func (ac *AppController) enableDebugAPIGroups(s *debugapi.Server) {
 		s.EnableDaemon(df)
 	}
 	s.EnableStateCopies(func() debugapi.StateCopies { return ac.StateCopies })
+	s.EnableStateEdits(func() debugapi.StateEdits { return ac.StateEdits })
+	s.EnableLauncherActions(ac.debugAPILauncherActions())
 	s.EnableMixinPreview(ac.configBeforeMixins)
 	s.EnableRuleSets(ac.FindInRuleSets)
 	s.EnableCoreChoice(debugapi.CoreChoiceAPI{State: ac.coreChoiceForAPI, Install: func(version string) (bool, error) {
 		err := ac.InstallCore(CoreLine(version))
 		return errors.Is(err, ErrCoreInstallRunning), err
 	}})
+	s.EnableWarp(debugapi.WarpAPI{Probe: ac.ProbeWARPCandidate})
 	// Инспектор окон Fyne: стек overlay-ев и фокус, аварийная очистка
 	// overlay-ев — разбор «UI завис при живом процессе» без перезапуска.
 	s.EnableUI(fyneUIInspector{})

@@ -1,6 +1,7 @@
 package stateedit
 
 import (
+	"errors"
 	"fmt"
 	"reflect"
 	"sort"
@@ -86,25 +87,8 @@ func AddRule(st *state.State, td *template.TemplateData, r state.Rule) (int, err
 	}
 	switch r.Kind {
 	case state.RuleKindInline, state.RuleKindSrs:
-		if r.IsMultiPart() {
-			if err := checkRuleParts(st, td, r); err != nil {
-				return 0, err
-			}
-			break
-		}
-		body, err := r.BodyMap()
-		if err != nil {
-			return 0, fieldErr("body", "body: %s", err.Error())
-		}
-		out, _ := body["outbound"].(string)
-		action, _ := body["action"].(string)
-		if strings.TrimSpace(out) == "" && strings.TrimSpace(action) == "" {
-			return 0, fieldErr("body", "body must carry outbound or action")
-		}
-		if out != "" {
-			if known := RuleTargets(st, td); !known[out] {
-				return 0, fieldErr("body.outbound", "unknown outbound %q; known: %s", out, strings.Join(sortedSet(known), ", "))
-			}
+		if err := checkRuleTarget(r, RuleTargets(st, td)); err != nil {
+			return 0, err
 		}
 	case state.RuleKindPreset:
 		if td == nil {
@@ -145,33 +129,45 @@ type RuleSelector struct {
 	Num  *int
 	Name string
 	Ref  string
+	// Key — имя своего правила или id пресета.
+	Key string
 }
 
-// findRule — индекс ровно одного правила. Совпало несколько — *AmbiguousError
-// с их номерами (повторять тогда по num); ни одного — ErrNotFound. Голова оси
-// (несортируемый пресет) — отказ: удалить её нельзя, загрузчик досеет её снова,
-// а выключить не даёт и Конфигуратор.
+// findRule — индекс ровно одного правила, которое можно удалить и выключить:
+// голова оси (несортируемый пресет) — отказ, удалить её нельзя, загрузчик
+// досеет её снова, а выключить не даёт и Конфигуратор.
 func findRule(st *state.State, td *template.TemplateData, sel RuleSelector) (int, error) {
+	i, err := matchRule(st.Rules, sel)
+	if err == nil {
+		err = refuseFixedHead(td, st.Rules[i])
+	}
+	if err != nil {
+		return -1, err
+	}
+	return i, nil
+}
+
+// matchRule — индекс ровно одного правила. Совпало несколько — *AmbiguousError
+// с их номерами (повторять тогда по num); ни одного — ErrNotFound.
+func matchRule(rules []state.Rule, sel RuleSelector) (int, error) {
 	set := 0
-	if sel.Num != nil {
-		set++
-	}
-	if sel.Name != "" {
-		set++
-	}
-	if sel.Ref != "" {
-		set++
+	for _, given := range []bool{sel.Num != nil, sel.Name != "", sel.Ref != "", sel.Key != ""} {
+		if given {
+			set++
+		}
 	}
 	if set != 1 {
 		return -1, fieldErr("selector", "exactly one of num, name, ref is required")
 	}
 	var hits []int
-	for i := range st.Rules {
-		r := &st.Rules[i]
+	for i := range rules {
+		r := &rules[i]
+		preset := r.Kind == state.RuleKindPreset
 		switch {
 		case sel.Num != nil && r.Num != nil && *r.Num == *sel.Num,
-			sel.Name != "" && r.Kind != state.RuleKindPreset && r.Name == sel.Name,
-			sel.Ref != "" && r.Kind == state.RuleKindPreset && r.Ref == sel.Ref:
+			sel.Name != "" && !preset && r.Name == sel.Name,
+			sel.Ref != "" && preset && r.Ref == sel.Ref,
+			sel.Key != "" && ruleKey(*r) == sel.Key:
 			hits = append(hits, i)
 		}
 	}
@@ -179,28 +175,42 @@ func findRule(st *state.State, td *template.TemplateData, sel RuleSelector) (int
 	case 0:
 		return -1, fmt.Errorf("rule: %w", ErrNotFound)
 	case 1:
-	default:
-		nums := make([]int, 0, len(hits))
-		for _, i := range hits {
-			nums = append(nums, ruleNum(st.Rules[i]))
-		}
-		return -1, &AmbiguousError{Msg: fmt.Sprintf("%d rules match; repeat with num", len(hits)), Nums: nums}
+		return hits[0], nil
 	}
-	i := hits[0]
-	r := st.Rules[i]
+	nums := make([]int, 0, len(hits))
+	for _, i := range hits {
+		nums = append(nums, ruleNum(rules[i]))
+	}
+	return -1, &AmbiguousError{Msg: fmt.Sprintf("%d rules match; repeat with num", len(hits)), Nums: nums}
+}
+
+// ruleKey — имя своего правила или id пресета.
+func ruleKey(r state.Rule) string {
 	if r.Kind == state.RuleKindPreset {
+		return r.Ref
+	}
+	return r.Name
+}
+
+// fixedHead — правило — голова оси: несортируемый пресет, включён всегда.
+func fixedHead(td *template.TemplateData, r state.Rule) bool {
+	if r.Kind != state.RuleKindPreset {
+		return false
+	}
+	if td == nil {
 		// Без шаблона голову выдаёт номер; с шаблоном номер 0 может стоять и у
 		// обычного пресета, поднятого над головой («Allow moving this rule»).
-		head := ruleNum(r) < state.MinSortableRuleNum
-		if td != nil {
-			spec, ok := template.RuleOrderSpecs(td.Presets)[r.Ref]
-			head = ok && !spec.Sortable
-		}
-		if head {
-			return -1, fieldErr("selector", "preset %q is a fixed head of the rule axis: it is always on and cannot be deleted", r.Ref)
-		}
+		return ruleNum(r) < state.MinSortableRuleNum
 	}
-	return i, nil
+	p := template.PresetByID(td.Presets, r.Ref)
+	return p != nil && !p.IsSortable()
+}
+
+func refuseFixedHead(td *template.TemplateData, r state.Rule) error {
+	if !fixedHead(td, r) {
+		return nil
+	}
+	return fieldErr("selector", "preset %q is a fixed head of the rule axis: it is always on and cannot be deleted", r.Ref)
 }
 
 // DeleteRule снимает ровно одно правило (findRule).
@@ -227,16 +237,25 @@ func SetRuleEnabled(st *state.State, td *template.TemplateData, sel RuleSelector
 	if r.Enabled == enabled {
 		return r, false, nil
 	}
-	if enabled && r.Kind == state.RuleKindPreset && td != nil {
-		if _, ok := template.RuleOrderSpecs(td.Presets)[r.Ref]; !ok {
-			return state.Rule{}, false, fieldErr("ref", "preset %q is not in the template: it cannot be switched on", r.Ref)
-		}
+	if err := switchRule(td, &r, enabled); err != nil {
+		return state.Rule{}, false, err
 	}
-	r.Enabled = enabled
 	next := append([]state.Rule(nil), st.Rules...)
 	next[i] = r
 	SetRules(st, td, next)
 	return r, true, nil
+}
+
+// switchRule включает или выключает правило в самой записи.
+func switchRule(td *template.TemplateData, r *state.Rule, enabled bool) error {
+	if err := refuseFixedHead(td, *r); err != nil {
+		return err
+	}
+	if enabled && r.Kind == state.RuleKindPreset && td != nil && template.PresetByID(td.Presets, r.Ref) == nil {
+		return fieldErr("ref", "preset %q is not in the template: it cannot be switched on", r.Ref)
+	}
+	r.Enabled = enabled
+	return nil
 }
 
 // SetRules ставит состоянию правила. Если при этом сменился набор пресетов
@@ -253,6 +272,12 @@ func SetRuleEnabled(st *state.State, td *template.TemplateData, sel RuleSelector
 // загрузке в окно: пресеты, под которыми они записаны, — прежние. Без шаблона
 // синхронизировать не с чем.
 func SetRules(st *state.State, td *template.TemplateData, rules []state.Rule) {
+	setRules(st, td, rules, false)
+}
+
+// setRules — SetRules; resync — привести DNS-записи и Направления пресетов и
+// при прежнем их наборе: от переменных пресета зависят состав и имена групп.
+func setRules(st *state.State, td *template.TemplateData, rules []state.Rule, resync bool) {
 	if td == nil {
 		st.Rules = rules
 		return
@@ -262,7 +287,7 @@ func SetRules(st *state.State, td *template.TemplateData, rules []state.Rule) {
 		return state.NormalizeRuleOrder(append([]state.Rule(nil), rules...), specs)
 	}
 	before, after := loaded(st.Rules), loaded(rules)
-	if samePresets(before, after) {
+	if !resync && samePresets(before, after) {
 		st.Rules = rules
 		return
 	}
@@ -305,15 +330,45 @@ func sortedSet(m map[string]bool) []string {
 	return out
 }
 
+// checkRuleTarget — у правила есть цель, и она известна: тело несёт `outbound`
+// или `action`, а `outbound` — из known. known[""] — годится и без цели.
+func checkRuleTarget(r state.Rule, known map[string]bool) error {
+	if r.IsMultiPart() {
+		return checkRuleParts(r, known)
+	}
+	body, err := r.BodyMap()
+	if err != nil {
+		return fieldErr("body", "body: %s", err.Error())
+	}
+	out, _ := body["outbound"].(string)
+	action, _ := body["action"].(string)
+	if strings.TrimSpace(out) == "" && strings.TrimSpace(action) == "" && !known[""] {
+		return fieldErr("body", "body must carry outbound or action")
+	}
+	if out != "" && !known[out] {
+		return unknownOutbound("body.outbound", out, known)
+	}
+	return nil
+}
+
+func unknownOutbound(field, out string, known map[string]bool) *FieldError {
+	names := make([]string, 0, len(known))
+	for _, name := range sortedSet(known) {
+		if name != "" {
+			names = append(names, name)
+		}
+	}
+	return &FieldError{Field: field, Msg: fmt.Sprintf("unknown outbound %q; known: %s", out, strings.Join(names, ", "))}
+}
+
 // checkRuleParts — проверка записи-правила из частей (контракт 1.1.215):
 // части не разбираются, но `refs` в части не поддерживается, а цель
 // `outbound` части — известное корневое имя, как у тела-объекта.
-func checkRuleParts(st *state.State, td *template.TemplateData, r state.Rule) error {
+func checkRuleParts(r state.Rule, known map[string]bool) error {
 	parts, ok := r.RuleParts()
 	if !ok || len(parts) == 0 {
 		return fieldErr("body", "body: enter at least one rule object")
 	}
-	var known map[string]bool
 	for i, p := range parts {
 		if state.RulePartHasRefs(p) {
 			return fieldErr("body", "body[%d]: \"refs\" works only in a single-rule body", i)
@@ -326,12 +381,85 @@ func checkRuleParts(st *state.State, td *template.TemplateData, r state.Rule) er
 					return fieldErr("vars.outbound", "body[%d].outbound is %q: choose the rule's outbound in vars.outbound (an outbound tag, not reject or drop)", i, state.RulePartOutRef)
 				}
 			}
-			if known == nil {
-				known = RuleTargets(st, td)
-			}
 			if !known[out] {
-				return fieldErr(fmt.Sprintf("body[%d].outbound", i), "unknown outbound %q; known: %s", out, strings.Join(sortedSet(known), ", "))
+				return unknownOutbound(fmt.Sprintf("body[%d].outbound", i), out, known)
 			}
+		}
+	}
+	return nil
+}
+
+// lostRuleTargets — цели правила не из known; "" — цели нет вовсе.
+func lostRuleTargets(r state.Rule, known map[string]bool) []string {
+	var targets, lost []string
+	switch {
+	case r.Kind != state.RuleKindInline && r.Kind != state.RuleKindSrs:
+		return nil
+	case r.IsMultiPart():
+		targets = r.RulePartOutbounds()
+	default:
+		body, err := r.BodyMap()
+		if err != nil {
+			return nil
+		}
+		out, _ := body["outbound"].(string)
+		if action, _ := body["action"].(string); out == "" && strings.TrimSpace(action) != "" {
+			return nil
+		}
+		targets = []string{out}
+	}
+	for _, t := range targets {
+		if !known[t] {
+			lost = append(lost, t)
+		}
+	}
+	return lost
+}
+
+// CheckNewRuleTargets — цели правил next, которые встанут вместо прежних old:
+// проверка та же, что у AddRule, но отказ — только за новую негодную цель.
+// Список возвращают таким, каким прочитали, и цель, пропавшая до того, правке
+// соседнего правила не мешает. Поле отказа — rules[i]….
+func CheckNewRuleTargets(st *state.State, td *template.TemplateData, old, next []state.Rule) error {
+	known := RuleTargets(st, td)
+	type at struct{ rule, target string }
+	byRule, byTarget := map[at]int{}, map[string]int{}
+	for _, r := range old {
+		for _, t := range lostRuleTargets(r, known) {
+			byRule[at{r.Name, t}]++
+			byTarget[t]++
+		}
+	}
+	type lost struct {
+		rule   int
+		target string
+	}
+	// Сначала правила со своей прежней целью, затем переименованные: иначе
+	// отказ назвал бы не то правило.
+	var rest []lost
+	for i, r := range next {
+		for _, t := range lostRuleTargets(r, known) {
+			if key := (at{r.Name, t}); byRule[key] > 0 {
+				byRule[key]--
+				byTarget[t]--
+				continue
+			}
+			rest = append(rest, lost{i, t})
+		}
+	}
+	for _, l := range rest {
+		if byTarget[l.target] > 0 {
+			byTarget[l.target]--
+			continue
+		}
+		for _, t := range lostRuleTargets(next[l.rule], known) {
+			if t != l.target {
+				known[t] = true // о ней — своим отказом
+			}
+		}
+		var fe *FieldError
+		if err := checkRuleTarget(next[l.rule], known); errors.As(err, &fe) {
+			return fieldErr(fmt.Sprintf("rules[%d].%s", l.rule, fe.Field), "rules[%d] %q: %s. Nothing was changed", l.rule, next[l.rule].Name, fe.Msg)
 		}
 	}
 	return nil

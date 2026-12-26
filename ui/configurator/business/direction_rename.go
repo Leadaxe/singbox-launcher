@@ -17,75 +17,15 @@ package business
 import (
 	"strings"
 
+	"singbox-launcher/core/stateedit"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
 // DirectionTagTaken — занят ли тег кем-то, кроме владельца exceptTag
-// (передайте "" при создании нового Направления).
-//
-// Проверяем по ВСЕМ целям, а не только по Направлениям: тег обязан быть
-// уникален среди всего, на что может сослаться правило. Совпади он с узлом
-// подписки или служебным `direct-out` — сборка склеила бы две разные
-// сущности под одним именем, и какая из них попадёт в конфиг, зависело бы
-// от порядка обхода.
+// (передайте "" при создании нового Направления). Проверка — та же, что у Debug
+// API: stateedit.RootNames.DirectionTagTaken.
 func DirectionTagTaken(model *wizardmodels.WizardModel, tag, exceptTag string) bool {
-	tag = strings.TrimSpace(tag)
-	exceptTag = strings.TrimSpace(exceptTag)
-	if model == nil || tag == "" {
-		return false
-	}
-	// Своё же имя не занято: открыть форму и сохранить, не трогая тег, —
-	// обычный сценарий, а не конфликт.
-	if tag == exceptTag {
-		return false
-	}
-	// Canonical список Направлений — единственный актуальный (SPEC 117):
-	// формы правят его же, отдельного «более свежего» вида больше нет.
-	dirs := model.GlobalOutbounds
-	for i := range dirs {
-		if dirs[i].Tag == exceptTag {
-			continue
-		}
-		if dirs[i].Tag == tag {
-			return true
-		}
-		// Парная auto-группа не хранится в состоянии, но занимает имя на
-		// сборке: Направление с тегом `X-auto` рядом с Направлением `X`
-		// столкнулось бы с его двойником.
-		if dirs[i].Auto != nil && dirs[i].AutoTag() == tag {
-			return true
-		}
-	}
-	// SPEC 118 W4: ЕДИНЫЙ гард занятости (features/directions.md §8) —
-	// replace-теги свёрнутых папок, их `-auto`-двойники и верхние узлы.
-	// Направление `x` рядом с папкой, чья замена зовётся `x`, дало бы два
-	// `x-auto`, и ядро отвергло бы весь конфиг: частная проверка «занят ли
-	// тег среди Направлений» этого не видит по построению.
-	//
-	// Твин проверяем парой: занять `x`, когда чужой `x-auto` уже есть,
-	// значит завести вторую группу с тем же именем на следующей сборке.
-	owners := ModelTagOwners(model)
-	// Собственные притязания владельца снимаем: открыть форму `x` и
-	// сохранить, не трогая тег, — обычный сценарий, а не конфликт с самим
-	// собой (то же и для его твина `x-auto`).
-	if exceptTag != "" {
-		delete(owners, exceptTag)
-		delete(owners, exceptTag+"-auto")
-	}
-	if _, taken := owners[tag]; taken {
-		return true
-	}
-	if _, taken := owners[tag+"-auto"]; taken {
-		return true
-	}
-	// Служебные цели и всё, что уже предлагается целью правил (узлы,
-	// теги пресетов, объявления шаблона).
-	for _, known := range GetAvailableOutbounds(model) {
-		if known == tag {
-			return true
-		}
-	}
-	return false
+	return model != nil && rootNames(model).DirectionTagTaken(tag, exceptTag)
 }
 
 // RenameDirection меняет тег Направления с oldTag на newTag и переписывает
@@ -120,12 +60,8 @@ func RenameDirection(model *wizardmodels.WizardModel, oldTag, newTag string) int
 		}
 	}
 
-	// Двойник переименовываем вместе с родителем: `<tag>-auto` выводится из
-	// тега на каждой сборке, и ссылка на старое имя двойника осталась бы
-	// висеть на несуществующей группе.
-	_, renamed := editRootNameRefs(model, rootRenames(map[string]string{
-		oldTag:           newTag,
-		oldTag + "-auto": newTag + "-auto",
-	}))
+	// Двойник переименовывается вместе с родителем.
+	_, renamed := editRootNameRefs(model, rootRenames(
+		stateedit.DirectionRenames(model.Sources, model.GlobalOutbounds, oldTag, newTag)))
 	return renamed
 }
