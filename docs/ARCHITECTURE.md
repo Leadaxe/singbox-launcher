@@ -1394,8 +1394,12 @@ Rules the split keeps:
   passport and `reach_error`, `/daemon/commands` `restart`/`client_list`, the machine
   entry's `ssh`/`init_system`/`core_warn_ack`/`passport`, `…/health`
   `core_required`/`core_outdated`); the recipes are a pure function over them, so
-  there is no recipes endpoint. `core_outdated` comes from a `RemoteAPI.CoreOutdated`
-  closure wired in `core` — `debugapi` cannot import `core`.
+  there is no recipes endpoint. `core_required` and `core_outdated` come from the closures
+  `RemoteAPI.CoreRequired` and `CoreOutdated` wired in `core` — `debugapi` cannot import `core`.
+- **Core lines.** A machine is judged against its own line (`core.MachineRequiredCore`:
+  1.14 → `RequiredCoreVersion114`, otherwise the pinned core); `core.MachineCoreTarget` is
+  what the manual recipe installs. A move between lines sets `ServiceRecipes.OtherLine`:
+  the check step does not read last-good, and the last step asks for Deploy.
 
 **[SPEC 162](../SPECS/162-F-C-SERVICE_DAEMON_COMMANDS/SPEC.md) — the daemon as the executor, the passport as the source of platform.**
 

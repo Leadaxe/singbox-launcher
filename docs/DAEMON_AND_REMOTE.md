@@ -193,7 +193,9 @@ On macOS a service whose core is `1.14.8-lx.52` or newer updates itself: the Cor
 section shows **Update**, the daemon downloads the new core and restarts the service, and
 progress and the log are in the Daemon command row. A service with an older core, or
 one installed without the update command, gets **Update** after one more **Install or
-update the service** with a core of `1.14.8-lx.52` or newer. When the daemon's core is
+update the service** with a core of `1.14.8-lx.52` or newer. **Update** takes stable
+releases only: while the launcher needs a pre-release core, the section offers **Install
+or update the service** with the launcher's core instead. When the daemon's core is
 older than the launcher needs, ⚙ next to the core status on the dashboard gets a
 yellow dot. After **Update** the service's core can be newer than the launcher's own
 core; a manual reinstall from Terminal with the launcher's core then puts the older
@@ -445,7 +447,7 @@ to be connected to the machine.
    machine is in a quiet state: the config that was running matches the one the
    launcher had built before the refresh (nothing built by hand is waiting for a
    Deploy), the core is started and runs its last working config, the previous
-   apply was not interrupted, and the core is not older than required (unless
+   apply was not interrupted, and the core is not behind the last one of its line, §4.6 (unless
    Deploy was told not to ask again for that version, §4.4). The core of the machine
    restarts for a moment, as with Deploy.
 
@@ -509,6 +511,15 @@ Re-check button.
 | Pairing | paired / not paired / certificate changed; mint an invite on the machine (`client add`), paste it, Pair; folded: who is trusted, revoke a client, plain-mode secret |
 | Reference | paths (binary, service, state dir, `daemon.json`, last-good, log) — reported by the daemon, or marked `default`; the `daemon.json` keys; the live log window (while the daemon answers), `tail -f`, who holds the port |
 | Suggested commands | the commands the daemon itself offers |
+
+**Cores 1.14 and 1.15.** The launcher installs core 1.15 on this computer, a machine may
+stay on 1.14: its configs are written for the core it runs, auto-deploy included, and it
+counts as old only behind the last 1.14 core (`1.14.11-lx.61`). **Update** of the daemon
+does not take a machine to a pre-release of another line. To move it, open Core →
+**Move to core …**: the same steps, but the check covers only the build of the core, since
+core 1.15 cannot read a config with a WARP (MASQUE) server written for 1.14. Press
+**Deploy** right after the swap: until then the VPN of the machine may not work. The same
+goes for Roll back to 1.14.
 
 **Commands.** Each step is a command field with ⧉ and ▶. The commands use the machine's
 own paths from its last passport, and only the service name (`sing-box-lxd`) with

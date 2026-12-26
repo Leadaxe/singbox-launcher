@@ -317,7 +317,7 @@ func typedObjects(doc any) []map[string]any {
 var checkNoise = regexp.MustCompile(`(?m)^.*?(FATAL|ERROR|WARN)\[\d+\] `)
 
 // checkNodeAlone — the answer of the core to a config of one node, "" — accepted.
-func checkNodeAlone(t *testing.T, binary string, body json.RawMessage) string {
+func checkNodeAlone(t *testing.T, binary, version string, body json.RawMessage) string {
 	var node map[string]any
 	if err := json.Unmarshal(body, &node); err != nil {
 		return "not an object"
@@ -341,6 +341,7 @@ func checkNodeAlone(t *testing.T, binary string, body json.RawMessage) string {
 	defer func() { _ = os.RemoveAll(dir) }()
 	path := filepath.Join(dir, "config.json")
 	raw, _ := json.Marshal(cfg)
+	raw = config.GateConfigJSONForCore(raw, version) // the form of this core
 	if err := os.WriteFile(path, raw, 0o600); err != nil {
 		t.Error(err)
 	}
@@ -364,6 +365,11 @@ func TestRealCoreChecksSameAsPrevious(t *testing.T) {
 	installRealCore(t, launchers[0].ac, previous)
 	installRealCore(t, launchers[1].ac, "")
 
+	versions := []string{previous, constants.RequiredCoreVersion}
+	otherLine := otherCoreLine(previous, constants.RequiredCoreVersion)
+	// Broken nodes 1.14 found out only at the start, 1.15 names them in check: the
+	// build switches such a node off by the answer of the core.
+	strict := regexp.MustCompile(`invalid key length|h1 and h2 must not overlap`)
 	answers := make([][2]string, len(nodes))
 	next := make(chan int)
 	var wg sync.WaitGroup
@@ -373,7 +379,7 @@ func TestRealCoreChecksSameAsPrevious(t *testing.T) {
 			defer wg.Done()
 			for i := range next {
 				for k, l := range launchers {
-					answers[i][k] = checkNodeAlone(t, l.ac.FileService.SingboxPath, nodes[i].body)
+					answers[i][k] = checkNodeAlone(t, l.ac.FileService.SingboxPath, versions[k], nodes[i].body)
 				}
 			}
 		}()
@@ -395,6 +401,8 @@ func TestRealCoreChecksSameAsPrevious(t *testing.T) {
 		}
 		switch {
 		case a[0] == a[1]:
+		case a[0] == "" && otherLine && strict.MatchString(a[1]):
+			t.Logf("the new core names it earlier, %s: %s", nodes[i].name, a[1])
 		case a[0] == "":
 			t.Errorf("only the new core rejects %s: %s\n%s", nodes[i].name, a[1], nodes[i].body)
 		case a[1] == "":
@@ -455,7 +463,7 @@ func TestRealCoreChecksSameAsPrevious(t *testing.T) {
 	if rejected[0] != rejected[1] {
 		t.Error("the cores reject different nodes")
 	}
-	if configs[0] != configs[1] {
+	if !otherLine && configs[0] != configs[1] {
 		t.Error("the configs for the two cores differ")
 	}
 }

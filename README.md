@@ -246,7 +246,7 @@ Per-DNS-server enable/disable, multiple transports (UDP / DoH / local), strategy
 
 ![TUN settings and the Diagnostics tab](docs/screenshots/05-tun-settings-and-diagnostics.png)
 
-TUN inbound (system VPN driver), MTU, stack selection (system / gvisor; with core 1.15 — system / go), TLS root certificate store, URLTest target and interval, custom proxy-in inbound — all in the wizard, no JSON editing required.
+TUN inbound (system VPN driver), MTU, stack selection (system / go; on a machine with core 1.14 — system / gvisor), TLS root certificate store, URLTest target and interval, custom proxy-in inbound — all in the wizard, no JSON editing required.
 
 The Configurator's Settings tab is split into sections: TUN, Local proxy, Network, TLS Fragmentation, Sniff guard, QUIC, WireGuard, Auto Proxy, General, Rule-sets, Clash API, DNS. Options that do not exist in plain sing-box:
 

@@ -1363,9 +1363,13 @@ Windows-бинари несут манифест `asInvoker` (он остаёт�
   `reach_error` в `/daemon/status`, `restart`/`client_list` в `/daemon/commands`,
   `ssh`/`init_system`/`core_warn_ack`/`passport` в записи машины,
   `core_required`/`core_outdated` в `…/health`); рецепты — чистая функция от них,
-  поэтому эндпоинта рецептов нет. `core_outdated` считает замыкание
-  `RemoteAPI.CoreOutdated`, проведённое в `core`, — `debugapi` не может импортировать
-  `core`.
+  поэтому эндпоинта рецептов нет. `core_required` и `core_outdated` считают замыкания
+  `RemoteAPI.CoreRequired` и `CoreOutdated`, проведённые в `core`, — `debugapi` не может
+  импортировать `core`.
+- **Линии ядра.** Машина сравнивается со своей линией (`core.MachineRequiredCore`:
+  1.14 → `RequiredCoreVersion114`, иначе закреплённое ядро); что ставит ручной рецепт,
+  говорит `core.MachineCoreTarget`. Переход между линиями — `ServiceRecipes.OtherLine`:
+  шаг проверки не читает last-good, последний шаг просит Deploy.
 
 **[SPEC 162](../SPECS/162-F-C-SERVICE_DAEMON_COMMANDS/SPEC.md) — демон исполняет команды, паспорт сообщает платформу.**
 

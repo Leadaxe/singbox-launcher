@@ -4,8 +4,11 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/muhammadmuzzammil1998/jsonc"
 
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/template"
@@ -23,6 +26,7 @@ func TestConfigFollowsTheCoreThatRunsIt(t *testing.T) {
 	// Одноразовая пара, нигде не зарегистрирована.
 	const ec = "MHcCAQEEICR0yfSQ/CqG6pIAIjmQYEBpi020XrBS5b2npw0Oyfl1oAoGCCqGSM49AwEHoUQDQgAECugL5Fbth4F9csoOFWRi1BNOxcT6CNs/bfuxOcyZc7YFBQBJEpH54Co7lZfmRrUo7bd8yLdMbSYR4Uxt4qcSyQ=="
 	const ecPub = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAECugL5Fbth4F9csoOFWRi1BNOxcT6CNs/bfuxOcyZc7YFBQBJEpH54Co7lZfmRrUo7bd8yLdMbSYR4Uxt4qcSyQ=="
+	label := ""
 	build := func(version string) []byte {
 		CoreVersionForTarget = func(template.TargetSpec) string { return version }
 		stack := TunStackOwn
@@ -43,11 +47,11 @@ func TestConfigFollowsTheCoreThatRunsIt(t *testing.T) {
 				"rules":[{"action":"sniff"},{"rule_set":["by-vpn","by-direct","by-bound","by-default"],"outbound":"vpn"}]}}`),
 			Cache: &ParsedCache{
 				Outbounds: []json.RawMessage{
-					json.RawMessage(`{"type":"masque","tag":"warp","server":"162.159.198.2","server_port":443,"private_key":"` + ec + `","public_key":"` + ecPub + `","ip":"172.16.0.2/32","vhttp":"h3","tls":{"enabled":true}}`),
+					json.RawMessage(label + `{"type":"masque","tag":"warp","server":"162.159.198.2","server_port":443,"private_key":"` + ec + `","public_key":"` + ecPub + `","ip":"172.16.0.2/32","vhttp":"h3","tls":{"enabled":true}}`),
 					json.RawMessage(`{"type":"selector","tag":"vpn","outbounds":["warp","wg"]}`),
 				},
 				Endpoints: []json.RawMessage{json.RawMessage(
-					`{"type":"wireguard","tag":"wg","address":["10.0.0.2/32"],"private_key":"` + key + `","peers":[{"address":"198.51.100.1","port":51820,"public_key":"` + key + `","allowed_ips":["0.0.0.0/0","::/0"]}]}`)},
+					label + `{"type":"wireguard","tag":"wg","address":["10.0.0.2/32"],"private_key":"` + key + `","peers":[{"address":"198.51.100.1","port":51820,"public_key":"` + key + `","allowed_ips":["0.0.0.0/0","::/0"]}]}`)},
 			},
 		})
 		if err != nil {
@@ -119,6 +123,21 @@ func TestConfigFollowsTheCoreThatRunsIt(t *testing.T) {
 		sent, _ := config.ConfirmConfigForCore(cfg, "")
 		check("silent-built-"+label, sent, old)
 	}
+	// config.json машины несёт подписи узлов: форма от них не зависит.
+	for v := range map[string]bool{old: true, now: true} {
+		label = ""
+		plain := build(v)
+		label = "// WARP // name\n"
+		labelled := build(v)
+		if strings.Count(string(labelled), "// WARP // name") != 2 {
+			t.Errorf("core %s: the names of the nodes are lost:\n%s", v, labelled)
+		}
+		var a, b any
+		if json.Unmarshal(plain, &a) != nil || json.Unmarshal(jsonc.ToJSON(labelled), &b) != nil || !reflect.DeepEqual(a, b) {
+			t.Errorf("core %s: the names change the config:\n%s", v, labelled)
+		}
+	}
+	label = ""
 	if raw := build(""); !strings.Contains(string(raw), "read_datagram_count") {
 		t.Error("unknown core: lx.wg.buffers is lost")
 	}
