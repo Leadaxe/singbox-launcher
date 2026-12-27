@@ -12,6 +12,7 @@ import (
 	"singbox-launcher/core/config/importrules"
 	"singbox-launcher/core/config/subscription"
 	"singbox-launcher/core/state"
+	"singbox-launcher/core/template"
 )
 
 // SubscriptionView — строка списка подписок.
@@ -194,10 +195,10 @@ func SetFolderEnabled(st *state.State, ref string, enabled bool) (FolderView, bo
 
 // DeleteSubscription удаляет подписку вместе с узлами; ссылки на них снимаются,
 // как при DeleteFolder.
-func DeleteSubscription(st *state.State, ref string) (*DeleteFolderResult, error) {
+func DeleteSubscription(st *state.State, td *template.TemplateData, ref, target string) (*DeleteFolderResult, error) {
 	i, err := findSubscription(st, ref)
 	if err != nil {
 		return nil, err
 	}
-	return deleteContainer(st, i), nil
+	return deleteContainer(st, td, i, target)
 }

@@ -658,6 +658,9 @@ func AddGroup(st *state.State, td *template.TemplateData, req GroupRequest) (Nod
 	if n.Group.Members, err = groupMembers(st, td, *req.Members, nil); err != nil {
 		return NodeDetail{}, err
 	}
+	if err := sameAsFold(st, n.Group.Members); err != nil {
+		return NodeDetail{}, err
+	}
 	if req.Strategy != nil {
 		if n.Group.Strategy, err = req.Strategy.merge(td, "strategy.", newGroupStrategy(), n.Group.Strategy); err != nil {
 			return NodeDetail{}, err

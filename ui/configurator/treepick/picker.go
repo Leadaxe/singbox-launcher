@@ -143,7 +143,10 @@ func (p *Picker) Disabled() bool { return p.btn.Disabled() }
 // detourTreeRow — строка окна выбора: ветка или опция (лист).
 type treeRow struct {
 	branch string // ≠ "" — строка-ветка (её ключ, branchKey)
-	opt    string // ключ опции у листа
+	opt    string // ключ опции: лист или ветка, которая выбирается сама (Head)
+	// header — при поиске: ветка стоит заголовком совпавших листьев, сама не
+	// совпала.
+	header bool
 }
 
 // branchKey — ключ ветки: вид цели, а у узла папки — своя ветка на папку.
@@ -155,6 +158,9 @@ func branchKey(c wizardbusiness.DetourChoice) string {
 }
 
 func kindKey(k wizardbusiness.DetourKind) string { return "kind:" + strconv.Itoa(int(k)) }
+
+// folderMark — значок папки в начале строки.
+const folderMark = "\U0001F4C1 "
 
 const (
 	// IconSize — уголки и галка: мельче штатной иконки строки.
@@ -168,6 +174,46 @@ var (
 	ChevronDown  = icons.Colored(icons.ChevronDown, theme.ColorNamePlaceHolder)
 	Check        = theme.NewPrimaryThemedResource(icons.Check)
 )
+
+// arrowTap — нажатие на уголок строки, которая сама выбирается: раскрыть папку,
+// не выбирая её.
+type arrowTap struct {
+	widget.BaseWidget
+	tapped func()
+}
+
+func newArrowTap() *arrowTap {
+	a := &arrowTap{}
+	a.ExtendBaseWidget(a)
+	a.Hide()
+	return a
+}
+
+// Tapped implements fyne.Tappable.
+func (a *arrowTap) Tapped(*fyne.PointEvent) {
+	if a.tapped != nil {
+		a.tapped()
+	}
+}
+
+// CreateRenderer implements fyne.Widget.
+func (a *arrowTap) CreateRenderer() fyne.WidgetRenderer {
+	return widget.NewSimpleRenderer(canvas.NewRectangle(color.Transparent))
+}
+
+// arrowArea — область нажатия шире самого уголка: промах выбрал бы папку и закрыл
+// окно.
+type arrowArea struct{}
+
+func (arrowArea) Layout(objs []fyne.CanvasObject, size fyne.Size) {
+	pad := theme.Padding()
+	for _, o := range objs {
+		o.Move(fyne.NewPos(-2*pad, 0))
+		o.Resize(fyne.NewSize(size.Width+3*pad, size.Height))
+	}
+}
+
+func (arrowArea) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.Size{} }
 
 // SmallIcon — иконка фиксированного размера, по центру по вертикали.
 func SmallIcon(res fyne.Resource) (*fynewidget.Icon, fyne.CanvasObject) {
@@ -318,11 +364,12 @@ func (p *Picker) show() {
 		}
 		key := branchKey(c)
 		if _, seen := folderTitle[key]; !seen {
-			folderTitle[key] = "\U0001F4C1 " + c.BranchTitle
+			folderTitle[key] = folderMark + c.BranchTitle
 			branches = append(branches, key)
 		}
 	}
 	children := map[string][]string{}
+	heads := map[string]string{} // ветка → опция, которая и есть её строка
 	sysKey := kindKey(wizardbusiness.DetourKindSystem)
 	dirKey := kindKey(wizardbusiness.DetourKindDirection)
 	// Опции без ветки — листья верхнего уровня в порядке опций: «без
@@ -345,6 +392,8 @@ func (p *Picker) show() {
 		}
 		c := p.choices[opt]
 		switch {
+		case c.Head:
+			heads[branchKey(c)] = opt
 		case c.Kind != wizardbusiness.DetourKindNone:
 			children[branchKey(c)] = append(children[branchKey(c)], opt)
 		case grouped && c.System:
@@ -378,7 +427,7 @@ func (p *Picker) show() {
 		fixed[dirKey] = true
 	}
 	open := map[string]bool{}
-	if c, ok := p.choices[p.selected]; ok {
+	if c, ok := p.choices[p.selected]; ok && !c.Head {
 		open[branchKey(c)] = true
 	}
 	for k := range fixed {
@@ -428,11 +477,12 @@ func (p *Picker) show() {
 		}
 		// Пустая ветка не показывается вовсе.
 		for _, b := range branches {
-			if len(children[b]) == 0 {
+			head := heads[b]
+			if len(children[b]) == 0 && head == "" {
 				continue
 			}
 			if query == "" {
-				rows = append(rows, treeRow{branch: b})
+				rows = append(rows, treeRow{branch: b, opt: head})
 				if open[b] {
 					for _, opt := range children[b] {
 						rows = append(rows, treeRow{opt: opt})
@@ -440,32 +490,60 @@ func (p *Picker) show() {
 				}
 				continue
 			}
-			whole := matches(query, branchName(b))
+			// Имя группы раскрывает папку целиком, как имя папки.
+			own := head != "" && optMatches(query, head)
+			whole := own || matches(query, branchName(b))
 			var hit []treeRow
 			for _, opt := range children[b] {
 				if whole || optMatches(query, opt) {
 					hit = append(hit, treeRow{opt: opt})
 				}
 			}
-			if len(hit) > 0 {
-				rows = append(rows, treeRow{branch: b})
+			if len(hit) > 0 || own {
+				rows = append(rows, treeRow{branch: b, opt: head, header: !whole})
 				rows = append(rows, hit...)
 			}
 		}
 	}
 	rebuild()
 
-	// Строка: [отступ][иконка] подпись. У ветки отступа нет, иконка —
-	// уголок; у листа отступ на ширину уголка, иконка — галка или пусто.
+	// Строка: [отступ][иконка] подпись. У ветки иконка — уголок, у листа — галка
+	// или пусто. У ветки, которая выбирается сама, уголок занят, и её галка стоит
+	// в отступе.
 	// «Без detour» стоит листом верхнего уровня, вровень с остальными.
 	indentW := float32(IconSize) + theme.Padding()
-	list := widget.NewList(
+	// showDetail — вид цели отдельной колонкой справа.
+	showDetail := func(row, right *fyne.Container, opt string) {
+		d := p.choices[opt].Detail
+		if d == "" || p.rowText(opt) == p.display(opt) {
+			return
+		}
+		modeBox := right.Objects[0].(*fyne.Container)
+		mode := modeBox.Objects[0].(*fyne.Container).Objects[0].(*fynewidget.TipIcon)
+		icon, text := icons.SplitMark(d)
+		mode.SetResource(icon)
+		mode.SetToolTip(icons.MarkTip(d))
+		modeBox.Hidden = icon == nil
+		right.Objects[1].(*fynewidget.Label).SetText(text)
+		right.Show()
+		row.Refresh() // ширина правой колонки — по её новому тексту
+	}
+	var list *widget.List
+	toggle := func(branch string) {
+		open[branch] = !open[branch]
+		rebuild()
+		list.Refresh()
+	}
+	list = widget.NewList(
 		func() int { return len(rows) },
 		func() fyne.CanvasObject {
 			label := fynewidget.NewIconLabel(nil, "")
 			label.Label.Truncation = fyne.TextTruncateEllipsis
 			_, iconBox := SmallIcon(nil)
-			left := container.NewHBox(Spacer(indentW), iconBox)
+			_, checkBox := SmallIcon(Check)
+			arrow := newArrowTap()
+			checkBox.Hide()
+			left := container.NewHBox(container.NewStack(Spacer(indentW), checkBox), container.NewStack(iconBox, container.New(arrowArea{}, arrow)))
 			detail := fynewidget.NewLabel("")
 			detail.Importance = widget.LowImportance
 			mode := fynewidget.NewTipIcon(nil)
@@ -482,12 +560,15 @@ func (p *Picker) show() {
 			left := c.Objects[1].(*fyne.Container)
 			right := c.Objects[2].(*fyne.Container)
 			right.Hide()
-			indent := left.Objects[0]
-			icon := left.Objects[1].(*fyne.Container).Objects[0].(*fyne.Container).Objects[0].(*fynewidget.Icon)
+			slot := left.Objects[1].(*fyne.Container)
+			icon := slot.Objects[0].(*fyne.Container).Objects[0].(*fyne.Container).Objects[0].(*fynewidget.Icon)
+			arrow := slot.Objects[1].(*fyne.Container).Objects[0].(*arrowTap)
+			arrow.Hide()
+			check := left.Objects[0].(*fyne.Container).Objects[1]
+			check.Hide()
 			if row.branch != "" {
-				indent.Hide()
 				switch {
-				case fixed[row.branch]:
+				case fixed[row.branch], len(children[row.branch]) == 0:
 					icon.SetResource(nil) // не сворачивается — без уголка
 				case open[row.branch] || query != "":
 					icon.SetResource(ChevronDown)
@@ -496,10 +577,22 @@ func (p *Picker) show() {
 				}
 				label.Label.TextStyle = uitheme.Heading
 				label.Label.Importance = widget.MediumImportance
-				label.SetMarked(branchTitle(row.branch))
+				if row.opt == "" {
+					label.SetMarked(branchTitle(row.branch))
+					return
+				}
+				// Свёрнутая папка: строка выбирается, уголок раскрывает серверы.
+				if icon.Resource != nil && query == "" {
+					arrow.tapped = func() { toggle(row.branch) }
+					arrow.Show()
+				}
+				if row.opt == p.selected {
+					check.Show()
+				}
+				label.SetMarked(folderMark + p.rowText(row.opt))
+				showDetail(c, right, row.opt)
 				return
 			}
-			indent.Show()
 			if row.opt == p.selected {
 				icon.SetResource(Check)
 			} else {
@@ -513,17 +606,7 @@ func (p *Picker) show() {
 				label.Label.Importance = widget.LowImportance
 			}
 			label.Set(p.mark(row.opt), p.rowText(row.opt))
-			if d := p.choices[row.opt].Detail; d != "" && p.rowText(row.opt) != p.display(row.opt) {
-				modeBox := right.Objects[0].(*fyne.Container)
-				mode := modeBox.Objects[0].(*fyne.Container).Objects[0].(*fynewidget.TipIcon)
-				icon, text := icons.SplitMark(d)
-				mode.SetResource(icon)
-				mode.SetToolTip(icons.MarkTip(d))
-				modeBox.Hidden = icon == nil
-				right.Objects[1].(*fynewidget.Label).SetText(text)
-				right.Show()
-				c.Refresh() // ширина правой колонки — по её новому тексту
-			}
+			showDetail(c, right, row.opt)
 		},
 	)
 
@@ -550,14 +633,12 @@ func (p *Picker) show() {
 			return
 		}
 		row := rows[id]
-		if row.branch != "" {
+		if row.branch != "" && row.opt == "" {
 			// При поиске ветки раскрыты все: сворачивать там нечего.
 			if fixed[row.branch] || query != "" {
 				return
 			}
-			open[row.branch] = !open[row.branch]
-			rebuild()
-			list.Refresh()
+			toggle(row.branch)
 			return
 		}
 		pick(row.opt)
@@ -573,7 +654,7 @@ func (p *Picker) show() {
 		// Enter — единственная выбираемая строка среди совпадений.
 		only := ""
 		for _, row := range rows {
-			if row.branch != "" || (p.choices[row.opt].Loop && row.opt != p.selected) {
+			if row.opt == "" || row.header || (p.choices[row.opt].Loop && row.opt != p.selected) {
 				continue
 			}
 			if only != "" {
@@ -586,7 +667,7 @@ func (p *Picker) show() {
 		}
 	})
 	for i, row := range rows {
-		if row.branch == "" && row.opt == p.selected {
+		if row.opt != "" && row.opt == p.selected {
 			list.ScrollTo(i)
 			break
 		}

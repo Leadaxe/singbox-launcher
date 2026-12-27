@@ -83,13 +83,13 @@ var containerFields = []helpField{
 	may("name", "string", "not used by another folder or subscription; for a subscription null — the name the provider sends"),
 	may("tag_prefix", "string or null", "added before the names of its servers"),
 	may("tag_postfix", "string or null", "added after the names of its servers"),
-	may("replace", "object or null", "the group its servers are folded into: mode (manual — a list to choose from, auto — picks by itself, both), tag (the name of the group; left out — made from the prefix), auto ({mode: fastest | balancer | hold | failover, url, interval, tolerance, …}). Only the keys sent are changed; auto too is merged by fields and checked as strategy of PATCH /state/groups, null inside it — the usual value; null — not folded"),
+	may("replace", "object or null", "the group its servers are folded into: mode (manual — a list to choose from, auto — picks by itself, both), tag (the name of the group; left out — made from the prefix), auto ({mode: fastest | balancer | hold | failover, url, interval, tolerance, …}). Only the keys sent are changed; auto too is merged by fields and checked as strategy of PATCH /state/groups, null inside it — the usual value; null — not folded. The name of the group is a target: outbound of a rule, detour of a DNS server"),
 	may("detour", "object or null", "what its servers connect through: {\"tag\": \"…\", \"folder\": \"…\"} (folder is optional); null — directly"),
 }
 
 const relocateNote = " affected — where links were changed, dangling — rules and settings that still name the old one and need fixing: only rules, DNS servers, detours, chains and groups can name a server of a folder. 422 — a taken name, no such folder, a node of a subscription: copy it instead."
 
-const containerNote = " Only the fields sent are changed, null brings back the default. A new name of the group is followed by rules, the default Direction, chains, detours and DNS servers; affected lists where links were changed. 422 names the field: a taken name or address, a tag of the group used by something else; a tag <Direction>-auto is saved, and warnings says what it changes."
+const containerNote = " Only the fields sent are changed, null brings back the default. A new name of the group is followed by rules, the default Direction, chains, detours and DNS servers; affected lists where links were changed. 422 names the field: a taken name or address, a tag of the group used by something else; a tag <Direction>-auto is saved, and warnings says what it changes. With replace null the rules, the default route and DNS servers that led to the group go to target, moved: {target, refs} names them."
 
 var (
 	enabledBody     = body(`{"enabled":false}`, must("enabled", "boolean", "true — on, false — off"))
@@ -99,7 +99,8 @@ var (
 		query("name", false, "name of an inline or srs rule"),
 		query("ref", false, "preset id of a preset rule"),
 	}
-	targetQuery = query("target", false, "where rules, the default route and DNS servers that led to it go: a Direction that is on or direct-out; omitted — the main Direction")
+	foldTargetQuery = query("target", false, "only when the group named in replace goes away: where rules, the default route and DNS servers that led to it go, a Direction that is on or direct-out; omitted — the main Direction")
+	targetQuery     = query("target", false, "where rules, the default route and DNS servers that led to it go: a Direction that is on or direct-out; omitted — the main Direction")
 )
 
 // Инструменты /diagnostics/* — у этого компьютера и у машины одни.
@@ -537,7 +538,7 @@ var endpointDocs = map[string]endpointDoc{
 	},
 	"PATCH /state/subscriptions": {
 		Description: "Changes a subscription, a new address too: its nodes and the other settings stay. Answers {ok, changed, subscription, affected, warnings?}. A new address, interval, identity and import rules act from the next update: POST /state/subscriptions/refresh." + containerNote + circleNote + rebuiltNote + schemaNote,
-		Query:       []helpParam{query("subscription", true, "id or name of the subscription")},
+		Query:       []helpParam{query("subscription", true, "id or name of the subscription"), foldTargetQuery},
 		Body: body(`{"update_interval_hours":6}`, append([]helpField{
 			may("url", "string", "new address, http or https"),
 			may("update_interval_hours", "integer or null", "own update period; null or 0 — the common one"),
@@ -555,8 +556,8 @@ var endpointDocs = map[string]endpointDoc{
 		},
 	},
 	"DELETE /state/subscriptions": {
-		Description: "Deletes a subscription with all its nodes and the links to them. Answers {ok, deleted: {id, name, nodes_removed, links_removed, directions_updated, dangling}}; dangling lists what still names it and needs fixing. Its address is lost. To keep it, switch it off instead." + rebuiltNote,
-		Query:       []helpParam{query("subscription", true, "id or name of the subscription")},
+		Description: "Deletes a subscription with all its nodes and the links to them. Answers {ok, deleted: {id, name, nodes_removed, links_removed, directions_updated, moved?: {target, refs}, dangling}}; moved — what led to its group and goes to target now, dangling lists what still names it and needs fixing. Its address is lost. To keep it, switch it off instead." + rebuiltNote,
+		Query:       []helpParam{query("subscription", true, "id or name of the subscription"), foldTargetQuery},
 	},
 	"PATCH /state/subscriptions/enabled": {
 		Description: "Switches a subscription on or off; off — none of its nodes is in the config. Answers {ok, changed, subscription}." + circleNote + " Servers in it that the core does not accept stay off, the others work: core_rejected [{tag, reason}]." + rebuiltNote + schemaNote,
@@ -589,11 +590,11 @@ var endpointDocs = map[string]endpointDoc{
 		Body:        enabledBody,
 	},
 	"GET /state/groups": {
-		Description: "{\"groups\":[{tag, enabled, folder_id, folder, group_type, members: [{type, folder_id, tag, filter, invert}], strategy, broken_members, used_by: [{kind, name}], in_config}], config_stale} — groups that pick one of their servers; not Directions and not DNS groups. members and strategy have the form that POST and PATCH take; the order of members counts in mode failover. No sticky_hash in mode balancer — it is off. broken_members: [{…the member, reason}] — members that will not get into the config: the target is gone, switched off, or the filter cannot be read. With tag — {group, record}." + nodeStateNote,
+		Description: "{\"groups\":[{tag, enabled, folder_id, folder, group_type, members: [{type, folder_id, tag, filter, invert}], strategy, broken_members, used_by: [{kind, name}], in_config}], config_stale} — groups that pick one of their servers; not Directions and not DNS groups. members and strategy have the form that POST and PATCH take; the order of members counts in mode failover. No sticky_hash in mode balancer — it is off. broken_members: [{…the member, reason}] — members that will not get into the config: the target is gone, switched off, or the filter cannot be read. With tag — {group, record}. A folder or a subscription shown as one group is here too, with replaces: {kind, id, name, mode: manual | auto | both, servers} and without members and in_config: use its tag as a target, a second group of the same servers is not needed; change it with replace of PATCH /state/folders or /state/subscriptions." + nodeStateNote,
 		Query:       nodeQuery("group", false),
 	},
 	"POST /state/groups": {
-		Description: "Adds an auto group: one name in place of several servers, the core picks a server by itself. Answers {ok, changed, group}. It is offered in Directions like a separate server; a rule reaches it through a Direction. Fields of strategy that are not sent are those of a new group in the Configurator: mode failover, the rest from the common settings." + groupRefusals + rebuiltNote + schemaNote,
+		Description: "Adds an auto group: one name in place of several servers, the core picks a server by itself. Answers {ok, changed, group}. For all the servers of one folder or subscription no new group is needed: look for it in GET /state/groups (replaces) or switch on replace of the folder; 409 — it is already shown as a group. It is offered in Directions like a separate server; a rule and a DNS server may lead to it directly. Fields of strategy that are not sent are those of a new group in the Configurator: mode failover, the rest from the common settings." + groupRefusals + rebuiltNote + schemaNote,
 		Body: body(`{"tag":"Backup path","members":[{"type":"node","tag":"NL"},{"type":"node","folder_id":"01J…","tag":"de-1"},{"type":"subscription","folder_id":"01K…","filter":"DE|NL"}],"strategy":{"mode":"failover","interval":"3m"}}`,
 			append([]helpField{must("tag", "string", "name of the group"), must("members", "array", groupMembersDoc), may("enabled", "boolean", defaultTrue)}, groupStrategyField)...),
 	},
@@ -727,7 +728,7 @@ var endpointDocs = map[string]endpointDoc{
 	},
 	"PATCH /state/folders": {
 		Description: "Changes a folder. Answers {ok, changed, folder, affected}; one marked (choose a new target) lost its server." + containerNote + " A new prefix or postfix changes the names of its servers in the config: rules and DNS servers follow, a name that is taken gets #2." + circleNote + rebuiltNote + schemaNote,
-		Query:       []helpParam{query("folder", true, "id or name of the folder")},
+		Query:       []helpParam{query("folder", true, "id or name of the folder"), foldTargetQuery},
 		Body:        body(`{"tag_prefix":"home:"}`, containerFields...),
 	},
 	"POST /state/folders/reorder": {
@@ -783,11 +784,12 @@ var endpointDocs = map[string]endpointDoc{
 			may("enabled", "boolean", defaultTrue)),
 	},
 	"DELETE /state/folders": {
-		Description: "Deletes a folder. One that still has servers is deleted with with_nodes=1, together with them, or with keep_servers=1: then they are moved out of it, with their links. Answers {ok, deleted: {id, name, nodes_removed, links_removed, directions_updated, dangling}}, with keep_servers also moved: [{from, tag}] and affected. keep_servers for a folder that is off: its servers that are on themselves get into the config." + rebuiltNote,
+		Description: "Deletes a folder. One that still has servers is deleted with with_nodes=1, together with them, or with keep_servers=1: then they are moved out of it, with their links. Answers {ok, deleted: {id, name, nodes_removed, links_removed, directions_updated, moved?: {target, refs}, dangling}}: deleted.moved — what led to its group and goes to target now, dangling — what still names its servers; with keep_servers also moved: [{from, tag}] and affected. keep_servers for a folder that is off: its servers that are on themselves get into the config." + rebuiltNote,
 		Query: []helpParam{
 			query("folder", true, "id or name of the folder"),
 			query("with_nodes", false, "1 — delete its servers too"),
 			query("keep_servers", false, "1 — move its servers out of it first"),
+			foldTargetQuery,
 		},
 	},
 	"GET /state/outbounds/resolved": {

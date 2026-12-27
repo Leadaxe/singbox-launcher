@@ -448,7 +448,7 @@ func (o *previewNodeOps) showDeleteDialog(rawTag string) {
 	m := o.presenter.Model()
 	if o.inFolder() && m != nil && o.index() >= 0 && o.index() < len(m.Sources) {
 		gone := wizardbusiness.FolderServerTargets(m, m.Sources[o.index()].ID, rawTag)
-		if block, target := newFolderTargetsBlock(m, gone); block != nil {
+		if block, target := newGoneTargetsBlock(m, wizardbusiness.GoneTargets{Tags: gone}); block != nil {
 			msg := widget.NewLabel(message)
 			msg.Wrapping = fyne.TextWrapWord
 			d := dialog.NewCustomConfirm(title, locale.T("Delete"), locale.T("Cancel"),
@@ -471,19 +471,38 @@ func (o *previewNodeOps) showDeleteDialog(rawTag string) {
 	}, o.win)
 }
 
-// newFolderTargetsBlock — выбор замены для правил и DNS-серверов, чьи цели
-// tags уходят с серверами папки; nil — спрашивать не о чем. Второй
-// результат — выбранная цель, живая до закрытия диалога.
-func newFolderTargetsBlock(m *wizardmodels.WizardModel, tags map[string]bool) (fyne.CanvasObject, *string) {
-	rules, dns := wizardbusiness.TargetsNamed(m, tags)
-	if len(rules) == 0 && len(dns) == 0 {
+// newGoneTargetsBlock — выбор замены для правил, маршрута по умолчанию и
+// DNS-серверов, чьи цели уходят с серверами папки или с группой источника; nil —
+// спрашивать не о чем. Второй результат — выбранная цель, живая до закрытия
+// диалога.
+func newGoneTargetsBlock(m *wizardmodels.WizardModel, gone wizardbusiness.GoneTargets) (fyne.CanvasObject, *string) {
+	rules, final, dns := gone.Named(m)
+	if len(rules) == 0 && !final && len(dns) == 0 {
 		return nil, nil
 	}
 	target := new(string)
 	block, def := outbounds_configurator.NewSwitchTargetBlock(
-		m, wizardbusiness.ReplacementTargetsFor(m, tags), rules, false, dns, func(v string) { *target = v })
+		m, wizardbusiness.ReplacementTargetsFor(m, gone.Tags), rules, final, dns, func(v string) { *target = v })
 	*target = def
 	return block, target
+}
+
+// askGoneTargets — вопрос перед тем, как у источника не станет группы, на которую
+// ещё ведут правила; false — вести некому, вопроса нет.
+func askGoneTargets(m *wizardmodels.WizardModel, gone wizardbusiness.GoneTargets, onConfirm func(target string), win fyne.Window) bool {
+	block, target := newGoneTargetsBlock(m, gone)
+	if block == nil {
+		return false
+	}
+	d := dialog.NewCustomConfirm(locale.T("Turn off the group?"), locale.T("Turn off"), locale.T("Cancel"), block,
+		func(ok bool) {
+			if ok {
+				onConfirm(*target)
+			}
+		}, win)
+	d.Resize(fyne.NewSize(460, d.MinSize().Height))
+	d.Show()
+	return true
 }
 
 // applyDelete убирает узел из контейнера.

@@ -407,14 +407,14 @@ func (s *Server) stateFoldersWith(w http.ResponseWriter, r *http.Request, acc st
 			return
 		}
 		if keep {
-			s.folderDeleteKeeping(w, acc, ref)
+			s.folderDeleteKeeping(w, acc, ref, q.Get("target"))
 			return
 		}
 		var res *stateedit.DeleteFolderResult
 		var out map[string]any
 		if !s.editState(w, acc, func(st *state.State) error {
 			var err error
-			res, err = stateedit.DeleteFolder(st, ref, withNodes)
+			res, err = stateedit.DeleteFolder(st, s.editTemplate(), ref, withNodes, q.Get("target"))
 			if err != nil {
 				return err
 			}

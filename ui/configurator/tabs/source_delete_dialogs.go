@@ -53,7 +53,12 @@ func showSourceRowDeleteDialog(
 	// корневого сервера (в том числе Tailscale) и цепочки — они тоже цели.
 	switchTarget := ""
 	var switchBlock fyne.CanvasObject
-	if m := presenter.Model(); m != nil && sourceIndex >= 0 && sourceIndex < len(m.Sources) &&
+	// Подписка и пустая папка: целью бывает их группа (SPEC 205 §14).
+	foldGone := wizardbusiness.FoldTargetsGone(presenter.Model(), sourceIndex, nil)
+	foldBlock, foldTarget := newGoneTargetsBlock(presenter.Model(), foldGone)
+	if foldBlock != nil {
+		switchBlock = foldBlock
+	} else if m := presenter.Model(); m != nil && sourceIndex >= 0 && sourceIndex < len(m.Sources) &&
 		sourceRowNodeOpsAllowed(m.Sources[sourceIndex].Kind) {
 		groupTag := strings.TrimSpace(m.Sources[sourceIndex].NodeTagOrLabel())
 		if rules, final, dns := wizardbusiness.RootNodeSingleTargets(m, groupTag); len(rules) > 0 || final || len(dns) > 0 {
@@ -90,11 +95,14 @@ func showSourceRowDeleteDialog(
 		// владельца 15.09.2026). ДО SourcesChanged: её обновление
 		// опций сбрасывает осиротевшие цели правил, и назвать их после
 		// было бы уже не по чему.
-		if switchBlock != nil {
+		switch {
+		case foldBlock != nil:
+			foldGone.Switch(m, *foldTarget)
+		case switchBlock != nil:
 			wizardbusiness.SwitchRootNodeSingleTargets(m, rootNodeTag, switchTarget)
 		}
 		affected := wizardbusiness.ClearRootNodeRefs(m, rootNodeTag)
-		presenter.SourcesChanged(wizardpresentation.SourcesChange{})
+		presenter.SourcesChanged(wizardpresentation.SourcesChange{DNS: foldBlock != nil})
 		showNodeRefsClearedDialog(guiState.Window, rootNodeTag, affected)
 		showContainerRefsClearedDialog(guiState.Window, shortLabel, groupsHit)
 	}
@@ -166,10 +174,12 @@ func showFolderDeleteDialog(
 		return -1
 	}
 
-	// На серверы папки смотрят правила или DNS — «Delete with nodes» переводит
-	// их на одну цель (SPEC 205 §13). «Move nodes to root» ведёт их следом сам.
-	goneTargets := wizardbusiness.FolderServerTargets(presenter.Model(), folderID, "")
-	switchBlock, switchTarget := newFolderTargetsBlock(presenter.Model(), goneTargets)
+	// На серверы папки или на её группу смотрят правила или DNS — «Delete with
+	// nodes» переводит их на одну цель (SPEC 205 §13, §14). «Move nodes to root»
+	// цели серверов ведёт следом сам, а переводит только цели группы.
+	goneTargets := wizardbusiness.ContainerTargetsGone(presenter.Model(), folderIndex())
+	foldGone := wizardbusiness.GoneTargets{Tags: goneTargets.Root, Root: goneTargets.Root}
+	switchBlock, switchTarget := newGoneTargetsBlock(presenter.Model(), goneTargets)
 
 	deleteBtn := widget.NewButton(locale.T("Delete with nodes"), func() {
 		if d != nil {
@@ -184,7 +194,7 @@ func showFolderDeleteDialog(
 		// каталоги их состояния уходят вместе с ними.
 		wizardbusiness.RemoveTailscaleStateDirsForSource(m.MachineID, &m.Sources[idx])
 		if switchBlock != nil {
-			wizardbusiness.SwitchTargets(m, goneTargets, *switchTarget)
+			goneTargets.Switch(m, *switchTarget)
 		}
 		containerID := m.Sources[idx].ID
 		m.Sources = append(m.Sources[:idx], m.Sources[idx+1:]...)
@@ -214,11 +224,14 @@ func showFolderDeleteDialog(
 		// переписана реестром, либо названа. Реестр её переписал — и
 		// пользователь обязан узнать, где именно, а не обнаружить чужую
 		// правку в чужом источнике при следующем открытии.
+		if switchBlock != nil {
+			foldGone.Switch(m, *switchTarget)
+		}
 		affected := wizardbusiness.ExtractFolderNodesToRoot(m, idx)
 		containerID := m.Sources[idx].ID
 		m.Sources = append(m.Sources[:idx], m.Sources[idx+1:]...)
 		groupsHit := wizardbusiness.ClearContainerMemberLinks(m, containerID)
-		presenter.SourcesChanged(wizardpresentation.SourcesChange{DNS: len(affected) > 0})
+		presenter.SourcesChanged(wizardpresentation.SourcesChange{DNS: len(affected) > 0 || switchBlock != nil})
 		showContainerRefsClearedDialog(guiState.Window, folderLabel, groupsHit)
 		if len(affected) > 0 {
 			showNodeRefsRepointedDialog(guiState.Window, affected)

@@ -33,11 +33,12 @@ func DefaultReplaceTag(p *wizardmodels.Source, sourceIndex int) string {
 }
 
 // PatchContainerInState меняет присланные поля папки или подписки — записи at.
-// affected — где переписаны ссылки, warnings — что сохранено, но не подействует.
-func PatchContainerInState(st *corestate.State, td *template.TemplateData, at int, fields stateedit.Fields) (affected, warnings []string, err error) {
+// affected — где переписаны ссылки, warnings — что сохранено, но не подействует,
+// moved — цели, перешедшие со снятой группы на target.
+func PatchContainerInState(st *corestate.State, td *template.TemplateData, at int, fields stateedit.Fields, target string) (affected, warnings []string, moved *stateedit.Moved, err error) {
 	m := namingModel(st, td)
 	if at < 0 || at >= len(m.Sources) {
-		return nil, nil, fmt.Errorf("source index %d out of range", at)
+		return nil, nil, nil, fmt.Errorf("source index %d out of range", at)
 	}
 	live := &m.Sources[at]
 	edited := live.Clone()
@@ -45,14 +46,17 @@ func PatchContainerInState(st *corestate.State, td *template.TemplateData, at in
 		State: st, Template: td, At: at, DefaultFoldTag: DefaultReplaceTag,
 	}, &edited, fields)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	before := live.Replace
 	named, err := foldTagsFree(m, at, before, edited.Replace)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	warnings = append(warnings, named...)
+	if moved, err = stateedit.SwitchFoldTargets(st, td, at, edited.Replace, target); err != nil {
+		return nil, nil, nil, err
+	}
 	targets := func(decide rootRefDecide) (rules, dns []string) {
 		rules, _, dns = corestate.EditTargetNames(st, false, decide)
 		return rules, dns
@@ -63,7 +67,7 @@ func PatchContainerInState(st *corestate.State, td *template.TemplateData, at in
 		m.Sources[at] = edited
 	})
 	st.Sources = m.Sources
-	return appendUniqueAll(affected, corestate.RenameRootNames(st, corestate.FoldRenames(before, edited.Replace))), warnings, nil
+	return appendUniqueAll(affected, corestate.RenameRootNames(st, corestate.FoldRenames(before, edited.Replace))), warnings, moved, nil
 }
 
 // FinalTargetsInState — FinalTargetOptions над состоянием: что окно предлагает в
