@@ -99,10 +99,14 @@ func (ac *AppController) ProbeWARPCandidate(ctx context.Context, uri string) (ti
 	}
 	pid := cmd.Process.Pid
 	warpProbePIDs.Store(pid, true)
-	exited := make(chan error, 1)
+	// Канал закрывается, а не отдаёт одно значение: выхода ждут и waitClashAPI, и
+	// defer ниже, и второй ждал бы вечно, если ядро вышло само.
+	exited := make(chan struct{})
+	var exitErr error
 	go func() {
-		exited <- cmd.Wait()
+		exitErr = cmd.Wait()
 		warpProbePIDs.Delete(pid)
+		close(exited)
 	}()
 	defer func() {
 		cancel()
@@ -111,7 +115,7 @@ func (ac *AppController) ProbeWARPCandidate(ctx context.Context, uri string) (ti
 
 	base := "http://127.0.0.1:" + strconv.Itoa(port)
 	client := &http.Client{Timeout: warpProbeDelayTimeout + 3*time.Second}
-	if err := waitClashAPI(pctx, client, base, secret, exited, &stderr); err != nil {
+	if err := waitClashAPI(pctx, client, base, secret, exited, &exitErr, &stderr); err != nil {
 		return 0, err
 	}
 
@@ -196,13 +200,14 @@ func BuildWARPProbeConfig(uri, tag string, port int, secret, coreVersion string)
 
 // waitClashAPI ждёт, пока временное ядро поднимет Clash API; ядро, вышедшее
 // раньше, возвращает свой stderr как причину.
-func waitClashAPI(ctx context.Context, client *http.Client, base, secret string, exited <-chan error, stderr *bytes.Buffer) error {
+func waitClashAPI(ctx context.Context, client *http.Client, base, secret string, exited <-chan struct{}, exitErr *error, stderr *bytes.Buffer) error {
 	deadline := time.Now().Add(8 * time.Second)
 	for time.Now().Before(deadline) {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case err := <-exited:
+		case <-exited:
+			err := *exitErr
 			msg := strings.TrimSpace(lastLine(stderr.String()))
 			debuglog.WarnLog("warp probe: core exited: %v: %s", err, msg)
 			if msg == "" && err != nil {
