@@ -69,7 +69,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`hysteria2_server_ports_item_invalid`](#hysteria2_server_ports_item_invalid) · `warning` — Hysteria2: port hopping range dropped
 - [`hysteria_server_ports_item_invalid`](#hysteria_server_ports_item_invalid) · `warning` — Hysteria: port hopping range dropped
 - [`json_field_unknown`](#json_field_unknown) · `info` — Configuration: field {query_name} not read
-- [`masque_core_unsupported`](#masque_core_unsupported) · `warning` — WARP MASQUE node cannot run on this core
+- [`masque_core_unsupported`](#masque_core_unsupported) · `warning` — MASQUE node cannot run on this core
 - [`masque_field_not_carried`](#masque_field_not_carried) · `warning` — MASQUE: {path} is not used on this core
 - [`masque_tls_field_ignored`](#masque_tls_field_ignored) · `info` — MASQUE: TLS field {path} not used
 - [`masque_tls_fragment_h3`](#masque_tls_fragment_h3) · `info` — MASQUE over h3: {path} removed
@@ -1395,13 +1395,13 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 
 **severity:** `warning` · **params:** `reason`
 
-**WARP MASQUE node cannot run on this core**
+**MASQUE node cannot run on this core**
 
-- **What happened:** The node uses a MASQUE setting that this core no longer has ({reason}). The node was excluded from the config, because the core rejects such a node and would refuse to start the whole config; the remaining nodes work.
-- **Why it happens:** Core 1.15 replaced the old MASQUE node with a new one, and the app rewrites the node for it. A field the core never had, a request address that is not https, or no valid address inside the tunnel cannot be rewritten.
+- **What happened:** The core cannot run this MASQUE node ({reason}). The node was excluded from the config, because the core rejects such a node and would refuse to start the whole config; the remaining nodes work.
+- **Why it happens:** Core 1.15 replaced the old MASQUE node with a new one, masque-client. A node written as masque-client does not run on an older core. A node in the old form is rewritten for core 1.15 by the app, but a field the core never had, a request address that is not https, or a node with no valid address inside the tunnel cannot be rewritten.
 - **What you can do:**
-  - Remove the setting named in the message from the node.
-  - Add WARP again with the wizard: its nodes work on both cores.
+  - If the core is older than the message asks, update it.
+  - Otherwise remove the setting named in the message from the node, or add WARP again with the wizard.
 
 **Where it comes from:**
 
