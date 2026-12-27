@@ -1,0 +1,40 @@
+{
+  "_": "detour на группу из того же текста: группа не сервер, ссылка убрана.",
+  "paste": {
+    "outbounds": [
+      {
+        "type": "trojan",
+        "tag": "a",
+        "server": "example-1.com",
+        "server_port": 443,
+        "password": "testpass123",
+        "detour": "auto"
+      },
+      {
+        "type": "trojan",
+        "tag": "b",
+        "server": "example-2.com",
+        "server_port": 443,
+        "password": "testpass123"
+      },
+      {
+        "type": "selector",
+        "tag": "auto",
+        "outbounds": [
+          "b"
+        ]
+      }
+    ]
+  },
+  "servers": {
+    "a": {},
+    "b": {}
+  },
+  "removed": [
+    {
+      "tag": "a",
+      "field": "detour",
+      "target": "auto"
+    }
+  ]
+}
