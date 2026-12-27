@@ -311,5 +311,30 @@
         "impl": "headers, path, protocol, username, password, tls, udp_timeout, advertise_routes, system, name, on_demand, disable_capsule_context_id, udp_mapping, udp_filtering, udp_nat_max, idle_timeout, keep_alive_period, initial_packet_size, disable_path_mtu_discovery и другие — без правил и без unknown_key"
       }
     }
+  },
+  "mappers": {
+    "singbox": {
+      "detect": {
+        "json": {
+          "value_in": {
+            "type": [
+              "masque-client"
+            ]
+          }
+        }
+      },
+      "body_source": "singbox",
+      "forms": [
+        {
+          "id": "endpoint",
+          "detect": {
+            "default": true
+          },
+          "space": "json",
+          "level": "endpoint"
+        }
+      ],
+      "params": {}
+    }
   }
 }
