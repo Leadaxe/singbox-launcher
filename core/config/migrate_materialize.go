@@ -249,6 +249,7 @@ func materializeServerForMigration(req state.MigrationServerRequest) (*state.Mig
 		if err != nil {
 			return nil, err
 		}
+		delete(node.Outbound, buildHandshakeDetourField) // как detour: ссылка записи, не тело
 		body, warns, drop := materializeParsedNodeBody(node)
 		if drop != nil {
 			return nil, usererr.Userf("manual config_json: %s", dropErr(drop))
@@ -490,6 +491,7 @@ func materializeServerNode(uri string, configJSON json.RawMessage, authored bool
 		}
 		node.Authored = false
 		node.Source = configtypes.NodeSourceOther
+		delete(node.Outbound, buildHandshakeDetourField) // как detour: ссылка записи, не тело
 		body, warns, drop := materializeParsedNodeBody(node)
 		if drop != nil {
 			return nil, usererr.Userf("manual config_json: %s", dropErr(drop))

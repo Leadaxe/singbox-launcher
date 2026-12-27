@@ -115,6 +115,8 @@ type AddedServer struct {
 	Warnings []string `json:"warnings"`
 	// Detour — цель дозвона узла; nil — без detour.
 	Detour *state.NodeLink `json:"detour,omitempty"`
+	// HandshakeDetour — jump-сервер из той же вставки.
+	HandshakeDetour *state.NodeLink `json:"handshake_detour,omitempty"`
 	// line — место во вводе, как у SkippedInput.
 	line int
 }
@@ -123,6 +125,9 @@ type AddedServer struct {
 type AddServersResult struct {
 	Added   []AddedServer
 	Skipped []SkippedInput
+	// LinksRemoved — detour и handshake_detour на серверы, которых во вводе нет:
+	// серверы легли без них.
+	LinksRemoved []subscription.DroppedLink
 }
 
 // Refuse убирает только что добавленный узел l и переносит его в пропущенные. Ссылка
@@ -161,6 +166,8 @@ type parsedServer struct {
 	line int
 	// detour — тег (во вставке) соседа, через которого узел звонит (SPEC 206).
 	detour string
+	// handshake — то же для handshake_detour.
+	handshake string
 }
 
 // AddServers разбирает ввод и кладёт узлы в корень или в папку.
@@ -207,7 +214,7 @@ func AddServers(st *state.State, td *template.TemplateData, req AddServersReques
 	} else if list, ok := subscription.BareProxyList(input); ok {
 		input = list
 	}
-	parsed, skipped, err := parseServerInput(input, fallback)
+	parsed, skipped, removed, err := parseServerInput(input, fallback)
 	if err != nil {
 		return nil, err
 	}
@@ -220,9 +227,9 @@ func AddServers(st *state.State, td *template.TemplateData, req AddServersReques
 	if detour != nil {
 		// Узел цепочки вставки звонит через соседа (SPEC 206); detour запроса
 		// получают остальные — последний хоп и одиночные узлы, так что вся
-		// цепочка идёт через него.
+		// цепочка идёт через него. Вместе с handshake_detour detour не бывает.
 		for i := range parsed {
-			if parsed[i].detour != "" {
+			if parsed[i].detour != "" || parsed[i].handshake != "" {
 				continue
 			}
 			link := *detour
@@ -230,7 +237,7 @@ func AddServers(st *state.State, td *template.TemplateData, req AddServersReques
 		}
 	}
 
-	res := &AddServersResult{Skipped: skipped, Added: []AddedServer{}}
+	res := &AddServersResult{Skipped: skipped, Added: []AddedServer{}, LinksRemoved: removed}
 	// Легшие узлы: detour соседей по вставке ставится ПОСЛЕ уникализации
 	// тегов, по тегам, под которыми они легли (SPEC 206).
 	var placed []placedServer
@@ -296,9 +303,20 @@ func AddServers(st *state.State, td *template.TemplateData, req AddServersReques
 		if pl.p.detour != "" {
 			n.Detour = config.PastedDetourLink(pl.p.detour, final, folderID)
 		}
+		if pl.p.handshake != "" {
+			n.HandshakeDetour = config.PastedDetourLink(pl.p.handshake, final, folderID)
+		}
 		view := addedView(*n, folderID)
 		view.line = pl.p.line
 		res.Added = append(res.Added, view)
+	}
+	for i := range res.LinksRemoved {
+		l := &res.LinksRemoved[i]
+		if tag := final[l.Tag]; tag != "" {
+			l.Tag = tag
+		} else if len(placed) == 1 {
+			l.Tag = nodeAt(placed[0].at).Tag
+		}
 	}
 	return res, nil
 }
@@ -333,7 +351,7 @@ func addedView(n state.Node, folderID string) AddedServer {
 	for _, w := range n.Warnings {
 		warns = append(warns, w.Code)
 	}
-	return AddedServer{Tag: n.Tag, FolderID: folderID, Type: bodyType(n.Body), Warnings: warns, Detour: n.Detour}
+	return AddedServer{Tag: n.Tag, FolderID: folderID, Type: bodyType(n.Body), Warnings: warns, Detour: n.Detour, HandshakeDetour: n.HandshakeDetour}
 }
 
 // findFolder — индекс папки по ULID, затем по имени. Подписка не папка: её
@@ -375,7 +393,7 @@ func findFolder(st *state.State, ref string) (int, error) {
 // ошибки разбора уходят в skipped. Безымянный узел получает `server-N` от
 // fallbackIndex, как в UI. Записи хранения («Copy JSON» источника) не
 // принимаются: это вставка папки, а не сервера.
-func parseServerInput(input string, fallbackIndex int) ([]parsedServer, []SkippedInput, error) {
+func parseServerInput(input string, fallbackIndex int) ([]parsedServer, []SkippedInput, []subscription.DroppedLink, error) {
 	next := fallbackIndex
 	nameOr := func(tag string) string {
 		if tag = strings.TrimSpace(tag); tag != "" {
@@ -399,9 +417,9 @@ func parseServerInput(input string, fallbackIndex int) ([]parsedServer, []Skippe
 		}})
 	}
 
-	jsonNodes, unsupported, isJSON, err := carveSingboxJSON(input)
+	jsonNodes, unsupported, removed, isJSON, err := carveSingboxJSON(input)
 	if err != nil {
-		return nil, nil, fieldErr("input", "sing-box JSON: %s", err.Error())
+		return nil, nil, nil, fieldErr("input", "sing-box JSON: %s", err.Error())
 	}
 	if isJSON {
 		for _, jn := range jsonNodes {
@@ -420,12 +438,12 @@ func parseServerInput(input string, fallbackIndex int) ([]parsedServer, []Skippe
 				}
 			}
 			add(0, tag, mat)
-			out[len(out)-1].detour = jn.detour
+			out[len(out)-1].detour, out[len(out)-1].handshake = jn.detour, jn.handshake
 		}
 		for _, t := range unsupported {
 			skipped = append(skipped, SkippedInput{Reason: "unsupported outbound type: " + t})
 		}
-		return out, skipped, nil
+		return out, skipped, removed, nil
 	}
 
 	// Отчёт из записей «Метка: значение» (контракт 1.1.211): узел на запись,
@@ -451,17 +469,17 @@ func parseServerInput(input string, fallbackIndex int) ([]parsedServer, []Skippe
 			}
 			add(0, nameOr(tag), mat)
 		}
-		return out, skipped, nil
+		return out, skipped, nil, nil
 	}
 
 	// Профиль OpenVPN: ввод целиком — один узел (контракт 1.1.251).
 	if subscription.IsProfileText(input) {
 		mat, tag, _, merr := config.MaterializeProfileNode(input)
 		if merr != nil {
-			return out, append(skipped, SkippedInput{Reason: subscription.RejectText(merr, "en")}), nil
+			return out, append(skipped, SkippedInput{Reason: subscription.RejectText(merr, "en")}), nil, nil
 		}
 		add(0, nameOr(tag), mat)
-		return out, skipped, nil
+		return out, skipped, nil, nil
 	}
 
 	lines := strings.Split(strings.ReplaceAll(input, "\r\n", "\n"), "\n")
@@ -531,7 +549,7 @@ func parseServerInput(input string, fallbackIndex int) ([]parsedServer, []Skippe
 		}
 		add(lineNo, nameOr(tag), mat)
 	}
-	return out, skipped, nil
+	return out, skipped, nil, nil
 }
 
 // jsonNode — узел, вынутый из вставленного sing-box JSON.
@@ -543,6 +561,8 @@ type jsonNode struct {
 	mat *config.ServerNodeMaterial
 	// detour — tag другого узла этой же вставки, через который узел звонит.
 	detour string
+	// handshake — то же для handshake_detour.
+	handshake string
 	// skip — узел документа не ляжет (fail-closed цепочки), причина.
 	skip string
 }
@@ -551,9 +571,9 @@ type jsonNode struct {
 // отделяет «не JSON» (уходит построчному классификатору) от «JSON, но
 // битый» (ошибка ввода). unsupported — типы outbound'ов, которые разбор тела
 // не взял: они называются в отчёте, а не пропадают.
-func carveSingboxJSON(input string) (nodes []jsonNode, unsupported []string, isJSON bool, err error) {
+func carveSingboxJSON(input string) (nodes []jsonNode, unsupported []string, removed []subscription.DroppedLink, isJSON bool, err error) {
 	if input == "" || (input[0] != '{' && input[0] != '[') {
-		return nil, nil, false, nil
+		return nil, nil, nil, false, nil
 	}
 	kind := subscription.ClassifySubscriptionBody(input)
 	switch kind {
@@ -563,36 +583,35 @@ func carveSingboxJSON(input string) (nodes []jsonNode, unsupported []string, isJ
 		// а не Unmarshal→Marshal: порядок полей автора сохраняется.
 		node, perr := subscription.NodeFromManualConfigJSON([]byte(input))
 		if perr != nil {
-			return nil, nil, true, perr
+			return nil, nil, nil, true, perr
 		}
 		var buf bytes.Buffer
 		if cerr := json.Compact(&buf, []byte(input)); cerr != nil {
-			return nil, nil, true, cerr
+			return nil, nil, nil, true, cerr
 		}
-		return []jsonNode{{tag: node.Tag, body: buf.Bytes()}}, nil, true, nil
+		return []jsonNode{{tag: node.Tag, body: buf.Bytes()}}, nil, config.SingleNodeLinks(buf.Bytes()), true, nil
 
 	case subscription.BodyKindSingboxOutboundArray,
 		subscription.BodyKindSingboxConfig,
 		subscription.BodyKindSingboxConfigArray:
-		res, perr := subscription.ParseSingboxBody(input, kind, nil)
+		doc, perr := config.PasteSingboxDocument(input, kind)
 		if perr != nil {
-			return nil, nil, true, perr
+			return nil, nil, nil, true, perr
 		}
 		// SPEC 206: цель detour — хоп цепочки владельца; каждый хоп ложится
 		// своим узлом, владелец звонит через него.
-		pasted, dropped := config.MaterializePastedSingboxNodes(res.Nodes)
-		for _, p := range pasted {
-			nodes = append(nodes, jsonNode{tag: p.Tag, mat: p.Material, detour: p.Detour})
+		for _, p := range doc.Nodes {
+			nodes = append(nodes, jsonNode{tag: p.Tag, mat: p.Material, detour: p.Detour, handshake: p.Handshake})
 		}
-		for _, d := range dropped {
+		for _, d := range doc.Skipped {
 			nodes = append(nodes, jsonNode{tag: d.Tag, skip: d.Reason})
 		}
-		if len(nodes) == 0 && len(res.UnsupportedTypes) == 0 {
-			return nil, nil, true, fmt.Errorf("no outbounds found")
+		if len(nodes) == 0 && len(doc.Unsupported) == 0 {
+			return nil, nil, nil, true, fmt.Errorf("no outbounds found")
 		}
-		return nodes, res.UnsupportedTypes, true, nil
+		return nodes, doc.Unsupported, doc.Dropped, true, nil
 	}
-	return nil, nil, false, nil
+	return nil, nil, nil, false, nil
 }
 
 // uriFragment — `vless://…#name` → "name" (percent-decoded); без `#` — "".

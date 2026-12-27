@@ -107,6 +107,42 @@ func ParseSingboxBody(body string, kind BodyKind, skip []map[string]string) (*Si
 	return ParseNodesFromSingboxConfigs(configs, skip)
 }
 
+// DroppedLink — ссылка вставленного сервера на другой, которого в этом тексте нет:
+// она убрана, сервер остаётся.
+type DroppedLink struct {
+	Tag    string `json:"tag"`
+	Field  string `json:"field"`
+	Target string `json:"target"`
+}
+
+// ParsePastedSingboxBody — ParseSingboxBody для текста, который вставил человек:
+// detour на сервер, которого в тексте нет, убирается (решение владельца
+// 27.12.2026). У подписки такая запись по-прежнему не ложится.
+func ParsePastedSingboxBody(body string, kind BodyKind) (*SingboxImportResult, []DroppedLink, error) {
+	configs, err := normalizeSingboxBodyToConfigs(body, kind)
+	if err != nil {
+		return nil, nil, err
+	}
+	var dropped []DroppedLink
+	for _, cfg := range configs {
+		entries := singboxAllEntries(cfg)
+		tags := make(map[string]bool, len(entries))
+		for _, e := range entries {
+			tags[mapString(e, "tag")] = true
+		}
+		for _, e := range entries {
+			target := strings.TrimSpace(mapString(e, "detour"))
+			if target == "" || tags[target] {
+				continue
+			}
+			delete(e, "detour")
+			dropped = append(dropped, DroppedLink{Tag: mapString(e, "tag"), Field: "detour", Target: target})
+		}
+	}
+	res, err := ParseNodesFromSingboxConfigs(configs, nil)
+	return res, dropped, err
+}
+
 // normalizeSingboxBodyToConfigs приводит любую из четырёх форм к массиву конфигов.
 func normalizeSingboxBodyToConfigs(body string, kind BodyKind) ([]map[string]interface{}, error) {
 	trimmed := strings.TrimSpace(body)
@@ -298,6 +334,7 @@ func parseSingboxConfig(
 				marshalRawJSONElement(groupEntry))
 			continue
 		}
+		groupNode.ImportConfig = cfgIdx
 		result.Nodes = append(result.Nodes, groupNode)
 	}
 }
@@ -370,6 +407,8 @@ func parseSingboxEntry(entry map[string]interface{}, cfgIdx, entryIdx int) (*con
 		Source:      configtypes.NodeSourceOther,
 		Outbound:    ob,
 		SourceIndex: configtypes.UnsetSourceIndex,
+
+		ImportConfig: cfgIdx,
 	}
 
 	node.Flow = mapString(ob, "flow")

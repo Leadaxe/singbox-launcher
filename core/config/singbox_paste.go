@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"strings"
 
+	"singbox-launcher/core/config/registry"
 	"singbox-launcher/core/config/subscription"
 	"singbox-launcher/core/state"
 	"singbox-launcher/internal/usererr"
@@ -31,6 +32,68 @@ type PastedSingboxNode struct {
 	// Detour — Tag другого узла ЭТОЙ ЖЕ вставки, через который узел
 	// дозванивается; "" — напрямую.
 	Detour string
+	// Handshake — Tag узла этой же вставки, через который открывается туннель
+	// (handshake_detour); "" — своей ссылки нет.
+	Handshake string
+}
+
+// PastedSingbox — вставленный документ, разложенный на узлы.
+type PastedSingbox struct {
+	Nodes       []PastedSingboxNode
+	Skipped     []PastedSingboxSkip
+	Unsupported []string
+	// Dropped — ссылки на серверы, которых в тексте нет: убраны, серверы легли.
+	Dropped []subscription.DroppedLink
+}
+
+// PasteSingboxDocument — разбор вставленного документа, один для окна и Debug API.
+// Подписки сюда не ходят: у них узел с недоступной ссылкой не ложится.
+func PasteSingboxDocument(body string, kind subscription.BodyKind) (*PastedSingbox, error) {
+	res, dropped, err := subscription.ParsePastedSingboxBody(body, kind)
+	if err != nil {
+		return nil, err
+	}
+	out := &PastedSingbox{Unsupported: res.UnsupportedTypes, Dropped: dropped}
+	var more []subscription.DroppedLink
+	out.Nodes, out.Skipped, more = materializePastedSingboxNodes(res.Nodes)
+	out.Dropped = append(out.Dropped, more...)
+	return out, nil
+}
+
+// SingleNodeLinks — detour и handshake_detour в тексте одного сервера: тело их не
+// несёт, а искать их серверы в тексте негде.
+func SingleNodeLinks(configJSON []byte) []subscription.DroppedLink {
+	node, kind, err := parsedNodeFromJSONSource(configJSON)
+	if err != nil || kind != state.OriginKindSingbox {
+		return nil
+	}
+	var out []subscription.DroppedLink
+	for _, field := range []string{buildDetourField, buildHandshakeDetourField} {
+		if target := linkText(node.Outbound, field); target != "" {
+			out = append(out, subscription.DroppedLink{Tag: node.Tag, Field: field, Target: target})
+		}
+	}
+	return out
+}
+
+func linkText(body map[string]interface{}, field string) string {
+	s, _ := body[field].(string)
+	return strings.TrimSpace(s)
+}
+
+// takesHandshakeDetour — знает ли протокол тела ссылку handshake_detour.
+func takesHandshakeDetour(body map[string]interface{}) bool {
+	reg, err := registry.Get()
+	if err != nil {
+		return false
+	}
+	typ, _ := body["type"].(string)
+	scheme, ok := reg.NodeSchemeForSingboxType(typ)
+	if !ok {
+		return false
+	}
+	_, ok = reg.Field(scheme, buildHandshakeDetourField)
+	return ok
 }
 
 // PastedSingboxSkip — узел документа, который не ляжет, и причина.
@@ -40,7 +103,7 @@ type PastedSingboxSkip struct {
 	Err    error // та же причина: окно переводит её само
 }
 
-// MaterializePastedSingboxNodes — узлы верхнего уровня разбора и их цепочки →
+// materializePastedSingboxNodes — узлы верхнего уровня разбора и их цепочки →
 // плоский список узлов вставки.
 //
 //   - Хоп, на который смотрят два владельца, ложится ОДИН раз (одно
@@ -49,24 +112,33 @@ type PastedSingboxSkip struct {
 //     конфигов) получает тег `X-2`.
 //   - Fail-closed: хоп, который не материализовался, не ложится, и вместе с
 //     ним все, кто дозванивается через него, — владелец не уходит напрямую
-//     вместо хопа.
+//     вместо хопа. То же с handshake_detour на узел этой вставки.
+//   - handshake_detour на узел, которого в его конфиге нет, убирается и называется
+//     в третьем результате.
 //
 // Порядок: владелец, следом его новые хопы — как у релеев подписки.
-func MaterializePastedSingboxNodes(nodes []*ParsedNode) ([]PastedSingboxNode, []PastedSingboxSkip) {
-	type entry struct {
+func materializePastedSingboxNodes(nodes []*ParsedNode) ([]PastedSingboxNode, []PastedSingboxSkip, []subscription.DroppedLink) {
+	type docTag struct {
+		config int
 		tag    string
-		mat    *ServerNodeMaterial
-		err    error
-		detour string // ключ следующего узла цепочки
+	}
+	type entry struct {
+		tag       string
+		mat       *ServerNodeMaterial
+		err       error
+		detour    string // ключ следующего узла цепочки
+		want      docTag // чей handshake_detour написан в тексте
+		handshake string // его ключ
 	}
 	byKey := make(map[string]*entry)
+	byTag := make(map[docTag]string)
 	idCounts := make(map[string]int)
 	var order []string
 
 	keyOf := func(n *ParsedNode) (string, json.RawMessage, error) {
 		body := make(map[string]interface{}, len(n.Outbound))
 		for k, v := range n.Outbound {
-			if k == "tag" || k == buildDetourField {
+			if k == "tag" || k == buildDetourField || k == buildHandshakeDetourField {
 				continue
 			}
 			body[k] = v
@@ -75,13 +147,20 @@ func MaterializePastedSingboxNodes(nodes []*ParsedNode) ([]PastedSingboxNode, []
 		if err != nil {
 			return "", nil, err
 		}
-		return strings.TrimSpace(n.Tag) + "\x00" + string(raw), raw, nil
+		key := strings.TrimSpace(n.Tag) + "\x00" + string(raw)
+		if hs := linkText(n.Outbound, buildHandshakeDetourField); hs != "" {
+			key += fmt.Sprintf("\x00h%d:%s", n.ImportConfig, hs)
+		}
+		return key, raw, nil
 	}
 	add := func(n *ParsedNode, key string, raw json.RawMessage, err error) string {
+		if at := (docTag{n.ImportConfig, strings.TrimSpace(n.Tag)}); byTag[at] == "" {
+			byTag[at] = key
+		}
 		if _, seen := byKey[key]; seen {
 			return key
 		}
-		e := &entry{tag: subscription.MakeIdentityUnique(strings.TrimSpace(n.Tag), idCounts)}
+		e := &entry{want: docTag{n.ImportConfig, linkText(n.Outbound, buildHandshakeDetourField)}, tag: subscription.MakeIdentityUnique(strings.TrimSpace(n.Tag), idCounts)}
 		if err != nil {
 			e.err = err
 		} else {
@@ -126,6 +205,24 @@ func MaterializePastedSingboxNodes(nodes []*ParsedNode) ([]PastedSingboxNode, []
 		}
 	}
 
+	var dropped []subscription.DroppedLink
+	for _, key := range order {
+		e := byKey[key]
+		if e.want.tag == "" {
+			continue
+		}
+		var body map[string]interface{}
+		if e.mat != nil {
+			_ = json.Unmarshal(e.mat.Body, &body)
+		}
+		target := byTag[e.want]
+		if e.err == nil && (target == "" || target == key || !takesHandshakeDetour(body)) {
+			dropped = append(dropped, subscription.DroppedLink{Tag: e.tag, Field: buildHandshakeDetourField, Target: e.want.tag})
+			continue
+		}
+		e.handshake = target
+	}
+
 	// Годность: узел ложится, если материализовался сам и ложится тот, через
 	// кого он звонит. Цепочки конечны (парсер режет кольца), глубина ≤ 8.
 	var usable func(key string, depth int) error
@@ -146,6 +243,22 @@ func MaterializePastedSingboxNodes(nodes []*ParsedNode) ([]PastedSingboxNode, []
 		return nil
 	}
 
+	// Узел, чей помощник не лёг, не ложится тоже, и так по цепочке таких ссылок;
+	// кольцо из них разберёт сборка, поэтому обход не рекурсивный.
+	for changed := true; changed; {
+		changed = false
+		for _, key := range order {
+			e := byKey[key]
+			if e.err != nil || e.handshake == "" {
+				continue
+			}
+			if why := usable(e.handshake, 0); why != nil {
+				e.err = usererr.Userf("handshake_detour %q not added: %s", byKey[e.handshake].tag, why)
+				changed = true
+			}
+		}
+	}
+
 	var out []PastedSingboxNode
 	var skipped []PastedSingboxSkip
 	for _, key := range order {
@@ -158,12 +271,15 @@ func MaterializePastedSingboxNodes(nodes []*ParsedNode) ([]PastedSingboxNode, []
 		if e.detour != "" {
 			pn.Detour = byKey[e.detour].tag
 		}
+		if e.handshake != "" {
+			pn.Handshake = byKey[e.handshake].tag
+		}
 		out = append(out, pn)
 	}
-	return out, skipped
+	return out, skipped, dropped
 }
 
-// PastedDetourLink — ссылка detour узла вставки после того, как контейнер
+// PastedDetourLink — ссылка (detour или handshake_detour) узла вставки после того, как контейнер
 // уникализировал теги: `finalTag` — тег вставки → тег, под которым узел лёг.
 // folderID — id папки, куда легла вставка ("" — корень).
 func PastedDetourLink(detour string, finalTag map[string]string, folderID string) *state.NodeLink {

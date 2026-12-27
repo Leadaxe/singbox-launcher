@@ -68,6 +68,8 @@ type parsedSourceInput struct {
 	// Короче Nodes, если хвост — не JSON-узлы. Вызывающий ставит Detour
 	// ПОСЛЕ уникализации тегов: см. pastedDetours.
 	DetourOf []string
+	// HandshakeOf[i] — то же для handshake_detour, той же длины.
+	HandshakeOf []string
 	// Containers — папки и подписки, вставленные ЗАПИСЬЮ ХРАНЕНИЯ
 	// (source_record_paste.go): «Copy JSON» строки источника отдаёт запись
 	// целиком, и она возвращается сюда контейнером, а не узлом. Куда её
@@ -279,6 +281,7 @@ func parseSourceInput(input string, fallbackIndex int) (*parsedSourceInput, erro
 		res.URIOf = append(res.URIOf, "")
 		res.Unnamed = append(res.Unnamed, unnamed)
 		res.DetourOf = append(res.DetourOf, jn.Detour)
+		res.HandshakeOf = append(res.HandshakeOf, jn.Handshake)
 	}
 
 	return res, nil
@@ -306,7 +309,7 @@ type silentTiming struct{}
 
 func (silentTiming) LogTiming(string, time.Duration) {}
 
-// pastedDetours ставит узлам вставки detour на соседей по вставке (SPEC 206)
+// pastedDetours ставит узлам вставки detour и handshake_detour на соседей по вставке (SPEC 206)
 // по тегам, под которыми они легли. placed[i] — легший узел Nodes[i] или nil,
 // если он не лёг (дубль); folderID — id папки ("" — корень).
 func pastedDetours(parsed *parsedSourceInput, placed []*corestate.Node, folderID string) {
@@ -317,10 +320,15 @@ func pastedDetours(parsed *parsedSourceInput, placed []*corestate.Node, folderID
 		}
 	}
 	for i, n := range placed {
-		if n == nil || i >= len(parsed.DetourOf) || parsed.DetourOf[i] == "" {
+		if n == nil || i >= len(parsed.DetourOf) {
 			continue
 		}
-		n.Detour = config.PastedDetourLink(parsed.DetourOf[i], final, folderID)
+		if parsed.DetourOf[i] != "" {
+			n.Detour = config.PastedDetourLink(parsed.DetourOf[i], final, folderID)
+		}
+		if parsed.HandshakeOf[i] != "" {
+			n.HandshakeDetour = config.PastedDetourLink(parsed.HandshakeOf[i], final, folderID)
+		}
 	}
 }
 

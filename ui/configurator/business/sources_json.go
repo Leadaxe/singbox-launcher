@@ -69,32 +69,34 @@ func carveSingboxJSON(input string) (nodes []singboxJSONNode, isJSON bool, err e
 // целый конфиг, массив конфигов). Каждый узел становится отдельным Source —
 // так же, как каждый share-URI из вставленного списка.
 func carveSingboxJSONMulti(body string, kind subscription.BodyKind) ([]singboxJSONNode, bool, error) {
-	res, err := subscription.ParseSingboxBody(body, kind, nil)
+	res, err := config.PasteSingboxDocument(body, kind)
 	if err != nil {
 		return nil, true, err
 	}
-	if len(res.Nodes) == 0 {
-		if len(res.UnsupportedTypes) > 0 {
+	if len(res.Nodes) == 0 && len(res.Skipped) == 0 {
+		if len(res.Unsupported) > 0 {
 			return nil, true, usererr.Userf("no supported outbounds: %s",
-				strings.Join(res.UnsupportedTypes, ", "))
+				strings.Join(res.Unsupported, ", "))
 		}
 		return nil, true, usererr.Userf("no outbounds found")
 	}
 
 	// SPEC 206: цель detour — хоп цепочки владельца, а не узел верхнего
 	// уровня. Каждый хоп ложится своим узлом, владелец звонит через него.
-	pasted, skipped := config.MaterializePastedSingboxNodes(res.Nodes)
+	for _, l := range res.Dropped {
+		debuglog.InfoLog("Parser: pasted server %q: %s to %q removed, the text has no such server", l.Tag, l.Field, l.Target)
+	}
 	var refused []singboxJSONNode
-	for _, s := range skipped {
+	for _, s := range res.Skipped {
 		debuglog.WarnLog("Parser: skipping pasted outbound %q: %s", s.Tag, s.Reason)
 		refused = append(refused, singboxJSONNode{Label: s.Tag, Err: s.Err})
 	}
-	for _, t := range res.UnsupportedTypes {
+	for _, t := range res.Unsupported {
 		refused = append(refused, singboxJSONNode{Err: usererr.Userf("unsupported outbound type %q", t)})
 	}
-	nodes := make([]singboxJSONNode, 0, len(pasted))
-	for _, p := range pasted {
-		nodes = append(nodes, singboxJSONNode{Label: p.Tag, Mat: p.Material, Detour: p.Detour})
+	nodes := make([]singboxJSONNode, 0, len(res.Nodes))
+	for _, p := range res.Nodes {
+		nodes = append(nodes, singboxJSONNode{Label: p.Tag, Mat: p.Material, Detour: p.Detour, Handshake: p.Handshake})
 	}
 	return append(nodes, refused...), true, nil
 }
@@ -110,6 +112,8 @@ type singboxJSONNode struct {
 	// Detour — Label другого узла этой же вставки, через который узел
 	// звонит; "" — напрямую.
 	Detour string
+	// Handshake — то же для handshake_detour.
+	Handshake string
 	// Err — запись документа, которая не ложится, и почему; остального нет.
 	Err error
 }
