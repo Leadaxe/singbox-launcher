@@ -78,7 +78,7 @@ func setMain(b *widget.Button, on bool) {
 func (p *chatsPage) update(chats []chatcore.Chat, lx chatcore.LxBoxView, now time.Time) {
 	last := lx.Last
 	if last == "" {
-		last = locale.T("A person answers here, not an AI")
+		last = locale.T("A person answers, not an AI")
 	}
 	setMain(p.ask, !p.w.wide)
 	onLxBox := p.w.page == pageLxBox

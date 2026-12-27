@@ -122,7 +122,7 @@ func (p *lxBoxPage) update(v chatcore.LxBoxView) {
 		return !ok
 	}
 	add("", "", func() fyne.CanvasObject {
-		return line(grayIcon(theme.AccountIcon()), locale.T("A person answers here, not an AI"))
+		return line(grayIcon(theme.AccountIcon()), locale.T("A person answers, not an AI"))
 	})
 	if len(v.Lines) == 0 { // the news have their hours, the first ones are not here yet
 		add("empty", "", func() fyne.CanvasObject { return wrapped(locale.T(lxBoxAboutText)) })
