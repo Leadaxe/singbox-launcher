@@ -149,6 +149,9 @@ type treeRow struct {
 	header bool
 	// nested — лист внутри ветки, которая выбирается сама: на ступень правее неё.
 	nested bool
+	// chips — блокирующие цели (block-out, reject, drop) одной строкой тегов:
+	// каждая выбирается сама.
+	chips []string
 }
 
 // branchKey — ключ ветки: вид цели, а у узла папки — своя ветка на папку.
@@ -486,6 +489,10 @@ func (p *Picker) show() {
 			if query == "" {
 				rows = append(rows, treeRow{branch: b, opt: head})
 				if open[b] {
+					if b == sysKey {
+						rows = append(rows, systemRows(children[b])...)
+						continue
+					}
 					for _, opt := range children[b] {
 						rows = append(rows, treeRow{opt: opt, nested: head != ""})
 					}
@@ -503,6 +510,13 @@ func (p *Picker) show() {
 			}
 			if len(hit) > 0 || own {
 				rows = append(rows, treeRow{branch: b, opt: head, header: !whole})
+				if b == sysKey {
+					opts := make([]string, len(hit))
+					for i, r := range hit {
+						opts[i] = r.opt
+					}
+					hit = systemRows(opts)
+				}
 				rows = append(rows, hit...)
 			}
 		}
@@ -529,6 +543,7 @@ func (p *Picker) show() {
 		right.Show()
 	}
 	var list *widget.List
+	var pick func(opt string)
 	toggle := func(branch string) {
 		open[branch] = !open[branch]
 		rebuild()
@@ -547,7 +562,12 @@ func (p *Picker) show() {
 			detail.Importance = widget.LowImportance
 			mode := fynewidget.NewTipIcon(nil)
 			modeBox := container.NewCenter(container.NewGridWrap(fyne.NewSquareSize(IconSize), mode))
-			return container.NewBorder(nil, nil, left, container.New(layout.NewCustomPaddedHBoxLayout(-theme.Padding()), modeBox, detail), label)
+			chips := container.NewHBox()
+			for range blockingTargets() {
+				chips.Add(fynewidget.NewChip("", false, nil))
+			}
+			chipsLine := container.NewHBox(Spacer(0), container.NewVBox(layout.NewSpacer(), chips, layout.NewSpacer()))
+			return container.NewBorder(nil, nil, left, container.New(layout.NewCustomPaddedHBoxLayout(-theme.Padding()), modeBox, detail), container.NewStack(label, chipsLine))
 		},
 		func(id widget.ListItemID, obj fyne.CanvasObject) {
 			if id < 0 || id >= len(rows) {
@@ -555,7 +575,10 @@ func (p *Picker) show() {
 			}
 			row := rows[id]
 			c := obj.(*fyne.Container)
-			label := c.Objects[0].(*fynewidget.IconLabel)
+			center := c.Objects[0].(*fyne.Container)
+			label := center.Objects[0].(*fynewidget.IconLabel)
+			chipsLine := center.Objects[1].(*fyne.Container)
+			label.Hidden, chipsLine.Hidden = len(row.chips) > 0, len(row.chips) == 0
 			left := c.Objects[1].(*fyne.Container)
 			right := c.Objects[2].(*fyne.Container)
 			right.Hide()
@@ -571,13 +594,29 @@ func (p *Picker) show() {
 			// Только заголовок — левее того, что выбирается: без колонки галки, а
 			// несворачиваемый и без колонки уголка.
 			slot.Hidden = row.branch != "" && row.opt == "" && fixed[row.branch]
-			checkBox.Hidden = row.opt == ""
+			checkBox.Hidden = row.branch != "" && row.opt == ""
 			step.(*canvas.Rectangle).Hidden = !row.nested
 			// Колонки сменились — их место пересчитывает сама строка.
 			defer func() {
 				left.Refresh()
 				c.Refresh()
 			}()
+			if len(row.chips) > 0 {
+				icon.SetResource(nil)
+				chips := chipsLine.Objects[1].(*fyne.Container).Objects[1].(*fyne.Container)
+				for i, o := range chips.Objects {
+					chip := o.(*fynewidget.Chip)
+					if chip.Hidden = i >= len(row.chips); chip.Hidden {
+						continue
+					}
+					opt := row.chips[i]
+					chip.SetText(opt)
+					chip.SetSelected(opt == p.selected)
+					chip.OnChanged = func(bool) { pick(opt) }
+				}
+				chips.Refresh()
+				return
+			}
 			if row.branch != "" {
 				switch {
 				case fixed[row.branch], len(children[row.branch]) == 0:
@@ -615,7 +654,7 @@ func (p *Picker) show() {
 		},
 	)
 
-	pick := func(opt string) {
+	pick = func(opt string) {
 		if p.choices[opt].Loop && opt != p.selected {
 			return // кольцо: строка видна, но не выбирается
 		}
@@ -646,7 +685,9 @@ func (p *Picker) show() {
 			toggle(row.branch)
 			return
 		}
-		pick(row.opt)
+		if row.opt != "" { // мимо тега в их строке
+			pick(row.opt)
+		}
 	}
 
 	p.hide()
@@ -672,7 +713,7 @@ func (p *Picker) show() {
 		}
 	})
 	for i, row := range rows {
-		if row.opt != "" && row.opt == p.selected {
+		if p.selected != "" && (row.opt == p.selected || containsString(row.chips, p.selected)) {
 			list.ScrollTo(i)
 			break
 		}
@@ -684,6 +725,31 @@ func (p *Picker) hide() {
 		p.modal.Hide()
 		p.modal = nil
 	}
+}
+
+// blockingTargets — системные цели, которые не пускают трафик: всё, кроме прямого
+// выхода.
+func blockingTargets() []string { return wizardbusiness.RuleTargetSystemTags[1:] }
+
+// systemRows — строки системных целей: блокирующие — одной строкой тегов (решение
+// владельца 28.12.2026), если их больше одной.
+func systemRows(opts []string) []treeRow {
+	var rows []treeRow
+	var chips []string
+	for _, opt := range opts {
+		if containsString(blockingTargets(), opt) {
+			chips = append(chips, opt)
+			continue
+		}
+		rows = append(rows, treeRow{opt: opt})
+	}
+	if len(chips) == 1 {
+		return append(rows, treeRow{opt: chips[0]})
+	}
+	if len(chips) > 0 {
+		rows = append(rows, treeRow{chips: chips})
+	}
+	return rows
 }
 
 func containsString(list []string, s string) bool {

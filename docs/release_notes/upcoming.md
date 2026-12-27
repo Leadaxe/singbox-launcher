@@ -7,6 +7,7 @@
 - **A MASQUE server written in the form of core 1.15** (`"type": "masque-client"`) is accepted: paste its JSON, a whole config or a subscription. It is kept as written. A core older than `1.15.0-lx.1-rc.6` does not know this type: the server is left out, the rest works.
 - **A pasted JSON server that connects through another one is added even without it.** If the text has no server named in `detour` or `handshake_detour`, the link is removed. If it is there, both are added and stay linked; for WARP this is the **Handshake detour** of the server window. Subscriptions work as before.
 - **A folder or a subscription shown as one group can be the target of a rule and of a DNS server.** In the target window its row is picked like any other, the arrow on the left opens the servers of the folder. If you turn the group off or delete the folder while a rule, a DNS server or Default direction uses the group, the launcher asks where to send that traffic.
+- **The target window is easier to read:** headings stand to the left of what can be picked, and block-out, reject and drop share one line.
 
 ### Technical / Internal
 - `POST /state/servers` answers with `links_removed` when a link was removed from the pasted JSON. Servers that vanished without a word are now added or named: a `detour` to a group is removed, a circle of `detour` links loses the one that closes it, and a server whose `detour` cannot be read is listed in `skipped`.
@@ -17,6 +18,7 @@
 - **Сервер MASQUE в форме ядра 1.15** (`"type": "masque-client"`) принимается: вставьте его JSON, целый конфиг или подписку. Хранится как написан. Ядро старше `1.15.0-lx.1-rc.6` такого типа не знает: сервер не попадёт в конфиг, остальное работает.
 - **Сервер из вставленного JSON, который подключается через другой, добавляется и без него.** Если сервера, названного в `detour` или `handshake_detour`, в тексте нет, ссылка убирается. Если он там есть, добавляются оба и остаются связаны; у WARP это **Handshake detour** в окне сервера. Подписки работают как раньше.
 - **Папку или подписку, показанную одной группой, можно выбрать целью правила и DNS-сервера.** В окне выбора её строка нажимается, как любая другая, а стрелка слева раскрывает серверы папки. Если выключить группу или удалить папку, когда на группу ведёт правило, DNS-сервер или Default direction, лаунчер спросит, куда направить этот трафик.
+- **Окно выбора цели легче читать:** заголовки стоят левее того, что можно выбрать, а block-out, reject и drop собраны в одну строку.
 
 ### Техническое / Внутреннее
 - `POST /state/servers` называет в `links_removed` ссылки, убранные из вставленного JSON. Серверы, которые раньше пропадали молча, теперь добавляются или названы: `detour` на группу убирается, у кольца из `detour` убирается ссылка, которая его замкнула, а сервер, чей `detour` не удалось прочитать, виден в `skipped`.
