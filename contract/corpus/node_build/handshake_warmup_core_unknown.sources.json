@@ -1,0 +1,33 @@
+{
+  "_": "Версия ядра неизвестна: пишется старая форма, а она ключа не знает. Ключ снимается, узел остаётся.",
+  "core": "",
+  "sources": [
+    {
+      "kind": "server",
+      "tag": "plain",
+      "enabled": true,
+      "body": {
+        "type": "masque",
+        "server": "162.159.198.1",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2/32",
+        "profile": "cloudflare",
+        "vhttp": "h3",
+        "handshake_detour_warmup": false
+      }
+    },
+    {
+      "kind": "server",
+      "tag": "de",
+      "enabled": true,
+      "body": {
+        "type": "trojan",
+        "server": "example-1.com",
+        "server_port": 443,
+        "password": "testpass123"
+      }
+    }
+  ]
+}

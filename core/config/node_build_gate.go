@@ -160,7 +160,8 @@ func GateConfigJSONForCore(config []byte, version string) []byte {
 		dropped = append(dropped, "lx."+nodeflow.FastFailKey, nodeflow.TCPLookaheadKey)
 	}
 	// Узлы новой формы — обратно в старую, если ядро её не знает.
-	demoted := nodeflow.DemoteNodes(root, version)
+	demoted := stripNewFormInRoot(root, version)
+	demoted = nodeflow.DemoteNodes(root, version) || demoted
 	// Дефолты, без которых это ядро конфиг не загрузит.
 	restored := nodeflow.RestoreDefaults(root, version)
 	restored = nodeflow.LowerTunStack(root, version) || restored
@@ -192,8 +193,9 @@ func StubNodesForCheck(config []byte, version string) []byte {
 	if err != nil || json.Unmarshal(jsonc.ToJSON(config), &root) != nil {
 		return config
 	}
-	// Строку, незнакомую своему ядру, чужое может знать: для проверки её нет.
-	if len(nodeflow.StripLinesForCore(root, version)) > 0 {
+	// Строку и поле, незнакомые своему ядру, чужое может знать: для проверки их нет.
+	lines, fields := nodeflow.StripLinesForCore(root, version), nodeflow.StripNewFormFields(root, version)
+	if len(lines)+len(fields) > 0 {
 		if out, err := json.Marshal(root); err == nil {
 			config = out
 		}
@@ -270,6 +272,16 @@ func blockUnsupportedInRoot(root map[string]json.RawMessage, version string) boo
 	return len(blocked) > 0
 }
 
+// stripNewFormInRoot — поля, которых ядро версии version не знает, а узел без них
+// работает, сняты (nodeflow.StripNewFormFields); true — конфиг изменён.
+func stripNewFormInRoot(root map[string]json.RawMessage, version string) bool {
+	fields := nodeflow.StripNewFormFields(root, version)
+	if len(fields) > 0 {
+		debuglog.WarnLog("Config gate: settings the core %s does not know are not sent: %s", coreVersionLabel(version), strings.Join(fields, "; "))
+	}
+	return len(fields) > 0
+}
+
 // raiseRoot — готовый конфиг, собранный под ядро старше, в форме для ядра
 // версии version (nodeflow.RaiseForCore); true — что-то изменено.
 func raiseRoot(root map[string]json.RawMessage, version string) bool {
@@ -334,10 +346,11 @@ func ConfirmConfigForCore(config []byte, version string) ([]byte, bool) {
 	}
 	stripped := !nodeflow.FastFailSupported(version) && nodeflow.StripFastFail(root)
 	blocked := blockUnsupportedInRoot(root, version)
+	newOnly := stripNewFormInRoot(root, version)
 	demoted := nodeflow.DemoteNodes(root, version)
 	restored := nodeflow.RestoreDefaults(root, version)
 	restored = nodeflow.LowerTunStack(root, version) || restored
-	if !stripped && !demoted && !restored && !blocked {
+	if !stripped && !newOnly && !demoted && !restored && !blocked {
 		return config, false
 	}
 	out, err := json.Marshal(root)

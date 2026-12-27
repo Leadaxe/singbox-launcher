@@ -1,0 +1,18 @@
+{
+  "nodes": {
+    "de": {
+      "type": "trojan"
+    },
+    "warp": {
+      "type": "masque-client",
+      "handshake_detour": "de",
+      "handshake_detour_warmup": false
+    },
+    "plain": {
+      "type": "masque-client",
+      "handshake_detour_warmup": false
+    }
+  },
+  "left_out": [],
+  "report": []
+}

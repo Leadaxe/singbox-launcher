@@ -3,7 +3,9 @@ package nodeflow
 import (
 	"bytes"
 	"encoding/json"
+	"reflect"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -163,7 +165,7 @@ func GateForCore(scheme string, body []byte, core CoreInfo) (out []byte, dropped
 	if core.GOOS == "" {
 		core.GOOS = runtime.GOOS
 	}
-	g := &gate{core: core}
+	g := &gate{core: core, successor: schema.Successor}
 	g.object("", schema.Order, schema.Fields, m)
 	if len(g.dropped) == 0 {
 		return body, nil, nil
@@ -218,8 +220,9 @@ func deleteJSONPath(m map[string]interface{}, parts []string) {
 }
 
 type gate struct {
-	core    CoreInfo
-	dropped []string
+	core      CoreInfo
+	successor *registry.Successor
+	dropped   []string
 }
 
 func (g *gate) object(prefix string, order []string, fields map[string]*registry.Field, m map[string]interface{}) {
@@ -267,7 +270,70 @@ func (g *gate) supported(f *registry.Field) bool {
 			return false
 		}
 	}
-	return true
+	// Версия неизвестна — пишется старая форма узла, а она такого поля не знает
+	// (контракт 1.1.277).
+	return KnownVersion(g.core.Version) != "" || !onlyInSuccessor(g.successor, f)
+}
+
+// StripNewFormFields снимает у узлов готового конфига поля новой формы, которых
+// ядро версии version не знает (или версия неизвестна), а узел без них работает
+// (контракт 1.1.277). Поле с `on_core_unsupported` сюда не относится: без него узел
+// блокируется (BlockUnsupported). Возвращает снятое, «тег: поле».
+func StripNewFormFields(root map[string]json.RawMessage, version string) []string {
+	reg, err := registry.Get()
+	if err != nil {
+		return nil
+	}
+	version = KnownVersion(version)
+	strip := map[string][]string{}
+	for _, scheme := range reg.Schemes() {
+		schema, ok := reg.Body(scheme)
+		if !ok || schema.Successor == nil {
+			continue
+		}
+		var paths []string
+		for name, f := range schema.Fields {
+			rule := schema.Successor.Fields[name]
+			if f == nil || dropsNode(f.OnCoreUnsupported) || !onlyInSuccessor(schema.Successor, f) ||
+				!reflect.DeepEqual(rule, &registry.SuccessorField{}) || version != "" && CoreAtLeast(version, f.MinCore) {
+				continue // судятся поля, которые переходят под тем же именем
+			}
+			paths = append(paths, name)
+		}
+		sort.Strings(paths)
+		strip[schema.Successor.Type], strip[reg.SingboxType(scheme)] = paths, paths
+	}
+	var notes []string
+	for _, section := range []string{"endpoints", "outbounds"} {
+		list := rawList(root[section])
+		changed := false
+		for i, raw := range list {
+			body, ok := decodeObject(raw)
+			if !ok {
+				continue
+			}
+			typ, _ := body["type"].(string)
+			tag, _ := body["tag"].(string)
+			hit := false
+			for _, name := range strip[typ] {
+				if _, set := body[name]; set {
+					delete(body, name)
+					notes = append(notes, tag+": "+name)
+					hit = true
+				}
+			}
+			if !hit {
+				continue
+			}
+			if out, err := json.Marshal(body); err == nil {
+				list[i], changed = out, true
+			}
+		}
+		if changed {
+			setList(root, section, list)
+		}
+	}
+	return notes
 }
 
 // compareCoreVersions сравнивает версии ядра форка вида

@@ -354,6 +354,10 @@ The node body itself — the sing-box JSON kept in the launcher state. The path 
   - In the body of an incoming node: the whole node is dropped (`handshake_detour_unavailable`)
   - Only written when: core ≥ `1.15.0-lx.1-rc.10`, lx fork only
   - On a core that lacks it the whole node is dropped at build: `handshake_detour_core_unsupported`
+- <a id="body-handshake-detour-warmup"></a>**`handshake_detour_warmup`** — Before a tunnel opened through another server moves to the direct line, make a full handshake with WARP on that line: some networks cut a connection whose beginning they have not seen. On unless set to false. Without handshake_detour it does nothing.
+  - Type: bool
+  - Default: `true`
+  - Only written when: core ≥ `1.15.0-lx.1-rc.14`, lx fork only
 - <a id="body-detour"></a>**`detour`** — Tag of the outbound this connection is routed through.
   - Type: string, set by config build
 - <a id="body-bind-interface"></a>**`bind_interface`** — Network interface the connection is bound to.
@@ -565,6 +569,7 @@ Every code that can be raised on a node of this scheme, including the ones comin
 
 **Left out when the running core is too old**
 
+- `handshake_detour_warmup` — needs core ≥ `1.15.0-lx.1-rc.14`, lx fork only
 - `handshake_detour` — needs core ≥ `1.15.0-lx.1-rc.10`, lx fork only
 - `handshake_detour` — on a core that lacks it the whole node is dropped (`handshake_detour_core_unsupported`)
 
