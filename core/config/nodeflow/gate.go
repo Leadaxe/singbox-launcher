@@ -65,7 +65,11 @@ func NodeCoreRefusal(scheme string, body map[string]interface{}, core CoreInfo) 
 		return nil
 	}
 	if dropsNode(schema.OnCoreUnsupported) {
-		if reason := core.unmet(schema.BuildTag, schema.MinCore, scheme); reason != "" {
+		reason := core.unmet(schema.BuildTag, schema.MinCore, scheme)
+		if reason == "" && schema.OnCoreUnsupported.UnknownVersion && strings.TrimSpace(core.Version) == "" {
+			reason = locale.Tf("the version of the sing-box core is unknown, %s needs %s or newer", scheme, schema.MinCore)
+		}
+		if reason != "" {
 			return &CoreRefusal{Code: schema.OnCoreUnsupported.Code, Reason: reason}
 		}
 	}

@@ -1,0 +1,47 @@
+{
+  "meta": {
+    "body_kind": "singbox-outbound"
+  },
+  "nodes": [
+    {
+      "entry": {
+        "address": [
+          "172.16.0.2/32",
+          "2001:db8::2/128"
+        ],
+        "disable_version_fallback": true,
+        "headers": {
+          "Host": [
+            "example-1.com"
+          ],
+          "X-Own": [
+            "1"
+          ]
+        },
+        "http2_connect_mode": "plain",
+        "idle_timeout": "1m",
+        "keep_alive_period": "25s",
+        "mtu": 1280,
+        "on_demand": false,
+        "path": "/own",
+        "private_key": "MHcCAQEEIB5oxGzgOdLvTY2aAbRsyJslxnlvPpOzLR076h3cgsncoAoGCCqGSM49AwEHoUQDQgAEDQBTbtpEikpJDklVHdnMhgIR8YatYDJLUILDQWGdwBbqaLiKKiuawVQz6MIaHr0I/4mNM/TfUUnoENKv9qZEWw==",
+        "profile": "cloudflare",
+        "public_key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEDQBTbtpEikpJDklVHdnMhgIR8YatYDJLUILDQWGdwBbqaLiKKiuawVQz6MIaHr0I/4mNM/TfUUnoENKv9qZEWw==",
+        "server": "192.0.2.44",
+        "server_port": 443,
+        "tls": {
+          "enabled": true,
+          "insecure": true,
+          "server_name": "www.example.com"
+        },
+        "type": "masque-client",
+        "udp_timeout": "5m",
+        "version": 3
+      },
+      "kind": "endpoint",
+      "label": "warp",
+      "scheme": "masque-client"
+    }
+  ],
+  "v": 1
+}

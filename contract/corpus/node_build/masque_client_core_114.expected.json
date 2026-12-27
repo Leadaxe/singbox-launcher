@@ -1,0 +1,16 @@
+{
+  "nodes": {
+    "de": {
+      "type": "trojan"
+    }
+  },
+  "left_out": [
+    "warp"
+  ],
+  "report": [
+    {
+      "code": "masque_core_unsupported",
+      "params": {}
+    }
+  ]
+}

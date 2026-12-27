@@ -1,0 +1,18 @@
+{
+  "nodes": {
+    "stored": {
+      "type": "masque",
+      "vhttp": "h3",
+      "ip": "172.16.0.3/32"
+    }
+  },
+  "left_out": [
+    "own"
+  ],
+  "report": [
+    {
+      "code": "masque_core_unsupported",
+      "params": {}
+    }
+  ]
+}

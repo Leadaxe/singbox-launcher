@@ -15,7 +15,7 @@ import (
 // и через ReadDir, но порядок обхода должен быть предсказуем, а появление
 // нового файла — осознанным (линтер реестра держит тот же список).
 var protocolFiles = []string{
-	"anytls", "chain", "http", "hysteria", "hysteria2", "masque",
+	"anytls", "chain", "http", "hysteria", "hysteria2", "masque", "masque-client",
 	"naive", "openconnect", "openvpn-client", "shadowsocks", "socks", "ssh", "tailscale",
 	"trojan", "trusttunnel", "tuic", "vless", "vmess", "wireguard",
 }

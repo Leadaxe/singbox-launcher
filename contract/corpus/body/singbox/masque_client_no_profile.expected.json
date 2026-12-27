@@ -1,0 +1,25 @@
+{
+  "meta": {
+    "body_kind": "singbox-outbound"
+  },
+  "nodes": [
+    {
+      "entry": {
+        "password": "testpass123",
+        "path": "/masque",
+        "server": "192.0.2.44",
+        "server_port": 443,
+        "tls": {
+          "enabled": true,
+          "server_name": "example-1.com"
+        },
+        "type": "masque-client",
+        "username": "user"
+      },
+      "kind": "endpoint",
+      "label": "own",
+      "scheme": "masque-client"
+    }
+  ],
+  "v": 1
+}

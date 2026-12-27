@@ -1,0 +1,97 @@
+{
+  "dropped": [
+    {
+      "code": "field_missing",
+      "index": 0,
+      "reason": "emit_error",
+      "ref": "no-key"
+    },
+    {
+      "code": "field_missing",
+      "index": 1,
+      "reason": "emit_error",
+      "ref": "no-address"
+    },
+    {
+      "code": "type_invalid",
+      "index": 2,
+      "reason": "emit_error",
+      "ref": "bad-profile"
+    },
+    {
+      "code": "handshake_detour_unavailable",
+      "index": 3,
+      "reason": "emit_error",
+      "ref": "in-body"
+    }
+  ],
+  "meta": {
+    "body_kind": "singbox-outbound-array"
+  },
+  "nodes": [
+    {
+      "entry": {
+        "address": [
+          "172.16.0.2/32",
+          "2001:db8::2/128"
+        ],
+        "server": "192.0.2.44",
+        "server_port": 443,
+        "type": "masque-client"
+      },
+      "kind": "endpoint",
+      "label": "keys-only",
+      "scheme": "masque-client",
+      "warnings": [
+        {
+          "code": "field_requires",
+          "path": "private_key"
+        },
+        {
+          "code": "field_requires",
+          "path": "public_key"
+        }
+      ]
+    },
+    {
+      "entry": {
+        "address": [
+          "172.16.0.2/32",
+          "2001:db8::2/128"
+        ],
+        "private_key": "MHcCAQEEIB5oxGzgOdLvTY2aAbRsyJslxnlvPpOzLR076h3cgsncoAoGCCqGSM49AwEHoUQDQgAEDQBTbtpEikpJDklVHdnMhgIR8YatYDJLUILDQWGdwBbqaLiKKiuawVQz6MIaHr0I/4mNM/TfUUnoENKv9qZEWw==",
+        "profile": "cloudflare",
+        "public_key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEDQBTbtpEikpJDklVHdnMhgIR8YatYDJLUILDQWGdwBbqaLiKKiuawVQz6MIaHr0I/4mNM/TfUUnoENKv9qZEWw==",
+        "server": "192.0.2.44",
+        "server_port": 443,
+        "type": "masque-client"
+      },
+      "kind": "endpoint",
+      "label": "http1",
+      "scheme": "masque-client",
+      "warnings": [
+        {
+          "code": "field_conflict",
+          "path": "version"
+        }
+      ]
+    },
+    {
+      "entry": {
+        "address": [
+          "172.16.0.2/32"
+        ],
+        "private_key": "MHcCAQEEIB5oxGzgOdLvTY2aAbRsyJslxnlvPpOzLR076h3cgsncoAoGCCqGSM49AwEHoUQDQgAEDQBTbtpEikpJDklVHdnMhgIR8YatYDJLUILDQWGdwBbqaLiKKiuawVQz6MIaHr0I/4mNM/TfUUnoENKv9qZEWw==",
+        "profile": "cloudflare",
+        "public_key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEDQBTbtpEikpJDklVHdnMhgIR8YatYDJLUILDQWGdwBbqaLiKKiuawVQz6MIaHr0I/4mNM/TfUUnoENKv9qZEWw==",
+        "server": "192.0.2.44",
+        "server_port": 443,
+        "type": "masque-client"
+      },
+      "kind": "endpoint",
+      "label": "bare",
+      "scheme": "masque-client"
+    }
+  ],
+  "v": 1
+}

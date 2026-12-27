@@ -503,6 +503,12 @@ func (c *Condition) HoldsOn(body map[string]interface{}) bool {
 				}
 				continue
 			}
+			if pattern, ok := op["not_matches"].(string); ok {
+				if present && !NoneMatches(pattern, got) {
+					return false
+				}
+				continue
+			}
 			return false
 		}
 		if !present || fmt.Sprintf("%v", got) != fmt.Sprintf("%v", want) {
@@ -518,6 +524,26 @@ func (c *Condition) HoldsOn(body map[string]interface{}) bool {
 		}
 	}
 	return false
+}
+
+// NoneMatches — оператор `not_matches`: совпадения нет ни у значения, ни у
+// одного элемента списка (контракт 1.1.278). Негодный шаблон — ложно: правило с
+// опечаткой не должно ронять узлы.
+func NoneMatches(pattern string, value interface{}) bool {
+	re, err := regexp.Compile(pattern)
+	if err != nil {
+		return false
+	}
+	items, isList := value.([]interface{})
+	if !isList {
+		items = []interface{}{value}
+	}
+	for _, v := range items {
+		if re.MatchString(fmt.Sprintf("%v", v)) {
+			return false
+		}
+	}
+	return true
 }
 
 // bodyValue — значение по пути от корня тела; пустая (из пробелов) строка и

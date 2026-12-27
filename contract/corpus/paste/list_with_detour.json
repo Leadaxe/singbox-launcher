@@ -1,0 +1,28 @@
+{
+  "_": "Массив «сервер и его detour», как кладёт в буфер копирование: сервер идёт через detour.",
+  "paste": [
+    {
+      "type": "trojan",
+      "tag": "a",
+      "server": "example-1.com",
+      "server_port": 443,
+      "password": "testpass123",
+      "detour": "de"
+    },
+    {
+      "type": "trojan",
+      "tag": "de",
+      "server": "example-4.com",
+      "server_port": 443,
+      "password": "testpass123"
+    }
+  ],
+  "servers": {
+    "a": {
+      "detour": [
+        "de"
+      ]
+    }
+  },
+  "removed": []
+}

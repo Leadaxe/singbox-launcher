@@ -1,0 +1,340 @@
+{
+  "v": 1,
+  "scheme": "masque-client",
+  "kind": "endpoint",
+  "singbox_type": "masque-client",
+  "aliases": [],
+  "sources": [
+    "singbox"
+  ],
+  "extension": null,
+  "note": "Контракт 1.1.278. Узел MASQUE, который человек вписал сразу в форме ядра 1.15 (endpoint masque-client, option/masque.go): одиночный JSON, целый конфиг, подписка. Хранится и показывается дословно, в схему masque не переводится: у неё нет headers, path, protocol, http2_connect_mode, udp_timeout и других ключей. WARP, который приложения добавляют сами, хранится схемой masque, и её `successor` пишет эту форму на сборке — такие узлы сюда не попадают. Ядру младше min_core и ядру неизвестной версии узел не пишется, остальной конфиг работает. on_demand без указания человека не дописывается.",
+  "uri": null,
+  "emit": {
+    "share_uri": false,
+    "note": "Share-URI не эмитится — URI-формы у схемы нет. Описанные ключи эмитятся по body.order, сквозные — в слоте `*` по алфавиту."
+  },
+  "refs": {
+    "go": [
+      "core/config/nodeflow/sanitize.go:sanitizer.object (wildcard `*`: неописанный ключ копируется)",
+      "core/config/nodeflow/gate.go:NodeCoreRefusal",
+      "core/config/endpoint_schemes.go:IsEndpointScheme"
+    ],
+    "dart": [
+      "lib/models/node_spec.dart (узел известного типа без своей модели)",
+      "lib/services/contract/node_core_gate.dart"
+    ]
+  },
+  "body": {
+    "core": "1.15.0-lx.1-rc.14",
+    "lx_only": true,
+    "min_core": "1.15.0-lx.1-rc.6",
+    "on_core_unsupported": {
+      "action": "drop_node",
+      "code": "masque_core_unsupported",
+      "unknown_version": true
+    },
+    "order": [
+      "server",
+      "server_port",
+      "profile",
+      "version",
+      "disable_version_fallback",
+      "private_key",
+      "public_key",
+      "address",
+      "mtu",
+      "http2_connect_mode",
+      "handshake_detour",
+      "handshake_detour_warmup",
+      "__dialer",
+      "*"
+    ],
+    "fields": {
+      "server": {
+        "type": "ref",
+        "ref": "dialer.common",
+        "desc_en": "Server address: domain or IP.",
+        "desc_ru": "Адрес сервера: домен или IP.",
+        "impl": "ServerOptions; правило значения — registry/dialer.json, секция common."
+      },
+      "server_port": {
+        "type": "ref",
+        "ref": "dialer.common",
+        "desc_en": "Server port.",
+        "desc_ru": "Порт сервера.",
+        "impl": "ServerOptions; правило значения — registry/dialer.json, секция common."
+      },
+      "profile": {
+        "type": "enum",
+        "values": [
+          "cloudflare"
+        ],
+        "on_invalid": {
+          "action": "drop_node",
+          "code": "type_invalid",
+          "core_rejects": true
+        },
+        "desc_en": "Fills in what Cloudflare WARP needs. Without it the node is written with the core keys only.",
+        "desc_ru": "Подставляет то, что нужно Cloudflare WARP. Без него узел описывают одними ключами ядра.",
+        "impl": "ExpandLXProfile: иное значение — «unknown profile». Снять поле мало: с ключами WARP без profile ядро отвергает конфиг."
+      },
+      "version": {
+        "type": "int",
+        "min": 0,
+        "max": 3,
+        "core_rejects": true,
+        "on_invalid": {
+          "action": "drop",
+          "code": "type_invalid"
+        },
+        "conflicts": [
+          {
+            "with": "profile",
+            "when": {
+              "version": 1
+            },
+            "code": "field_conflict",
+            "core_rejects": true
+          }
+        ],
+        "desc_en": "HTTP version: 3, 2 or 1. Without it HTTP/3 with a fallback to HTTP/2.",
+        "desc_ru": "Версия HTTP: 3, 2 или 1. Без неё HTTP/3 с откатом на HTTP/2.",
+        "impl": "ResolvedVersion; version 1 с profile — «masque profile cloudflare has no HTTP/1.1 tunnel»."
+      },
+      "disable_version_fallback": {
+        "type": "bool",
+        "desc_en": "Do not fall back to an older HTTP version.",
+        "desc_ru": "Не откатываться на прежнюю версию HTTP."
+      },
+      "private_key": {
+        "type": "string",
+        "role": "private_key",
+        "format": "base64",
+        "on_invalid": {
+          "action": "drop_node",
+          "code": "field_missing",
+          "core_rejects": true
+        },
+        "secret": true,
+        "required": true,
+        "required_unless": {
+          "absent": [
+            "profile"
+          ]
+        },
+        "core_rejects": true,
+        "requires": [
+          {
+            "path": "profile",
+            "code": "field_requires",
+            "core_rejects": true
+          }
+        ],
+        "desc_en": "WARP registration key, base64 DER EC.",
+        "desc_ru": "Ключ регистрации WARP, base64 DER EC.",
+        "impl": "С profile обязателен, без profile отвергается (ExpandLXProfile). Секрет."
+      },
+      "public_key": {
+        "type": "string",
+        "format": "base64",
+        "on_invalid": {
+          "action": "drop_node",
+          "code": "field_missing",
+          "core_rejects": true
+        },
+        "required": true,
+        "required_unless": {
+          "absent": [
+            "profile"
+          ]
+        },
+        "core_rejects": true,
+        "requires": [
+          {
+            "path": "profile",
+            "code": "field_requires",
+            "core_rejects": true
+          }
+        ],
+        "desc_en": "Key of the WARP server, base64 DER PKIX.",
+        "desc_ru": "Ключ сервера WARP, base64 DER PKIX.",
+        "impl": "С profile обязателен, без profile отвергается (ExpandLXProfile)."
+      },
+      "address": {
+        "type": "listable_string",
+        "format": "cidr",
+        "normalize": "cidr_prefix",
+        "required": true,
+        "required_unless": {
+          "absent": [
+            "profile"
+          ]
+        },
+        "core_rejects": true,
+        "desc_en": "Addresses of this side inside the tunnel, with a mask.",
+        "desc_ru": "Адреса этой стороны внутри туннеля, с маской.",
+        "impl": "Listable[netip.Prefix]: голый адрес ядро отвергает. С profile обязателен: WARP адреса не присылает."
+      },
+      "mtu": {
+        "type": "int",
+        "min": 0,
+        "max": 65535,
+        "on_invalid": {
+          "action": "drop",
+          "code": "type_invalid"
+        },
+        "desc_en": "Tunnel MTU in bytes.",
+        "desc_ru": "MTU туннеля в байтах.",
+        "impl": "uint32. Без ключа 1300 с profile и 1280 без него."
+      },
+      "http2_connect_mode": {
+        "type": "enum",
+        "values": [
+          "extended",
+          "plain"
+        ],
+        "on_invalid": {
+          "action": "drop",
+          "code": "type_invalid",
+          "core_rejects": true
+        },
+        "desc_en": "Form of the HTTP/2 CONNECT request.",
+        "desc_ru": "Вид запроса CONNECT по HTTP/2."
+      },
+      "handshake_detour": {
+        "type": "string",
+        "managed": true,
+        "lx_only": true,
+        "min_core": "1.15.0-lx.1-rc.10",
+        "on_core_unsupported": {
+          "action": "drop_node",
+          "code": "handshake_detour_core_unsupported"
+        },
+        "on_input": {
+          "action": "drop_node",
+          "code": "handshake_detour_unavailable",
+          "core_rejects": true
+        },
+        "conflicts": [
+          {
+            "with": "detour",
+            "action": "drop_node",
+            "code": "handshake_detour_conflict",
+            "reason_en": "the node also connects through another server (detour)",
+            "reason_ru": "узел ещё и подключается через другой сервер (detour)",
+            "core_rejects": true
+          },
+          {
+            "with": "type",
+            "when": {
+              "profile": {
+                "not_in": [
+                  "cloudflare"
+                ]
+              }
+            },
+            "action": "drop_node",
+            "code": "handshake_detour_conflict",
+            "reason_en": "the server is not Cloudflare WARP",
+            "reason_ru": "это не сервер Cloudflare WARP",
+            "core_rejects": true
+          },
+          {
+            "with": "version",
+            "when": {
+              "version": {
+                "in": [
+                  1,
+                  2
+                ]
+              }
+            },
+            "action": "drop_node",
+            "code": "handshake_detour_conflict",
+            "reason_en": "the node is set to HTTP/2, and this works only over HTTP/3",
+            "reason_ru": "у узла задан HTTP/2, а это работает только по HTTP/3",
+            "core_rejects": true
+          },
+          {
+            "with": "server",
+            "when": {
+              "server": {
+                "matches": ":"
+              }
+            },
+            "max_core": "1.15.0-lx.1-rc.13",
+            "action": "drop_node",
+            "code": "handshake_detour_conflict",
+            "reason_en": "the setting does not work with an IPv6 address yet",
+            "reason_ru": "с адресом IPv6 настройка пока не работает",
+            "core_rejects": true
+          },
+          {
+            "with": "server",
+            "when": {
+              "server": {
+                "matches": ":"
+              },
+              "address": {
+                "not_matches": ":"
+              }
+            },
+            "action": "drop_node",
+            "code": "handshake_detour_conflict",
+            "reason_en": "with an IPv6 server address the node needs its own IPv6 address",
+            "reason_ru": "с адресом сервера IPv6 узлу нужен и собственный адрес IPv6",
+            "core_rejects": true
+          }
+        ],
+        "desc_en": "Tag of the server the WARP tunnel is opened through. The traffic then goes directly, and websites see the country of that server.",
+        "desc_ru": "Тег узла, через который открывается туннель WARP. Дальше трафик идёт напрямую, а сайты видят страну этого узла.",
+        "impl": "Контракт 1.1.278. То же правило, что у handshake_detour схемы masque, в ключах новой формы: пишет сборка, в теле со входа — снятие узла. conflicts — ошибки загрузки ядра (option/masque_handshake_detour_lx.go checkHandshakeDetour, ExpandLXProfile). `with: type` — связь судится всегда: ядро отвергает ключ без profile."
+      },
+      "handshake_detour_warmup": {
+        "type": "bool",
+        "default": true,
+        "lx_only": true,
+        "min_core": "1.15.0-lx.1-rc.14",
+        "desc_en": "Before a tunnel opened through another server moves to the direct line, make a full handshake with WARP on that line: some networks cut a connection whose beginning they have not seen. On unless set to false. Without handshake_detour it does nothing.",
+        "desc_ru": "Перед тем как туннель, открытый через другой узел, перейдёт на прямую линию, провести на ней полное рукопожатие с WARP: некоторые сети обрывают соединение, начала которого не видели. Включено, пока не задано false. Без handshake_detour ни на что не влияет.",
+        "impl": "Контракт 1.1.278, то же поле, что у схемы masque: ядру младше min_core ключ не пишется, узел остаётся."
+      },
+      "__dialer": {
+        "type": "ref",
+        "ref": "dialer",
+        "inline": true
+      },
+      "*": {
+        "desc_en": "Other core keys pass through as written.",
+        "desc_ru": "Прочие ключи ядра проходят как написаны.",
+        "impl": "headers, path, protocol, username, password, tls, udp_timeout, advertise_routes, system, name, on_demand, disable_capsule_context_id, udp_mapping, udp_filtering, udp_nat_max, idle_timeout, keep_alive_period, initial_packet_size, disable_path_mtu_discovery и другие — без правил и без unknown_key"
+      }
+    }
+  },
+  "mappers": {
+    "singbox": {
+      "detect": {
+        "json": {
+          "value_in": {
+            "type": [
+              "masque-client"
+            ]
+          }
+        }
+      },
+      "body_source": "singbox",
+      "forms": [
+        {
+          "id": "endpoint",
+          "detect": {
+            "default": true
+          },
+          "space": "json",
+          "level": "endpoint"
+        }
+      ],
+      "params": {}
+    }
+  }
+}

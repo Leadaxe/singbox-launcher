@@ -425,7 +425,7 @@ func TestGateForCore(t *testing.T) {
 // тело даёт пустой объект, обязательные поля — валидный JSON (память
 // emitter-parser-pairing: схема без эмиссии молча теряет поля).
 func TestEmitEveryScheme(t *testing.T) {
-	schemes := []string{"anytls", "chain", "http", "hysteria", "hysteria2", "masque",
+	schemes := []string{"anytls", "chain", "http", "hysteria", "hysteria2", "masque", "masque-client",
 		"naive", "openconnect", "openvpn-client", "shadowsocks", "socks", "ssh", "tailscale",
 		"trojan", "trusttunnel", "tuic", "vless", "vmess", "wireguard"}
 	base := map[string]interface{}{

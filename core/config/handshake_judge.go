@@ -47,9 +47,6 @@ func JudgeHandshake(raw []byte, detour bool, coreVersion string) HandshakeVerdic
 	if err != nil || json.Unmarshal(raw, &body) != nil {
 		return v
 	}
-	if old, ok := nodeflow.DemoteNode(body); ok {
-		body = old
-	}
 	typ, _ := body["type"].(string)
 	scheme, ok := reg.NodeSchemeForSingboxType(typ)
 	if !ok {

@@ -40,16 +40,16 @@ func ShareURIFromOutbound(out map[string]interface{}) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("%w: the registry is not loaded: %v", ErrShareURINotSupported, err)
 	}
+	// Узел в новой форме (WARP MASQUE на ядре 1.15): ссылку реестр выражает
+	// старой. Не выразить — ссылки у узла нет.
+	if old, demoted := nodeflow.DemoteNode(out); demoted {
+		return ShareURIFromOutbound(old)
+	}
 	// Схему выбирает РЕЕСТР по типу тела. Тип, которого реестр не знает
 	// схемой (группы и служебные исходы), ссылкой не выражается — и это
 	// свойство данных, а не список имён в коде.
 	scheme, ok := reg.SchemeForSingboxType(typ)
 	if !ok {
-		// Узел в новой форме (WARP MASQUE на ядре 1.15): ссылку реестр
-		// выражает старой.
-		if old, demoted := nodeflow.DemoteNode(out); demoted {
-			return ShareURIFromOutbound(old)
-		}
 		return "", usererr.Userf("%s: type %q", ErrShareURINotSupported, typ)
 	}
 	plans, err := linkmap.Planes()

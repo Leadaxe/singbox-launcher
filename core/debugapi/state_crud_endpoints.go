@@ -187,6 +187,9 @@ func (s *Server) stateServersWith(w http.ResponseWriter, r *http.Request, acc st
 			"added":        res.Added,
 			"skipped":      res.Skipped,
 		}
+		if len(res.LinksRemoved) > 0 {
+			out["links_removed"] = res.LinksRemoved
+		}
 		if len(res.Added) == 0 {
 			// Состояние не тронуто, конфиг пересобирать незачем.
 			out["ok"] = true

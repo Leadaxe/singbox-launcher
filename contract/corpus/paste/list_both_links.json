@@ -1,0 +1,41 @@
+{
+  "_": "detour и handshake_detour у одного сервера, оба есть в тексте: остаются обе связи. Такую пару ядро отвергает, сервер снимает сборка (handshake_detour_conflict), выбирает человек.",
+  "paste": [
+    {
+      "type": "masque",
+      "tag": "w",
+      "server": "192.0.2.44",
+      "server_port": 443,
+      "profile": "cloudflare",
+      "private_key": "cHJpdmF0ZS1rZXk=",
+      "public_key": "cHVibGljLWtleQ==",
+      "ip": "172.16.0.2/32",
+      "detour": "a",
+      "handshake_detour": "b"
+    },
+    {
+      "type": "trojan",
+      "tag": "a",
+      "server": "example-1.com",
+      "server_port": 443,
+      "password": "testpass123"
+    },
+    {
+      "type": "trojan",
+      "tag": "b",
+      "server": "example-2.com",
+      "server_port": 443,
+      "password": "testpass123"
+    }
+  ],
+  "servers": {
+    "w": {
+      "detour": [
+        "a"
+      ],
+      "handshake_detour": "b"
+    },
+    "b": {}
+  },
+  "removed": []
+}

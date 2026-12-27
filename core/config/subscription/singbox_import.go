@@ -107,6 +107,78 @@ func ParseSingboxBody(body string, kind BodyKind, skip []map[string]string) (*Si
 	return ParseNodesFromSingboxConfigs(configs, skip)
 }
 
+// DroppedLink — ссылка вставленного сервера на другой, которого в этом тексте нет:
+// она убрана, сервер остаётся.
+type DroppedLink struct {
+	Tag    string `json:"tag"`
+	Field  string `json:"field"`
+	Target string `json:"target"`
+}
+
+// ParsePastedSingboxBody — ParseSingboxBody для текста, который вставил человек:
+// detour и handshake_detour на сервер, которого в тексте нет, или на себя убираются
+// до разбора (docs/PARSING_PRINCIPLES.md §11.1), как и ссылка, замкнувшая кольцо. Группа — не сервер; detour на прямой
+// выход из того же текста остаётся. У подписки такая запись по-прежнему не ложится.
+func ParsePastedSingboxBody(body string, kind BodyKind) (*SingboxImportResult, []DroppedLink, error) {
+	configs, err := normalizeSingboxBodyToConfigs(body, kind)
+	if err != nil {
+		return nil, nil, err
+	}
+	var dropped []DroppedLink
+	for _, cfg := range configs {
+		entries := singboxAllEntries(cfg)
+		servers, service := map[string]bool{}, map[string]bool{}
+		for _, e := range entries {
+			switch typ := mapString(e, "type"); {
+			case IsSingboxServiceType(typ):
+				service[mapString(e, "tag")] = true
+			case !IsSingboxGroupType(typ):
+				servers[mapString(e, "tag")] = true
+			}
+		}
+		for _, e := range entries {
+			for _, field := range []string{"detour", "handshake_detour"} {
+				tag, target := mapString(e, "tag"), strings.TrimSpace(mapString(e, field))
+				if target == "" || servers[target] && target != tag || field == "detour" && service[target] {
+					continue
+				}
+				delete(e, field)
+				dropped = append(dropped, DroppedLink{Tag: tag, Field: field, Target: target})
+			}
+		}
+		// Кольцо detour размыкается на ссылке, которая его замкнула.
+		byTag := make(map[string]map[string]interface{}, len(entries))
+		for _, e := range entries {
+			if tag := mapString(e, "tag"); tag != "" && byTag[tag] == nil {
+				byTag[tag] = e
+			}
+		}
+		broken := map[string]struct{}{}
+		findDetourCycleEdges(entries, byTag, broken, map[string]struct{}{})
+		for _, e := range entries {
+			tag := mapString(e, "tag")
+			if _, closes := broken[tag]; closes && mapString(e, "detour") != "" {
+				dropped = append(dropped, DroppedLink{Tag: tag, Field: "detour", Target: strings.TrimSpace(mapString(e, "detour"))})
+				delete(e, "detour")
+			}
+		}
+	}
+	res, err := ParseNodesFromSingboxConfigs(configs, nil)
+	return res, dropped, err
+}
+
+// DetourRejects — серверы вставки, которые не легли, потому что не разобралось
+// звено их цепочки detour.
+func (r *SingboxImportResult) DetourRejects() []jsonRejectedRecord {
+	var out []jsonRejectedRecord
+	for _, rec := range r.RejectedRecords() {
+		if rec.Code == WarnDetourTargetMissing {
+			out = append(out, rec)
+		}
+	}
+	return out
+}
+
 // normalizeSingboxBodyToConfigs приводит любую из четырёх форм к массиву конфигов.
 func normalizeSingboxBodyToConfigs(body string, kind BodyKind) ([]map[string]interface{}, error) {
 	trimmed := strings.TrimSpace(body)
@@ -298,6 +370,7 @@ func parseSingboxConfig(
 				marshalRawJSONElement(groupEntry))
 			continue
 		}
+		groupNode.ImportConfig = cfgIdx
 		result.Nodes = append(result.Nodes, groupNode)
 	}
 }
@@ -370,6 +443,8 @@ func parseSingboxEntry(entry map[string]interface{}, cfgIdx, entryIdx int) (*con
 		Source:      configtypes.NodeSourceOther,
 		Outbound:    ob,
 		SourceIndex: configtypes.UnsetSourceIndex,
+
+		ImportConfig: cfgIdx,
 	}
 
 	node.Flow = mapString(ob, "flow")

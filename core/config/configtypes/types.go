@@ -1087,6 +1087,9 @@ type ParsedNode struct {
 	// отсюда. Outbound при этом ЗАПОЛНЕН (разбор тела в map) — его читают
 	// фильтры Направлений, санитайзер и проверки цепочек.
 	EmitBody json.RawMessage
+	// ImportConfig — номер конфига в массиве вставленных sing-box конфигов: теги
+	// detour и handshake_detour принадлежат своему конфигу.
+	ImportConfig int
 	// CanonicalDetour — личный detour узла из канона v7 (NodeLink).
 	// Резолвится единым резолвом на проходе 2; в body не запекается.
 	CanonicalDetour *NodeLink

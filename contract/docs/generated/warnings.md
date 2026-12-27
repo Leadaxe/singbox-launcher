@@ -69,7 +69,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`hysteria2_server_ports_item_invalid`](#hysteria2_server_ports_item_invalid) · `warning` — Hysteria2: port hopping range dropped
 - [`hysteria_server_ports_item_invalid`](#hysteria_server_ports_item_invalid) · `warning` — Hysteria: port hopping range dropped
 - [`json_field_unknown`](#json_field_unknown) · `info` — Configuration: field {query_name} not read
-- [`masque_core_unsupported`](#masque_core_unsupported) · `warning` — WARP MASQUE node cannot run on this core
+- [`masque_core_unsupported`](#masque_core_unsupported) · `warning` — MASQUE node cannot run on this core
 - [`masque_field_not_carried`](#masque_field_not_carried) · `warning` — MASQUE: {path} is not used on this core
 - [`masque_tls_field_ignored`](#masque_tls_field_ignored) · `info` — MASQUE: TLS field {path} not used
 - [`masque_tls_fragment_h3`](#masque_tls_fragment_h3) · `info` — MASQUE over h3: {path} removed
@@ -946,6 +946,8 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
   - [`server_ports`](protocols/hysteria2.md#body-server-ports) — conflicts with `realm` → removed
 - [`masque`](protocols/masque.md)
   - [`sni`](protocols/masque.md#body-sni) — conflicts with `tls.server_name` → removed
+- [`masque-client`](protocols/masque-client.md)
+  - [`version`](protocols/masque-client.md#body-version) — conflicts with `profile` when `version` is `1` → removed
 - [`openconnect`](protocols/openconnect.md)
   - [`tls.certificate_authority_path`](protocols/openconnect.md#body-tls-certificate-authority-path) — conflicts with `tls.certificate_authority` → removed
   - [`tls.client_certificate_path`](protocols/openconnect.md#body-tls-client-certificate-path) — conflicts with `tls.client_certificate` → removed
@@ -1020,6 +1022,10 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`masque`](protocols/masque.md)
   - [`private_key`](protocols/masque.md#body-private-key) — the value does not fit the field → node dropped
   - [`public_key`](protocols/masque.md#body-public-key) — the value does not fit the field → node dropped
+- [`masque-client`](protocols/masque-client.md)
+  - [`address`](protocols/masque-client.md#body-address) — required and missing → node dropped
+  - [`private_key`](protocols/masque-client.md#body-private-key) — the value does not fit the field → node dropped
+  - [`public_key`](protocols/masque-client.md#body-public-key) — the value does not fit the field → node dropped
 - [`naive`](protocols/naive.md)
   - [`tls`](protocols/naive.md#body-tls) — required and missing → node dropped
 - [`openconnect`](protocols/openconnect.md)
@@ -1073,6 +1079,9 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`masque`](protocols/masque.md)
   - [`private_key`](protocols/masque.md#body-private-key) — set without `public_key` → removed
   - [`public_key`](protocols/masque.md#body-public-key) — set without `private_key` → removed
+- [`masque-client`](protocols/masque-client.md)
+  - [`private_key`](protocols/masque-client.md#body-private-key) — set without `profile` → removed
+  - [`public_key`](protocols/masque-client.md#body-public-key) — set without `profile` → removed
 - [`openconnect`](protocols/openconnect.md)
   - [`tls.client_certificate_path`](protocols/openconnect.md#body-tls-client-certificate-path) — set without `tls.client_key_path` (unless `tls.client_key` is set) → removed
   - [`tls.client_key_path`](protocols/openconnect.md#body-tls-client-key-path) — set without `tls.client_certificate_path` (unless `tls.client_certificate` is set) → removed
@@ -1280,6 +1289,12 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
   - [`handshake_detour`](protocols/masque.md#body-handshake-detour) — conflicts with `server` when `server` matches `:` → node dropped
   - [`handshake_detour`](protocols/masque.md#body-handshake-detour) — conflicts with `server` when `server` matches `:` (unless `ipv6` is set) → node dropped
   - [`handshake_detour`](protocols/masque.md#body-handshake-detour) — conflicts with `vhttp` when `vhttp` is `h2` → node dropped
+- [`masque-client`](protocols/masque-client.md)
+  - [`handshake_detour`](protocols/masque-client.md#body-handshake-detour) — conflicts with `detour` → node dropped
+  - [`handshake_detour`](protocols/masque-client.md#body-handshake-detour) — conflicts with `server` when `server` matches `:` → node dropped
+  - [`handshake_detour`](protocols/masque-client.md#body-handshake-detour) — conflicts with `server` when `server` matches `:` → node dropped
+  - [`handshake_detour`](protocols/masque-client.md#body-handshake-detour) — conflicts with `type` when `profile` is none of `cloudflare` → node dropped
+  - [`handshake_detour`](protocols/masque-client.md#body-handshake-detour) — conflicts with `version` when `version` is one of `1`, `2` → node dropped
 
 <a id="handshake_detour_core_unsupported"></a>
 ### handshake_detour_core_unsupported
@@ -1299,6 +1314,8 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 
 - [`masque`](protocols/masque.md)
   - [`handshake_detour`](protocols/masque.md#body-handshake-detour) — the core does not know the field → node dropped
+- [`masque-client`](protocols/masque-client.md)
+  - [`handshake_detour`](protocols/masque-client.md#body-handshake-detour) — the core does not know the field → node dropped
 
 <a id="handshake_detour_unavailable"></a>
 ### handshake_detour_unavailable
@@ -1308,7 +1325,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 **Node {tag} left out: it cannot be opened through {target}**
 
 - **What happened:** WARP node {tag} is opened through {target} to exit in its country, but {target} is missing or does not guarantee that. The node was left out of the config on purpose: it could silently exit in your own country.
-- **Why it happens:** The server or direction chosen for opening WARP was deleted, switched off or left out of the config itself, or its own path leads back through this WARP node. The same happens when it is a direct connection or a block itself, or a direction or group where there is a block, where a direct connection is the only option, or where it can be picked automatically. A direct connection next to servers is fine when you choose by hand. A chain cannot open WARP. In a node pasted or imported as JSON the name belongs to someone else's list and points at nothing here.
+- **Why it happens:** The server or direction chosen for opening WARP was deleted, switched off or left out of the config itself, or its own path leads back through this WARP node. The same happens when it is a direct connection or a block itself, or a direction or group where there is a block, where a direct connection is the only option, or where it can be picked automatically. A direct connection next to servers is fine when you choose by hand. A chain cannot open WARP. In a node of a subscription the name belongs to the list of the provider and points at nothing here.
 - **What you can do:**
   - Bring {target} back: restore it or switch it on.
   - If {target} is a direction or a group, take the block out of it and leave at least one server; in an automatic one leave only servers. Or choose one server for opening WARP.
@@ -1318,6 +1335,8 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 
 - [`masque`](protocols/masque.md)
   - [`handshake_detour`](protocols/masque.md#body-handshake-detour) — the field came in the body of an incoming node → node dropped
+- [`masque-client`](protocols/masque-client.md)
+  - [`handshake_detour`](protocols/masque-client.md#body-handshake-detour) — the field came in the body of an incoming node → node dropped
 
 <a id="hysteria2_server_ports_item_invalid"></a>
 ### hysteria2_server_ports_item_invalid
@@ -1376,13 +1395,13 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 
 **severity:** `warning` · **params:** `reason`
 
-**WARP MASQUE node cannot run on this core**
+**MASQUE node cannot run on this core**
 
-- **What happened:** The node uses a MASQUE setting that this core no longer has ({reason}). The node was excluded from the config, because the core rejects such a node and would refuse to start the whole config; the remaining nodes work.
-- **Why it happens:** Core 1.15 replaced the old MASQUE node with a new one, and the app rewrites the node for it. A field the core never had, a request address that is not https, or no valid address inside the tunnel cannot be rewritten.
+- **What happened:** The core cannot run this MASQUE node ({reason}). The node was excluded from the config, because the core rejects such a node and would refuse to start the whole config; the remaining nodes work.
+- **Why it happens:** Core 1.15 replaced the old MASQUE node with a new one, masque-client. A node written as masque-client does not run on an older core. A node in the old form is rewritten for core 1.15 by the app, but a field the core never had, a request address that is not https, or a node with no valid address inside the tunnel cannot be rewritten.
 - **What you can do:**
-  - Remove the setting named in the message from the node.
-  - Add WARP again with the wizard: its nodes work on both cores.
+  - If the core is older than the message asks, update it.
+  - Otherwise remove the setting named in the message from the node, or add WARP again with the wizard.
 
 **Where it comes from:**
 
@@ -2897,6 +2916,11 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
   - [`mtu`](protocols/masque.md#body-mtu) — the value does not fit the field → removed
   - [`profile`](protocols/masque.md#body-profile) — the value does not fit the field → removed
   - [`sni`](protocols/masque.md#body-sni) — the value does not fit the field → removed
+- [`masque-client`](protocols/masque-client.md)
+  - [`http2_connect_mode`](protocols/masque-client.md#body-http2-connect-mode) — the value does not fit the field → removed
+  - [`mtu`](protocols/masque-client.md#body-mtu) — the value does not fit the field → removed
+  - [`profile`](protocols/masque-client.md#body-profile) — the value does not fit the field → node dropped
+  - [`version`](protocols/masque-client.md#body-version) — the value does not fit the field → removed
 - [`multiplex`](protocols/_multiplex.md)
   - [`brutal.down_mbps`](protocols/_multiplex.md#body-brutal-down-mbps) — the value does not fit the field → removed
   - [`brutal.up_mbps`](protocols/_multiplex.md#body-brutal-up-mbps) — the value does not fit the field → removed

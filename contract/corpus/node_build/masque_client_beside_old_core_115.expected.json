@@ -1,0 +1,21 @@
+{
+  "nodes": {
+    "own": {
+      "type": "masque-client",
+      "address": [
+        "172.16.0.2/32"
+      ],
+      "version": null
+    },
+    "stored": {
+      "type": "masque-client",
+      "version": 3,
+      "disable_version_fallback": true,
+      "address": [
+        "172.16.0.3/32"
+      ]
+    }
+  },
+  "left_out": [],
+  "report": []
+}

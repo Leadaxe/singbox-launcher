@@ -6,8 +6,8 @@ These pages are generated from the `contract/registry/` registry by `go generate
 
 |  | Version |
 |---|---|
-| Contract (`contract/VERSION`) | `1.1.277` |
-| Core (`body.core`) | `1.14.10-lx.60`, `1.14.3-lx.17`, `1.14.3-lx.22` |
+| Contract (`contract/VERSION`) | `1.1.278` |
+| Core (`body.core`) | `1.14.10-lx.60`, `1.14.3-lx.17`, `1.14.3-lx.22`, `1.15.0-lx.1-rc.14` |
 
 ## How to read these pages
 
@@ -41,6 +41,7 @@ The normative text is [`contract/docs/PARSING_PRINCIPLES.md` §8](../PARSING_PRI
 | [`hysteria`](protocols/hysteria.md) — Supported by the desktop launcher only | `hysteria` | `outbound` | share link, sing-box JSON, Xray JSON | yes |
 | [`hysteria2`](protocols/hysteria2.md) | `hysteria2` | `outbound` | share link, sing-box JSON, Xray JSON | yes |
 | [`masque`](protocols/masque.md) | `masque` | `outbound` | share link, sing-box JSON | yes |
+| [`masque-client`](protocols/masque-client.md) | `masque-client` | `endpoint` | sing-box JSON | no |
 | [`naive`](protocols/naive.md) | `naive` | `outbound` | share link, sing-box JSON | yes |
 | [`openconnect`](protocols/openconnect.md) | `openconnect` | `endpoint` | sing-box JSON | no |
 | [`openvpn-client`](protocols/openvpn-client.md) | `openvpn-client` | `endpoint` | OpenVPN profile (.ovpn), sing-box JSON | no |

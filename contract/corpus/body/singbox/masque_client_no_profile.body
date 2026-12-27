@@ -1,0 +1,3 @@
+# sing-box: masque-client без profile — обычный сервер MASQUE на одних ключах ядра:
+# ключи WARP и address не обязательны (1.1.278).
+{"type": "masque-client", "tag": "own", "server": "192.0.2.44", "server_port": 443, "username": "user", "password": "testpass123", "path": "/masque", "tls": {"enabled": true, "server_name": "example-1.com"}}
