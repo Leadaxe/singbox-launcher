@@ -35,6 +35,21 @@ func callGoDockCallback() {
 	}
 }
 
+// appActivated — что выполнить, когда человек вернулся в лаунчер из другой
+// программы. Пишется из main до цикла событий, читается на главном потоке.
+var appActivated func()
+
+//export launcherAppActivated
+func launcherAppActivated() {
+	if appActivated != nil {
+		appActivated()
+	}
+}
+
+// SetAppActivatedHandler задаёт, что делать при возвращении в лаунчер. Звать до
+// SetupDockReopenHandler: событие слушает он.
+func SetAppActivatedHandler(handler func()) { appActivated = handler }
+
 // SetupDockReopenHandler ставит приложению свой делегат NSApplication: клик
 // по иконке в Dock при скрытом окне вызывает showWindowCallback, а запрос
 // macOS на завершение идёт в обработчик SetQuitRequestHandler.

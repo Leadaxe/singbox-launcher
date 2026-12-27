@@ -894,6 +894,9 @@ func main() {
 			debuglog.WarnLog("Application shutting down: macOS quit request (Cmd+Q, Dock menu, log out or shut down).")
 			controller.GracefulExit()
 		}, macQuitBudget)
+		platform.SetAppActivatedHandler(func() {
+			fyne.Do(func() { controller.UIService.RaiseCoveredWizards(fynewidget.WindowMostlyCovered) })
+		})
 		platform.SetupDockReopenHandler(func() {
 			fyne.Do(func() {
 				// Show() is safe to call even if window is already visible

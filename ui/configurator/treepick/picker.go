@@ -143,7 +143,15 @@ func (p *Picker) Disabled() bool { return p.btn.Disabled() }
 // detourTreeRow — строка окна выбора: ветка или опция (лист).
 type treeRow struct {
 	branch string // ≠ "" — строка-ветка (её ключ, branchKey)
-	opt    string // ключ опции у листа
+	opt    string // ключ опции: лист или ветка, которая выбирается сама (Head)
+	// header — при поиске: ветка стоит заголовком совпавших листьев, сама не
+	// совпала.
+	header bool
+	// nested — лист внутри ветки, которая выбирается сама: на ступень правее неё.
+	nested bool
+	// chips — блокирующие цели (block-out, reject, drop) одной строкой тегов:
+	// каждая выбирается сама.
+	chips []string
 }
 
 // branchKey — ключ ветки: вид цели, а у узла папки — своя ветка на папку.
@@ -155,6 +163,9 @@ func branchKey(c wizardbusiness.DetourChoice) string {
 }
 
 func kindKey(k wizardbusiness.DetourKind) string { return "kind:" + strconv.Itoa(int(k)) }
+
+// folderMark — значок папки в начале строки.
+const folderMark = "\U0001F4C1 "
 
 const (
 	// IconSize — уголки и галка: мельче штатной иконки строки.
@@ -168,6 +179,46 @@ var (
 	ChevronDown  = icons.Colored(icons.ChevronDown, theme.ColorNamePlaceHolder)
 	Check        = theme.NewPrimaryThemedResource(icons.Check)
 )
+
+// arrowTap — нажатие на уголок строки, которая сама выбирается: раскрыть папку,
+// не выбирая её.
+type arrowTap struct {
+	widget.BaseWidget
+	tapped func()
+}
+
+func newArrowTap() *arrowTap {
+	a := &arrowTap{}
+	a.ExtendBaseWidget(a)
+	a.Hide()
+	return a
+}
+
+// Tapped implements fyne.Tappable.
+func (a *arrowTap) Tapped(*fyne.PointEvent) {
+	if a.tapped != nil {
+		a.tapped()
+	}
+}
+
+// CreateRenderer implements fyne.Widget.
+func (a *arrowTap) CreateRenderer() fyne.WidgetRenderer {
+	return widget.NewSimpleRenderer(canvas.NewRectangle(color.Transparent))
+}
+
+// arrowArea — область нажатия шире самого уголка: промах выбрал бы папку и закрыл
+// окно.
+type arrowArea struct{}
+
+func (arrowArea) Layout(objs []fyne.CanvasObject, size fyne.Size) {
+	pad := theme.Padding()
+	for _, o := range objs {
+		o.Move(fyne.NewPos(-2*pad, 0))
+		o.Resize(fyne.NewSize(size.Width+3*pad, size.Height))
+	}
+}
+
+func (arrowArea) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.Size{} }
 
 // SmallIcon — иконка фиксированного размера, по центру по вертикали.
 func SmallIcon(res fyne.Resource) (*fynewidget.Icon, fyne.CanvasObject) {
@@ -318,11 +369,12 @@ func (p *Picker) show() {
 		}
 		key := branchKey(c)
 		if _, seen := folderTitle[key]; !seen {
-			folderTitle[key] = "\U0001F4C1 " + c.BranchTitle
+			folderTitle[key] = folderMark + c.BranchTitle
 			branches = append(branches, key)
 		}
 	}
 	children := map[string][]string{}
+	heads := map[string]string{} // ветка → опция, которая и есть её строка
 	sysKey := kindKey(wizardbusiness.DetourKindSystem)
 	dirKey := kindKey(wizardbusiness.DetourKindDirection)
 	// Опции без ветки — листья верхнего уровня в порядке опций: «без
@@ -345,6 +397,8 @@ func (p *Picker) show() {
 		}
 		c := p.choices[opt]
 		switch {
+		case c.Head:
+			heads[branchKey(c)] = opt
 		case c.Kind != wizardbusiness.DetourKindNone:
 			children[branchKey(c)] = append(children[branchKey(c)], opt)
 		case grouped && c.System:
@@ -378,7 +432,7 @@ func (p *Picker) show() {
 		fixed[dirKey] = true
 	}
 	open := map[string]bool{}
-	if c, ok := p.choices[p.selected]; ok {
+	if c, ok := p.choices[p.selected]; ok && !c.Head {
 		open[branchKey(c)] = true
 	}
 	for k := range fixed {
@@ -428,49 +482,92 @@ func (p *Picker) show() {
 		}
 		// Пустая ветка не показывается вовсе.
 		for _, b := range branches {
-			if len(children[b]) == 0 {
+			head := heads[b]
+			if len(children[b]) == 0 && head == "" {
 				continue
 			}
 			if query == "" {
-				rows = append(rows, treeRow{branch: b})
+				rows = append(rows, treeRow{branch: b, opt: head})
 				if open[b] {
+					if b == sysKey {
+						rows = append(rows, systemRows(children[b])...)
+						continue
+					}
 					for _, opt := range children[b] {
-						rows = append(rows, treeRow{opt: opt})
+						rows = append(rows, treeRow{opt: opt, nested: head != ""})
 					}
 				}
 				continue
 			}
-			whole := matches(query, branchName(b))
+			// Имя группы раскрывает папку целиком, как имя папки.
+			own := head != "" && optMatches(query, head)
+			whole := own || matches(query, branchName(b))
 			var hit []treeRow
 			for _, opt := range children[b] {
 				if whole || optMatches(query, opt) {
-					hit = append(hit, treeRow{opt: opt})
+					hit = append(hit, treeRow{opt: opt, nested: head != ""})
 				}
 			}
-			if len(hit) > 0 {
-				rows = append(rows, treeRow{branch: b})
+			if len(hit) > 0 || own {
+				rows = append(rows, treeRow{branch: b, opt: head, header: !whole})
+				if b == sysKey {
+					opts := make([]string, len(hit))
+					for i, r := range hit {
+						opts[i] = r.opt
+					}
+					hit = systemRows(opts)
+				}
 				rows = append(rows, hit...)
 			}
 		}
 	}
 	rebuild()
 
-	// Строка: [отступ][иконка] подпись. У ветки отступа нет, иконка —
-	// уголок; у листа отступ на ширину уголка, иконка — галка или пусто.
-	// «Без detour» стоит листом верхнего уровня, вровень с остальными.
-	indentW := float32(IconSize) + theme.Padding()
-	list := widget.NewList(
+	// Строка: [уголок][галка] подпись. Заголовок, который не выбирается, стоит
+	// левее листьев (решение владельца 28.12.2026): у него нет колонки галки, у
+	// System и Directions — и колонки уголка. Свёрнутая папка выбирается, поэтому
+	// стоит в колонке листьев, а её серверы — на ступень правее.
+	// showDetail — вид цели отдельной колонкой справа.
+	showDetail := func(right *fyne.Container, opt string) {
+		d := p.choices[opt].Detail
+		if d == "" || p.rowText(opt) == p.display(opt) {
+			return
+		}
+		modeBox := right.Objects[0].(*fyne.Container)
+		mode := modeBox.Objects[0].(*fyne.Container).Objects[0].(*fynewidget.TipIcon)
+		icon, text := icons.SplitMark(d)
+		mode.SetResource(icon)
+		mode.SetToolTip(icons.MarkTip(d))
+		modeBox.Hidden = icon == nil
+		right.Objects[1].(*fynewidget.Label).SetText(text)
+		right.Show()
+	}
+	var list *widget.List
+	var pick func(opt string)
+	toggle := func(branch string) {
+		open[branch] = !open[branch]
+		rebuild()
+		list.Refresh()
+	}
+	list = widget.NewList(
 		func() int { return len(rows) },
 		func() fyne.CanvasObject {
 			label := fynewidget.NewIconLabel(nil, "")
 			label.Label.Truncation = fyne.TextTruncateEllipsis
 			_, iconBox := SmallIcon(nil)
-			left := container.NewHBox(Spacer(indentW), iconBox)
+			_, checkBox := SmallIcon(nil)
+			arrow := newArrowTap()
+			left := container.NewHBox(container.NewStack(iconBox, container.New(arrowArea{}, arrow)), checkBox, Spacer(IconSize))
 			detail := fynewidget.NewLabel("")
 			detail.Importance = widget.LowImportance
 			mode := fynewidget.NewTipIcon(nil)
 			modeBox := container.NewCenter(container.NewGridWrap(fyne.NewSquareSize(IconSize), mode))
-			return container.NewBorder(nil, nil, left, container.New(layout.NewCustomPaddedHBoxLayout(-theme.Padding()), modeBox, detail), label)
+			chips := container.NewHBox()
+			for range blockingTargets() {
+				chips.Add(fynewidget.NewChip("", false, nil))
+			}
+			chipsLine := container.NewHBox(Spacer(0), container.NewVBox(layout.NewSpacer(), chips, layout.NewSpacer()))
+			return container.NewBorder(nil, nil, left, container.New(layout.NewCustomPaddedHBoxLayout(-theme.Padding()), modeBox, detail), container.NewStack(label, chipsLine))
 		},
 		func(id widget.ListItemID, obj fyne.CanvasObject) {
 			if id < 0 || id >= len(rows) {
@@ -478,16 +575,51 @@ func (p *Picker) show() {
 			}
 			row := rows[id]
 			c := obj.(*fyne.Container)
-			label := c.Objects[0].(*fynewidget.IconLabel)
+			center := c.Objects[0].(*fyne.Container)
+			label := center.Objects[0].(*fynewidget.IconLabel)
+			chipsLine := center.Objects[1].(*fyne.Container)
+			label.Hidden, chipsLine.Hidden = len(row.chips) > 0, len(row.chips) == 0
 			left := c.Objects[1].(*fyne.Container)
 			right := c.Objects[2].(*fyne.Container)
 			right.Hide()
-			indent := left.Objects[0]
-			icon := left.Objects[1].(*fyne.Container).Objects[0].(*fyne.Container).Objects[0].(*fynewidget.Icon)
+			slot, checkBox, step := left.Objects[0].(*fyne.Container), left.Objects[1].(*fyne.Container), left.Objects[2]
+			icon := slot.Objects[0].(*fyne.Container).Objects[0].(*fyne.Container).Objects[0].(*fynewidget.Icon)
+			arrow := slot.Objects[1].(*fyne.Container).Objects[0].(*arrowTap)
+			arrow.Hide()
+			check := checkBox.Objects[0].(*fyne.Container).Objects[0].(*fynewidget.Icon)
+			check.SetResource(nil)
+			if row.opt != "" && row.opt == p.selected {
+				check.SetResource(Check)
+			}
+			// Только заголовок — левее того, что выбирается: без колонки галки, а
+			// несворачиваемый и без колонки уголка.
+			slot.Hidden = row.branch != "" && row.opt == "" && fixed[row.branch]
+			checkBox.Hidden = row.branch != "" && row.opt == ""
+			step.(*canvas.Rectangle).Hidden = !row.nested
+			// Колонки сменились — их место пересчитывает сама строка.
+			defer func() {
+				left.Refresh()
+				c.Refresh()
+			}()
+			if len(row.chips) > 0 {
+				icon.SetResource(nil)
+				chips := chipsLine.Objects[1].(*fyne.Container).Objects[1].(*fyne.Container)
+				for i, o := range chips.Objects {
+					chip := o.(*fynewidget.Chip)
+					if chip.Hidden = i >= len(row.chips); chip.Hidden {
+						continue
+					}
+					opt := row.chips[i]
+					chip.SetText(opt)
+					chip.SetSelected(opt == p.selected)
+					chip.OnChanged = func(bool) { pick(opt) }
+				}
+				chips.Refresh()
+				return
+			}
 			if row.branch != "" {
-				indent.Hide()
 				switch {
-				case fixed[row.branch]:
+				case fixed[row.branch], len(children[row.branch]) == 0:
 					icon.SetResource(nil) // не сворачивается — без уголка
 				case open[row.branch] || query != "":
 					icon.SetResource(ChevronDown)
@@ -496,15 +628,24 @@ func (p *Picker) show() {
 				}
 				label.Label.TextStyle = uitheme.Heading
 				label.Label.Importance = widget.MediumImportance
-				label.SetMarked(branchTitle(row.branch))
+				if row.opt == "" {
+					label.SetMarked(branchTitle(row.branch))
+					return
+				}
+				// Свёрнутая папка: строка выбирается, уголок раскрывает серверы.
+				if icon.Resource != nil && query == "" {
+					arrow.tapped = func() { toggle(row.branch) }
+					arrow.Show()
+				}
+				mark := folderMark
+				if p.choices[row.opt].Subscription {
+					mark = icons.MarkSubscription + " "
+				}
+				label.SetMarked(mark + p.rowText(row.opt))
+				showDetail(right, row.opt)
 				return
 			}
-			indent.Show()
-			if row.opt == p.selected {
-				icon.SetResource(Check)
-			} else {
-				icon.SetResource(nil)
-			}
+			icon.SetResource(nil)
 			label.Label.TextStyle = fyne.TextStyle{}
 			// Группа, замыкающая кольцо, видна, но приглушена: выбрать её
 			// нельзя (SPEC 182).
@@ -513,21 +654,11 @@ func (p *Picker) show() {
 				label.Label.Importance = widget.LowImportance
 			}
 			label.Set(p.mark(row.opt), p.rowText(row.opt))
-			if d := p.choices[row.opt].Detail; d != "" && p.rowText(row.opt) != p.display(row.opt) {
-				modeBox := right.Objects[0].(*fyne.Container)
-				mode := modeBox.Objects[0].(*fyne.Container).Objects[0].(*fynewidget.TipIcon)
-				icon, text := icons.SplitMark(d)
-				mode.SetResource(icon)
-				mode.SetToolTip(icons.MarkTip(d))
-				modeBox.Hidden = icon == nil
-				right.Objects[1].(*fynewidget.Label).SetText(text)
-				right.Show()
-				c.Refresh() // ширина правой колонки — по её новому тексту
-			}
+			showDetail(right, row.opt)
 		},
 	)
 
-	pick := func(opt string) {
+	pick = func(opt string) {
 		if p.choices[opt].Loop && opt != p.selected {
 			return // кольцо: строка видна, но не выбирается
 		}
@@ -550,17 +681,17 @@ func (p *Picker) show() {
 			return
 		}
 		row := rows[id]
-		if row.branch != "" {
+		if row.branch != "" && row.opt == "" {
 			// При поиске ветки раскрыты все: сворачивать там нечего.
 			if fixed[row.branch] || query != "" {
 				return
 			}
-			open[row.branch] = !open[row.branch]
-			rebuild()
-			list.Refresh()
+			toggle(row.branch)
 			return
 		}
-		pick(row.opt)
+		if row.opt != "" { // мимо тега в их строке
+			pick(row.opt)
+		}
 	}
 
 	p.hide()
@@ -573,7 +704,7 @@ func (p *Picker) show() {
 		// Enter — единственная выбираемая строка среди совпадений.
 		only := ""
 		for _, row := range rows {
-			if row.branch != "" || (p.choices[row.opt].Loop && row.opt != p.selected) {
+			if row.opt == "" || row.header || (p.choices[row.opt].Loop && row.opt != p.selected) {
 				continue
 			}
 			if only != "" {
@@ -586,7 +717,7 @@ func (p *Picker) show() {
 		}
 	})
 	for i, row := range rows {
-		if row.branch == "" && row.opt == p.selected {
+		if p.selected != "" && (row.opt == p.selected || containsString(row.chips, p.selected)) {
 			list.ScrollTo(i)
 			break
 		}
@@ -598,6 +729,31 @@ func (p *Picker) hide() {
 		p.modal.Hide()
 		p.modal = nil
 	}
+}
+
+// blockingTargets — системные цели, которые не пускают трафик: всё, кроме прямого
+// выхода.
+func blockingTargets() []string { return wizardbusiness.RuleTargetSystemTags[1:] }
+
+// systemRows — строки системных целей: блокирующие — одной строкой тегов (решение
+// владельца 28.12.2026), если их больше одной.
+func systemRows(opts []string) []treeRow {
+	var rows []treeRow
+	var chips []string
+	for _, opt := range opts {
+		if containsString(blockingTargets(), opt) {
+			chips = append(chips, opt)
+			continue
+		}
+		rows = append(rows, treeRow{opt: opt})
+	}
+	if len(chips) == 1 {
+		return append(rows, treeRow{opt: chips[0]})
+	}
+	if len(chips) > 0 {
+		rows = append(rows, treeRow{chips: chips})
+	}
+	return rows
 }
 
 func containsString(list []string, s string) bool {

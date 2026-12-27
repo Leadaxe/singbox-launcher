@@ -20,6 +20,9 @@ const (
 	MarkManual   = "\uE105"
 )
 
+// MarkSubscription — подписка в списке рядом с папками: папка со ссылкой внутри.
+const MarkSubscription = "\uE106"
+
 // marks — знаки, которые код ставит в начало готовой строки, когда уровень
 // едет вместе с текстом (подстрока узла, строка списка, отчёт).
 var marks = []struct {
@@ -33,6 +36,7 @@ var marks = []struct {
 	{"✔", OK},
 	{"✓", OK},
 	{"📁", themedDim("folder")},
+	{MarkSubscription, themedDim("folder-link")},
 	{MarkFastest, themedDim("mode-fastest")},
 	{MarkHold, themedDim("mode-hold")},
 	{MarkFailover, themedDim("mode-failover")},

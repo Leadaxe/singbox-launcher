@@ -8,6 +8,7 @@
 // Реализованы в dock_handler.go (//export).
 extern void callGoDockCallback(void);
 extern int launcherQuitRequested(void);
+extern void launcherAppActivated(void);
 
 @interface SingboxLauncherAppDelegate : NSObject <NSApplicationDelegate> {
     // Делегат, стоявший до нас, — GLFWApplicationDelegate. Всё, что мы не
@@ -82,6 +83,16 @@ void launcherInstallAppDelegate(void) {
     }
     launcherDelegate = [[SingboxLauncherAppDelegate alloc] initWithInner:[NSApp delegate]];
     [NSApp setDelegate:launcherDelegate];
+    // Не методом делегата, а наблюдателем: у прежнего делегата может быть свой.
+    // Порядок окон macOS меняет вслед за активацией, поэтому не сразу.
+    [[NSNotificationCenter defaultCenter] addObserverForName:NSApplicationDidBecomeActiveNotification
+                                                      object:NSApp
+                                                       queue:nil
+                                                  usingBlock:^(NSNotification *note) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 150 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+            launcherAppActivated();
+        });
+    }];
 }
 
 void launcherRemoveAppDelegate(void) {

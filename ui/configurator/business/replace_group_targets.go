@@ -38,6 +38,8 @@ type ReplaceGroupTarget struct {
 	Mode string
 	// SourceID / SourceName — чей это источник.
 	SourceID, SourceName string
+	// Source — его индекс в Sources.
+	Source int
 	// Loop — выбор этой группы носителем замкнул бы кольцо переходов.
 	Loop bool
 }
@@ -97,7 +99,7 @@ func ReplaceGroupTargets(model *wizardmodels.WizardModel, holder LinkHolder) []R
 		}
 		out = append(out, ReplaceGroupTarget{
 			Tag: tag, TwinTag: twin, Mode: src.Replace.Mode,
-			SourceID: src.ID, SourceName: name,
+			SourceID: src.ID, SourceName: name, Source: i,
 			Loop: linkGraphReaches(model, i, holder),
 		})
 	}

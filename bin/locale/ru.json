@@ -8180,6 +8180,9 @@
   "Turn off": {
     "value": "Выключить"
   },
+  "Turn off the group?": {
+    "value": "Выключить группу?"
+  },
   "No connection to the chat server. The AI chat stays on.": {
     "value": "Нет связи с сервером чата. AI-чат остаётся включённым."
   },

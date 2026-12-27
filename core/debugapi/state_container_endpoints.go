@@ -19,8 +19,9 @@ import (
 // Конфигураторе, и подключается он так же, как StateCopies.
 type StateEdits struct {
 	// Container меняет папку или подписку — запись at. affected — где
-	// переписаны ссылки, warnings — что сохранено, но не подействует.
-	Container func(st *state.State, td *template.TemplateData, at int, fields stateedit.Fields) (affected, warnings []string, err error)
+	// переписаны ссылки, warnings — что сохранено, но не подействует, moved —
+	// цели, перешедшие со снятой группы на target.
+	Container func(st *state.State, td *template.TemplateData, at int, fields stateedit.Fields, target string) (affected, warnings []string, moved *stateedit.Moved, err error)
 	// FinalTargets — цели, которые окно предлагает маршрутом по умолчанию.
 	FinalTargets func(st *state.State, td *template.TemplateData) []string
 	// Fresh — настройки, с которых начинает Конфигуратор без сохранённых:
@@ -116,7 +117,7 @@ func (s *Server) containerPatch(w http.ResponseWriter, r *http.Request, acc stat
 		if err != nil {
 			return change{}, err
 		}
-		affected, warnings, err := edit(st, s.editTemplate(), at, fields)
+		affected, warnings, moved, err := edit(st, s.editTemplate(), at, fields, r.URL.Query().Get("target"))
 		if err != nil {
 			return change{}, err
 		}
@@ -127,6 +128,9 @@ func (s *Server) containerPatch(w http.ResponseWriter, r *http.Request, acc stat
 		out := map[string]any{"affected": append([]string{}, affected...)}
 		if len(warnings) > 0 {
 			out["warnings"] = warnings
+		}
+		if moved != nil {
+			out["moved"] = moved
 		}
 		if sub {
 			out[key], _, err = stateedit.GetSubscription(st, id)

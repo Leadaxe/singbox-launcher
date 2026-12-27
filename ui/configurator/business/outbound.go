@@ -134,11 +134,9 @@ func GetAvailableOutbounds(model *wizardmodels.WizardModel) []string {
 			}
 		}
 	}
-	// Теги ЗАМЕН свёрнутых папок целями правил не предлагаются: такая цель
-	// живёт по чужим правилам жизненного цикла — исчезает вместе с папкой, а
-	// правило молча указывает в никуда. Замена это группировка и сахар к
-	// Направлению, а не самостоятельная цель (SPEC 108 S3). Правило с
-	// такой осиротевшей ссылкой снимает сборка.
+	// Теги ЗАМЕН свёрнутых папок здесь не перечисляются: целью правила и DNS их
+	// предлагает GetRuleTargetOptions, строкой самой папки (SPEC 205 §14), а
+	// Default direction — только если замену назвало опцией Направление.
 
 	// SPEC 056: добавляем теги от preset.outbounds[] mode=add активных
 	// preset-ref'ов (mode=update не вводит новых тегов, только патчит
@@ -360,6 +358,13 @@ func FinalTargetChoices(model *wizardmodels.WizardModel) map[string]DetourChoice
 	// Принимаемое сборкой шире предложенного: выбранный раньше свой сервер
 	// остаётся в конфиге, поэтому опции — цели правил, а не FinalTargetOptions.
 	options, choices, selected := GetRuleTargetOptions(model), RuleTargetChoices(model), model.SelectedFinalOutbound
+	// Группу источника этот список показывает, только если её назвало опцией
+	// Направление, — среди Направлений и под её именем.
+	for tag, c := range choices {
+		if c.Head {
+			delete(choices, tag)
+		}
+	}
 	if !lostFinalTarget(model, options, selected) {
 		return choices
 	}
