@@ -111,7 +111,7 @@ func TestContractCorpusPaste(t *testing.T) {
 			}
 			nodes, hops := map[string]state.Node{}, map[string]bool{}
 			for _, s := range st.Sources {
-				if s.Kind != state.SourceKindServer || bodyType(s.Body) == "urltest" {
+				if s.Kind != state.SourceKindServer || subscription.IsSingboxGroupType(bodyType(s.Body)) {
 					continue
 				}
 				nodes[s.Tag] = s.Node
@@ -156,11 +156,18 @@ func TestContractCorpusPaste(t *testing.T) {
 	}
 }
 
-// Two servers that open through each other are not added, and the answer says why.
-func TestPastedDetourCircleIsNamed(t *testing.T) {
+// A server whose detour is in the text but cannot be read is not added, and the
+// answer says why; a WARP server is added without such a jump server.
+func TestPastedBrokenNeighbour(t *testing.T) {
+	const broken = `{"type":"no-such-type","tag":"b","server":"192.0.2.2","server_port":1}`
 	st := &state.State{}
-	res, err := AddServers(st, nil, AddServersRequest{Input: `[{"type":"socks","tag":"a","server":"192.0.2.1","server_port":1,"detour":"b"},{"type":"socks","tag":"b","server":"192.0.2.2","server_port":1,"detour":"a"},{"type":"socks","tag":"c","server":"192.0.2.3","server_port":1}]`})
-	if err != nil || len(res.Added) != 1 || len(res.Skipped) != 2 || res.Skipped[0].Tag != "a" {
-		t.Fatalf("%v: %+v", err, res)
+	res, err := AddServers(st, nil, AddServersRequest{Input: `[{"type":"socks","tag":"a","server":"192.0.2.1","server_port":1,"detour":"b"},{"type":"socks","tag":"c","server":"192.0.2.3","server_port":1},` + broken + `]`})
+	if err != nil || len(res.Added) != 1 || len(res.Skipped) == 0 || res.Skipped[0].Tag != "a" {
+		t.Errorf("detour: %v: %+v", err, res)
+	}
+	st = &state.State{}
+	res, err = AddServers(st, nil, AddServersRequest{Input: `[{"type":"masque-client","tag":"w","server":"162.159.198.2","server_port":443,"profile":"cloudflare","private_key":"cHJpdmF0ZS1rZXk=","public_key":"cHVibGljLWtleQ==","address":["172.16.0.2/32"],"handshake_detour":"b"},` + broken + `]`})
+	if err != nil || len(res.Added) != 1 || len(res.LinksRemoved) != 1 {
+		t.Errorf("handshake_detour: %v: %+v", err, res)
 	}
 }

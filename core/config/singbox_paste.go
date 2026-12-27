@@ -125,9 +125,9 @@ type PastedSingboxSkip struct {
 //     конфигов) получает тег `X-2`.
 //   - Fail-closed: хоп, который не материализовался, не ложится, и вместе с
 //     ним все, кто дозванивается через него, — владелец не уходит напрямую
-//     вместо хопа. То же с handshake_detour на узел этой вставки.
-//   - handshake_detour у протокола, который его не знает, убирается и называется в
-//     третьем результате.
+//     вместо хопа.
+//   - handshake_detour у протокола, который его не знает, или на узел, который не
+//     лёг, убирается и называется в третьем результате.
 //
 // Порядок: владелец, следом его новые хопы — как у релеев подписки.
 func materializePastedSingboxNodes(nodes []*ParsedNode) ([]PastedSingboxNode, []PastedSingboxSkip, []subscription.DroppedLink) {
@@ -218,24 +218,6 @@ func materializePastedSingboxNodes(nodes []*ParsedNode) ([]PastedSingboxNode, []
 		}
 	}
 
-	var dropped []subscription.DroppedLink
-	for _, key := range order {
-		e := byKey[key]
-		if e.want.tag == "" {
-			continue
-		}
-		var body map[string]interface{}
-		if e.mat != nil {
-			_ = json.Unmarshal(e.mat.Body, &body)
-		}
-		target := byTag[e.want]
-		if e.err == nil && (target == "" || target == key || !takesHandshakeDetour(body)) {
-			dropped = append(dropped, subscription.DroppedLink{Tag: e.tag, Field: buildHandshakeDetourField, Target: e.want.tag})
-			continue
-		}
-		e.handshake = target
-	}
-
 	// Годность: узел ложится, если материализовался сам и ложится тот, через
 	// кого он звонит. Цепочки конечны (парсер режет кольца), глубина ≤ 8.
 	var usable func(key string, depth int) error
@@ -256,20 +238,20 @@ func materializePastedSingboxNodes(nodes []*ParsedNode) ([]PastedSingboxNode, []
 		return nil
 	}
 
-	// Узел, чей помощник не лёг, не ложится тоже, и так по цепочке таких ссылок;
-	// кольцо из них разберёт сборка, поэтому обход не рекурсивный.
-	for changed := true; changed; {
-		changed = false
-		for _, key := range order {
-			e := byKey[key]
-			if e.err != nil || e.handshake == "" {
-				continue
-			}
-			if why := usable(e.handshake, 0); why != nil {
-				e.err = usererr.Userf("handshake_detour %q not added: %s", byKey[e.handshake].tag, why)
-				changed = true
-			}
+	var dropped []subscription.DroppedLink
+	for _, key := range order {
+		e := byKey[key]
+		if e.want.tag == "" || usable(key, 0) != nil {
+			continue
 		}
+		var body map[string]interface{}
+		_ = json.Unmarshal(e.mat.Body, &body)
+		target := byTag[e.want]
+		if target == "" || target == key || !takesHandshakeDetour(body) || usable(target, 0) != nil {
+			dropped = append(dropped, subscription.DroppedLink{Tag: e.tag, Field: buildHandshakeDetourField, Target: e.want.tag})
+			continue
+		}
+		e.handshake = target
 	}
 
 	var out []PastedSingboxNode

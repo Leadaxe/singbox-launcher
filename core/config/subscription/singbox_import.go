@@ -117,7 +117,7 @@ type DroppedLink struct {
 
 // ParsePastedSingboxBody — ParseSingboxBody для текста, который вставил человек:
 // detour и handshake_detour на сервер, которого в тексте нет, или на себя убираются
-// до разбора (docs/PARSING_PRINCIPLES.md §11.1). Группа — не сервер; detour на прямой
+// до разбора (docs/PARSING_PRINCIPLES.md §11.1), как и ссылка, замкнувшая кольцо. Группа — не сервер; detour на прямой
 // выход из того же текста остаётся. У подписки такая запись по-прежнему не ложится.
 func ParsePastedSingboxBody(body string, kind BodyKind) (*SingboxImportResult, []DroppedLink, error) {
 	configs, err := normalizeSingboxBodyToConfigs(body, kind)
@@ -146,17 +146,33 @@ func ParsePastedSingboxBody(body string, kind BodyKind) (*SingboxImportResult, [
 				dropped = append(dropped, DroppedLink{Tag: tag, Field: field, Target: target})
 			}
 		}
+		// Кольцо detour размыкается на ссылке, которая его замкнула.
+		byTag := make(map[string]map[string]interface{}, len(entries))
+		for _, e := range entries {
+			if tag := mapString(e, "tag"); tag != "" && byTag[tag] == nil {
+				byTag[tag] = e
+			}
+		}
+		broken := map[string]struct{}{}
+		findDetourCycleEdges(entries, byTag, broken, map[string]struct{}{})
+		for _, e := range entries {
+			tag := mapString(e, "tag")
+			if _, closes := broken[tag]; closes && mapString(e, "detour") != "" {
+				dropped = append(dropped, DroppedLink{Tag: tag, Field: "detour", Target: strings.TrimSpace(mapString(e, "detour"))})
+				delete(e, "detour")
+			}
+		}
 	}
 	res, err := ParseNodesFromSingboxConfigs(configs, nil)
 	return res, dropped, err
 }
 
-// DetourRejects — серверы вставки, которые не легли из-за своей цепочки detour:
-// кольцо или звено, которое не разобралось.
+// DetourRejects — серверы вставки, которые не легли, потому что не разобралось
+// звено их цепочки detour.
 func (r *SingboxImportResult) DetourRejects() []jsonRejectedRecord {
 	var out []jsonRejectedRecord
 	for _, rec := range r.RejectedRecords() {
-		if rec.Code == WarnDetourCycleBroken || rec.Code == WarnDetourTargetMissing {
+		if rec.Code == WarnDetourTargetMissing {
 			out = append(out, rec)
 		}
 	}
