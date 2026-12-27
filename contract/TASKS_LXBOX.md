@@ -12446,3 +12446,28 @@ WARP: некоторые сети обрывают соединение, нач�
 Кейсы: `node_build/handshake_warmup_core_rc14`, `_core_rc13`, `_core_unknown`;
 `successor/handshake_detour_warmup`. Ядро rc.14 ещё не вышло: ключ сверен с исходниками
 ядра (36a27bf1a), на выпущенном ядре не проверен.
+
+## 272. Контракт 1.1.278 — узел `masque-client`, вписанный сразу в форме ядра 1.15 (27.12.2026)
+
+Решение ai PM 27.12.2026, SPEC 217 §8. Человек вставляет узел в форме, которую ядро 1.15
+описывает в своей документации, а приложения отвечали «неизвестный тип».
+
+1. `registry/protocols/masque-client.json`, `kind: endpoint`, вход `singbox`. Тело хранится и
+   показывается дословно; ключ без описания проходит по `*`. В схему `masque` узел не
+   переводится, `on_demand` не дописывается.
+2. Обязательны `server` и `server_port`, а рядом с `profile` ещё `private_key`, `public_key` и
+   `address`: без них ядро отвергает весь конфиг. Ключи WARP без `profile` и `version: 1` рядом
+   с ним снимаются как поле, чужой `profile` снимает узел.
+3. Ядру младше `min_core` и ядру неизвестной версии узел не пишется
+   (`masque_core_unsupported`), остальной конфиг работает. Новый признак
+   `on_core_unsupported.unknown_version`: без него неизвестная версия узел не снимает.
+4. `handshake_detour` и `handshake_detour_warmup` — те же правила, что у `masque`, в ключах
+   новой формы: `version` 1 и 2 вместо `vhttp`, `address` вместо `ipv6`. Новый оператор
+   условия `not_matches`: ни значение, ни один элемент списка не совпали.
+5. Ссылка `masque://` есть у узла, который старой формой выразим без потерь.
+6. Запись схемы `masque` и её `successor` не менялись: узлы, которые хранятся в старой
+   форме, собираются как раньше.
+
+Кейсы: `body/singbox/masque_client_single`, `_in_config`, `_no_profile`, `_invalid`;
+`node_build/masque_client_core_rc6`, `_core_114`, `_core_unknown`, `_detour`, `_handshake`,
+`_handshake_conflicts`.

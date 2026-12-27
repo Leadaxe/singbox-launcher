@@ -506,7 +506,7 @@ func loadWarningCodes(t *testing.T) map[string]bool {
 // что у загрузчика в core/config/registry): появление новой схемы должно быть
 // осознанным, а не подхватываться обходом каталога молча.
 var registryProtocolSchemes = []string{
-	"anytls", "chain", "http", "hysteria", "hysteria2", "masque",
+	"anytls", "chain", "http", "hysteria", "hysteria2", "masque", "masque-client",
 	"naive", "openconnect", "openvpn-client", "shadowsocks", "socks", "ssh", "tailscale",
 	"trojan", "trusttunnel", "tuic", "vless", "vmess", "wireguard",
 }

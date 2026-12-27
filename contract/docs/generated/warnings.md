@@ -946,6 +946,8 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
   - [`server_ports`](protocols/hysteria2.md#body-server-ports) — conflicts with `realm` → removed
 - [`masque`](protocols/masque.md)
   - [`sni`](protocols/masque.md#body-sni) — conflicts with `tls.server_name` → removed
+- [`masque-client`](protocols/masque-client.md)
+  - [`version`](protocols/masque-client.md#body-version) — conflicts with `profile` when `version` is `1` → removed
 - [`openconnect`](protocols/openconnect.md)
   - [`tls.certificate_authority_path`](protocols/openconnect.md#body-tls-certificate-authority-path) — conflicts with `tls.certificate_authority` → removed
   - [`tls.client_certificate_path`](protocols/openconnect.md#body-tls-client-certificate-path) — conflicts with `tls.client_certificate` → removed
@@ -1020,6 +1022,12 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`masque`](protocols/masque.md)
   - [`private_key`](protocols/masque.md#body-private-key) — the value does not fit the field → node dropped
   - [`public_key`](protocols/masque.md#body-public-key) — the value does not fit the field → node dropped
+- [`masque-client`](protocols/masque-client.md)
+  - [`address`](protocols/masque-client.md#body-address) — required and missing → node dropped
+  - [`private_key`](protocols/masque-client.md#body-private-key) — the value does not fit the field → node dropped
+  - [`public_key`](protocols/masque-client.md#body-public-key) — the value does not fit the field → node dropped
+  - [`server`](protocols/masque-client.md#body-server) — required and missing → node dropped
+  - [`server_port`](protocols/masque-client.md#body-server-port) — required and missing → node dropped
 - [`naive`](protocols/naive.md)
   - [`tls`](protocols/naive.md#body-tls) — required and missing → node dropped
 - [`openconnect`](protocols/openconnect.md)
@@ -1073,6 +1081,9 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`masque`](protocols/masque.md)
   - [`private_key`](protocols/masque.md#body-private-key) — set without `public_key` → removed
   - [`public_key`](protocols/masque.md#body-public-key) — set without `private_key` → removed
+- [`masque-client`](protocols/masque-client.md)
+  - [`private_key`](protocols/masque-client.md#body-private-key) — set without `profile` → removed
+  - [`public_key`](protocols/masque-client.md#body-public-key) — set without `profile` → removed
 - [`openconnect`](protocols/openconnect.md)
   - [`tls.client_certificate_path`](protocols/openconnect.md#body-tls-client-certificate-path) — set without `tls.client_key_path` (unless `tls.client_key` is set) → removed
   - [`tls.client_key_path`](protocols/openconnect.md#body-tls-client-key-path) — set without `tls.client_certificate_path` (unless `tls.client_certificate` is set) → removed
@@ -1280,6 +1291,12 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
   - [`handshake_detour`](protocols/masque.md#body-handshake-detour) — conflicts with `server` when `server` matches `:` → node dropped
   - [`handshake_detour`](protocols/masque.md#body-handshake-detour) — conflicts with `server` when `server` matches `:` (unless `ipv6` is set) → node dropped
   - [`handshake_detour`](protocols/masque.md#body-handshake-detour) — conflicts with `vhttp` when `vhttp` is `h2` → node dropped
+- [`masque-client`](protocols/masque-client.md)
+  - [`handshake_detour`](protocols/masque-client.md#body-handshake-detour) — conflicts with `detour` → node dropped
+  - [`handshake_detour`](protocols/masque-client.md#body-handshake-detour) — conflicts with `server` when `server` matches `:` → node dropped
+  - [`handshake_detour`](protocols/masque-client.md#body-handshake-detour) — conflicts with `server` when `server` matches `:` → node dropped
+  - [`handshake_detour`](protocols/masque-client.md#body-handshake-detour) — conflicts with `type` when `profile` is none of `cloudflare` → node dropped
+  - [`handshake_detour`](protocols/masque-client.md#body-handshake-detour) — conflicts with `version` when `version` is one of `1`, `2` → node dropped
 
 <a id="handshake_detour_core_unsupported"></a>
 ### handshake_detour_core_unsupported
@@ -1299,6 +1316,8 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 
 - [`masque`](protocols/masque.md)
   - [`handshake_detour`](protocols/masque.md#body-handshake-detour) — the core does not know the field → node dropped
+- [`masque-client`](protocols/masque-client.md)
+  - [`handshake_detour`](protocols/masque-client.md#body-handshake-detour) — the core does not know the field → node dropped
 
 <a id="handshake_detour_unavailable"></a>
 ### handshake_detour_unavailable
@@ -1318,6 +1337,8 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 
 - [`masque`](protocols/masque.md)
   - [`handshake_detour`](protocols/masque.md#body-handshake-detour) — the field came in the body of an incoming node → node dropped
+- [`masque-client`](protocols/masque-client.md)
+  - [`handshake_detour`](protocols/masque-client.md#body-handshake-detour) — the field came in the body of an incoming node → node dropped
 
 <a id="hysteria2_server_ports_item_invalid"></a>
 ### hysteria2_server_ports_item_invalid
@@ -2897,6 +2918,11 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
   - [`mtu`](protocols/masque.md#body-mtu) — the value does not fit the field → removed
   - [`profile`](protocols/masque.md#body-profile) — the value does not fit the field → removed
   - [`sni`](protocols/masque.md#body-sni) — the value does not fit the field → removed
+- [`masque-client`](protocols/masque-client.md)
+  - [`http2_connect_mode`](protocols/masque-client.md#body-http2-connect-mode) — the value does not fit the field → removed
+  - [`mtu`](protocols/masque-client.md#body-mtu) — the value does not fit the field → removed
+  - [`profile`](protocols/masque-client.md#body-profile) — the value does not fit the field → node dropped
+  - [`version`](protocols/masque-client.md#body-version) — the value does not fit the field → removed
 - [`multiplex`](protocols/_multiplex.md)
   - [`brutal.down_mbps`](protocols/_multiplex.md#body-brutal-down-mbps) — the value does not fit the field → removed
   - [`brutal.up_mbps`](protocols/_multiplex.md#body-brutal-up-mbps) — the value does not fit the field → removed

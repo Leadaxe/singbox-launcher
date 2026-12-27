@@ -1,0 +1,74 @@
+{
+  "_": "handshake_detour, который ядро отвергает у новой формы: version 2, нет profile, server IPv6 без своего IPv6 (1.1.278).",
+  "core": "1.15.0-lx.1-rc.14",
+  "sources": [
+    {
+      "kind": "server",
+      "tag": "h2",
+      "enabled": true,
+      "body": {
+        "type": "masque-client",
+        "server": "192.0.2.44",
+        "server_port": 443,
+        "profile": "cloudflare",
+        "private_key": "MHcCAQEEIB5oxGzgOdLvTY2aAbRsyJslxnlvPpOzLR076h3cgsncoAoGCCqGSM49AwEHoUQDQgAEDQBTbtpEikpJDklVHdnMhgIR8YatYDJLUILDQWGdwBbqaLiKKiuawVQz6MIaHr0I/4mNM/TfUUnoENKv9qZEWw==",
+        "public_key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEDQBTbtpEikpJDklVHdnMhgIR8YatYDJLUILDQWGdwBbqaLiKKiuawVQz6MIaHr0I/4mNM/TfUUnoENKv9qZEWw==",
+        "address": [
+          "172.16.0.2/32",
+          "2001:db8::2/128"
+        ],
+        "version": 2
+      },
+      "handshake_detour": {
+        "tag": "de"
+      }
+    },
+    {
+      "kind": "server",
+      "tag": "plain",
+      "enabled": true,
+      "body": {
+        "type": "masque-client",
+        "server": "192.0.2.44",
+        "server_port": 443,
+        "address": [
+          "172.16.0.2/32",
+          "2001:db8::2/128"
+        ]
+      },
+      "handshake_detour": {
+        "tag": "de"
+      }
+    },
+    {
+      "kind": "server",
+      "tag": "no6",
+      "enabled": true,
+      "body": {
+        "type": "masque-client",
+        "server": "2001:db8::44",
+        "server_port": 443,
+        "profile": "cloudflare",
+        "private_key": "MHcCAQEEIB5oxGzgOdLvTY2aAbRsyJslxnlvPpOzLR076h3cgsncoAoGCCqGSM49AwEHoUQDQgAEDQBTbtpEikpJDklVHdnMhgIR8YatYDJLUILDQWGdwBbqaLiKKiuawVQz6MIaHr0I/4mNM/TfUUnoENKv9qZEWw==",
+        "public_key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEDQBTbtpEikpJDklVHdnMhgIR8YatYDJLUILDQWGdwBbqaLiKKiuawVQz6MIaHr0I/4mNM/TfUUnoENKv9qZEWw==",
+        "address": [
+          "172.16.0.2/32"
+        ]
+      },
+      "handshake_detour": {
+        "tag": "de"
+      }
+    },
+    {
+      "kind": "server",
+      "tag": "de",
+      "enabled": true,
+      "body": {
+        "type": "trojan",
+        "server": "example-1.com",
+        "server_port": 443,
+        "password": "testpass123"
+      }
+    }
+  ]
+}
