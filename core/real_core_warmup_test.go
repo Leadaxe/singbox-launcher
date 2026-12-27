@@ -35,7 +35,7 @@ func TestRealCoreHandshakeWarmup(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, version := range []string{constants.RequiredCoreVersion, constants.PreviewCoreVersion} {
-		knows := version == constants.PreviewCoreVersion && version != "1.15.0-lx.1-rc.13"
+		knows := version == constants.PreviewCoreVersion
 		t.Run(version, func(t *testing.T) {
 			l := newRealCoreLauncher(t)
 			installRealCore(t, l.ac, version)

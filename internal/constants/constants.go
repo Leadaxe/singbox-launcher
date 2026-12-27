@@ -204,7 +204,7 @@ const RequiredCoreVersion = "1.14.11-lx.61"
 
 // PreviewCoreVersion — the core of the next line a person may choose for this
 // computer at their own risk. Builds do not carry it, machines are not offered it.
-const PreviewCoreVersion = "1.15.0-lx.1-rc.13"
+const PreviewCoreVersion = "1.15.0-lx.1-rc.14"
 
 // AppVersion — git describe output. Set by build scripts via -ldflags.
 //
