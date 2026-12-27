@@ -621,7 +621,11 @@ func (s *Server) groupAdd(w http.ResponseWriter, r *http.Request, acc stateAcces
 		if err != nil {
 			return change{}, err
 		}
-		return change{out: map[string]any{"group": group}, summary: fmt.Sprintf("groups: +1 %q", group.Tag), changed: true}, nil
+		out := map[string]any{"group": group}
+		if note := stateedit.ReadyFoldNote(st, group.Members); note != "" {
+			out["note"] = note
+		}
+		return change{out: out, summary: fmt.Sprintf("groups: +1 %q", group.Tag), changed: true}, nil
 	})
 }
 

@@ -27,8 +27,11 @@ func TestFoldRuleTargets(t *testing.T) {
 			t.Errorf("%s: offered %q", mode, got)
 		}
 		c := RuleTargetChoices(m)["Work group"]
-		if !c.Head || c.Branch != "01WORK" || !strings.HasSuffix(c.Detail, "· 2 · Work") {
+		if !c.Head || c.Branch != "01WORK" || c.Display != "Work" || !strings.HasSuffix(c.Detail, "· 2 · Work group") {
 			t.Errorf("%s: choice = %+v", mode, c)
+		}
+		if _, ok := FinalTargetChoices(m)["Work group"]; ok {
+			t.Errorf("%s: Default direction shows the group as a folder", mode)
 		}
 		for _, tag := range FinalTargetOptions(m) {
 			if tag == "Work group" {

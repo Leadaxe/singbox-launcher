@@ -118,7 +118,8 @@ func TestFoldGroupIsATarget(t *testing.T) {
 				t.Fatalf("rules lead to %v and %v; config: %s", cfg.ruleTo("warp.example"), cfg.ruleTo("team.example"), cfg.tags())
 			}
 
-			// Помощница видит группу и не заводит вторую.
+			// Помощница видит группу; новая из той же папки создаётся, и ответ называет
+			// готовую.
 			listed, _ := json.Marshal(a.call("GET", "/state/groups", "", http.StatusOK)["groups"])
 			for _, part := range []string{`"tag":"WARP"`, `"tag":"Team"`, `"mode":"` + mode + `"`, `"servers":2`} {
 				if !strings.Contains(string(listed), part) {
@@ -127,7 +128,10 @@ func TestFoldGroupIsATarget(t *testing.T) {
 			}
 			folders := a.call("GET", "/state/folders", "", http.StatusOK)["folders"].([]any)
 			id := folders[0].(map[string]any)["id"].(string)
-			a.call("POST", "/state/groups", `{"tag":"Auto WARP","members":[{"type":"folder","folder_id":"`+id+`"}]}`, http.StatusConflict)
+			second := a.call("POST", "/state/groups", `{"tag":"Auto WARP","members":[{"type":"folder","folder_id":"`+id+`"}]}`, http.StatusOK)
+			if note, _ := second["note"].(string); !strings.Contains(note, `"WARP"`) {
+				t.Errorf("the ready group is not named: %v", second)
+			}
 			a.call("DELETE", "/state/groups?tag=WARP", "", http.StatusConflict)
 
 			// Замену ставить некуда — менять нечего.

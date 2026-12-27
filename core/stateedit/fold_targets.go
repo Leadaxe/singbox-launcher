@@ -154,18 +154,18 @@ func foldGroupRefusal(st *state.State, tag string) error {
 		v.Tag, quoted(state.SourceKind(v.Replaces.Kind), v.Replaces.Name), containerPath(v.Replaces.Kind), v.Replaces.ID)
 }
 
-// sameAsFold — новая группа из одного источника целиком, который уже показан
-// группой: вторая такая же не нужна.
-func sameAsFold(st *state.State, members []state.NodeLink) error {
+// ReadyFoldNote — заметка к новой группе из одного источника целиком, который уже
+// показан группой: готовая годится целью сама. Пусто — сказать нечего.
+func ReadyFoldNote(st *state.State, members []state.NodeLink) string {
 	if len(members) != 1 || members[0].Filter != "" ||
 		members[0].Type != configtypes.LinkTypeFolder && members[0].Type != configtypes.LinkTypeSubscription {
-		return nil
+		return ""
 	}
 	for _, v := range FoldGroups(st) {
-		if v.Replaces.ID == members[0].FolderID {
-			return conflictErr("%s is already shown as one group: use %s as the target of a rule or a DNS server; its mode is set with PATCH %s%s, field replace. Nothing was changed",
-				quoted(state.SourceKind(v.Replaces.Kind), v.Replaces.Name), fmt.Sprintf("%q", v.Tag), containerPath(v.Replaces.Kind), v.Replaces.ID)
+		if v.Enabled && v.Replaces.ID == members[0].FolderID {
+			return fmt.Sprintf("%s is already shown as one group %q with the same servers (mode %s): a rule or a DNS server can lead to it too",
+				quoted(state.SourceKind(v.Replaces.Kind), v.Replaces.Name), v.Tag, v.Replaces.Mode)
 		}
 	}
-	return nil
+	return ""
 }

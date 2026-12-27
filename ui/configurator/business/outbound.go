@@ -358,6 +358,13 @@ func FinalTargetChoices(model *wizardmodels.WizardModel) map[string]DetourChoice
 	// Принимаемое сборкой шире предложенного: выбранный раньше свой сервер
 	// остаётся в конфиге, поэтому опции — цели правил, а не FinalTargetOptions.
 	options, choices, selected := GetRuleTargetOptions(model), RuleTargetChoices(model), model.SelectedFinalOutbound
+	// Группу источника этот список показывает, только если её назвало опцией
+	// Направление, — среди Направлений и под её именем.
+	for tag, c := range choices {
+		if c.Head {
+			delete(choices, tag)
+		}
+	}
 	if !lostFinalTarget(model, options, selected) {
 		return choices
 	}

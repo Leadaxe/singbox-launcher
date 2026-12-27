@@ -197,7 +197,8 @@ func RuleTargetChoices(model *wizardmodels.WizardModel) map[string]DetourChoice 
 	}
 	for _, t := range FoldRuleTargets(model) {
 		// Последней: имя группы сборка раздаёт раньше имён узлов.
-		choices[t.Tag] = DetourChoice{Label: t.Tag, Kind: DetourKindFolder, Display: t.Tag, Head: true,
+		name := foldTargetName(t)
+		choices[t.Tag] = DetourChoice{Label: name, Kind: DetourKindFolder, Display: name, Head: true,
 			Detail: foldTargetDetail(t), Branch: t.Source.ID, BranchTitle: SourceDisplayName(*t.Source)}
 	}
 	return choices

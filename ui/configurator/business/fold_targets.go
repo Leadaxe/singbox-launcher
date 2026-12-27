@@ -35,8 +35,17 @@ func FoldRuleTargets(model *wizardmodels.WizardModel) []FoldRuleTarget {
 	return out
 }
 
+// foldTargetName — имя в строке и в закрытом поле: выбирают саму папку, а имя её
+// группы бывает вида «3:select».
+func foldTargetName(t FoldRuleTarget) string {
+	if name := strings.TrimSpace(SourceDisplayName(*t.Source)); name != "" {
+		return name
+	}
+	return t.Tag
+}
+
 // foldTargetDetail — вид группы справа: режим и число серверов, как у авто-группы;
-// источник, который зовётся иначе, назван следом.
+// имя группы — следом, если источник зовётся иначе.
 func foldTargetDetail(t FoldRuleTarget) string {
 	r := t.Source.Replace
 	mark, mode := icons.MarkManual, "selector" // l10n-exempt: group type, as in the Servers list
@@ -51,8 +60,8 @@ func foldTargetDetail(t FoldRuleTarget) string {
 		mode = "selector + auto" // l10n-exempt: group type
 	}
 	detail := mark + " " + mode + " · " + strconv.Itoa(stateedit.FoldServers(t.Source))
-	if name := SourceDisplayName(*t.Source); name != "" && name != t.Tag {
-		detail += " · " + name
+	if foldTargetName(t) != t.Tag {
+		detail += " · " + t.Tag
 	}
 	return detail
 }
