@@ -47,6 +47,7 @@ const (
 	// Редактор JSON ниже этого не сжимается: на низком экране прокручивается
 	// вся вкладка (sourceJSONTabContent).
 	sourceEditJSONMinH     float32 = 200
+	sourceEditPreviewMinH  float32 = 200 // списка узлов — так же
 	sourceEditJSONAddsMinH float32 = 100
 )
 
@@ -110,6 +111,12 @@ func uriEntryMinHeightFor(p *wizardmodels.Source) float32 {
 func sourceJSONTabContent(top []fyne.CanvasObject, editor, below, buttons fyne.CanvasObject) fyne.CanvasObject {
 	return container.NewBorder(nil, buttons, nil, nil,
 		fynewidget.NewFillScroll(container.NewVBox(top...), editor, below, sourceEditJSONMinH))
+}
+
+// sourcePreviewTabContent — вкладка Preview: объявление провайдера бывает длинным,
+// оно показано целиком и прокручивается вместе со списком узлов.
+func sourcePreviewTabContent(top, list fyne.CanvasObject) fyne.CanvasObject {
+	return fynewidget.NewFillScroll(top, list, nil, sourceEditPreviewMinH)
 }
 
 // showSourceEditWindow opens Settings | Preview | JSON for one proxy source (SPEC 026).
@@ -1362,7 +1369,7 @@ func showSourceEditWindowAt(
 	// Внешнего ScrollGutter нет (обкатка заход 3): полосу прокрутки рисует сам
 	// widget.List поверх своих строк, а отступ справа складывался с ней и
 	// отодвигал весь список от края на двойную ширину.
-	previewBox := container.NewBorder(previewTop, nil, nil, nil, previewListHost)
+	previewBox := sourcePreviewTabContent(previewTop, previewListHost)
 
 	previewRefreshSeq := 0
 	// fetchInProgress: предохранитель от двойного клика "Fetch now" пока

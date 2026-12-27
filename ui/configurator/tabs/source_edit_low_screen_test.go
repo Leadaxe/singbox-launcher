@@ -29,11 +29,16 @@ func TestSourceEditFitsLowScreen(t *testing.T) {
 	apply, save := widget.NewButton("Apply", nil), widget.NewButton("Save", nil)
 	settings := container.NewVScroll(widget.NewLabel(strings.Repeat("row\n", 80)))
 	settings.SetMinSize(fyne.NewSize(0, sourceEditSettingsScrollMinH))
+	announce := widget.NewLabel(strings.Repeat("The provider says something long. ", 200))
+	announce.Wrapping = fyne.TextWrapWord
+	nodes := widget.NewList(func() int { return 50 }, func() fyne.CanvasObject { return widget.NewLabel("node") }, func(int, fyne.CanvasObject) {})
+	preview := sourcePreviewTabContent(container.NewVBox(announce), container.NewStack(nodes))
 	tabs := container.NewAppTabs(
+		container.NewTabItem("Preview", preview),
 		container.NewTabItem("Settings", settings),
 		container.NewTabItem("JSON", sourceJSONTabContent([]fyne.CanvasObject{hint, status}, editor,
 			container.NewVBox(widget.NewLabel("Added"), adds), container.NewHBox(apply, layout.NewSpacer()))))
-	tabs.SelectIndex(1)
+	tabs.SelectIndex(2)
 	win := test.NewTempWindow(t, container.NewBorder(nil, container.NewHBox(layout.NewSpacer(), save), nil, nil, tabs))
 	win.SetPadded(true)
 	win.Resize(lowScreen)
@@ -52,6 +57,11 @@ func TestSourceEditFitsLowScreen(t *testing.T) {
 	if editor.Size().Height < sourceEditJSONMinH {
 		t.Errorf("the editor is squeezed to %v", editor.Size().Height)
 	}
+	tabs.SelectIndex(0)
+	if y := bottom(save); y > lowScreen.Height || nodes.Size().Height < sourceEditPreviewMinH || preview.Size().Height > lowScreen.Height {
+		t.Errorf("Preview: Save ends at %v, the list has %v, the tab %v", y, nodes.Size().Height, preview.Size().Height)
+	}
+	tabs.SelectIndex(2)
 	win.Resize(fyne.NewSize(880, 1200))
 	if editor.Size().Height < 500 {
 		t.Errorf("the editor does not take the height of a tall window: %v", editor.Size().Height)
