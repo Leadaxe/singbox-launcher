@@ -218,7 +218,7 @@ const PreviewCoreVersion = "1.15.0-lx.1-rc.14"
 // HEAD. See docs/RELEASE_PROCESS.md §5.2.
 var (
 	AppVersion          = "v-local-test"
-	RequiredTemplateRef = "2001e6cfc9c959dfadcd4a8a70dc05725874ffed"
+	RequiredTemplateRef = "ccebf5e2087e840c1c513d2880112b90cde6645c"
 )
 
 // GetMyBranch возвращает ветку репозитория для загрузки ассетов, у которых нет
