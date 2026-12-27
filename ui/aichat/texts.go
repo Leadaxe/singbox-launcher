@@ -26,15 +26,16 @@ const (
 	deleteChatText = "It will disappear from this computer. On the server the conversation is kept for up to 30 days after the last message."                                                                                                                                             // l10n-key
 	turnOffText    = "All conversations are removed from this device. On the server the conversations and the assistant's short notes about them are kept for up to 30 days. Your promo code can be entered again on any device, but the assistant will not remember past conversations." // l10n-key
 
-	lxBoxStaysText    = "The L×Box chat stays."                                                                                                                                           // l10n-key
-	lxBoxAboutText    = "News come here. Write if you have a question, an idea or something does not work."                                                                               // l10n-key
-	writeConsentText  = "Your messages will be sent to the L×Box server."                                                                                                                 // l10n-key
-	stopLettersText   = "No more answers will come. The messages stay on this computer; on the server they are kept for up to 30 days. To write again, you will need to agree once more." // l10n-key
-	turnOffOwnText    = "All conversations are removed from this device. On the server the conversations and the assistant's short notes about them are kept for up to 30 days."          // l10n-key
-	removeKeyOffText  = "Without the key the AI chat turns off and all conversations are erased from this device. On the server they are kept for up to 30 days."                         // l10n-key
-	noLinkOutsideText = "No connection to %s directly, without the VPN. The VPN does not carry the launcher now: turn on “Enable TUN” in the Configurator settings."                      // l10n-key
-	outsideAdviceText = "The VPN does not carry the launcher now: turn on “Enable TUN” in the Configurator settings."                                                                     // l10n-key
-	asksFirstText     = "Your own model will ask before every change. You can change this in the chat settings."                                                                          // l10n-key
+	lxBoxStaysText       = "The L×Box chat stays."                                                                                                                                           // l10n-key
+	lxBoxAboutText       = "News come here. Write if you have a question, an idea or something does not work."                                                                               // l10n-key
+	writeConsentText     = "Your messages will be sent to the L×Box server."                                                                                                                 // l10n-key
+	stopLettersText      = "No more answers will come. The messages stay on this computer; on the server they are kept for up to 30 days. To write again, you will need to agree once more." // l10n-key
+	turnOffOwnText       = "All conversations are removed from this device. On the server the conversations and the assistant's short notes about them are kept for up to 30 days."          // l10n-key
+	removeKeyOffText     = "Without the key the AI chat turns off and all conversations are erased from this device. On the server they are kept for up to 30 days."                         // l10n-key
+	removeAddressOffText = "Without this address the AI chat turns off and all conversations are erased from this device. On the server they are kept for up to 30 days."                    // l10n-key
+	noLinkOutsideText    = "No connection to %s directly, without the VPN. The VPN does not carry the launcher now: turn on “Enable TUN” in the Configurator settings."                      // l10n-key
+	outsideAdviceText    = "The VPN does not carry the launcher now: turn on “Enable TUN” in the Configurator settings."                                                                     // l10n-key
+	asksFirstText        = "Your own model will ask before every change. You can change this in the chat settings."                                                                          // l10n-key
 
 	bypassOnText   = "The assistant does everything below without asking. It still asks before deleting data, stopping the VPN or changing a remote machine."                                       // l10n-key
 	bypassOffText  = "The assistant does what is on below without asking. It asks in the chat about the rest."                                                                                      // l10n-key

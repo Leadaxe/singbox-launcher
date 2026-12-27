@@ -1,8 +1,16 @@
 # Release Notes
 
-Полный черновик следующего релиза: [docs/release_notes/upcoming.md](docs/release_notes/upcoming.md) · последний релиз — [v2.5.2](docs/release_notes/2-5-2.md)
+Полный черновик следующего релиза: [docs/release_notes/upcoming.md](docs/release_notes/upcoming.md) · последний релиз — [v2.5.3](docs/release_notes/2-5-3.md)
 
 ---
+
+### Выжимка (RU) — v2.5.3
+
+Выпуск после v2.5.2, **ядро прежнее, `sing-box-lx 1.14.11-lx.61`**, контракт 1.1.277 (был 1.1.276). **WARP по MASQUE:** новый сервер получает имя сайта, привычного в вашей стране, автоматическая настройка пробует до 15 серверов вместо 10. **AI-чат:** свой адрес модели можно подключить без ключа. **Исправлено:** кнопки внизу окна сервера больше не уходят за край низкого экрана. Полный список: [2-5-3.md](docs/release_notes/2-5-3.md).
+
+### Highlights (EN) — v2.5.3
+
+A release after v2.5.2, **core `sing-box-lx 1.14.11-lx.61`, as before**, contract 1.1.277 (was 1.1.276). **WARP over MASQUE:** a new server gets the name of a website usual in your country, the automatic setup tries up to 15 servers instead of 10. **AI chat:** a custom address of a model works without a key. **Fixed:** the buttons at the bottom of a server window no longer go below the edge of a low screen. Full list: [2-5-3.md](docs/release_notes/2-5-3.md).
 
 ### Выжимка (RU) — v2.5.2
 

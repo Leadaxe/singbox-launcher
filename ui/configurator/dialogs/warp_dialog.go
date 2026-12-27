@@ -341,8 +341,8 @@ func newWarpMasqueSection() *warpMasqueSection {
 	// Пустой sni → ядро подставляет consumer-masque.cloudflareclient.com, туннель
 	// встаёт, но данные не идут (DPI глушит фирменный SNI). Дефолт обязателен —
 	// как у masquerade-домена в WG-секции выше.
-	sni := widget.NewSelectEntry(warp.MasqueSNIPool)
-	sni.SetText(warp.RandomMasqueSNI(nil))
+	sni := widget.NewSelectEntry(warp.MasqueSNINames())
+	sni.SetText(warp.DefaultMasqueSNI())
 	randSNIBtn := randomButton(func() { sni.SetText(warp.RandomMasqueSNI(nil)) })
 
 	idle := numEntry("")

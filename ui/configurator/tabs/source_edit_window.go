@@ -43,12 +43,12 @@ const (
 
 // Min heights for Source Edit dialog tab bodies (child window; do not use main window canvas before Show).
 const (
-	sourceEditSettingsScrollMinH float32 = 260
-	sourceEditJSONScrollMinH     float32 = 380
-	// С полем «добавит сборка» высота делится между ним и редактором: окно
-	// не должно вырасти от второго поля.
-	sourceEditJSONWithAddsMinH float32 = 240
-	sourceEditJSONAddsMinH     float32 = 100
+	sourceEditSettingsScrollMinH float32 = 200
+	// Редактор JSON ниже этого не сжимается: на низком экране прокручивается
+	// вся вкладка (sourceJSONTabContent).
+	sourceEditJSONMinH     float32 = 200
+	sourceEditPreviewMinH  float32 = 200 // списка узлов — так же
+	sourceEditJSONAddsMinH float32 = 100
 )
 
 // previewNodeCap — сколько узлов вкладка JSON выводит текстом.
@@ -106,6 +106,19 @@ func uriEntryMinHeightFor(p *wizardmodels.Source) float32 {
 	return 60
 }
 
+// sourceJSONTabContent — вкладка JSON: редактор занимает свободную высоту, кнопки
+// вкладки видны всегда, длинные пояснения прокручиваются вместе с ним.
+func sourceJSONTabContent(top []fyne.CanvasObject, editor, below, buttons fyne.CanvasObject) fyne.CanvasObject {
+	return container.NewBorder(nil, buttons, nil, nil,
+		fynewidget.NewFillScroll(container.NewVBox(top...), editor, below, sourceEditJSONMinH))
+}
+
+// sourcePreviewTabContent — вкладка Preview: объявление провайдера бывает длинным,
+// оно показано целиком и прокручивается вместе со списком узлов.
+func sourcePreviewTabContent(top, list fyne.CanvasObject) fyne.CanvasObject {
+	return fynewidget.NewFillScroll(top, list, nil, sourceEditPreviewMinH)
+}
+
 // showSourceEditWindow opens Settings | Preview | JSON for one proxy source (SPEC 026).
 //
 // Открывает СТРОКУ КОРНЯ (папку, подписку, узел). Узел внутри контейнера
@@ -117,7 +130,7 @@ func showSourceEditWindow(
 	sourceIndex int,
 	shortLabel string,
 ) {
-	showSourceEditWindowAt(presenter, guiState, parent, sourceIndex, wizardmodels.NodeLink{}, shortLabel)
+	showSourceEditWindowAt(presenter, guiState, parent, sourceIndex, wizardmodels.NodeLink{}, shortLabel, nil)
 }
 
 // OpenSourceEditorByTag открывает окно правки корневого источника с тегом
@@ -153,6 +166,7 @@ func showSourceEditWindowForNode(
 	parent fyne.Window,
 	link wizardmodels.NodeLink,
 	shortLabel string,
+	onClosed func(),
 ) {
 	if presenter == nil {
 		return
@@ -161,7 +175,7 @@ func showSourceEditWindowForNode(
 	if idx < 0 {
 		return
 	}
-	showSourceEditWindowAt(presenter, guiState, parent, idx, link, shortLabel)
+	showSourceEditWindowAt(presenter, guiState, parent, idx, link, shortLabel, onClosed)
 }
 
 // showSourceEditWindowAt — общая реализация. Пустой nodeLink означает «окно
@@ -173,6 +187,7 @@ func showSourceEditWindowAt(
 	sourceIndex int,
 	nodeLink wizardmodels.NodeLink,
 	shortLabel string,
+	onClosed func(),
 ) {
 	if presenter == nil {
 		return
@@ -182,8 +197,11 @@ func showSourceEditWindowAt(
 		w.RequestFocus()
 		return
 	}
-	if w := presenter.OpenViewWindow(); w != nil {
-		w.RequestFocus()
+	// Окно сервера из состава открывается поверх окна своей подписки или папки
+	// (вкладка Preview); то ждёт его закрытия.
+	over := presenter.OpenViewWindow()
+	if over != nil && (over != parent || strings.TrimSpace(nodeLink.Tag) == "") {
+		over.RequestFocus()
 		return
 	}
 	presenter.MergeGUIToModel()
@@ -284,8 +302,23 @@ func showSourceEditWindowAt(
 		}
 		fynetooltip.DestroyWindowToolTipLayer(win.Canvas())
 		presenter.ClearViewWindow()
+		if over != nil {
+			presenter.SetViewWindow(over)
+		}
 		presenter.UpdateChildOverlay()
+		if onClosed != nil {
+			onClosed()
+		}
 	})
+	// busyWithNode — поверх этого окна открыто окно сервера: оно и выходит вперёд, а
+	// это окно до его закрытия не записывают и не закрывают.
+	busyWithNode := func() bool {
+		if w := presenter.OpenViewWindow(); w != nil && w != win {
+			w.RequestFocus()
+			return true
+		}
+		return false
+	}
 
 	// SPEC 117 (Т4): рабочий буфер окна — deep-copy canonical state.Source.
 	// Widget'ы мутируют копию; Save записывает её в m.Sources[sourceIndex]
@@ -1012,6 +1045,13 @@ func showSourceEditWindowAt(
 	handshakeUI := newHandshakeBlock(win, presenter.GroupNowDirect, func(link *wizardmodels.NodeLink) {
 		scratch.HandshakeDetour = link
 		refreshHandshake()
+	}, func(on bool) {
+		if err := writeHandshakeWarmup(&scratch.Node, on); err != nil {
+			dialog.ShowError(err, win)
+			refreshHandshake()
+			return
+		}
+		afterFormWrite()
 	})
 	refreshHandshake = func() {
 		folderID := ""
@@ -1141,6 +1181,7 @@ func showSourceEditWindowAt(
 			detourBlock()
 			refreshHandshake()
 			settingsContent.Add(handshakeUI.content)
+			settingsContent.Add(handshakeUI.warmup)
 			// LxBox §578: исключение узла Tailscale из пресета `tailscale`
 			// (#filter читает skip_tailscale_presets).
 			if blk := skipPresetsBlock(m, nodeLink, &scratch.Node); blk != nil {
@@ -1328,6 +1369,11 @@ func showSourceEditWindowAt(
 				scratch = presenter.Model().Sources[i].Clone()
 			}
 		},
+		reloadNodes: func() {
+			if i := at(); i >= 0 {
+				scratch.Nodes = presenter.Model().Sources[i].Clone().Nodes
+			}
+		},
 	}
 
 	// SPEC 116 W6: «Add nodes…» — наполнение папки. В шапке списка узлов, а не
@@ -1348,7 +1394,7 @@ func showSourceEditWindowAt(
 	// Внешнего ScrollGutter нет (обкатка заход 3): полосу прокрутки рисует сам
 	// widget.List поверх своих строк, а отступ справа складывался с ней и
 	// отодвигал весь список от края на двойную ширину.
-	previewBox := container.NewBorder(previewTop, nil, nil, nil, previewListHost)
+	previewBox := sourcePreviewTabContent(previewTop, previewListHost)
 
 	previewRefreshSeq := 0
 	// fetchInProgress: предохранитель от двойного клика "Fetch now" пока
@@ -1793,7 +1839,6 @@ func showSourceEditWindowAt(
 			canvas.NewRectangle(color.Transparent),
 			jsonArea,
 		)))
-	jsonScroll.SetMinSize(fyne.NewSize(0, sourceEditJSONScrollMinH))
 
 	jsonStatus := fynewidget.NewIconLabel(nil, "")
 	jsonStatus.Label.Wrapping = fyne.TextWrapWord
@@ -2047,11 +2092,9 @@ func showSourceEditWindowAt(
 		jsonAddsView.SetText(adds)
 		if adds == "" {
 			jsonAddsBox.Hide()
-			jsonScroll.SetMinSize(fyne.NewSize(0, sourceEditJSONScrollMinH))
 			return
 		}
 		jsonAddsBox.Show()
-		jsonScroll.SetMinSize(fyne.NewSize(0, sourceEditJSONWithAddsMinH))
 	}
 
 	refreshServerJSONTab := func() {
@@ -2176,14 +2219,13 @@ func showSourceEditWindowAt(
 	}
 	jsonHint := widget.NewLabel(locale.T(jsonHintKey))
 	jsonHint.Wrapping = fyne.TextWrapWord
-	jsonScrollWithGutter := jsonScroll
-	var jsonCol *fyne.Container
+	jsonTop := []fyne.CanvasObject{jsonHint, jsonStatus}
+	var jsonButtonsRow, jsonBelow fyne.CanvasObject
 	switch {
 	case isServerSource || isChainSource:
-		jsonButtonsRow := container.NewHBox(jsonApplyBtn, jsonResetBtn, layout.NewSpacer())
-		jsonCol = container.NewVBox(jsonHint, jsonStatus, jsonScrollWithGutter, jsonButtonsRow, jsonAddsBox)
+		jsonButtonsRow, jsonBelow = container.NewHBox(jsonApplyBtn, jsonResetBtn, layout.NewSpacer()), jsonAddsBox
 		if inSubscription {
-			jsonCol.Objects = append([]fyne.CanvasObject{subscriptionEditNote()}, jsonCol.Objects...)
+			jsonTop = append([]fyne.CanvasObject{subscriptionEditNote()}, jsonTop...)
 		}
 	default:
 		// SPEC 116 W8 (С6/A6): «взять всю папку → JSON». Кнопка живёт здесь, а
@@ -2191,14 +2233,11 @@ func showSourceEditWindowAt(
 		// выгрузка, и уезжает в буфер ровно то, что показано на этой вкладке
 		// (но БЕЗ обрезки по previewNodeCap — см. folder_copy_json.go).
 		// У подписки кнопки нет: её состав забирается собственным URL.
-		copyBtn := folderCopyJSONButton(isFolderSource, presenter, at, win)
-		if copyBtn != nil {
-			jsonCol = container.NewVBox(jsonHint, jsonStatus, jsonScrollWithGutter,
-				container.NewHBox(copyBtn, layout.NewSpacer()))
-		} else {
-			jsonCol = container.NewVBox(jsonHint, jsonStatus, jsonScrollWithGutter)
+		if copyBtn := folderCopyJSONButton(isFolderSource, presenter, at, win); copyBtn != nil {
+			jsonButtonsRow = container.NewHBox(copyBtn, layout.NewSpacer())
 		}
 	}
+	jsonCol := sourceJSONTabContent(jsonTop, jsonScroll, jsonBelow, jsonButtonsRow)
 
 	// SPEC 052 phase 8: Overview-tab включает raw body section (раньше был
 	// отдельный Raw tab — слили чтобы не дублировать read-only inspection).
@@ -2427,14 +2466,23 @@ func showSourceEditWindowAt(
 	}
 
 	cancelBtn := widget.NewButton(locale.T("Cancel"), func() {
+		if busyWithNode() {
+			return
+		}
 		runPendingEditGuards(closeGuards(), win.Close, nil)
 	})
 	// Крестик окна — тот же Cancel. win.Close() из кода перехват не зовёт.
 	win.SetCloseIntercept(func() {
+		if busyWithNode() {
+			return
+		}
 		runPendingEditGuards(closeGuards(), win.Close, nil)
 	})
 	var doSave func()
 	saveBtn := widget.NewButton(locale.T("Save"), func() {
+		if busyWithNode() {
+			return
+		}
 		runPendingEditGuards(closeGuards(), doSave, nil)
 	})
 	doSave = func() {

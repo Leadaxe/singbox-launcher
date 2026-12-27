@@ -17,8 +17,7 @@
 // строка kvRow в Overview), где многострочный текст порвал бы вёрстку. Здесь
 // поверхность своя — блок под заголовком, и легенда провайдера из четырёх
 // строк обязана читаться четырьмя строками, иначе она превращается в кашу.
-// Поэтому текст берётся сырым (`announce.Message`) и только режется по тому же
-// потолку `MaxAnnounceRunes` — общий предел на длину остаётся общим.
+// Поэтому текст берётся сырым (`announce.Message`) и не режется.
 //
 // # Support-кнопка
 //
@@ -99,8 +98,8 @@ func sourcePreviewCardTitle(src *corestate.Source) string {
 // sourcePreviewAnnounceText — объявление провайдера С ПЕРЕНОСАМИ строк.
 //
 // Отличие от providerAnnounceText одно и намеренное: переносы сохраняются (см.
-// шапку файла). Потолок длины — тот же `corestate.MaxAnnounceRunes`, чтобы
-// провайдер не мог занять экран целиком.
+// шапку файла). Текст показан целиком: длинный прокручивается вместе со списком
+// узлов (sourcePreviewTabContent) и ни его, ни кнопок не вытесняет.
 func sourcePreviewAnnounceText(meta *sourceDiag) string {
 	if meta == nil {
 		return ""
@@ -123,10 +122,5 @@ func sourcePreviewAnnounceText(meta *sourceDiag) string {
 		}
 	}
 	msg = strings.Join(kept, "\n")
-
-	runes := []rune(msg)
-	if len(runes) > corestate.MaxAnnounceRunes {
-		msg = strings.TrimSpace(string(runes[:corestate.MaxAnnounceRunes])) + "…"
-	}
 	return msg
 }

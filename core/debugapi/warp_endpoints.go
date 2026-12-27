@@ -312,7 +312,7 @@ func (req *warpManualReq) wireguard() (warp.RegisterOptions, error) {
 	return opts, nil
 }
 
-// masque — параметры узла MASQUE; пустой SNI — случайный из пула.
+// masque — параметры узла MASQUE; пустой SNI — первое имя для страны (warp.DefaultMasqueSNI).
 func (req *warpManualReq) masque() (opts warp.MasqueOptions, err error) {
 	for field, sent := range map[string]bool{
 		"licenseKey": req.LicenseKey != nil, "endpoint": req.Endpoint != nil, "obfuscate": req.Obfuscate != nil,
@@ -626,6 +626,7 @@ var warpOutcomeTexts = map[string]string{
 	warp.OutcomeReady:            "Ready",
 	warp.OutcomePartlyReady:      "Partly ready: one of the two has no working server, repeat it with retry",
 	warp.OutcomeNoWorkingServer:  "Not ready: no working WARP server on this network. No server was added",
+	warp.OutcomeCheckNotStarted:  "Not ready: the check did not start, no server was asked, see hint. No server was added",
 	warp.OutcomeCouldNotRegister: "Not ready: couldn't register with Cloudflare. Nothing was changed",
 	warp.OutcomeVPNRunning:       "Not ready: turn off the VPN to check WARP servers. Nothing was changed",
 	warp.OutcomeFailed:           "Not ready: a server was found, but could not be saved, see the failed step",
@@ -703,6 +704,9 @@ func (run *warpRun) json() map[string]any {
 	out["outcome"], out["outcome_text"] = st.Outcome, warpOutcomeTexts[st.Outcome]
 	if st.Blocked {
 		out["hint"] = warpBlockedText
+	}
+	if st.CoreErr != nil && st.Outcome == warp.OutcomeCheckNotStarted {
+		out["hint"] = "The test core did not start: " + st.CoreErr.Error()
 	}
 	if run.folder != nil {
 		out["folder"], out["folder_id"] = run.folder.Name, run.folder.ID

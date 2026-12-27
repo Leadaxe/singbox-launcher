@@ -41,6 +41,3 @@ func PresetByName(name string) QuicParams {
 	}
 	return DefaultQuicParams()
 }
-
-// MasqueSNIPool живёт в endpoints_asset.go (загружается из embedded
-// warp_endpoints.json, fallback на SNIPool при отсутствии masque_sni_pool).

@@ -80,6 +80,9 @@ func (i OwnInput) Changed() bool { return i.model(false).Models != nil }
 // Ready — it can be checked and connected.
 func (i OwnInput) Ready() bool { return i.model(false).ready() }
 
+// NeedsKey — without a key it cannot be connected.
+func (i OwnInput) NeedsKey() bool { return i.model(false).needsKey() }
+
 // Name — what the texts call the service.
 func (i OwnInput) Name() string { return i.model(false).name() }
 
@@ -363,7 +366,7 @@ func (c *Controller) RemoveOwn() bool {
 
 // DeleteOwn deletes the key of the service and the address of in with what is
 // saved for them. That of the connected model is deleted by RemoveOwn; without
-// the others the chat goes on as it was. Blocks; false — there is no key or no
+// the others the chat goes on as it was. Blocks; false — nothing is saved or no
 // connection, nothing has changed.
 func (c *Controller) DeleteOwn(in OwnInput) bool {
 	c.mu.Lock()
@@ -374,7 +377,7 @@ func (c *Controller) DeleteOwn(in OwnInput) bool {
 		return c.RemoveOwn()
 	}
 	defer c.mu.Unlock()
-	if saved := c.device.savedOwn(place); saved == nil || saved.Key == "" {
+	if saved := c.device.savedOwn(place); saved == nil || saved.Key == "" && !saved.ready() {
 		return false
 	}
 	c.device.dropOwn(place)
@@ -783,11 +786,11 @@ func (c *Controller) OwnChecks(in OwnInput) map[string]ModelCheck {
 	return c.checkedOwn.of(*in.model(false))
 }
 
-// ListModels asks the service for its models with the entered key. Blocks for
+// ListModels asks the service for its models with the entered key, if there is one. Blocks for
 // the time of the request, holds nothing.
 func (c *Controller) ListModels(ctx context.Context, in OwnInput) ModelList {
 	own := *in.model(false)
-	if own.Key == "" || own.base() == "" {
+	if own.Key == "" && own.needsKey() || own.base() == "" {
 		return ModelList{State: ListNone, Address: own.base()}
 	}
 	return c.checks.list(ctx, own)

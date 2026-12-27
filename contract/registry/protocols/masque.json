@@ -208,6 +208,7 @@
       "sni",
       "skip_cert_verify",
       "handshake_detour",
+      "handshake_detour_warmup",
       "__dialer"
     ],
     "form": {
@@ -557,6 +558,15 @@
         "desc_ru": "Тег узла, через который открывается туннель WARP. Дальше трафик идёт напрямую, а сайты видят страну этого узла.",
         "impl": "reference:outbound. Контракт 1.1.261, SPEC 204 ядра (только endpoint masque-client, линия 1.15). ПИШЕТ СБОРКА: в записи узла это ссылка handshake_detour {folder_id?, tag} рядом с detour (docs/NODE_LINK.md §5.3), в теле её быть не должно. Цель недоступна — узел в конфиг не идёт: без ключа он вышел бы в интернет со своей страной. На ядре без ключа узел снимается целиком, а не остаётся без ключа. conflicts — ошибки загрузки ядра (ALGORITHM C2 задачи 204); vhttp auto и h3 годятся: с ключом ядро на HTTP/2 не уходит. Адрес IPv6 в server ядро принимает с 1.15.0-lx.1-rc.13 (max_core связи), и тогда у узла обязан быть свой ipv6, иначе ядро отвергает весь конфиг. Домен годится всегда: ядро берёт IPv4, а с rc.13 при его отсутствии и IPv6. В ссылку masque:// ключ не пишется, как и detour."
       },
+      "handshake_detour_warmup": {
+        "type": "bool",
+        "default": true,
+        "lx_only": true,
+        "min_core": "1.15.0-lx.1-rc.14",
+        "desc_en": "Before a tunnel opened through another server moves to the direct line, make a full handshake with WARP on that line: some networks cut a connection whose beginning they have not seen. On unless set to false. Without handshake_detour it does nothing.",
+        "desc_ru": "Перед тем как туннель, открытый через другой узел, перейдёт на прямую линию, провести на ней полное рукопожатие с WARP: некоторые сети обрывают соединение, начала которого не видели. Включено, пока не задано false. Без handshake_detour ни на что не влияет.",
+        "impl": "Контракт 1.1.277, SPEC 204 ядра (C8, O17), только endpoint masque-client. ОБЫЧНОЕ поле тела, не managed: его ставит человек, хранится и ходит в бэкапе вместе с телом. Отсутствие и false различаются, false хранить обязательно. Без handshake_detour ядро его принимает и не читает, поэтому связи requires нет. Ядру младше min_core ключ не пишется, узел остаётся: без ключа ядро открывает туннель как прежде. Версия неизвестна — тоже не пишется: сборка тогда пишет старую форму masque, а она ключа не знает. В ссылку masque:// не пишется."
+      },
       "__dialer": {
         "type": "ref",
         "ref": "dialer",
@@ -647,6 +657,7 @@
         "fragment_fallback_delay": { "alias_of": "tls.fragment_fallback_delay" },
         "record_fragment": { "to": "tls.record_fragment" },
         "handshake_detour": {},
+        "handshake_detour_warmup": {},
         "bind_address_no_port": {},
         "protect_path": {},
         "routing_mark": {},

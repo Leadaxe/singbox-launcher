@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -296,7 +297,7 @@ func TestWarpThroughAPI(t *testing.T) {
 		before := load(t, s.f.path)
 		out := s.call(200, "POST", "/warp/quick", "")
 		awg, masque := transports(out)
-		if out["outcome"] != "no_working_server" || len(awg["tested"].([]any)) != 10 || len(masque["tested"].([]any)) != 10 || awg["kept"] != nil {
+		if out["outcome"] != "no_working_server" || len(awg["tested"].([]any)) != 15 || len(masque["tested"].([]any)) != 15 || awg["kept"] != nil {
 			t.Fatalf("answer: %v", out)
 		}
 		after := load(t, s.f.path)
@@ -310,6 +311,28 @@ func TestWarpThroughAPI(t *testing.T) {
 		}
 		if !bytes.Equal(raw, file(t, s.f.path)) {
 			t.Error("the state changed without a server")
+		}
+	})
+
+	t.Run("the test core does not start", func(t *testing.T) {
+		s := newStand(t)
+		s.probe = func(context.Context, string) (time.Duration, error) {
+			return 0, warp.NotStarted(errors.New("core exited: port is busy"))
+		}
+		out := s.call(200, "POST", "/warp/quick", "")
+		if hint, _ := out["hint"].(string); out["outcome"] != "check_not_started" || !strings.Contains(hint, "port is busy") {
+			t.Errorf("answer: %v, %v", out["outcome"], out["hint"])
+		}
+		// Хоть одна проба дошла до сервера — дело в сети, как и раньше.
+		var n int32
+		s.probe = func(ctx context.Context, uri string) (time.Duration, error) {
+			if atomic.AddInt32(&n, 1) > 1 {
+				return silent(ctx, uri)
+			}
+			return 0, warp.NotStarted(errors.New("core exited: port is busy"))
+		}
+		if out := s.call(200, "POST", "/warp/quick", ""); out["outcome"] != "no_working_server" || out["hint"] != nil {
+			t.Errorf("some probes reached the server: %v, %v", out["outcome"], out["hint"])
 		}
 	})
 

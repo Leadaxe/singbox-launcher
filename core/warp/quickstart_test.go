@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// TestWarpQuickStartRegistrationAndCandidates — SPEC 191: кандидаты (10, №1 —
+// TestWarpQuickStartRegistrationAndCandidates — SPEC 191: кандидаты (15, №1 —
 // умолчания, без повторов), разрез ClientHello на две записи без потери байт и
 // порядок попыток регистрации P24 с разбором по стадиям.
 func TestWarpQuickStartRegistrationAndCandidates(t *testing.T) {
@@ -49,7 +49,7 @@ func TestWarpQuickStartRegistrationAndCandidates(t *testing.T) {
 	if !strings.Contains(awg[0].URI, "keepalive=25") || !strings.Contains(awg[0].URI, "jc=4") {
 		t.Fatalf("awg #1 uri lacks keepalive/junk: %s", awg[0].URI)
 	}
-	if masque[0].Addr != "162.159.198.2:443" || masque[0].Domain != "www.microsoft.com" {
+	if masque[0].Addr != "162.159.198.2:443" || masque[0].Domain != "www.apple.com" {
 		t.Fatalf("masque #1 = %s %s", masque[0].Addr, masque[0].Domain)
 	}
 

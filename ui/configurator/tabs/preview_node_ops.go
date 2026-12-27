@@ -82,6 +82,8 @@ type previewNodeOps struct {
 	// reloadScratch — перечитать рабочую копию окна из живой записи модели.
 	// Обязателен после КАЖДОЙ немедленной мутации (см. шапку файла).
 	reloadScratch func()
+	// reloadNodes — то же, но только состав: несохранённые поля окна остаются.
+	reloadNodes func()
 	// refreshPreview — перерисовать список узлов вкладки.
 	refreshPreview func()
 	// rootNode — контейнера нет: sourceIndex указывает на САМ узел в
@@ -520,6 +522,17 @@ func (o *previewNodeOps) applyDelete(rawTag string) {
 
 	if len(affected) > 0 {
 		showNodeRefsClearedDialog(o.win, rawTag, affected)
+	}
+}
+
+// nodeWindowClosed — окно узла, открытое из списка, закрыто: состав мог смениться.
+func (o *previewNodeOps) nodeWindowClosed() {
+	if o.reloadNodes == nil {
+		return // строка Конфигуратора: её список перерисовывает сам Save
+	}
+	o.reloadNodes()
+	if o.refreshPreview != nil {
+		o.refreshPreview()
 	}
 }
 

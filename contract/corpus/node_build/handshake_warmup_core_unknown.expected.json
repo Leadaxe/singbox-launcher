@@ -1,0 +1,13 @@
+{
+  "nodes": {
+    "de": {
+      "type": "trojan"
+    },
+    "plain": {
+      "type": "masque",
+      "handshake_detour_warmup": null
+    }
+  },
+  "left_out": [],
+  "report": []
+}

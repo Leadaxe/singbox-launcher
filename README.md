@@ -173,6 +173,33 @@ Subscriptions, servers, rules and DNS settings move between the phone and the co
 3. Click **Configurator** → paste your subscription URL on the **Sources** tab → look through Directions / Rules / DNS / Settings / Final → **Save**. Which rule presets to tick: [what each preset does](#declarative-routing-with-preset-bundles).
 4. Back on **Local** → **Start**. Servers are in the same tab's left column; monitor traffic via **Traffic profiler** at the bottom of the right column.
 
+### Another version of the core, by hand
+
+The **Core** row offers two versions; the launcher was checked with these only. Any other one you install yourself, at your own risk.
+
+1. From [sing-box-lx releases](https://github.com/Leadaxe/sing-box-lx/releases) download the archive for your system: Windows — `windows-amd64.zip` (`windows-arm64.zip` on ARM, `windows-386-legacy-windows-7.zip` on Windows 7); macOS — `darwin-arm64.tar.gz` for Apple Silicon, `darwin-amd64.tar.gz` for Intel (`darwin-amd64-legacy-macos-10.13.tar.gz` below macOS 13); Linux — `linux-amd64.tar.gz` or `linux-arm64.tar.gz`. A core of the original sing-box will not do.
+2. Press **Stop** and quit the launcher.
+3. Put `sing-box` (`sing-box.exe` on Windows) and `libcronet.*`, if the archive has it, into the `bin` folder of the launcher data, over the old files:
+
+   | System | Folder |
+   |---|---|
+   | Windows, installer | `%LOCALAPPDATA%\singbox-launcher\bin` |
+   | Windows, zip | `bin` next to `singbox-launcher.exe` |
+   | macOS | `~/Library/Application Support/singbox-launcher/bin` |
+   | Linux | `~/.local/share/singbox-launcher/bin` |
+
+   To open the data folder from the app: **Settings → Storage → Data → Open**.
+4. On macOS and Linux make the file executable; on macOS also lift the quarantine:
+   ```bash
+   chmod +x ~/"Library/Application Support/singbox-launcher/bin/sing-box"
+   xattr -c ~/"Library/Application Support/singbox-launcher/bin/sing-box"
+   ```
+5. Start the launcher: the **Core** row shows the new version. In daemon mode the service runs a copy of its own, update it in the **Connection settings** window, the gear on the **Local** tab.
+
+A core newer than the one in the list is kept: the row says *newer than …, kept*, and there is no update button. For an older one the row shows **Update**, and the button puts the version of the list back. Choosing the other version in the list also replaces your file.
+
+**To go back to the usual core**, stop the VPN, quit the launcher, delete `sing-box` (`sing-box.exe`) and `libcronet.*` from that folder and start the launcher: press **Download** in the **Core** row. If the launcher was put in by the Windows installer, there is nothing to download, the core it came with is used.
+
 ### Command-line flags
 
 ```bash

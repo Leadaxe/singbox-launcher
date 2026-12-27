@@ -6531,6 +6531,15 @@
   "Not ready: no working WARP server on this network": {
     "value": "Не готово: в этой сети нет рабочего сервера WARP"
   },
+  "Not ready: the check did not start": {
+    "value": "Не готово: проверка не запустилась"
+  },
+  "The test core did not start: %s": {
+    "value": "Пробное ядро не запустилось: %s"
+  },
+  "%s: the check did not start": {
+    "value": "%s: проверка не запустилась"
+  },
   "Not ready: couldn't register with Cloudflare": {
     "value": "Не готово: не удалось зарегистрироваться в Cloudflare"
   },
@@ -8691,6 +8700,12 @@
   "Delete the key?": {
     "value": "Удалить ключ?"
   },
+  "Delete the address": {
+    "value": "Удалить адрес"
+  },
+  "Delete the address?": {
+    "value": "Удалить адрес?"
+  },
   "Enter promo code": {
     "value": "Ввести промокод"
   },
@@ -8931,6 +8946,9 @@
   "The owner of this address sees your key and the conversation": {
     "value": "Владелец адреса видит ваш ключ и переписку"
   },
+  "The owner of this address sees the conversation": {
+    "value": "Владелец адреса видит переписку"
+  },
   "Get a key": {
     "value": "Где взять ключ"
   },
@@ -8960,6 +8978,12 @@
   },
   "The service did not accept the key.": {
     "value": "Сервис не принял ключ."
+  },
+  "This address needs a key.": {
+    "value": "Этому адресу нужен ключ."
+  },
+  "Leave empty if this address needs no key.": {
+    "value": "Оставьте пустым, если этому адресу ключ не нужен."
   },
   "Enter an address like https://example.com/v1": {
     "value": "Введите адрес вида https://example.com/v1"
@@ -9008,8 +9032,14 @@
   "The chat does not use this key, the conversation stays.": {
     "value": "Чат этим ключом не пользуется, разговор останется."
   },
+  "The chat does not use this address, the conversation stays.": {
+    "value": "Чат этим адресом не пользуется, разговор останется."
+  },
   "An http:// address: the key goes unencrypted": {
     "value": "Адрес http:// — ключ идёт без шифрования"
+  },
+  "An http:// address: the conversation goes unencrypted": {
+    "value": "Адрес http:// — переписка идёт без шифрования"
   },
   "WARP opens through a jump server and keeps its country. Traffic then goes directly.": {
     "value": "Туннель WARP открывается через jump-сервер, страна выхода остаётся его. Дальше трафик идёт напрямую."
@@ -9049,6 +9079,15 @@
   },
   "Needs core %s or newer. Installed: %s.": {
     "value": "Нужно ядро %s или новее. Стоит %s."
+  },
+  "Warm up the direct path": {
+    "value": "Прогрев прямой линии"
+  },
+  "If WARP is connected but sites do not open, switch this.": {
+    "value": "Если WARP подключён, а сайты не открываются, переключите."
+  },
+  "Needs core %s or newer.": {
+    "value": "Нужно ядро %s или новее."
   },
   "Needs core 1.15. Choose it on the Local tab, in the Core row.": {
     "value": "Нужно ядро 1.15. Выберите его на вкладке «Локально», в строке «Ядро»."
@@ -9348,6 +9387,9 @@
   },
   "Without the key the AI chat turns off and all conversations are erased from this device. On the server they are kept for up to 30 days.": {
     "value": "Без ключа AI-чат выключается, и все разговоры стираются с этого устройства. На сервере они хранятся до 30 дней."
+  },
+  "Without this address the AI chat turns off and all conversations are erased from this device. On the server they are kept for up to 30 days.": {
+    "value": "Без этого адреса AI-чат выключается, и все разговоры стираются с этого устройства. На сервере они хранятся до 30 дней."
   },
   "January %d": {
     "value": "%d января"
@@ -9798,7 +9840,7 @@
   "Write": {
     "value": "Написать"
   },
-  "A person answers here, not an AI": {
+  "A person answers, not an AI": {
     "value": "Здесь отвечает человек, не ИИ"
   },
   "Messages are not accepted right now.": {

@@ -204,7 +204,7 @@ const RequiredCoreVersion = "1.14.11-lx.61"
 
 // PreviewCoreVersion — the core of the next line a person may choose for this
 // computer at their own risk. Builds do not carry it, machines are not offered it.
-const PreviewCoreVersion = "1.15.0-lx.1-rc.13"
+const PreviewCoreVersion = "1.15.0-lx.1-rc.14"
 
 // AppVersion — git describe output. Set by build scripts via -ldflags.
 //
@@ -218,7 +218,7 @@ const PreviewCoreVersion = "1.15.0-lx.1-rc.13"
 // HEAD. See docs/RELEASE_PROCESS.md §5.2.
 var (
 	AppVersion          = "v-local-test"
-	RequiredTemplateRef = "68edd5e4d37174b03ac2875008d9b9d76d1d3195"
+	RequiredTemplateRef = "2001e6cfc9c959dfadcd4a8a70dc05725874ffed"
 )
 
 // GetMyBranch возвращает ветку репозитория для загрузки ассетов, у которых нет

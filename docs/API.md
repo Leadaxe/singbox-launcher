@@ -518,13 +518,13 @@ The **Get WARP** window without the window. The work is done by this computer, f
 
 | Method | Path | What it does |
 |---|---|---|
-| POST | `/warp/quick?wait=` | The **Auto** tab: registers WireGuard and MASQUE (saved registrations are used again), tests up to 10 addresses of each with a temporary core, keeps the first that answers, puts the servers into a new folder `WARP` with automatic selection. `{"retry":"awg"\|"masque"}` repeats one of them into the folder of the last run. Waits up to 180 s (`wait=0..180`), then `202` with `running:true`; the run goes on |
+| POST | `/warp/quick?wait=` | The **Auto** tab: registers WireGuard and MASQUE (saved registrations are used again), tests up to 15 addresses of each with a temporary core, keeps the first that answers, puts the servers into a new folder `WARP` with automatic selection. `{"retry":"awg"\|"masque"}` repeats one of them into the folder of the last run. Waits up to 180 s (`wait=0..180`), then `202` with `running:true`; the run goes on |
 | GET | `/warp/quick` | Progress or result of the last run |
 | POST | `/warp/quick/stop` | Stops the run: no server is added, registrations already made stay |
 | POST | `/warp` | The **Manual** tab: one server with your own parameters, without a test; `201` |
 | GET | `/warp/last-attempt` | The last registration with Cloudflare, host by host; this computer only |
 
-- `outcome` of a quick start: `ready`, `partly_ready`, `no_working_server`, `could_not_register`, `vpn_running`, `failed`, `stopped`. `transports[].tested` lists what was tried, `kept` and `kept_tag` — what was added. The run itself is not an error, so the code is `200`; only `vpn_running` is `409`: turn off the VPN first, nothing was changed.
+- `outcome` of a quick start: `ready`, `partly_ready`, `no_working_server`, `check_not_started` (the test core did not start, `hint` has the reason; the network is not at fault), `could_not_register`, `vpn_running`, `failed`, `stopped`. `transports[].tested` lists what was tried, `kept` and `kept_tag` — what was added. The run itself is not an error, so the code is `200`; only `vpn_running` is `409`: turn off the VPN first, nothing was changed.
 - Without a working server nothing is added. A new registration is saved anyway, so that the next try does not ask Cloudflare again; `changed` is `true` then.
 - Fields of `POST /warp`, all optional: `transport` (`wireguard` by default, `masque`), `folder`, `forceNew`; WireGuard — `licenseKey`, `endpoint` (host or `host:port`; without a port — 2408), `obfuscate` (`true`), `preset`, `quicParams:{ip, sni, ib, jc, jmin, jmax}`; MASQUE — `vhttp`, `sni`, `idle_timeout` (`5m`; `0s` — never), `keep_alive_period` (`30s`; `-1s` — off; not with `h2`). Core 1.15 has one sleep time for all MASQUE servers: the longest of theirs, none if one of them never sleeps; it cannot switch keep-alive off. Omitted ones are what the window opens with. A field of the other transport → `422`.
 - `licenseKey` with a saved registration that does not have it makes a new registration. If Cloudflare does not accept the key, the server is added with free WARP, and `warning` says so.

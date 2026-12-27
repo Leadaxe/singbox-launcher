@@ -33,6 +33,7 @@ import (
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/nodeflow"
 	"singbox-launcher/core/config/subscription"
+	"singbox-launcher/core/warp"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/platform"
 )
@@ -57,30 +58,30 @@ var ErrVPNRunning = errors.New("turn off the VPN to check WARP servers")
 // задержку URL-теста.
 func (ac *AppController) ProbeWARPCandidate(ctx context.Context, uri string) (time.Duration, error) {
 	if ac == nil || ac.FileService == nil || ac.FileService.SingboxPath == "" {
-		return 0, errors.New("core binary is not available")
+		return 0, warp.NotStarted(errors.New("core binary is not available"))
 	}
 	if ac.RunningState != nil && ac.RunningState.IsRunning() {
 		return 0, ErrVPNRunning
 	}
 	port, err := freeLoopbackPort()
 	if err != nil {
-		return 0, err
+		return 0, warp.NotStarted(err)
 	}
 	secret := randomHex(16)
 	tag := "warp-probe"
 	raw, err := BuildWARPProbeConfig(uri, tag, port, secret, ac.coreVersionForBuildGate())
 	if err != nil {
-		return 0, err
+		return 0, warp.NotStarted(err)
 	}
 
 	dir, err := os.MkdirTemp("", "lx-warp-probe-")
 	if err != nil {
-		return 0, err
+		return 0, warp.NotStarted(err)
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
 	cfgPath := filepath.Join(dir, "config.json")
 	if err := os.WriteFile(cfgPath, raw, 0o600); err != nil {
-		return 0, err
+		return 0, warp.NotStarted(err)
 	}
 
 	pctx, cancel := context.WithCancel(ctx)
@@ -95,14 +96,18 @@ func (ac *AppController) ProbeWARPCandidate(ctx context.Context, uri string) (ti
 	cmd.Stdout = io.Discard
 	cmd.Stderr = &stderr
 	if err := cmd.Start(); err != nil {
-		return 0, fmt.Errorf("start core: %w", err)
+		return 0, warp.NotStarted(fmt.Errorf("start core: %w", err))
 	}
 	pid := cmd.Process.Pid
 	warpProbePIDs.Store(pid, true)
-	exited := make(chan error, 1)
+	// Канал закрывается, а не отдаёт одно значение: выхода ждут и waitClashAPI, и
+	// defer ниже, и второй ждал бы вечно, если ядро вышло само.
+	exited := make(chan struct{})
+	var exitErr error
 	go func() {
-		exited <- cmd.Wait()
+		exitErr = cmd.Wait()
 		warpProbePIDs.Delete(pid)
+		close(exited)
 	}()
 	defer func() {
 		cancel()
@@ -111,7 +116,10 @@ func (ac *AppController) ProbeWARPCandidate(ctx context.Context, uri string) (ti
 
 	base := "http://127.0.0.1:" + strconv.Itoa(port)
 	client := &http.Client{Timeout: warpProbeDelayTimeout + 3*time.Second}
-	if err := waitClashAPI(pctx, client, base, secret, exited, &stderr); err != nil {
+	if err := waitClashAPI(pctx, client, base, secret, exited, &exitErr, &stderr); err != nil {
+		if pctx.Err() == nil {
+			err = warp.NotStarted(err)
+		}
 		return 0, err
 	}
 
@@ -196,19 +204,20 @@ func BuildWARPProbeConfig(uri, tag string, port int, secret, coreVersion string)
 
 // waitClashAPI ждёт, пока временное ядро поднимет Clash API; ядро, вышедшее
 // раньше, возвращает свой stderr как причину.
-func waitClashAPI(ctx context.Context, client *http.Client, base, secret string, exited <-chan error, stderr *bytes.Buffer) error {
+func waitClashAPI(ctx context.Context, client *http.Client, base, secret string, exited <-chan struct{}, exitErr *error, stderr *bytes.Buffer) error {
 	deadline := time.Now().Add(8 * time.Second)
 	for time.Now().Before(deadline) {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case err := <-exited:
+		case <-exited:
+			err := *exitErr
 			msg := strings.TrimSpace(lastLine(stderr.String()))
 			debuglog.WarnLog("warp probe: core exited: %v: %s", err, msg)
 			if msg == "" && err != nil {
 				msg = err.Error()
 			}
-			return fmt.Errorf("core refused the node: %s", msg)
+			return fmt.Errorf("core exited: %s", msg)
 		case <-time.After(100 * time.Millisecond):
 		}
 		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, base+"/version", nil)
