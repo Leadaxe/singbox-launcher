@@ -1,0 +1,45 @@
+{
+  "_": "Помощник WARP сам звено чужого detour: добавляется и он.",
+  "paste": {
+    "outbounds": [
+      {
+        "type": "masque",
+        "tag": "w",
+        "server": "192.0.2.44",
+        "server_port": 443,
+        "profile": "cloudflare",
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2/32",
+        "handshake_detour": "de"
+      },
+      {
+        "type": "trojan",
+        "tag": "a",
+        "server": "example-1.com",
+        "server_port": 443,
+        "password": "testpass123",
+        "detour": "de"
+      },
+      {
+        "type": "trojan",
+        "tag": "de",
+        "server": "example-4.com",
+        "server_port": 443,
+        "password": "testpass123"
+      }
+    ]
+  },
+  "servers": {
+    "w": {
+      "handshake_detour": "de"
+    },
+    "a": {
+      "detour": [
+        "de"
+      ]
+    },
+    "de": {}
+  },
+  "removed": []
+}

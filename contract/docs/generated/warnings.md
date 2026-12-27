@@ -65,7 +65,6 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`grpc_multi_mode_ignored`](#grpc_multi_mode_ignored) · `warning` — gRPC: multi mode not applied
 - [`handshake_detour_conflict`](#handshake_detour_conflict) · `error` — Node {tag} left out: it cannot be opened through another server
 - [`handshake_detour_core_unsupported`](#handshake_detour_core_unsupported) · `error` — Node {tag} left out: core too old to open it through {target}
-- [`handshake_detour_in_text`](#handshake_detour_in_text) · `error` — Server {tag} is not added: its text has handshake_detour
 - [`handshake_detour_unavailable`](#handshake_detour_unavailable) · `error` — Node {tag} left out: it cannot be opened through {target}
 - [`hysteria2_server_ports_item_invalid`](#hysteria2_server_ports_item_invalid) · `warning` — Hysteria2: port hopping range dropped
 - [`hysteria_server_ports_item_invalid`](#hysteria_server_ports_item_invalid) · `warning` — Hysteria: port hopping range dropped
@@ -1318,27 +1317,6 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`masque-client`](protocols/masque-client.md)
   - [`handshake_detour`](protocols/masque-client.md#body-handshake-detour) — the core does not know the field → node dropped
 
-<a id="handshake_detour_in_text"></a>
-### handshake_detour_in_text
-
-**severity:** `error` · **params:** `tag`, `target`
-
-**Server {tag} is not added: its text has handshake_detour**
-
-- **What happened:** The text of server {tag} says to open it through {target} (handshake_detour). This link is not taken from the text, and without it the server would exit in your own country. Remove handshake_detour from the text, paste the server again, then choose Handshake detour on its screen.
-- **Why it happens:** handshake_detour in the text is a name from someone else's list. The app keeps this link to another server itself, next to the server and not in its text.
-- **What you can do:**
-  - Remove the handshake_detour line from the text of the server and paste the server again.
-  - On the screen of the added server choose Handshake detour: the server WARP is opened through.
-  - A server from a subscription cannot be changed: copy its text and add it as your own server in the same way.
-
-**Where it comes from:**
-
-- [`masque`](protocols/masque.md)
-  - [`handshake_detour`](protocols/masque.md#body-handshake-detour) — the field came in the body of an incoming node → node dropped
-- [`masque-client`](protocols/masque-client.md)
-  - [`handshake_detour`](protocols/masque-client.md#body-handshake-detour) — the field came in the body of an incoming node → node dropped
-
 <a id="handshake_detour_unavailable"></a>
 ### handshake_detour_unavailable
 
@@ -1347,7 +1325,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 **Node {tag} left out: it cannot be opened through {target}**
 
 - **What happened:** WARP node {tag} is opened through {target} to exit in its country, but {target} is missing or does not guarantee that. The node was left out of the config on purpose: it could silently exit in your own country.
-- **Why it happens:** The server or direction chosen for opening WARP was deleted, switched off or left out of the config itself, or its own path leads back through this WARP node. The same happens when it is a direct connection or a block itself, or a direction or group where there is a block, where a direct connection is the only option, or where it can be picked automatically. A direct connection next to servers is fine when you choose by hand. A chain cannot open WARP.
+- **Why it happens:** The server or direction chosen for opening WARP was deleted, switched off or left out of the config itself, or its own path leads back through this WARP node. The same happens when it is a direct connection or a block itself, or a direction or group where there is a block, where a direct connection is the only option, or where it can be picked automatically. A direct connection next to servers is fine when you choose by hand. A chain cannot open WARP. In a node of a subscription the name belongs to the list of the provider and points at nothing here.
 - **What you can do:**
   - Bring {target} back: restore it or switch it on.
   - If {target} is a direction or a group, take the block out of it and leave at least one server; in an automatic one leave only servers. Or choose one server for opening WARP.
@@ -1355,7 +1333,10 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 
 **Where it comes from:**
 
-- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+- [`masque`](protocols/masque.md)
+  - [`handshake_detour`](protocols/masque.md#body-handshake-detour) — the field came in the body of an incoming node → node dropped
+- [`masque-client`](protocols/masque-client.md)
+  - [`handshake_detour`](protocols/masque-client.md#body-handshake-detour) — the field came in the body of an incoming node → node dropped
 
 <a id="hysteria2_server_ports_item_invalid"></a>
 ### hysteria2_server_ports_item_invalid

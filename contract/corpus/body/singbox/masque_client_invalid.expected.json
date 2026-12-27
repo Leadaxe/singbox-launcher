@@ -19,7 +19,7 @@
       "ref": "bad-profile"
     },
     {
-      "code": "handshake_detour_in_text",
+      "code": "handshake_detour_unavailable",
       "index": 3,
       "reason": "emit_error",
       "ref": "in-body"

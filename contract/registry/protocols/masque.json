@@ -489,7 +489,7 @@
         },
         "on_input": {
           "action": "drop_node",
-          "code": "handshake_detour_in_text",
+          "code": "handshake_detour_unavailable",
           "core_rejects": true
         },
         "conflicts": [
