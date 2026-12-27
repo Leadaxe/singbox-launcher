@@ -12470,4 +12470,5 @@ WARP: некоторые сети обрывают соединение, нач�
 
 Кейсы: `body/singbox/masque_client_single`, `_in_config`, `_no_profile`, `_invalid`;
 `node_build/masque_client_core_rc6`, `_core_114`, `_core_unknown`, `_detour`, `_handshake`,
-`_handshake_conflicts`.
+`_handshake_conflicts`, `_warmup_core_rc13`, `_warmup_core_rc14`, `_beside_old_core_114`,
+`_beside_old_core_115`.

@@ -1,0 +1,14 @@
+{
+  "nodes": {
+    "own": {
+      "type": "masque-client",
+      "handshake_detour": "de",
+      "handshake_detour_warmup": false
+    },
+    "de": {
+      "type": "trojan"
+    }
+  },
+  "left_out": [],
+  "report": []
+}

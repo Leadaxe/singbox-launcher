@@ -1,0 +1,37 @@
+{
+  "_": "То же на ядре 1.14: обычный WARP пишется старой формой, как раньше, вписанный masque-client не пишется (1.1.278).",
+  "core": "1.14.11-lx.61",
+  "sources": [
+    {
+      "kind": "server",
+      "tag": "own",
+      "enabled": true,
+      "body": {
+        "type": "masque-client",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "profile": "cloudflare",
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "address": [
+          "172.16.0.2/32"
+        ]
+      }
+    },
+    {
+      "kind": "server",
+      "tag": "stored",
+      "enabled": true,
+      "body": {
+        "type": "masque",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "profile": "cloudflare",
+        "vhttp": "h3",
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.3/32"
+      }
+    }
+  ]
+}
