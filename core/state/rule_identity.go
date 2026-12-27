@@ -58,6 +58,19 @@ func StableRuleID(r Rule) string {
 	}
 }
 
+// RuleNameConflict — имя из others, у которого вышел бы тот же идентификатор
+// (StableRuleID), что у name; пусто — имя свободно. На идентификаторе держатся
+// порядок и сопоставление правил, двух одинаковых не бывает.
+func RuleNameConflict(others []string, name string) string {
+	id := StableRuleID(Rule{Kind: RuleKindInline, Name: name})
+	for _, other := range others {
+		if other = strings.TrimSpace(other); other != "" && StableRuleID(Rule{Kind: RuleKindInline, Name: other}) == id {
+			return other
+		}
+	}
+	return ""
+}
+
 // LegacyRuleID — identity правила по алгоритму до появления хэша (до
 // 22.11.2026): только очищенное имя. Нужен, чтобы найти и переписать ссылки,
 // сохранённые со старыми тегами наборов (MigrateRuleSetTagRefsV9).

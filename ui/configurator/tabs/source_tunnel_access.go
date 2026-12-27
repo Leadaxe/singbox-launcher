@@ -7,21 +7,12 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/widget"
 
+	"singbox-launcher/core/stateedit"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
-
-// tunnelIngressTypes — типы клиентских endpoint'ов, чей входящий поток ядро
-// отдаёт в роутер (SPEC 170 §1): ровно `#filter` пресета `tunnel-ingress`.
-// Tailscale исключён (контракт 1.1.129, D-136): его пиров ограничивают ACL
-// tailnet и фильтр control-plane.
-var tunnelIngressTypes = map[string]bool{
-	"wireguard":      true,
-	"openvpn-client": true,
-	"openconnect":    true,
-}
 
 // Подписи и подсказки переключателей полей записи allow_* (D-134).
 const (
@@ -45,7 +36,7 @@ func tunnelAccessBlock(m *wizardmodels.WizardModel, link wizardmodels.NodeLink, 
 		return nil
 	}
 	typ := nodeBodyType(node)
-	if !tunnelIngressTypes[typ] {
+	if !stateedit.TunnelIngressType(typ) {
 		return nil
 	}
 	debuglog.DebugLog("tunnelAccessBlock: node %q type %s", link.Tag, typ)
@@ -83,7 +74,7 @@ func tunnelRoutesBlock(m *wizardmodels.WizardModel, link wizardmodels.NodeLink, 
 	if m == nil || node == nil || node.Kind != wizardmodels.SourceKindServer || inSubscription(m, link) {
 		return nil
 	}
-	if !tunnelIngressTypes[nodeBodyType(node)] {
+	if !stateedit.TunnelIngressType(nodeBodyType(node)) {
 		return nil
 	}
 	notice := widget.NewLabel(locale.T(ownRoutesDefaultRoute))

@@ -20,6 +20,7 @@ import (
 	"unicode/utf8"
 
 	"singbox-launcher/core/config/registry"
+	"singbox-launcher/internal/usererr"
 )
 
 // maxDecodeDepth — предел конвейера декодеров одной формы.
@@ -88,11 +89,11 @@ func ParseURIContext(plan *Plan, text, bodyType, hint string, context interface{
 // откат» выражается порядком, а не приоритетом.
 func UnwrapURI(plan *Plan, text string) (*Space, registry.Form, error) {
 	if plan == nil || plan.Mapper == nil {
-		return nil, registry.Form{}, fmt.Errorf("linkmap: план не задан")
+		return nil, registry.Form{}, fmt.Errorf("linkmap: no plan")
 	}
 	forms := plan.Mapper.Forms
 	if len(forms) == 0 {
-		return nil, registry.Form{}, rejectUnrecognized(fmt.Errorf("linkmap: форма не распознана"))
+		return nil, registry.Form{}, rejectUnrecognized(usererr.Userf("the format is not recognized"))
 	}
 
 	fallback := -1
@@ -168,7 +169,7 @@ func UnwrapURI(plan *Plan, text string) (*Space, registry.Form, error) {
 	if firstErr != nil {
 		return nil, registry.Form{}, rejectUnrecognized(firstErr)
 	}
-	return nil, registry.Form{}, rejectUnrecognized(fmt.Errorf("linkmap: форма не распознана"))
+	return nil, registry.Form{}, rejectUnrecognized(usererr.Userf("the format is not recognized"))
 }
 
 // unwrapBody прогоняет конвейер декодеров одной формы и отдаёт ПЕЙЛОАД —
@@ -193,7 +194,7 @@ func unwrapBody(m *registry.Mapper, form registry.Form, text string) (string, er
 	tail := ""
 	for i, raw := range form.Decode {
 		if i >= maxDecodeDepth {
-			return "", fmt.Errorf("linkmap: превышена глубина декодирования")
+			return "", usererr.Userf("the text is encoded too many times over")
 		}
 		name, scope := decodeSpec(raw)
 		if name == "" {
@@ -315,7 +316,7 @@ func lexSpace(form registry.Form, body, original string, m *registry.Mapper) (*S
 	case "json":
 		var v interface{}
 		if err := json.Unmarshal([]byte(strings.TrimSpace(body)), &v); err != nil {
-			return nil, fmt.Errorf("linkmap: json: %w", err)
+			return nil, usererr.Userf("the data is not valid JSON: %s", err)
 		}
 		s := &Space{}
 		s.SetJSON(v)
@@ -370,7 +371,7 @@ func lexSpace(form registry.Form, body, original string, m *registry.Mapper) (*S
 		// знает — не хватало только того, кто наполнит пространство.
 		doc, ok := parseINIDialect(body, dialect)
 		if !ok {
-			return nil, fmt.Errorf("linkmap: ini: секций нет")
+			return nil, usererr.Userf("the config has no [sections]")
 		}
 		s := &Space{}
 		s.SetINI(doc.Sections, parseINIComments(body, dialect, comment))
@@ -399,7 +400,7 @@ func lexSpace(form registry.Form, body, original string, m *registry.Mapper) (*S
 		}
 		return s, nil
 	}
-	return nil, fmt.Errorf("linkmap: неизвестное пространство %q", form.Space)
+	return nil, fmt.Errorf("linkmap: unknown space %q", form.Space)
 }
 
 // parseINIComments — ПЕРВЫЙ комментарий каждой секции, то есть имя узла,
@@ -680,7 +681,7 @@ func decodeNamed(name, body string) (string, error) {
 	case "base64", "base64url":
 		dec, err := decodeBase64Any(body)
 		if err != nil {
-			return "", fmt.Errorf("linkmap: base64: %w", err)
+			return "", usererr.Userf("the encoded text is not readable: %s", err)
 		}
 		return dec, nil
 	case "base64?":
@@ -725,7 +726,7 @@ func decodeBase64Any(s string) (string, error) {
 	if decoded {
 		return strings.ToValidUTF8(string(lenient), "\uFFFD"), nil
 	}
-	return "", fmt.Errorf("не base64")
+	return "", usererr.Userf("not valid base64")
 }
 
 // lexURI — СВОЙ лексер ссылки (MAPPER_ENGINE.md §3).
@@ -741,7 +742,7 @@ func lexURI(text string) (*Space, error) {
 	// scheme:// — обязателен: без него это не ссылка.
 	idx := strings.Index(rest, "://")
 	if idx < 0 {
-		return nil, fmt.Errorf("linkmap: в ссылке нет схемы")
+		return nil, usererr.Userf("the link has no scheme (the part before ://)")
 	}
 	s.Scheme = strings.ToLower(rest[:idx])
 	rest = rest[idx+len("://"):]

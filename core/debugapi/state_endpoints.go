@@ -30,11 +30,13 @@
 package debugapi
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 
 	"singbox-launcher/core/build"
 	"singbox-launcher/core/config/configtypes"
@@ -52,6 +54,9 @@ type stateAccess struct {
 	// update правит файл и извещает открытое окно Конфигуратора. create —
 	// при отсутствии файла начать с чистого состояния.
 	update func(create bool, mutate func(*state.State) error) error
+	// write — update без извещения окна: о замене всех настроек оно узнаёт
+	// отдельно (replaceSettings).
+	write stateUpdateFunc
 	// path — файл, за которым стоит этот доступ. Нужен ТОЛЬКО гейту мажора
 	// схемы (SPEC 118 Т10): Load мигрирует и потому наблюдать версию через
 	// него нельзя — вопрос «какой схемой файл написан» задаётся файлу.
@@ -66,22 +71,28 @@ type stateAccess struct {
 	// сборки к нему относится: "" или id машины.
 	configPath string
 	owner      string
+	// check — проверка правки ядром (state_core_check.go), unchecked — update без
+	// неё; nil — проверки у этой команды нет.
+	check     *coreCheck
+	unchecked stateUpdateFunc
 }
 
 // localStateAccess — доступ к state.json локального визарда через facade
 // (запись взводит dirty-маркеры StateService — SPEC 050 invariant 3).
 // Успешная запись извещает открытое окно Конфигуратора (SPEC 160 §E):
 // здесь — единственное место, через которое пишут все локальные
-// PATCH/POST/DELETE /state/* и POST /backup/import.
-func (s *Server) localStateAccess() stateAccess {
-	return stateAccess{
+// PATCH/POST/DELETE /state/* и POST /backup/import. Здесь же правка команды r
+// получает проверку ядром.
+func (s *Server) localStateAccess(r *http.Request) stateAccess {
+	return s.checkByCore(stateAccess{
 		load:   s.facade.LoadState,
 		update: s.notifyingUpdate(s.facade.UpdateState, constants.ConfigTargetLocal, ""),
+		write:  s.facade.UpdateState,
 		path:   platform.GetWizardStatePath(s.facade.GetLayout().Data),
 		local:  true,
 
 		configPath: s.facade.GetConfigPath(),
-	}
+	}, r)
 }
 
 type stateUpdateFunc = func(create bool, mutate func(*state.State) error) error
@@ -114,15 +125,22 @@ func (s *Server) editState(w http.ResponseWriter, acc stateAccess, edit func(st 
 // editStateField — editState; field — поле запроса, к которому относится отказ
 // из-за круга.
 func (s *Server) editStateField(w http.ResponseWriter, acc stateAccess, field string, edit func(st *state.State) error) bool {
+	return s.editStateChecked(w, acc, func(st *state.State) error {
+		links := stateedit.WatchLinks(st, s.editTemplate(), field)
+		if err := edit(st); err != nil {
+			return err
+		}
+		return links.Check(st)
+	})
+}
+
+// editStateChecked — editState для правки, которая проверяет круги сама.
+func (s *Server) editStateChecked(w http.ResponseWriter, acc stateAccess, edit func(st *state.State) error) bool {
 	loaded := false
 	var editErr error
 	err := acc.update(false, func(st *state.State) error {
 		loaded = true
-		links := stateedit.WatchLinks(st, s.editTemplate(), field)
 		if editErr = edit(st); editErr != nil {
-			return editErr
-		}
-		if editErr = links.Check(st); editErr != nil {
 			return editErr
 		}
 		state.ApplyRecordVars(st, s.recordVarDeclsFor(st))
@@ -136,7 +154,7 @@ func (s *Server) editStateField(w http.ResponseWriter, acc stateAccess, field st
 	case editErr != nil:
 		writeStateEditError(w, editErr)
 	default:
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		writeStateEditError(w, err)
 	}
 	return false
 }
@@ -191,7 +209,7 @@ func guardStateSchema(w http.ResponseWriter, acc stateAccess) bool {
 // is a local debug surface, not a contract: it tracks the schema without
 // backward-compatibility promises (the transfer contract is LX Backup).
 func (s *Server) handleStateFull(w http.ResponseWriter, r *http.Request) {
-	s.stateFullWith(w, r, s.localStateAccess())
+	s.stateFullWith(w, r, s.localStateAccess(r))
 }
 
 func (s *Server) stateFullWith(w http.ResponseWriter, r *http.Request, acc stateAccess) {
@@ -224,18 +242,15 @@ func (s *Server) stateFullWith(w http.ResponseWriter, r *http.Request, acc state
 // patchRulesReq — body for PATCH /state/rules.
 //
 // mode=replace overwrites Rules[] wholesale; mode=append concatenates.
-// We intentionally don't support per-rule indexing — callers wanting
-// fine-grained edits should read /state/rules, mutate locally, then
-// PATCH replace. Keeps the mutation surface narrow and easy to reason
-// about; mirrors SPEC 050's mode="replace|append" pattern for
-// /state/custom_rules.
+// One rule is changed by PATCH /state/rule and moved by POST
+// /state/rules/move (state_rule_endpoints.go).
 type patchRulesReq struct {
 	Mode  string       `json:"mode"`
 	Rules []state.Rule `json:"rules"`
 }
 
 func (s *Server) handleStateRules(w http.ResponseWriter, r *http.Request) {
-	s.stateRulesWith(w, r, s.localStateAccess())
+	s.stateRulesWith(w, r, s.localStateAccess(r))
 }
 
 func (s *Server) stateRulesWith(w http.ResponseWriter, r *http.Request, acc stateAccess) {
@@ -244,6 +259,10 @@ func (s *Server) stateRulesWith(w http.ResponseWriter, r *http.Request, acc stat
 		st, err := acc.load()
 		if err != nil {
 			writeJSON(w, stateErrStatus(err), map[string]any{"error": err.Error()})
+			return
+		}
+		if r.URL.Query().Get("brief") == "1" {
+			writeJSON(w, http.StatusOK, map[string]any{"rules": stateedit.ListRuleRows(st, s.editTemplate())})
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"rules": st.Rules})
@@ -299,10 +318,23 @@ func (s *Server) stateRulesWith(w http.ResponseWriter, r *http.Request, acc stat
 				}
 			}
 		}
+		acc = s.coreChecked(acc, "rules")
 		before, after := 0, 0
 		if !s.editState(w, acc, func(st *state.State) error {
 			before = len(st.Rules)
 			next := append([]state.Rule(nil), st.Rules...)
+			// Пропавшая цель, которая стояла и раньше, списку не мешает; у
+			// добавляемых правил прежних нет.
+			var old []state.Rule
+			if req.Mode == "replace" {
+				old = st.Rules
+			}
+			if err := stateedit.CheckNewRuleTargets(st, s.editTemplate(), old, req.Rules); err != nil {
+				return err
+			}
+			if err := stateedit.CheckNewRules(st, s.editTemplate(), s.recordVarDeclsFor(st), req.Rules, req.Mode == "append"); err != nil {
+				return err
+			}
 			switch req.Mode {
 			case "replace":
 				next = req.Rules
@@ -310,12 +342,12 @@ func (s *Server) stateRulesWith(w http.ResponseWriter, r *http.Request, acc stat
 				// Правила без `num` получают следующий номер пользовательской
 				// зоны (SPEC 106) — иначе MarkRuleOrder при загрузке раздал бы им
 				// 1000, 1001…, дублируя номера уже существующих правил.
-				for i := range req.Rules {
-					if req.Rules[i].Num == nil {
+				for _, rule := range req.Rules {
+					if rule.Num == nil {
 						n := state.NextUserRuleNum(next)
-						req.Rules[i].Num = &n
+						rule.Num = &n
 					}
-					next = append(next, req.Rules[i])
+					next = append(next, rule)
 				}
 			}
 			// Закон оси: массив всегда отсортирован.
@@ -345,11 +377,28 @@ func (s *Server) stateRulesWith(w http.ResponseWriter, r *http.Request, acc stat
 //
 // PATCH replaces the entire `dns` section (state v8: records are
 // metadata + `body`; до v8 секция называлась dns_options и тела были плоскими).
-// We don't merge — mirrors PUT /state/dns/servers semantics from SPEC 050.
+// Final, strategy и default_domain_resolver не потерять молчанием: не присланы —
+// остаются. We don't merge the lists — mirrors PUT /state/dns/servers semantics from SPEC 050.
 // Callers wanting field-level edits should GET → mutate → PATCH.
 func (s *Server) handleStateDNS(w http.ResponseWriter, r *http.Request) {
-	s.stateDNSWith(w, r, s.localStateAccess())
+	s.stateDNSWith(w, r, s.localStateAccess(r))
 }
+
+// dnsSection — секция DNS в ответе: final, strategy и default_domain_resolver —
+// те, с которыми собирается конфиг, где бы они ни хранились.
+type dnsSection struct {
+	state.DNSOptions
+	// Servers и Rules стоят и пустыми: PATCH требует оба ключа, а прочитанное
+	// принимается обратно как есть.
+	Servers               []state.DNSServer `json:"servers"`
+	Rules                 []state.DNSRule   `json:"rules"`
+	Final                 string            `json:"final"`
+	Strategy              string            `json:"strategy"`
+	DefaultDomainResolver string            `json:"default_domain_resolver"`
+}
+
+// dnsSectionFields — что принимает PATCH /state/dns.
+var dnsSectionFields = []string{"servers", "rules", "final", "strategy", "default_domain_resolver", "template_catalog"}
 
 func (s *Server) stateDNSWith(w http.ResponseWriter, r *http.Request, acc stateAccess) {
 	switch r.Method {
@@ -359,7 +408,11 @@ func (s *Server) stateDNSWith(w http.ResponseWriter, r *http.Request, acc stateA
 			writeJSON(w, stateErrStatus(err), map[string]any{"error": err.Error()})
 			return
 		}
-		writeJSON(w, http.StatusOK, st.DNS)
+		scalars := stateedit.DNSScalars(st, s.editTemplate())
+		writeJSON(w, http.StatusOK, dnsSection{
+			DNSOptions: st.DNS, Servers: append([]state.DNSServer{}, st.DNS.Servers...), Rules: append([]state.DNSRule{}, st.DNS.Rules...),
+			Final: scalars.Final, Strategy: scalars.Strategy, DefaultDomainResolver: scalars.DefaultDomainResolver,
+		})
 
 	case http.MethodPatch:
 		if !guardStateSchema(w, acc) {
@@ -383,6 +436,21 @@ func (s *Server) stateDNSWith(w http.ResponseWriter, r *http.Request, acc stateA
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid body: " + err.Error()})
 			return
 		}
+		// Имена сверяются точно: разбор JSON регистра не различает, и «Final» был бы
+		// прочитан, но не применён.
+		for name := range probe {
+			if !contains(dnsSectionFields, name) {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"error": fmt.Sprintf("unknown field %q: this command takes %s. Nothing was changed", name, strings.Join(dnsSectionFields, ", "))})
+				return
+			}
+		}
+		var req state.DNSOptions
+		strict := json.NewDecoder(bytes.NewReader(body))
+		strict.DisallowUnknownFields()
+		if err := strict.Decode(&req); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid body: " + err.Error()})
+			return
+		}
 		_, hasServers := probe["servers"]
 		_, hasRules := probe["rules"]
 		if !hasServers || !hasRules {
@@ -390,11 +458,6 @@ func (s *Server) stateDNSWith(w http.ResponseWriter, r *http.Request, acc stateA
 				"error": `body must include both "servers" and "rules" (PATCH replaces the whole dns section; pass an empty list to clear one on purpose, or use POST/DELETE /state/dns/servers and /state/dns/rules for single entries)`,
 				"field": "dns",
 			})
-			return
-		}
-		var req state.DNSOptions
-		if err := json.Unmarshal(body, &req); err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid body: " + err.Error()})
 			return
 		}
 		// Light validation: kinds must be in the known set.
@@ -430,14 +493,26 @@ func (s *Server) stateDNSWith(w http.ResponseWriter, r *http.Request, acc stateA
 				return
 			}
 		}
+		sent := func(key, value string) *string {
+			if _, ok := probe[key]; !ok {
+				return nil
+			}
+			return &value
+		}
+		acc, changed := s.coreChecked(acc, "dns"), false
 		if !s.editState(w, acc, func(st *state.State) error {
-			st.DNS = req
-			return nil
+			var err error
+			changed, err = stateedit.ReplaceDNS(st, s.editTemplate(), s.recordVarDeclsFor(st), req, stateedit.DNSScalarsPatch{
+				Final: sent("final", req.Final), Strategy: sent("strategy", req.Strategy),
+				DefaultDomainResolver: sent("default_domain_resolver", req.DefaultDomainResolver),
+			})
+			return unlessChanged(changed, err)
 		}) {
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
-			"ok": true,
+			"ok":      true,
+			"changed": changed,
 			"diff_summary": []string{fmt.Sprintf("dns: replace, %d servers / %d rules",
 				len(req.Servers), len(req.Rules))},
 		})
@@ -465,7 +540,7 @@ type patchDNSRulesReq struct {
 //
 // SPEC 050 контракт: bad JSON → 400, парсинг текста → 422, save → 200.
 func (s *Server) handleStateDNSRules(w http.ResponseWriter, r *http.Request) {
-	s.stateDNSRulesWith(w, r, s.localStateAccess())
+	s.stateDNSRulesWith(w, r, s.localStateAccess(r))
 }
 
 func (s *Server) stateDNSRulesWith(w http.ResponseWriter, r *http.Request, acc stateAccess) {
@@ -524,8 +599,9 @@ func (s *Server) stateDNSRulesWith(w http.ResponseWriter, r *http.Request, acc s
 			added = append(added, state.DNSRule{Kind: state.DNSRuleKindUser, Enabled: true, Body: m})
 		}
 		// Сколько USER-правил было до — для diff_summary.
-		beforeUser := 0
-		if !s.editState(w, acc, func(st *state.State) error {
+		beforeUser, changed := 0, false
+		if !s.editState(w, s.coreChecked(acc, "text"), func(st *state.State) error {
+			beforeUser = 0
 			kept := make([]state.DNSRule, 0, len(st.DNS.Rules)+len(added))
 			for _, rl := range st.DNS.Rules {
 				if rl.Kind == state.DNSRuleKindUser {
@@ -534,13 +610,15 @@ func (s *Server) stateDNSRulesWith(w http.ResponseWriter, r *http.Request, acc s
 				}
 				kept = append(kept, rl)
 			}
-			st.DNS.Rules = append(kept, added...)
-			return nil
+			var err error
+			changed, err = stateedit.SetDNSRules(st, append(kept, added...))
+			return unlessChanged(changed, err)
 		}) {
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
-			"ok": true,
+			"ok":      true,
+			"changed": changed,
 			"diff_summary": []string{fmt.Sprintf("dns.rules[user]: replace, %d → %d entries",
 				beforeUser, len(parsed))},
 		})
@@ -567,7 +645,7 @@ func (s *Server) stateDNSRulesWith(w http.ResponseWriter, r *http.Request, acc s
 // view. Template load failures map to 500 (no usable template = nothing
 // meaningful to resolve against).
 func (s *Server) handleStateOutboundsResolved(w http.ResponseWriter, r *http.Request) {
-	s.stateOutboundsResolvedWith(w, r, s.localStateAccess())
+	s.stateOutboundsResolvedWith(w, r, s.localStateAccess(r))
 }
 
 func (s *Server) stateOutboundsResolvedWith(w http.ResponseWriter, r *http.Request, acc stateAccess) {
@@ -596,6 +674,14 @@ func (s *Server) stateOutboundsResolvedWith(w http.ResponseWriter, r *http.Reque
 	pc.ParserConfig.Outbounds = append([]configtypes.Direction(nil), st.Directions...)
 	build.MergeOutboundUpdatesInPlace(&pc, td, build.TargetSpecFromState(st))
 	writeJSON(w, http.StatusOK, map[string]any{"outbounds": pc.ParserConfig.Outbounds})
+}
+
+// unlessChanged — ответ правки: ничего не сменилось — файл не переписывается.
+func unlessChanged(changed bool, err error) error {
+	if err == nil && !changed {
+		return state.ErrUnchanged
+	}
+	return err
 }
 
 // stateErrStatus maps state.ErrNotFound to 404 (same contract as /state/full);

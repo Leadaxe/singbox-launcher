@@ -188,7 +188,7 @@ func buildNotRunningTab(c *serviceTabCtx) fyne.CanvasObject {
 
 func buildCoreTab(c *serviceTabCtx) fyne.CanvasObject {
 	s := c.s
-	req := constants.RequiredCoreVersion
+	req := serviceRequiredCore(s)
 	verdict := serviceCoreVerdict(s)
 	var lead fyne.CanvasObject
 	switch {
@@ -212,7 +212,7 @@ func buildCoreTab(c *serviceTabCtx) fyne.CanvasObject {
 	case c.rec.Unsupported:
 		serviceAdd(box, serviceNoteLabel(locale.T(serviceOpenRCText), widget.MediumImportance))
 	case s.Local != nil:
-		buildLocalCore(c, box, selfUpdate && localCoreSelfUpdates(s.Running))
+		buildLocalCore(c, box, selfUpdate && localCoreSelfUpdates(s.Running) && localUpdateReaches(s))
 	case s.Platform.GOOS == "linux":
 		buildLinuxCore(c, box, verdict)
 	default:
@@ -236,6 +236,12 @@ func localCoreSelfUpdates(running string) bool {
 	return false
 }
 
+// localUpdateReaches — доведёт ли Update службы до выбранного ядра: команда берёт
+// обычные выпуски, то есть основную линию, и старше работающего не ставит.
+func localUpdateReaches(s serviceSnapshot) bool {
+	return serviceRequiredCore(s) == constants.RequiredCoreVersion && core.CoreLineOf(s.Running) != core.CoreLinePreview
+}
+
 // buildLocalCore — локальная служба. Демон с командой update (macOS) —
 // кнопка Update: тот же путь, что update в строке команд (статус, лог,
 // ожидание рестарта). Без неё — ядро лаунчера и «Install or update service»
@@ -253,8 +259,8 @@ func buildLocalCore(c *serviceTabCtx, box *fyne.Container, selfUpdate bool) {
 		}
 		return
 	}
-	serviceAdd(box, serviceNoteLabel(locale.Tf(serviceLocalCoreText, l.LauncherVersion, constants.RequiredCoreVersion), widget.MediumImportance))
-	if c.v.cmdBar.cm() != nil {
+	serviceAdd(box, serviceNoteLabel(locale.Tf(serviceLocalCoreText, l.LauncherVersion, serviceRequiredCore(c.s)), widget.MediumImportance))
+	if c.v.cmdBar.cm() != nil && !localCoreSelfUpdates(c.s.Running) {
 		serviceAdd(box, serviceNoteLabel(locale.T(serviceLocalNoUpdateText), widget.MediumImportance))
 	}
 	if l.KeptVersion != "" {

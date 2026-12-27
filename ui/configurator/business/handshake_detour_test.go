@@ -28,7 +28,7 @@ func TestHandshakeRow(t *testing.T) {
 		Sources: []corestate.Source{src("W", "warp", warp), src("D", "de", plain), src("N", "nl", plain), src("X", "own-direct", `{"type":"direct"}`),
 			{ID: "C", Node: corestate.Node{Kind: corestate.SourceKindChain, Tag: "chain", Enabled: true, Hops: []corestate.NodeLink{{Tag: "de"}}}},
 			{ID: "F", Name: "Work", Node: corestate.Node{Kind: corestate.SourceKindFolder, Enabled: true}, Nodes: []corestate.Node{src("", "w1", plain).Node, src("", "w-direct", `{"type":"direct"}`).Node}}},
-		GlobalOutbounds: []configtypes.Direction{{Tag: "servers"}, {Tag: "with-direct", AddOutbounds: []string{"direct-out"}}, {Tag: "nested", AddOutbounds: []string{"with-direct"}}},
+		GlobalOutbounds: []configtypes.Direction{{Tag: "servers"}, {Tag: "with-direct", AddOutbounds: []string{"direct-out"}}, {Tag: "nested", AddOutbounds: []string{"with-direct"}}, {Tag: "auto", Type: "urltest", AddOutbounds: []string{"direct-out"}}, {Tag: "with-block", AddOutbounds: []string{"block-out"}}},
 	}
 	model.Sources[2].Detour = &corestate.NodeLink{Tag: "warp"} // nl ходит через warp
 	rowOf := func(edit func(*corestate.Source)) HandshakeRow {
@@ -48,7 +48,7 @@ func TestHandshakeRow(t *testing.T) {
 		got = append(got, strings.TrimPrefix(o, detourNodeMarker))
 	}
 	sort.Strings(got)
-	if want := "Work / w1,de,nl!,none,servers"; strings.Join(got, ",") != want {
+	if want := "Work / w1,de,nested,nl!,none,servers,with-direct"; strings.Join(got, ",") != want {
 		t.Errorf("options %v, want %s", got, want)
 	}
 	if !row.Applies || row.OldCore || row.Set || row.Conflict != "" {
@@ -58,10 +58,13 @@ func TestHandshakeRow(t *testing.T) {
 	pick := func(tag string) func(*corestate.Source) {
 		return func(s *corestate.Source) { s.HandshakeDetour = &corestate.NodeLink{Tag: tag} }
 	}
-	if r := rowOf(pick("de")); !r.Set || r.Lost || r.Target != "de" {
+	if r := rowOf(pick("nested")); !r.Set || r.Lost || r.Group != "nested" {
+		t.Errorf("a Direction with Direct next to servers: %+v", r)
+	}
+	if r := rowOf(pick("de")); !r.Set || r.Lost || r.Target != "de" || r.Group != "" {
 		t.Errorf("jump server: %+v", r)
 	}
-	for _, tag := range []string{"gone", "with-direct", "nested", "own-direct", "nl", "chain"} {
+	for _, tag := range []string{"gone", "auto", "with-block", "own-direct", "nl", "chain"} {
 		if r := rowOf(pick(tag)); !r.Set || !r.Lost {
 			t.Errorf("%s: the row does not say that the server is left out: lost=%v", tag, r.Lost)
 		}

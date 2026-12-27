@@ -12,12 +12,12 @@
 package subscription
 
 import (
-	"fmt"
 	"strings"
 
 	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/core/config/linkmap"
 	"singbox-launcher/core/config/registry"
+	"singbox-launcher/internal/usererr"
 )
 
 // xrayElementKind — вид источника, чьи секции ведут элемент Xray-конфига.
@@ -56,7 +56,7 @@ func parseXrayElementByEngine(ob map[string]interface{}, doc []interface{}, labe
 
 	protocol := strings.ToLower(strings.TrimSpace(xrayMapString(ob, "protocol")))
 	if protocol == "" {
-		return nil, fmt.Errorf("missing protocol"), true
+		return nil, usererr.Userf("missing protocol"), true
 	}
 	// Служебные протоколы (freedom/blackhole/dns) узлами не становятся — и
 	// это НЕ отказ: они законная часть конфига. Решает это реестр своим

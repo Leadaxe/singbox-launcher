@@ -1,5 +1,9 @@
 {
   "nodes": {
+    "warp": {
+      "type": "masque-client",
+      "handshake_detour": "mix"
+    },
     "de": {
       "type": "trojan"
     },
@@ -7,16 +11,6 @@
       "type": "direct"
     }
   },
-  "left_out": [
-    "warp"
-  ],
-  "report": [
-    {
-      "code": "handshake_detour_unavailable",
-      "params": {
-        "tag": "warp",
-        "target": "mix"
-      }
-    }
-  ]
+  "left_out": [],
+  "report": []
 }

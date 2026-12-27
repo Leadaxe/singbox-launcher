@@ -62,7 +62,7 @@ func OpenEditMachineWindow(ac *core.AppController, registry *services.RemoteRegi
 	// Колесо над полями двигает форму, а не уходит в поле.
 	wheel := components.NewWheelThrough()
 	body := fynewidget.NewCards(
-		wheel.Wrap(machineEditPassport(win, registry, d, reload)),
+		wheel.Wrap(machineEditPassport(ac, win, registry, d, reload)),
 		machineEditRePair(win, registry, d, wheel, reload),
 		machineEditCopyProfile(ac, win, registry, d, reload),
 	)
@@ -82,10 +82,10 @@ func machineFieldRow(name string, field fyne.CanvasObject) *fynewidget.SettingsR
 
 // machineEditPassport — имя, адрес и платформа записи.
 //
-// Save правит ТОЛЬКО реестр: ключи и пин лежат отдельно и переживают
+// Save правит реестр, а сменённую платформу — и в профиле машины: ключи и пин лежат отдельно и переживают
 // переименование машины и смену её адреса — ровно поэтому смена адреса не
 // требует пере-сопряжения (Update их не трогает).
-func machineEditPassport(win fyne.Window, registry *services.RemoteRegistry,
+func machineEditPassport(ac *core.AppController, win fyne.Window, registry *services.RemoteRegistry,
 	d services.RemoteDaemon, reload func()) fyne.CanvasObject {
 	nameEntry := widget.NewEntry()
 	nameEntry.SetText(d.Name)
@@ -141,8 +141,10 @@ func machineEditPassport(win fyne.Window, registry *services.RemoteRegistry,
 			dialog.ShowError(err, win)
 			return
 		}
-		if !fromPassport {
-			if err := registry.SetPlatform(d.ID, goosSelect.Selected, goarchSelect.Selected); err != nil {
+		// Платформу профиля могли сменить на вкладке Target: нетронутый выбор её
+		// не переписывает.
+		if !fromPassport && (goosSelect.Selected != tgt.GOOS || goarchSelect.Selected != tgt.GOARCH) {
+			if err := ac.SetMachinePlatform(d.ID, goosSelect.Selected, goarchSelect.Selected); err != nil {
 				dialog.ShowError(err, win)
 				return
 			}

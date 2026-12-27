@@ -1,0 +1,36 @@
+{
+  "_": "С rc.13 сервер IPv6 годится, если у узла есть свой адрес IPv6.",
+  "core": "1.15.0-lx.1-rc.13",
+  "sources": [
+    {
+      "kind": "server",
+      "tag": "warp",
+      "enabled": true,
+      "body": {
+        "type": "masque",
+        "server": "2606:4700:103::2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2/32",
+        "profile": "cloudflare",
+        "vhttp": "h3",
+        "ipv6": "2001:db8:1::2/128"
+      },
+      "handshake_detour": {
+        "tag": "de"
+      }
+    },
+    {
+      "kind": "server",
+      "tag": "de",
+      "enabled": true,
+      "body": {
+        "type": "trojan",
+        "server": "example-1.com",
+        "server_port": 443,
+        "password": "testpass123"
+      }
+    }
+  ]
+}

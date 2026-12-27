@@ -406,7 +406,7 @@
           "wizard_ui": "edit",
           "#enable": ["{\"@runtime.platform\": \"linux\"}"],
           "title": "Datagrams per read",
-          "tooltip": "sing-box-lx lx.wg.buffers.read_datagram_count — how many datagrams a tunnel without a detour reads at once. Every one keeps a 64 KiB buffer for as long as the tunnel is up, twice (IPv4 and IPv6): 128 (default) is 16.4 MiB per tunnel, 8 is about 1 MiB, 1 is 0.13 MiB. Below 128 the kernel's receive coalescing (UDP GRO) is off for the tunnel. 8 suits weak machines and routers and is the default for a remote Linux machine; 1–2 suit tens and hundreds of tunnels. Linux only: macOS and Windows accept the key and ignore it. Needs core 1.14.4-lx.36 or newer.",
+          "tooltip": "sing-box-lx lx.wg.buffers.read_datagram_count — how many datagrams a tunnel without a detour reads at once. Every one keeps a 64 KiB buffer for as long as the tunnel is up, twice (IPv4 and IPv6): 128 (default) is 16.4 MiB per tunnel, 8 is about 1 MiB, 1 is 0.13 MiB. Below 128 the kernel's receive coalescing (UDP GRO) is off for the tunnel. 8 suits weak machines and routers and is the default for a remote Linux machine; 1–2 suit tens and hundreds of tunnels. Linux only: macOS and Windows accept the key and ignore it. Needs core 1.14.4-lx.36 or newer. Does nothing on core 1.15, which fits the buffers to the packets by itself.",
           "default_value": {
             "default": {"#if": [{"#and": [{"@runtime.target": "remote"}, {"@runtime.platform": "linux"}]}, "8", "128"]}
           },
@@ -432,7 +432,7 @@
           "type": "bool",
           "wizard_ui": "edit",
           "title": "Send buffers by MTU (diagnostics)",
-          "tooltip": "sing-box-lx lx.wg.buffers.send_by_mtu — on (default): a packet read from the tunnel stack takes a buffer by the tunnel MTU, about 2 KiB. Off puts it back at 64 KiB, as in cores before 1.14.4-lx.36. A diagnostic switch: turn it off only to rule this change out when chasing a WireGuard problem.",
+          "tooltip": "sing-box-lx lx.wg.buffers.send_by_mtu — on (default): a packet read from the tunnel stack takes a buffer by the tunnel MTU, about 2 KiB. Off puts it back at 64 KiB, as in cores before 1.14.4-lx.36. A diagnostic switch: turn it off only to rule this change out when chasing a WireGuard problem. Does nothing on core 1.15, which fits the buffers to the packets by itself.",
           "default_value": "true"
         }
       ]

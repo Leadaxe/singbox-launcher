@@ -100,7 +100,7 @@ func AppendNodesToFolder(m *wizardmodels.WizardModel, folderID, input string, de
 	if len(parsed.Nodes) == 0 && subscriptions > 0 {
 		return res, ErrSubscriptionInFolder
 	}
-	res.SkippedSubscriptions = subscriptions
+	res.SkippedSubscriptions, res.Skipped = subscriptions, parsed.Skipped
 
 	names := autoNamesForServer(m, idx, -1)
 	before := modelCopyForEdit(m)
@@ -154,6 +154,8 @@ type FolderFillResult struct {
 	// SkippedSubscriptions — сколько подписочных строк во входе пришлось
 	// отбросить: вложенных контейнеров нет, и подписка узлом не становится.
 	SkippedSubscriptions int
+	// Skipped — что не добавлено, потому что не разобралось, с причинами.
+	Skipped []SkippedInput
 }
 
 // ErrSubscriptionInFolder — во входе была подписка, а узлов не получилось.

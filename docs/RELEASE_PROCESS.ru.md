@@ -316,6 +316,7 @@ git tag -d vX.Y.Z
   git push origin develop
   ```
   Релизные ноты должны содержать пункт про бамп (если он есть).
+- **`PreviewCoreVersion`** рядом — ядро следующей линии, которое человек может выбрать в строке Core вкладки Local. В сборки оно не входит, машинам не предлагается. `REAL_CORE_PREVIOUS` в `ci.yml` — прежний пин; меняется вместе с пином.
 
 ### 5.2 `RequiredTemplateRef` (CI-injected, source-default)
 

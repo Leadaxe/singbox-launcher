@@ -489,15 +489,15 @@ func (f *addServerForm) previewNodeFormDocument() (string, string) {
 	}
 	raw, _, err := nodeFormDocument(f.tag.Text, form)
 	if err != nil {
-		return "", err.Error()
+		return "", locale.ErrText(err)
 	}
 	body, _, perr := config.ParseNodeDocument(raw)
 	if perr != nil {
-		return "", perr.Error()
+		return "", locale.ErrText(perr)
 	}
 	text, rerr := config.RenderNodeDocument(body, config.NodeBodyGoesToEndpoints(body))
 	if rerr != nil {
-		return "", rerr.Error()
+		return "", locale.ErrText(rerr)
 	}
 	return text, locale.Tf("Unpacked nodes: %d", 1)
 }

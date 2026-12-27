@@ -17,27 +17,28 @@ import (
 	"singbox-launcher/core/config/linkmap"
 	"singbox-launcher/core/config/nodeflow"
 	"singbox-launcher/core/config/registry"
+	"singbox-launcher/internal/usererr"
 )
 
 // ErrShareURINotSupported возвращается для тел, которые ссылкой не
 // выражаются: группы (selector/urltest), служебные исходы (direct/block/dns),
 // схема без секции обратного хода, а также узел без адреса.
-var ErrShareURINotSupported = errors.New("outbound cannot be encoded as share URI")
+var ErrShareURINotSupported = usererr.Userf("outbound cannot be encoded as share URI")
 
 // ShareURIFromOutbound собирает ссылку из тела узла в форме config.json
 // (та же форма, что отдаёт buildOutbound / GenerateNodeJSON).
 func ShareURIFromOutbound(out map[string]interface{}) (string, error) {
 	if out == nil {
-		return "", fmt.Errorf("%w: nil outbound", ErrShareURINotSupported)
+		return "", usererr.Userf("%s: nil outbound", ErrShareURINotSupported)
 	}
 	typ := strings.ToLower(strings.TrimSpace(mapGetString(out, "type")))
 	if typ == "" {
-		return "", fmt.Errorf("%w: outbound without type", ErrShareURINotSupported)
+		return "", usererr.Userf("%s: outbound without type", ErrShareURINotSupported)
 	}
 
 	reg, err := registry.Get()
 	if err != nil {
-		return "", fmt.Errorf("%w: реестр не собран: %v", ErrShareURINotSupported, err)
+		return "", fmt.Errorf("%w: the registry is not loaded: %v", ErrShareURINotSupported, err)
 	}
 	// Схему выбирает РЕЕСТР по типу тела. Тип, которого реестр не знает
 	// схемой (группы и служебные исходы), ссылкой не выражается — и это
@@ -49,15 +50,15 @@ func ShareURIFromOutbound(out map[string]interface{}) (string, error) {
 		if old, demoted := nodeflow.DemoteNode(out); demoted {
 			return ShareURIFromOutbound(old)
 		}
-		return "", fmt.Errorf("%w: type %q", ErrShareURINotSupported, typ)
+		return "", usererr.Userf("%s: type %q", ErrShareURINotSupported, typ)
 	}
 	plans, err := linkmap.Planes()
 	if err != nil {
-		return "", fmt.Errorf("%w: реестр не собран: %v", ErrShareURINotSupported, err)
+		return "", fmt.Errorf("%w: the registry is not loaded: %v", ErrShareURINotSupported, err)
 	}
 	plan, ok := plans.Plan(scheme, "uri")
 	if !ok {
-		return "", fmt.Errorf("%w: у схемы %q нет секции uri", ErrShareURINotSupported, scheme)
+		return "", usererr.Userf("%s: type %q has no share link", ErrShareURINotSupported, scheme)
 	}
 
 	// Тело из готового конфига ядра 1.15 приходит без полей, чей дефолт ядро
@@ -82,9 +83,9 @@ func ShareURIFromOutbound(out map[string]interface{}) (string, error) {
 	})
 	if err != nil {
 		if errors.Is(err, linkmap.ErrEmitNoSection) {
-			return "", fmt.Errorf("%w: у схемы %q обратного хода нет", ErrShareURINotSupported, scheme)
+			return "", usererr.Userf("%s: type %q has no share link", ErrShareURINotSupported, scheme)
 		}
-		return "", fmt.Errorf("%w: %v", ErrShareURINotSupported, err)
+		return "", usererr.Userf("%s: %s", ErrShareURINotSupported, err)
 	}
 	return uri, nil
 }
@@ -96,7 +97,7 @@ func ShareURIFromOutbound(out map[string]interface{}) (string, error) {
 // документа — их работа, не наша. Тело у обоих уровней одно.
 func ShareURIFromWireGuardEndpoint(ep map[string]interface{}) (string, error) {
 	if ep == nil {
-		return "", fmt.Errorf("%w: nil endpoint", ErrShareURINotSupported)
+		return "", usererr.Userf("%s: nil endpoint", ErrShareURINotSupported)
 	}
 	return ShareURIFromOutbound(ep)
 }

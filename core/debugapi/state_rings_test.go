@@ -54,6 +54,11 @@ func TestStateEditRefusesRing(t *testing.T) {
 		return configtypes.Direction{Tag: tag, Type: "selector", Disabled: disabled, AddOutbounds: include,
 			Filters: map[string]interface{}{"tag": "/^nothing$/i"}}
 	}
+	only := func(tag, nodes string, include ...string) configtypes.Direction {
+		d := mine(tag, false, include...)
+		d.Filters = map[string]interface{}{"tag": "/^(" + nodes + ")$/i"}
+		return d
+	}
 	detour := func(tag string) string { return `{"detour":{"tag":"` + tag + `"}}` }
 	const on = `{"enabled":true}`
 
@@ -161,7 +166,21 @@ func TestStateEditRefusesRing(t *testing.T) {
 			directions: []configtypes.Direction{main, mine("X", true, "Y"), mine("Y", false, "X", "direct-out")},
 			method:     "PATCH", path: "/state/directions/enabled?tag=X", body: on,
 			want: `"X" goes through "Y", and "Y" already goes through "X": `},
+		{name: "folder on, through a Direction with nobody else and Direct", sources: []state.Source{socks("A", nil), off(folder("Work", root("X"), "W"))},
+			directions: []configtypes.Direction{main, only("X", "W", "direct-out")},
+			method:     "PATCH", path: "/state/folders/enabled?folder=Work", body: on,
+			want: `"Work" cannot go through "X": apart from it, "X" has no servers, so its servers would connect directly`},
+		{name: "folder on, through a Direction with nobody else", sources: []state.Source{socks("A", nil), off(folder("Work", root("X"), "W"))},
+			directions: []configtypes.Direction{main, only("X", "W")},
+			method:     "PATCH", path: "/state/folders/enabled?folder=Work", body: on,
+			want: `"Work" cannot go through "X": apart from it, "X" has no servers, so its servers would not connect`},
 
+		{name: "a folder through a Direction with another server", sources: []state.Source{socks("A", nil), off(folder("Work", root("X"), "W"))},
+			directions: []configtypes.Direction{main, only("X", "A|W", "direct-out")},
+			method:     "PATCH", path: "/state/folders/enabled?folder=Work", body: on},
+		{name: "a server beside the old folder through an empty Direction", sources: []state.Source{socks("A", nil), socks("B", nil), folder("Work", root("X"), "W")},
+			directions: []configtypes.Direction{main, only("X", "W", "direct-out")},
+			method:     "PATCH", path: "/state/servers?tag=A", body: detour("B")},
 		{name: "an ordinary detour", sources: []state.Source{socks("A", nil), socks("B", nil)},
 			method: "PATCH", path: "/state/servers?tag=A", body: detour("B")},
 		{name: "through the main Direction", sources: []state.Source{socks("A", nil), socks("B", nil)},

@@ -63,6 +63,12 @@ type staleSelectionScope struct {
 	// NodesRenamed — переименованы узлы контейнера (сменилась тег-политика):
 	// протухает выбор ЧЛЕНА в любой группе, куда эти узлы входят.
 	NodesRenamed bool
+	// OldNode, NewNode — прежнее и новое имя в конфиге одного узла: его
+	// переименовали или перенесли. Префикс и постфикс при этом прежние.
+	OldNode, NewNode string
+	// LeftFolder — серверы вынесены из папки с префиксом или постфиксом: в корне его
+	// нет.
+	LeftFolder bool
 	// GroupTags — теги групп, чьё ИМЯ сменилось: протухает выбор в них самих.
 	// Порядок — селектор, затем `-auto`-двойник (формула твинов).
 	GroupTags []string
@@ -70,7 +76,7 @@ type staleSelectionScope struct {
 
 // Empty — предупреждать не о чем.
 func (s staleSelectionScope) Empty() bool {
-	return !s.NodesRenamed && len(s.GroupTags) == 0
+	return !s.NodesRenamed && !s.LeftFolder && s.OldNode == s.NewNode && len(s.GroupTags) == 0
 }
 
 // staleSelectionAfterEdit — что протухнет в кэше ядра из-за правки источника.

@@ -662,6 +662,22 @@ type DirectionAuto struct {
 	StickyHash    []string     `json:"sticky_hash,omitempty"`
 }
 
+// Умолчания автовыбора новой группы — одни у форм и у Debug API. Имена —
+// переменные шаблона: поле, которого человек не трогал, берёт значение из Settings.
+const (
+	AutoVarURL       = "urltest_url"
+	AutoVarInterval  = "urltest_interval"
+	AutoVarTolerance = "urltest_tolerance"
+	// DefaultAutoPool — размер пула balancer.
+	DefaultAutoPool = 3
+)
+
+// DefaultAutoStickyHash — липкость новой группы: программа и сайт, а без сайта
+// программа или адрес («domain+» формы), как в L×Box.
+func DefaultAutoStickyHash() []string {
+	return []string{"process", "base_domain|process|dest_ip"}
+}
+
 // MergeStickyHash собирает balancer.sticky_hash из галок формы и сохраняет то,
 // чего форма не показывает. shown — компоненты, у которых есть галка; checked
 // говорит, отмечена ли она. Элементы original вне shown (компонент, которого

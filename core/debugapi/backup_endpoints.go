@@ -154,7 +154,7 @@ func (s *Server) handleBackupFormats(w http.ResponseWriter, r *http.Request) {
 
 // handleBackupExport — GET /backup/export.
 func (s *Server) handleBackupExport(w http.ResponseWriter, r *http.Request) {
-	s.backupExportWith(w, r, s.localStateAccess())
+	s.backupExportWith(w, r, s.localStateAccess(r))
 }
 
 func (s *Server) backupExportWith(w http.ResponseWriter, r *http.Request, acc stateAccess) {
@@ -251,7 +251,7 @@ func (s *Server) exportBackupBytes(st *state.State) ([]byte, []backup.Warning, e
 
 // handleBackupImport — POST /backup/import.
 func (s *Server) handleBackupImport(w http.ResponseWriter, r *http.Request) {
-	s.backupImportWith(w, r, s.localStateAccess(), true)
+	s.backupImportWith(w, r, s.localStateAccess(r), true)
 }
 
 // backupImportWith — тело импорта.
@@ -363,6 +363,7 @@ func (s *Server) backupImportWith(w http.ResponseWriter, r *http.Request, acc st
 			"updated_folders":       res.UpdatedFolders,
 			"added_chains":          res.AddedChains,
 			"added_mixins":          res.AddedMixins,
+			"vars":                  res.AppliedVars,
 		},
 		"config_rebuilt": rebuild && rebuildErr == "",
 	}

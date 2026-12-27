@@ -116,6 +116,11 @@ type TailscaleStatus struct {
 	ReceivedAt time.Time
 }
 
+// CanSendFiles — устройство p принимает файл от этого узла.
+func (s TailscaleStatus) CanSendFiles(p TailscalePeer) bool {
+	return s.CanShareFiles && p.Online && p.CanReceiveFiles && !p.ShareeNode
+}
+
 // PeersOnline / PeersTotal — сводка для короткой подписи.
 func (s *TailscaleStatus) PeersOnline() (online, total int) {
 	if s == nil {

@@ -1153,12 +1153,6 @@
   "never fetched": {
     "value": "никогда не обновлялось"
   },
-  "%d nodes": {
-    "value": "%d узлов"
-  },
-  "%d nodes (truncated, max %d)": {
-    "value": "%d узлов (обрезано до %d)"
-  },
   "Refresh failed: %s": {
     "value": "Ошибка обновления: %s"
   },
@@ -1897,9 +1891,6 @@
   "These positions are no longer among the available targets: %s. A chain with such a reference will not reach the config.": {
     "value": "Позиций больше нет среди доступных целей: %s. Цепочка с такой ссылкой в конфиг не попадёт."
   },
-  "Chain %s is used as a position by: %s. After renaming, their position will point nowhere — fix those too.": {
-    "value": "Цепочку %s используют позицией: %s. После переименования их позиция укажет в никуда — поправьте их тоже."
-  },
   "node": {
     "value": "узел"
   },
@@ -2074,6 +2065,9 @@
   "WARP added": {
     "value": "WARP добавлен"
   },
+  "Cloudflare did not accept the license key: the server was added with free WARP.": {
+    "value": "Cloudflare не принял лицензионный ключ: сервер добавлен с бесплатным WARP."
+  },
   "The WARP node was added to Sources. Click Add-list / rebuild to use it.": {
     "value": "Узел WARP добавлен в «Источники». Нажмите добавление в список / пересборку, чтобы использовать."
   },
@@ -2115,6 +2109,9 @@
   },
   "Idle timeout (min)": {
     "value": "Idle timeout (мин)"
+  },
+  "Idle timeout and Keep-alive must be whole numbers.": {
+    "value": "Idle timeout и Keep-alive должны быть целыми числами."
   },
   "Keep-alive (sec)": {
     "value": "Keep-alive (сек)"
@@ -2474,6 +2471,12 @@
   },
   "Building the config…": {
     "value": "Конфиг собирается…"
+  },
+  "The core on this machine was changed. Press Deploy: the config will be written for %s.": {
+    "value": "Ядро на этой машине сменили. Нажмите Deploy: конфиг запишется под %s."
+  },
+  "press Deploy": {
+    "value": "нажмите Deploy"
   },
   "The machine runs a different config than the one saved here. Press Deploy to send it.": {
     "value": "На машине работает не тот конфиг, что сохранён здесь. Нажмите «Отправить», чтобы доставить его."
@@ -3203,6 +3206,60 @@
   "node %q cannot be added to a Direction directly — use a filter": {
     "value": "узел %q нельзя добавить в Направление напрямую — используйте фильтр"
   },
+  "%s: %q is not a valid regular expression. Nothing was changed": {
+    "value": "%s: %q — негодное регулярное выражение. Ничего не изменено"
+  },
+  "Node filter": {
+    "value": "Отбор узлов"
+  },
+  "Default node": {
+    "value": "Узел по умолчанию"
+  },
+  "Direction %q: node filter %q is not a valid regular expression, so servers are taken without it. Correct it": {
+    "value": "Направление %q: отбор узлов %q — негодное регулярное выражение, поэтому серверы берутся без него. Исправьте его"
+  },
+  "Direction %q: default node %q is not a valid regular expression, so the first server is the default. Correct it": {
+    "value": "Направление %q: узел по умолчанию %q — негодное регулярное выражение, поэтому по умолчанию стоит первый сервер. Исправьте его"
+  },
+  "Direction %q takes no servers: %q is in %q, which is shown as one group. Choose the group %q in the node filter.": {
+    "value": "Направление %q не берёт ни одного сервера: %q лежит в %q, а она показана одной группой. Выберите в отборе узлов группу %q."
+  },
+  "Not in the group %q: %s. They connect through this group themselves (Detour: %s). If this is what you want, nothing needs to be done. If you need them in the group, choose another Detour for them.": {
+    "value": "В группу %q не вошли: %s. Они сами подключаются через эту группу (Detour: %s). Если так задумано, делать ничего не нужно. Если они нужны в группе, выберите для них другой Detour."
+  },
+  "The servers of %[1]s connect through %[2]s, so the group itself is not part of it and is left out of the config.": {
+    "value": "Серверы группы %[1]s подключаются через %[2]s, поэтому сама группа туда не входит и в конфиг не попадает."
+  },
+  "The servers of %[1]s connect through %[3]s, so the group itself is not part of %[2]s.": {
+    "value": "Серверы группы %[1]s подключаются через %[3]s, поэтому сама группа в %[2]s не входит."
+  },
+  "Rules with the target %s will go another way.": {
+    "value": "Правила с целью %s пойдут другим путём."
+  },
+  "The servers stay in the config and connect through %s.": {
+    "value": "Серверы остаются в конфиге и подключаются через %s."
+  },
+  "Nothing is left in the group these servers connect through, so they will connect directly: %s.": {
+    "value": "В группе, через которую подключаются эти серверы, ничего не остаётся, и они пойдут напрямую: %s."
+  },
+  "If this is what you want, nothing needs to be done.": {
+    "value": "Если так задумано, делать ничего не нужно."
+  },
+  "Tag %[1]q is the name of the auto-select of Direction %[2]q. It is off now; while the group has this name, auto-select cannot be switched on.": {
+    "value": "%[1]q — это имя автовыбора Направления %[2]q. Сейчас он выключен; пока имя носит эта группа, включить его нельзя."
+  },
+  "Not brought back:": {
+    "value": "Не возвращены:"
+  },
+  "Now the traffic of this Direction is blocked.": {
+    "value": "Сейчас трафик этого Направления блокируется."
+  },
+  "Now it offers only: %s.": {
+    "value": "Сейчас в нём остались только: %s."
+  },
+  "Direction %q has no default node: %q is in %q, which is shown as one group %q. Choose a server that is offered separately.": {
+    "value": "У Направления %q нет узла по умолчанию: %q лежит в %q, а она показана одной группой %q. Выберите сервер, который предлагается отдельно."
+  },
   "option %q not found": {
     "value": "вариант %q не найден"
   },
@@ -3783,8 +3840,14 @@
   "Origin (wg-quick config)": {
     "value": "Происхождение (конфиг wg-quick)"
   },
-  "Nodes moved, so their tags changed. Links to them were updated in: %s": {
-    "value": "Узлы переехали, поэтому их теги изменились. Ссылки на них обновлены в: %s"
+  "Links were updated in: %s": {
+    "value": "Ссылки обновлены в: %s"
+  },
+  "%q is now called %q in the config.": {
+    "value": "%q теперь называется в конфиге %q."
+  },
+  "Outside the folder its tag prefix and postfix are not added: the servers have new names in the config.": {
+    "value": "Вне папки её префикс и постфикс тегов не добавляются: у серверов в конфиге новые имена."
   },
   "Links updated": {
     "value": "Ссылки обновлены"
@@ -7328,6 +7391,15 @@
   "Tailscale documentation on this setting": {
     "value": "Документация Tailscale об этой настройке"
   },
+  "tag %q belongs to the auto-select of Direction %q, even while that is off: choose another name": {
+    "value": "имя %q занято автовыбором Направления %q, даже пока он выключен: выберите другое имя"
+  },
+  "Auto-select of %[1]q needs the name %[2]q, and it is already taken: rename or delete what is called %[2]q first.": {
+    "value": "Автовыбору Направления %[1]q нужно имя %[2]q, а оно уже занято: сначала переименуйте или удалите то, что называется %[2]q."
+  },
+  "The ping test URL must begin with http:// or https://.": {
+    "value": "Адрес проверки должен начинаться с http:// или https://."
+  },
   "%s: this is a circle, the traffic would never get out. Nothing was changed.": {
     "value": "%s: это круг, трафик из него не выйдет. Ничего не изменено."
   },
@@ -7357,6 +7429,21 @@
   },
   "Chain %s would not get into the config. %s Nothing was changed.": {
     "value": "Цепочка %s не попадёт в конфиг. %s Ничего не изменено."
+  },
+  "Direction %q has no servers left: its traffic goes directly, past the VPN. Check the node selection and the servers.": {
+    "value": "В Направлении %q не осталось серверов: его трафик идёт напрямую, мимо VPN. Проверьте отбор узлов и серверы."
+  },
+  "Direction %q has no servers left: its traffic is blocked. Check the node selection and the servers.": {
+    "value": "В Направлении %q не осталось серверов: его трафик заблокирован. Проверьте отбор узлов и серверы."
+  },
+  "Direction %q has no servers left, so it is not in the config. Check the node selection and the servers.": {
+    "value": "В Направлении %q не осталось серверов, поэтому в конфиге его нет. Проверьте отбор узлов и серверы."
+  },
+  "%[1]s cannot go through %[2]s: apart from it, %[2]s has no servers, so its servers would connect directly, past the VPN. Add other servers to %[2]s or choose another detour. Nothing was changed.": {
+    "value": "%[1]s нельзя пустить через %[2]s: кроме неё, в %[2]s серверов нет, и её серверы подключались бы напрямую, мимо VPN. Добавьте в %[2]s другие серверы или выберите другой detour. Ничего не изменено."
+  },
+  "%[1]s cannot go through %[2]s: apart from it, %[2]s has no servers, so its servers would not connect. Add other servers to %[2]s or choose another detour. Nothing was changed.": {
+    "value": "%[1]s нельзя пустить через %[2]s: кроме неё, в %[2]s серверов нет, и её серверы не смогли бы подключиться. Добавьте в %[2]s другие серверы или выберите другой detour. Ничего не изменено."
   },
   "This would leave %s without servers: every server in it would go through it. Keep at least one server in %s that does not use it as detour.": {
     "value": "Тогда в %s не останется серверов: каждый сервер в нём шёл бы через него самого. Оставьте в %s хотя бы один сервер, который не использует его как detour."
@@ -8933,6 +9020,15 @@
   "Handshake detour": {
     "value": "Handshake detour"
   },
+  "WARP opens through the server chosen in %s, then traffic goes directly.": {
+    "value": "WARP откроется через сервер, выбранный в %s, дальше трафик идёт напрямую."
+  },
+  "A new choice takes effect the next time WARP opens, for example after a restart of the VPN.": {
+    "value": "Новый выбор действует со следующего открытия WARP, например после перезапуска VPN."
+  },
+  "Direct is selected: the next time WARP opens, it exits in your country.": {
+    "value": "Выбран Direct: при следующем открытии WARP выйдет в вашей стране."
+  },
   "Not available with a handshake detour.": {
     "value": "Недоступно вместе с Handshake detour."
   },
@@ -8954,8 +9050,14 @@
   "Needs core %s or newer. Installed: %s.": {
     "value": "Нужно ядро %s или новее. Стоит %s."
   },
-  "Needs core %s or newer. The version of the core is unknown.": {
-    "value": "Нужно ядро %s или новее. Версия стоящего ядра неизвестна."
+  "Needs core 1.15. Choose it on the Local tab, in the Core row.": {
+    "value": "Нужно ядро 1.15. Выберите его на вкладке «Локально», в строке «Ядро»."
+  },
+  "Needs core 1.15. Install it on the machine yourself.": {
+    "value": "Нужно ядро 1.15. Поставьте его на машину сами."
+  },
+  "What it is and when it helps": {
+    "value": "Что это и когда помогает"
   },
   "Until then this server is left out of the VPN.": {
     "value": "До обновления этого сервера нет в VPN."
@@ -9520,6 +9622,24 @@
   },
   "The core has failed": {
     "value": "Ядро остановилось с ошибкой"
+  },
+  "preview": {
+    "value": "пробное"
+  },
+  "preview, at your own risk": {
+    "value": "пробное, на свой страх и риск"
+  },
+  "recommended": {
+    "value": "рекомендуем"
+  },
+  "The VPN goes on with the previous core. Press Restart to use the new one.": {
+    "value": "VPN пока работает на прежнем ядре. Чтобы перейти на новое, нажмите «Перезапуск»."
+  },
+  "The service runs another core": {
+    "value": "У службы другое ядро"
+  },
+  "The service still runs core %s, and %s is chosen here. Update the service in the settings.": {
+    "value": "Служба ещё работает на ядре %s, а здесь выбрано %s. Обновите службу в настройках."
   },
   "The service core is old": {
     "value": "Ядро службы устарело"
@@ -10578,8 +10698,8 @@
   "Datagrams per read": {
     "value": "Датаграмм за одно чтение"
   },
-  "sing-box-lx lx.wg.buffers.read_datagram_count — how many datagrams a tunnel without a detour reads at once. Every one keeps a 64 KiB buffer for as long as the tunnel is up, twice (IPv4 and IPv6): 128 (default) is 16.4 MiB per tunnel, 8 is about 1 MiB, 1 is 0.13 MiB. Below 128 the kernel's receive coalescing (UDP GRO) is off for the tunnel. 8 suits weak machines and routers and is the default for a remote Linux machine; 1–2 suit tens and hundreds of tunnels. Linux only: macOS and Windows accept the key and ignore it. Needs core 1.14.4-lx.36 or newer.": {
-    "value": "sing-box-lx lx.wg.buffers.read_datagram_count — сколько датаграмм туннель без detour читает за раз. На каждую держится буфер 64 КиБ, пока туннель поднят, и дважды (IPv4 и IPv6): 128 (по умолчанию) — 16,4 МиБ на туннель, 8 — около 1 МиБ, 1 — 0,13 МиБ. Меньше 128 — для туннеля отключается склейка приёма в ядре системы (UDP GRO). 8 подходит слабым машинам и роутерам и стоит по умолчанию для удалённой машины с Linux; 1–2 — для десятков и сотен туннелей. Только Linux: macOS и Windows ключ принимают и не учитывают. Нужно ядро 1.14.4-lx.36 или новее."
+  "sing-box-lx lx.wg.buffers.read_datagram_count — how many datagrams a tunnel without a detour reads at once. Every one keeps a 64 KiB buffer for as long as the tunnel is up, twice (IPv4 and IPv6): 128 (default) is 16.4 MiB per tunnel, 8 is about 1 MiB, 1 is 0.13 MiB. Below 128 the kernel's receive coalescing (UDP GRO) is off for the tunnel. 8 suits weak machines and routers and is the default for a remote Linux machine; 1–2 suit tens and hundreds of tunnels. Linux only: macOS and Windows accept the key and ignore it. Needs core 1.14.4-lx.36 or newer. Does nothing on core 1.15, which fits the buffers to the packets by itself.": {
+    "value": "sing-box-lx lx.wg.buffers.read_datagram_count — сколько датаграмм туннель без detour читает за раз. На каждую держится буфер 64 КиБ, пока туннель поднят, и дважды (IPv4 и IPv6): 128 (по умолчанию) — 16,4 МиБ на туннель, 8 — около 1 МиБ, 1 — 0,13 МиБ. Меньше 128 — для туннеля отключается склейка приёма в ядре системы (UDP GRO). 8 подходит слабым машинам и роутерам и стоит по умолчанию для удалённой машины с Linux; 1–2 — для десятков и сотен туннелей. Только Linux: macOS и Windows ключ принимают и не учитывают. Нужно ядро 1.14.4-lx.36 или новее. На ядре 1.15 ничего не делает: оно само берёт буфер по размеру пакета."
   },
   "128 (core default)": {
     "value": "128 (как в ядре)"
@@ -10605,8 +10725,8 @@
   "Send buffers by MTU (diagnostics)": {
     "value": "Буферы отправки по MTU (диагностика)"
   },
-  "sing-box-lx lx.wg.buffers.send_by_mtu — on (default): a packet read from the tunnel stack takes a buffer by the tunnel MTU, about 2 KiB. Off puts it back at 64 KiB, as in cores before 1.14.4-lx.36. A diagnostic switch: turn it off only to rule this change out when chasing a WireGuard problem.": {
-    "value": "sing-box-lx lx.wg.buffers.send_by_mtu — включено (по умолчанию): пакет из стека туннеля берёт буфер по MTU туннеля, около 2 КиБ. Выключено — снова 64 КиБ, как в ядрах до 1.14.4-lx.36. Переключатель для диагностики: выключайте, только чтобы исключить это изменение при поиске проблемы с WireGuard."
+  "sing-box-lx lx.wg.buffers.send_by_mtu — on (default): a packet read from the tunnel stack takes a buffer by the tunnel MTU, about 2 KiB. Off puts it back at 64 KiB, as in cores before 1.14.4-lx.36. A diagnostic switch: turn it off only to rule this change out when chasing a WireGuard problem. Does nothing on core 1.15, which fits the buffers to the packets by itself.": {
+    "value": "sing-box-lx lx.wg.buffers.send_by_mtu — включено (по умолчанию): пакет из стека туннеля берёт буфер по MTU туннеля, около 2 КиБ. Выключено — снова 64 КиБ, как в ядрах до 1.14.4-lx.36. Переключатель для диагностики: выключайте, только чтобы исключить это изменение при поиске проблемы с WireGuard. На ядре 1.15 ничего не делает: оно само берёт буфер по размеру пакета."
   },
   "Auto Proxy": {
     "value": "Автопрокси"
@@ -11045,5 +11165,590 @@
   },
   "Answer proxied A/AAAA lookups from a synthetic pool instead of resolving upstream — the real domain is recovered by sniffing, so connections open faster and DNS leaks less. Keep this preset AFTER Russian/direct rules so local domains still resolve for real.": {
     "value": "Отвечает на запросы A/AAAA для трафика через прокси подставными адресами, а не ищет настоящие: домен потом определяется сниффингом, поэтому соединения открываются быстрее, а DNS утекает меньше. Держите это правило ПОСЛЕ российских и прямых, чтобы локальные домены получали настоящие адреса."
+  },
+  "%s = %d is greater than %d": {
+    "value": "%s = %d — больше допустимых %d"
+  },
+  "%s has an unknown value %d": {
+    "value": "%s: неизвестное значение %d"
+  },
+  "%s must be one byte": {
+    "value": "%s должно занимать один байт"
+  },
+  "%s must be true or false": {
+    "value": "%s должно быть true или false"
+  },
+  "%s must begin with %q": {
+    "value": "%s должно начинаться с %q"
+  },
+  "%s outbound rejected: %s": {
+    "value": "сервер %s не принят: %s"
+  },
+  "%s: %s": {
+    "value": "%s: %s"
+  },
+  "%s: expected an array of objects: %s": {
+    "value": "%s: нужен список объектов: %s"
+  },
+  "%s: nil endpoint": {
+    "value": "%s: нет данных сервера"
+  },
+  "%s: nil outbound": {
+    "value": "%s: нет данных сервера"
+  },
+  "%s: outbound without type": {
+    "value": "%s: у сервера нет type"
+  },
+  "%s: type %q has no share link": {
+    "value": "%s: у типа %q ссылки не бывает"
+  },
+  "%s: type %q": {
+    "value": "%s: тип %q"
+  },
+  "OpenVPN profile parsed to no node": {
+    "value": "в профиле OpenVPN нет сервера"
+  },
+  "OpenVPN profile: %s": {
+    "value": "профиль OpenVPN: %s"
+  },
+  "URI length (%d) exceeds maximum (%d)": {
+    "value": "ссылка слишком длинная: %d символов, допустимо %d"
+  },
+  "URI parsed to no node": {
+    "value": "в ссылке нет сервера"
+  },
+  "a node document carries only outbounds/endpoints; unexpected key(s): %s": {
+    "value": "в документе сервера бывают только outbounds и endpoints, лишние ключи: %s"
+  },
+  "a node document must carry a node in outbounds/endpoints (service outbounds and groups do not count; found %d entries)": {
+    "value": "в документе должен быть сервер в outbounds или endpoints (служебные записи и группы не считаются, всего записей: %d)"
+  },
+  "a node document must carry exactly one node in outbounds/endpoints (found %d)": {
+    "value": "в документе должен быть ровно один сервер в outbounds или endpoints (найдено: %d)"
+  },
+  "a quotation mark is not closed": {
+    "value": "кавычка не закрыта"
+  },
+  "an item of %s is cut off": {
+    "value": "запись в %s оборвана"
+  },
+  "array: %s": {
+    "value": "список: %s"
+  },
+  "bare config exceeds %d bytes": {
+    "value": "конфиг больше %d байт"
+  },
+  "block <%s> is not closed": {
+    "value": "блок <%s> не закрыт"
+  },
+  "config_json is empty": {
+    "value": "JSON сервера пуст"
+  },
+  "config_json: %s": {
+    "value": "JSON сервера: %s"
+  },
+  "config_json: missing \"type\"": {
+    "value": "в JSON сервера нет \"type\""
+  },
+  "declared uncompressed size %d out of range": {
+    "value": "заявленный размер профиля %d вне допустимых границ"
+  },
+  "decompressed profile exceeds %d bytes": {
+    "value": "распакованный профиль больше %d байт"
+  },
+  "dialerProxy %q not found": {
+    "value": "сервер из dialerProxy %q не найден"
+  },
+  "dialerProxy %q: %s": {
+    "value": "dialerProxy %q: %s"
+  },
+  "document: %s": {
+    "value": "документ: %s"
+  },
+  "empty payload": {
+    "value": "в ссылке нет данных"
+  },
+  "failed to decode base64": {
+    "value": "base64 не читается"
+  },
+  "failed to decode vpn:// profile: %s": {
+    "value": "профиль vpn:// не читается: %s"
+  },
+  "input is empty": {
+    "value": "пусто: вставлять нечего"
+  },
+  "invalid %s URI: %s": {
+    "value": "ссылка %s не читается: %s"
+  },
+  "invalid %s config: %s": {
+    "value": "конфиг %s не читается: %s"
+  },
+  "invalid %s profile: %s": {
+    "value": "профиль %s не читается: %s"
+  },
+  "invalid WireGuard config in vpn:// container %q: %s": {
+    "value": "конфиг WireGuard в контейнере %q профиля vpn:// не читается: %s"
+  },
+  "invalid WireGuard config in vpn:// payload: %s": {
+    "value": "конфиг WireGuard в ссылке vpn:// не читается: %s"
+  },
+  "invalid base64: %s": {
+    "value": "base64 не читается: %s"
+  },
+  "invalid element JSON: %s": {
+    "value": "запись JSON не читается: %s"
+  },
+  "invalid zlib stream: %s": {
+    "value": "сжатые данные не читаются: %s"
+  },
+  "line %d: %s": {
+    "value": "строка %d: %s"
+  },
+  "manual config_json: %s": {
+    "value": "JSON сервера: %s"
+  },
+  "missing outbounds": {
+    "value": "нет outbounds"
+  },
+  "missing peers": {
+    "value": "нет peers"
+  },
+  "missing protocol": {
+    "value": "нет protocol"
+  },
+  "missing type": {
+    "value": "нет type"
+  },
+  "no URI and no config_json": {
+    "value": "нет ни ссылки, ни JSON"
+  },
+  "no outbounds found": {
+    "value": "серверов не найдено"
+  },
+  "no sources found in the pasted record": {
+    "value": "во вставленной записи нет серверов и подписок"
+  },
+  "no supported outbounds: %s": {
+    "value": "нет серверов, которые приложение поддерживает: %s"
+  },
+  "no valid URLs to add": {
+    "value": "добавлять нечего: ни одной годной ссылки"
+  },
+  "no valid peer objects": {
+    "value": "в peers нет годных записей"
+  },
+  "node body: %s": {
+    "value": "тело сервера: %s"
+  },
+  "node body: the first array element must be an object: %s": {
+    "value": "тело сервера: первая запись списка должна быть объектом: %s"
+  },
+  "node document: %s": {
+    "value": "документ сервера: %s"
+  },
+  "node source: %s": {
+    "value": "исходник сервера: %s"
+  },
+  "not a WireGuard config": {
+    "value": "это не конфиг WireGuard"
+  },
+  "not a link: no scheme": {
+    "value": "это не ссылка: нет начала вида vless://"
+  },
+  "not an OpenVPN profile": {
+    "value": "это не профиль OpenVPN"
+  },
+  "not an Xray JSON source (registry kind %q)": {
+    "value": "это не JSON Xray (вид %q)"
+  },
+  "not valid base64": {
+    "value": "это не base64"
+  },
+  "outbound JSON: %s": {
+    "value": "JSON сервера: %s"
+  },
+  "outbound cannot be encoded as share URI": {
+    "value": "из этого сервера нельзя сделать ссылку"
+  },
+  "outbound rejected: %s": {
+    "value": "сервер не принят: %s"
+  },
+  "outbound rejected: missing type": {
+    "value": "сервер не принят: нет type"
+  },
+  "payload looks like JSON but does not parse": {
+    "value": "данные похожи на JSON, но не читаются"
+  },
+  "payload too short for qCompress framing (%d bytes)": {
+    "value": "данных в ссылке слишком мало (%d байт)"
+  },
+  "peers must be a non-empty array": {
+    "value": "peers должен быть непустым списком"
+  },
+  "profile is not valid JSON: %s": {
+    "value": "профиль — не JSON: %s"
+  },
+  "required field %q is empty": {
+    "value": "обязательное поле %q пусто"
+  },
+  "required field %q is missing or has no usable value": {
+    "value": "обязательного поля %q нет, или его значение не годится"
+  },
+  "server type %q is not known to the app": {
+    "value": "тип сервера %q приложению неизвестен"
+  },
+  "service protocol %q cannot be a chain hop": {
+    "value": "служебный протокол %q не может быть звеном цепочки"
+  },
+  "singbox config array: %s": {
+    "value": "список конфигов sing-box: %s"
+  },
+  "singbox config: %s": {
+    "value": "конфиг sing-box: %s"
+  },
+  "singbox outbound array: %s": {
+    "value": "список outbound'ов sing-box: %s"
+  },
+  "singbox outbound: %s": {
+    "value": "outbound sing-box: %s"
+  },
+  "subscription JSON array: %s": {
+    "value": "список JSON в подписке: %s"
+  },
+  "the JSON is not a node source the registry knows (sing-box or Xray)": {
+    "value": "этот JSON — не сервер sing-box и не Xray"
+  },
+  "the PEM block of the certificate is not closed": {
+    "value": "сертификат оборван: нет строки END CERTIFICATE"
+  },
+  "the PEM block of the certificate is not valid base64": {
+    "value": "сертификат PEM повреждён: внутри не base64"
+  },
+  "the array carries no node": {
+    "value": "в списке нет ни одного сервера"
+  },
+  "the body of the server has no %q": {
+    "value": "в теле сервера нет %q"
+  },
+  "the body of the server is not readable: %s": {
+    "value": "тело сервера не читается: %s"
+  },
+  "the certificate is cut off": {
+    "value": "сертификат оборван"
+  },
+  "the certificate is not in DER format": {
+    "value": "сертификат не в формате DER"
+  },
+  "the config has no [sections]": {
+    "value": "в конфиге нет [разделов]"
+  },
+  "the data is not valid JSON: %s": {
+    "value": "данные — не JSON: %s"
+  },
+  "the data of the link is cut off in field %d": {
+    "value": "данные ссылки оборваны на поле %d"
+  },
+  "the data of the link is cut off": {
+    "value": "данные ссылки оборваны"
+  },
+  "the data of the link is not valid base64": {
+    "value": "данные ссылки — не base64"
+  },
+  "the encoded text is not readable: %s": {
+    "value": "закодированный текст не читается: %s"
+  },
+  "the format is not recognized": {
+    "value": "формат не распознан"
+  },
+  "the input is empty": {
+    "value": "ничего не введено"
+  },
+  "the input is not a JSON object or array": {
+    "value": "это не объект и не список JSON"
+  },
+  "the input is not valid JSON: %s": {
+    "value": "это не JSON: %s"
+  },
+  "the length of the certificate is unreadable": {
+    "value": "длина сертификата не читается"
+  },
+  "the link carries no data": {
+    "value": "в ссылке нет данных"
+  },
+  "the link has an unknown field %d": {
+    "value": "в ссылке неизвестное поле %d"
+  },
+  "the link has no data after ?": {
+    "value": "в ссылке нет данных после ?"
+  },
+  "the link has no scheme (the part before ://)": {
+    "value": "в ссылке нет начала (части до ://)"
+  },
+  "the link has no user part (the text before @)": {
+    "value": "в ссылке нет учётных данных (текста до @)"
+  },
+  "the node object must have a non-empty \"type\" field": {
+    "value": "у сервера должно быть непустое поле \"type\""
+  },
+  "the profile has no directives": {
+    "value": "в профиле нет ни одной настройки"
+  },
+  "the server has no address (%s)": {
+    "value": "у сервера нет адреса (%s)"
+  },
+  "the server is left out: %s (%s)": {
+    "value": "сервер не взят: %s (%s)"
+  },
+  "the text has no server names": {
+    "value": "в тексте нет ни одной записи о сервере"
+  },
+  "the text is encoded too many times over": {
+    "value": "текст закодирован слишком много раз подряд"
+  },
+  "the value is not text": {
+    "value": "значение — не текст"
+  },
+  "this type of server has no share link": {
+    "value": "у серверов этого типа ссылок не бывает"
+  },
+  "uncompressed profile exceeds %d bytes": {
+    "value": "профиль больше %d байт"
+  },
+  "unsupported outbound type %q": {
+    "value": "тип сервера %q не поддерживается"
+  },
+  "unsupported protocol %q": {
+    "value": "протокол %q не поддерживается"
+  },
+  "unsupported scheme": {
+    "value": "такие ссылки не поддерживаются"
+  },
+  "vpn:// container %q is not a WireGuard config": {
+    "value": "в контейнере %q профиля vpn:// не конфиг WireGuard"
+  },
+  "vpn:// link length (%d) exceeds maximum (%d)": {
+    "value": "ссылка vpn:// слишком длинная: %d символов, допустимо %d"
+  },
+  "vpn:// payload is not a WireGuard config": {
+    "value": "в ссылке vpn:// не конфиг WireGuard"
+  },
+  "vpn:// profile has no WireGuard/AmneziaWG config (containers: %s)": {
+    "value": "в профиле vpn:// нет конфига WireGuard или AmneziaWG (контейнеры: %s)"
+  },
+  "vpn:// profile yielded no nodes": {
+    "value": "в профиле vpn:// нет серверов"
+  },
+  "vpn:// profile: %s": {
+    "value": "профиль vpn://: %s"
+  },
+  "wg-quick block parsed to no node": {
+    "value": "в конфиге WireGuard нет сервера"
+  },
+  "wg-quick block: %s": {
+    "value": "конфиг WireGuard: %s"
+  },
+  "wg-quick block: not recognized as a WireGuard config": {
+    "value": "текст не похож на конфиг WireGuard"
+  },
+  "wg-quick text carries %d [Interface] blocks — one node needs exactly one": {
+    "value": "в тексте %d разделов [Interface], а у одного сервера он один"
+  },
+  "xray source: %s": {
+    "value": "JSON Xray: %s"
+  },
+  "xray: %s": {
+    "value": "Xray: %s"
+  },
+  "xray: the document carries no node": {
+    "value": "в документе Xray нет сервера"
+  },
+  "zlib decompression failed: %s": {
+    "value": "сжатые данные не распаковались: %s"
+  },
+  "%q: %s": {
+    "value": "%q: %s"
+  },
+  "Line %d: %s": {
+    "value": "Строка %d: %s"
+  },
+  "Line %d (%s): %s": {
+    "value": "Строка %d (%s): %s"
+  },
+  "…and %d more": {
+    "value": "…и ещё %d"
+  },
+  "Not added:": {
+    "value": "Не добавлено:"
+  },
+  "this is not a link to a server or a subscription": {
+    "value": "это не ссылка на сервер и не адрес подписки"
+  },
+  "detour chain too deep": {
+    "value": "слишком длинная цепочка detour"
+  },
+  "detour %q not added: %s": {
+    "value": "сервер %q, через который он подключается, не добавлен: %s"
+  },
+  "chain is empty: no positions set": {
+    "value": "цепочка пуста: в ней нет ни одной позиции"
+  },
+  "chain has a single position: the core needs at least two": {
+    "value": "в цепочке одна позиция, а ядру нужно не меньше двух"
+  },
+  "position %d is empty": {
+    "value": "позиция %d пуста"
+  },
+  "position %d references the chain itself": {
+    "value": "позиция %d ведёт на саму цепочку"
+  },
+  "position %d repeats %q": {
+    "value": "позиция %d повторяет %q"
+  },
+  "rewrite: empty outbound type name": {
+    "value": "rewrite: не указан тип сервера"
+  },
+  "rewrite: a server type is empty: use the type from sing-box, for example \"vless\"": {
+    "value": "rewrite: не указан тип сервера; нужен тип из sing-box, например \"vless\""
+  },
+  "rewrite.%s must be an object with the options of this server type": {
+    "value": "rewrite.%s должен быть объектом с настройками серверов этого типа"
+  },
+  "rewrite.%s: the name of an option is empty": {
+    "value": "rewrite.%s: у настройки пустое имя"
+  },
+  "DNS error: cannot resolve hostname (%s)": {
+    "value": "имя сервера не найдено (%s)"
+  },
+  "DNS server %d: invalid JSON: %s": {
+    "value": "DNS-сервер %d: это не JSON: %s"
+  },
+  "DNS server %d: missing tag": {
+    "value": "DNS-сервер %d: нет тега"
+  },
+  "Network error: %s": {
+    "value": "%s"
+  },
+  "Network error: cannot connect to server": {
+    "value": "сервер не отвечает"
+  },
+  "Network timeout: connection timed out": {
+    "value": "сервер не ответил вовремя"
+  },
+  "Provider reports the device limit has been reached. Open the support link below to free a slot.": {
+    "value": "Провайдер сообщает, что достигнут предел числа устройств. Откройте ссылку поддержки ниже, чтобы освободить место."
+  },
+  "Request canceled": {
+    "value": "запрос отменён"
+  },
+  "Request timeout: operation took too long": {
+    "value": "сервер не ответил вовремя"
+  },
+  "Unknown network error": {
+    "value": "неизвестная ошибка сети"
+  },
+  "at least one DNS server is required": {
+    "value": "нужен хотя бы один DNS-сервер"
+  },
+  "at least one enabled DNS server is required": {
+    "value": "нужен хотя бы один включённый DNS-сервер"
+  },
+  "create request: %s": {
+    "value": "неверный адрес подписки: %s"
+  },
+  "decode subscription: %s": {
+    "value": "ответ — не подписка: %s"
+  },
+  "decoded content contains invalid UTF-8 sequences": {
+    "value": "внутри не текст"
+  },
+  "decoded content is empty": {
+    "value": "внутри пусто"
+  },
+  "default domain resolver %q must be an enabled server tag": {
+    "value": "резолвер адресов %q должен быть включённым DNS-сервером"
+  },
+  "dns rule %d: server %q is missing or disabled": {
+    "value": "DNS-правило %d: сервера %q нет или он выключен"
+  },
+  "dns.final %q must be an enabled server tag": {
+    "value": "DNS-сервер по умолчанию %q должен быть включённым сервером"
+  },
+  "duplicate DNS tag: %s": {
+    "value": "тег DNS-сервера повторяется: %s"
+  },
+  "empty subscription body": {
+    "value": "сервер подписки прислал пустой ответ"
+  },
+  "subscription: empty body": {
+    "value": "сервер подписки прислал пустой ответ"
+  },
+  "expected JSON object or array": {
+    "value": "нужен объект или список JSON"
+  },
+  "failed to decode base64 content: %s": {
+    "value": "в нём нет ни ссылок, ни base64 (%s)"
+  },
+  "fetch subscription: %s": {
+    "value": "подписка не загрузилась: %s"
+  },
+  "field \"rules\": expected JSON array": {
+    "value": "поле \"rules\" должно быть списком"
+  },
+  "line %d: expected JSON object": {
+    "value": "строка %d: нужен объект JSON"
+  },
+  "network error: %s": {
+    "value": "нет связи с сервером подписки: %s"
+  },
+  "read body: %s": {
+    "value": "ответ сервера подписки оборвался: %s"
+  },
+  "rules[%d]: expected JSON object": {
+    "value": "rules[%d]: нужен объект JSON"
+  },
+  "subscription URL returned JSON configuration instead of subscription list (base64 or plain text links)": {
+    "value": "по адресу лежит JSON-конфиг, а не список серверов"
+  },
+  "subscription body exceeds %d bytes": {
+    "value": "ответ сервера подписки больше %d байт"
+  },
+  "subscription body yielded no nodes (%d record(s) degraded)": {
+    "value": "в ответе нет ни одного годного сервера (не прочитано записей: %d)"
+  },
+  "subscription content is empty": {
+    "value": "ответ пуст"
+  },
+  "subscription parser returned no material": {
+    "value": "подписку не удалось разобрать"
+  },
+  "subscription provider reports HWID/device limit reached": {
+    "value": "провайдер сообщает, что достигнут предел числа устройств"
+  },
+  "subscription provider returned empty body with announce header": {
+    "value": "провайдер прислал сообщение вместо серверов"
+  },
+  "subscription server returned status %d": {
+    "value": "сервер подписки ответил кодом %d"
+  },
+  "subscription server returned status %d (client error)": {
+    "value": "сервер подписки ответил кодом %d (запрос не принят)"
+  },
+  "subscription server returned status %d (forbidden — provider blocked this request (token, IP, or region))": {
+    "value": "сервер подписки ответил кодом %d (доступ закрыт: провайдер не пускает по ключу, IP или региону)"
+  },
+  "subscription server returned status %d (gone — this subscription URL is retired)": {
+    "value": "сервер подписки ответил кодом %d (этот адрес подписки больше не действует)"
+  },
+  "subscription server returned status %d (not found — subscription URL may have moved)": {
+    "value": "сервер подписки ответил кодом %d (не найдено: адрес подписки мог смениться)"
+  },
+  "subscription server returned status %d (rate limited — try again later)": {
+    "value": "сервер подписки ответил кодом %d (слишком много запросов, попробуйте позже)"
+  },
+  "subscription server returned status %d (server error — subscription provider is having issues)": {
+    "value": "сервер подписки ответил кодом %d (неполадки у провайдера)"
+  },
+  "subscription server returned status %d (unauthorized — subscription token may have expired)": {
+    "value": "сервер подписки ответил кодом %d (доступ не подтверждён: срок ключа подписки мог истечь)"
   }
 }

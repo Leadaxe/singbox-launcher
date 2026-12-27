@@ -429,14 +429,14 @@ func (tab *CoreDashboardTab) createConfigBlock() fyne.CanvasObject {
 	return container.New(tightVBoxLayout{gap: -theme.InnerPadding()}, tab.configRow, tab.createSubsStatusBlock())
 }
 
-// createVersionBlock — строка Core: версия и установка закреплённой.
+// createVersionBlock — строка Core: версия, установка закреплённой и выбор 1.14 или
+// предварительной 1.15.
 func (tab *CoreDashboardTab) createVersionBlock() fyne.CanvasObject {
 	help := func() {
 		msg := locale.T(singboxHelpMsgText)
 		if suffix := core.SingboxAssetSuffix(); suffix != "" {
-			// Use the pinned RequiredCoreVersion in the filename hint — this
-			// is exactly what the Download button installs.
-			fileName := fmt.Sprintf("sing-box-%s-%s", constants.RequiredCoreVersion, suffix)
+			// Exactly what the Download button installs.
+			fileName := fmt.Sprintf("sing-box-%s-%s", tab.controller.ChosenCoreVersion(), suffix)
 			msg += locale.Tf(singboxHelpLookForText, fileName)
 		}
 		if core.LegacyMacOSCore() {
@@ -460,7 +460,8 @@ func (tab *CoreDashboardTab) createVersionBlock() fyne.CanvasObject {
 		content := container.NewVBox(widget.NewLabel(msg), urlLink, openBinBtn)
 		dialogs.ShowCustom(tab.controller.GetMainWindow(), locale.T("Sing-box"), locale.T("Close"), content)
 	}
-	tab.coreDownload = newDownloadControl(help, tab.handleDownload)
+	tab.coreDownload = newDownloadControl(help, func() { tab.installCore("") }).withLines(tab.installCore)
+	tab.controller.OnCoreInstall = func(st core.CoreInstall) { fyne.Do(func() { tab.showCoreInstall(st) }) }
 	tab.coreRow = fynewidget.NewSettingsRow(locale.T("Core"), locale.T("Checking..."), tab.coreDownload.box)
 	return tab.coreRow
 }
@@ -524,55 +525,44 @@ func (tab *CoreDashboardTab) downloadConfigTemplate() {
 	}()
 }
 
-// handleDownload обрабатывает нажатие на кнопку Download/Reinstall.
-// Версия не выбирается пользователем — DownloadCore сам подставит pinned
-// `constants.RequiredCoreVersion` (форк-тег для всех платформ, вкл. windows/386), см. SPEC 046.
-func (tab *CoreDashboardTab) handleDownload() {
-	if tab.downloadInProgress {
-		return
-	}
-	tab.downloadInProgress = true
-	tab.coreDownload.progress(0)
-
-	progressChan := make(chan core.DownloadProgress, 10)
-
+// installCore ставит ядро линии line; "" — той, что выбрана (Update, Download).
+// Ход и итог приходят в showCoreInstall, кто бы установку ни начал.
+func (tab *CoreDashboardTab) installCore(line core.CoreLine) {
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
-		defer cancel()
-		// Empty version → DownloadCore uses constants.RequiredCoreVersion.
-		tab.controller.DownloadCore(ctx, "", progressChan)
-	}()
-
-	go func() {
-		for progress := range progressChan {
-			fyne.Do(func() {
-				tab.coreDownload.progress(float64(progress.Progress) / 100.0)
-
-				switch progress.Status {
-				case "done":
-					tab.downloadInProgress = false
-					// Refresh: clears binary-not-found state + button label.
-					_ = tab.updateVersionInfo()
-					tab.updateRunningStatus()
-					dialogs.ShowInfo(tab.controller.GetMainWindow(), locale.T("Download Complete"), progress.Message)
-				case "error":
-					tab.downloadInProgress = false
-					tab.coreDownload.offer(locale.Tf("Download v%s", constants.RequiredCoreVersion))
-					binDir := tab.controller.FileService.Layout.Data.Bin()
-					// Log the real cause: the dialog only ever said "see the log",
-					// while nothing actually wrote the failure to the log.
-					debuglog.ErrorLog("core_dashboard: sing-box download failed: %s (err=%v)", progress.Message, progress.Error)
-					dialogs.ShowDownloadFailedManualWithReason(
-						tab.controller.GetMainWindow(),
-						locale.T("sing-box download failed"),
-						downloadFailureReason(progress.Error),
-						constants.SingboxReleasesURL,
-						binDir,
-					)
-				}
-			})
+		if line == "" {
+			line = tab.controller.CoreChoice()
+		}
+		if err := tab.controller.InstallCore(line); err != nil {
+			debuglog.WarnLog("core_dashboard: install core %s: %v", line, err)
 		}
 	}()
+}
+
+// showCoreInstall — ход установки ядра в строке Core и её итог. UI-поток.
+func (tab *CoreDashboardTab) showCoreInstall(st core.CoreInstall) {
+	if st.Running {
+		tab.downloadInProgress = true
+		tab.coreDownload.progress(float64(st.Progress) / 100)
+		return
+	}
+	tab.downloadInProgress = false
+	_ = tab.updateVersionInfo()
+	if st.Err != nil {
+		dialogs.ShowDownloadFailedManualWithReason(
+			tab.controller.GetMainWindow(),
+			locale.T("sing-box download failed"),
+			downloadFailureReason(st.Err),
+			constants.SingboxReleasesURL,
+			tab.controller.FileService.Layout.Data.Bin(),
+		)
+		return
+	}
+	tab.updateRunningStatus()
+	text := st.Message
+	if tab.controller.RunningState.IsRunning() && tab.controller.BackendMode() != core.BackendDaemon {
+		text += "\n\n" + locale.T("The VPN goes on with the previous core. Press Restart to use the new one.")
+	}
+	dialogs.ShowInfo(tab.controller.GetMainWindow(), locale.T("Download Complete"), text)
 }
 
 // downloadFailureReason turns a download error into a sentence the user can act

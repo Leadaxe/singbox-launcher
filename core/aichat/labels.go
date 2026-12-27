@@ -1842,7 +1842,7 @@ func (l *secretLabels) walkMap(v map[string]any, fields map[string]*registry.Fie
 	if n := subscriptionSite(v["url"]); subscription && n != "" && !named(v) {
 		o.name, o.origin = n, OriginNamed
 	}
-	// {name: …, value: …} — a variable of the template.
+	// {name: …, value: …, effective: …} — a variable of the template.
 	varIsSecret := false
 	for _, k := range []string{"name", "key"} {
 		if n, ok := v[k].(string); ok && l.isSecretName(n) {
@@ -1860,7 +1860,7 @@ func (l *secretLabels) walkMap(v map[string]any, fields map[string]*registry.Fie
 			from.sub = true
 		}
 		hidden := isSchemaSecret(f) || l.isSecretName(key) ||
-			(subscription && key == "url") || (varIsSecret && key == "value") ||
+			(subscription && key == "url") || (varIsSecret && (key == "value" || key == "effective")) ||
 			(key == "source" && isLinkWithPath(value))
 		outKey := key
 		// A password may be the very word "password": the name of a field is not it.

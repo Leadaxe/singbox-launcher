@@ -242,11 +242,7 @@ func showSourceEditWindowAt(
 		s := mm.Sources[sourceIndex]
 		switch s.Kind {
 		case wizardmodels.SourceKindSubscription:
-			if s.Meta != nil && strings.TrimSpace(s.Meta.ProfileTitle) != "" {
-				fullTitleSrc = s.Meta.ProfileTitle
-			} else if s.URL != "" {
-				fullTitleSrc = s.URL
-			}
+			fullTitleSrc = wizardbusiness.SourceDisplayName(s)
 		case wizardmodels.SourceKindFolder:
 			// SPEC 116 W4 (Д3, критерий A8): у папки нет ни URL, ни
 			// ProfileTitle — без своей ветки заголовок падал в default и
@@ -523,7 +519,6 @@ func showSourceEditWindowAt(
 		}
 		chainTabBody.built = chainTabBody.Content()
 		chainTabBody.nodesKnown = chainNodesKnown(presenter.Model())
-		chainTabBody.SetReferencedBy(chainReferencedBy(presenter.Model()))
 		chainTabBody.SetTag(scratch.NodeTagOrLabel())
 		// Загружаем из РАБОЧЕЙ копии: форма и дальше живёт на буфере, а не
 		// на записи модели (Cancel — без следов, риск Р4).
@@ -585,7 +580,7 @@ func showSourceEditWindowAt(
 		if !foldCheck.Checked {
 			p.Replace = nil
 		} else {
-			p.Replace = foldTabBody.Collect(defaultReplaceTag(p, at()))
+			p.Replace = foldTabBody.Collect(wizardbusiness.DefaultReplaceTag(p, at()))
 		}
 		foldTabBody.updateTagsHint()
 		if syncFoldTabVisible != nil {
@@ -608,7 +603,7 @@ func showSourceEditWindowAt(
 		foldCheck.OnChanged = nil
 		foldCheck.SetChecked(p.Replace != nil)
 		foldCheck.OnChanged = func(bool) { applyFoldFromForm() }
-		foldTabBody.Load(p.Replace, defaultReplaceTag(p, at()))
+		foldTabBody.Load(p.Replace, wizardbusiness.DefaultReplaceTag(p, at()))
 	}
 
 	// SPEC 077 + SPEC 101 (ключ — SPEC 112): detour (proxy-chain) picker —
@@ -891,7 +886,7 @@ func showSourceEditWindowAt(
 			// пользователь потеряет текст из-за одной опечатки.
 			dialog.ShowError(errors.New(locale.Tf(
 				"Origin does not unpack: %s. You can write the outbound JSON by hand and press Apply.",
-				err.Error())), win)
+				locale.ErrText(err))), win)
 			return
 		}
 		if dereferenceEditedSourceNode(&scratch) || hadSubURL {
@@ -1014,7 +1009,7 @@ func showSourceEditWindowAt(
 		}
 		presenter.MarkAsChanged()
 	}
-	handshakeUI := newHandshakeBlock(win, func(link *wizardmodels.NodeLink) {
+	handshakeUI := newHandshakeBlock(win, presenter.GroupNowDirect, func(link *wizardmodels.NodeLink) {
 		scratch.HandshakeDetour = link
 		refreshHandshake()
 	})
@@ -1887,8 +1882,12 @@ func showSourceEditWindowAt(
 			// Отвергаем правку, на которой ядро не стартует: показать
 			// ошибку здесь дешевле, чем дать сохранить и обнаружить, что
 			// VPN не поднимается.
-			if reason := config.ChainEmitError(scratch.NodeTagOrLabel(), c); reason != "" {
-				dialog.ShowError(errors.New(reason), win)
+			refusal := config.ChainEmitRefusal(scratch.NodeTagOrLabel(), c)
+			if refusal == nil {
+				_, refusal = config.ChainRewriteRefusal(parsed.Rewrite)
+			}
+			if refusal != nil {
+				dialog.ShowError(locale.LocalErr(refusal), win)
 				return
 			}
 			// Позиции из JSON приезжают финальными ТЕГАМИ — форма ядра другой
@@ -1921,9 +1920,9 @@ func showSourceEditWindowAt(
 				// Документ отвергается СВОЕЙ причиной («лишний ключ», «два узла»):
 				// обёртка «Invalid JSON» врала бы — JSON как раз валиден.
 				if isDoc {
-					dialog.ShowError(errors.New(locale.Tf("Node document rejected: %s", err.Error())), win)
+					dialog.ShowError(errors.New(locale.Tf("Node document rejected: %s", locale.ErrText(err))), win)
 				} else {
-					dialog.ShowError(errors.New(locale.Tf("Invalid JSON: %s", err.Error())), win)
+					dialog.ShowError(errors.New(locale.Tf("Invalid JSON: %s", locale.ErrText(err))), win)
 				}
 				return
 			}
@@ -1986,7 +1985,7 @@ func showSourceEditWindowAt(
 				if err := regenServerBodyFromRaw(&scratch.Node); err != nil {
 					// Откат: тело остаётся прежним, узел не испорчен, и
 					// разыменовывать нечего — правки не случилось.
-					dialog.ShowError(errors.New(locale.Tf("URI does not unpack: %s. You can write the outbound JSON by hand and press Apply.", err.Error())), win)
+					dialog.ShowError(errors.New(locale.Tf("URI does not unpack: %s. You can write the outbound JSON by hand and press Apply.", locale.ErrText(err))), win)
 					return
 				}
 				if dereferenceEditedSourceNode(&scratch) || hadSubURL {
@@ -2036,8 +2035,8 @@ func showSourceEditWindowAt(
 		// Причина, по которой объект не поедет в конфиг, важнее самого
 		// объекта: без неё пользователь смотрит на валидный JSON и не
 		// понимает, почему маршрут не работает.
-		if reason := config.ChainEmitError(tag, c); reason != "" {
-			jsonStatus.SetMarked("⚠ " + reason)
+		if refusal := config.ChainEmitRefusal(tag, c); refusal != nil {
+			jsonStatus.SetMarked("⚠ " + locale.ErrText(refusal))
 		} else {
 			jsonStatus.SetMarked(locale.T("Chain is ready to build"))
 		}
@@ -2463,7 +2462,7 @@ func showSourceEditWindowAt(
 		// правка «зайти на Группу, поменять интервал, Save» молча терялась —
 		// applyFoldFromForm срабатывал лишь на галку и селект режима.
 		if p := srcRef(); p != nil && foldCheck.Checked {
-			p.Replace = foldTabBody.Collect(defaultReplaceTag(p, at()))
+			p.Replace = foldTabBody.Collect(wizardbusiness.DefaultReplaceTag(p, at()))
 		}
 		// Тег цепочки финализируется с формы: пустое поле = «тега нет»
 		// (откат на подпись через NodeTagOrLabel) — посимвольный обработчик
@@ -2519,6 +2518,7 @@ func showSourceEditWindowAt(
 			}
 		}
 		var (
+			foldNotice   = wizardbusiness.WatchFolds(presenter.Model())
 			affected     []string
 			repointed    bool
 			renamed      bool
@@ -2576,6 +2576,10 @@ func showSourceEditWindowAt(
 			// свободным в корневом пространстве: занятое увело бы ссылки на
 			// ЧУЖУЮ цель — Направление, свёртку или другой узел под тем же
 			// именем (NODE_LINK.md §6 правило 3).
+			if text := wizardbusiness.AutoNameText(presenter.Model(), newRootTag, ""); renamed && text != "" {
+				dialog.ShowError(errors.New(text), win)
+				return
+			}
 			if renamed && wizardbusiness.RootNodeTagTaken(presenter.Model(), newRootTag, nodeTagAtOpen) {
 				dialog.ShowError(fmt.Errorf("%s", locale.Tf(
 					"tag %q is already taken — directions, nodes and service outbounds share one namespace", newRootTag)), win)
@@ -2607,7 +2611,15 @@ func showSourceEditWindowAt(
 		if renamed {
 			// Финальный тег узла сменился — ручной выбор в селекторах живого
 			// ядра адресован СТАРЫМ именем; переписать его лаунчер не может.
-			stale.NodesRenamed = true
+			named := func(tag string) string {
+				node := scratch.Node
+				node.Tag = tag
+				if c := wizardbusiness.SourceByID(presenter.Model(), containerIDAtOpen); editingNode && c != nil {
+					return wizardbusiness.NodeConfigName(c, &node)
+				}
+				return tag
+			}
+			stale.OldNode, stale.NewNode = named(nodeTagAtOpen), named(strings.TrimSpace(scratch.NodeTagOrLabel()))
 		}
 		win.Close()
 		if repointed && len(affected) > 0 {
@@ -2621,6 +2633,7 @@ func showSourceEditWindowAt(
 		if !stale.Empty() {
 			showStaleSelectionDialog(parent, stale)
 		}
+		showFoldNotice(parent, foldNotice(presenter.Model()))
 	}
 	buttonsRow := container.NewHBox(layout.NewSpacer(), cancelBtn, saveBtn)
 	root := container.NewBorder(nil, buttonsRow, nil, nil, tabs)

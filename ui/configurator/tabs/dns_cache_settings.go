@@ -189,27 +189,11 @@ func showClearDNSCache(presenter *wizardpresentation.WizardPresenter) {
 		baseURL, token, apiEnabled = ac.APIService.GetClashAPIConfig()
 	}
 	if !running {
-		_, msg := clearDNSCacheOutcome(false, apiEnabled, baseURL, token, nil)
+		_, msg := core.ClearDNSCacheOutcome(false, apiEnabled, baseURL, token, nil)
 		dialogs.ShowInfo(parent, title, msg)
 		return
 	}
 	confirm(func() (bool, string) {
-		return clearDNSCacheOutcome(true, apiEnabled, baseURL, token, api.FlushDNSCache)
+		return core.ClearDNSCacheOutcome(true, apiEnabled, baseURL, token, api.FlushDNSCache)
 	})
-}
-
-// clearDNSCacheOutcome — логика кнопки очистки кэша DNS без интерфейса:
-// решает, можно ли звать ядро, зовёт flush и возвращает итог и текст для
-// пользователя.
-func clearDNSCacheOutcome(running, apiEnabled bool, baseURL, token string, flush func(baseURL, token string) error) (bool, string) {
-	if !running {
-		return false, locale.T("DNS cache can be cleared only while the core is running.")
-	}
-	if !apiEnabled || strings.TrimSpace(baseURL) == "" || flush == nil {
-		return false, locale.T("Clearing the DNS cache needs the Clash API, which is off in this config.")
-	}
-	if err := flush(baseURL, token); err != nil {
-		return false, locale.Tf("Could not clear DNS cache: %s", err.Error())
-	}
-	return true, locale.T("DNS cache cleared.")
 }

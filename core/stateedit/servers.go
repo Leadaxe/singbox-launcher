@@ -26,6 +26,7 @@ import (
 	"strings"
 
 	"singbox-launcher/core/config"
+	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/core/config/subscription"
 	"singbox-launcher/core/state"
 	"singbox-launcher/core/template"
@@ -114,12 +115,44 @@ type AddedServer struct {
 	Warnings []string `json:"warnings"`
 	// Detour — цель дозвона узла; nil — без detour.
 	Detour *state.NodeLink `json:"detour,omitempty"`
+	// line — место во вводе, как у SkippedInput.
+	line int
 }
 
 // AddServersResult — исход добавления: легшие узлы и пропущенные части ввода.
 type AddServersResult struct {
 	Added   []AddedServer
 	Skipped []SkippedInput
+}
+
+// Refuse убирает только что добавленный узел l и переносит его в пропущенные. Ссылка
+// соседа по вставке на него остаётся: снятая молча, она не оставила бы следа, а
+// недоступную сборка называет.
+func (r *AddServersResult) Refuse(st *state.State, l state.NodeLink, reason string) {
+	for i, a := range r.Added {
+		if a.Tag != l.Tag || a.FolderID != l.FolderID {
+			continue
+		}
+		r.Added = append(r.Added[:i:i], r.Added[i+1:]...)
+		r.Skipped = append(r.Skipped, SkippedInput{Line: a.line, Tag: a.Tag, Reason: reason})
+		break
+	}
+	src, node := state.FindNodeByLink(st.Sources, l)
+	for i := range st.Sources {
+		if &st.Sources[i] != src {
+			continue
+		}
+		if l.FolderID == "" {
+			st.Sources = append(st.Sources[:i:i], st.Sources[i+1:]...)
+			return
+		}
+		for k := range src.Nodes {
+			if &src.Nodes[k] == node {
+				src.Nodes = append(src.Nodes[:k:k], src.Nodes[k+1:]...)
+				return
+			}
+		}
+	}
 }
 
 // parsedServer — узел, разобранный из ввода, с местом во вводе.
@@ -208,6 +241,9 @@ func AddServers(st *state.State, td *template.TemplateData, req AddServersReques
 	for _, o := range state.OwnServers(st.Sources) {
 		names[o.Tag] = true
 	}
+	for i := range st.Directions {
+		names[st.Directions[i].AutoTag()] = true // и при выключенном автовыборе
+	}
 	if folderIdx >= 0 {
 		folder := &st.Sources[folderIdx]
 		folderID = folder.ID
@@ -260,7 +296,9 @@ func AddServers(st *state.State, td *template.TemplateData, req AddServersReques
 		if pl.p.detour != "" {
 			n.Detour = config.PastedDetourLink(pl.p.detour, final, folderID)
 		}
-		res.Added = append(res.Added, addedView(*n, folderID))
+		view := addedView(*n, folderID)
+		view.line = pl.p.line
+		res.Added = append(res.Added, view)
 	}
 	return res, nil
 }
@@ -579,6 +617,15 @@ func bodyType(body json.RawMessage) string {
 	return probe.Type
 }
 
+// bodyExitNode — выбранный выход узла Tailscale.
+func bodyExitNode(body json.RawMessage) string {
+	var probe struct {
+		ExitNode string `json:"exit_node"`
+	}
+	_ = json.Unmarshal(body, &probe)
+	return probe.ExitNode
+}
+
 // ServerView — строка списка серверов: корневой узел или член папки.
 type ServerView struct {
 	Tag  string `json:"tag"`
@@ -594,6 +641,13 @@ type ServerView struct {
 	OffReason string `json:"off_reason,omitempty"`
 	FolderID  string `json:"folder_id,omitempty"`
 	Folder    string `json:"folder,omitempty"`
+	// Настройки записи — под теми же именами, под какими их ставит PATCH
+	// /state/servers.
+	Detour          *state.NodeLink `json:"detour,omitempty"`
+	HandshakeDetour *state.NodeLink `json:"handshake_detour,omitempty"`
+	configtypes.NodeRecordFlags
+	TaildropDoubleCopy *state.TaildropPeer `json:"taildrop_double_copy,omitempty"`
+	ExitNode           string              `json:"exit_node,omitempty"`
 }
 
 // offBy — значение поля off_by: что из двух выключено.
@@ -625,6 +679,10 @@ func coreRejection(n *state.Node) string {
 // serverView — строка узла; src — его папка или подписка, nil — корень.
 func serverView(n *state.Node, src *state.Source) ServerView {
 	v := ServerView{Tag: n.Tag, Kind: string(n.Kind), Type: bodyType(n.Body), OffBy: offBy(!n.Enabled, src != nil && !src.Enabled)}
+	v.Detour, v.HandshakeDetour, v.NodeRecordFlags, v.TaildropDoubleCopy = n.Detour, n.HandshakeDetour, n.NodeRecordFlags, n.TaildropDoubleCopy
+	if v.Type == config.SchemeTailscale {
+		v.ExitNode = bodyExitNode(n.Body)
+	}
 	if v.Enabled = v.OffBy == ""; !n.Enabled {
 		v.OffReason = coreRejection(n)
 	}
@@ -789,7 +847,7 @@ func nodeLinkPlaceNames(st *state.State, places []state.LinkPlace) []string {
 		s := &st.Sources[p.Source]
 		name := s.Tag
 		if s.Kind == state.SourceKindFolder || s.Kind == state.SourceKindSubscription {
-			name = s.Name
+			name = s.DisplayName()
 		}
 		if p.Node < 0 {
 			return fmt.Sprintf("source %q", name)
@@ -899,7 +957,8 @@ func SetServerDetour(st *state.State, td *template.TemplateData, tag, folder str
 	return res, nil
 }
 
-// findServerNode — сервер корня (folder пуст) или член папки; what — настройка,
+// findServerNode — сервер корня (folder пуст), член папки или узел подписки: у
+// него обновление эти две настройки сохраняет; what — настройка,
 // которую ему ставят, для текста отказа.
 func findServerNode(st *state.State, tag, folder, what string) (node *state.Node, folderID string, err error) {
 	if strings.TrimSpace(folder) == "" {
@@ -913,9 +972,9 @@ func findServerNode(st *state.State, tag, folder, what string) (node *state.Node
 			return nil, "", fmt.Errorf("server %q in root: %w", tag, ErrNotFound)
 		}
 	} else {
-		fi, err := findFolder(st, folder)
+		fi, err := findContainer(st, folder)
 		if err != nil {
-			return nil, "", err
+			return nil, "", fmt.Errorf("folder or subscription %q: %w", folder, ErrNotFound)
 		}
 		f := &st.Sources[fi]
 		for i := range f.Nodes {

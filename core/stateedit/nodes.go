@@ -88,13 +88,18 @@ type NodeDetail struct {
 	// GroupType, Members — вид и состав авто-группы.
 	GroupType string           `json:"group_type,omitempty"`
 	Members   []state.NodeLink `json:"members,omitempty"`
-	UsedBy    []UsedBy         `json:"used_by"`
+	// Strategy — автовыбор группы; у selector его нет.
+	Strategy *state.AutoStrategy `json:"strategy,omitempty"`
+	// BrokenMembers — члены без цели (FillBrokenMembers).
+	BrokenMembers []BrokenMember `json:"broken_members,omitempty"`
+	UsedBy        []UsedBy       `json:"used_by"`
 }
 
 func nodeDetail(st *state.State, n *state.Node, src *state.Source) NodeDetail {
 	v := NodeDetail{ServerView: serverView(n, src), Hops: n.Hops}
 	if n.Group != nil {
 		v.GroupType, v.Members = n.Group.GroupType, n.Group.Members
+		v.Strategy = groupStrategyView(n.Group)
 	}
 	link := state.NodeLink{Tag: n.Tag}
 	if src != nil {

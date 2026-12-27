@@ -69,7 +69,10 @@ const (
 // NodeLinkTargets — словарь целей резолва на одну сборку.
 type NodeLinkTargets struct {
 	// terminals — прямой и блокирующий выходы (SetTerminals).
-	terminals map[string]bool
+	// coreVersion — ядро, которое исполнит конфиг: часть пар с handshake_detour
+	// зависит от версии.
+	coreVersion string
+	terminals   map[string]string
 	// byFolder — узлы папок: folderId → сырой тег → финальный тег.
 	byFolder map[string]map[string]*ParsedNode
 	// byRootTag — корневое пространство финальных тегов (верхние узлы).
@@ -632,7 +635,7 @@ func ApplyCanonicalNodeLinks(
 		}
 	}
 	for _, n := range allNodes {
-		if w := handshakeDetourConflict(n); w != nil {
+		if w := handshakeDetourConflict(n, targets.coreVersion); w != nil {
 			dropped[n] = true
 			at := addr(n, w.Text)
 			at.Code, at.Params = w.Code, w.Params
@@ -735,12 +738,26 @@ func ApplyCanonicalNodeLinks(
 			}
 		}
 		edges := passEdgesByTag(live)
+		detourOf := make(map[string]string, len(live))
+		for _, n := range live {
+			if d := nodeDetourTarget(n); d != "" {
+				detourOf[n.Tag] = d
+			}
+		}
 		for _, g := range groups {
+			leftOut := &GroupLeftOut{Group: g.Tag}
 			for _, member := range groupMemberTags(g) {
 				if !chainPassesThrough(member, g.Tag, edges, make(map[string]bool, 4)) {
 					continue
 				}
 				dropMember(g, member, locale.T(emitMemberRingReasonText))
+				if via := detourOf[member]; via != "" {
+					// Сервер цел и подключается через эту группу: отчёт сложит такие
+					// записи в одну строку на группу.
+					leftOut.Add(member, via)
+					last := &warnings[len(warnings)-1]
+					leftOut.SourceID, last.LeftOut = last.SourceID, leftOut
+				}
 				edges[g.Tag] = groupMemberTags(g)
 			}
 		}

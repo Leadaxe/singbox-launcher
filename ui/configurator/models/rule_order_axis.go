@@ -12,7 +12,7 @@
 //
 // Закон оси («массив = ось», SPEC 113-C) сформулирован в package comment
 // core/state/rule_order.go; здесь он держится тем, что после каждой правки
-// номеров слоты пересортировываются по оси (см. applyAxisAfterMove).
+// номеров слоты пересортировываются по оси (corestate.MoveRule).
 package models
 
 import (
@@ -74,75 +74,6 @@ func (m *WizardModel) axisProxyRules() []corestate.Rule {
 	return out
 }
 
-// applyAxisAfterMove — пересчитывает номера оси после перестановки слотов.
-//
-// movedPos — позиция перетащенного слота в УЖЕ переставленном RuleOrder;
-// сосед сверху (movedPos-1) становится target'ом PlaceRuleAfter. Случай
-// «встал самым первым» соседа сверху не имеет и идёт через PlaceRuleBefore.
-//
-// Ленивый сдвиг D-053а живёт внутри Place*, и здесь не дублируется:
-// пере-нумеровывать зону подряд нельзя — это съело бы зазоры между шаблонными
-// якорями (см. комментарий в core/state/rule_order.go).
-//
-// Заканчивается пересортировкой слотов: закон оси (SPEC 113-C) не допускает
-// расхождения между тем, что показано, и тем, что скажет маршрутизация.
-func (m *WizardModel) applyAxisAfterMove(movedPos int) {
-	if movedPos < 0 || movedPos >= len(m.RuleOrder) {
-		return
-	}
-	proxy := m.axisProxyRules()
-
-	// Неразмеченные соседи (state до SPEC 106, ещё не прошедший normalize)
-	// сломали бы ленивый сдвиг: nil читается как DefaultRuleNum, но записать
-	// его обратно некуда. Размечаем прокси подряд по текущему порядку —
-	// это ровно то, что сделал бы MarkRuleOrder на загрузке.
-	markProxyGaps(proxy)
-
-	sortable := func(r corestate.Rule) bool { return m.isSortableAxisRule(r) }
-	if movedPos == 0 {
-		// Самый верх списка И системной головы в нём нет (иначе MoveRuleSlot не
-		// пустил бы сюда): соседа сверху не существует. Начало пользовательской
-		// зоны (1000) тут не годится — над правилом стоят сортируемые якоря
-		// 950..990, и оно уехало бы визуально вверх, а по маршрутизации вниз.
-		// Встаём ПЕРЕД соседом снизу, вытесняя его ленивым сдвигом.
-		corestate.PlaceRuleBefore(proxy, 0, 1, sortable)
-	} else {
-		// Обычный драг — зеркало LxBox §370: номер соседа СВЕРХУ + 1, ленивый
-		// сдвиг при занятом номере. Дроп в первую доступную строку под системной
-		// головой попадает сюда же и даёт num = 1.
-		corestate.PlaceRuleAfter(proxy, movedPos, movedPos-1, sortable)
-	}
-
-	for i, s := range m.RuleOrder {
-		m.setSlotNum(s, copyNum(proxy[i].Num))
-	}
-
-	// Закон оси: массив всегда отсортирован по номерам. Ленивый сдвиг может
-	// увести соседей на +1, а исчерпанный диапазон — выдать правилу не тот
-	// номер, куда его бросили; без этой пересортировки список показывал бы
-	// одно, а маршрутизация делала другое до следующей загрузки.
-	SortRuleOrderByAxis(m)
-}
-
-// markProxyGaps — доразметка прокси: правило без номера получает номер,
-// следующий за верхним соседом (или начало пользовательской зоны, если оно
-// первое). Номера соседей не трогаются.
-func markProxyGaps(proxy []corestate.Rule) {
-	prev := corestate.UserRuleNumStart - 1
-	for i := range proxy {
-		if proxy[i].Num != nil {
-			prev = *proxy[i].Num
-			continue
-		}
-		n := prev + 1
-		if n < corestate.UserRuleNumStart {
-			n = corestate.UserRuleNumStart
-		}
-		proxy[i].Num = &n
-		prev = n
-	}
-}
-
 // PinRequiredRules — возвращает закреплённые пресеты на номер шаблона: нужен
 // сразу после того, как «Allow moving this rule» выключили, иначе правило
 // вернулось бы наверх только при следующей загрузке.
@@ -173,7 +104,7 @@ func EnsureRuleNums(m *WizardModel) {
 		return
 	}
 	proxy := m.axisProxyRules()
-	markProxyGaps(proxy)
+	corestate.MarkRuleGaps(proxy)
 	for i, s := range m.RuleOrder {
 		if m.slotNum(s) == nil {
 			m.setSlotNum(s, copyNum(proxy[i].Num))
@@ -217,15 +148,7 @@ func axisNum(r corestate.Rule) int {
 // Несортируемым объявлен только пресет с `sortable: false` в шаблоне
 // (SPEC 106, D-050) без разрешения двигать: его номер часть инварианта.
 func (m *WizardModel) isSortableAxisRule(r corestate.Rule) bool {
-	if r.Kind != corestate.RuleKindPreset || m.TemplateData == nil {
-		return true
-	}
-	for i := range m.TemplateData.Presets {
-		if m.TemplateData.Presets[i].ID == r.Ref {
-			return m.TemplateData.Presets[i].IsSortableWith(r.Vars)
-		}
-	}
-	return true
+	return m.TemplateData == nil || template.RuleSortable(m.TemplateData.Presets, r)
 }
 
 // NextRuleNum — номер для НОВОГО пользовательского правила: конец занятой

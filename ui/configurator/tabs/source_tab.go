@@ -34,6 +34,7 @@ import (
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/lxboxlink"
 	corestate "singbox-launcher/core/state"
+	"singbox-launcher/core/stateedit"
 	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
@@ -304,13 +305,13 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 
 			if len(res.ConfigJSON) > 0 {
 				if err := wizardbusiness.AppendManualConfigJSON(presenter, res.ConfigJSON, res.Label); err != nil {
-					dialog.ShowError(err, guiState.Window)
+					dialog.ShowError(locale.LocalErr(err), guiState.Window)
 					return
 				}
 			} else {
 				addRes, err := wizardbusiness.AppendURLsToSources(presenter, strings.TrimSpace(res.Text))
 				if err != nil {
-					dialog.ShowError(err, guiState.Window)
+					dialog.ShowError(locale.LocalErr(err), guiState.Window)
 					return
 				}
 				reportAddSourcesResult(guiState.Window, addRes)
@@ -361,7 +362,7 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 					GroupType: "urltest",
 					// Режим по умолчанию — priority failover: ради своего
 					// порядка запасных маршрутов группу и собирают руками.
-					Strategy: corestate.AutoStrategy{Mode: "failover"},
+					Strategy: corestate.AutoStrategy{Mode: stateedit.NewGroupMode},
 				},
 			},
 			ID: corestate.MakeULID(),
@@ -828,8 +829,8 @@ type rootRows struct {
 
 // name — как источник зовут в строке и в окнах.
 //
-// У папки своё имя (Source.Name), у подписки — имя от провайдера, своё или
-// адрес. У сервера, цепочки и группы — подпись, а без неё тег: под ним
+// У папки своё имя (Source.Name), у подписки — своё, имя от провайдера или
+// хост адреса. У сервера, цепочки и группы — подпись, а без неё тег: под ним
 // источник знают правила, и «Source N» вместо него прятал бы единственный
 // опознавательный признак.
 func (r *rootRows) name(i int) string {
@@ -846,7 +847,7 @@ func (r *rootRows) name(i int) string {
 	case corestate.SourceKindFolder:
 		return first(src.Name)
 	case corestate.SourceKindSubscription:
-		return first(diagOf(src).profileTitle(), src.Name, src.URL)
+		return first(wizardbusiness.SourceDisplayName(*src))
 	}
 	origin, tag, label := "", "", ""
 	if src.Origin != nil {
@@ -1063,10 +1064,14 @@ func (r *rootRows) build(i int) fyne.CanvasObject {
 				return false
 			}
 		}
+		foldNotice := wizardbusiness.WatchFolds(m)
 		// Через единый сеттер узла: включение рукой стирает вердикт ядра
 		// (SPEC 132, PARSING_PRINCIPLES §9.4).
 		m.Sources[i].Node.SetNodeEnabled(enabled)
 		r.presenter.SourcesChanged(wizardpresentation.SourcesChange{})
+		if enabled {
+			showFoldNotice(r.guiState.Window, foldNotice(m))
+		}
 		return true
 	}
 

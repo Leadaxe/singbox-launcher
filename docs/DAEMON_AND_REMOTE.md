@@ -510,6 +510,11 @@ Re-check button.
 | Reference | paths (binary, service, state dir, `daemon.json`, last-good, log) — reported by the daemon, or marked `default`; the `daemon.json` keys; the live log window (while the daemon answers), `tail -f`, who holds the port |
 | Suggested commands | the commands the daemon itself offers |
 
+**Core 1.15 on a machine.** The launcher installs and offers 1.14 only; 1.15 you put on a
+machine yourself, and the launcher leaves it there. A config with a WARP (MASQUE) server
+written for 1.14 does not load on 1.15, and the other way round: after you change the core
+the machine's row shows **press Deploy**, which writes the config for the core that answers.
+
 **Commands.** Each step is a command field with ⧉ and ▶. The commands use the machine's
 own paths from its last passport, and only the service name (`sing-box-lxd`) with
 `restart/stop/start` — they never rebuild the service's command line, which may carry

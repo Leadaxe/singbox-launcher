@@ -15,124 +15,59 @@
 package business
 
 import (
-	"fmt"
-	"strings"
+	"errors"
 
-	corestate "singbox-launcher/core/state"
-	"singbox-launcher/internal/locale"
+	"singbox-launcher/core/build"
+	"singbox-launcher/core/stateedit"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
 // Отказы сохранения опций: ключ локали — английский текст.
 const (
-	directionOptionNodeText    = "node %q cannot be added to a Direction directly — use a filter"
-	directionOptionUnknownText = "option %q not found"
+	directionOptionNodeText    = stateedit.DirectionOptionNodeText
+	directionOptionUnknownText = stateedit.DirectionOptionUnknownText
 )
+
+// rootNames — корневые имена модели; проверки по ним — те же, что у Debug API.
+func rootNames(model *wizardmodels.WizardModel) stateedit.RootNames {
+	if model == nil {
+		return stateedit.RootNames{}
+	}
+	return stateedit.RootNames{
+		Sources:    model.Sources,
+		Directions: build.ResolveDirections(model.GlobalOutbounds, model.TemplateData, model.Target),
+		Presets:    collectActivePresetOutboundTags(model),
+		Template:   model.TemplateData,
+	}
+}
 
 // DeclaredRootNames — объявленные корневые имена модели (состав — в шапке
 // файла). Выключенные Направления входят: это временно снятое своё имя.
 //
 // Не зовёт GetAvailableOutbounds: тот сам фильтрует опции по этому множеству.
 func DeclaredRootNames(model *wizardmodels.WizardModel) map[string]bool {
-	names := map[string]bool{wizardmodels.DefaultOutboundTag: true}
-	add := func(tag string) {
-		if tag = strings.TrimSpace(tag); tag != "" {
-			names[tag] = true
-		}
-	}
-	if model == nil {
-		return names
-	}
-	for i := range model.GlobalOutbounds {
-		d := &model.GlobalOutbounds[i]
-		add(d.Tag)
-		if d.Auto != nil && strings.TrimSpace(d.Tag) != "" {
-			add(d.AutoTag())
-		}
-	}
-	for _, tag := range ModelReplaceTags(model) {
-		add(tag)
-	}
-	for _, tag := range collectActivePresetOutboundTags(model) {
-		add(tag)
-	}
-	if td := model.TemplateData; td != nil {
-		add(td.DirectionBlockTag())
-		for _, tag := range td.SystemOutboundTags() {
-			add(tag)
-		}
-		for _, d := range td.GlobalOutbounds() {
-			add(d.Tag)
-			if d.Auto != nil && strings.TrimSpace(d.Tag) != "" {
-				add(d.AutoTag())
-			}
-		}
-	}
-	return names
+	return rootNames(model).Declared()
 }
 
-// ValidateDirectionOptions — опции, которые Направление вправе сохранить.
+// ValidateDirectionOptions — опции, которые Направление вправе сохранить
+// (stateedit.RootNames.OptionRefusal).
 //
 // dirTag и hasAuto — тег и автовыбор САМОЙ сохраняемой записи: сырой JSON
 // может переименовать Направление или включить ему `-auto` той же правкой, и
 // модель об этом ещё не знает. Первая непринятая опция возвращается ошибкой
 // на языке пользователя: узел — «используйте фильтр», прочее — «не найден».
 func ValidateDirectionOptions(model *wizardmodels.WizardModel, dirTag string, hasAuto bool, options []string) error {
-	declared := DeclaredRootNames(model)
-	if tag := strings.TrimSpace(dirTag); tag != "" {
-		declared[tag] = true
-		if hasAuto {
-			declared[tag+"-auto"] = true
-		}
+	refusal := rootNames(model).OptionRefusal(dirTag, hasAuto, options)
+	if refusal == nil {
+		return nil
 	}
-	var nodes map[string]bool
-	for _, raw := range options {
-		opt := strings.TrimSpace(raw)
-		if opt == "" || declared[opt] {
-			continue
-		}
-		if nodes == nil {
-			nodes = modelNodeNames(model)
-		}
-		if nodes[opt] {
-			return fmt.Errorf(locale.T(directionOptionNodeText), opt)
-		}
-		return fmt.Errorf(locale.T(directionOptionUnknownText), opt)
-	}
-	return nil
-}
-
-// modelNodeNames — имена, под которыми пользователь мог вписать УЗЕЛ: теги
-// корневых узлов, сырые и финальные теги членов контейнеров (без суффикса
-// уникализации) и финальные теги собранного пула, если он есть. Нужны только
-// для текста отказа: отказ случится и без них.
-func modelNodeNames(model *wizardmodels.WizardModel) map[string]bool {
-	out := map[string]bool{}
-	if model == nil {
-		return out
-	}
-	for _, tag := range ModelRootNodeTags(model) {
-		out[tag] = true
-	}
-	for i := range model.Sources {
-		src := &model.Sources[i]
-		if src.Kind != corestate.SourceKindFolder && src.Kind != corestate.SourceKindSubscription {
-			continue
-		}
-		for j := range src.Nodes {
-			n := &src.Nodes[j]
-			if raw := strings.TrimSpace(n.Tag); raw != "" {
-				out[raw] = true
-			}
-			if final, ok := corestate.NodeLinkFinalTag(src.TagPolicy, src.NodeEmitTag(n)); ok {
-				out[final] = true
+	if model != nil {
+		// Имя из собранного пула знает только окно.
+		for _, n := range model.NodePool {
+			if n != nil && n.Tag == refusal.Option {
+				refusal.Node = true
 			}
 		}
 	}
-	for _, n := range model.NodePool {
-		if n != nil && strings.TrimSpace(n.Tag) != "" {
-			out[strings.TrimSpace(n.Tag)] = true
-		}
-	}
-	return out
+	return errors.New(refusal.Text(true))
 }

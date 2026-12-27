@@ -167,6 +167,13 @@ func namesExcept(m *wizardmodels.WizardModel, at int, skip func(i, j int) bool) 
 			claim(nil, tag, NameHolder{})
 		}
 	}
+	// Имя автовыбора Направления занято и при выключенном. Сервер, который его уже
+	// носит, остаётся при нём.
+	for i := range m.GlobalOutbounds {
+		if tag := m.GlobalOutbounds[i].AutoTag(); !nodes[tag] {
+			claim(nil, tag, NameHolder{})
+		}
+	}
 	return n
 }
 

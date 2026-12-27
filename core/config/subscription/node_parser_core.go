@@ -4,7 +4,6 @@
 package subscription
 
 import (
-	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -12,6 +11,7 @@ import (
 	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/core/config/linkmap"
 	"singbox-launcher/core/config/registry"
+	"singbox-launcher/internal/usererr"
 )
 
 // IsDirectLink — строка является ссылкой узла, а не URL подписки.
@@ -88,7 +88,7 @@ func CheckURILength(uri string) error {
 	}
 	return linkmap.NewReject(WarnURITooLong,
 		map[string]string{"length": strconv.Itoa(len(uri)), "limit": strconv.Itoa(MaxURILength)},
-		fmt.Errorf("URI length (%d) exceeds maximum (%d)", len(uri), MaxURILength))
+		usererr.Userf("URI length (%d) exceeds maximum (%d)", len(uri), MaxURILength))
 }
 
 func maxURILengthFromRegistry() int {
@@ -134,7 +134,7 @@ func ParseNode(uri string, skipFilters []map[string]string) (*configtypes.Parsed
 	if scheme := linkmap.SchemeOfText(uri); scheme != "" {
 		return nil, linkmap.NewReject(WarnSchemeUnsupported, map[string]string{"scheme": scheme}, ErrUnsupportedScheme)
 	}
-	return nil, linkmap.NewReject(linkmap.CodeFormUnrecognized, nil, errors.New("not a link: no scheme"))
+	return nil, linkmap.NewReject(linkmap.CodeFormUnrecognized, nil, usererr.Userf("not a link: no scheme"))
 }
 
 // ErrUnsupportedScheme — последний отказ ParseNode: схему строки не ведёт ни
@@ -153,7 +153,7 @@ func ParseNode(uri string, skipFilters []map[string]string) (*configtypes.Parsed
 // прочитан (схемы у строки нет, у тела не опознан ни один вид источника,
 // либо секция схему опознала, но ни одна её форма пейлоад не прочитала) —
 // `form_unrecognized`.
-var ErrUnsupportedScheme = errors.New("unsupported scheme")
+var ErrUnsupportedScheme = usererr.Userf("unsupported scheme")
 
 // Private helper functions (migrated from parser.go)
 

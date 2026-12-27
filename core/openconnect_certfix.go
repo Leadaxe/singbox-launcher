@@ -9,7 +9,6 @@
 package core
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -17,29 +16,20 @@ import (
 	"singbox-launcher/core/events"
 	"singbox-launcher/core/services"
 	"singbox-launcher/core/state"
+	"singbox-launcher/core/stateedit"
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/platform"
 )
 
-// OpenConnectTLSFix — что кнопка пишет в `tls` узла. Заполнено одно поле.
-type OpenConnectTLSFix struct {
-	// TrustPEM — PEM сертификата строками: добавляется в
-	// tls.certificate_authority (повтор не дублируется).
-	TrustPEM []string
-	// Pin — pin-sha256 листа: tls.peer_fingerprint = [Pin], insecure снят.
-	Pin string
-	// Insecure — tls.insecure = true.
-	Insecure bool
-	// ServerName — tls.server_name.
-	ServerName string
-}
+// OpenConnectTLSFix — что кнопка пишет в `tls` узла.
+type OpenConnectTLSFix = stateedit.TLSFix
 
 // Отказы поиска узла: UI показывает вместо кнопок строку.
 var (
 	ErrCertFixNodeNotFound     = errors.New("node is not found in the saved configuration")
 	ErrCertFixNodeSubscription = errors.New("node comes from a subscription")
-	ErrCertFixCAPath           = errors.New("node uses tls.certificate_authority_path")
+	ErrCertFixCAPath           = stateedit.ErrCertFixCAPath
 )
 
 // certFixStatePath — файл состояния цели.
@@ -86,7 +76,7 @@ func (ac *AppController) OpenConnectCertFixCheck(t CoreTarget, tag string) error
 	if err != nil {
 		return err
 	}
-	ob, err := bodyMap(node.Body)
+	ob, err := stateedit.NodeBodyMap(node.Body)
 	if err != nil {
 		return err
 	}
@@ -114,7 +104,7 @@ func (ac *AppController) ApplyOpenConnectTLSFix(t CoreTarget, tag string, fix Op
 		if err != nil {
 			return err
 		}
-		return applyTLSFixToNode(node, fix)
+		return stateedit.ApplyTLSFix(node, fix)
 	})
 	if err != nil {
 		return err
@@ -146,83 +136,4 @@ func (ac *AppController) redeployMachine(id string) error {
 		return fmt.Errorf("deploy: %w", err)
 	}
 	return nil
-}
-
-func bodyMap(body json.RawMessage) (map[string]interface{}, error) {
-	ob := map[string]interface{}{}
-	if len(body) == 0 {
-		return ob, nil
-	}
-	if err := json.Unmarshal(body, &ob); err != nil {
-		return nil, fmt.Errorf("node body: %w", err)
-	}
-	return ob, nil
-}
-
-// applyTLSFixToNode — правка тела; у узла с источником singbox источник
-// переписывается тем же телом (как форма, SPEC 167).
-func applyTLSFixToNode(node *state.Node, fix OpenConnectTLSFix) error {
-	ob, err := bodyMap(node.Body)
-	if err != nil {
-		return err
-	}
-	tls, _ := ob["tls"].(map[string]interface{})
-	if tls == nil {
-		tls = map[string]interface{}{}
-	}
-	switch {
-	case len(fix.TrustPEM) > 0:
-		if p, _ := tls["certificate_authority_path"].(string); strings.TrimSpace(p) != "" {
-			return ErrCertFixCAPath
-		}
-		tls["certificate_authority"] = appendPEM(tls["certificate_authority"], fix.TrustPEM)
-	case fix.Pin != "":
-		tls["peer_fingerprint"] = []interface{}{fix.Pin}
-		delete(tls, "insecure")
-	case fix.Insecure:
-		tls["insecure"] = true
-	case fix.ServerName != "":
-		tls["server_name"] = fix.ServerName
-	default:
-		return errors.New("nothing to change")
-	}
-	ob["tls"] = tls
-	body, err := json.Marshal(ob)
-	if err != nil {
-		return err
-	}
-	before := node.Body
-	node.Body = body
-	node.RevalidateCoreVerdictAfterBodyChange(before)
-	if node.Origin != nil && node.Origin.Kind == state.OriginKindSingbox {
-		node.Origin.Raw = string(body)
-	}
-	return nil
-}
-
-// appendPEM — строки PEM к имеющемуся listable-значению (строка или
-// список); тот же сертификат второй раз не добавляется.
-func appendPEM(cur interface{}, add []string) []interface{} {
-	var out []interface{}
-	switch v := cur.(type) {
-	case string:
-		if strings.TrimSpace(v) != "" {
-			out = append(out, v)
-		}
-	case []interface{}:
-		out = append(out, v...)
-	}
-	joined := make([]string, 0, len(out))
-	for _, x := range out {
-		if s, ok := x.(string); ok {
-			joined = append(joined, s)
-		}
-	}
-	if strings.Contains(strings.Join(joined, "\n"), strings.Join(add, "\n")) {
-		return out
-	}
-	for _, s := range add {
-		out = append(out, s)
-	}
-	return out
 }

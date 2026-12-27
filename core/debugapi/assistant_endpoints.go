@@ -499,7 +499,7 @@ func (s *Server) handleAssistantOverview(w http.ResponseWriter, r *http.Request)
 
 	overviewBuild(out, "")
 
-	acc := s.localStateAccess()
+	acc := s.localStateAccess(r)
 	st, err := acc.load()
 	known := err == nil || errors.Is(err, state.ErrNotFound)
 	if err != nil {

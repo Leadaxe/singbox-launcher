@@ -16,12 +16,12 @@
 package tabs
 
 import (
-	"strconv"
 	"strings"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/widget"
 
+	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/core/state"
 	"singbox-launcher/core/template"
 	"singbox-launcher/internal/fynewidget"
@@ -213,6 +213,7 @@ func (t *replaceTab) updateTagsHint() {
 
 // updateTakenWarning — предупреждение о теге, который уже носит кто-то другой.
 func (t *replaceTab) updateTakenWarning(tags []string) {
+	reserved := "" // имя выключенного автовыбора: слабее остальных
 	for _, tag := range tags {
 		owner := wizardbusiness.ReplaceTagOwner(t.model, t.sourceAt(), tag)
 		if owner == "" {
@@ -220,6 +221,9 @@ func (t *replaceTab) updateTakenWarning(tags []string) {
 		}
 		var msg string
 		switch owner {
+		case wizardbusiness.ReservedAutoOwner:
+			reserved = wizardbusiness.FoldAutoNameText(t.model, tag)
+			continue
 		case "node":
 			msg = locale.Tf("Tag %q is already used by a node: the node will get a numeric suffix in the config.", tag)
 		case "folder replacement":
@@ -233,23 +237,12 @@ func (t *replaceTab) updateTakenWarning(tags []string) {
 		t.takenLabel.Show()
 		return
 	}
+	if reserved != "" {
+		t.takenLabel.SetText(reserved)
+		t.takenLabel.Show()
+		return
+	}
 	t.takenLabel.Hide()
-}
-
-// defaultReplaceTag — тег замены по умолчанию для источника: его префикс
-// тегов плюс `select`, а при пустом префиксе — позиционный `<номер>:`.
-//
-// Формула та же, что материализовала миграция v6→v7: у пользователя,
-// пришедшего со свёрткой, тег остаётся прежним, и его правила не теряют цель.
-func defaultReplaceTag(p *wizardmodels.Source, sourceIndex int) string {
-	prefix := ""
-	if p != nil && p.TagPolicy != nil {
-		prefix = strings.TrimSpace(p.TagPolicy.Prefix)
-	}
-	if prefix == "" {
-		prefix = strconv.Itoa(sourceIndex+1) + ":"
-	}
-	return prefix + "select"
 }
 
 // replaceAutoChoices собирает варианты значений полей автогруппы из
@@ -261,9 +254,9 @@ func replaceAutoChoices(model *wizardmodels.WizardModel) autogroupform.Choices {
 		vars = model.TemplateData.Vars
 	}
 	return autogroupform.Choices{
-		Interval:  templateVarChoicesForReplace(vars, "urltest_interval"),
-		Tolerance: templateVarChoicesForReplace(vars, "urltest_tolerance"),
-		URL:       templateVarChoicesForReplace(vars, "urltest_url"),
+		Interval:  templateVarChoicesForReplace(vars, configtypes.AutoVarInterval),
+		Tolerance: templateVarChoicesForReplace(vars, configtypes.AutoVarTolerance),
+		URL:       templateVarChoicesForReplace(vars, configtypes.AutoVarURL),
 	}
 }
 

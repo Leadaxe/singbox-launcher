@@ -577,7 +577,6 @@ func recordOfText(line, name string) (DNSRecord, bool) {
 			return DNSRecord{}, false
 		}
 		name, line = noDot(f[0]), line[len(f[0])+1:]
-		f = strings.SplitN(line, " ", 3)
 	}
 	f = strings.SplitN(line, " ", 3)
 	if len(f) < 3 {

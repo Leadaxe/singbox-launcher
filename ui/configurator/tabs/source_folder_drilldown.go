@@ -364,14 +364,6 @@ func buildFolderDrillRows(m *wizardmodels.WizardModel, folderID string) (folderD
 		Kind:        src.Kind,
 		Name:        wizardbusiness.SourceDisplayName(src),
 	}
-	// Для подписки без своего имени SourceDisplayName падает в URL — шапка
-	// выглядела бы адресной строкой. Имя от провайдера (profile-title) —
-	// то же, каким подписку зовёт заголовок окна источника.
-	if src.Kind == corestate.SourceKindSubscription && src.Meta != nil {
-		if t := strings.TrimSpace(src.Meta.ProfileTitle); t != "" {
-			out.Name = t
-		}
-	}
 	if len(src.Nodes) > 0 {
 		emitted := wizardbusiness.SourceNodesAsBuilt(m, idx)
 		out.Rows = buildPreviewRows(src.Nodes, emitted.Nodes)
@@ -600,8 +592,10 @@ func folderDrillNodeRow(
 			if on && !folderDrillMaySwitchOn(presenter, guiState, folderID, identity) {
 				return false
 			}
+			foldNotice := wizardbusiness.WatchFolds(presenter.Model())
 			if folderDrillSetNodeEnabled(presenter, folderID, identity, on) {
 				presenter.SourcesChanged(wizardpresentation.SourcesChange{})
+				showFoldNotice(guiState.Window, foldNotice(presenter.Model()))
 			}
 			return true
 		}
@@ -1012,8 +1006,15 @@ func applyAddedSourcesToFolderNamed(
 		if errors.Is(err, wizardbusiness.ErrSubscriptionInFolder) {
 			err = fmt.Errorf("%s", locale.T(folderAddNodesSubscriptionText))
 		}
-		dialog.ShowError(err, guiState.Window)
+		dialog.ShowError(locale.LocalErr(err), guiState.Window)
 		return false
+	}
+	if len(res.Skipped) > 0 {
+		if res.Added > 0 {
+			presenter.SourcesChanged(wizardpresentation.SourcesChange{})
+		}
+		reportFolderNotAdded(guiState.Window, res)
+		return res.Added > 0
 	}
 	if res.Added == 0 {
 		if res.SkippedSubscriptions > 0 {
@@ -1176,10 +1177,12 @@ func folderDrillMasterCheck(
 			guiState.RefreshSourcesList()
 			return
 		}
+		foldNotice := wizardbusiness.WatchFolds(presenter.Model())
 		if !folderDrillSetNodesEnabled(presenter, folderID, tags, on) {
 			return
 		}
 		presenter.SourcesChanged(wizardpresentation.SourcesChange{})
+		showFoldNotice(guiState.Window, foldNotice(presenter.Model()))
 	}
 	return check
 }

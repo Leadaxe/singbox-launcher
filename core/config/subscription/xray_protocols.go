@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"singbox-launcher/core/config/configtypes"
+	"singbox-launcher/internal/usererr"
 )
 
 // Xray-вход: что осталось ПОСЛЕ перевода разбора элемента на движок реестра
@@ -53,7 +54,11 @@ type xrayUnsupportedProtocolError struct {
 }
 
 func (e *xrayUnsupportedProtocolError) Error() string {
-	return fmt.Sprintf("unsupported protocol %q", e.Protocol)
+	return e.Unwrap().Error()
+}
+
+func (e *xrayUnsupportedProtocolError) Unwrap() error {
+	return usererr.Userf("unsupported protocol %q", e.Protocol)
 }
 
 // xrayUnsupportedProtocol возвращает имя протокола, если ошибка именно этого

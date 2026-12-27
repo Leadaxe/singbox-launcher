@@ -1,0 +1,3 @@
+# Цепочка, написанная руками, с одним узлом: ядро отвергает весь конфиг («chain X: at
+# least 2 outbounds required»), узел не принимается с chain_invalid (1.1.272).
+{"type":"chain","tag":"own-chain","outbounds":["a"]}

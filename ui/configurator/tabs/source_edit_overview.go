@@ -144,7 +144,7 @@ func buildOverviewTab(presenter *wizardpresentation.WizardPresenter, sourceAt fu
 			card.Add(locale.T("Error count"), fmt.Sprintf("%d", c))
 		}
 		if msg := meta.lastErrorMsg(); msg != "" {
-			card.Add(locale.T("Last error"), locale.T(msg))
+			card.Add(locale.T("Last error"), msg)
 		}
 
 		// === Headers ===
@@ -351,13 +351,6 @@ func yesNo(on bool) string {
 		return locale.T("Yes")
 	}
 	return locale.T("No")
-}
-
-func boolStr(b bool) string {
-	if b {
-		return "true"
-	}
-	return "false"
 }
 
 // sourceKindLabel — подпись вида источника для обзора.

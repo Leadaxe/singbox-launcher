@@ -130,6 +130,7 @@ func dnsServerVarRowStore(p *wizardpresentation.WizardPresenter, m *wizardmodels
 			}
 		},
 		keepForeignEnum: true,
+		noRuleActions:   true, // сервер с ними сборка из конфига убирает
 	}
 }
 

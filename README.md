@@ -169,7 +169,7 @@ Subscriptions, servers, rules and DNS settings move between the phone and the co
 ## Quick start
 
 1. Download from [GitHub Releases](https://github.com/Leadaxe/singbox-launcher/releases) and install (see [Installation](#installation)).
-2. Open the app → **Local** tab → click **Download** to fetch the matching `sing-box` binary (and `wintun.dll` on Windows). The core is the `sing-box-lx` fork from its GitHub Releases — on every platform, including the Windows 7 32-bit `legacy-windows-7` build (with a GitHub-proxy mirror fallback if GitHub is blocked).
+2. Open the app → **Local** tab → click **Download** to fetch the matching `sing-box` binary (and `wintun.dll` on Windows). The core is the `sing-box-lx` fork from its GitHub Releases — on every platform, including the Windows 7 32-bit `legacy-windows-7` build (with a GitHub-proxy mirror fallback if GitHub is blocked). The list in the **Core** row also has core 1.15, a preview at your own risk; it adds [Handshake detour](https://github.com/Leadaxe/LxBox/blob/main/docs/explained/handshake-detour.md) for WARP servers.
 3. Click **Configurator** → paste your subscription URL on the **Sources** tab → look through Directions / Rules / DNS / Settings / Final → **Save**. Which rule presets to tick: [what each preset does](#declarative-routing-with-preset-bundles).
 4. Back on **Local** → **Start**. Servers are in the same tab's left column; monitor traffic via **Traffic profiler** at the bottom of the right column.
 

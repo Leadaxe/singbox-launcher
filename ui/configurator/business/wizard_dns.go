@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"singbox-launcher/core/build"
-	"singbox-launcher/core/state"
+	"singbox-launcher/core/stateedit"
 	"singbox-launcher/internal/debuglog"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
@@ -158,43 +158,13 @@ func DNSTemplateServerCopy(model *wizardmodels.WizardModel, tag string) (int, bo
 	if model == nil || model.TemplateData == nil {
 		return -1, false
 	}
-	st := &state.State{DNS: state.DNSOptions{Servers: []state.DNSServer{{
-		Kind:    state.DNSServerKindTemplate,
-		Tag:     tag,
-		Enabled: true,
-		Vars:    model.DNSTemplateVars[tag],
-	}}}}
-	var body map[string]interface{}
-	for _, srv := range build.ResolveDNS(st, model.TemplateData, PresetGlobalVars(model), model.Target).Servers {
-		if srv.Source == build.DNSSourceTemplate && srv.Tag == tag {
-			body = srv.Body
-			break
-		}
-	}
-	if body == nil {
-		return -1, false
-	}
 	taken := map[string]bool{}
 	for _, raw := range model.DNSServers {
 		taken[tagFromServerJSON(raw)] = true
 	}
-	for _, s := range templateDNSServersOf(model) {
-		if t, _ := s["tag"].(string); t != "" {
-			taken[t] = true
-		}
-	}
-	newTag := ""
-	for n := 2; newTag == ""; n++ {
-		if candidate := fmt.Sprintf("%s_%d", tag, n); !taken[candidate] {
-			newTag = candidate
-		}
-	}
-	out := make(map[string]interface{}, len(body)+1)
-	for k, v := range body {
-		if k == "vars" {
-			continue
-		}
-		out[k] = v
+	newTag, out, ok := stateedit.DNSTemplateCopy(model.TemplateData, tag, model.DNSTemplateVars[tag], PresetGlobalVars(model), model.Target, taken)
+	if !ok {
+		return -1, false
 	}
 	out["tag"] = newTag
 	out["enabled"] = true

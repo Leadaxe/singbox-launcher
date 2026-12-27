@@ -363,12 +363,12 @@ func (o *previewNodeOps) applyMoveOrCopy(rawTag, dstID string, move bool) {
 		return
 	}
 	at := o.index()
-	run := func(m *wizardmodels.WizardModel) ([]string, error) {
+	var stale staleSelectionScope // сменилось ли у перенесённого имя в конфиге
+	run := func(m *wizardmodels.WizardModel) (affected []string, err error) {
 		switch {
-		case move && dstID == "":
-			return wizardbusiness.MoveNodeToRoot(m, at, rawTag)
 		case move:
-			return wizardbusiness.MoveNodeToFolder(m, at, rawTag, dstID)
+			stale.OldNode, stale.NewNode, affected, err = wizardbusiness.MoveNode(m, at, rawTag, dstID)
+			return affected, err
 		case dstID == "":
 			return wizardbusiness.CopyNodeToRoot(m, at, rawTag)
 		}
@@ -381,6 +381,7 @@ func (o *previewNodeOps) applyMoveOrCopy(rawTag, dstID string, move bool) {
 		dialog.ShowError(errors.New(refusal), o.win)
 		return
 	}
+	foldNotice := wizardbusiness.WatchFolds(m)
 	affected, err := run(m)
 	if err != nil {
 		dialog.ShowError(err, o.win)
@@ -389,15 +390,16 @@ func (o *previewNodeOps) applyMoveOrCopy(rawTag, dstID string, move bool) {
 
 	o.presenter.SourcesChanged(wizardpresentation.SourcesChange{DNS: len(affected) > 0})
 	o.afterModelMutation()
+	showFoldNotice(o.win, foldNotice(m))
 
-	// Предупреждение о протухшем выборе — ТОЛЬКО у переноса: там финальный тег
-	// узла сменился (у целевой папки своя тег-политика, у исходного контейнера
-	// была своя), и ручной выбор в селекторах живого ядра адресован СТАРЫМ
+	// Предупреждение о протухшем выборе — ТОЛЬКО у переноса, и только если финальный
+	// тег узла сменился (у целевой папки своя тег-политика, у исходного контейнера
+	// была своя): ручной выбор в селекторах живого ядра адресован СТАРЫМ
 	// тегом — переписать его лаунчер не может (SPEC 118 Т8). Копия же ничего
 	// не переименовывает: оригинал на месте под прежним тегом, и пугать
 	// пользователя сбросом выбора было бы враньём.
 	if move {
-		showStaleSelectionDialog(o.win, staleSelectionScope{NodesRenamed: true})
+		showStaleSelectionDialog(o.win, stale)
 	}
 
 	// Критерий A3: всякая ссылка, чья цель сменила финальный тег, либо

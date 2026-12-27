@@ -98,19 +98,33 @@ const (
 // bodyParamsNote — у команд, где работает withBodyParams.
 const bodyParamsNote = " Query parameters may be sent in the address or in a JSON body; the address wins, an unknown field → 400."
 
+// coreCheckNote — слова о проверке ядром (state_core_check.go): правило одно, и строка
+// справки следует за ним сама.
+func coreCheckNote(e apiEndpoint) string {
+	switch {
+	case e.Method == http.MethodGet || e.Method == http.MethodDelete || coreCheckExempt[e.Method+" "+e.Path] != "":
+	case strings.HasPrefix(e.Path, "/state/") && strings.HasSuffix(e.Path, "/enabled"):
+		return coreOnNote
+	case strings.HasPrefix(e.Path, "/state/"), e.Path == "/warp":
+		return coreNote
+	}
+	return ""
+}
+
 func docOf(e apiEndpoint) endpointDoc {
 	if doc, ok := endpointDocs[e.Method+" "+e.Path]; ok {
+		doc.Description += coreCheckNote(e)
 		return doc
 	}
 	local := strings.TrimPrefix(e.Path, remoteMachinePrefix)
-	if local != e.Path && (strings.HasPrefix(local, "/chains/") || strings.HasPrefix(local, "/impair/")) {
+	if local != e.Path && (strings.HasPrefix(local, "/chains/") || strings.HasPrefix(local, "/impair/") || strings.HasPrefix(local, "/taildrop/")) {
 		doc, ok := endpointDocs[e.Method+" "+local]
 		if ok {
 			doc.Description += remoteCoreNote
 		}
 		return doc
 	}
-	if local == e.Path || !(strings.HasPrefix(local, "/state/") || strings.HasPrefix(local, "/backup/")) {
+	if local == e.Path || !(strings.HasPrefix(local, "/state/") || strings.HasPrefix(local, "/backup/") || strings.HasPrefix(local, "/warp")) {
 		return endpointDoc{}
 	}
 	doc, ok := endpointDocs[e.Method+" "+local]

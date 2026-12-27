@@ -19,7 +19,6 @@ import (
 	"fmt"
 	"net/url"
 	"reflect"
-	"regexp"
 	"strings"
 	"time"
 
@@ -57,11 +56,19 @@ func (r subscriptionsRefresh) NoneRefreshed() bool { return r.OK == 0 && r.Faile
 
 // Err — ошибка для итога NoneRefreshed.
 func (r subscriptionsRefresh) Err() error {
-	reason := r.LastError
+	return &SubscriptionsNotRefreshedError{Failed: r.Failed, Reason: r.lastReason()}
+}
+
+func (r subscriptionsRefresh) lastReason() string {
 	if n := len(r.Failures); n > 0 {
-		reason = r.Failures[n-1].Error
+		return r.Failures[n-1].Error
 	}
-	return &SubscriptionsNotRefreshedError{Failed: r.Failed, Reason: reason}
+	return r.LastError
+}
+
+// lastReasonText — причина последней неудачи на языке окна.
+func (r subscriptionsRefresh) lastReasonText() string {
+	return subscription.FetchReasonText(r.lastReason(), "")
 }
 
 // subscriptionFetchFailed — последняя загрузка подписки не удалась. Ошибка
@@ -70,33 +77,16 @@ func subscriptionFetchFailed(src *state.Source) bool {
 	return src != nil && src.UpdateStatus != nil && src.UpdateStatus.LastStatus == "err"
 }
 
-var addressInText = regexp.MustCompile(`(?i)[a-z][a-z0-9+.\-]*://[^\s"']+`)
-
-// shortAddress — адрес без логина, пути и параметров: в них ключ подписки.
-func shortAddress(address string) string {
-	scheme, rest, _ := strings.Cut(address, "://")
-	end := strings.IndexAny(rest, "/?#")
-	if end < 0 {
-		end = len(rest)
-	}
-	host, tail := rest[:end], rest[end:]
-	host = host[strings.LastIndex(host, "@")+1:]
-	if len(tail) > 1 {
-		tail = "/…"
-	}
-	return scheme + "://" + host + tail
-}
-
 // fetchErrorText — причина неудачной загрузки для ответа API: ошибка HTTP
 // называет адрес целиком, а при редиректе — и адрес, куда он ведёт. Ссылки из
 // сообщения провайдера (бот, сайт) остаются.
 func fetchErrorText(src *state.Source, fetchErr error) string {
-	text := strings.ReplaceAll(src.UpdateStatus.LastErrorMsg, src.URL, shortAddress(src.URL))
+	text := strings.ReplaceAll(src.UpdateStatus.LastErrorMsg, src.URL, subscription.ShortAddress(src.URL))
 	_, answered := subscription.IsHTTPError(fetchErr)
 	if _, announced := subscription.IsAnnounceError(fetchErr); answered || announced {
 		return text
 	}
-	return addressInText.ReplaceAllStringFunc(text, shortAddress)
+	return subscription.ShortAddresses(text)
 }
 
 // refreshSubscriptionsMetaAndCache качает все включённые подписки снимка s и
@@ -197,7 +187,7 @@ func applySubscriptionFetches(cur *state.State, fetched map[string]*subscription
 		if f == nil || src.Kind != state.SourceKindSubscription {
 			continue
 		}
-		if src.URL != f.url || !src.Enabled {
+		if src.URL != f.url || !src.Enabled && !f.off {
 			debuglog.InfoLog("subscription %s: switched off or the address changed while it was loading, the answer is dropped", src.ID)
 			continue
 		}
@@ -223,6 +213,7 @@ type subscriptionFetch struct {
 	err      error
 	settings locale.Settings // дефолт капа max_nodes
 	parsed   *parsedSubscription
+	off      bool // подписку просили загрузить выключенной
 }
 
 // parsedSubscription — разобранное тело и фильтр, с которым его разобрали.
@@ -587,37 +578,115 @@ func (svc *ConfigService) persistFetch(sourceID string, f *subscriptionFetch, da
 	if sourceID == "" {
 		return
 	}
-	remote := strings.EqualFold(strings.TrimSpace(target), constants.ConfigTargetRemote) && strings.TrimSpace(machineID) != ""
-	statePath := platform.GetWizardStatePath(dataDir)
-	if remote {
-		statePath = platform.GetWizardStatePathFor(dataDir, constants.ConfigTargetRemote, machineID)
+	if !strings.EqualFold(strings.TrimSpace(target), constants.ConfigTargetRemote) {
+		machineID = ""
 	}
-	nodesChanged := false
-	err := state.Update(statePath, func(s *state.State) error {
-		applied := applySubscriptionFetches(s, map[string]*subscriptionFetch{sourceID: f},
-			func(_ *state.Source, changed bool) { nodesChanged = changed })
-		if len(applied) == 0 {
-			return state.ErrUnchanged
-		}
-		return nil
-	})
-	if errors.Is(err, state.ErrNotFound) {
+	_, err := svc.storeFetch(sourceID, f, dataDir, machineID)
+	switch {
+	case errors.Is(err, state.ErrNotFound):
 		// Cold start (state.json ещё нет) — не ошибка пути: результат живёт в
 		// модели, визард сохранит его своим Save.
 		debuglog.DebugLog("persistFetch: %v — result stays in memory", err)
-		return
-	}
-	if err != nil {
+	case errors.Is(err, errSubscriptionSkipped):
+	case err != nil:
 		debuglog.WarnLog("persistFetch: %v", err)
-		return
 	}
-	// «Конфиг устарел» (SPEC Т4): состав узлов на диске сменился, но сборку
-	// отсюда не запускаем — это решение пользователя, как и у
-	// RefreshSingleSubscription. Только для Local (SPEC 165) и только при
-	// сменившемся составе: провал и тот же ответ не дают ложного «restart».
-	if !remote && nodesChanged && svc.ac.StateService != nil {
+}
+
+// storedFetch — ответ, занесённый в файл состояния: запись после слияния и что
+// сменилось в её составе.
+type storedFetch struct {
+	src            *state.Source
+	nodesChanged   bool
+	added, removed []string // теги узлов
+}
+
+// storeFetch заносит ответ на загрузку одной подписки в файл состояния —
+// общая запись кнопки Refresh окна, автообновления и Debug API. machineID "" —
+// этот компьютер. Ответ не подошёл (подписку удалили, выключили или сменили ей
+// адрес, пока она грузилась) — errSubscriptionSkipped, файл прежний.
+//
+// Признак «локальный конфиг устарел» (SPEC Т4) поднимается только для Local
+// (SPEC 165) и только при сменившемся составе узлов: провал загрузки и тот же
+// ответ обновляют лишь статус подписки, и «restart to apply» был бы ложным.
+// Сборку отсюда не запускаем.
+func (svc *ConfigService) storeFetch(sourceID string, f *subscriptionFetch, dataDir paths.DataDir, machineID string) (storedFetch, error) {
+	machineID = strings.TrimSpace(machineID)
+	var out storedFetch
+	err := state.Update(profileStatePath(dataDir, machineID), func(cur *state.State) error {
+		var before []state.Node
+		if src := cur.FindSource(sourceID); src != nil {
+			before = src.Nodes
+		}
+		applied := applySubscriptionFetches(cur, map[string]*subscriptionFetch{sourceID: f},
+			func(_ *state.Source, changed bool) { out.nodesChanged = changed })
+		if len(applied) == 0 {
+			return errSubscriptionSkipped
+		}
+		out.src = applied[0]
+		out.added, out.removed = missingTags(before, out.src.Nodes), missingTags(out.src.Nodes, before)
+		return nil
+	})
+	if err != nil {
+		return storedFetch{}, err
+	}
+	if machineID == "" && out.nodesChanged && svc.ac.StateService != nil {
 		svc.ac.StateService.MarkConfigStale()
 	}
+	return out, nil
+}
+
+// missingTags — теги узлов in, которых нет среди узлов of.
+func missingTags(of, in []state.Node) []string {
+	have := make(map[string]bool, len(of))
+	for i := range of {
+		have[of[i].Tag] = true
+	}
+	var out []string
+	for i := range in {
+		if !have[in[i].Tag] {
+			out = append(out, in[i].Tag)
+		}
+	}
+	return out
+}
+
+// profileStatePath — файл состояния профиля; machineID "" — этот компьютер.
+func profileStatePath(dataDir paths.DataDir, machineID string) string {
+	if machineID == "" {
+		return platform.GetWizardStatePath(dataDir)
+	}
+	return platform.GetWizardStatePathFor(dataDir, constants.ConfigTargetRemote, machineID)
+}
+
+// refreshSubscriptionNow — загрузка одной сохранённой подписки по команде через
+// Debug API: этот компьютер (machineID "") или профиль машины. Выключенная
+// тоже грузится, как кнопкой Refresh её строки. Неудачная загрузка — не ошибка:
+// она в UpdateStatus записи, а причина для ответа — в reason.
+func (svc *ConfigService) refreshSubscriptionNow(machineID, sourceID string) (out storedFetch, reason string, err error) {
+	dataDir := svc.ac.FileService.Layout.Data
+	if machineID == "" {
+		svc.ac.autoUpdate.sources.cancel(sourceID)
+		svc.ac.subscriptionFetchMu.Lock()
+		defer svc.ac.subscriptionFetchMu.Unlock()
+	}
+	s, err := state.Load(profileStatePath(dataDir, machineID))
+	if err != nil {
+		return out, "", fmt.Errorf("load state: %w", err)
+	}
+	src := s.FindSource(sourceID)
+	if src == nil || src.Kind != state.SourceKindSubscription || src.URL == "" {
+		return out, "", errSubscriptionSkipped
+	}
+	f := fetchSubscriptionSource(src, locale.LoadSettings(dataDir.Bin()))
+	f.off = !src.Enabled
+	if out, err = svc.storeFetch(sourceID, f, dataDir, machineID); err != nil {
+		return out, "", err
+	}
+	if subscriptionFetchFailed(out.src) {
+		reason = fetchErrorText(out.src, f.err)
+	}
+	return out, reason, nil
 }
 
 // RefreshSingleSubscription — SPEC 052 phase 7: per-source manual refresh,
@@ -666,29 +735,11 @@ func (svc *ConfigService) refreshSingleSubscription(sourceID string) (*state.Sou
 	if src.URL == "" || !src.Enabled {
 		return src, false, errSubscriptionSkipped
 	}
-	fetched := map[string]*subscriptionFetch{sourceID: fetchSubscriptionSource(src, locale.LoadSettings(dataDir.Bin()))}
-
-	nodesChanged := false
-	err = state.Update(statePath, func(cur *state.State) error {
-		applied := applySubscriptionFetches(cur, fetched, func(_ *state.Source, changed bool) { nodesChanged = changed })
-		if len(applied) == 0 {
-			return errSubscriptionSkipped // удалён или сменил URL, пока качали
-		}
-		src = applied[0]
-		return nil
-	})
+	stored, err := svc.storeFetch(sourceID, fetchSubscriptionSource(src, locale.LoadSettings(dataDir.Bin())), dataDir, "")
 	if err != nil {
 		return src, false, err
 	}
-	// «Конфиг устарел» (SPEC Т4): fetch-merge поднимает признак, но НИКОГДА не
-	// запускает пересборку сам — это решение пользователя (Rebuild рядом либо
-	// AutoRebuildOnChange). Только при сменившемся составе узлов: провал
-	// загрузки и тот же ответ обновляют лишь статус подписки, и синяя 🔄
-	// «restart to apply» была бы ложной.
-	if nodesChanged && svc.ac.StateService != nil {
-		svc.ac.StateService.MarkConfigStale()
-	}
-	return src, nodesChanged, nil
+	return stored.src, stored.nodesChanged, nil
 }
 
 // machineSubscriptionsRefresh — итог обхода подписок одного файла состояния

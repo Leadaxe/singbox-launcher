@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"singbox-launcher/core/config/registry"
+	"singbox-launcher/core/config/subscription"
 	corestate "singbox-launcher/core/state"
 	"singbox-launcher/internal/locale"
 )
@@ -47,11 +48,12 @@ func (d *sourceDiag) errorCount() int {
 	return d.status.ErrorCount
 }
 
+// lastErrorMsg — причина неудачи на языке окна.
 func (d *sourceDiag) lastErrorMsg() string {
 	if d == nil || d.status == nil {
 		return ""
 	}
-	return d.status.LastErrorMsg
+	return subscription.FetchReasonText(d.status.LastErrorMsg, d.status.URLAtFetch)
 }
 
 func (d *sourceDiag) lastAttemptAt() string {
@@ -193,18 +195,6 @@ func formatExpire(meta *sourceDiag) string {
 	return locale.Tf("expires in %s", humanizeDuration(d))
 }
 
-// formatNodesCount — "150 nodes" или "20000 nodes (truncated, max 3000)".
-func formatNodesCount(meta *sourceDiag, effectiveMax int) string {
-	n := meta.nodesCount()
-	if n == 0 {
-		return ""
-	}
-	if meta.truncated() && effectiveMax > 0 {
-		return locale.Tf("%d nodes (truncated, max %d)", n, effectiveMax)
-	}
-	return locale.Tf("%d nodes", n)
-}
-
 // humanizeBytes — "1.2 GB" / "150 MB" / "5 KB". Используем 1024-base.
 func humanizeBytes(n int64) string {
 	const (
@@ -284,7 +274,7 @@ func metaTooltip(meta *sourceDiag) string {
 		lines = append(lines, "Support: "+u)
 	}
 	if meta.lastStatus() == "err" && meta.lastErrorMsg() != "" {
-		lines = append(lines, "⚠ Last error: "+locale.T(meta.lastErrorMsg()))
+		lines = append(lines, "⚠ Last error: "+meta.lastErrorMsg())
 		if c := meta.errorCount(); c > 0 {
 			lines = append(lines, fmt.Sprintf("Error count: %d", c))
 		}

@@ -9,6 +9,7 @@ package outbounds_configurator
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -18,6 +19,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core/config"
+	"singbox-launcher/core/stateedit"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
@@ -40,6 +42,9 @@ type OutboundEditPresenter interface {
 	ClearOutboundEditWindow()
 	UpdateChildOverlay()
 	Model() *wizardmodels.WizardModel
+	// EditCount растёт с каждой правкой Конфигуратора, и той, что ревизию модели не
+	// меняет: правила, DNS, выход по умолчанию.
+	EditCount() uint64
 }
 
 // NewConfiguratorContent builds a reusable outbounds configurator content for embedding into tabs.
@@ -52,6 +57,65 @@ func NewConfiguratorContent(parent fyne.Window, editPresenter OutboundEditPresen
 	var selection fynewidget.RowSelection
 
 	var refreshList func()
+	// Сервер свёрнутой папки в отборе виден только по собранному пулу узлов.
+	// Собирается в фоне и один раз на состав источников.
+	poolFor := -1
+	needPool := func(model *wizardmodels.WizardModel) {
+		if model.NodePool != nil || poolFor == model.NodePoolGeneration || !wizardbusiness.HasFolded(model) {
+			return
+		}
+		in, err := wizardbusiness.SnapshotNodePool(model)
+		if err != nil {
+			return
+		}
+		poolFor = model.NodePoolGeneration
+		go func() {
+			built := in.Build()
+			fyne.Do(func() {
+				if model == editPresenter.Model() && built.Apply(model) {
+					refreshList()
+				}
+			})
+		}()
+	}
+	// Направления без серверов видны только по собранному составу групп: он
+	// считается в фоне, по одному разу на правку.
+	var (
+		empty      map[string]config.DirectionIssue
+		emptyModel *wizardmodels.WizardModel
+		emptyRev   uint64
+		emptyEdits uint64
+		emptyBusy  bool
+	)
+	needEmpty := func(model *wizardmodels.WizardModel) {
+		if emptyModel != model {
+			empty = nil
+		}
+		if emptyBusy || (emptyModel == model && emptyRev == model.Revision && emptyEdits == editPresenter.EditCount()) {
+			return
+		}
+		emptyBusy, emptyModel, emptyRev, emptyEdits = true, model, model.Revision, editPresenter.EditCount()
+		snapshot := model.Snapshot()
+		go func() {
+			found := wizardbusiness.EmptyDirectionIssues(snapshot)
+			fyne.Do(func() {
+				emptyBusy = false
+				now := editPresenter.Model()
+				if now == nil {
+					return
+				}
+				same := now == model
+				changed := same && !reflect.DeepEqual(found, empty)
+				if same {
+					empty = found
+				}
+				// Модель сменилась, пока считали, — список попросит новый счёт.
+				if changed || !same || now.Revision != emptyRev || editPresenter.EditCount() != emptyEdits {
+					refreshList()
+				}
+			})
+		}()
+	}
 	refreshList = func() {
 		model := editPresenter.Model()
 		if model == nil {
@@ -65,6 +129,9 @@ func NewConfiguratorContent(parent fyne.Window, editPresenter OutboundEditPresen
 		// preset update patches; orphan entries дропаются. Idempotent.
 		wizardbusiness.SyncPresetDirections(model)
 		rows := collectRowsForUI(model)
+		needPool(model)
+		needEmpty(model)
+		issues := stateedit.AddEmptyIssues(wizardbusiness.ModelDirectionIssues(model), empty)
 		items := make([]fyne.CanvasObject, 0, len(rows))
 
 		// SPEC 109: перетаскивание вместо ↑/↓ — тот же механизм, что на
@@ -144,6 +211,27 @@ func NewConfiguratorContent(parent fyne.Window, editPresenter OutboundEditPresen
 			}
 			if r.IsRequired {
 				row.ToolTip += "\n" + locale.T("Required by the template: it cannot be deleted.")
+			}
+			if list := issues[r.Outbound.Tag]; len(list) > 0 {
+				texts := make([]string, 0, len(list))
+				for _, issue := range list {
+					texts = append(texts, issue.Text(true))
+				}
+				full := strings.Join(texts, "\n")
+				short := locale.T("1 warning")
+				if len(list) > 1 {
+					short = locale.Plural("%d warnings", len(list))
+				}
+				details.Part(fynewidget.RowPart{Text: short, Color: theme.ColorNameWarning, ToolTip: full,
+					Tapped: func() { dialog.ShowInformation(name, full, parent) }})
+				row.ToolTip += "\n" + full
+			}
+			// Сведение, а не сбой: цвет обычный. Живёт, пока жив отчёт сборки.
+			if n, texts := config.LeftOutOfDirection(model.MachineID, r.Outbound.Tag); n > 0 {
+				full := strings.Join(texts, "\n")
+				details.Part(fynewidget.RowPart{Text: locale.Tf("left out: %d", n), ToolTip: full,
+					Tapped: func() { dialog.ShowInformation(name, full, parent) }})
+				row.ToolTip += "\n" + full
 			}
 			row.SetName(icon, name, "")
 			row.SetDetails(details...)
@@ -276,11 +364,15 @@ func NewConfiguratorContent(parent fyne.Window, editPresenter OutboundEditPresen
 							return
 						}
 					}
+					foldNotice := wizardbusiness.WatchFolds(model)
 					model.GlobalOutbounds[idx].Disabled = !on
 					model.BumpRevision()
 					refreshList()
 					if onApply != nil {
 						onApply()
+					}
+					if text := foldNotice(model); text != "" {
+						dialog.ShowInformation(locale.T("Warning"), text, parent)
 					}
 				}
 				enable.SetToolTip(locale.T(outboundEnableTooltipText))
@@ -338,31 +430,31 @@ func NewConfiguratorContent(parent fyne.Window, editPresenter OutboundEditPresen
 		if model == nil {
 			return
 		}
-		existing := make(map[string]bool, len(model.GlobalOutbounds))
-		for _, ob := range model.GlobalOutbounds {
-			existing[ob.Tag] = true
+		// SPEC 058-R-N: запись — ссылка (тег и ref), тело живёт в шаблоне.
+		auto := map[string]bool{}
+		for _, d := range templateGlobalOutbounds(model) {
+			auto[d.Tag] = auto[d.Tag] || d.Auto != nil
 		}
-		tmplOutbounds := templateGlobalOutbounds(model)
-		added := 0
-		for _, tmplOb := range tmplOutbounds {
-			if tmplOb.Tag == "" || existing[tmplOb.Tag] {
+		// То, чьё имя автовыбора занято, остаётся удалённым, остальные возвращаются.
+		var back []config.Direction
+		var left []string
+		for _, d := range stateedit.MissingTemplateDirections(model.GlobalOutbounds, templateGlobalOutbounds(model)) {
+			if text := wizardbusiness.AutoTakenText(model, d.Tag, ""); auto[d.Tag] && text != "" {
+				left = append(left, text)
 				continue
 			}
-			// SPEC 058-R-N: добавляем thin referenced entry (только tag + ref),
-			// body live из template на render. Не копируем полный body.
-			model.GlobalOutbounds = append(model.GlobalOutbounds, config.Direction{
-				Tag: tmplOb.Tag,
-				Ref: config.RefTemplate,
-			})
-			existing[tmplOb.Tag] = true
-			added++
+			back = append(back, d)
 		}
-		if added > 0 {
+		if len(back) > 0 {
+			model.GlobalOutbounds = append(model.GlobalOutbounds, back...)
 			model.BumpRevision()
 			refreshList()
 			if onApply != nil {
 				onApply()
 			}
+		}
+		if len(left) > 0 {
+			dialog.ShowInformation(locale.T("Warning"), locale.T("Not brought back:")+"\n"+strings.Join(left, "\n"), parent)
 		}
 	})
 	restoreBtn.Importance = widget.LowImportance

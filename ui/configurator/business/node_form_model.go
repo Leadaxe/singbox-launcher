@@ -34,6 +34,7 @@ import (
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/nodeflow"
 	"singbox-launcher/core/config/registry"
+	"singbox-launcher/core/stateedit"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/nodewarn"
 )
@@ -817,107 +818,24 @@ func (m *NodeFormModel) fieldAt(body map[string]interface{}, path string) *NodeF
 }
 
 // Verdict — проверка тела перед сохранением: обязательные поля формы,
-// диапазоны формы и санитайзер реестра (nodeflow.Sanitize →
-// nodewarn.Summary). Пусто — тело годно.
+// диапазоны формы и санитайзер реестра (stateedit.JudgeForm — та же, что у правки
+// через Debug API). nil — тело годно.
 //
-// Санитайзер судит тело целиком: отказ уровня узла (Drop) — ошибка; снятый
-// им путь формы — ошибка с текстом кода. Коды на путях вне формы (ключи из
-// JSON) форму не останавливают — их покажет узел.
+// Санитайзер судит тело целиком: отказ уровня узла — ошибка; снятый им путь
+// формы — ошибка с текстом кода. Коды на путях вне формы (ключи из JSON) форму не
+// останавливают — их покажет узел.
 func (m *NodeFormModel) Verdict(body map[string]interface{}) error {
-	if st, ok := m.reg.FormState(m.Scheme, body); ok {
-		var missing []string
-		for _, p := range st.Missing {
-			if f := m.fieldAt(body, p); f != nil {
-				missing = append(missing, locale.T(f.Label))
-			}
-		}
-		if len(missing) > 0 {
-			return fmt.Errorf("%s", locale.Tf("Required: %s", strings.Join(missing, ", ")))
-		}
-		for _, r := range st.OutOfRange {
-			f := m.fieldAt(body, r.Path)
-			if f == nil {
-				continue
-			}
-			lo, hi := "", ""
-			if r.Min != nil {
-				lo = strconv.FormatFloat(*r.Min, 'f', -1, 64)
-			}
-			if r.Max != nil {
-				hi = strconv.FormatFloat(*r.Max, 'f', -1, 64)
-			}
-			return fmt.Errorf("%s", locale.Tf("%s must be within %s…%s", locale.T(f.Label), lo, hi))
-		}
-	}
-
-	res := nodeflow.Sanitize(m.Scheme, body)
-	if res.Drop != nil {
-		if msg := nodewarn.Summary(nodewarn.FromParsed([]nodeflow.Warning{*res.Drop})); msg != "" {
-			return fmt.Errorf("%s", msg)
-		}
-		return fmt.Errorf("%s", res.Drop.Code)
-	}
+	var paths []string
 	for _, f := range m.Fields {
-		if f.Variant != "" && m.activeVariant(body, f.VariantOf) != f.Variant {
-			continue
+		if f.Variant == "" || m.activeVariant(body, f.VariantOf) == f.Variant {
+			paths = append(paths, f.Path)
 		}
-		sent, has := registry.FormValue(body, f.Path)
-		if !has {
-			continue
-		}
-		kept, still := registry.FormValue(res.Clean, f.Path)
-		if still && sameListLen(sent, kept) {
-			continue
-		}
-		wpath := sanitizerPath(f.Path)
-		for _, w := range res.Warnings {
-			if w.Path != wpath && !strings.HasPrefix(w.Path, wpath+"[") && !strings.HasPrefix(w.Path, wpath+".") {
-				continue
-			}
-			if msg := nodewarn.Summary(nodewarn.FromParsed([]nodeflow.Warning{w})); msg != "" {
-				return fmt.Errorf("%s", msg)
-			}
-			return fmt.Errorf("%s", w.Code)
-		}
-		if !still {
-			return fmt.Errorf("%s", locale.Tf("%s is invalid", locale.T(f.Label)))
-		}
+	}
+	drawn := func(path string) bool { return m.fieldAt(body, path) != nil }
+	if refusal := stateedit.JudgeForm(m.reg, m.Scheme, body, drawn, paths); refusal != nil {
+		return BodyRefusalText(refusal, func(path string) string { return locale.T(m.fieldAt(body, path).Label) })
 	}
 	return nil
-}
-
-// sanitizerPath — путь формы в записи санитайзера: элемент массива в
-// скобках ("peers.0.address" → "peers[0].address").
-func sanitizerPath(p string) string {
-	parts := strings.Split(p, ".")
-	var b strings.Builder
-	for i, s := range parts {
-		if _, err := strconv.Atoi(s); err == nil && i > 0 {
-			b.WriteString("[" + s + "]")
-			continue
-		}
-		if i > 0 {
-			b.WriteByte('.')
-		}
-		b.WriteString(s)
-	}
-	return b.String()
-}
-
-// sameListLen — у списка санитайзер не снял ни одного элемента (снятый
-// элемент — тоже отказ формы: человек его набрал).
-func sameListLen(a, b interface{}) bool {
-	la, okA := a.([]interface{})
-	if !okA {
-		return true
-	}
-	switch lb := b.(type) {
-	case []interface{}:
-		return len(la) == len(lb)
-	case []string:
-		return len(la) == len(lb)
-	}
-	return true
 }
 
 // DefaultTag — тег нового узла, когда Name пуст: хост сервера (без схемы,

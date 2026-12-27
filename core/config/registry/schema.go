@@ -421,6 +421,9 @@ type OnInvalid struct {
 	Key         string      `json:"key"`
 	ElseCode    string      `json:"else_code"`
 	CoreRejects bool        `json:"core_rejects"`
+	// Reason* — причина для параметра `reason` кода (контракт 1.1.272).
+	ReasonEn string `json:"reason_en"`
+	ReasonRu string `json:"reason_ru"`
 }
 
 // OnItemInvalid — что делать с ЭЛЕМЕНТОМ списка, не прошедшим `item_pattern`.
@@ -692,6 +695,9 @@ type Relation struct {
 	Action   string `json:"action"`
 	ReasonEn string `json:"reason_en"`
 	ReasonRu string `json:"reason_ru"`
+	// MaxCore — с этой версии ядра связи нет (контракт 1.1.272), только рядом с
+	// Action; при неизвестной версии она действует.
+	MaxCore string `json:"max_core"`
 }
 
 // section — секция body/common одного файла реестра, как она лежит на диске.

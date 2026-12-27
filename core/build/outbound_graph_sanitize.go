@@ -164,7 +164,7 @@ type warnFunc func(format string, args ...interface{})
 func noWarn(string, ...interface{}) {}
 
 // static — outbound'ы шаблона (staticOutbounds): по ним видно, что помощник
-// handshake_detour может увести напрямую или в блок.
+// handshake_detour ведёт напрямую или в блок.
 func sanitizeGraph(cache *ParsedCache, finalTags map[string]bool, static []json.RawMessage, chainDetour bool, warn warnFunc) (*ParsedCache, graphLosses) {
 	if cache == nil || (len(cache.Outbounds) == 0 && len(cache.Endpoints) == 0) {
 		return cache, graphLosses{}
@@ -304,7 +304,8 @@ func sanitizeGraph(cache *ParsedCache, finalTags map[string]bool, static []json.
 		dropCoded(e, "handshake_detour_unavailable", map[string]string{"tag": e.tag, "target": e.handshakeDetour()}, why)
 	}
 
-	terminals, staticMembers := exitMap(static, entries)
+	leftOut := &ringLosses{byTag: byTag, members: map[string][]ringLoss{}}
+	exitTypes, staticMembers := exitMap(static, entries)
 
 	// Fixpoint: каждое исправление может открыть следующее. Верхняя граница —
 	// защитная: каждый содержательный проход удаляет узел или ребро, их
@@ -322,10 +323,10 @@ func sanitizeGraph(cache *ParsedCache, finalTags map[string]bool, static []json.
 		if pruneChainLeavesUnderGroups(entries, byTag, warn) {
 			changed = true
 		}
-		if breakDependencyCycle(entries, byTag, !changed, drop, dropDetourCarrier, dropHandshake, warn) {
+		if breakDependencyCycle(entries, byTag, !changed, drop, dropDetourCarrier, dropHandshake, leftOut.note, warn) {
 			changed = true
 		}
-		if !changed && dropHandshakeWithoutExit(entries, terminals, staticMembers, dropHandshake) {
+		if !changed && dropHandshakeWithoutExit(entries, exitTypes, staticMembers, dropHandshake) {
 			changed = true
 		}
 		// Правило 7 — только на устоявшемся графе: висячие ссылки и кольца по
@@ -352,6 +353,7 @@ func sanitizeGraph(cache *ParsedCache, finalTags map[string]bool, static []json.
 	}
 	losses.warnings = warnings
 	losses.dropped = dropped
+	losses.leftOut = leftOut.groups(cache.NodeOrigins)
 	return out, losses
 }
 
@@ -362,6 +364,7 @@ type graphLosses struct {
 	warnings []GraphWarning
 	dropped  map[string]string // тег снятой записи → почему
 	route    routeLosses
+	leftOut  []config.GroupLeftOut
 }
 
 // sanitizeEntryRefs — правила 1–3 для одной записи. Возвращает true, если
@@ -601,7 +604,7 @@ func walkRings(starts []*graphEntry, byTag map[string]*graphEntry, to string, cu
 // ссылки уже разобраны (calm); выброс записи
 // и опустевшая группа меняют граф сильнее, и на них обход останавливается.
 // true — что-то изменилось: фикспойнт вызовет снова, пока колец не останется.
-func breakDependencyCycle(entries []*graphEntry, byTag map[string]*graphEntry, calm bool, drop, dropDetourCarrier, dropHandshake func(*graphEntry, string), warn warnFunc) bool {
+func breakDependencyCycle(entries []*graphEntry, byTag map[string]*graphEntry, calm bool, drop, dropDetourCarrier, dropHandshake func(*graphEntry, string), note func(ring []graphRef, cut graphRef), warn warnFunc) bool {
 	left := map[*graphEntry]int{}
 	changed := false
 	ring := walkRings(entries, byTag, "", func(ring []graphRef) int {
@@ -625,25 +628,23 @@ func breakDependencyCycle(entries []*graphEntry, byTag map[string]*graphEntry, c
 		left[g]--
 		changed = true
 		warnMemberRing(breaks[0], warn)
+		note(ring, breaks[0])
 		return ringIndex(ring, breaks[0])
 	})
 	if ring == nil {
 		return changed
 	}
 	for _, found := range ringBreaks(ring) {
+		note(ring, found)
 		breakRing(found, drop, dropDetourCarrier, dropHandshake, warn)
 	}
 	return true
 }
 
-// exitMap — прямые и блокирующие выходы (по типу) и состав групп шаблона.
-func exitMap(static []json.RawMessage, entries []*graphEntry) (terminals map[string]bool, members map[string][]string) {
-	terminals, members = map[string]bool{}, map[string][]string{}
-	note := func(e *graphEntry) {
-		if t := e.typ(); t == "direct" || t == "block" {
-			terminals[e.tag] = true
-		}
-	}
+// exitMap — типы записей и состав групп шаблона.
+func exitMap(static []json.RawMessage, entries []*graphEntry) (types map[string]string, members map[string][]string) {
+	types, members = map[string]string{}, map[string][]string{}
+	note := func(e *graphEntry) { types[e.tag] = e.typ() }
 	for _, raw := range static {
 		e := &graphEntry{}
 		if json.Unmarshal(raw, &e.m) != nil || e.m == nil {
@@ -658,12 +659,13 @@ func exitMap(static []json.RawMessage, entries []*graphEntry) (terminals map[str
 			note(e)
 		}
 	}
-	return terminals, members
+	return types, members
 }
 
-// dropHandshakeWithoutExit — узел с handshake_detour, чей помощник может увести
-// напрямую или в блок, удаляется: он вышел бы со своей страной или не открылся бы. Обычно его снимает генератор; сюда доходит группа, опустевшая здесь.
-func dropHandshakeWithoutExit(entries []*graphEntry, terminals map[string]bool, static map[string][]string, dropHandshake func(*graphEntry, string)) bool {
+// dropHandshakeWithoutExit — узел с handshake_detour, чей помощник не годится
+// (config.HandshakeTargetFits), удаляется. Обычно его снимает генератор; сюда доходит
+// группа, опустевшая здесь.
+func dropHandshakeWithoutExit(entries []*graphEntry, types map[string]string, static map[string][]string, dropHandshake func(*graphEntry, string)) bool {
 	var members map[string][]string
 	changed := false
 	for _, e := range entries {
@@ -681,8 +683,8 @@ func dropHandshakeWithoutExit(entries []*graphEntry, terminals map[string]bool, 
 				}
 			}
 		}
-		if config.CanReachTerminal(e.handshakeDetour(), terminals, members) {
-			dropHandshake(e, "it is opened through “"+e.handshakeDetour()+"”, which can lead directly or to a block")
+		if !config.HandshakeTargetFits(e.handshakeDetour(), types, members) {
+			dropHandshake(e, "it is opened through “"+e.handshakeDetour()+"”, which has no server to choose, can block the traffic or picks a direct connection by itself")
 			changed = true
 		}
 	}

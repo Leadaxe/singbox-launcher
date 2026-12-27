@@ -5,6 +5,7 @@
 package ui
 
 import (
+	"errors"
 	"strconv"
 	"strings"
 	"time"
@@ -18,6 +19,7 @@ import (
 	"singbox-launcher/api"
 	"singbox-launcher/core"
 	"singbox-launcher/core/config"
+	"singbox-launcher/core/stateedit"
 	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
@@ -192,13 +194,19 @@ func showPingTestSettings(ac *core.AppController, say func(string)) {
 		fynewidget.NewSettingsRow(strings.TrimSuffix(locale.T("Single test timeout:"), ":")+", "+locale.T("s"), "", fynewidget.FixedWidth(90, timeoutSelect)),
 	)
 
-	d := dialog.NewCustomConfirm(locale.T("Ping test settings"), locale.T("Save"), locale.T("Cancel"), content, func(ok bool) {
+	var d *dialog.ConfirmDialog
+	d = dialog.NewCustomConfirm(locale.T("Ping test settings"), locale.T("Save"), locale.T("Cancel"), content, func(ok bool) {
 		if !ok {
 			return
 		}
 		newURL := currentURL
 		if t := strings.TrimSpace(urlEntry.Text); t != "" {
 			newURL = t
+		}
+		if newURL != currentURL && !stateedit.ValidCheckURL(newURL) {
+			d.Show() // введённое остаётся в окне
+			dialog.ShowError(errors.New(locale.T("The ping test URL must begin with http:// or https://.")), ac.UIService.MainWindow)
+			return
 		}
 
 		prevParallel, prevTimeout := api.GetPingTestAllConcurrency(), api.GetPingTestTimeoutMs()

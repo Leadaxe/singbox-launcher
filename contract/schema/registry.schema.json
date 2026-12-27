@@ -11,6 +11,11 @@
     "scheme": { "type": "string" },
     "kind": { "enum": ["outbound", "endpoint", "group"] },
     "singbox_type": { "type": "string" },
+    "internal_types": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Контракт 1.1.272. Типы, которые ядро создаёт себе само и в конфиге отвергает (хоп цепочки). Тело такого типа со входа — узла нет, код protocol_unsupported {scheme: тип}."
+    },
     "genus": {
       "type": "object",
       "additionalProperties": false,

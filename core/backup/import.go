@@ -310,6 +310,9 @@ type ImportResult struct {
 	UpdatedFolders int
 	AddedChains    int
 	AddedMixins    int
+	// AppliedVars — сколько настроек (vars) записано из файла; Default
+	// direction — тоже настройка.
+	AppliedVars int
 }
 
 // Import применяет бэкап формата 0.x к состоянию.
@@ -574,13 +577,16 @@ func applyDecoded(s *state.State, dec *decodedFile, opts ImportOptions) (*Import
 			// читает LoadState и пишет Save. config_params["final"] никто не
 			// читал и не сохранял — Default direction из файла терялся (#111).
 			setVar(s, "route_final", dec.RouteFinal)
+			res.AppliedVars++
 		} else {
 			res.Warnings = append(res.Warnings, Warning{Code: WarnBackupFinalDropped, Detail: dec.RouteFinal})
 		}
 	}
 
 	importRootResolveStrategy(s, dec.Vars)
-	res.Warnings = append(res.Warnings, importVars(s, dec.Vars)...)
+	written, varWarns := importVars(s, dec.Vars)
+	res.AppliedVars += written
+	res.Warnings = append(res.Warnings, varWarns...)
 
 	res.Warnings = append(res.Warnings, importDNS(s, dec.DNS, dec.Vars, opts.RecordVars, targets)...)
 	importWarp(s, dec.Warp)
@@ -805,11 +811,8 @@ func importedAxisNum(r state.Rule) int {
 	return *r.Num
 }
 
-func importVars(s *state.State, vars map[string]string) []Warning {
-	if len(vars) == 0 {
-		return nil
-	}
-	var warns []Warning
+// importVars записывает переносимые настройки; written — сколько их.
+func importVars(s *state.State, vars map[string]string) (written int, warns []Warning) {
 	names := make([]string, 0, len(vars))
 	for name := range vars {
 		names = append(names, name)
@@ -824,8 +827,9 @@ func importVars(s *state.State, vars map[string]string) []Warning {
 			continue
 		}
 		setVar(s, name, vars[name])
+		written++
 	}
-	return warns
+	return written, warns
 }
 
 func setVar(s *state.State, name, value string) {

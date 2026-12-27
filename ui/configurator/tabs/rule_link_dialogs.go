@@ -20,9 +20,9 @@ import (
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/widget"
 
-	"singbox-launcher/core"
 	"singbox-launcher/core/backup"
 	"singbox-launcher/core/lxboxlink"
+	"singbox-launcher/core/services"
 	corestate "singbox-launcher/core/state"
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
@@ -118,7 +118,7 @@ func OpenRuleLink(p *wizardpresentation.WizardPresenter, text string, showAddRul
 	wait.SetOnClosed(cancel)
 	wait.Show()
 	go func() {
-		data, err := core.FetchRulesFile(ctx, target.URL)
+		data, err := services.FetchRulesFile(ctx, target.URL)
 		fyne.Do(func() {
 			if ctx.Err() != nil {
 				return // отменено пользователем
@@ -174,21 +174,8 @@ func ruleImportEnv(m *wizardmodels.WizardModel) backup.RulesImportEnv {
 }
 
 func ruleImportWarningText(w backup.RuleImportWarning) string {
-	switch w.Kind {
-	case backup.RuleWarnTargetMissing:
-		if w.Fallback != "" {
-			return fmt.Sprintf(locale.T("Direction %s does not exist here: set to %s, the rule comes disabled"), w.Tag, w.Fallback)
-		}
-		return fmt.Sprintf(locale.T("Direction %s does not exist here: the rule comes disabled"), w.Tag)
-	case backup.RuleWarnTargetAbsent:
-		if w.Fallback != "" {
-			return fmt.Sprintf(locale.T("The rule has no direction: set to %s, the rule comes disabled"), w.Fallback)
-		}
-		return locale.T("The rule has no direction: the rule comes disabled")
-	case backup.RuleWarnDNSServerMissing:
-		return fmt.Sprintf(locale.T("DNS server %s does not exist here: DNS option turned off"), w.Tag)
-	}
-	return ""
+	text, args := w.Text()
+	return fmt.Sprintf(locale.T(text), args...)
 }
 
 func greyLine(text string) fyne.CanvasObject {
@@ -296,40 +283,7 @@ func showRulesImportPreview(p *wizardpresentation.WizardPresenter, data []byte, 
 	var d dialog.Dialog
 	cancelBtn := widget.NewButton(locale.T("Cancel"), func() { d.Hide() })
 	importBtn.OnTapped = func() {
-		var rules []corestate.Rule
-		for i, it := range plan.Rules {
-			if ruleOn[i] && it.OK {
-				rules = append(rules, it.Rule)
-			}
-		}
-		var servers []corestate.DNSServer
-		for i, it := range plan.DNSServers {
-			if srvOn[i] && it.OK {
-				servers = append(servers, it.Server)
-			}
-		}
-		// Сервер файла, с которого сняли галку, не приедет: DNS-зеркало
-		// правила на него выключается, как на сервер, которого нет (§12 п. 6).
-		dnsTags := map[string]bool{}
-		for t := range env.DNSServerTags {
-			dnsTags[t] = true
-		}
-		for _, srv := range servers {
-			dnsTags[srv.Tag] = true
-		}
-		for i := range rules {
-			if d := rules[i].DNS; d != nil && d.ServerTag != "" && !dnsTags[d.ServerTag] {
-				off := *d
-				off.Enabled, off.ServerTag = false, ""
-				rules[i].DNS = &off
-			}
-		}
-		var dnsRules []corestate.DNSRule
-		for i, it := range plan.DNSRules {
-			if dnsOn[i] && it.OK {
-				dnsRules = append(dnsRules, it.Rule)
-			}
-		}
+		rules, servers, dnsRules := plan.Pick(ruleOn, srvOn, dnsOn, env)
 		d.Hide()
 		added := wizardmodels.AppendImportedRules(model, rules)
 		wizardmodels.AppendImportedDNS(model, servers, dnsRules)

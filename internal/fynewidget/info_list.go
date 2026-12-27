@@ -44,7 +44,7 @@ func (l *InfoList) AddObject(key string, value fyne.CanvasObject) {
 	l.box.Objects = append(l.box.Objects, k, value)
 }
 
-type infoListLayout struct{ width float32 }
+type infoListLayout struct{}
 
 // overlap — поля двух соседних надписей накладываются.
 func (*infoListLayout) overlap() float32 { return theme.InnerPadding() }

@@ -12,7 +12,6 @@ import (
 
 	"singbox-launcher/core"
 	wizardtemplate "singbox-launcher/core/template"
-	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
@@ -350,7 +349,7 @@ func setVisible(o fyne.CanvasObject, on bool) {
 }
 
 // updateVersionInfo обновляет информацию о версии sing-box и подпись кнопки
-// Download/Reinstall по сравнению с pinned `constants.RequiredCoreVersion`
+// Download/Reinstall по сравнению с закреплённым выбранной линии
 // (SPEC 046).
 //
 // `GetInstalledCoreVersion()` может долго выполняться (запуск
@@ -360,12 +359,17 @@ func setVisible(o fyne.CanvasObject, on bool) {
 func (tab *CoreDashboardTab) updateVersionInfo() error {
 	go func() {
 		installedVersion, err := tab.controller.GetInstalledCoreVersion()
-		required := constants.RequiredCoreVersion
+		line := tab.controller.CoreChoice()
+		required := core.CoreVersionOf(line)
+		verdict := core.CompareCoreVersion(installedVersion, required)
 		wrongBuild := err == nil && tab.controller.InstalledCoreUnfitForThisMacOS()
 		fyne.Do(func() {
 			tab.needCore = false
 			row, control := tab.coreRow, tab.coreDownload
-			verdict := core.CompareCoreVersion(installedVersion, required)
+			control.lines.show(line)
+			if line == core.CoreLinePreview && err == nil {
+				installedVersion += " · " + locale.T("preview, at your own risk")
+			}
 			switch {
 			case tab.downloadInProgress:
 				// Идёт скачивание: место кнопки занято его ходом.
@@ -386,7 +390,7 @@ func (tab *CoreDashboardTab) updateVersionInfo() error {
 			case verdict == core.CoreVersionOlder:
 				setRowNote(row, widget.LowImportance, locale.Tf("%s · %s is available", installedVersion, required))
 				control.offer(locale.T("Update"))
-			case installedVersion != required:
+			case verdict != core.CoreVersionCurrent:
 				// Сравнить нельзя: могли поставить вручную, не подталкиваем.
 				setRowNote(row, widget.LowImportance, installedVersion)
 				control.offer(locale.Tf("Reinstall v%s", required))

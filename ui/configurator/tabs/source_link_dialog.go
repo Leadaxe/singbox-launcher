@@ -59,7 +59,7 @@ func addRootSources(p *wizardpresentation.WizardPresenter, guiState *wizardprese
 	res, err := wizardbusiness.AppendNamedSources(p, strings.TrimSpace(text), defaultTag)
 	if err != nil {
 		debuglog.ErrorLog("source_tab: Add error: %v", err)
-		dialog.ShowError(err, guiState.Window)
+		dialog.ShowError(locale.LocalErr(err), guiState.Window)
 		return false
 	}
 	reportAddSourcesResult(guiState.Window, res)
@@ -81,7 +81,7 @@ func confirmSourceLink(w fyne.Window, link string, add func(content string)) {
 	}
 	preview, err := wizardbusiness.PreviewSources(l.Text)
 	if err != nil {
-		dialogs.ShowInfo(w, title, err.Error())
+		dialogs.ShowInfo(w, title, locale.ErrText(err))
 		return
 	}
 	d := dialog.NewCustomConfirm(title, locale.T("Add"), locale.T("Cancel"),

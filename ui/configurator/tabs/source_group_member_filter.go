@@ -22,6 +22,7 @@ import (
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/configtypes"
 	corestate "singbox-launcher/core/state"
+	"singbox-launcher/core/stateedit"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
@@ -69,8 +70,8 @@ func (f *groupForm) containerPool(folderID string) (nodes []*config.ParsedNode, 
 // паттерном, что сборка. valid == false — регулярка не компилируется: член
 // выпадет целиком.
 func memberFilterMatch(link corestate.NodeLink, pool []*config.ParsedNode) (matched []*config.ParsedNode, valid bool) {
-	pattern := config.ContainerMemberPattern(configtypes.NodeLink{Type: link.Type, Filter: link.Filter, Invert: link.Invert})
-	if pattern != "" && !configtypes.PatternCompiles(pattern) {
+	pattern, valid := stateedit.GroupMemberFilter(link)
+	if !valid {
 		return nil, false
 	}
 	for _, n := range pool {
@@ -110,7 +111,7 @@ func (f *groupForm) editContainerMember(link corestate.NodeLink, idx int) {
 		return
 	}
 	name := strings.TrimSpace(link.FolderID)
-	if c, ok := f.lookup[groupMemberTargetKey(link)]; ok {
+	if c, ok := f.lookup[stateedit.GroupMemberTargetKey(link)]; ok {
 		name = c.Name
 	}
 	pool, known := f.containerPool(link.FolderID)
@@ -171,9 +172,9 @@ func (f *groupForm) editContainerMember(link corestate.NodeLink, idx int) {
 		return next
 	}
 	duplicate := func(next corestate.NodeLink) bool {
-		key := groupMemberKey(next)
+		key := stateedit.GroupMemberKey(next)
 		for i, m := range f.members {
-			if i != idx && groupMemberKey(m) == key {
+			if i != idx && stateedit.GroupMemberKey(m) == key {
 				return true
 			}
 		}

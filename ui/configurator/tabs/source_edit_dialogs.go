@@ -107,13 +107,22 @@ func showNodeRefsRepointedDialog(parent fyne.Window, affected []string) {
 		return
 	}
 	body := widget.NewLabel(locale.Tf(
-		"Nodes moved, so their tags changed. Links to them were updated in: %s",
+		"Links were updated in: %s",
 		strings.Join(affected, ", ")))
 	body.Wrapping = fyne.TextWrapWord
 
 	content := container.NewVScroll(body)
 	content.SetMinSize(fyne.NewSize(460, 120))
 	dialog.ShowCustom(locale.T("Links updated"), locale.T("OK"), content, parent)
+}
+
+// showFoldNotice — сохранено, но группа папки или подписки в конфиг либо в Направление
+// не попадёт (wizardbusiness.WatchFolds). Пустой текст — говорить не о чем.
+func showFoldNotice(parent fyne.Window, text string) {
+	if parent == nil || text == "" {
+		return
+	}
+	dialog.ShowInformation(locale.T("Warning"), text, parent)
 }
 
 // showStaleSelectionDialog предупреждает о протухании ручного выбора в
@@ -133,6 +142,12 @@ func showStaleSelectionDialog(parent fyne.Window, stale staleSelectionScope) {
 	var lines []string
 	if stale.NodesRenamed {
 		lines = append(lines, locale.T("Tag prefix/postfix changed — every node of this source is renamed in the config."))
+	}
+	if stale.LeftFolder {
+		lines = append(lines, locale.T("Outside the folder its tag prefix and postfix are not added: the servers have new names in the config."))
+	}
+	if stale.OldNode != stale.NewNode {
+		lines = append(lines, locale.Tf("%q is now called %q in the config.", stale.OldNode, stale.NewNode))
 	}
 	if len(stale.GroupTags) > 0 {
 		lines = append(lines, locale.Tf("Group tags changed: %s.", strings.Join(stale.GroupTags, ", ")))

@@ -14,6 +14,7 @@
 package state
 
 import (
+	"net/url"
 	"strings"
 
 	"singbox-launcher/core/config/configtypes"
@@ -32,7 +33,7 @@ func (s *Source) ToProxySourceV4() configtypes.ProxySource {
 	case SourceKindSubscription:
 		ps := configtypes.ProxySource{
 			ID:     s.ID,            // адресат NodeLink.FolderID
-			Label:  s.displayName(), // только для текстов диагностики
+			Label:  s.DisplayName(), // только для текстов диагностики
 			Source: s.URL,
 			Skip:   s.Skip,
 			// SPEC 115: сообщение провайдера — тоже только для диагностики.
@@ -278,6 +279,33 @@ func AutoStrategyOptions(a AutoStrategy) map[string]interface{} {
 		return nil
 	}
 	return opts
+}
+
+// DisplayName — как источник зовут человеку в списках, отказах и отчёте сборки: у
+// подписки своё имя, а без него имя от провайдера (Profile-Title); без обоих — только
+// хост адреса, потому что полный адрес несёт ключ, а отчёт пересылают. У папки — имя,
+// у узла — подпись, а без неё тег.
+func (s *Source) DisplayName() string {
+	names := []string{s.Label, s.Name, s.Tag}
+	switch s.Kind {
+	case SourceKindFolder:
+		names = []string{s.Name, s.Label}
+	case SourceKindSubscription:
+		names = []string{s.Name}
+		if s.Meta != nil {
+			names = append(names, s.Meta.ProfileTitle)
+		}
+		names = append(names, s.Label)
+		if u, err := url.Parse(strings.TrimSpace(s.URL)); err == nil {
+			names = append(names, u.Host)
+		}
+	}
+	for _, name := range append(names, s.ID) {
+		if name = strings.TrimSpace(name); name != "" {
+			return name
+		}
+	}
+	return ""
 }
 
 // displayName — отображаемое имя источника: канонический Name папки/подписки,

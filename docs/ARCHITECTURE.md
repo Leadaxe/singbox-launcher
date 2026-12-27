@@ -24,7 +24,10 @@
 `singbox-launcher` is a desktop GUI for Windows, macOS and Linux that manages a
 sing-box VPN core. It is written in Go with [Fyne](https://fyne.io). The launcher
 downloads and pins the core — the [`sing-box-lx`](https://github.com/Leadaxe/sing-box-lx)
-fork, version `constants.RequiredCoreVersion`. The fork builds every platform,
+fork, version `constants.RequiredCoreVersion`. On this computer a person may take
+`PreviewCoreVersion` instead, the core of the next line (`core/core_choice.go`): the
+choice is the line of the installed core, so a core put by hand is a choice too; the
+service of this computer follows it, machines do not. The fork builds every platform,
 Windows 7 (`windows/386`) included.
 
 The launcher fetches and parses proxy subscriptions, share links, Xray JSON,
@@ -304,7 +307,7 @@ file. Fresh nodes, statuses and core verdicts come from the file, the user's edi
 from the window. After "Keep mine" on a switched state or a copied profile there is
 no base, and the window is written as is.
 
-Named states are copied, switched and saved by `core/saved_states.go`.
+Named states are copied, switched and saved by `core/saved_states.go`; the Debug API does it for a machine too (`core/debugapi/saved_states_endpoints.go`), the list and the reserved names are in `core/state/saved.go`.
 
 ### 5.4 `settings.json`
 
@@ -589,7 +592,9 @@ runs `check` on it, and only an accepted candidate is renamed to `config.json`.
 **The core rejected a node** ([SPEC 132](../SPECS/132-F-N-CORE_REJECTED_NODE_AUTO_DISABLE/SPEC.md)). The core refuses
 the whole config over one bad node, so there is a loop (`coreRejectLoop`):
 
-1. `core/corereject` finds the node in the core's text: by tag, or by position for a decode error;
+1. `core/corereject` finds the node in the core's text: by tag, or by position for a decode error (four forms, PARSING_PRINCIPLES §9.1).
+   A server on a later hop of a chain is rewritten by the chain before the core creates it, so the core is asked once more about the
+   config without that chain: accepted — the chain is to blame, not the server (`rebuild_chain_blame.go`);
 2. the node is switched off with the reason, the config is rebuilt and checked again;
 3. after 10 nodes the user is asked whether to continue; an entry without a person
    goes on silently up to 200;
@@ -604,6 +609,11 @@ such a node is not switched off, since the cause may be the machine.
 Switched-off nodes are written to the state by address, into the current file; a
 node whose body has changed meanwhile is not touched. They go to the main window as
 a notice and stay off after a stop too.
+
+**Any `POST` or `PATCH` of the Debug API that writes the settings of this computer** goes through the same loop before it is saved (`edit_check.go`): the config is
+built in memory from the state with the edit, and an edit that the core rejects while it accepted the previous state gets `422`.
+The check stands in the access to the state (`debugapi/state_core_check.go`), so a new command gets it by itself; the exceptions are a list with reasons there. It runs without the lock of the state file; what was checked is written only if the file is still the same. The build after
+the save takes the answers of the core from the check. Of the servers added or switched on together only the wrong ones are left out.
 
 **Rejected config.** The previous `config.json` stays, the "stale" mark stays, the
 caller gets `*ConfigRejectedError`. Start goes on with the previous config;

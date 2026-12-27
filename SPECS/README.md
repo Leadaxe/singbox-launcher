@@ -59,6 +59,7 @@
    - поведение / заметные изменения → **docs/release_notes/upcoming.md** (EN и при необходимости RU);
    - потоки данных, зоны ответственности → **docs/ARCHITECTURE.md** (если менялись);
    - сильный UX → **RELEASE_NOTES.md**.
+   - новая настройка → вызов Debug API со справкой: `TestEverySettingHasAPICall` (`core/debugapi/settings_parity_test.go`) краснеет на поле записи или переменной шаблона без вызова и без причины; ключи внутри тела сервера и правила, порядок в списках, кнопки и то, что хранится вне этих записей, он не видит — их проверяет автор задачи.
 5. **Принципы проекта:** [CONSTITUTION.md](CONSTITUTION.md) (логирование, запреты, UI), [IMPLEMENTATION_PROMPT.md](IMPLEMENTATION_PROMPT.md) (DoD, Git, консоль).
 6. **Статус в имени папки:** переименовать `SPECS/NNN-T-S-NAME/` → `…-C-…` когда задача принята как Complete.
 

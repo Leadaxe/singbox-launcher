@@ -28,11 +28,11 @@ package config
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
 	"sort"
 	"strings"
 
 	"singbox-launcher/core/config/subscription"
+	"singbox-launcher/internal/usererr"
 )
 
 // nodeDocTopKeys — верхние ключи, которые документ узла признаёт.
@@ -89,7 +89,7 @@ func ParseNodeDocument(raw []byte) (body json.RawMessage, dropped []string, err 
 		return nil, nil, err
 	}
 	if len(entries) != 1 {
-		return nil, nil, fmt.Errorf(
+		return nil, nil, usererr.Userf(
 			"a node document must carry exactly one node in outbounds/endpoints (found %d)", len(entries))
 	}
 	body, err = compactNodeBody(entries[0])
@@ -134,7 +134,7 @@ func ParseNodeDocumentFirstNode(raw []byte) (body json.RawMessage, restDropped b
 		}
 		return body, len(entries) > 1 || len(nodeDocDropped(doc)) > 0, nil
 	}
-	return nil, false, fmt.Errorf(
+	return nil, false, usererr.Userf(
 		"a node document must carry a node in outbounds/endpoints (service outbounds and groups do not count; found %d entries)",
 		len(entries))
 }
@@ -144,7 +144,7 @@ func ParseNodeDocumentFirstNode(raw []byte) (body json.RawMessage, restDropped b
 func parseNodeDocEntries(raw []byte) (map[string]json.RawMessage, []json.RawMessage, error) {
 	var doc map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &doc); err != nil {
-		return nil, nil, fmt.Errorf("document: %w", err)
+		return nil, nil, usererr.Userf("document: %s", err)
 	}
 
 	// Лишние верхние ключи — перечислением: «документ отвергнут» без имён
@@ -157,7 +157,7 @@ func parseNodeDocEntries(raw []byte) (map[string]json.RawMessage, []json.RawMess
 	}
 	if len(extra) > 0 {
 		sort.Strings(extra)
-		return nil, nil, fmt.Errorf(
+		return nil, nil, usererr.Userf(
 			"a node document carries only outbounds/endpoints; unexpected key(s): %s",
 			strings.Join(extra, ", "))
 	}
@@ -173,16 +173,16 @@ func parseNodeDocEntries(raw []byte) (map[string]json.RawMessage, []json.RawMess
 func compactNodeBody(entry json.RawMessage) (json.RawMessage, error) {
 	var buf bytes.Buffer
 	if err := json.Compact(&buf, entry); err != nil {
-		return nil, fmt.Errorf("node body: %w", err)
+		return nil, usererr.Userf("node body: %s", err)
 	}
 	// Проверка та же, что у прежней формы вкладки: ядро не принимает
 	// outbound без типа, и сказать это здесь дешевле, чем на sing-box check.
 	var probe map[string]interface{}
 	if err := json.Unmarshal(buf.Bytes(), &probe); err != nil {
-		return nil, fmt.Errorf("node body: %w", err)
+		return nil, usererr.Userf("node body: %s", err)
 	}
 	if t, _ := probe["type"].(string); strings.TrimSpace(t) == "" {
-		return nil, fmt.Errorf("the node object must have a non-empty \"type\" field")
+		return nil, usererr.Userf("the node object must have a non-empty \"type\" field")
 	}
 	return json.RawMessage(buf.Bytes()), nil
 }
@@ -214,7 +214,7 @@ func nodeDocEntries(doc map[string]json.RawMessage) ([]json.RawMessage, error) {
 		}
 		var list []json.RawMessage
 		if err := json.Unmarshal(raw, &list); err != nil {
-			return nil, fmt.Errorf("%s: expected an array of objects: %w", key, err)
+			return nil, usererr.Userf("%s: expected an array of objects: %s", key, err)
 		}
 		out = append(out, list...)
 	}
@@ -284,21 +284,21 @@ func IsNodeBodyArray(raw []byte) bool {
 func ParseNodeBodyArray(raw []byte) (body json.RawMessage, extra int, err error) {
 	var list []json.RawMessage
 	if err := json.Unmarshal(raw, &list); err != nil {
-		return nil, 0, fmt.Errorf("array: %w", err)
+		return nil, 0, usererr.Userf("array: %s", err)
 	}
 	if len(list) == 0 {
-		return nil, 0, fmt.Errorf("the array carries no node")
+		return nil, 0, usererr.Userf("the array carries no node")
 	}
 	var buf bytes.Buffer
 	if err := json.Compact(&buf, list[0]); err != nil {
-		return nil, 0, fmt.Errorf("node body: %w", err)
+		return nil, 0, usererr.Userf("node body: %s", err)
 	}
 	var probe map[string]interface{}
 	if err := json.Unmarshal(buf.Bytes(), &probe); err != nil {
-		return nil, 0, fmt.Errorf("node body: the first array element must be an object: %w", err)
+		return nil, 0, usererr.Userf("node body: the first array element must be an object: %s", err)
 	}
 	if t, _ := probe["type"].(string); strings.TrimSpace(t) == "" {
-		return nil, 0, fmt.Errorf("the node object must have a non-empty \"type\" field")
+		return nil, 0, usererr.Userf("the node object must have a non-empty \"type\" field")
 	}
 	return json.RawMessage(buf.Bytes()), len(list) - 1, nil
 }

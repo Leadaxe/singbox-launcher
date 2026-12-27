@@ -226,7 +226,7 @@ func showTaildropSaved(win fyne.Window, path string) {
 // canSendTaildrop — устройство принимает файл от этого узла (как у LxBox:
 // в сети, canReceiveFiles, не расшаренное).
 func canSendTaildrop(st services.TailscaleStatus, p services.TailscalePeer) bool {
-	return st.CanShareFiles && p.Online && p.CanReceiveFiles && !p.ShareeNode
+	return st.CanSendFiles(p)
 }
 
 // sendTaildropFile — выбор файлов системным диалогом (Finder / Проводник,

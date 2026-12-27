@@ -958,6 +958,10 @@ func watchExternalStateChanges(
 						switch p.Source {
 						case events.StateSourceSavedState, events.StateSourceProfileCopy, events.StateSourceSnapshot:
 							presenter.KeepWindowSources()
+						default:
+							if p.Replaced {
+								presenter.KeepWindowSources()
+							}
 						}
 						return
 					}
@@ -1152,6 +1156,10 @@ func handleCloneFromButton(presenter *wizardpresentation.WizardPresenter, wizard
 			if !ok {
 				return
 			}
+			wizardbusiness.KeepOwnMachineVars(state, func(name string) (string, bool) {
+				v, ok := presenter.Model().SettingsVars[name]
+				return v, ok
+			})
 			applyClone(presenter, wizardWindow, res.Source, state)
 		})
 	})
@@ -1194,7 +1202,7 @@ func handleOpenStateButton(presenter *wizardpresentation.WizardPresenter, wizard
 // выполнить действие.
 func applyClone(presenter *wizardpresentation.WizardPresenter, wizardWindow fyne.Window,
 	src wizardbusiness.CloneSource, state *wizardmodels.WizardStateFile) {
-	snapshotID := cloneSnapshotID()
+	snapshotID := corestate.BeforeCloneName(time.Now())
 	if err := presenter.SaveStateAs(locale.Tf("before cloning from %s", src.Name), snapshotID); err != nil {
 		debuglog.WarnLog("clone: snapshot %q failed: %v", snapshotID, err)
 		dialogs.ShowError(wizardWindow, fmt.Errorf("%s: %w",
@@ -1212,12 +1220,6 @@ func applyClone(presenter *wizardpresentation.WizardPresenter, wizardWindow fyne
 		locale.Tf("Settings copied from %s. Press Save to apply them to this machine; the previous state is saved as %s.",
 			src.Name, snapshotID+".json"),
 		wizardWindow)
-}
-
-// cloneSnapshotID — имя снапшота-отката. Дата в имени, потому что в списке
-// Read его придётся узнать глазами через недели после клона.
-func cloneSnapshotID() string {
-	return "before-clone-" + time.Now().Format("20060102-150405")
 }
 
 // handleSaveAsButton обрабатывает нажатие кнопки "Save As".

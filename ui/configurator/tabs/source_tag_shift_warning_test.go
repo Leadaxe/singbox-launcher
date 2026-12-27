@@ -103,3 +103,10 @@ func TestStaleSelectionOnReplaceAppearsAndDisappears(t *testing.T) {
 		t.Errorf("включение свёртки назвало теги, которых кэш не видел: %v", got.GroupTags)
 	}
 }
+
+// Один узел: предупреждение — только когда его имя в конфиге сменилось.
+func TestStaleSelectionOfOneNode(t *testing.T) {
+	if !(staleSelectionScope{OldNode: "a", NewNode: "a"}).Empty() || (staleSelectionScope{OldNode: "a", NewNode: "P:a"}).Empty() {
+		t.Error("the warning of one node must follow its name in the config")
+	}
+}

@@ -21,12 +21,12 @@ package config
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
 	"strings"
 
 	"singbox-launcher/core/config/subscription"
-	"singbox-launcher/internal/jsonfmt"
 	"singbox-launcher/core/state"
+	"singbox-launcher/internal/jsonfmt"
+	"singbox-launcher/internal/usererr"
 )
 
 // JSONSourceInput — разобранный ввод.
@@ -58,17 +58,17 @@ func PrepareJSONSourceInput(text string) (*JSONSourceInput, error) {
 	trimmed := strings.TrimSpace(text)
 	if !subscription.IsJSONOriginText(trimmed) {
 		if trimmed == "" {
-			return nil, fmt.Errorf("the input is empty")
+			return nil, usererr.Userf("the input is empty")
 		}
 		var probe interface{}
 		if err := json.Unmarshal([]byte(trimmed), &probe); err != nil {
-			return nil, fmt.Errorf("the input is not valid JSON: %w", err)
+			return nil, usererr.Userf("the input is not valid JSON: %s", err)
 		}
-		return nil, fmt.Errorf("the input is not a JSON object or array")
+		return nil, usererr.Userf("the input is not a JSON object or array")
 	}
 	kind, sourceKind := subscription.ClassifyOriginText(trimmed)
 	if !state.IsJSONOriginKind(kind) {
-		return nil, fmt.Errorf("the JSON is not a node source the registry knows (sing-box or Xray)")
+		return nil, usererr.Userf("the JSON is not a node source the registry knows (sing-box or Xray)")
 	}
 	in := &JSONSourceInput{Kind: kind, SourceKind: sourceKind}
 	stripped := strings.TrimSpace(jsonfmt.StripComments(trimmed))
@@ -76,10 +76,10 @@ func PrepareJSONSourceInput(text string) (*JSONSourceInput, error) {
 	if stripped[0] == '[' {
 		var list []json.RawMessage
 		if err := json.Unmarshal(element, &list); err != nil {
-			return nil, fmt.Errorf("array: %w", err)
+			return nil, usererr.Userf("array: %s", err)
 		}
 		if len(list) == 0 {
-			return nil, fmt.Errorf("the array carries no node")
+			return nil, usererr.Userf("the array carries no node")
 		}
 		element = list[0]
 		in.RestDropped = len(list) > 1
@@ -103,7 +103,7 @@ func PrepareJSONSourceInput(text string) (*JSONSourceInput, error) {
 func trimDocumentToNodeArrays(element json.RawMessage, kind string) (string, bool, error) {
 	var obj map[string]json.RawMessage
 	if err := json.Unmarshal(element, &obj); err != nil || obj == nil {
-		return "", false, fmt.Errorf("node source: %w", err)
+		return "", false, usererr.Userf("node source: %s", err)
 	}
 	arrays := nodeArraysByKind[kind]
 	kept := make(map[string]json.RawMessage, len(arrays))
@@ -115,7 +115,7 @@ func trimDocumentToNodeArrays(element json.RawMessage, kind string) (string, boo
 	if len(kept) == 0 {
 		var compact bytes.Buffer
 		if err := json.Compact(&compact, element); err != nil {
-			return "", false, fmt.Errorf("node body: %w", err)
+			return "", false, usererr.Userf("node body: %s", err)
 		}
 		return compact.String(), false, nil
 	}
@@ -135,7 +135,7 @@ func trimDocumentToNodeArrays(element json.RawMessage, kind string) (string, boo
 		buf.Write(keyJSON)
 		buf.WriteByte(':')
 		if err := json.Compact(&buf, v); err != nil {
-			return "", false, fmt.Errorf("node document: %w", err)
+			return "", false, usererr.Userf("node document: %s", err)
 		}
 	}
 	buf.WriteByte('}')

@@ -1020,7 +1020,8 @@
           {
             "path": "peers",
             "len_gt": 1,
-            "why": "Ссылка подписки несёт ОДИН удалённый сервер: место под второго пира в ней отсутствует по построению. Отдать первого и промолчать значило бы выдать за узел половину его маршрута."
+            "why": "a WireGuard link holds one remote server, and this one has several peers. A link with the first peer alone would lose the routes of the others.",
+            "why_ru": "Ссылка WireGuard вмещает один удалённый сервер, а у этого несколько пиров. Ссылка только с первым пиром потеряла бы маршруты остальных."
           }
         ]
       }

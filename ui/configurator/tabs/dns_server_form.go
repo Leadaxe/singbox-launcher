@@ -185,7 +185,8 @@ func newDNSServerForm(p *wizardpresentation.WizardPresenter, selfTag string) *dn
 	// выдаёт showDNSServerDialog (окно правки создаётся после формы).
 	f.detourSelect = treepick.New(nil, dnsNoDetour())
 	f.detourSelect.Title = locale.T("Detour")
-	f.detourSelect.SetOptions(wizardbusiness.GetRuleTargetOptions(p.Model()), dnsNoDetour(),
+	// Без reject и drop: сервер с ними сборка из конфига убирает.
+	f.detourSelect.SetOptions(wizardbusiness.WithoutRuleActions(wizardbusiness.GetRuleTargetOptions(p.Model())), dnsNoDetour(),
 		wizardbusiness.RuleTargetChoices(p.Model()))
 
 	f.resolverSelect = widget.NewSelect(

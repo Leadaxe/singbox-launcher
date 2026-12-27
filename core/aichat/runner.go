@@ -200,12 +200,13 @@ func leavesConfig(c Call) bool {
 		return true
 	}
 	switch s[0] {
-	case "remote", "traffic", "debug", "impair", "proxies", "outbounds", "logs", "chains", "assistant", "snapshots":
+	case "remote", "traffic", "debug", "impair", "proxies", "outbounds", "logs", "chains", "assistant", "snapshots", "taildrop":
 		return true
 	case "action":
 		return c.path() != "/action/update-subs"
 	}
-	return false
+	// После смены переносимого режима данные переезжают: сборка писала бы в них.
+	return c.path() == "/settings/storage" || c.path() == "/state/saved"
 }
 
 // run executes a batch in order; the reads before the first change go at once,

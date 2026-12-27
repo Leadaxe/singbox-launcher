@@ -206,11 +206,11 @@ func pickBodyText(meta *SourceDiag) string {
 		return meta.Meta.ProviderAnnounce.Message
 	}
 	if meta.Status.LastErrorMsg != "" {
-		return meta.Status.LastErrorMsg
+		return subscription.FetchReasonText(meta.Status.LastErrorMsg, meta.Status.URLAtFetch)
 	}
 	// Even without text, the HWID flag is itself informative.
 	if meta.Meta.ProviderAnnounce != nil && (meta.Meta.ProviderAnnounce.HWIDLimit || meta.Meta.ProviderAnnounce.HWIDMaxDevicesReached) {
-		return "Provider reports the device limit has been reached. Open the support link below to free a slot."
+		return locale.T("Provider reports the device limit has been reached. Open the support link below to free a slot.")
 	}
 	return ""
 }

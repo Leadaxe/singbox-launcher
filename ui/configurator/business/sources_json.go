@@ -19,6 +19,7 @@ import (
 	"singbox-launcher/core/config/subscription"
 	corestate "singbox-launcher/core/state"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/usererr"
 )
 
 // carveSingboxJSON выкусывает вставленный sing-box JSON перед построчным
@@ -74,26 +75,28 @@ func carveSingboxJSONMulti(body string, kind subscription.BodyKind) ([]singboxJS
 	}
 	if len(res.Nodes) == 0 {
 		if len(res.UnsupportedTypes) > 0 {
-			return nil, true, fmt.Errorf("no supported outbounds: %s",
+			return nil, true, usererr.Userf("no supported outbounds: %s",
 				strings.Join(res.UnsupportedTypes, ", "))
 		}
-		return nil, true, fmt.Errorf("no outbounds found")
+		return nil, true, usererr.Userf("no outbounds found")
 	}
 
 	// SPEC 206: цель detour — хоп цепочки владельца, а не узел верхнего
 	// уровня. Каждый хоп ложится своим узлом, владелец звонит через него.
 	pasted, skipped := config.MaterializePastedSingboxNodes(res.Nodes)
+	var refused []singboxJSONNode
 	for _, s := range skipped {
 		debuglog.WarnLog("Parser: skipping pasted outbound %q: %s", s.Tag, s.Reason)
+		refused = append(refused, singboxJSONNode{Label: s.Tag, Err: s.Err})
+	}
+	for _, t := range res.UnsupportedTypes {
+		refused = append(refused, singboxJSONNode{Err: usererr.Userf("unsupported outbound type %q", t)})
 	}
 	nodes := make([]singboxJSONNode, 0, len(pasted))
 	for _, p := range pasted {
 		nodes = append(nodes, singboxJSONNode{Label: p.Tag, Mat: p.Material, Detour: p.Detour})
 	}
-	if len(nodes) == 0 {
-		return nil, true, fmt.Errorf("no outbounds found")
-	}
-	return nodes, true, nil
+	return append(nodes, refused...), true, nil
 }
 
 // singboxJSONNode — узел, вынутый из вставленного JSON: подпись для списка
@@ -107,6 +110,8 @@ type singboxJSONNode struct {
 	// Detour — Label другого узла этой же вставки, через который узел
 	// звонит; "" — напрямую.
 	Detour string
+	// Err — запись документа, которая не ложится, и почему; остального нет.
+	Err error
 }
 
 // NodeInputDroppedText — сообщение (ключ locale.T) о несохранённом остатке
@@ -186,7 +191,7 @@ func AppendManualConfigJSON(ctx UIUpdater, body []byte, label string) error {
 	// миграции и fetch (config.MaterializeServerNode).
 	mat, matErr := config.MaterializeServerNode("", compact)
 	if matErr != nil {
-		return fmt.Errorf("outbound JSON: %w", matErr)
+		return usererr.Userf("outbound JSON: %s", matErr)
 	}
 	model.Sources = append(model.Sources, corestate.Source{
 		Node: corestate.Node{

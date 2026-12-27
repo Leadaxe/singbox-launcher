@@ -28,15 +28,17 @@ func (s *Server) machineStatePath(id string) string {
 // каждого файла своя: PATCH двух разных машин не выстраивается в очередь.
 func (s *Server) machineStateAccess(id string) stateAccess {
 	path := s.machineStatePath(id)
+	write := func(create bool, mutate func(*state.State) error) error {
+		if create {
+			return state.UpdateOrCreate(path, mutate)
+		}
+		return state.Update(path, mutate)
+	}
 	return stateAccess{
-		load: func() (*state.State, error) { return state.Load(path) },
-		update: s.notifyingUpdate(func(create bool, mutate func(*state.State) error) error {
-			if create {
-				return state.UpdateOrCreate(path, mutate)
-			}
-			return state.Update(path, mutate)
-		}, constants.ConfigTargetRemote, id),
-		path: path,
+		load:   func() (*state.State, error) { return state.Load(path) },
+		update: s.notifyingUpdate(write, constants.ConfigTargetRemote, id),
+		write:  write,
+		path:   path,
 
 		configPath: platform.GetRemoteConfigPathFor(s.remote.DataDir, id),
 		owner:      id,

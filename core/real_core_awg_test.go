@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"singbox-launcher/core/state"
+	"singbox-launcher/internal/constants"
 )
 
 func wgKeyPair(t *testing.T) (private, public string) {
@@ -64,10 +65,7 @@ func startNamedSite(t *testing.T, name string) int {
 // the launcher.
 func TestRealCoreAWGPacketLine(t *testing.T) {
 	requireRealCoreTest(t)
-	versions := []string{""}
-	if v := os.Getenv("REAL_CORE_NEXT"); v != "" {
-		versions = append(versions, v)
-	}
+	versions := []string{"", constants.PreviewCoreVersion}
 	const good = "<b 0x000100002112a442><r 12>"
 	for _, version := range versions {
 		for name, lines := range map[string]map[string]string{

@@ -299,6 +299,20 @@ func ResolveCanonicalChainHops(parserConfig *ParserConfig, targets *NodeLinkTarg
 	if parserConfig == nil || targets == nil {
 		return nil
 	}
+	// Цепочек корня в словаре целей ещё нет: узлами они станут в
+	// ResolveChainSources, она же проверит, что названная цепочка собралась и
+	// стоит выше.
+	rootChains := map[string]bool{}
+	for _, ps := range parserConfig.ParserConfig.Proxies {
+		if ps.Disabled || ps.Canonical == nil || ps.Canonical.IsContainer {
+			continue
+		}
+		for _, cn := range ps.Canonical.Nodes {
+			if cn.Kind == canonicalKindChain && cn.Enabled {
+				rootChains[strings.TrimSpace(cn.Tag)] = true
+			}
+		}
+	}
 	var warnings []EmissionWarning
 	for i := range parserConfig.ParserConfig.Proxies {
 		ps := &parserConfig.ParserConfig.Proxies[i]
@@ -315,6 +329,10 @@ func ResolveCanonicalChainHops(parserConfig *ParserConfig, targets *NodeLinkTarg
 			hops := make([]string, 0, len(cn.Hops))
 			for _, link := range cn.Hops {
 				res := targets.Resolve(link)
+				if tag := strings.TrimSpace(link.Tag); res.Problem != "" && strings.TrimSpace(link.FolderID) == "" && rootChains[tag] {
+					hops = append(hops, tag)
+					continue
+				}
 				if res.Problem != "" {
 					// Позиция помечается НЕРЕЗОЛВИМОЙ, а не оставляется сырым
 					// тегом: `known` в ResolveChainSources — пространство
