@@ -147,6 +147,8 @@ type treeRow struct {
 	// header — при поиске: ветка стоит заголовком совпавших листьев, сама не
 	// совпала.
 	header bool
+	// nested — лист внутри ветки, которая выбирается сама: на ступень правее неё.
+	nested bool
 }
 
 // branchKey — ключ ветки: вид цели, а у узла папки — своя ветка на папку.
@@ -485,7 +487,7 @@ func (p *Picker) show() {
 				rows = append(rows, treeRow{branch: b, opt: head})
 				if open[b] {
 					for _, opt := range children[b] {
-						rows = append(rows, treeRow{opt: opt})
+						rows = append(rows, treeRow{opt: opt, nested: head != ""})
 					}
 				}
 				continue
@@ -496,7 +498,7 @@ func (p *Picker) show() {
 			var hit []treeRow
 			for _, opt := range children[b] {
 				if whole || optMatches(query, opt) {
-					hit = append(hit, treeRow{opt: opt})
+					hit = append(hit, treeRow{opt: opt, nested: head != ""})
 				}
 			}
 			if len(hit) > 0 || own {
@@ -507,13 +509,12 @@ func (p *Picker) show() {
 	}
 	rebuild()
 
-	// Строка: [отступ][иконка] подпись. У ветки иконка — уголок, у листа — галка
-	// или пусто. У ветки, которая выбирается сама, уголок занят, и её галка стоит
-	// в отступе.
-	// «Без detour» стоит листом верхнего уровня, вровень с остальными.
-	indentW := float32(IconSize) + theme.Padding()
+	// Строка: [уголок][галка] подпись. Заголовок, который не выбирается, стоит
+	// левее листьев (решение владельца 28.12.2026): у него нет колонки галки, у
+	// System и Directions — и колонки уголка. Свёрнутая папка выбирается, поэтому
+	// стоит в колонке листьев, а её серверы — на ступень правее.
 	// showDetail — вид цели отдельной колонкой справа.
-	showDetail := func(row, right *fyne.Container, opt string) {
+	showDetail := func(right *fyne.Container, opt string) {
 		d := p.choices[opt].Detail
 		if d == "" || p.rowText(opt) == p.display(opt) {
 			return
@@ -526,7 +527,6 @@ func (p *Picker) show() {
 		modeBox.Hidden = icon == nil
 		right.Objects[1].(*fynewidget.Label).SetText(text)
 		right.Show()
-		row.Refresh() // ширина правой колонки — по её новому тексту
 	}
 	var list *widget.List
 	toggle := func(branch string) {
@@ -540,10 +540,9 @@ func (p *Picker) show() {
 			label := fynewidget.NewIconLabel(nil, "")
 			label.Label.Truncation = fyne.TextTruncateEllipsis
 			_, iconBox := SmallIcon(nil)
-			_, checkBox := SmallIcon(Check)
+			_, checkBox := SmallIcon(nil)
 			arrow := newArrowTap()
-			checkBox.Hide()
-			left := container.NewHBox(container.NewStack(Spacer(indentW), checkBox), container.NewStack(iconBox, container.New(arrowArea{}, arrow)))
+			left := container.NewHBox(container.NewStack(iconBox, container.New(arrowArea{}, arrow)), checkBox, Spacer(IconSize))
 			detail := fynewidget.NewLabel("")
 			detail.Importance = widget.LowImportance
 			mode := fynewidget.NewTipIcon(nil)
@@ -560,12 +559,25 @@ func (p *Picker) show() {
 			left := c.Objects[1].(*fyne.Container)
 			right := c.Objects[2].(*fyne.Container)
 			right.Hide()
-			slot := left.Objects[1].(*fyne.Container)
+			slot, checkBox, step := left.Objects[0].(*fyne.Container), left.Objects[1].(*fyne.Container), left.Objects[2]
 			icon := slot.Objects[0].(*fyne.Container).Objects[0].(*fyne.Container).Objects[0].(*fynewidget.Icon)
 			arrow := slot.Objects[1].(*fyne.Container).Objects[0].(*arrowTap)
 			arrow.Hide()
-			check := left.Objects[0].(*fyne.Container).Objects[1]
-			check.Hide()
+			check := checkBox.Objects[0].(*fyne.Container).Objects[0].(*fynewidget.Icon)
+			check.SetResource(nil)
+			if row.opt != "" && row.opt == p.selected {
+				check.SetResource(Check)
+			}
+			// Только заголовок — левее того, что выбирается: без колонки галки, а
+			// несворачиваемый и без колонки уголка.
+			slot.Hidden = row.branch != "" && row.opt == "" && fixed[row.branch]
+			checkBox.Hidden = row.opt == ""
+			step.(*canvas.Rectangle).Hidden = !row.nested
+			// Колонки сменились — их место пересчитывает сама строка.
+			defer func() {
+				left.Refresh()
+				c.Refresh()
+			}()
 			if row.branch != "" {
 				switch {
 				case fixed[row.branch], len(children[row.branch]) == 0:
@@ -586,18 +598,11 @@ func (p *Picker) show() {
 					arrow.tapped = func() { toggle(row.branch) }
 					arrow.Show()
 				}
-				if row.opt == p.selected {
-					check.Show()
-				}
 				label.SetMarked(folderMark + p.rowText(row.opt))
-				showDetail(c, right, row.opt)
+				showDetail(right, row.opt)
 				return
 			}
-			if row.opt == p.selected {
-				icon.SetResource(Check)
-			} else {
-				icon.SetResource(nil)
-			}
+			icon.SetResource(nil)
 			label.Label.TextStyle = fyne.TextStyle{}
 			// Группа, замыкающая кольцо, видна, но приглушена: выбрать её
 			// нельзя (SPEC 182).
@@ -606,7 +611,7 @@ func (p *Picker) show() {
 				label.Label.Importance = widget.LowImportance
 			}
 			label.Set(p.mark(row.opt), p.rowText(row.opt))
-			showDetail(c, right, row.opt)
+			showDetail(right, row.opt)
 		},
 	)
 
