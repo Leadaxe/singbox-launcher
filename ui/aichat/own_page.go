@@ -104,6 +104,7 @@ func newOwnPage(w *chatWindow) *ownPage {
 		p.touched = true
 		p.outdated()
 		p.keep()
+		p.enable() // с первой моделью адрес без ключа готов: его можно и удалить
 	}, func() { p.relayout() })
 
 	p.via = fynewidget.NewSwitch(func(on bool) {

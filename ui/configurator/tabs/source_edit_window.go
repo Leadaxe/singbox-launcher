@@ -130,7 +130,7 @@ func showSourceEditWindow(
 	sourceIndex int,
 	shortLabel string,
 ) {
-	showSourceEditWindowAt(presenter, guiState, parent, sourceIndex, wizardmodels.NodeLink{}, shortLabel)
+	showSourceEditWindowAt(presenter, guiState, parent, sourceIndex, wizardmodels.NodeLink{}, shortLabel, nil)
 }
 
 // OpenSourceEditorByTag открывает окно правки корневого источника с тегом
@@ -166,6 +166,7 @@ func showSourceEditWindowForNode(
 	parent fyne.Window,
 	link wizardmodels.NodeLink,
 	shortLabel string,
+	onClosed func(),
 ) {
 	if presenter == nil {
 		return
@@ -174,7 +175,7 @@ func showSourceEditWindowForNode(
 	if idx < 0 {
 		return
 	}
-	showSourceEditWindowAt(presenter, guiState, parent, idx, link, shortLabel)
+	showSourceEditWindowAt(presenter, guiState, parent, idx, link, shortLabel, onClosed)
 }
 
 // showSourceEditWindowAt — общая реализация. Пустой nodeLink означает «окно
@@ -186,6 +187,7 @@ func showSourceEditWindowAt(
 	sourceIndex int,
 	nodeLink wizardmodels.NodeLink,
 	shortLabel string,
+	onClosed func(),
 ) {
 	if presenter == nil {
 		return
@@ -195,8 +197,11 @@ func showSourceEditWindowAt(
 		w.RequestFocus()
 		return
 	}
-	if w := presenter.OpenViewWindow(); w != nil {
-		w.RequestFocus()
+	// Окно сервера из состава открывается поверх окна своей подписки или папки
+	// (вкладка Preview); то ждёт его закрытия.
+	over := presenter.OpenViewWindow()
+	if over != nil && (over != parent || strings.TrimSpace(nodeLink.Tag) == "") {
+		over.RequestFocus()
 		return
 	}
 	presenter.MergeGUIToModel()
@@ -297,8 +302,23 @@ func showSourceEditWindowAt(
 		}
 		fynetooltip.DestroyWindowToolTipLayer(win.Canvas())
 		presenter.ClearViewWindow()
+		if over != nil {
+			presenter.SetViewWindow(over)
+		}
 		presenter.UpdateChildOverlay()
+		if onClosed != nil {
+			onClosed()
+		}
 	})
+	// busyWithNode — поверх этого окна открыто окно сервера: оно и выходит вперёд, а
+	// это окно до его закрытия не записывают и не закрывают.
+	busyWithNode := func() bool {
+		if w := presenter.OpenViewWindow(); w != nil && w != win {
+			w.RequestFocus()
+			return true
+		}
+		return false
+	}
 
 	// SPEC 117 (Т4): рабочий буфер окна — deep-copy canonical state.Source.
 	// Widget'ы мутируют копию; Save записывает её в m.Sources[sourceIndex]
@@ -1347,6 +1367,11 @@ func showSourceEditWindowAt(
 		reloadScratch: func() {
 			if i := at(); i >= 0 {
 				scratch = presenter.Model().Sources[i].Clone()
+			}
+		},
+		reloadNodes: func() {
+			if i := at(); i >= 0 {
+				scratch.Nodes = presenter.Model().Sources[i].Clone().Nodes
 			}
 		},
 	}
@@ -2441,14 +2466,23 @@ func showSourceEditWindowAt(
 	}
 
 	cancelBtn := widget.NewButton(locale.T("Cancel"), func() {
+		if busyWithNode() {
+			return
+		}
 		runPendingEditGuards(closeGuards(), win.Close, nil)
 	})
 	// Крестик окна — тот же Cancel. win.Close() из кода перехват не зовёт.
 	win.SetCloseIntercept(func() {
+		if busyWithNode() {
+			return
+		}
 		runPendingEditGuards(closeGuards(), win.Close, nil)
 	})
 	var doSave func()
 	saveBtn := widget.NewButton(locale.T("Save"), func() {
+		if busyWithNode() {
+			return
+		}
 		runPendingEditGuards(closeGuards(), doSave, nil)
 	})
 	doSave = func() {

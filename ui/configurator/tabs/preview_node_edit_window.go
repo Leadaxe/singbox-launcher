@@ -102,5 +102,5 @@ func showPreviewNodeEditWindow(r previewRow, rawTag string, ops *previewNodeOps)
 		showSourceEditWindow(ops.presenter, ops.guiState, ops.win, ops.index(), title)
 		return
 	}
-	showSourceEditWindowForNode(ops.presenter, ops.guiState, ops.win, link, title)
+	showSourceEditWindowForNode(ops.presenter, ops.guiState, ops.win, link, title, ops.nodeWindowClosed)
 }

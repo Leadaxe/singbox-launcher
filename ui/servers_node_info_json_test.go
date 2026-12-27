@@ -20,9 +20,10 @@ func TestNodeInfoJSONFitsLowScreen(t *testing.T) {
 	changes := container.NewVBox()
 	view := container.NewScroll(widget.NewLabel(strings.Repeat("line\n", 80)))
 	copyBtn := widget.NewButton("Copy JSON", nil)
+	tab, showChanges := nodeInfoJSONLayout(widget.NewLabel("Effective"), view, changes, widget.NewLabel("From the running core"), copyBtn)
 	tabs := container.NewAppTabs(
 		container.NewTabItem("Details", widget.NewLabel("")),
-		container.NewTabItem("Outbound JSON", nodeInfoJSONLayout(widget.NewLabel("Effective"), view, changes, widget.NewLabel("From the running core"), copyBtn)))
+		container.NewTabItem("Outbound JSON", tab))
 	tabs.SelectIndex(1)
 	win := test.NewTempWindow(t, tabs)
 	for i := 0; i < 30; i++ {
@@ -30,6 +31,7 @@ func TestNodeInfoJSONFitsLowScreen(t *testing.T) {
 		row.Wrapping = fyne.TextWrapWord
 		changes.Add(row)
 	}
+	showChanges()
 	win.Resize(fyne.NewSize(620, height))
 	if min := win.Content().MinSize(); min.Height > height-2*theme.Padding() {
 		t.Errorf("the window needs %v of height, the screen has %v", min.Height, height)
@@ -37,7 +39,8 @@ func TestNodeInfoJSONFitsLowScreen(t *testing.T) {
 	if y := fyne.CurrentApp().Driver().AbsolutePositionForObject(copyBtn).Y + copyBtn.Size().Height; y > height {
 		t.Errorf("the button ends at %v, below the screen of %v", y, height)
 	}
-	if view.Size().Height < 200 {
-		t.Errorf("the text is squeezed to %v", view.Size().Height)
+	// И текст, и правки видны хотя бы на несколько строк.
+	if seen := tab.Size().Height - copyBtn.Size().Height; view.Size().Height < 80 || view.Size().Height > seen-80 {
+		t.Errorf("the text takes %v of %v", view.Size().Height, seen)
 	}
 }

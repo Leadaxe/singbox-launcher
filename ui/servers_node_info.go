@@ -432,7 +432,7 @@ func nodeInfoJSONTab(ac *core.AppController, target core.CoreTarget, bound bool,
 	copyBtn := widget.NewButton(locale.T("Copy JSON"), func() { setClipboard(current) })
 
 	top := container.NewBorder(nil, nil, mode, nil)
-	tab := nodeInfoJSONLayout(top, view.Object(), changes, source, copyBtn)
+	tab, showChanges := nodeInfoJSONLayout(top, view.Object(), changes, source, copyBtn)
 
 	if !bound {
 		return tab
@@ -471,19 +471,25 @@ func nodeInfoJSONTab(ac *core.AppController, target core.CoreTarget, bound bool,
 					changes.Add(row)
 				}
 			}
-			changes.Refresh()
+			if len(changes.Objects) > 0 {
+				showChanges()
+			}
 		})
 	}()
 	return tab
 }
 
-// nodeInfoJSONLayout — вкладка JSON: правок ядра бывает много (у WARP по MASQUE их
-// больше десятка), поэтому они прокручиваются вместе с текстом, а источник и
-// кнопка внизу видны всегда.
-func nodeInfoJSONLayout(top, view, changes, source, copyBtn fyne.CanvasObject) fyne.CanvasObject {
-	const viewMinHeight = 200
-	return container.NewBorder(top, container.NewVBox(source, copyBtn), nil, nil,
-		fynewidget.NewFillScroll(nil, view, changes, viewMinHeight))
+// nodeInfoJSONLayout — вкладка JSON; showChanges ставит под текст правки ядра. Их
+// бывает много (у WARP по MASQUE больше десятка), поэтому у них своя прокрутка и
+// половина, которую можно сдвинуть, а источник и кнопка внизу видны всегда.
+func nodeInfoJSONLayout(top, view, changes, source, copyBtn fyne.CanvasObject) (tab fyne.CanvasObject, showChanges func()) {
+	body := container.NewStack(view)
+	return container.NewBorder(top, container.NewVBox(source, copyBtn), nil, nil, body), func() {
+		split := container.NewVSplit(view, container.NewVScroll(changes))
+		split.SetOffset(0.6)
+		body.Objects = []fyne.CanvasObject{split}
+		body.Refresh()
+	}
 }
 
 // nodeJSONText — JSON ядра с отступами; пустое значение — «{}».
