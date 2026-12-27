@@ -637,7 +637,11 @@ func (p *Picker) show() {
 					arrow.tapped = func() { toggle(row.branch) }
 					arrow.Show()
 				}
-				label.SetMarked(folderMark + p.rowText(row.opt))
+				mark := folderMark
+				if p.choices[row.opt].Subscription {
+					mark = icons.MarkSubscription + " "
+				}
+				label.SetMarked(mark + p.rowText(row.opt))
 				showDetail(right, row.opt)
 				return
 			}

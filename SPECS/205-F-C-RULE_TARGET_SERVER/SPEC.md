@@ -190,7 +190,7 @@ Directions
 ```
 ▸ Servers (4)
 ▸ 📁 WARP                fastest · 2
-  📁 My subscription   selector · 200 · 3:select
+  🔗 My subscription   selector · 200 · 3:select
 ▸ 📁 Home (3)
 ```
 
@@ -221,4 +221,4 @@ Directions
 - **Вид окна** (решения владельца 28.12.2026). «Невыбираемые заголовки должны быть
   левее»: System, Directions, Servers и обычные папки стоят левее того, что
   выбирается. block-out, reject и drop — одной строкой тегов, каждый нажимается сам;
-  direct-out — отдельной строкой.
+  direct-out — отдельной строкой. У подписки свой значок — папка со ссылкой внутри.
