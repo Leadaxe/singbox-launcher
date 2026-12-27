@@ -1,7 +1,7 @@
 {
   "dropped": [
     {
-      "code": "handshake_detour_unavailable",
+      "code": "handshake_detour_in_text",
       "index": 0,
       "reason": "emit_error",
       "ref": "warp-via-de"

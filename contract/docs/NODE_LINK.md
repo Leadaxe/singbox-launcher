@@ -511,7 +511,8 @@ at least one server in %s that does not use it as detour.» (`%s` — имя
    собирается, `chain_hop_handshake_detour`.
 7. Ключ пришёл в теле узла — в чужом JSON или в правке тела: это тег чужого
    списка, здесь он никого не называет. Узел снимается с
-   `handshake_detour_unavailable` (`on_input` поля).
+   `handshake_detour_in_text` (`on_input` поля; до контракта 1.1.278 —
+   `handshake_detour_unavailable`).
 8. В ссылку `masque://` ключ не пишется, как и `detour`.
 
 Примеры — `corpus/node_build/`.

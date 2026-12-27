@@ -84,7 +84,7 @@ The node body itself — the sing-box JSON kept in the launcher state. The path 
   - Conflicts with: `version` when `version` is one of `1`, `2` — the build leaves the whole node out: `handshake_detour_conflict`
   - Conflicts with: `server` when `server` matches `:` — the build leaves the whole node out: `handshake_detour_conflict`
   - Conflicts with: `server` when `server` matches `:` — the build leaves the whole node out: `handshake_detour_conflict`
-  - In the body of an incoming node: the whole node is dropped (`handshake_detour_unavailable`)
+  - In the body of an incoming node: the whole node is dropped (`handshake_detour_in_text`)
   - Only written when: core ≥ `1.15.0-lx.1-rc.10`, lx fork only
   - On a core that lacks it the whole node is dropped at build: `handshake_detour_core_unsupported`
 - <a id="body-handshake-detour-warmup"></a>**`handshake_detour_warmup`** — Before a tunnel opened through another server moves to the direct line, make a full handshake with WARP on that line: some networks cut a connection whose beginning they have not seen. On unless set to false. Without handshake_detour it does nothing.
