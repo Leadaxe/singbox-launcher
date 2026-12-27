@@ -8,7 +8,7 @@
       {
         "type": "trojan",
         "tag": "de",
-        "server": "example-1.com",
+        "server": "example-4.com",
         "server_port": 443,
         "password": "testpass123"
       },

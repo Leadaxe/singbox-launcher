@@ -1,5 +1,5 @@
 {
-  "_": "detour: direct — не ссылка на сервер, убирать нечего.",
+  "_": "Один сервер с detour на direct, которого в тексте нет: ссылка убрана.",
   "paste": {
     "type": "trojan",
     "tag": "a",
@@ -11,5 +11,11 @@
   "servers": {
     "a": {}
   },
-  "removed": []
+  "removed": [
+    {
+      "tag": "a",
+      "field": "detour",
+      "target": "direct"
+    }
+  ]
 }

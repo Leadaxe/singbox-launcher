@@ -12,7 +12,7 @@
     {
       "type": "trojan",
       "tag": "b",
-      "server": "example-1.com",
+      "server": "example-2.com",
       "server_port": 443,
       "password": "testpass123"
     }
