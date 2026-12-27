@@ -43,12 +43,11 @@ const (
 
 // Min heights for Source Edit dialog tab bodies (child window; do not use main window canvas before Show).
 const (
-	sourceEditSettingsScrollMinH float32 = 260
-	sourceEditJSONScrollMinH     float32 = 380
-	// С полем «добавит сборка» высота делится между ним и редактором: окно
-	// не должно вырасти от второго поля.
-	sourceEditJSONWithAddsMinH float32 = 240
-	sourceEditJSONAddsMinH     float32 = 100
+	sourceEditSettingsScrollMinH float32 = 200
+	// Редактор JSON ниже этого не сжимается: на низком экране прокручивается
+	// вся вкладка (sourceJSONTabContent).
+	sourceEditJSONMinH     float32 = 200
+	sourceEditJSONAddsMinH float32 = 100
 )
 
 // previewNodeCap — сколько узлов вкладка JSON выводит текстом.
@@ -104,6 +103,13 @@ func uriEntryMinHeightFor(p *wizardmodels.Source) float32 {
 		return 320
 	}
 	return 60
+}
+
+// sourceJSONTabContent — вкладка JSON: редактор занимает свободную высоту, кнопки
+// вкладки видны всегда, длинные пояснения прокручиваются вместе с ним.
+func sourceJSONTabContent(top []fyne.CanvasObject, editor, below, buttons fyne.CanvasObject) fyne.CanvasObject {
+	return container.NewBorder(nil, buttons, nil, nil,
+		fynewidget.NewFillScroll(container.NewVBox(top...), editor, below, sourceEditJSONMinH))
 }
 
 // showSourceEditWindow opens Settings | Preview | JSON for one proxy source (SPEC 026).
@@ -1801,7 +1807,6 @@ func showSourceEditWindowAt(
 			canvas.NewRectangle(color.Transparent),
 			jsonArea,
 		)))
-	jsonScroll.SetMinSize(fyne.NewSize(0, sourceEditJSONScrollMinH))
 
 	jsonStatus := fynewidget.NewIconLabel(nil, "")
 	jsonStatus.Label.Wrapping = fyne.TextWrapWord
@@ -2055,11 +2060,9 @@ func showSourceEditWindowAt(
 		jsonAddsView.SetText(adds)
 		if adds == "" {
 			jsonAddsBox.Hide()
-			jsonScroll.SetMinSize(fyne.NewSize(0, sourceEditJSONScrollMinH))
 			return
 		}
 		jsonAddsBox.Show()
-		jsonScroll.SetMinSize(fyne.NewSize(0, sourceEditJSONWithAddsMinH))
 	}
 
 	refreshServerJSONTab := func() {
@@ -2184,14 +2187,13 @@ func showSourceEditWindowAt(
 	}
 	jsonHint := widget.NewLabel(locale.T(jsonHintKey))
 	jsonHint.Wrapping = fyne.TextWrapWord
-	jsonScrollWithGutter := jsonScroll
-	var jsonCol *fyne.Container
+	jsonTop := []fyne.CanvasObject{jsonHint, jsonStatus}
+	var jsonButtonsRow, jsonBelow fyne.CanvasObject
 	switch {
 	case isServerSource || isChainSource:
-		jsonButtonsRow := container.NewHBox(jsonApplyBtn, jsonResetBtn, layout.NewSpacer())
-		jsonCol = container.NewVBox(jsonHint, jsonStatus, jsonScrollWithGutter, jsonButtonsRow, jsonAddsBox)
+		jsonButtonsRow, jsonBelow = container.NewHBox(jsonApplyBtn, jsonResetBtn, layout.NewSpacer()), jsonAddsBox
 		if inSubscription {
-			jsonCol.Objects = append([]fyne.CanvasObject{subscriptionEditNote()}, jsonCol.Objects...)
+			jsonTop = append([]fyne.CanvasObject{subscriptionEditNote()}, jsonTop...)
 		}
 	default:
 		// SPEC 116 W8 (С6/A6): «взять всю папку → JSON». Кнопка живёт здесь, а
@@ -2199,14 +2201,11 @@ func showSourceEditWindowAt(
 		// выгрузка, и уезжает в буфер ровно то, что показано на этой вкладке
 		// (но БЕЗ обрезки по previewNodeCap — см. folder_copy_json.go).
 		// У подписки кнопки нет: её состав забирается собственным URL.
-		copyBtn := folderCopyJSONButton(isFolderSource, presenter, at, win)
-		if copyBtn != nil {
-			jsonCol = container.NewVBox(jsonHint, jsonStatus, jsonScrollWithGutter,
-				container.NewHBox(copyBtn, layout.NewSpacer()))
-		} else {
-			jsonCol = container.NewVBox(jsonHint, jsonStatus, jsonScrollWithGutter)
+		if copyBtn := folderCopyJSONButton(isFolderSource, presenter, at, win); copyBtn != nil {
+			jsonButtonsRow = container.NewHBox(copyBtn, layout.NewSpacer())
 		}
 	}
+	jsonCol := sourceJSONTabContent(jsonTop, jsonScroll, jsonBelow, jsonButtonsRow)
 
 	// SPEC 052 phase 8: Overview-tab включает raw body section (раньше был
 	// отдельный Raw tab — слили чтобы не дублировать read-only inspection).
