@@ -312,7 +312,7 @@ func (req *warpManualReq) wireguard() (warp.RegisterOptions, error) {
 	return opts, nil
 }
 
-// masque — параметры узла MASQUE; пустой SNI — случайный из пула.
+// masque — параметры узла MASQUE; пустой SNI — первое имя для страны (warp.DefaultMasqueSNI).
 func (req *warpManualReq) masque() (opts warp.MasqueOptions, err error) {
 	for field, sent := range map[string]bool{
 		"licenseKey": req.LicenseKey != nil, "endpoint": req.Endpoint != nil, "obfuscate": req.Obfuscate != nil,

@@ -6,7 +6,7 @@ import (
 )
 
 // Пулы загружаются из embedded assets/warp_endpoints.json в init(). Эти тесты
-// лочат контракт: непустые пулы, masque-fallback, fail-loud на битом JSON,
+// лочат контракт: непустые пулы, fail-loud на битом JSON,
 // формат эндпоинта (prefix + 1..10 : port из пула).
 
 func TestWarpPoolsLoadedNonEmpty(t *testing.T) {
@@ -18,9 +18,6 @@ func TestWarpPoolsLoadedNonEmpty(t *testing.T) {
 	}
 	if len(SNIPool) == 0 {
 		t.Error("SNIPool empty — asset not loaded")
-	}
-	if len(MasqueSNIPool) == 0 {
-		t.Error("MasqueSNIPool empty — asset not loaded / fallback failed")
 	}
 }
 
@@ -34,23 +31,6 @@ func TestWarpPoolsMinimumCounts(t *testing.T) {
 	}
 	if len(SNIPool) < 12 {
 		t.Errorf("sni_pool = %d, want >= 12", len(SNIPool))
-	}
-	if len(MasqueSNIPool) < 13 {
-		t.Errorf("masque_sni_pool = %d, want >= 13", len(MasqueSNIPool))
-	}
-}
-
-func TestResolveMasquePool_FallbackToSNI(t *testing.T) {
-	sni := []string{"a.example", "b.example"}
-	if got := resolveMasquePool(nil, sni); !sameSlice(got, sni) {
-		t.Errorf("nil masque must fall back to sni, got %v", got)
-	}
-	if got := resolveMasquePool([]string{}, sni); !sameSlice(got, sni) {
-		t.Errorf("empty masque must fall back to sni, got %v", got)
-	}
-	masque := []string{"m.example"}
-	if got := resolveMasquePool(masque, sni); !sameSlice(got, masque) {
-		t.Errorf("non-empty masque must be used, got %v", got)
 	}
 }
 
@@ -80,16 +60,4 @@ func TestRandomEndpointPortInPool(t *testing.T) {
 			t.Errorf("endpoint %q port %d not in pool", e, port)
 		}
 	}
-}
-
-func sameSlice(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
 }

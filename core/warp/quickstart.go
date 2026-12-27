@@ -114,6 +114,13 @@ func MasqueCandidates(acc *MasqueAccount, rng *rand.Rand) ([]Candidate, error) {
 		}
 		return rand.Intn(n)
 	}
+	// Дальше — имена по порядку, кроме уже испытанного; адреса случайные.
+	var names []string
+	for _, name := range MasqueSNINames() {
+		if name != qs.SNI {
+			names = append(names, name)
+		}
+	}
 	for tries := 0; len(out) < CandidatesPerTransport && tries < 500; tries++ {
 		var host string
 		if len(masqueH2Prefixes) == 0 || (len(masqueH3Hosts) > 0 && pick(2) == 0) {
@@ -123,7 +130,7 @@ func MasqueCandidates(acc *MasqueAccount, rng *rand.Rand) ([]Candidate, error) {
 			host = masqueH2Prefixes[pick(len(masqueH2Prefixes))] + strconv.Itoa(2+pick(253))
 		}
 		port := masquePorts[pick(len(masquePorts))]
-		if err := add(host, port, RandomMasqueSNI(rng)); err != nil {
+		if err := add(host, port, names[(len(out)-1)%len(names)]); err != nil {
 			return nil, err
 		}
 	}

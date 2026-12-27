@@ -1,5 +1,5 @@
 {
-  "_comment": "Single source of truth for WARP/MASQUE endpoint & SNI pools. Copied verbatim from LxBox app/assets/warp_endpoints.json — keep in sync with that file (git diff shows drift). Endpoint = prefix + rand(1..10) + ':' + pick(ports). masque_sni_pool falls back to sni_pool if absent. 8.x anycast blocks were dropped upstream (dead / DPI-cut on LTE); solid blocks 162.159.192/195 + 188.114.96-98 remain. quick_start/masque_* — WARP quick start (SPEC 191), from LxBox wireguard.quick_start / masque.quick_start / masque.h3 / masque.h2.",
+  "_comment": "Single source of truth for WARP/MASQUE endpoint & SNI pools. Copied verbatim from LxBox app/assets/warp_endpoints.json — keep in sync with that file (git diff shows drift). Endpoint = prefix + rand(1..10) + ':' + pick(ports). masque_sni_pool — international names in the order they are offered, Cloudflare last; masque_sni_by_country — local names that go before them, the country is told by the time zone of the computer (IANA names, on Windows its own). 8.x anycast blocks were dropped upstream (dead / DPI-cut on LTE); solid blocks 162.159.192/195 + 188.114.96-98 remain. quick_start/masque_* — WARP quick start (SPEC 191), from LxBox wireguard.quick_start / masque.quick_start / masque.h3 / masque.h2.",
   "prefixes": [
     "162.159.192.",
     "162.159.195.",
@@ -78,21 +78,47 @@
     "gosuslugi.ru"
   ],
   "masque_sni_pool": [
-    "www.cloudflare.com",
+    "www.microsoft.com",
+    "www.apple.com",
+    "www.google.com",
+    "www.bing.com",
+    "www.wikipedia.org",
     "cdn.jsdelivr.net",
     "aws.amazon.com",
-    "www.google.com",
-    "www.microsoft.com",
-    "www.bing.com",
-    "www.apple.com",
-    "www.wikipedia.org",
-    "yandex.ru",
-    "telemost.yandex.ru",
-    "ozon.ru",
-    "rutube.ru",
-    "gosuslugi.ru",
-    "2gis.com"
+    "www.cloudflare.com"
   ],
+  "masque_sni_by_country": {
+    "ru": {
+      "sni": [
+        "2gis.com",
+        "yandex.ru",
+        "telemost.yandex.ru",
+        "ozon.ru",
+        "rutube.ru",
+        "gosuslugi.ru",
+        "mail.ru",
+        "max.ru",
+        "vk.ru"
+      ],
+      "time_zones": [
+        "Europe/Kaliningrad", "Europe/Moscow", "Europe/Simferopol", "Europe/Kirov", "Europe/Volgograd",
+        "Europe/Astrakhan", "Europe/Saratov", "Europe/Ulyanovsk", "Europe/Samara", "Asia/Yekaterinburg",
+        "Asia/Omsk", "Asia/Novosibirsk", "Asia/Barnaul", "Asia/Tomsk", "Asia/Novokuznetsk",
+        "Asia/Krasnoyarsk", "Asia/Irkutsk", "Asia/Chita", "Asia/Yakutsk", "Asia/Khandyga",
+        "Asia/Vladivostok", "Asia/Ust-Nera", "Asia/Magadan", "Asia/Sakhalin", "Asia/Srednekolymsk",
+        "Asia/Kamchatka", "Asia/Anadyr", "W-SU"
+      ],
+      "windows_time_zones": [
+        "Kaliningrad Standard Time", "Russian Standard Time", "Volgograd Standard Time",
+        "Astrakhan Standard Time", "Saratov Standard Time", "Russia Time Zone 3",
+        "Ekaterinburg Standard Time", "Omsk Standard Time", "N. Central Asia Standard Time",
+        "Altai Standard Time", "Tomsk Standard Time", "North Asia Standard Time",
+        "North Asia East Standard Time", "Transbaikal Standard Time", "Yakutsk Standard Time",
+        "Vladivostok Standard Time", "Magadan Standard Time", "Sakhalin Standard Time",
+        "Russia Time Zone 10", "Russia Time Zone 11", "Kamchatka Standard Time"
+      ]
+    }
+  },
   "quick_start": {
     "wireguard": {
       "endpoint": "162.159.192.1:2408",

@@ -189,7 +189,7 @@ const (
 //
 // Пустой SNI оставлять нельзя: ядро подставит consumer-masque.cloudflareclient.com,
 // туннель встанет, но данные не пойдут — DPI пропускает MASQUE только под
-// нейтральным именем. Вызов без SNI → берём случайное из пула.
+// нейтральным именем. Вызов без SNI → первое имя для страны человека.
 //
 // vhttp судит реестр (masque.body.vhttp): значение из enum — как есть,
 // иное — значение его on_invalid (coerce), пустое — не задано (ToMasqueURI).
@@ -197,7 +197,7 @@ func (a *MasqueAccount) ApplyNodeOptions(vhttp, sni string) {
 	a.VHTTP = registryVHTTP(vhttp)
 	a.SNI = strings.TrimSpace(sni)
 	if a.SNI == "" {
-		a.SNI = RandomMasqueSNI(nil)
+		a.SNI = DefaultMasqueSNI()
 	}
 	a.IdleTimeout = defaultMasqueIdle
 	a.KeepAlive = defaultMasqueKeepAlive

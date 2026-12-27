@@ -34,10 +34,10 @@ func RandomSNI(rng *rand.Rand) string {
 	return pickString(SNIPool, rng)
 }
 
-// RandomMasqueSNI returns a random SNI from MasqueSNIPool (the real TLS SNI of
+// RandomMasqueSNI returns a random SNI from MasqueSNINames (the real TLS SNI of
 // the MASQUE QUIC/HTTP session — distinct pool from the AWG junk SNIPool).
 func RandomMasqueSNI(rng *rand.Rand) string {
-	return pickString(MasqueSNIPool, rng)
+	return pickString(MasqueSNINames(), rng)
 }
 
 func pickString(pool []string, rng *rand.Rand) string {

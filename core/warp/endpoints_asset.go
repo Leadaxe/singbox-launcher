@@ -23,6 +23,8 @@ type warpPools struct {
 	SNIPool       []string `json:"sni_pool"`
 	MasqueSNIPool []string `json:"masque_sni_pool"`
 
+	MasqueByCountry map[string]countrySNI `json:"masque_sni_by_country"`
+
 	QuickStart       quickStartDefaults `json:"quick_start"`
 	MasqueH3Hosts    []string           `json:"masque_h3_hosts"`
 	MasqueH2Prefixes []string           `json:"masque_h2_prefixes"`
@@ -43,19 +45,19 @@ type quickStartDefaults struct {
 }
 
 // Пулы, заполняемые из ассета в init(). endpointPrefixes/endpointPorts —
-// unexported (инкапсулированы RandomEndpoint). SNIPool/MasqueSNIPool exported:
-// UI кормит ими комбобоксы (SelectEntry) напрямую — тип []string сохранён, так
-// что внешние call-site'ы не меняются.
+// unexported (инкапсулированы RandomEndpoint). SNIPool exported: UI кормит им
+// комбобокс (SelectEntry) напрямую.
 var (
 	endpointPrefixes []string
 	endpointPorts    []int
 	// SNIPool — masquerade SNI кандидаты (RU + international) для AWG id/ip=quic
 	// masquerade-домена. Комбобокс WG-секции WARP-конфигуратора.
 	SNIPool []string
-	// MasqueSNIPool — SNI-пул для MASQUE (реальный TLS SNI QUIC/HTTP2-сессии к
-	// CF; здесь допустим www.cloudflare.com — легит SNI, а не junk-домен). При
-	// отсутствии masque_sni_pool в ассете падает обратно на SNIPool.
-	MasqueSNIPool []string
+	// masqueSNIPool — международные имена MASQUE по порядку (реальный TLS SNI
+	// QUIC/HTTP2-сессии к CF), masqueByCountry — местные, которые идут перед ними.
+	// Готовый список — MasqueSNINames.
+	masqueSNIPool   []string
+	masqueByCountry map[string]countrySNI
 
 	quickStart       quickStartDefaults
 	masqueH3Hosts    []string
@@ -68,7 +70,8 @@ func init() {
 	endpointPrefixes = p.Prefixes
 	endpointPorts = p.Ports
 	SNIPool = p.SNIPool
-	MasqueSNIPool = resolveMasquePool(p.MasqueSNIPool, p.SNIPool)
+	masqueSNIPool = p.MasqueSNIPool
+	masqueByCountry = p.MasqueByCountry
 	quickStart = p.QuickStart
 	masqueH3Hosts = p.MasqueH3Hosts
 	masqueH2Prefixes = p.MasqueH2Prefixes
@@ -77,9 +80,9 @@ func init() {
 	// Fail loud: пустой пул → RandomEndpoint/RandomSNI паникнут на Intn(0) при
 	// первом 🎲. Битый/урезанный embedded ассет — ошибка сборки, а не runtime;
 	// лучше упасть на старте, чем в середине подключения.
-	if len(endpointPrefixes) == 0 || len(endpointPorts) == 0 || len(SNIPool) == 0 {
-		panic(fmt.Sprintf("warp: warp_endpoints.json has empty pool(s): prefixes=%d ports=%d sni=%d",
-			len(endpointPrefixes), len(endpointPorts), len(SNIPool)))
+	if len(endpointPrefixes) == 0 || len(endpointPorts) == 0 || len(SNIPool) == 0 || len(masqueSNIPool) == 0 {
+		panic(fmt.Sprintf("warp: warp_endpoints.json has empty pool(s): prefixes=%d ports=%d sni=%d masque_sni=%d",
+			len(endpointPrefixes), len(endpointPorts), len(SNIPool), len(masqueSNIPool)))
 	}
 	if quickStart.WireGuard.Endpoint == "" || quickStart.Masque.Host == "" || len(masquePorts) == 0 ||
 		len(masqueH3Hosts)+len(masqueH2Prefixes) == 0 {
@@ -94,13 +97,4 @@ func mustParseWarpPools(data []byte) warpPools {
 		panic(fmt.Sprintf("warp: parse warp_endpoints.json: %v", err))
 	}
 	return p
-}
-
-// resolveMasquePool возвращает masque-пул, либо fallback на общий sni-пул, если
-// masque_sni_pool в ассете пуст/отсутствует (контракт LxBox §130).
-func resolveMasquePool(masque, sni []string) []string {
-	if len(masque) == 0 {
-		return sni
-	}
-	return masque
 }

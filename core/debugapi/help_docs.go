@@ -926,7 +926,7 @@ var endpointDocs = map[string]endpointDoc{
 			may("preset", "string", "wireguard: WARP default (QUIC masquerade), Masquerade as DNS, Masquerade as STUN, Masquerade as SIP or Aggressive junk (jc 8); quicParams are applied over it"),
 			may("quicParams", "object", "wireguard: ip (quic, dns, stun, sip; default quic), sni — masquerade domain (default www.microsoft.com, \"\" — random), ib — browser, only with ip quic (default chrome), jc, jmin, jmax — junk packets (4, 40, 70)"),
 			may("vhttp", "string", "masque: auto, h3 or h2; default auto"),
-			may("sni", "string", "masque: server name; omitted — random from the list"),
+			may("sni", "string", "masque: the name of a website the connection looks like; omitted — a local one for the country of this computer, told by its time zone (Russia — 2gis.com), otherwise www.microsoft.com. For a machine in another country name a website usual there; it can be changed later with PATCH /state/servers, body {\"tls\": {\"server_name\": \"…\"}}"),
 			may("idle_timeout", "string", "masque: put the tunnel to sleep after this time without traffic, a duration; default 5m, 0s — never; core 1.15 has one time for all such servers, the longest of theirs, and none if one of them never sleeps"),
 			may("keep_alive_period", "string", "masque with vhttp auto or h3: interval of keep-alive packets, a duration; default 30s, -1s — off")),
 	},
