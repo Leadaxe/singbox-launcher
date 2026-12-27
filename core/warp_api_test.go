@@ -296,7 +296,7 @@ func TestWarpThroughAPI(t *testing.T) {
 		before := load(t, s.f.path)
 		out := s.call(200, "POST", "/warp/quick", "")
 		awg, masque := transports(out)
-		if out["outcome"] != "no_working_server" || len(awg["tested"].([]any)) != 10 || len(masque["tested"].([]any)) != 10 || awg["kept"] != nil {
+		if out["outcome"] != "no_working_server" || len(awg["tested"].([]any)) != 15 || len(masque["tested"].([]any)) != 15 || awg["kept"] != nil {
 			t.Fatalf("answer: %v", out)
 		}
 		after := load(t, s.f.path)

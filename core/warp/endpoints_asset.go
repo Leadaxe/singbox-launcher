@@ -40,7 +40,10 @@ type quickStartDefaults struct {
 	Masque struct {
 		Host string `json:"host"`
 		Port int    `json:"port"`
-		SNI  string `json:"sni"`
+		// Имена по порядку: SNIFirst, SNIOfCountry первых имён страны, SNINext.
+		SNIFirst     []string `json:"sni_first"`
+		SNIOfCountry int      `json:"sni_of_country"`
+		SNINext      string   `json:"sni_next"`
 	} `json:"masque"`
 }
 
@@ -84,7 +87,7 @@ func init() {
 		panic(fmt.Sprintf("warp: warp_endpoints.json has empty pool(s): prefixes=%d ports=%d sni=%d masque_sni=%d",
 			len(endpointPrefixes), len(endpointPorts), len(SNIPool), len(masqueSNIPool)))
 	}
-	if quickStart.WireGuard.Endpoint == "" || quickStart.Masque.Host == "" || len(masquePorts) == 0 ||
+	if quickStart.WireGuard.Endpoint == "" || quickStart.Masque.Host == "" || len(quickStart.Masque.SNIFirst) == 0 || len(masquePorts) == 0 ||
 		len(masqueH3Hosts)+len(masqueH2Prefixes) == 0 {
 		panic("warp: warp_endpoints.json has no quick_start / masque pools")
 	}

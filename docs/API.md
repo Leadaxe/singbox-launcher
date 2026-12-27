@@ -518,7 +518,7 @@ The **Get WARP** window without the window. The work is done by this computer, f
 
 | Method | Path | What it does |
 |---|---|---|
-| POST | `/warp/quick?wait=` | The **Auto** tab: registers WireGuard and MASQUE (saved registrations are used again), tests up to 10 addresses of each with a temporary core, keeps the first that answers, puts the servers into a new folder `WARP` with automatic selection. `{"retry":"awg"\|"masque"}` repeats one of them into the folder of the last run. Waits up to 180 s (`wait=0..180`), then `202` with `running:true`; the run goes on |
+| POST | `/warp/quick?wait=` | The **Auto** tab: registers WireGuard and MASQUE (saved registrations are used again), tests up to 15 addresses of each with a temporary core, keeps the first that answers, puts the servers into a new folder `WARP` with automatic selection. `{"retry":"awg"\|"masque"}` repeats one of them into the folder of the last run. Waits up to 180 s (`wait=0..180`), then `202` with `running:true`; the run goes on |
 | GET | `/warp/quick` | Progress or result of the last run |
 | POST | `/warp/quick/stop` | Stops the run: no server is added, registrations already made stay |
 | POST | `/warp` | The **Manual** tab: one server with your own parameters, without a test; `201` |

@@ -1,7 +1,7 @@
 package warp
 
 // quickstart.go — WARP одной кнопкой (SPEC 191): регистрация WireGuard и MASQUE,
-// затем по 10 кандидатов на транспорт; кандидаты одного транспорта
+// затем до 15 кандидатов на транспорт; кандидаты одного транспорта
 // проверяются строго по очереди (у всех один ключ аккаунта, сервер держит одну
 // сессию на ключ — одновременные пробы выбивают друг друга), два транспорта —
 // параллельно. От транспорта остаётся первый ответивший кандидат.
@@ -20,7 +20,7 @@ import (
 )
 
 // CandidatesPerTransport — кандидатов на транспорт за одно нажатие.
-const CandidatesPerTransport = 10
+const CandidatesPerTransport = 15
 
 // Transport — транспорт WARP-узла быстрого старта.
 type Transport string
@@ -32,7 +32,7 @@ const (
 
 // Candidate — один кандидат: готовая ссылка узла и то, чем он отличается.
 type Candidate struct {
-	Index  int    // 1..10; 1 — умолчания
+	Index  int    // с единицы
 	URI    string // wireguard:// или masque://
 	Addr   string // host:port
 	Domain string // домен маскировки AWG или SNI MASQUE
@@ -44,7 +44,7 @@ func awgQuickParams(domain string) QuicParams {
 	return QuicParams{JC: 4, JMin: 40, JMax: 70, H1: 1, H2: 2, H3: 3, H4: 4, IP: "quic", SNI: domain, IB: "chrome"}
 }
 
-// AWGCandidates — 10 AWG-кандидатов на одной регистрации: первый — умолчания,
+// AWGCandidates — AWG-кандидаты (CandidatesPerTransport) на одной регистрации: первый — умолчания,
 // остальные — случайные адрес, порт и домен из пула без повторов.
 func AWGCandidates(acc *Account, rng *rand.Rand) ([]Candidate, error) {
 	if acc == nil {
@@ -80,7 +80,9 @@ func AWGCandidates(acc *Account, rng *rand.Rand) ([]Candidate, error) {
 	return out, nil
 }
 
-// MasqueCandidates — 10 MASQUE-кандидатов (транспорт Auto: h3 → h2).
+// MasqueCandidates — MASQUE-кандидаты (транспорт Auto: h3 → h2): сперва имена
+// quickMasqueSNI на рекомендованном адресе, дальше случайные адреса, а имена
+// вперемешку и без повторов, пока не кончатся.
 func MasqueCandidates(acc *MasqueAccount, rng *rand.Rand) ([]Candidate, error) {
 	if acc == nil {
 		return nil, fmt.Errorf("warp: no MASQUE account")
@@ -105,8 +107,11 @@ func MasqueCandidates(acc *MasqueAccount, rng *rand.Rand) ([]Candidate, error) {
 		return nil
 	}
 	qs := quickStart.Masque
-	if err := add(qs.Host, qs.Port, qs.SNI); err != nil {
-		return nil, err
+	first, rest := quickMasqueSNI()
+	for _, name := range first {
+		if err := add(qs.Host, qs.Port, name); err != nil {
+			return nil, err
+		}
 	}
 	pick := func(n int) int {
 		if rng != nil {
@@ -114,13 +119,11 @@ func MasqueCandidates(acc *MasqueAccount, rng *rand.Rand) ([]Candidate, error) {
 		}
 		return rand.Intn(n)
 	}
-	// Дальше — имена по порядку, кроме уже испытанного; адреса случайные.
-	var names []string
-	for _, name := range MasqueSNINames() {
-		if name != qs.SNI {
-			names = append(names, name)
-		}
+	shuffle := rand.Shuffle
+	if rng != nil {
+		shuffle = rng.Shuffle
 	}
+	var left []string
 	for tries := 0; len(out) < CandidatesPerTransport && tries < 500; tries++ {
 		var host string
 		if len(masqueH2Prefixes) == 0 || (len(masqueH3Hosts) > 0 && pick(2) == 0) {
@@ -130,9 +133,14 @@ func MasqueCandidates(acc *MasqueAccount, rng *rand.Rand) ([]Candidate, error) {
 			host = masqueH2Prefixes[pick(len(masqueH2Prefixes))] + strconv.Itoa(2+pick(253))
 		}
 		port := masquePorts[pick(len(masquePorts))]
-		if err := add(host, port, names[(len(out)-1)%len(names)]); err != nil {
+		if len(left) == 0 {
+			left = append(left, rest...)
+			shuffle(len(left), func(i, j int) { left[i], left[j] = left[j], left[i] })
+		}
+		if err := add(host, port, left[0]); err != nil {
 			return nil, err
 		}
+		left = left[1:]
 	}
 	return out, nil
 }
