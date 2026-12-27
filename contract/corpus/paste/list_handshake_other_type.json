@@ -1,0 +1,31 @@
+{
+  "_": "handshake_detour у протокола, который его не знает: ссылка убрана.",
+  "paste": [
+    {
+      "type": "trojan",
+      "tag": "a",
+      "server": "example-1.com",
+      "server_port": 443,
+      "password": "testpass123",
+      "handshake_detour": "b"
+    },
+    {
+      "type": "trojan",
+      "tag": "b",
+      "server": "example-2.com",
+      "server_port": 443,
+      "password": "testpass123"
+    }
+  ],
+  "servers": {
+    "a": {},
+    "b": {}
+  },
+  "removed": [
+    {
+      "tag": "a",
+      "field": "handshake_detour",
+      "target": "b"
+    }
+  ]
+}

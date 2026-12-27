@@ -1,0 +1,37 @@
+{
+  "_": "Кольцо a → b → a: снята ссылка, на которой оно замкнулось (по порядку записей).",
+  "paste": {
+    "outbounds": [
+      {
+        "type": "trojan",
+        "tag": "a",
+        "server": "example-1.com",
+        "server_port": 443,
+        "password": "testpass123",
+        "detour": "b"
+      },
+      {
+        "type": "trojan",
+        "tag": "b",
+        "server": "example-2.com",
+        "server_port": 443,
+        "password": "testpass123",
+        "detour": "a"
+      }
+    ]
+  },
+  "servers": {
+    "a": {
+      "detour": [
+        "b"
+      ]
+    }
+  },
+  "removed": [
+    {
+      "tag": "b",
+      "field": "detour",
+      "target": "a"
+    }
+  ]
+}
