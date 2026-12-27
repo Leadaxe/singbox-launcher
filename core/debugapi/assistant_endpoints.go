@@ -545,12 +545,13 @@ func (s *Server) overviewState(out map[string]any, acc stateAccess, st *state.St
 	built, groups := s.builtConfigOf(acc, st)
 	out["config_stale"] = built.Stale
 	if !known {
-		out["default_route"], out["counts"], out["directions"] = nil, nil, nil
+		out["default_route"], out["counts"], out["directions"], out["sources"] = nil, nil, nil, nil
 		return
 	}
 	out["default_route"] = s.defaultRoute(st)
 	out["counts"] = overviewCounts(st)
 	out["directions"] = s.overviewDirections(st, exitsSource{lookup, groups})
+	out["sources"] = s.overviewSources(acc, st)
 }
 
 // defaultRoute — Default direction; не выбирали — умолчание шаблона.

@@ -13,6 +13,7 @@
 ### Technical / Internal
 - `POST /state/servers` answers with `links_removed` when a link was removed from the pasted JSON. Servers that vanished without a word are now added or named: a `detour` to a group is removed, a circle of `detour` links loses the one that closes it, and a server whose `detour` cannot be read is listed in `skipped`.
 - `GET /state/groups` lists the groups of folders and subscriptions too, with `replaces`. Taking such a group away (`PATCH … {"replace": null}`) or deleting its folder or subscription moves what led to it to `target`, by default to the main Direction; before, those rules were left without a target. The answer names them in `moved`.
+- `GET /assistant/overview` has `sources`; every folder and subscription says its `rule_target`, the name for `outbound` of a rule, or `make_group`, the call that makes it one group.
 
 ## RU
 ### Основное
@@ -25,3 +26,4 @@
 ### Техническое / Внутреннее
 - `POST /state/servers` называет в `links_removed` ссылки, убранные из вставленного JSON. Серверы, которые раньше пропадали молча, теперь добавляются или названы: `detour` на группу убирается, у кольца из `detour` убирается ссылка, которая его замкнула, а сервер, чей `detour` не удалось прочитать, виден в `skipped`.
 - `GET /state/groups` показывает и группы папок и подписок, с полем `replaces`. Если такую группу снять (`PATCH … {"replace": null}`) или удалить её папку или подписку, всё, что на неё вело, переходит на `target`, по умолчанию на основное Направление; раньше такие правила оставались без цели. Ответ называет их в `moved`.
+- В `GET /assistant/overview` есть `sources`; каждая папка и подписка называет `rule_target` — имя для `outbound` правила — или `make_group`, вызов, который сделает её одной группой.
