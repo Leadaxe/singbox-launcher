@@ -38,6 +38,7 @@ func TestPastedServerLinks(t *testing.T) {
 		"config, handshake here":  {`{"endpoints":[` + warp("w", `,"handshake_detour":"de"`) + `],"outbounds":[` + socks + `]}`, []string{"de//", "w//de"}, nil},
 		"config, handshake gone":  {`{"endpoints":[` + warp("w", `,"handshake_detour":"gone"`) + `],"outbounds":[` + socks + `]}`, []string{"de//", "w//"}, []string{"w handshake_detour gone"}},
 		"jump server of a hop":    {`{"endpoints":[` + warp("w", `,"handshake_detour":"b"`) + `],"outbounds":[` + proxy("a", `,"detour":"b"`) + "," + proxy("b", `,"detour":"de"`) + "," + socks + `]}`, []string{"a/b/", "b/de/", "de//", "w//b"}, nil},
+		"HTTP/2 and handshake":    {`{"endpoints":[` + warp("w", `,"version":2,"handshake_detour":"de"`) + `],"outbounds":[` + socks + `]}`, []string{"de//", "w//de"}, nil},
 		"handshake to direct":     {`{"endpoints":[` + warp("w", `,"handshake_detour":"direct"`) + `],"outbounds":[{"type":"direct","tag":"direct"}]}`, []string{"w//"}, []string{"w handshake_detour direct"}},
 		"handshake not for socks": {"[" + proxy("a", `,"handshake_detour":"de"`) + "," + socks + "]", []string{"a//", "de//"}, []string{"a handshake_detour de"}},
 		"two configs, same names": {`[{"outbounds":[` + proxy("a", `,"detour":"de"`) + "," + socks + `]},{"outbounds":[` + proxy("c", `,"detour":"de"`) + `]}]`, []string{"a/de/", "de//", "c//"}, []string{"c detour de"}},
