@@ -1,0 +1,15 @@
+{
+  "_": "detour: direct — не ссылка на сервер, убирать нечего.",
+  "paste": {
+    "type": "trojan",
+    "tag": "a",
+    "server": "example-1.com",
+    "server_port": 443,
+    "password": "testpass123",
+    "detour": "direct"
+  },
+  "servers": {
+    "a": {}
+  },
+  "removed": []
+}
