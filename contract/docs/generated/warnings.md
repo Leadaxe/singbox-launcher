@@ -1026,8 +1026,6 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
   - [`address`](protocols/masque-client.md#body-address) — required and missing → node dropped
   - [`private_key`](protocols/masque-client.md#body-private-key) — the value does not fit the field → node dropped
   - [`public_key`](protocols/masque-client.md#body-public-key) — the value does not fit the field → node dropped
-  - [`server`](protocols/masque-client.md#body-server) — required and missing → node dropped
-  - [`server_port`](protocols/masque-client.md#body-server-port) — required and missing → node dropped
 - [`naive`](protocols/naive.md)
   - [`tls`](protocols/naive.md#body-tls) — required and missing → node dropped
 - [`openconnect`](protocols/openconnect.md)

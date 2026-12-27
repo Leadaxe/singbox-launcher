@@ -42,11 +42,13 @@ The scheme has no link form: it comes from sing-box JSON only.
 The node body itself — the sing-box JSON kept in the launcher state. The path is the one used in that body.
 
 - <a id="body-server"></a>**`server`** — Server address: domain or IP.
-  - Type: string
+  - Type: string, format `host`
   - Required: the node is dropped without it
+  - If invalid: node dropped → [`field_missing`](../warnings.md#field_missing)
 - <a id="body-server-port"></a>**`server_port`** — Server port.
-  - Type: uint16, `1–…`
+  - Type: uint16, format `port`, `1–65535`
   - Required: the node is dropped without it
+  - If invalid: node dropped → [`port_invalid`](../warnings.md#port_invalid)
 - <a id="body-profile"></a>**`profile`** — Fills in what Cloudflare WARP needs. Without it the node is written with the core keys only.
   - Type: enum, `cloudflare`
   - If invalid: node dropped → [`type_invalid`](../warnings.md#type_invalid)
@@ -135,8 +137,7 @@ Every code that can be raised on a node of this scheme, including the ones comin
 - [`field_conflict`](../warnings.md#field_conflict)
   - [`version`](#body-version) — conflicts with `profile` when `version` is `1` → removed
 - [`field_missing`](../warnings.md#field_missing)
-  - [`server`](#body-server) — required and missing → node dropped
-  - [`server_port`](#body-server-port) — required and missing → node dropped
+  - [`server`](#body-server) — the value does not fit the field → node dropped
   - [`private_key`](#body-private-key) — the value does not fit the field → node dropped
   - [`public_key`](#body-public-key) — the value does not fit the field → node dropped
   - [`address`](#body-address) — required and missing → node dropped
@@ -149,6 +150,8 @@ Every code that can be raised on a node of this scheme, including the ones comin
   - [`handshake_detour`](#body-handshake-detour) — conflicts with `version` when `version` is one of `1`, `2` → node dropped
   - [`handshake_detour`](#body-handshake-detour) — conflicts with `server` when `server` matches `:` → node dropped
   - [`handshake_detour`](#body-handshake-detour) — conflicts with `server` when `server` matches `:` → node dropped
+- [`port_invalid`](../warnings.md#port_invalid)
+  - [`server_port`](#body-server-port) — the value does not fit the field → node dropped
 - [`type_invalid`](../warnings.md#type_invalid)
   - [`profile`](#body-profile) — the value does not fit the field → node dropped
   - [`version`](#body-version) — the value does not fit the field → removed
@@ -173,8 +176,8 @@ Every code that can be raised on a node of this scheme, including the ones comin
 - `private_key` — invalid value
 - `profile` — invalid value
 - `public_key` — invalid value
-- `server_port` — required and missing
-- `server` — required and missing
+- `server_port` — invalid value
+- `server` — invalid value
 
 **The field is removed, the node lives on**
 

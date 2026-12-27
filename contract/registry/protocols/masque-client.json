@@ -52,19 +52,18 @@
     ],
     "fields": {
       "server": {
-        "type": "string",
-        "required": true,
+        "type": "ref",
+        "ref": "dialer.common",
         "desc_en": "Server address: domain or IP.",
         "desc_ru": "Адрес сервера: домен или IP.",
-        "impl": "ServerOptions."
+        "impl": "ServerOptions; правило значения — registry/dialer.json, секция common."
       },
       "server_port": {
-        "type": "uint16",
-        "min": 1,
-        "required": true,
+        "type": "ref",
+        "ref": "dialer.common",
         "desc_en": "Server port.",
         "desc_ru": "Порт сервера.",
-        "impl": "ServerOptions."
+        "impl": "ServerOptions; правило значения — registry/dialer.json, секция common."
       },
       "profile": {
         "type": "enum",
