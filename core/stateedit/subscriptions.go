@@ -41,6 +41,8 @@ type SubscriptionView struct {
 	LastStatus    string `json:"last_status,omitempty"`
 	LastSuccessAt string `json:"last_success_at,omitempty"`
 	LastError     string `json:"last_error,omitempty"`
+	// Цель правила; nil — поля в этом ответе не заполнены.
+	*SourceTarget
 }
 
 // SubscriptionName — своё имя подписки, а без него имя от провайдера.

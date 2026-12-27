@@ -352,10 +352,14 @@ func (s *Server) stateFoldersWith(w http.ResponseWriter, r *http.Request, acc st
 				writeStateEditError(w, err)
 				return
 			}
-			writeJSON(w, http.StatusOK, map[string]any{"folder": folder, "record": record})
+			out := map[string]any{"folder": folder, "record": record}
+			s.fillSourceTargets(acc, st, out)
+			writeJSON(w, http.StatusOK, out)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"folders": stateedit.ListFolders(st)})
+		out := map[string]any{"folders": stateedit.ListFolders(st)}
+		s.fillSourceTargets(acc, st, out)
+		writeJSON(w, http.StatusOK, out)
 
 	case http.MethodPost:
 		if !guardStateSchema(w, acc) {
@@ -376,6 +380,7 @@ func (s *Server) stateFoldersWith(w http.ResponseWriter, r *http.Request, acc st
 				"diff_summary": []string{fmt.Sprintf("folders: +1 %q (%s)", folder.Name, folder.ID)},
 				"folder":       folder,
 			}
+			s.fillSourceTargets(acc, st, out)
 			return nil
 		}) {
 			return

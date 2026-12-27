@@ -124,13 +124,14 @@ func FoldGroup(st *state.State, tag string) (NodeDetail, *state.FolderReplace, b
 	return NodeDetail{}, nil, false
 }
 
-// foldTargets — группы, которые выбираются целью: источник включён и в нём есть
-// включённый сервер.
-func foldTargets(st *state.State) []string {
+// foldTargets — группы, которые выбираются целью: сборка их построит, и в источнике
+// есть включённый сервер.
+func foldTargets(st *state.State, td *template.TemplateData) []string {
 	var out []string
-	for _, v := range FoldGroups(st) {
-		if v.Enabled && v.Replaces.Servers > 0 {
-			out = append(out, v.Tag)
+	built := builtFolds(st, td)
+	for i := range st.Sources {
+		if tag, ok := built[i]; ok && FoldServers(&st.Sources[i]) > 0 {
+			out = append(out, tag)
 		}
 	}
 	return out

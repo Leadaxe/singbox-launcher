@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"singbox-launcher/core"
 	"singbox-launcher/core/config"
@@ -17,6 +18,17 @@ import (
 	"singbox-launcher/core/template"
 	"singbox-launcher/ui/configurator/business"
 )
+
+// overviewFacade — buildFacade с тем, что спрашивает сводка помощницы.
+type overviewFacade struct{ buildFacade }
+
+func (f *overviewFacade) IsRunning() bool                     { return false }
+func (f *overviewFacade) GetLauncherVersion() string          { return "" }
+func (f *overviewFacade) GetSingboxVersion() string           { return "" }
+func (f *overviewFacade) EngineMode() string                  { return "classic" }
+func (f *overviewFacade) GetSelectedClashGroup() string       { return "" }
+func (f *overviewFacade) GetActiveProxyName() string          { return "" }
+func (f *overviewFacade) GetLastUpdateSucceededAt() time.Time { return time.Time{} }
 
 // Группа папки или подписки — цель правила и DNS-сервера (SPEC 205 §14): во всех
 // трёх режимах правило доходит до конфига, а когда группу снимают или источник
@@ -45,7 +57,7 @@ func TestFoldGroupIsATarget(t *testing.T) {
 	}
 	start := func(t *testing.T, mode string) api {
 		t.Helper()
-		f := &buildFacade{path: filepath.Join(t.TempDir(), "state.json"), td: td}
+		f := &overviewFacade{buildFacade{path: filepath.Join(t.TempDir(), "state.json"), td: td}}
 		srv, err := debugapi.NewServer(f)
 		if err != nil {
 			t.Fatal(err)
@@ -105,6 +117,58 @@ func TestFoldGroupIsATarget(t *testing.T) {
 		}
 		return "no server"
 	}
+
+	// Помощница читает сводку: у источника-группы — имя цели, у прочего — готовый
+	// вызов, и правило на имя из него принимается сразу, до сборки.
+	t.Run("assistant", func(t *testing.T) {
+		a := start(t, state.FolderReplaceAuto)
+		if err := state.Update(a.path, func(st *state.State) error {
+			st.Sources[0].Replace = nil
+			off, taken := state.NewFolderSource("Off"), state.NewServerSource("WARP", socks("WARP", "192.0.2.9").Body)
+			off.Enabled = false
+			st.Sources = append(st.Sources, off, taken)
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		sources := func() map[string]map[string]any {
+			out := map[string]map[string]any{}
+			for _, v := range a.call("GET", "/assistant/overview", "", http.StatusOK)["sources"].([]any) {
+				out[v.(map[string]any)["title"].(string)] = v.(map[string]any)
+			}
+			return out
+		}
+		got := sources()
+		if got["Provider"]["rule_target"] != "Team" || got["Provider"]["make_group"] != nil {
+			t.Errorf("a group: %v", got["Provider"])
+		}
+		if target, there := got["Off"]["rule_target"]; !there || target != nil || got["Off"]["make_group"] != nil {
+			t.Errorf("a folder that is off: %v", got["Off"])
+		}
+		call, _ := got["WARP"]["make_group"].(map[string]any)
+		if got["WARP"]["rule_target"] != nil || call == nil {
+			t.Fatalf("a folder that is not a group: %v", got["WARP"])
+		}
+		body, _ := json.Marshal(call["body"])
+		tag, _ := call["body"].(map[string]any)["replace"].(map[string]any)["tag"].(string)
+		if tag == "WARP" || !strings.HasPrefix(tag, "WARP") {
+			t.Errorf("the name of a server is offered to the group: %q", tag)
+		}
+		answer := a.call(call["method"].(string), call["path"].(string), string(body), http.StatusOK)
+		if folder, _ := answer["folder"].(map[string]any); folder["rule_target"] != tag {
+			t.Errorf("the answer to the change: %v", answer["folder"])
+		}
+		addRule(a, "warp.example", tag)
+		if to := a.built().ruleTo("warp.example"); to != tag {
+			t.Errorf("the rule leads to %v, want %q", to, tag)
+		}
+		for path, key := range map[string]string{"/state/folders": "folders", "/state/subscriptions": "subscriptions"} {
+			first := a.call("GET", path, "", http.StatusOK)[key].([]any)[0].(map[string]any)
+			if first["rule_target"] == nil {
+				t.Errorf("GET %s: %v", path, first)
+			}
+		}
+	})
 
 	for _, mode := range []string{state.FolderReplaceManual, state.FolderReplaceAuto, state.FolderReplaceBoth} {
 		t.Run(mode, func(t *testing.T) {

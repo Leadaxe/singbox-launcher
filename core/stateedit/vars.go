@@ -214,7 +214,7 @@ func (e *VarsEditor) picks(v template.TemplateVar) (tags []string, isPick bool) 
 		for tag := range state.FolderTargets(e.st.Sources) {
 			inFolders[tag] = true
 		}
-		for _, tag := range foldTargets(e.st) {
+		for _, tag := range foldTargets(e.st, e.td) {
 			if !containsName(tags, tag) {
 				tags = append(tags, tag)
 			}

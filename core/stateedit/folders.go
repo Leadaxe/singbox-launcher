@@ -25,6 +25,8 @@ type FolderView struct {
 	TagPostfix string `json:"tag_postfix,omitempty"`
 	// Detour — через что подключаются серверы папки; nil — напрямую.
 	Detour *state.NodeLink `json:"detour,omitempty"`
+	// Цель правила; nil — поля в этом ответе не заполнены.
+	*SourceTarget
 }
 
 func folderView(src *state.Source) FolderView {

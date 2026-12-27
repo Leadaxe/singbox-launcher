@@ -110,7 +110,7 @@ func (s *snapshotBuilder) config(full bool) any {
 		out[k] = v
 	}
 	if list, ok := doc["sources"].([]any); ok {
-		out["sources"] = sourceViews(list, sources, states)
+		out["sources"] = s.withRuleTargets(sourceViews(list, sources, states))
 	}
 	_, rows := s.runner.read("/state/directions")
 	if list := directionViews(doc["directions"], rows); list != nil {
@@ -126,6 +126,33 @@ func (s *snapshotBuilder) config(full bool) any {
 		servers[i].view, _ = views[i].(map[string]any)
 	}
 	return &configSnapshot{doc: masked, stale: stale, servers: servers, full: full}
+}
+
+// withRuleTargets — a folder and a subscription say what to put into the outbound of
+// a rule, or the call that makes them one target: a name looked for elsewhere is not
+// found, and the assistant goes around through a Direction.
+func (s *snapshotBuilder) withRuleTargets(list []any) []any {
+	targets := map[string]map[string]any{}
+	for path, key := range map[string]string{foldersPath: "folders", subscriptionsPath: "subscriptions"} {
+		_, body := s.runner.read(path)
+		doc, _ := body.(map[string]any)
+		rows, _ := doc[key].([]any)
+		for _, v := range rows {
+			if row, _ := v.(map[string]any); firstText(row, "id") != "" {
+				targets[firstText(row, "id")] = row
+			}
+		}
+	}
+	for _, v := range list {
+		source, _ := v.(map[string]any)
+		row := targets[firstText(source, "id")]
+		for _, k := range []string{"rule_target", "make_group"} {
+			if value, ok := row[k]; ok {
+				source[k] = value
+			}
+		}
+	}
+	return list
 }
 
 // fit — the fullest form that is not longer than room. Nothing is dropped
