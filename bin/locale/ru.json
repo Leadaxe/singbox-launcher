@@ -9071,11 +9071,11 @@
   "Needs core %s or newer. Installed: %s.": {
     "value": "Нужно ядро %s или новее. Стоит %s."
   },
-  "Warm up the direct connection": {
-    "value": "Прогревать прямое соединение"
+  "Warm up the direct path": {
+    "value": "Прогрев прямой линии"
   },
-  "Before traffic goes directly, the core makes a full connection to WARP. Turn off if WARP opens slowly.": {
-    "value": "Перед тем как трафик пойдёт напрямую, ядро устанавливает полное соединение с WARP. Выключите, если WARP открывается медленно."
+  "If WARP is connected but sites do not open, switch this.": {
+    "value": "Если WARP подключён, а сайты не открываются, переключите."
   },
   "Needs core %s or newer.": {
     "value": "Нужно ядро %s или новее."

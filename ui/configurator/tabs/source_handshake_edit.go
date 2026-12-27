@@ -38,8 +38,8 @@ const (
 	handshakeCoreMachineText  = "Needs core 1.15. Install it on the machine yourself."
 	handshakeUntilThenText    = "Until then this server is left out of the VPN."
 
-	warmupTitleText   = "Warm up the direct connection"
-	warmupHintText    = "Before traffic goes directly, the core makes a full connection to WARP. Turn off if WARP opens slowly."
+	warmupTitleText   = "Warm up the direct path"
+	warmupHintText    = "If WARP is connected but sites do not open, switch this."
 	warmupCoreAnyText = "Needs core %s or newer."
 )
 
@@ -84,7 +84,7 @@ func handshakeNote(r wizardbusiness.HandshakeRow) (text string, imp widget.Impor
 
 type handshakeBlock struct {
 	content *fynewidget.SettingsRow
-	// warmup — «Warm up the direct connection», видна при выбранном jump-сервере.
+	// warmup — «Warm up the direct path», видна при выбранном jump-сервере.
 	warmup   *fynewidget.SettingsRow
 	warmupOn *fynewidget.Switch
 	filling  bool
