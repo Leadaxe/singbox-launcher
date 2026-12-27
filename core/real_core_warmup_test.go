@@ -53,13 +53,11 @@ func TestRealCoreHandshakeWarmup(t *testing.T) {
 				})
 				_, nodes, _ := buildNodesForCore(t, nodeBuildTemplate(t), version, sources, nil)
 				cfg := map[string]any{"outbounds": []any{map[string]any{"type": "direct", "tag": "direct-out"}, nodes["jump"]}}
-				list := "outbounds"
-				if typ, _ := nodes["warp"]["type"].(string); config.IsEndpointScheme(typ) {
-					list = "endpoints"
-				}
+				// Core 1.14 cannot do a jump server for the handshake: there the server is left out.
 				if warp := nodes["warp"]; warp != nil {
-					had, _ := cfg[list].([]any)
-					cfg[list] = append(had, warp)
+					cfg["endpoints"] = []any{warp}
+				} else if version != constants.RequiredCoreVersion {
+					t.Fatalf("%s: no WARP server", name)
 				}
 				raw, _ := json.Marshal(cfg)
 				raw = config.GateConfigJSONForCore(raw, version)
