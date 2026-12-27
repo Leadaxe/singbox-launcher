@@ -37,6 +37,7 @@ const (
 	warpNoServerHintText   = "Try another network, or add your own servers."
 	warpStopConfirmText    = "Checking stops and nothing is added. Accounts already registered stay saved."
 	warpNotReadyNoServer   = "Not ready: no working WARP server on this network"
+	warpNotReadyNotStarted = "Not ready: the check did not start"
 	warpNotReadyRegister   = "Not ready: couldn't register with Cloudflare"
 	warpSaveHintText       = "Save the configuration to use the new servers."
 	warpTurnOffVPNHintText = "Turn off the VPN to check WARP servers."
@@ -380,6 +381,8 @@ func (t *warpQuickStartTab) finish(st warp.QuickState) {
 		if st.Blocked {
 			hint = locale.T(warpRegBlockedText)
 		}
+	case st.Outcome == warp.OutcomeCheckNotStarted:
+		hint = locale.Tf("The test core did not start: %s", locale.ErrText(st.CoreErr))
 	case !added:
 		hint = locale.T(warpNoServerHintText)
 	}
@@ -401,6 +404,8 @@ func (t *warpQuickStartTab) finish(st warp.QuickState) {
 			res, imp = locale.T("Partly ready"), widget.WarningImportance
 		case st.NotRegistered:
 			res, imp = locale.T(warpNotReadyRegister), widget.DangerImportance
+		case st.Outcome == warp.OutcomeCheckNotStarted:
+			res, imp = locale.T(warpNotReadyNotStarted), widget.DangerImportance
 		default:
 			res, imp = locale.T(warpNotReadyNoServer), widget.DangerImportance
 		}
@@ -450,9 +455,12 @@ func (t *warpQuickStartTab) finish(st warp.QuickState) {
 }
 
 // warpSummaryLine — строка транспорта: «AWG: #3 answered (120 ms), #1–#2
-// silent» или «MASQUE: none of 10 answered».
+// silent» или «MASQUE: none of 15 answered».
 func warpSummaryLine(t warp.Transport, winner *warp.ProbeResult, all []warp.ProbeResult) string {
 	if winner == nil {
+		if warp.ProbesNotStarted(all) != nil {
+			return locale.Tf("%s: the check did not start", string(t))
+		}
 		return locale.Tf("%s: none of %d answered", string(t), len(all))
 	}
 	s := locale.Tf("%s: #%d answered (%d ms)", string(t), winner.Candidate.Index, winner.Delay.Milliseconds())

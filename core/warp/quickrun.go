@@ -39,6 +39,7 @@ const (
 	OutcomeReady            = "ready"
 	OutcomePartlyReady      = "partly_ready"
 	OutcomeNoWorkingServer  = "no_working_server"
+	OutcomeCheckNotStarted  = "check_not_started" // пробное ядро не запустилось ни разу
 	OutcomeCouldNotRegister = "could_not_register"
 	OutcomeVPNRunning       = "vpn_running"
 	OutcomeFailed           = "failed"
@@ -78,6 +79,9 @@ type QuickState struct {
 	// VPNRunning, NotRegistered — почему до проверки не дошло; остановка их не
 	// перекрывает, в отличие от Outcome. Blocked — сеть режет саму регистрацию.
 	VPNRunning, NotRegistered, Blocked bool
+	// CoreErr — почему не запустилось пробное ядро; есть только у
+	// OutcomeCheckNotStarted.
+	CoreErr error
 }
 
 // QuickDeps — всё, что у окна и у API своё.
@@ -284,6 +288,16 @@ func (q *QuickStart) Run(ctx context.Context) QuickState {
 		uris = nil
 	}
 	added, outcome := false, OutcomeNoWorkingServer
+	var tested []ProbeResult
+	for _, tr := range q.State().Transports {
+		tested = append(tested, tr.Tested...)
+	}
+	if err := ProbesNotStarted(tested); err != nil {
+		outcome = OutcomeCheckNotStarted
+		q.mu.Lock()
+		q.state.CoreErr = err
+		q.mu.Unlock()
+	}
 	if len(uris) == 0 {
 		q.set(StepAdd, StepSkipped)
 	} else {

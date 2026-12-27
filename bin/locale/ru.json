@@ -6531,6 +6531,15 @@
   "Not ready: no working WARP server on this network": {
     "value": "Не готово: в этой сети нет рабочего сервера WARP"
   },
+  "Not ready: the check did not start": {
+    "value": "Не готово: проверка не запустилась"
+  },
+  "The test core did not start: %s": {
+    "value": "Пробное ядро не запустилось: %s"
+  },
+  "%s: the check did not start": {
+    "value": "%s: проверка не запустилась"
+  },
   "Not ready: couldn't register with Cloudflare": {
     "value": "Не готово: не удалось зарегистрироваться в Cloudflare"
   },

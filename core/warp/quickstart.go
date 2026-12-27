@@ -11,6 +11,7 @@ package warp
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math/rand"
 	"net"
@@ -150,6 +151,31 @@ type ProbeResult struct {
 	Candidate Candidate
 	Delay     time.Duration
 	Err       error
+}
+
+// notStarted — проба не дошла до сервера: пробное ядро не запустилось или вышло само.
+type notStarted struct{ err error }
+
+func (e notStarted) Error() string { return e.err.Error() }
+func (e notStarted) Unwrap() error { return e.err }
+
+// NotStarted помечает ошибку пробы: дело в ядре, а не в сервере и не в сети.
+func NotStarted(err error) error { return notStarted{err: err} }
+
+// ProbesNotStarted — причина ядра, если до сервера не дошла ни одна проба; nil —
+// хоть одна дошла либо проб не было.
+func ProbesNotStarted(tested []ProbeResult) error {
+	var first error
+	for _, r := range tested {
+		var e notStarted
+		if !errors.As(r.Err, &e) {
+			return nil
+		}
+		if first == nil {
+			first = r.Err
+		}
+	}
+	return first
 }
 
 // FindWorking проверяет кандидатов по очереди и останавливается на первом

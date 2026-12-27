@@ -186,7 +186,7 @@ func TestWarpAutoTabRun(t *testing.T) {
 	tab.run(both)
 	wait(tab)
 	expect("silent", tab, done, done, done, skipped,
-		"AWG: none of 10 answered", "MASQUE: none of 10 answered", "Not ready: no working WARP server on this network",
+		"AWG: none of 15 answered", "MASQUE: none of 15 answered", "Not ready: no working WARP server on this network",
 		"Try another network, or add your own servers.", "[Try again]")
 	if len(added) != 0 || m.WarpAccounts == nil {
 		t.Errorf("silent: added %q, accounts %+v", added, m.WarpAccounts)
