@@ -3,8 +3,13 @@ package stateedit
 import (
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
 	"testing"
 
+	"singbox-launcher/core/config/subscription"
 	"singbox-launcher/core/state"
 )
 
@@ -68,5 +73,93 @@ func TestPastedServerLinks(t *testing.T) {
 		if fmt.Sprint(got) != fmt.Sprint(c.want) || fmt.Sprint(removed) != fmt.Sprint(c.removed) {
 			t.Errorf("%s: servers %v, removed %v; want %v, %v", name, got, removed, c.want, c.removed)
 		}
+	}
+}
+
+// The shared examples of a paste, contract/corpus/paste.
+func TestContractCorpusPaste(t *testing.T) {
+	files, _ := filepath.Glob(filepath.Join("..", "..", "contract", "corpus", "paste", "*.json"))
+	if len(files) == 0 {
+		t.Fatal("no examples")
+	}
+	type links struct {
+		Detour    []string `json:"detour"`
+		Handshake string   `json:"handshake_detour"`
+	}
+	for _, file := range files {
+		t.Run(strings.TrimSuffix(filepath.Base(file), ".json"), func(t *testing.T) {
+			raw, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var c struct {
+				Paste   json.RawMessage            `json:"paste"`
+				Servers map[string]links           `json:"servers"`
+				Removed []subscription.DroppedLink `json:"removed"`
+			}
+			if err := json.Unmarshal(raw, &c); err != nil {
+				t.Fatal(err)
+			}
+			st := &state.State{}
+			res, err := AddServers(st, nil, AddServersRequest{Input: string(c.Paste)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(res.Skipped) != 0 {
+				t.Errorf("skipped %+v", res.Skipped)
+			}
+			nodes, hops := map[string]state.Node{}, map[string]bool{}
+			for _, s := range st.Sources {
+				if s.Kind != state.SourceKindServer || bodyType(s.Body) == "urltest" {
+					continue
+				}
+				nodes[s.Tag] = s.Node
+				if s.Detour != nil {
+					hops[s.Detour.Tag] = true
+				}
+			}
+			for tag := range nodes {
+				if _, want := c.Servers[tag]; !want && !hops[tag] {
+					t.Errorf("extra server %q", tag)
+				}
+			}
+			for tag, want := range c.Servers {
+				n, ok := nodes[tag]
+				if !ok {
+					t.Errorf("no server %q", tag)
+					continue
+				}
+				got := links{}
+				if n.HandshakeDetour != nil {
+					got.Handshake = n.HandshakeDetour.Tag
+				}
+				for at := n; at.Detour != nil && len(got.Detour) < 9; at = nodes[at.Detour.Tag] {
+					got.Detour = append(got.Detour, at.Detour.Tag)
+				}
+				if fmt.Sprint(got) != fmt.Sprint(want) {
+					t.Errorf("%q: links %+v, want %+v", tag, got, want)
+				}
+			}
+			text := func(list []subscription.DroppedLink) string {
+				var out []string
+				for _, l := range list {
+					out = append(out, l.Tag+" "+l.Field+" "+l.Target)
+				}
+				sort.Strings(out)
+				return fmt.Sprint(out)
+			}
+			if got, want := text(res.LinksRemoved), text(c.Removed); got != want {
+				t.Errorf("removed %s, want %s", got, want)
+			}
+		})
+	}
+}
+
+// Two servers that open through each other are not added, and the answer says why.
+func TestPastedDetourCircleIsNamed(t *testing.T) {
+	st := &state.State{}
+	res, err := AddServers(st, nil, AddServersRequest{Input: `[{"type":"socks","tag":"a","server":"192.0.2.1","server_port":1,"detour":"b"},{"type":"socks","tag":"b","server":"192.0.2.2","server_port":1,"detour":"a"},{"type":"socks","tag":"c","server":"192.0.2.3","server_port":1}]`})
+	if err != nil || len(res.Added) != 1 || len(res.Skipped) != 2 || res.Skipped[0].Tag != "a" {
+		t.Fatalf("%v: %+v", err, res)
 	}
 }

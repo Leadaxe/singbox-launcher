@@ -116,8 +116,9 @@ type DroppedLink struct {
 }
 
 // ParsePastedSingboxBody — ParseSingboxBody для текста, который вставил человек:
-// detour на сервер, которого в тексте нет, убирается (решение владельца
-// 27.12.2026). У подписки такая запись по-прежнему не ложится.
+// detour и handshake_detour на сервер, которого в тексте нет, или на себя убираются
+// до разбора (docs/PARSING_PRINCIPLES.md §11.1). Группа — не сервер; detour на прямой
+// выход из того же текста остаётся. У подписки такая запись по-прежнему не ложится.
 func ParsePastedSingboxBody(body string, kind BodyKind) (*SingboxImportResult, []DroppedLink, error) {
 	configs, err := normalizeSingboxBodyToConfigs(body, kind)
 	if err != nil {
@@ -126,21 +127,40 @@ func ParsePastedSingboxBody(body string, kind BodyKind) (*SingboxImportResult, [
 	var dropped []DroppedLink
 	for _, cfg := range configs {
 		entries := singboxAllEntries(cfg)
-		tags := make(map[string]bool, len(entries))
+		servers, service := map[string]bool{}, map[string]bool{}
 		for _, e := range entries {
-			tags[mapString(e, "tag")] = true
+			switch typ := mapString(e, "type"); {
+			case IsSingboxServiceType(typ):
+				service[mapString(e, "tag")] = true
+			case !IsSingboxGroupType(typ):
+				servers[mapString(e, "tag")] = true
+			}
 		}
 		for _, e := range entries {
-			target := strings.TrimSpace(mapString(e, "detour"))
-			if target == "" || tags[target] {
-				continue
+			for _, field := range []string{"detour", "handshake_detour"} {
+				tag, target := mapString(e, "tag"), strings.TrimSpace(mapString(e, field))
+				if target == "" || servers[target] && target != tag || field == "detour" && service[target] {
+					continue
+				}
+				delete(e, field)
+				dropped = append(dropped, DroppedLink{Tag: tag, Field: field, Target: target})
 			}
-			delete(e, "detour")
-			dropped = append(dropped, DroppedLink{Tag: mapString(e, "tag"), Field: "detour", Target: target})
 		}
 	}
 	res, err := ParseNodesFromSingboxConfigs(configs, nil)
 	return res, dropped, err
+}
+
+// DetourRejects — серверы вставки, которые не легли из-за своей цепочки detour:
+// кольцо или звено, которое не разобралось.
+func (r *SingboxImportResult) DetourRejects() []jsonRejectedRecord {
+	var out []jsonRejectedRecord
+	for _, rec := range r.RejectedRecords() {
+		if rec.Code == WarnDetourCycleBroken || rec.Code == WarnDetourTargetMissing {
+			out = append(out, rec)
+		}
+	}
+	return out
 }
 
 // normalizeSingboxBodyToConfigs приводит любую из четырёх форм к массиву конфигов.

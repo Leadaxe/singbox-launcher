@@ -51,6 +51,7 @@ func carveSingboxJSON(input string) (nodes []singboxJSONNode, isJSON bool, err e
 		if cerr != nil {
 			return nil, true, cerr
 		}
+		compact, _ = config.PasteSingleNode(compact)
 		out := singboxJSONNode{Label: node.Tag, ConfigJSON: compact}
 		return []singboxJSONNode{out}, true, nil
 
@@ -193,6 +194,7 @@ func AppendManualConfigJSON(ctx UIUpdater, body []byte, label string) error {
 
 	// SPEC 118 Т2: тело узла материализуется сразу — тем же путём, что у
 	// миграции и fetch (config.MaterializeServerNode).
+	compact, _ = config.PasteSingleNode(compact)
 	mat, matErr := config.MaterializeServerNode("", compact)
 	if matErr != nil {
 		return usererr.Userf("outbound JSON: %s", matErr)

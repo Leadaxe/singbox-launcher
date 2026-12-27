@@ -589,7 +589,8 @@ func carveSingboxJSON(input string) (nodes []jsonNode, unsupported []string, rem
 		if cerr := json.Compact(&buf, []byte(input)); cerr != nil {
 			return nil, nil, nil, true, cerr
 		}
-		return []jsonNode{{tag: node.Tag, body: buf.Bytes()}}, nil, config.SingleNodeLinks(buf.Bytes()), true, nil
+		own, dropped := config.PasteSingleNode(buf.Bytes())
+		return []jsonNode{{tag: node.Tag, body: own}}, nil, dropped, true, nil
 
 	case subscription.BodyKindSingboxOutboundArray,
 		subscription.BodyKindSingboxConfig,

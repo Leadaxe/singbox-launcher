@@ -57,23 +57,36 @@ func PasteSingboxDocument(body string, kind subscription.BodyKind) (*PastedSingb
 	var more []subscription.DroppedLink
 	out.Nodes, out.Skipped, more = materializePastedSingboxNodes(res.Nodes)
 	out.Dropped = append(out.Dropped, more...)
+	for _, r := range res.DetourRejects() {
+		out.Skipped = append(out.Skipped, PastedSingboxSkip{Tag: subscription.NameFromOriginJSON(r.OriginRaw), Reason: r.Reason, Err: r.Err})
+	}
 	return out, nil
 }
 
-// SingleNodeLinks — detour и handshake_detour в тексте одного сервера: тело их не
-// несёт, а искать их серверы в тексте негде.
-func SingleNodeLinks(configJSON []byte) []subscription.DroppedLink {
-	node, kind, err := parsedNodeFromJSONSource(configJSON)
-	if err != nil || kind != state.OriginKindSingbox {
-		return nil
+// PasteSingleNode — текст одного вставленного сервера без detour и
+// handshake_detour: других серверов в нём нет. Порядок ключей сохраняется; второй
+// результат — что убрано. Правка сохранённого узла сюда не ходит.
+func PasteSingleNode(raw json.RawMessage) (json.RawMessage, []subscription.DroppedLink) {
+	obj, err := decodeOrderedJSONObject(raw)
+	if err != nil {
+		return raw, nil
 	}
-	var out []subscription.DroppedLink
+	text := func(key string) string {
+		var s string
+		_ = json.Unmarshal(obj.values[key], &s)
+		return strings.TrimSpace(s)
+	}
+	var dropped []subscription.DroppedLink
 	for _, field := range []string{buildDetourField, buildHandshakeDetourField} {
-		if target := linkText(node.Outbound, field); target != "" {
-			out = append(out, subscription.DroppedLink{Tag: node.Tag, Field: field, Target: target})
+		if target := text(field); target != "" {
+			dropped = append(dropped, subscription.DroppedLink{Tag: text("tag"), Field: field, Target: target})
+			obj.delete(field)
 		}
 	}
-	return out
+	if len(dropped) == 0 {
+		return raw, nil
+	}
+	return obj.encode(), dropped
 }
 
 func linkText(body map[string]interface{}, field string) string {
@@ -113,8 +126,8 @@ type PastedSingboxSkip struct {
 //   - Fail-closed: хоп, который не материализовался, не ложится, и вместе с
 //     ним все, кто дозванивается через него, — владелец не уходит напрямую
 //     вместо хопа. То же с handshake_detour на узел этой вставки.
-//   - handshake_detour на узел, которого в его конфиге нет, убирается и называется
-//     в третьем результате.
+//   - handshake_detour у протокола, который его не знает, убирается и называется в
+//     третьем результате.
 //
 // Порядок: владелец, следом его новые хопы — как у релеев подписки.
 func materializePastedSingboxNodes(nodes []*ParsedNode) ([]PastedSingboxNode, []PastedSingboxSkip, []subscription.DroppedLink) {
