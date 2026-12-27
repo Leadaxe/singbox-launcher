@@ -435,7 +435,9 @@ func (m *modelCaller) do(ctx context.Context, method, endpoint, key string, data
 		req.Header.Set("Content-Type", "application/json")
 	}
 	req.Header.Set("User-Agent", m.userAgent)
-	req.Header.Set("Authorization", "Bearer "+key)
+	if key != "" { // a service without keys may refuse any
+		req.Header.Set("Authorization", "Bearer "+key)
+	}
 	resp, err := m.http.Do(req)
 	if err != nil {
 		return 0, nil, got.Load(), err

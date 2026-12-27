@@ -23,28 +23,29 @@ type ownPage struct {
 	innerPage
 	w *chatWindow
 
-	service  *widget.Select
-	address  *lineEntry
-	builtIn  *widget.Label // in place of address when it is not the person's
-	fixed    fyne.CanvasObject
-	plain    fyne.CanvasObject // the address has no encryption
-	warning  fyne.CanvasObject // of a custom address
-	key      *lineEntry
-	getKey   *fyne.Container
-	keyNote  *grayText
-	listLine *fyne.Container
-	models   *modelsView
-	via      *fynewidget.Switch // through the L×Box server
-	viaRow   fyne.CanvasObject
-	consent  fyne.CanvasObject
-	needs    *grayText // what is missing
-	check    *widget.Button
-	connect  *widget.Button
-	remove   *widget.Button
-	failed   *widget.Label
-	link     *linkView
-	refused  *fyne.Container // the models Connect found unfit
-	question *fyne.Container // about the L×Box server, under the check
+	service *widget.Select
+	address *lineEntry
+	builtIn *widget.Label // in place of address when it is not the person's
+	fixed   fyne.CanvasObject
+	// plain — the address has no encryption, warning — of a custom address; each
+	// with a key and without one.
+	plain, warning [2]fyne.CanvasObject
+	key            *lineEntry
+	getKey         *fyne.Container
+	keyNote        *grayText
+	listLine       *fyne.Container
+	models         *modelsView
+	via            *fynewidget.Switch // through the L×Box server
+	viaRow         fyne.CanvasObject
+	consent        fyne.CanvasObject
+	needs          *grayText // what is missing
+	check          *widget.Button
+	connect        *widget.Button
+	remove         *widget.Button
+	failed         *widget.Label
+	link           *linkView
+	refused        *fyne.Container // the models Connect found unfit
+	question       *fyne.Container // about the L×Box server, under the check
 
 	id string // of the service
 	// place — whom the key in the field is given to: with another one the field
@@ -55,7 +56,8 @@ type ownPage struct {
 	busy     bool // connecting or deleting
 	active   bool
 	attached bool // the model on the screen is connected
-	saved    bool // a key is saved for the place
+	saved    bool // something is saved for the place
+	keyless  bool // and there is no key in it
 	// connecting — the check was begun by Connect; anyway — some models did not
 	// pass it, the person decides; declined — "Not now".
 	connecting, anyway, declined bool
@@ -96,8 +98,8 @@ func newOwnPage(w *chatWindow) *ownPage {
 	warn := func(text string) fyne.CanvasObject {
 		return linkLine(theme.NewWarningThemedResource(theme.WarningIcon()), text, "")
 	}
-	p.plain = warn(locale.T("An http:// address: the key goes unencrypted"))
-	p.warning = warn(locale.T("The owner of this address sees your key and the conversation"))
+	p.plain = [2]fyne.CanvasObject{warn(locale.T("An http:// address: the key goes unencrypted")), warn(locale.T("An http:// address: the conversation goes unencrypted"))}
+	p.warning = [2]fyne.CanvasObject{warn(locale.T("The owner of this address sees your key and the conversation")), warn(locale.T("The owner of this address sees the conversation"))}
 	p.models = newModelsView(func() {
 		p.touched = true
 		p.outdated()
@@ -136,8 +138,8 @@ func newOwnPage(w *chatWindow) *ownPage {
 		newColumn(0, bold(locale.TN(1, "Service")), p.service),
 		newColumn(0, bold(locale.T("API address (URL)")), p.address, p.fixed,
 			hint(locale.T("Protocol: OpenAI-compatible"))),
-		p.plain,
-		p.warning,
+		p.plain[0], p.plain[1],
+		p.warning[0], p.warning[1],
 		newColumn(0, bold(locale.T("API key")), p.key, p.getKey, p.keyNote),
 		p.listLine,
 		p.models.content,
@@ -182,17 +184,28 @@ func (p *ownPage) fill(in chatcore.OwnInput, connected bool) {
 	p.key.SetText(in.Key)
 	p.via.SetChecked(in.ViaServer)
 	p.filling = false
-	p.saved = in.Key != ""
+	p.savedIs(in)
 	p.builtIn.SetText(in.Address)
 	setVisible(p.address, s.Custom)
 	setVisible(p.fixed, !s.Custom)
-	setVisible(p.warning, s.Custom)
 	p.fillGetKey(s)
 	p.models.checks = p.w.chat.OwnChecks(in)
 	p.models.fill(s, in.Models)
 	p.failed.Hide()
 	p.link.clear()
 	p.enable()
+}
+
+// savedIs — what is on the disk for the place: a key or a ready address without one.
+func (p *ownPage) savedIs(in chatcore.OwnInput) {
+	p.saved, p.keyless = in.Key != "" || in.Ready(), in.Key == ""
+	text := locale.T("Delete the key")
+	if p.keyless {
+		text = locale.T("Delete the address")
+	}
+	if p.remove.Text != text {
+		p.remove.SetText(text)
+	}
 }
 
 // fillGetKey — "Get a key" unfolds how to do it.
@@ -249,7 +262,7 @@ func (p *ownPage) settleAddress() {
 	}
 	saved, connected := p.w.chat.OwnFormOf(p.id, clean)
 	switch {
-	case saved.Key != "" && (p.place != "" || p.key.Text == ""):
+	case (saved.Key != "" || saved.Ready()) && (p.place != "" || p.key.Text == ""):
 		p.fill(saved, connected)
 	case p.place != "":
 		p.putText(p.key, "")
@@ -311,7 +324,7 @@ func (p *ownPage) keep() {
 		p.w.chat.KeepOwn(in)
 		if p.place != "" && in.Place() == p.place {
 			saved, _ := p.w.chat.OwnFormOf(p.id, in.Address)
-			p.saved = saved.Key != ""
+			p.savedIs(saved)
 		}
 	}
 }
@@ -337,19 +350,23 @@ func (p *ownPage) outdated() {
 
 func (p *ownPage) enable() {
 	in, free := p.input(), !p.busy && !p.link.running
-	custom := chatcore.OwnServiceOf(p.id).Custom
+	custom, noKey := chatcore.OwnServiceOf(p.id).Custom, chatcore.CleanKey(p.key.Text) == ""
 	needs := ""
 	switch {
 	case custom && strings.TrimSpace(p.address.Text) == "":
 		needs = locale.T("Enter the API address.")
 	case custom && chatcore.CleanAddress(p.address.Text) == "":
 		needs = locale.T("Enter an address like https://example.com/v1")
-	case chatcore.CleanKey(p.key.Text) == "":
+	case noKey && in.NeedsKey():
 		needs = locale.T("Enter the key to connect the model.")
 	case len(in.Queue(chatcore.LevelLow)) == 0:
 		needs = locale.T("Add at least one model to Low.")
 	}
-	setVisible(p.plain, custom && strings.HasPrefix(chatcore.CleanAddress(p.address.Text), "http://"))
+	plain := custom && strings.HasPrefix(chatcore.CleanAddress(p.address.Text), "http://")
+	for i, on := range []bool{!noKey, noKey} {
+		setVisible(p.plain[i], plain && on)
+		setVisible(p.warning[i], custom && on)
+	}
 	p.needs.SetText(needs)
 	setVisible(p.needs, needs != "")
 	onServer := in.ServerName() != ""
@@ -358,13 +375,16 @@ func (p *ownPage) enable() {
 	if onServer {
 		note = locale.T("The key stays on this device unless “Go through the L×Box server” is on. The conversation is kept on our server for 30 days.")
 	}
+	if noKey && !in.NeedsKey() {
+		note = locale.T("Leave empty if this address needs no key.") + " " + note
+	}
 	p.keyNote.SetText(note)
 	setEnabled(p.via, free)
 	setEnabled(p.service, free)
 	setEnabled(p.address, free)
 	setEnabled(p.key, free)
 	// A name typed in the field of Low and not entered counts too.
-	ready := needs == "" || len(in.Queue(chatcore.LevelLow)) == 0 && p.models.waits() && in.Key != "" && chatcore.CleanAddress(in.Address) != ""
+	ready := needs == "" || len(in.Queue(chatcore.LevelLow)) == 0 && p.models.waits() && !(noKey && in.NeedsKey()) && chatcore.CleanAddress(in.Address) != ""
 	setEnabled(p.check, ready && free)
 	setEnabled(p.connect, ready && free)
 	setEnabled(p.remove, free)
@@ -484,7 +504,7 @@ func listOf(in chatcore.OwnInput) string {
 func (p *ownPage) askList() {
 	in := p.input()
 	custom := chatcore.OwnServiceOf(p.id).Custom
-	if chatcore.CleanKey(in.Key) == "" || custom && chatcore.CleanAddress(in.Address) == "" || p.busy || listOf(in) == p.listOf {
+	if chatcore.CleanKey(in.Key) == "" && in.NeedsKey() || custom && chatcore.CleanAddress(in.Address) == "" || p.busy || listOf(in) == p.listOf {
 		return
 	}
 	p.dropList()
@@ -520,6 +540,9 @@ func (p *ownPage) showList(in chatcore.OwnInput, list chatcore.ModelList) {
 		}
 	case chatcore.ListKeyRefused:
 		icon, text = resultIcon(false), locale.T("The service did not accept the key.")
+		if chatcore.CleanKey(in.Key) == "" {
+			text = locale.T("This address needs a key.")
+		}
 	case chatcore.ListNoConnection:
 		icon, text = resultIcon(false), locale.Tf("No connection to %s.", in.Name())
 	default:
@@ -537,14 +560,19 @@ func (p *ownPage) showList(in chatcore.OwnInput, list chatcore.ModelList) {
 // askRemove deletes the key of the service on the screen, connected or not.
 func (p *ownPage) askRemove() {
 	in, connected := p.input(), p.attached
-	text := locale.T(removeKeyOffText) + " " + locale.T(lxBoxStaysText)
+	title, text := locale.T("Delete the key?"), locale.T(removeKeyOffText)+" "+locale.T(lxBoxStaysText)
+	if p.keyless {
+		title, text = locale.T("Delete the address?"), locale.T(removeAddressOffText)+" "+locale.T(lxBoxStaysText)
+	}
 	switch {
+	case !connected && p.keyless:
+		text = locale.T("The chat does not use this address, the conversation stays.")
 	case !connected:
 		text = locale.T("The chat does not use this key, the conversation stays.")
 	case p.w.chat.View().HasPromo:
 		text = locale.T("The chat will go on with the promo code, the conversation stays.")
 	}
-	p.w.ask(locale.T("Delete the key?"), text, locale.T("Delete"), true, func() {
+	p.w.ask(title, text, locale.T("Delete"), true, func() {
 		p.busy, p.touched = true, false // leaving must not bring the key back
 		p.enable()
 		p.w.background(func() bool { return p.w.chat.DeleteOwn(in) }, func(ok bool) {

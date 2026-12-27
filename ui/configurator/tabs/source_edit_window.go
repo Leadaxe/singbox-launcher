@@ -1012,6 +1012,13 @@ func showSourceEditWindowAt(
 	handshakeUI := newHandshakeBlock(win, presenter.GroupNowDirect, func(link *wizardmodels.NodeLink) {
 		scratch.HandshakeDetour = link
 		refreshHandshake()
+	}, func(on bool) {
+		if err := writeHandshakeWarmup(&scratch.Node, on); err != nil {
+			dialog.ShowError(err, win)
+			refreshHandshake()
+			return
+		}
+		afterFormWrite()
 	})
 	refreshHandshake = func() {
 		folderID := ""
@@ -1141,6 +1148,7 @@ func showSourceEditWindowAt(
 			detourBlock()
 			refreshHandshake()
 			settingsContent.Add(handshakeUI.content)
+			settingsContent.Add(handshakeUI.warmup)
 			// LxBox §578: исключение узла Tailscale из пресета `tailscale`
 			// (#filter читает skip_tailscale_presets).
 			if blk := skipPresetsBlock(m, nodeLink, &scratch.Node); blk != nil {

@@ -26,7 +26,17 @@ type HandshakeVerdict struct {
 	// Conflict — чего ещё ядро рядом с ним не примет (текст реестра); пусто —
 	// препятствий нет.
 	Conflict string
+	// Warmup — перед переходом на прямую линию ядро проводит на ней полное
+	// рукопожатие (handshake_detour_warmup, контракт 1.1.277): включено, пока в теле
+	// не false. WarmupMinCore — с какого ядра; WarmupOldCore — ядро старше или
+	// неизвестно: узел работает, но настройка до него не доходит.
+	Warmup        bool
+	WarmupMinCore string
+	WarmupOldCore bool
 }
+
+// HandshakeWarmupField — ключ тела узла, см. HandshakeVerdict.Warmup.
+const HandshakeWarmupField = "handshake_detour_warmup"
 
 // JudgeHandshake судит тело узла. detour — узел подключается через другой сервер
 // (своя ссылка или общая у папки), coreVersion — ядро, которое исполнит конфиг.
@@ -52,6 +62,10 @@ func JudgeHandshake(raw []byte, detour bool, coreVersion string) HandshakeVerdic
 	v.Applies, v.MinCore, v.Detour = true, field.MinCore, detour
 	coreVersion = strings.TrimSpace(coreVersion)
 	v.OldCore = coreVersion == "" || !nodeflow.CoreAtLeast(coreVersion, field.MinCore)
+	if f, ok := reg.Field(scheme, HandshakeWarmupField); ok {
+		v.Warmup, v.WarmupMinCore = body[HandshakeWarmupField] != false, f.MinCore
+		v.WarmupOldCore = coreVersion == "" || !nodeflow.CoreAtLeast(coreVersion, f.MinCore)
+	}
 	delete(body, buildDetourField) // о нём говорит Detour
 	body[buildHandshakeDetourField] = "-"
 	if c := reg.ManagedConflict(scheme, buildHandshakeDetourField, body, nodeflow.CoreReached(coreVersion)); c != nil {

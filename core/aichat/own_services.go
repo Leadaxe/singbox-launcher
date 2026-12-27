@@ -231,8 +231,14 @@ func (o ownModel) models(l Level) []string {
 	return o.service().Models[l]
 }
 
+// needsKey — a custom address may take no key: a model on this computer, a gateway
+// of an own network. The L×Box server asks known services only, and they do.
+func (o ownModel) needsKey() bool { return !o.service().Custom || o.serverAsks() }
+
 // ready — there is whom to ask and with what key.
-func (o ownModel) ready() bool { return o.Key != "" && o.base() != "" && len(o.models(LevelLow)) > 0 }
+func (o ownModel) ready() bool {
+	return (o.Key != "" || !o.needsKey()) && o.base() != "" && len(o.models(LevelLow)) > 0
+}
 
 // sameWay — the same address, key and queues: a queue that has gone some way
 // may go on.
@@ -380,8 +386,9 @@ func (d *deviceState) savedOwn(place string) *ownModel {
 func (d *deviceState) dropOwn(place string) {
 	var left []ownModel
 	for _, o := range d.OwnKept {
-		// An address without a key is remembered only while it is the last one.
-		if o.place() != place && (o.Key != "" || !o.service().Custom) {
+		// An address with neither a key nor a model is remembered only while it is
+		// the last one.
+		if o.place() != place && (o.Key != "" || !o.service().Custom || o.ready()) {
 			left = append(left, o)
 		}
 	}

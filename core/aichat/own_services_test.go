@@ -134,9 +134,8 @@ func TestOwnKeysStayWithTheirServices(t *testing.T) {
 	}
 	c.KeepOwn(in)
 	c.CheckLink(&in, func(LinkCheck) {})
-	c.ListModels(context.Background(), in)
 	if _, _, journal := custom.take(); journal != "" {
-		t.Fatalf("without a key: %s", journal)
+		t.Fatalf("without a model: %s", journal)
 	}
 
 	// The list: on the path of the API when the entered one has none.
@@ -410,5 +409,73 @@ func TestFieldsOfGeminiStayWithGemini(t *testing.T) {
 		if !reflect.DeepEqual(request["body"], parse(whole)) {
 			t.Errorf("%q: the request of the server was changed", queue)
 		}
+	}
+}
+
+// TestCustomAddressWithoutKey — a custom address works without a key: the list, the
+// check and a step go to it with no Authorization at all; it is kept over a
+// restart and beside another service and is deleted as a key is. Google and an
+// address asked through the L×Box server still need a key.
+func TestCustomAddressWithoutKey(t *testing.T) {
+	custom := &customService{list: func(w http.ResponseWriter, _ string) { _, _ = w.Write([]byte(`{"data":[{"id":"local"}]}`)) }}
+	stand := httptest.NewServer(custom)
+	defer stand.Close()
+	server, dir := &ownServers{real: &http.Transport{DisableKeepAlives: true}, direct: "http://127.0.0.1"}, t.TempDir()
+	start := func() *Controller {
+		c := New(Options{API: &fakeAPI{state: []byte(`{}`)}, Layout: paths.Layout{Data: paths.DataDir(dir)}, Transport: server,
+			Host: Host{Version: "test", Locale: func() string { return "en" }}})
+		t.Cleanup(c.Close)
+		c.Load()
+		return c
+	}
+	models := map[Level][]string{LevelLow: {"local"}}
+	in := OwnInput{Service: ServiceCustom, Address: stand.URL + "/v1", Models: models}
+	for _, x := range []struct {
+		in    OwnInput
+		ready bool
+	}{
+		{in, true}, {OwnInput{Service: ServiceGoogle}, false}, {OwnInput{Service: ServiceCustom, Address: in.Address}, false},
+		{OwnInput{Service: ServiceCustom, Address: "https://api.openai.com/v1", Models: models, ViaServer: true}, false},
+	} {
+		if x.in.Ready() != x.ready {
+			t.Errorf("ready %+v: %v", x.in, x.in.Ready())
+		}
+	}
+	noKey := func(what string, wantAsked int) {
+		t.Helper()
+		asked, _, journal := custom.take()
+		if len(asked) != wantAsked || journal == "" || strings.Contains(journal, "Bearer") {
+			t.Errorf("%s: asked %q, journal:\n%s", what, asked, journal)
+		}
+	}
+	c := start()
+	if list := c.ListModels(context.Background(), in); list.State != ListReceived || len(list.Models) != 1 {
+		t.Errorf("the list: %+v", list)
+	}
+	noKey("the list", 0)
+	server.script(modelAsk("m1"), `{"v":1,"check":{"model":"local","tools":true}}`)
+	if check := c.CheckLink(&in, func(LinkCheck) {}); check.Model == nil || check.Model.State != ModelAnswers {
+		t.Errorf("the check: %+v", check.Model)
+	}
+	noKey("the check", 1)
+	if r := c.ConnectOwn(in); !r.OK {
+		t.Fatalf("connection: %+v", r)
+	}
+	c.KeepOwn(OwnInput{Service: ServiceGoogle, Key: testOwnKey})
+	c.Close()
+	c = start()
+	if got, connected := c.OwnForm(); !connected || got.Address != in.Address || got.Key != "" || !got.Ready() {
+		t.Fatalf("after a restart: %+v %v", got, connected)
+	}
+	google, _ := c.OwnFormOf(ServiceGoogle, "")
+	if r := c.ConnectOwn(google); !r.OK {
+		t.Fatalf("Google: %+v", r)
+	}
+	c.KeepOwn(OwnInput{Service: ServiceCustom, Address: "http://localhost:1"})
+	if got, _ := c.OwnFormOf(ServiceCustom, stand.URL); !got.Ready() {
+		t.Errorf("the address without a key is forgotten beside others: %+v", got)
+	}
+	if !c.DeleteOwn(in) || c.DeleteOwn(in) {
+		t.Error("the address without a key was not deleted once")
 	}
 }

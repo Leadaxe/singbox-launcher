@@ -144,14 +144,15 @@ conversation.
 
 - **Service.** **Google** is filled in: the address and the models are there, only the key is needed, and **Get a key**
   tells how to make one. **Custom address** is any service with an API of the OpenAI format: OpenRouter, a proxy of your
-  own, a model on your computer. The owner of that address sees your key and the conversation.
+  own, a model on your computer. The owner of that address sees your key and the conversation. If the address needs no
+  key, leave the key empty.
 - **How to turn it on.** In the chat window: **Connect your own model**. What you
   enter is saved by itself; the chat uses it after **Connect**. With a promo code already entered, the choice between the
   two is at the top of the chat settings, and the conversations stay.
 - **The key belongs to its address.** Choose another service or enter another host, and the key field is empty. Come back,
   and its key is there again. A key is never sent to the address of another service.
 - **Models.** Each level, **Low**, **Medium** and **High**, has a list of its own; **Low** needs at least one model, the
-  others may be empty. When the address and the key are entered, the launcher asks the service for its models. Choose from
+  others may be empty. When the address and the key are entered (without a key — the address alone), the launcher asks the service for its models. Choose from
   the list or type a name. The model needs a context window of at least 128K tokens and must be able to call functions.
   **Restore defaults** brings back the models of Google.
 - **Go through the L×Box server** is off until you turn it on. With it on, the launcher passes the key to the L×Box server

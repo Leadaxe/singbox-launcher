@@ -9,6 +9,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core"
+	"singbox-launcher/core/config"
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/fynewidget"
@@ -36,6 +37,10 @@ const (
 	handshakeCoreOldRCText    = "Needs core %s or newer. Installed: %s."
 	handshakeCoreMachineText  = "Needs core 1.15. Install it on the machine yourself."
 	handshakeUntilThenText    = "Until then this server is left out of the VPN."
+
+	warmupTitleText   = "Warm up the direct connection"
+	warmupHintText    = "Before traffic goes directly, the core makes a full connection to WARP. Turn off if WARP opens slowly."
+	warmupCoreAnyText = "Needs core %s or newer."
 )
 
 // handshakeNote — текст под строкой: что будет с сервером. enabled — можно ли
@@ -79,16 +84,21 @@ func handshakeNote(r wizardbusiness.HandshakeRow) (text string, imp widget.Impor
 
 type handshakeBlock struct {
 	content *fynewidget.SettingsRow
-	picker  *treepick.Picker
-	none    string
-	row     wizardbusiness.HandshakeRow
+	// warmup — «Warm up the direct connection», видна при выбранном jump-сервере.
+	warmup   *fynewidget.SettingsRow
+	warmupOn *fynewidget.Switch
+	filling  bool
+	picker   *treepick.Picker
+	none     string
+	row      wizardbusiness.HandshakeRow
 	// directNow — выбран ли сейчас в группе Direct; ходит в ядро.
 	directNow func(group string) bool
 	asked     int
 }
 
-// newHandshakeBlock — onPick получает выбранную ссылку (nil — «нет»).
-func newHandshakeBlock(win fyne.Window, directNow func(group string) bool, onPick func(*wizardmodels.NodeLink)) *handshakeBlock {
+// newHandshakeBlock — onPick получает выбранную ссылку (nil — «нет»), onWarmup —
+// новое положение прогрева.
+func newHandshakeBlock(win fyne.Window, directNow func(group string) bool, onPick func(*wizardmodels.NodeLink), onWarmup func(on bool)) *handshakeBlock {
 	b := &handshakeBlock{none: locale.T("(none)"), directNow: directNow}
 	b.picker = newDetourTreePicker(win, b.none)
 	b.picker.Title = locale.T(handshakeTitleText)
@@ -100,6 +110,12 @@ func newHandshakeBlock(win fyne.Window, directNow func(group string) bool, onPic
 		}
 		onPick(link)
 	}
+	b.warmup, b.warmupOn = fynewidget.NewSwitchRow(locale.T(warmupTitleText), locale.T(warmupHintText), func(on bool) {
+		if !b.filling {
+			onWarmup(on)
+		}
+	})
+	b.warmup.Hide()
 	b.content = sourceFieldRow(locale.T(handshakeTitleText), b.picker.Widget())
 	help := fynewidget.NewIconButton(icons.Help, locale.T("What it is and when it helps"), func() {
 		name := "handshake-detour.md"
@@ -115,10 +131,53 @@ func newHandshakeBlock(win fyne.Window, directNow func(group string) bool, onPic
 	return b
 }
 
+// showWarmup — без jump-сервера прогрев ни на что не влияет, и строки нет; ядру,
+// которое ключа не знает, сборка его не пишет, и переключать нечего.
+func (b *handshakeBlock) showWarmup(r wizardbusiness.HandshakeRow) {
+	if !r.Applies || !r.Set || r.WarmupMinCore == "" {
+		b.warmup.Hide()
+		return
+	}
+	b.filling = true
+	b.warmupOn.SetChecked(r.Warmup)
+	b.filling = false
+	note := locale.T(warmupHintText)
+	if r.WarmupOldCore {
+		note = locale.Tf(warmupCoreAnyText, r.WarmupMinCore)
+		if r.Core != "" {
+			note = locale.Tf(handshakeCoreOldRCText, r.WarmupMinCore, r.Core)
+		}
+	}
+	b.warmup.SetNote(note)
+	if r.WarmupOldCore {
+		b.warmupOn.Disable()
+	} else {
+		b.warmupOn.Enable()
+	}
+	b.warmup.SetEnabled(!r.WarmupOldCore)
+	b.warmup.Show()
+}
+
+// writeHandshakeWarmup — прогрев в теле узла: включён — ключа нет, это умолчание
+// ядра; выключен — false.
+func writeHandshakeWarmup(node *wizardmodels.Node, on bool) error {
+	scheme, ob := nodeFormBodyOf(node)
+	if ob == nil {
+		return nil
+	}
+	if on {
+		delete(ob, config.HandshakeWarmupField)
+	} else {
+		ob[config.HandshakeWarmupField] = false
+	}
+	return writeNodeFormBody(node, scheme, ob)
+}
+
 // show — вид под новое состояние узла. false — у протокола такой настройки нет.
 func (b *handshakeBlock) show(r wizardbusiness.HandshakeRow) bool {
 	b.row = r
 	b.asked++
+	b.showWarmup(r)
 	if !r.Applies {
 		b.content.Hide()
 		return false
