@@ -352,6 +352,31 @@ func (ui *UIService) ShowMainWindowOrFocusWizard() {
 	})
 }
 
+// RaiseCoveredWizards поднимает Конфигураторы, которые закрыло главное окно, вместе
+// с их окнами правки. macOS при возвращении в программу поднимает только то окно, на
+// которое нажали, а Конфигуратор меньше главного: он остаётся под ним, и кажется,
+// что он закрылся. Конфигуратор этого компьютера — последним, он сверху.
+func (ui *UIService) RaiseCoveredWizards(covered func(w, by fyne.Window) bool) {
+	if ui == nil || ui.MainWindow == nil {
+		return
+	}
+	raise := func(e WizardWindowEntry) {
+		if e.Window == nil || !covered(e.Window, ui.MainWindow) {
+			return
+		}
+		e.Window.RequestFocus()
+		if e.FocusChildWindows != nil {
+			e.FocusChildWindows()
+		}
+	}
+	for key, e := range ui.wizardWindows {
+		if key != wizardWindowKeyLocal {
+			raise(e)
+		}
+	}
+	raise(ui.wizardWindows[wizardWindowKeyLocal])
+}
+
 // UpdateUI updates all UI elements based on the current application state.
 func (ui *UIService) UpdateUI() {
 	fyne.Do(func() {
