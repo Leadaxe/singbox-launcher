@@ -1,5 +1,5 @@
 {
-  "_": "false доходит до ядра, которое ключ знает, и у узла без handshake_detour тоже.",
+  "_": "false доходит до ядра, которое ключ знает, и у узла без handshake_detour тоже; true остаётся true, незаданный ключ не появляется.",
   "core": "1.15.0-lx.1-rc.14",
   "sources": [
     {
@@ -35,6 +35,37 @@
         "profile": "cloudflare",
         "vhttp": "h3",
         "handshake_detour_warmup": false
+      }
+    },
+    {
+      "kind": "server",
+      "tag": "on",
+      "enabled": true,
+      "body": {
+        "type": "masque",
+        "server": "162.159.199.1",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2/32",
+        "profile": "cloudflare",
+        "vhttp": "h3",
+        "handshake_detour_warmup": true
+      }
+    },
+    {
+      "kind": "server",
+      "tag": "unset",
+      "enabled": true,
+      "body": {
+        "type": "masque",
+        "server": "162.159.199.2",
+        "server_port": 443,
+        "private_key": "cHJpdmF0ZS1rZXk=",
+        "public_key": "cHVibGljLWtleQ==",
+        "ip": "172.16.0.2/32",
+        "profile": "cloudflare",
+        "vhttp": "h3"
       }
     },
     {

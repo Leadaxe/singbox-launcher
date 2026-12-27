@@ -11,6 +11,14 @@
     "plain": {
       "type": "masque-client",
       "handshake_detour_warmup": false
+    },
+    "on": {
+      "type": "masque-client",
+      "handshake_detour_warmup": true
+    },
+    "unset": {
+      "type": "masque-client",
+      "handshake_detour_warmup": null
     }
   },
   "left_out": [],
