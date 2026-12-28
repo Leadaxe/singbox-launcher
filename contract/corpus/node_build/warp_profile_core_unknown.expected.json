@@ -3,6 +3,10 @@
     "on": {
       "type": "wireguard",
       "profile": null
+    },
+    "body": {
+      "type": "wireguard",
+      "profile": null
     }
   },
   "left_out": [],
