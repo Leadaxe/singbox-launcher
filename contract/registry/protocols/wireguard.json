@@ -2625,6 +2625,7 @@
             "c": {
               "arg": "none",
               "since": {
+                "1.14": "1.14.11-lx.62",
                 "1.15": "1.15.0-lx.1-rc.13"
               }
             },
@@ -2678,7 +2679,7 @@
         },
         "desc_en": "First custom junk packet.",
         "desc_ru": "Первый пользовательский мусорный пакет.",
-        "impl": "AmneziaWG, встроено в корень endpoint'а плоско (option/wireguard_awg.go). Без сборки с with_awg ЛЮБОЕ заданное поле = ошибка старта «AmneziaWG (awg) support is not included in this build». Конфликтует с маскировкой (id/ip/ib) — «masquerade conflicts with an explicit i1» (sing-box-lx transport/wireguard/masque_awg.go masqueI1). line_tags (контракт 1.1.271): строка из тегов <имя аргумент>. Ядра до 1.14.11-lx.61 включительно читают её только при запуске устройства, `sing-box check` о ней молчит, и одна негодная строка роняет весь VPN. Словарь — wireguard-go форка (device/obf*.go) и transport/wireguard/awg_template.go линии 1.15. Пакеты I1–I5 сервер не читает, связь без строки есть."
+        "impl": "AmneziaWG, встроено в корень endpoint'а плоско (option/wireguard_awg.go). Без сборки с with_awg ЛЮБОЕ заданное поле = ошибка старта «AmneziaWG (awg) support is not included in this build». Конфликтует с маскировкой (id/ip/ib) — «masquerade conflicts with an explicit i1» (sing-box-lx transport/wireguard/masque_awg.go masqueI1). line_tags (контракт 1.1.271): строка из тегов <имя аргумент>. Ядра до 1.14.11-lx.61 включительно читают её только при запуске устройства, `sing-box check` о ней молчит, и одна негодная строка роняет весь VPN. С 1.14.11-lx.62 (SPEC 207, 209 ядра) негодную строку называет и `check`, а тег <c> известен (контракт 1.1.279). Словарь — wireguard-go форка (device/obf*.go) и transport/wireguard/awg_template.go линии 1.15. Пакеты I1–I5 сервер не читает, связь без строки есть."
       },
       "i2": {
         "type": "string",
@@ -2690,6 +2691,7 @@
             "c": {
               "arg": "none",
               "since": {
+                "1.14": "1.14.11-lx.62",
                 "1.15": "1.15.0-lx.1-rc.13"
               }
             },
@@ -2735,7 +2737,7 @@
         },
         "desc_en": "Second custom junk packet.",
         "desc_ru": "Второй пользовательский мусорный пакет.",
-        "impl": "AmneziaWG, встроено в корень endpoint'а плоско (option/wireguard_awg.go). Без сборки с with_awg ЛЮБОЕ заданное поле = ошибка старта «AmneziaWG (awg) support is not included in this build». Конфликтует с ip=sip — «sip masquerade fills i2» (sing-box-lx transport/wireguard/device_awg.go awgIpcLines). line_tags (контракт 1.1.271): строка из тегов <имя аргумент>. Ядра до 1.14.11-lx.61 включительно читают её только при запуске устройства, `sing-box check` о ней молчит, и одна негодная строка роняет весь VPN. Словарь — wireguard-go форка (device/obf*.go) и transport/wireguard/awg_template.go линии 1.15. Пакеты I1–I5 сервер не читает, связь без строки есть."
+        "impl": "AmneziaWG, встроено в корень endpoint'а плоско (option/wireguard_awg.go). Без сборки с with_awg ЛЮБОЕ заданное поле = ошибка старта «AmneziaWG (awg) support is not included in this build». Конфликтует с ip=sip — «sip masquerade fills i2» (sing-box-lx transport/wireguard/device_awg.go awgIpcLines). line_tags (контракт 1.1.271): строка из тегов <имя аргумент>. Ядра до 1.14.11-lx.61 включительно читают её только при запуске устройства, `sing-box check` о ней молчит, и одна негодная строка роняет весь VPN. С 1.14.11-lx.62 (SPEC 207, 209 ядра) негодную строку называет и `check`, а тег <c> известен (контракт 1.1.279). Словарь — wireguard-go форка (device/obf*.go) и transport/wireguard/awg_template.go линии 1.15. Пакеты I1–I5 сервер не читает, связь без строки есть."
       },
       "i3": {
         "type": "string",
@@ -2747,6 +2749,7 @@
             "c": {
               "arg": "none",
               "since": {
+                "1.14": "1.14.11-lx.62",
                 "1.15": "1.15.0-lx.1-rc.13"
               }
             },
@@ -2786,7 +2789,7 @@
         },
         "desc_en": "Third custom junk packet.",
         "desc_ru": "Третий пользовательский мусорный пакет.",
-        "impl": "AmneziaWG, встроено в корень endpoint'а плоско (option/wireguard_awg.go). Без сборки с with_awg ЛЮБОЕ заданное поле = ошибка старта «AmneziaWG (awg) support is not included in this build». line_tags (контракт 1.1.271): строка из тегов <имя аргумент>. Ядра до 1.14.11-lx.61 включительно читают её только при запуске устройства, `sing-box check` о ней молчит, и одна негодная строка роняет весь VPN. Словарь — wireguard-go форка (device/obf*.go) и transport/wireguard/awg_template.go линии 1.15. Пакеты I1–I5 сервер не читает, связь без строки есть."
+        "impl": "AmneziaWG, встроено в корень endpoint'а плоско (option/wireguard_awg.go). Без сборки с with_awg ЛЮБОЕ заданное поле = ошибка старта «AmneziaWG (awg) support is not included in this build». line_tags (контракт 1.1.271): строка из тегов <имя аргумент>. Ядра до 1.14.11-lx.61 включительно читают её только при запуске устройства, `sing-box check` о ней молчит, и одна негодная строка роняет весь VPN. С 1.14.11-lx.62 (SPEC 207, 209 ядра) негодную строку называет и `check`, а тег <c> известен (контракт 1.1.279). Словарь — wireguard-go форка (device/obf*.go) и transport/wireguard/awg_template.go линии 1.15. Пакеты I1–I5 сервер не читает, связь без строки есть."
       },
       "i4": {
         "type": "string",
@@ -2798,6 +2801,7 @@
             "c": {
               "arg": "none",
               "since": {
+                "1.14": "1.14.11-lx.62",
                 "1.15": "1.15.0-lx.1-rc.13"
               }
             },
@@ -2837,7 +2841,7 @@
         },
         "desc_en": "Fourth custom junk packet.",
         "desc_ru": "Четвёртый пользовательский мусорный пакет.",
-        "impl": "AmneziaWG, встроено в корень endpoint'а плоско (option/wireguard_awg.go). Без сборки с with_awg ЛЮБОЕ заданное поле = ошибка старта «AmneziaWG (awg) support is not included in this build». line_tags (контракт 1.1.271): строка из тегов <имя аргумент>. Ядра до 1.14.11-lx.61 включительно читают её только при запуске устройства, `sing-box check` о ней молчит, и одна негодная строка роняет весь VPN. Словарь — wireguard-go форка (device/obf*.go) и transport/wireguard/awg_template.go линии 1.15. Пакеты I1–I5 сервер не читает, связь без строки есть."
+        "impl": "AmneziaWG, встроено в корень endpoint'а плоско (option/wireguard_awg.go). Без сборки с with_awg ЛЮБОЕ заданное поле = ошибка старта «AmneziaWG (awg) support is not included in this build». line_tags (контракт 1.1.271): строка из тегов <имя аргумент>. Ядра до 1.14.11-lx.61 включительно читают её только при запуске устройства, `sing-box check` о ней молчит, и одна негодная строка роняет весь VPN. С 1.14.11-lx.62 (SPEC 207, 209 ядра) негодную строку называет и `check`, а тег <c> известен (контракт 1.1.279). Словарь — wireguard-go форка (device/obf*.go) и transport/wireguard/awg_template.go линии 1.15. Пакеты I1–I5 сервер не читает, связь без строки есть."
       },
       "i5": {
         "type": "string",
@@ -2849,6 +2853,7 @@
             "c": {
               "arg": "none",
               "since": {
+                "1.14": "1.14.11-lx.62",
                 "1.15": "1.15.0-lx.1-rc.13"
               }
             },
@@ -2888,7 +2893,7 @@
         },
         "desc_en": "Fifth custom junk packet.",
         "desc_ru": "Пятый пользовательский мусорный пакет.",
-        "impl": "AmneziaWG, встроено в корень endpoint'а плоско (option/wireguard_awg.go). Без сборки с with_awg ЛЮБОЕ заданное поле = ошибка старта «AmneziaWG (awg) support is not included in this build». line_tags (контракт 1.1.271): строка из тегов <имя аргумент>. Ядра до 1.14.11-lx.61 включительно читают её только при запуске устройства, `sing-box check` о ней молчит, и одна негодная строка роняет весь VPN. Словарь — wireguard-go форка (device/obf*.go) и transport/wireguard/awg_template.go линии 1.15. Пакеты I1–I5 сервер не читает, связь без строки есть."
+        "impl": "AmneziaWG, встроено в корень endpoint'а плоско (option/wireguard_awg.go). Без сборки с with_awg ЛЮБОЕ заданное поле = ошибка старта «AmneziaWG (awg) support is not included in this build». line_tags (контракт 1.1.271): строка из тегов <имя аргумент>. Ядра до 1.14.11-lx.61 включительно читают её только при запуске устройства, `sing-box check` о ней молчит, и одна негодная строка роняет весь VPN. С 1.14.11-lx.62 (SPEC 207, 209 ядра) негодную строку называет и `check`, а тег <c> известен (контракт 1.1.279). Словарь — wireguard-go форка (device/obf*.go) и transport/wireguard/awg_template.go линии 1.15. Пакеты I1–I5 сервер не читает, связь без строки есть."
       },
       "id": {
         "type": "string",
