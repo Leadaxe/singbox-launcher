@@ -12512,5 +12512,5 @@ WARP: некоторые сети обрывают соединение, нач�
    AmneziaWG (S1–S4, H1–H4), которых WARP не понимает.»; «Not available: needs VPN core … or
    newer.» / «Недоступно: нужно ядро VPN … или новее.»
 
-Кейсы: `node_build/warp_profile_core_rc15`, `_core_rc14`, `_core_unknown`. Ядра с ключом ещё нет:
-граница взята у сессии ядра, на выпущенном ядре не проверена.
+Кейсы: `node_build/warp_profile_core_rc15`, `_core_rc14`, `_core_unknown`. Граница
+проверена на вышедшем `1.15.0-lx.1-rc.15`: оно ключ принимает, rc.14 — нет.
