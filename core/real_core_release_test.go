@@ -28,6 +28,7 @@ import (
 	"singbox-launcher/core/build"
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/configtypes"
+	"singbox-launcher/core/config/nodeflow"
 	"singbox-launcher/core/config/subscription"
 	"singbox-launcher/core/services"
 	"singbox-launcher/core/state"
@@ -375,7 +376,9 @@ func checksSame(t *testing.T, previous, next string) {
 	_, wasNew := parseNewLine(previous)
 	_, isNew := parseNewLine(next)
 	otherLine := wasNew != isNew
-	// Broken nodes 1.14 found out only at the start, 1.15 names them in check: the
+	// 1.14.11-lx.62 checks the keys of AmneziaWG in check and knows the tag <c>.
+	otherAWG := !wasNew && !nodeflow.CoreAtLeast(previous, "1.14.11-lx.62")
+	// Broken nodes 1.14 before lx.62 found out only at the start, 1.15 names them in check: the
 	// build switches such a node off by the answer of the core. A jump server is not
 	// in the config of one node.
 	strict := regexp.MustCompile(`invalid key length|h1 and h2 must not overlap|handshake_detour: unknown outbound`)
@@ -410,7 +413,7 @@ func checksSame(t *testing.T, previous, next string) {
 		}
 		switch {
 		case a[0] == a[1]:
-		case a[0] == "" && otherLine && strict.MatchString(a[1]):
+		case a[0] == "" && (otherLine || otherAWG) && strict.MatchString(a[1]):
 			t.Logf("the new core names it earlier, %s: %s", nodes[i].name, a[1])
 		case a[0] == "":
 			t.Errorf("only the new core rejects %s: %s\n%s", nodes[i].name, a[1], nodes[i].body)
@@ -472,7 +475,7 @@ func checksSame(t *testing.T, previous, next string) {
 	if rejected[0] != rejected[1] {
 		t.Error("the cores reject different nodes")
 	}
-	if !otherLine && configs[0] != configs[1] {
+	if !otherLine && !otherAWG && configs[0] != configs[1] {
 		t.Error("the configs for the two cores differ")
 	}
 }
