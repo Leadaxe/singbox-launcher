@@ -143,7 +143,7 @@ Subscriptions, servers, rules and DNS settings move between the phone and the co
 
 ### System integration
 
-- **System tray** — start / stop, proxy switcher (when Clash API is on), open main window, exit. Active outbound mirrored in the tray.
+- **System tray** — start / stop, proxy switcher (when Clash API is on), open main window, exit. Active outbound mirrored in the tray. On Windows the left button opens the window, the right one the menu.
 - **Keyboard shortcuts** — `⌘R` / `Ctrl+R` reconnect (kill sing-box for restart), `⌘U` / `Ctrl+U` update subscriptions, `⌘P` / `Ctrl+P` ping all proxies.
 - **CLI flags** — `-start` (auto-start VPN on launch), `-tray` (start minimized to tray), `-paths`, `-purge-data`, `-autostart=on|off` ([all flags](#command-line-flags)). Useful for autostart, system services, and headless deployment.
 - **Auto-loaders** — proxy list restored on every sing-box start; active outbound persists across restarts.

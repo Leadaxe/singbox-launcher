@@ -147,7 +147,7 @@
 
 ### Системная интеграция
 
-- **System tray** — start / stop, переключатель прокси (когда Clash API on), открыть главное окно, выход. Активный outbound отражается в трее.
+- **System tray** — start / stop, переключатель прокси (когда Clash API on), открыть главное окно, выход. Активный outbound отражается в трее. В Windows левая кнопка открывает окно, правая — меню.
 - **Keyboard shortcuts** — `⌘R` / `Ctrl+R` reconnect (kill sing-box для restart), `⌘U` / `Ctrl+U` обновить подписки, `⌘P` / `Ctrl+P` пинг всех прокси.
 - **CLI флаги** — `-start` (auto-start VPN при запуске), `-tray` (старт минимизированным в трей), `-paths`, `-purge-data`, `-autostart=on|off` ([все флаги](#флаги-командной-строки)). Удобно для автозапуска, system services, headless deployment.
 - **Auto-loaders** — список прокси восстанавливается при каждом старте sing-box; активный outbound сохраняется между перезапусками.

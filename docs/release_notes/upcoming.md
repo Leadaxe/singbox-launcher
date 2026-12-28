@@ -11,6 +11,7 @@
 - **A folder or a subscription shown as one group can be the target of a rule and of a DNS server.** In the target window its row is picked like any other, the arrow on the left opens the servers of the folder. If you turn the group off or delete the folder while a rule, a DNS server or Default direction uses the group, the launcher asks where to send that traffic.
 - **The target window is easier to read:** headings stand to the left of what can be picked, block-out, reject and drop share one line, and a subscription has an icon of its own.
 - **macOS: the Configurator no longer gets lost behind the main window.** It opens a step lower and to the side, and when you return to the launcher from another program it comes to the front if the main window covers it.
+- **Windows: a left click on the tray icon opens the launcher window,** the menu is on the right button. The left button used to open the menu too. **Open** in the menu now also brings back a minimized window.
 
 ### Technical / Internal
 - `PATCH /state/servers` takes `warp_profile` (`true`, `false`, `null`); the answer has `warnings` when it is saved but will not work.
@@ -27,6 +28,7 @@
 - **Папку или подписку, показанную одной группой, можно выбрать целью правила и DNS-сервера.** В окне выбора её строка нажимается, как любая другая, а стрелка слева раскрывает серверы папки. Если выключить группу или удалить папку, когда на группу ведёт правило, DNS-сервер или Default direction, лаунчер спросит, куда направить этот трафик.
 - **Окно выбора цели легче читать:** заголовки стоят левее того, что можно выбрать, block-out, reject и drop собраны в одну строку, а у подписки свой значок.
 - **macOS: Конфигуратор больше не теряется за главным окном.** Он открывается ступенькой ниже и в стороне, а при возвращении в лаунчер из другой программы встаёт вперёд, если главное окно его закрыло.
+- **Windows: левая кнопка на значке возле часов открывает окно лаунчера,** меню — на правой. Раньше меню открывали обе. Пункт меню «Открыть» теперь разворачивает и свёрнутое окно.
 
 ### Техническое / Внутреннее
 - `PATCH /state/servers` принимает `warp_profile` (`true`, `false`, `null`); в ответе есть `warnings`, если он сохранён, но не подействует.
