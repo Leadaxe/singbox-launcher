@@ -31,6 +31,10 @@
     "not-warp": {
       "type": "wireguard",
       "profile": null
+    },
+    "headers-body": {
+      "type": "wireguard",
+      "profile": null
     }
   },
   "left_out": [],
