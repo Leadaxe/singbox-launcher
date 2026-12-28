@@ -59,14 +59,12 @@ func JudgeWarpProfile(raw []byte, chosen *bool, coreVersion string) WarpProfileV
 	return v
 }
 
-// withWarpProfile — тело для сборки. Не выбирал — тело как есть; ядру, которое
+// withWarpProfile — тело для сборки. Не выбирал — тело как есть, но с чужими
+// заголовками ключ снимается и тогда, как в L×Box; ядру, которое
 // ключа не знает, его не пишет общий гейт (min_core реестра).
 func withWarpProfile(raw json.RawMessage, chosen *bool) json.RawMessage {
-	if chosen == nil && !warpProfileDefault {
-		return raw
-	}
 	v := JudgeWarpProfile(raw, chosen, "")
-	if !v.Applies {
+	if !v.Applies || chosen == nil && !warpProfileDefault && !v.ForeignHeaders {
 		return raw
 	}
 	obj, err := decodeOrderedJSONObject(raw)
