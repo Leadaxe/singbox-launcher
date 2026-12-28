@@ -4,7 +4,7 @@
 
 ## EN
 ### Highlights
-- **Core `sing-box-lx 1.14.11-lx.62`** (was lx.61). A chain of two WireGuard or AmneziaWG servers no longer takes about 15 seconds to answer after a pause if the sleep of idle servers is on. AmneziaWG servers with the `<c>` counter in `i1`–`i5` keep that line on core 1.14 too. The check of the config finds an error in an AmneziaWG server and names it. On OpenWrt the installer no longer unpacks the core into RAM.
+- **Core `sing-box-lx 1.14.11-lx.62`** (was lx.61). **Address check** on core 1.14 now also names the rule set the rule fired by and the other rule sets that hold the site. AmneziaWG servers with the `<c>` counter in `i1`–`i5` keep that line on core 1.14 too. The check of the config finds an error in an AmneziaWG server and names it. On OpenWrt the installer no longer unpacks the core into RAM.
 - **WARP over WireGuard: the official format, a switch in the server window.** With it the server connects the way the Cloudflare app does. Off by default; needs core `1.15.0-lx.1-rc.15` or newer, on an older one the switch is inactive and says so. If WARP does not connect, turn it off.
 - **A MASQUE server written in the form of core 1.15** (`"type": "masque-client"`) is accepted: paste its JSON, a whole config or a subscription. It is kept as written. A core older than `1.15.0-lx.1-rc.6` does not know this type: the server is left out, the rest works.
 - **A pasted JSON server that connects through another one is added even without it.** If the text has no server named in `detour` or `handshake_detour`, the link is removed. If it is there, both are added and stay linked; for WARP this is the **Handshake detour** of the server window. Subscriptions work as before.
@@ -20,7 +20,7 @@
 
 ## RU
 ### Основное
-- **Ядро `sing-box-lx 1.14.11-lx.62`** (было lx.61). Цепочка из двух серверов WireGuard или AmneziaWG после простоя отвечает сразу, а не через 15 секунд; это касается тех, у кого включён сон простаивающих серверов. У серверов AmneziaWG со счётчиком `<c>` в `i1`–`i5` эта строка теперь остаётся и на ядре 1.14. Проверка конфига находит ошибку в сервере AmneziaWG и называет его. Установщик для OpenWrt больше не распаковывает ядро в оперативную память.
+- **Ядро `sing-box-lx 1.14.11-lx.62`** (было lx.61). «Проверка адреса» на ядре 1.14 теперь называет и набор, по которому сработало правило, и другие наборы с этим сайтом. У серверов AmneziaWG со счётчиком `<c>` в `i1`–`i5` эта строка теперь остаётся и на ядре 1.14. Проверка конфига находит ошибку в сервере AmneziaWG и называет его. Установщик для OpenWrt больше не распаковывает ядро в оперативную память.
 - **WARP по WireGuard: официальный формат, переключатель в окне сервера.** С ним сервер соединяется так же, как приложение Cloudflare. По умолчанию выключен; нужно ядро `1.15.0-lx.1-rc.15` или новее, на более старом переключатель неактивен и называет причину. Если WARP не подключается, выключите.
 - **Сервер MASQUE в форме ядра 1.15** (`"type": "masque-client"`) принимается: вставьте его JSON, целый конфиг или подписку. Хранится как написан. Ядро старше `1.15.0-lx.1-rc.6` такого типа не знает: сервер не попадёт в конфиг, остальное работает.
 - **Сервер из вставленного JSON, который подключается через другой, добавляется и без него.** Если сервера, названного в `detour` или `handshake_detour`, в тексте нет, ссылка убирается. Если он там есть, добавляются оба и остаются связаны; у WARP это **Handshake detour** в окне сервера. Подписки работают как раньше.
