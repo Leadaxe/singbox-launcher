@@ -2992,6 +2992,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
   - [`mtu`](protocols/wireguard.md#body-mtu) — the value does not fit the field → removed
   - [`peers.allowed_ips`](protocols/wireguard.md#body-peers-allowed-ips) — the value does not fit the field → removed
   - [`peers.reserved`](protocols/wireguard.md#body-peers-reserved) — the value does not fit the field → removed
+  - [`profile`](protocols/wireguard.md#body-profile) — the value does not fit the field → removed
   - [`udp_nat_max`](protocols/wireguard.md#body-udp-nat-max) — the value does not fit the field → removed
   - [`workers`](protocols/wireguard.md#body-workers) — the value does not fit the field → removed
 

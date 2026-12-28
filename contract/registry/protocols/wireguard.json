@@ -1914,6 +1914,7 @@
       "udp_filtering",
       "udp_nat_max",
       "workers",
+      "profile",
       "jc",
       "jmin",
       "jmax",
@@ -2329,6 +2330,21 @@
         "desc_en": "Number of packet processing workers.",
         "desc_ru": "Число обработчиков пакетов.",
         "impl": "option/wireguard.go Workers."
+      },
+      "profile": {
+        "type": "enum",
+        "values": ["", "cloudflare"],
+        "normalize": "trim_lower",
+        "on_invalid": {
+          "action": "drop",
+          "code": "type_invalid",
+          "core_rejects": true
+        },
+        "lx_only": true,
+        "min_core": "1.15.0-lx.1-rc.15",
+        "desc_en": "The packet format of a Cloudflare WARP server: cloudflare is the official one, the server gives the client its mark by itself and an open connection survives a change of the port. Not set means plain WireGuard.",
+        "desc_ru": "Формат пакетов сервера Cloudflare WARP: cloudflare — официальный, метку клиенту выдаёт сам сервер, открытое соединение переживает смену порта. Не задан — обычный WireGuard.",
+        "impl": "Контракт 1.1.279, только линия 1.15 ядра. ОБЫЧНОЕ поле тела. Рядом с ним в записи узла живёт выбор человека warp_profile (docs/BACKUP.md): true ставит ключ на сборке, false убирает его, даже вписанный в тело, поля нет — действует тело. Ядру младше min_core ключ не пишется, узел остаётся: он работает в обычном формате. В ссылку wireguard:// и в .conf не пишется."
       },
       "jc": {
         "type": "int",
