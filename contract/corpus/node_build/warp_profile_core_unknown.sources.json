@@ -1,5 +1,5 @@
 {
-  "_": "Версия ядра неизвестна: выбор человека ключа не ставит, узел остаётся.",
+  "_": "Версия ядра неизвестна: ключ не пишется ни по выбору человека, ни из тела, узел остаётся.",
   "core": "",
   "sources": [
     {
@@ -25,6 +25,30 @@
         "mtu": 1280
       },
       "warp_profile": true
+    },
+    {
+      "kind": "server",
+      "tag": "body",
+      "enabled": true,
+      "body": {
+        "type": "wireguard",
+        "address": [
+          "172.16.0.2/32"
+        ],
+        "private_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "peers": [
+          {
+            "address": "162.159.192.2",
+            "port": 2408,
+            "public_key": "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=",
+            "allowed_ips": [
+              "0.0.0.0/0"
+            ]
+          }
+        ],
+        "mtu": 1280,
+        "profile": "cloudflare"
+      }
     }
   ]
 }
