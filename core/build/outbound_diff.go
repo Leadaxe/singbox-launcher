@@ -379,11 +379,12 @@ func EditedDirection(cfg configtypes.Direction, existing *configtypes.Direction,
 }
 
 // DirectionFormBase — то, чего форма Направления не показывает и потому берёт из
-// его тела body: тип, комментарий, выключение, options. body nil — новое
-// Направление.
+// его тела body: тип, комментарий, выключение, options, prefer_block. body nil —
+// новое Направление: только ему prefer_block ставится самим лаунчером.
 func DirectionFormBase(body *configtypes.Direction) configtypes.Direction {
 	out := configtypes.Direction{Type: "selector", Options: map[string]interface{}{"interrupt_exist_connections": true}}
 	if body == nil {
+		out.PreferBlock = true
 		return out
 	}
 	if body.Type != "" {

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"singbox-launcher/core/backup"
+	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/core/state"
 )
 
@@ -41,5 +42,23 @@ func TestPreferBlockSurvivesImportEditExport(t *testing.T) {
 	}
 	if d := (DirectionForm{Tag: "vpn-1"}).Body(&st.Directions[0]); !d.PreferBlock {
 		t.Fatalf("после Save окна: %+v", d)
+	}
+}
+
+// prefer_block ставится только новому Направлению: через API и в форме окна.
+// Прежнее остаётся без него и после правки.
+func TestPreferBlockOnlyForNewDirections(t *testing.T) {
+	st := &state.State{Directions: []configtypes.Direction{{Tag: "old", Type: "selector", AddOutbounds: []string{"direct-out", "block-out"}}}}
+	if _, body, err := AddDirection(st, nil, Fields{"tag": json.RawMessage(`"new"`)}); err != nil || !body.PreferBlock {
+		t.Fatalf("новое через API: %+v, %v", body, err)
+	}
+	if !(DirectionForm{Tag: "form"}).Body(nil).PreferBlock {
+		t.Fatal("новое из окна без prefer_block")
+	}
+	if _, err := PatchDirection(st, nil, "old", Fields{"comment": json.RawMessage(`"x"`)}); err != nil {
+		t.Fatal(err)
+	}
+	if st.Directions[0].PreferBlock || (DirectionForm{Tag: "old"}).Body(&st.Directions[0]).PreferBlock {
+		t.Fatal("правка поставила prefer_block прежнему Направлению")
 	}
 }

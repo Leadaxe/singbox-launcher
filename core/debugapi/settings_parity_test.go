@@ -179,6 +179,7 @@ var parityExceptions = []struct{ records, fields, reason string }{
 	{"direction", "ref", whatItIs},
 	{"direction", "updates", "the changes over the template: every field of the Direction lands there"},
 	{"direction", "required", "a mark of the template"},
+	{"direction", "prefer_block", "put by the launcher when a Direction is created; another start is options.default"},
 	{"rule dns_rule", "kind id ref", whatItIs},
 	{"rule", "refs", oldForm},
 	{"dns_server", "kind ref", whatItIs},

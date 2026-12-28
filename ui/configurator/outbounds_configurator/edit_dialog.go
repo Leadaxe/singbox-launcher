@@ -293,13 +293,8 @@ func ShowEditDialog(
 	// Raw tab: editable JSON (valid outbound object)
 	initialConfig := existing
 	if initialConfig == nil {
-		initialConfig = &config.Direction{
-			Tag:          "",
-			Type:         "selector",
-			Comment:      "",
-			Options:      map[string]interface{}{"interrupt_exist_connections": true},
-			AddOutbounds: nil,
-		}
+		fresh := build.DirectionFormBase(nil)
+		initialConfig = &fresh
 	}
 	rawJSONBytes, _ := json.MarshalIndent(initialConfig, "", "  ")
 	rawEntry := fynewidget.NewJSONEditor(string(rawJSONBytes))
