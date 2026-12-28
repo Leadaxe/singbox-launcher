@@ -371,6 +371,9 @@ type FormOption struct {
 type OnCoreUnsupported struct {
 	Action string `json:"action"`
 	Code   string `json:"code"`
+	// UnknownVersion — неизвестная версия ядра требованию min_core тоже не
+	// отвечает (контракт 1.1.278, у тела протокола).
+	UnknownVersion bool `json:"unknown_version"`
 }
 
 // OnInput — что делать с managed-полем, пришедшим в теле узла (контракт

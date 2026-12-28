@@ -83,9 +83,7 @@ func (s *Server) refreshSubscription(acc stateAccess, id string) apiAnswer {
 		return apiAnswer{stateErrStatus(err), map[string]any{"error": err.Error()}}
 	}
 	out := map[string]any{}
-	if view, ok := subscriptionNow(acc, id); ok {
-		out["subscription"] = view
-	}
+	s.subscriptionNow(acc, id, out)
 	if res.Failure != "" {
 		out["error"] = "the subscription was not downloaded, its previous nodes stay: " + res.Failure
 		return apiAnswer{http.StatusBadGateway, out}
@@ -105,11 +103,14 @@ func (s *Server) refreshSubscription(acc stateAccess, id string) apiAnswer {
 	return apiAnswer{http.StatusOK, out}
 }
 
-func subscriptionNow(acc stateAccess, id string) (stateedit.SubscriptionView, bool) {
+// subscriptionNow кладёт в ответ подписку, как она лежит сейчас.
+func (s *Server) subscriptionNow(acc stateAccess, id string, out map[string]any) {
 	st, err := acc.load()
 	if err != nil {
-		return stateedit.SubscriptionView{}, false
+		return
 	}
-	view, _, err := stateedit.GetSubscription(st, id)
-	return view, err == nil
+	if view, _, err := stateedit.GetSubscription(st, id); err == nil {
+		out["subscription"] = view
+		s.fillSourceTargets(acc, st, out)
+	}
 }

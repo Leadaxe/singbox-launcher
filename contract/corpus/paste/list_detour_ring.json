@@ -1,0 +1,44 @@
+{
+  "_": "То же массивом, из трёх.",
+  "paste": [
+    {
+      "type": "trojan",
+      "tag": "a",
+      "server": "example-1.com",
+      "server_port": 443,
+      "password": "testpass123",
+      "detour": "b"
+    },
+    {
+      "type": "trojan",
+      "tag": "b",
+      "server": "example-2.com",
+      "server_port": 443,
+      "password": "testpass123",
+      "detour": "c"
+    },
+    {
+      "type": "trojan",
+      "tag": "c",
+      "server": "example-3.com",
+      "server_port": 443,
+      "password": "testpass123",
+      "detour": "a"
+    }
+  ],
+  "servers": {
+    "a": {
+      "detour": [
+        "b",
+        "c"
+      ]
+    }
+  },
+  "removed": [
+    {
+      "tag": "c",
+      "field": "detour",
+      "target": "a"
+    }
+  ]
+}

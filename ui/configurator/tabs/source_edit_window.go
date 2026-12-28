@@ -1053,7 +1053,12 @@ func showSourceEditWindowAt(
 		}
 		afterFormWrite()
 	})
+	warpUI := newWarpProfileBlock(func(on bool) {
+		scratch.WarpProfile = &on
+		presenter.MarkAsChanged()
+	})
 	refreshHandshake = func() {
+		warpUI.show(presenter.Model(), nodeLink, &scratch.Node)
 		folderID := ""
 		if editingNode {
 			folderID = containerIDAtOpen
@@ -1182,6 +1187,7 @@ func showSourceEditWindowAt(
 			refreshHandshake()
 			settingsContent.Add(handshakeUI.content)
 			settingsContent.Add(handshakeUI.warmup)
+			settingsContent.Add(warpUI.content)
 			// LxBox §578: исключение узла Tailscale из пресета `tailscale`
 			// (#filter читает skip_tailscale_presets).
 			if blk := skipPresetsBlock(m, nodeLink, &scratch.Node); blk != nil {
@@ -2479,6 +2485,9 @@ func showSourceEditWindowAt(
 		runPendingEditGuards(closeGuards(), win.Close, nil)
 	})
 	var doSave func()
+	// foldTarget — ответ на вопрос, куда перевести цели снимаемой группы; nil — не
+	// спрашивали.
+	var foldTarget *string
 	saveBtn := widget.NewButton(locale.T("Save"), func() {
 		if busyWithNode() {
 			return
@@ -2637,6 +2646,19 @@ func showSourceEditWindowAt(
 			// тег = сырой. До записи в модель: параметр каталога едет в той же записи.
 			if nodeIdentityOwner && nodeTagAtOpen != "" {
 				wizardbusiness.FreezeTailscaleStateDirForNode(nil, nodeTagAtOpen, nil, &scratch.Node)
+			}
+			// Группу снимают, а на неё ведут правила (SPEC 205 §14): сперва вопрос.
+			gone := wizardbusiness.FoldTargetsGone(presenter.Model(), savedAt, scratch.Replace)
+			if foldTarget == nil && askGoneTargets(presenter.Model(), gone, func(target string) {
+				foldTarget = &target
+				doSave()
+				foldTarget = nil
+			}, win) {
+				return
+			}
+			if foldTarget != nil {
+				gone.Switch(presenter.Model(), *foldTarget)
+				defer presenter.RefreshDNSListAndSelects()
 			}
 			affected = applySourceEditToModel(presenter, guiState, presenter.Model(), savedAt, &scratch, enabledEdits)
 			repointed = len(affected) > 0

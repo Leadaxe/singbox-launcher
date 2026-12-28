@@ -16,6 +16,7 @@ import (
 
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/uitheme"
 )
 
@@ -335,12 +336,14 @@ func (ui *UIService) ShowMainWindowOrFocusWizard() {
 	}
 	fyne.Do(func() {
 		if ui.MainWindow != nil {
+			fynewidget.RestoreMinimized(ui.MainWindow)
 			ui.MainWindow.Show()
 			ui.MainWindow.RequestFocus()
 			forceRepaint(ui.MainWindow)
 		}
 
 		if e, ok := ui.AnyWizardWindow(); ok {
+			fynewidget.RestoreMinimized(e.Window)
 			e.Window.Show()
 			e.Window.RequestFocus()
 			forceRepaint(e.Window)
@@ -350,6 +353,31 @@ func (ui *UIService) ShowMainWindowOrFocusWizard() {
 			ui.OnWindowShown()
 		}
 	})
+}
+
+// RaiseCoveredWizards поднимает Конфигураторы, которые закрыло главное окно, вместе
+// с их окнами правки. macOS при возвращении в программу поднимает только то окно, на
+// которое нажали, а Конфигуратор меньше главного: он остаётся под ним, и кажется,
+// что он закрылся. Конфигуратор этого компьютера — последним, он сверху.
+func (ui *UIService) RaiseCoveredWizards(covered func(w, by fyne.Window) bool) {
+	if ui == nil || ui.MainWindow == nil {
+		return
+	}
+	raise := func(e WizardWindowEntry) {
+		if e.Window == nil || !covered(e.Window, ui.MainWindow) {
+			return
+		}
+		e.Window.RequestFocus()
+		if e.FocusChildWindows != nil {
+			e.FocusChildWindows()
+		}
+	}
+	for key, e := range ui.wizardWindows {
+		if key != wizardWindowKeyLocal {
+			raise(e)
+		}
+	}
+	raise(ui.wizardWindows[wizardWindowKeyLocal])
 }
 
 // UpdateUI updates all UI elements based on the current application state.

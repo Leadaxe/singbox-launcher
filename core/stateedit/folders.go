@@ -9,6 +9,7 @@ import (
 
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/state"
+	"singbox-launcher/core/template"
 )
 
 // FolderView — строка списка папок.
@@ -24,6 +25,8 @@ type FolderView struct {
 	TagPostfix string `json:"tag_postfix,omitempty"`
 	// Detour — через что подключаются серверы папки; nil — напрямую.
 	Detour *state.NodeLink `json:"detour,omitempty"`
+	// Цель правила; nil — поля в этом ответе не заполнены.
+	*SourceTarget
 }
 
 func folderView(src *state.Source) FolderView {
@@ -86,6 +89,8 @@ type DeleteFolderResult struct {
 	LinksRemoved []string `json:"links_removed"`
 	// DirectionsUpdated — Направления, из `include` которых ушёл тег свёртки.
 	DirectionsUpdated []string `json:"directions_updated"`
+	// Moved — цели, перешедшие с её группы на замену.
+	Moved *Moved `json:"moved,omitempty"`
 	// Dangling — ссылки по имени на серверы папки и на тег её свёртки,
 	// оставленные как есть (как у DeleteServer).
 	Dangling []string `json:"dangling"`
@@ -97,9 +102,9 @@ type DeleteFolderResult struct {
 // DeleteFolder удаляет папку. Непустая удаляется только при withNodes —
 // узлы уходят вместе с ней («Delete with nodes» Конфигуратора), и ссылки на
 // них снимаются так же, как при DeleteServer каждого. Тег свёртки — корневое
-// имя: NodeLink и строки `include` на него гаснут, ссылки по имени
-// называются.
-func DeleteFolder(st *state.State, ref string, withNodes bool) (*DeleteFolderResult, error) {
+// имя: NodeLink и строки `include` на него гаснут, а правила, route.final и
+// DNS-серверы, которые его называли, переходят на target (switchTargets).
+func DeleteFolder(st *state.State, td *template.TemplateData, ref string, withNodes bool, target string) (*DeleteFolderResult, error) {
 	if strings.TrimSpace(ref) == "" {
 		return nil, fieldErr("folder", "folder is required")
 	}
@@ -111,17 +116,21 @@ func DeleteFolder(st *state.State, ref string, withNodes bool) (*DeleteFolderRes
 	if n := len(folder.Nodes); n > 0 && !withNodes {
 		return nil, fieldErr("with_nodes", "folder %q holds %d node(s): pass with_nodes=1 to delete them together with the folder", ref, n)
 	}
-	return deleteContainer(st, idx), nil
+	return deleteContainer(st, td, idx, target)
 }
 
 // deleteContainer удаляет папку или подписку idx вместе с узлами и снимает
 // ссылки на них.
-func deleteContainer(st *state.State, idx int) *DeleteFolderResult {
+func deleteContainer(st *state.State, td *template.TemplateData, idx int, target string) (*DeleteFolderResult, error) {
+	moved, err := SwitchFoldTargets(st, td, idx, nil, target)
+	if err != nil {
+		return nil, err
+	}
 	folder := st.Sources[idx]
 	st.Sources = append(st.Sources[:idx], st.Sources[idx+1:]...)
 
 	res := &DeleteFolderResult{
-		ID: folder.ID, Name: folder.Name,
+		ID: folder.ID, Name: folder.Name, Moved: moved,
 		NodesRemoved: []string{}, LinksRemoved: []string{}, DirectionsUpdated: []string{}, Dangling: []string{},
 	}
 	fid := strings.TrimSpace(folder.ID)
@@ -147,7 +156,7 @@ func deleteContainer(st *state.State, idx int) *DeleteFolderResult {
 			}
 		}
 	}
-	return res
+	return res, nil
 }
 
 // findContainer — индекс папки или подписки по ULID, затем по имени: цель

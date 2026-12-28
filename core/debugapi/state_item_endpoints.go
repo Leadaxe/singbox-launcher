@@ -210,12 +210,14 @@ func (s *Server) changeItemBy(w http.ResponseWriter, acc stateAccess, edit func(
 			return err
 		}
 		if !res.changed {
+			s.fillSourceTargets(acc, st, res.out)
 			return state.ErrUnchanged
 		}
 		if notices := folds.Notices(st, false); len(notices) > 0 {
 			said, _ := res.out["warnings"].([]string)
 			res.out["warnings"] = append(append([]string(nil), said...), notices...)
 		}
+		s.fillSourceTargets(acc, st, res.out)
 		return nil
 	}) {
 		return false
@@ -318,6 +320,7 @@ func (s *Server) tryItem(w http.ResponseWriter, acc stateAccess, edit func(st *s
 		writeStateEditError(w, err)
 		return
 	}
+	s.fillSourceTargets(acc, st, res.out)
 	res.out["ok"], res.out["dry_run"], res.out["changed"] = true, true, res.changed
 	writeJSON(w, http.StatusOK, res.out)
 }
@@ -416,7 +419,9 @@ func (s *Server) subscriptionsGet(w http.ResponseWriter, r *http.Request, acc st
 	}
 	ref := r.URL.Query().Get("subscription")
 	if ref == "" {
-		writeJSON(w, http.StatusOK, map[string]any{"subscriptions": stateedit.ListSubscriptions(st)})
+		out := map[string]any{"subscriptions": stateedit.ListSubscriptions(st)}
+		s.fillSourceTargets(acc, st, out)
+		writeJSON(w, http.StatusOK, out)
 		return
 	}
 	view, record, err := stateedit.GetSubscription(st, ref)
@@ -431,7 +436,9 @@ func (s *Server) subscriptionsGet(w http.ResponseWriter, r *http.Request, acc st
 			nodes = append(nodes, row)
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"subscription": view, "nodes": nodes, "record": record, "config_stale": stale})
+	out := map[string]any{"subscription": view, "nodes": nodes, "record": record, "config_stale": stale}
+	s.fillSourceTargets(acc, st, out)
+	writeJSON(w, http.StatusOK, out)
 }
 
 // addSubscriptionReq — тело POST /state/subscriptions.
@@ -465,7 +472,8 @@ func (s *Server) subscriptionDelete(w http.ResponseWriter, r *http.Request, acc 
 	var res *stateedit.DeleteFolderResult
 	done := s.changeItem(w, acc, func(st *state.State) (change, error) {
 		var err error
-		if res, err = stateedit.DeleteSubscription(st, r.URL.Query().Get("subscription")); err != nil {
+		q := r.URL.Query()
+		if res, err = stateedit.DeleteSubscription(st, s.editTemplate(), q.Get("subscription"), q.Get("target")); err != nil {
 			return change{}, err
 		}
 		return change{
@@ -502,13 +510,24 @@ func (s *Server) nodesGet(kind state.SourceKind, key string) stateHandler {
 			if kind == state.SourceKindAuto {
 				stateedit.FillBrokenMembers(st, s.editTemplate(), list)
 			}
-			out := make([]placedNode, len(list))
+			out := make([]any, len(list))
 			rows, stale := s.nodeStates(acc, st)
 			for i, v := range list {
 				out[i] = placedNode{v, takePlace(rows, v.ServerView)}
 			}
+			if kind == state.SourceKindAuto {
+				for _, v := range stateedit.FoldGroups(st) {
+					out = append(out, v)
+				}
+			}
 			writeJSON(w, http.StatusOK, map[string]any{key + "s": out, "config_stale": stale})
 			return
+		}
+		if kind == state.SourceKindAuto && q.Get("folder") == "" {
+			if view, record, ok := stateedit.FoldGroup(st, q.Get("tag")); ok {
+				writeJSON(w, http.StatusOK, map[string]any{key: view, "record": record})
+				return
+			}
 		}
 		view, record, err := stateedit.GetNode(st, kind, q.Get("tag"), q.Get("folder"))
 		if err != nil {
@@ -609,7 +628,11 @@ func (s *Server) groupAdd(w http.ResponseWriter, r *http.Request, acc stateAcces
 		if err != nil {
 			return change{}, err
 		}
-		return change{out: map[string]any{"group": group}, summary: fmt.Sprintf("groups: +1 %q", group.Tag), changed: true}, nil
+		out := map[string]any{"group": group}
+		if note := stateedit.ReadyFoldNote(st, group.Members); note != "" {
+			out["note"] = note
+		}
+		return change{out: out, summary: fmt.Sprintf("groups: +1 %q", group.Tag), changed: true}, nil
 	})
 }
 

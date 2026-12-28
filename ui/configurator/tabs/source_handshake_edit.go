@@ -39,7 +39,7 @@ const (
 	handshakeUntilThenText    = "Until then this server is left out of the VPN."
 
 	warmupTitleText   = "Warm up the direct path"
-	warmupHintText    = "If WARP is connected but sites do not open, switch this."
+	warmupHintText    = "WARP first connects over the direct path. If that fails, it tries without the warm-up by itself. Turn off only if you do not need it at all."
 	warmupCoreAnyText = "Needs core %s or newer."
 )
 

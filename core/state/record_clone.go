@@ -24,6 +24,7 @@ func (n Node) Clone() Node {
 		n.Group = &g
 	}
 	n.TaildropDoubleCopy = clonePtr(n.TaildropDoubleCopy)
+	n.WarpProfile = clonePtr(n.WarpProfile)
 	n.Warnings = cloneSlice(n.Warnings)
 	for i := range n.Warnings {
 		w := &n.Warnings[i]

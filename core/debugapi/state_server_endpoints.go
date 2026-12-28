@@ -87,7 +87,13 @@ func (s *Server) serverSettingsPatch(w http.ResponseWriter, r *http.Request, acc
 		if err != nil {
 			return change{}, err
 		}
-		return change{out: map[string]any{"server": server}, summary: fmt.Sprintf("servers: %q changed: %s", server.Tag, fieldNames(fields, allowed)), changed: changed}, nil
+		out := map[string]any{"server": server}
+		if _, sent := fields["warp_profile"]; sent {
+			if why := stateedit.WarpProfileWarning(st, q.Get("tag"), q.Get("folder")); why != "" {
+				out["warnings"] = []string{why}
+			}
+		}
+		return change{out: out, summary: fmt.Sprintf("servers: %q changed: %s", server.Tag, fieldNames(fields, allowed)), changed: changed}, nil
 	})
 }
 

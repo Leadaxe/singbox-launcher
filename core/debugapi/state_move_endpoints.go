@@ -204,7 +204,7 @@ type movedServer struct {
 }
 
 // folderDeleteKeeping — DELETE /state/folders с keep_servers: «Move nodes to root».
-func (s *Server) folderDeleteKeeping(w http.ResponseWriter, acc stateAccess, ref string) {
+func (s *Server) folderDeleteKeeping(w http.ResponseWriter, acc stateAccess, ref, target string) {
 	copies := s.stateCopies()
 	if copies.Extract == nil {
 		writeCopyUnavailable(w)
@@ -221,7 +221,7 @@ func (s *Server) folderDeleteKeeping(w http.ResponseWriter, acc stateAccess, ref
 		for _, p := range pairs {
 			moved = append(moved, movedServer{From: p[0], Tag: p[1]})
 		}
-		res, err := stateedit.DeleteFolder(st, folder.ID, false)
+		res, err := stateedit.DeleteFolder(st, s.editTemplate(), folder.ID, false, target)
 		if err != nil {
 			return change{}, err
 		}

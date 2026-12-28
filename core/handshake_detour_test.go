@@ -137,7 +137,7 @@ func TestHandshakeDetourFromBackupToConfig(t *testing.T) {
 		}
 	}
 	restore("helper restored", 3)
-	if _, err := stateedit.DeleteFolder(s, "DE", true); err != nil {
+	if _, err := stateedit.DeleteFolder(s, nil, "DE", true, ""); err != nil {
 		t.Fatal(err)
 	}
 	s.Sources = append(s.Sources, state.Source{ID: "01FLDOTHER0000000000000000", Name: "DE",

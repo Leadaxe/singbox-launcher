@@ -76,6 +76,7 @@ var serverSettings = []helpField{
 	may("disable_taildrop_autosave", "boolean", "Tailscale: true — do not save received files to Downloads"),
 	may("taildrop_double_copy", "object or null", "Tailscale: the device a double copy is sent to, {\"peer_id\": \"…\", \"peer_name\": \"…\"}; null — to none"),
 	may("exit_node", "string or null", "Tailscale: the device the traffic leaves through, its address or name; null — none"),
+	may("warp_profile", "boolean or null", "WARP over WireGuard: true — the official WARP format (the core key profile: cloudflare), it connects the way the Cloudflare app does; false — off, also when the body has the key; null — as in the body, and without the key there off. Needs core 1.15.0-lx.1-rc.15 or newer. If a single WARP does not connect, set false. WARP over another WARP connects but opens no pages: in some cities Cloudflare does not answer a WARP that comes through a WARP. Then set true on both servers: it helped where this was tested, not promised everywhere. On core 1.14 use a lower server that is not WARP"),
 }
 
 // Поля папки и подписки — PATCH /state/folders и /state/subscriptions.
@@ -83,13 +84,16 @@ var containerFields = []helpField{
 	may("name", "string", "not used by another folder or subscription; for a subscription null — the name the provider sends"),
 	may("tag_prefix", "string or null", "added before the names of its servers"),
 	may("tag_postfix", "string or null", "added after the names of its servers"),
-	may("replace", "object or null", "the group its servers are folded into: mode (manual — a list to choose from, auto — picks by itself, both), tag (the name of the group; left out — made from the prefix), auto ({mode: fastest | balancer | hold | failover, url, interval, tolerance, …}). Only the keys sent are changed; auto too is merged by fields and checked as strategy of PATCH /state/groups, null inside it — the usual value; null — not folded"),
+	may("replace", "object or null", "the group its servers are folded into: mode (manual — a list to choose from, auto — picks by itself, both), tag (the name of the group; left out — made from the prefix), auto ({mode: fastest | balancer | hold | failover, url, interval, tolerance, …}). Only the keys sent are changed; auto too is merged by fields and checked as strategy of PATCH /state/groups, null inside it — the usual value; null — not folded. The name of the group is a target: outbound of a rule, detour of a DNS server"),
 	may("detour", "object or null", "what its servers connect through: {\"tag\": \"…\", \"folder\": \"…\"} (folder is optional); null — directly"),
 }
 
+// sourceTargetNote — папка или подписка целиком как цель.
+const sourceTargetNote = " rule_target — the name to put into outbound of a rule or detour of a DNS server when it is meant as a whole; null — it is not one group: send make_group {method, path, body} first, the rule with the tag from its body may go in the same batch; null without make_group — it is off, has no servers that are on, or the name of its group is taken."
+
 const relocateNote = " affected — where links were changed, dangling — rules and settings that still name the old one and need fixing: only rules, DNS servers, detours, chains and groups can name a server of a folder. 422 — a taken name, no such folder, a node of a subscription: copy it instead."
 
-const containerNote = " Only the fields sent are changed, null brings back the default. A new name of the group is followed by rules, the default Direction, chains, detours and DNS servers; affected lists where links were changed. 422 names the field: a taken name or address, a tag of the group used by something else; a tag <Direction>-auto is saved, and warnings says what it changes."
+const containerNote = " Only the fields sent are changed, null brings back the default. A new name of the group is followed by rules, the default Direction, chains, detours and DNS servers; affected lists where links were changed. 422 names the field: a taken name or address, a tag of the group used by something else; a tag <Direction>-auto is saved, and warnings says what it changes. With replace null the rules, the default route and DNS servers that led to the group go to target, moved: {target, refs} names them."
 
 var (
 	enabledBody     = body(`{"enabled":false}`, must("enabled", "boolean", "true — on, false — off"))
@@ -99,7 +103,8 @@ var (
 		query("name", false, "name of an inline or srs rule"),
 		query("ref", false, "preset id of a preset rule"),
 	}
-	targetQuery = query("target", false, "where rules, the default route and DNS servers that led to it go: a Direction that is on or direct-out; omitted — the main Direction")
+	foldTargetQuery = query("target", false, "only when the group named in replace goes away: where rules, the default route and DNS servers that led to it go, a Direction that is on or direct-out; omitted — the main Direction")
+	targetQuery     = query("target", false, "where rules, the default route and DNS servers that led to it go: a Direction that is on or direct-out; omitted — the main Direction")
 )
 
 // Инструменты /diagnostics/* — у этого компьютера и у машины одни.
@@ -308,7 +313,7 @@ var endpointDocs = map[string]endpointDoc{
 		Query:       []helpParam{query("brief", false, "1 — short lines instead of whole records")},
 	},
 	"POST /state/rules": {
-		Description: "Adds one routing rule. Answers {ok, num, diff_summary}. Order matters: the first matching rule wins, lower num goes first. 422 with field — the same checks as PATCH /state/rule: a taken name, no conditions, an outbound, a DNS server or a rule set file that does not exist (an unknown outbound lists the known ones), a field a ready rule does not have. Unknown keys of the record are ignored." + rebuiltNote + schemaNote,
+		Description: "Adds one routing rule. Answers {ok, num, diff_summary}. Order matters: the first matching rule wins, lower num goes first. 422 with field — the same checks as PATCH /state/rule: a taken name, no conditions, an outbound, a DNS server or a rule set file that does not exist (an unknown outbound lists the known ones), a field a ready rule does not have. Unknown keys of the record are ignored. For all the servers of a folder or a subscription outbound is its rule_target from GET /assistant/overview (sources), not a Direction around it." + rebuiltNote + schemaNote,
 		Body: body(`{"kind":"inline","name":"YouTube","body":{"domain_suffix":["youtube.com","googlevideo.com"],"outbound":"proxy-out"}}`,
 			withEnabled(defaultTrue, ruleRecordFields)...),
 	},
@@ -523,7 +528,7 @@ var endpointDocs = map[string]endpointDoc{
 	},
 
 	"GET /state/subscriptions": {
-		Description: "{\"subscriptions\":[{id, name, url, enabled, nodes, nodes_enabled, tag_prefix, tag_postfix, replace, update_interval_hours, detour, identity, relays_in_directions, import_rules, import_rules_enabled, last_status, last_success_at, last_error}]}. With subscription — {subscription, nodes: [{tag, kind, type, enabled, off_by, off_reason, in_config, config_tag, not_in_config_because}], record, config_stale}. nodes_enabled counts the nodes switched on themselves, also when the whole subscription is off." + nodeStateNote + " One node is switched off with PATCH /state/servers/enabled?tag=<tag>&folder=<id of the subscription>.",
+		Description: "{\"subscriptions\":[{id, name, url, enabled, nodes, nodes_enabled, tag_prefix, tag_postfix, replace, update_interval_hours, detour, identity, relays_in_directions, import_rules, import_rules_enabled, last_status, last_success_at, last_error, rule_target, make_group}]}. With subscription — {subscription, nodes: [{tag, kind, type, enabled, off_by, off_reason, in_config, config_tag, not_in_config_because}], record, config_stale}. nodes_enabled counts the nodes switched on themselves, also when the whole subscription is off." + sourceTargetNote + nodeStateNote + " One node is switched off with PATCH /state/servers/enabled?tag=<tag>&folder=<id of the subscription>.",
 		Query:       []helpParam{query("subscription", false, "id or name of one subscription")},
 	},
 	"POST /state/subscriptions": {
@@ -537,7 +542,7 @@ var endpointDocs = map[string]endpointDoc{
 	},
 	"PATCH /state/subscriptions": {
 		Description: "Changes a subscription, a new address too: its nodes and the other settings stay. Answers {ok, changed, subscription, affected, warnings?}. A new address, interval, identity and import rules act from the next update: POST /state/subscriptions/refresh." + containerNote + circleNote + rebuiltNote + schemaNote,
-		Query:       []helpParam{query("subscription", true, "id or name of the subscription")},
+		Query:       []helpParam{query("subscription", true, "id or name of the subscription"), foldTargetQuery},
 		Body: body(`{"update_interval_hours":6}`, append([]helpField{
 			may("url", "string", "new address, http or https"),
 			may("update_interval_hours", "integer or null", "own update period; null or 0 — the common one"),
@@ -555,8 +560,8 @@ var endpointDocs = map[string]endpointDoc{
 		},
 	},
 	"DELETE /state/subscriptions": {
-		Description: "Deletes a subscription with all its nodes and the links to them. Answers {ok, deleted: {id, name, nodes_removed, links_removed, directions_updated, dangling}}; dangling lists what still names it and needs fixing. Its address is lost. To keep it, switch it off instead." + rebuiltNote,
-		Query:       []helpParam{query("subscription", true, "id or name of the subscription")},
+		Description: "Deletes a subscription with all its nodes and the links to them. Answers {ok, deleted: {id, name, nodes_removed, links_removed, directions_updated, moved?: {target, refs}, dangling}}; moved — what led to its group and goes to target now, dangling lists what still names it and needs fixing. Its address is lost. To keep it, switch it off instead." + rebuiltNote,
+		Query:       []helpParam{query("subscription", true, "id or name of the subscription"), foldTargetQuery},
 	},
 	"PATCH /state/subscriptions/enabled": {
 		Description: "Switches a subscription on or off; off — none of its nodes is in the config. Answers {ok, changed, subscription}." + circleNote + " Servers in it that the core does not accept stay off, the others work: core_rejected [{tag, reason}]." + rebuiltNote + schemaNote,
@@ -589,11 +594,11 @@ var endpointDocs = map[string]endpointDoc{
 		Body:        enabledBody,
 	},
 	"GET /state/groups": {
-		Description: "{\"groups\":[{tag, enabled, folder_id, folder, group_type, members: [{type, folder_id, tag, filter, invert}], strategy, broken_members, used_by: [{kind, name}], in_config}], config_stale} — groups that pick one of their servers; not Directions and not DNS groups. members and strategy have the form that POST and PATCH take; the order of members counts in mode failover. No sticky_hash in mode balancer — it is off. broken_members: [{…the member, reason}] — members that will not get into the config: the target is gone, switched off, or the filter cannot be read. With tag — {group, record}." + nodeStateNote,
+		Description: "{\"groups\":[{tag, enabled, folder_id, folder, group_type, members: [{type, folder_id, tag, filter, invert}], strategy, broken_members, used_by: [{kind, name}], in_config}], config_stale} — groups that pick one of their servers; not Directions and not DNS groups. members and strategy have the form that POST and PATCH take; the order of members counts in mode failover. No sticky_hash in mode balancer — it is off. broken_members: [{…the member, reason}] — members that will not get into the config: the target is gone, switched off, or the filter cannot be read. With tag — {group, record}. A folder or a subscription shown as one group is here too, with replaces: {kind, id, name, mode: manual | auto | both, servers} and without members and in_config: its tag is a target like any other; change it with replace of PATCH /state/folders or /state/subscriptions." + nodeStateNote,
 		Query:       nodeQuery("group", false),
 	},
 	"POST /state/groups": {
-		Description: "Adds an auto group: one name in place of several servers, the core picks a server by itself. Answers {ok, changed, group}. It is offered in Directions like a separate server; a rule reaches it through a Direction. Fields of strategy that are not sent are those of a new group in the Configurator: mode failover, the rest from the common settings." + groupRefusals + rebuiltNote + schemaNote,
+		Description: "Adds an auto group: one name in place of several servers, the core picks a server by itself. Answers {ok, changed, group, note?}. First look for a ready one in GET /state/groups: a folder or a subscription shown as one group (replaces) is a target itself; note names it when the new group has the same servers. It is offered in Directions like a separate server; a rule and a DNS server may lead to it directly. Fields of strategy that are not sent are those of a new group in the Configurator: mode failover, the rest from the common settings." + groupRefusals + rebuiltNote + schemaNote,
 		Body: body(`{"tag":"Backup path","members":[{"type":"node","tag":"NL"},{"type":"node","folder_id":"01J…","tag":"de-1"},{"type":"subscription","folder_id":"01K…","filter":"DE|NL"}],"strategy":{"mode":"failover","interval":"3m"}}`,
 			append([]helpField{must("tag", "string", "name of the group"), must("members", "array", groupMembersDoc), may("enabled", "boolean", defaultTrue)}, groupStrategyField)...),
 	},
@@ -678,7 +683,7 @@ var endpointDocs = map[string]endpointDoc{
 		},
 	},
 	"POST /state/servers": {
-		Description: "Adds servers from text. Answers {ok, added: [{tag, folder_id, type, warnings, detour}], skipped: [{line, tag, reason}]}; nothing added is 200 with an empty added. A subscription URL is not added here (reason subscription_url): POST /state/subscriptions. A plain http(s)://host:port or with a login is a proxy when it goes to a folder or when every one of several lines is such; for a single one in the root write proxy-http:// or proxy-https://." + circleNote + detourNote + " A server that the core of this computer does not accept is not added: it is in skipped with its words, the others are added." + rebuiltNote + schemaNote,
+		Description: "Adds servers from text. Answers {ok, added: [{tag, folder_id, type, warnings, detour, handshake_detour}], skipped: [{line, tag, reason}], links_removed?: [{tag, field, target}]}; links_removed — detour or handshake_detour in the JSON that named a server the text does not have: the server is added without it; nothing added is 200 with an empty added. A subscription URL is not added here (reason subscription_url): POST /state/subscriptions. A plain http(s)://host:port or with a login is a proxy when it goes to a folder or when every one of several lines is such; for a single one in the root write proxy-http:// or proxy-https://." + circleNote + detourNote + " A server that the core of this computer does not accept is not added: it is in skipped with its words, the others are added." + rebuiltNote + schemaNote,
 		Body: body(`{"input":"vless://UUID@host.example:443?security=reality&sni=example.com&pbk=KEY&sid=ab#My%20node"}`,
 			must("input", "string", "share links one per line; or the text of a WireGuard/AmneziaWG .conf, one OpenVPN .ovpn, vpn://, or sing-box JSON (an outbound, an array, a document with outbounds)"),
 			may("folder", "string", "id or name of an existing folder; omitted — the root"),
@@ -699,7 +704,7 @@ var endpointDocs = map[string]endpointDoc{
 		Body:        body(`{"subscription":"Provider"}`, must("subscription", "string", "id or name of the subscription")),
 	},
 	"PATCH /state/servers": {
-		Description: "Renames a server (tag, sent alone): the links follow; answers {ok, changed, server, previous, affected, dangling}." + relocateNote + " Or sets or clears the server that this one is connected through (detour) or the jump server a WARP server over MASQUE is opened through (handshake_detour); one of the two per request, without other fields, and a server has only one of them. Or changes what is inside the server without deleting it: its name, place, detour, switches and links stay. body — fields of record.body over the present ones: an object is merged, a list (peers) is replaced whole, null removes a field; this covers the address, port, keys, TLS, transport, AmneziaWG (jc, jmin, jmax, ip, id, ib; null on every one of them turns it off) and the role in Tailscale (advertise_exit_node, exit_node, accept_routes, disable_taildrop: advertise_exit_node true removes exit_node). body with replace_body true — the whole body, saved as sent. raw — a new share link, .conf, .ovpn or JSON: the body is made from it again; the same raw again drops the edits made since. The name in a link is not taken. After an edit of body the link is not kept, record.origin.raw becomes the body. Answers {ok, changed, server, warnings?, removed?, raw_extras_dropped?}: warnings — what the app thinks of the new body, removed — other fields the rules of the app took out with this change, raw_extras_dropped — parts of a document that do not belong to the server were not kept. 422 — a value does not suit, the reason names it; 409 — another type of server (vless → trojan), unless force is true. A node of a subscription: the change lasts until its next update. Other fields are settings of the server: send only those to change, answers {ok, changed, server}; null — off. 422 for a setting this kind of server does not have. handshake_detour: the tunnel is opened through the jump server, then the traffic goes directly, and websites see the country of the jump server; needs core 1.15.0-lx.1-rc.10 or newer where the config runs. Before moving to the direct line core 1.15.0-lx.1-rc.14 and newer makes a full handshake with WARP on it; body {\"handshake_detour_warmup\": false} turns that off, null brings it back; an older core does not get this setting. Answers {ok, server: {tag, folder_id, detour or handshake_detour, previous, warning}}; warning — it is saved, but the tunnel will not open until this is fixed. 422 for handshake_detour also: not a WARP server, an older or unknown core, HTTP/2, an IPv6 address, a target that is off, a chain, or one whose traffic can go directly or be blocked." + circleNote + detourNote + rebuiltNote + schemaNote,
+		Description: "Renames a server (tag, sent alone): the links follow; answers {ok, changed, server, previous, affected, dangling}." + relocateNote + " Or sets or clears the server that this one is connected through (detour) or the jump server a WARP server over MASQUE is opened through (handshake_detour); one of the two per request, without other fields, and a server has only one of them. Or changes what is inside the server without deleting it: its name, place, detour, switches and links stay. body — fields of record.body over the present ones: an object is merged, a list (peers) is replaced whole, null removes a field; this covers the address, port, keys, TLS, transport, AmneziaWG (jc, jmin, jmax, ip, id, ib; null on every one of them turns it off) and the role in Tailscale (advertise_exit_node, exit_node, accept_routes, disable_taildrop: advertise_exit_node true removes exit_node). body with replace_body true — the whole body, saved as sent. raw — a new share link, .conf, .ovpn or JSON: the body is made from it again; the same raw again drops the edits made since. The name in a link is not taken. After an edit of body the link is not kept, record.origin.raw becomes the body. Answers {ok, changed, server, warnings?, removed?, raw_extras_dropped?}: warnings — what the app thinks of the new body, removed — other fields the rules of the app took out with this change, raw_extras_dropped — parts of a document that do not belong to the server were not kept. 422 — a value does not suit, the reason names it; 409 — another type of server (vless → trojan), unless force is true. A node of a subscription: the change lasts until its next update. Other fields are settings of the server: send only those to change, answers {ok, changed, server, warnings?}; null — off; warnings — saved, but it will not work, and why. 422 for a setting this kind of server does not have. handshake_detour: the tunnel is opened through the jump server, then the traffic goes directly, and websites see the country of the jump server; needs core 1.15.0-lx.1-rc.10 or newer where the config runs. Before moving to the direct line core 1.15.0-lx.1-rc.14 and newer makes a full handshake with WARP on it; body {\"handshake_detour_warmup\": false} turns that off, null brings it back; an older core does not get this setting. Answers {ok, server: {tag, folder_id, detour or handshake_detour, previous, warning}}; warning — it is saved, but the tunnel will not open until this is fixed. 422 for handshake_detour also: not a WARP server, an older or unknown core, HTTP/2, an IPv6 address, a target that is off, a chain, or one whose traffic can go directly or be blocked." + circleNote + detourNote + rebuiltNote + schemaNote,
 		Query: []helpParam{
 			query("tag", true, "tag of the server"),
 			query("folder", false, "id or name of its folder; omitted — a root server. For detour, handshake_detour, body and raw also a subscription"),
@@ -722,12 +727,12 @@ var endpointDocs = map[string]endpointDoc{
 		},
 	},
 	"GET /state/folders": {
-		Description: "{\"folders\":[{id, name, enabled, nodes, replace, tag_prefix, tag_postfix, detour}]} — nodes is the number of members, replace — the tag of the folder shown as one node. With folder — {folder, record}: record.replace is the whole group.",
+		Description: "{\"folders\":[{id, name, enabled, nodes, replace, tag_prefix, tag_postfix, detour, rule_target, make_group}]} — nodes is the number of members, replace — the tag of the folder shown as one node. With folder — {folder, record}: record.replace is the whole group." + sourceTargetNote,
 		Query:       []helpParam{query("folder", false, "id or name of one folder")},
 	},
 	"PATCH /state/folders": {
 		Description: "Changes a folder. Answers {ok, changed, folder, affected}; one marked (choose a new target) lost its server." + containerNote + " A new prefix or postfix changes the names of its servers in the config: rules and DNS servers follow, a name that is taken gets #2." + circleNote + rebuiltNote + schemaNote,
-		Query:       []helpParam{query("folder", true, "id or name of the folder")},
+		Query:       []helpParam{query("folder", true, "id or name of the folder"), foldTargetQuery},
 		Body:        body(`{"tag_prefix":"home:"}`, containerFields...),
 	},
 	"POST /state/folders/reorder": {
@@ -783,11 +788,12 @@ var endpointDocs = map[string]endpointDoc{
 			may("enabled", "boolean", defaultTrue)),
 	},
 	"DELETE /state/folders": {
-		Description: "Deletes a folder. One that still has servers is deleted with with_nodes=1, together with them, or with keep_servers=1: then they are moved out of it, with their links. Answers {ok, deleted: {id, name, nodes_removed, links_removed, directions_updated, dangling}}, with keep_servers also moved: [{from, tag}] and affected. keep_servers for a folder that is off: its servers that are on themselves get into the config." + rebuiltNote,
+		Description: "Deletes a folder. One that still has servers is deleted with with_nodes=1, together with them, or with keep_servers=1: then they are moved out of it, with their links. Answers {ok, deleted: {id, name, nodes_removed, links_removed, directions_updated, moved?: {target, refs}, dangling}}: deleted.moved — what led to its group and goes to target now, dangling — what still names its servers; with keep_servers also moved: [{from, tag}] and affected. keep_servers for a folder that is off: its servers that are on themselves get into the config." + rebuiltNote,
 		Query: []helpParam{
 			query("folder", true, "id or name of the folder"),
 			query("with_nodes", false, "1 — delete its servers too"),
 			query("keep_servers", false, "1 — move its servers out of it first"),
+			foldTargetQuery,
 		},
 	},
 	"GET /state/outbounds/resolved": {
@@ -931,7 +937,7 @@ var endpointDocs = map[string]endpointDoc{
 			may("keep_alive_period", "string", "masque with vhttp auto or h3: interval of keep-alive packets, a duration; default 30s, -1s — off")),
 	},
 	"POST /warp/quick": {
-		Description: "The Auto tab of Get WARP: registers WireGuard and MASQUE (saved registrations are used again), tests up to 15 addresses of each with a temporary core, keeps the first that answers and puts the servers into a new folder WARP (WARP 2… if taken) with automatic selection. Works on this computer, for a machine too: what answers here may not answer there. The VPN of this computer must be off, otherwise 409 with outcome vpn_running: turn it off with the consent of the user, it is not started or stopped here. Waits up to 180 s; a longer run goes on and the answer is 202 with running true: read the result from GET /warp/quick. Answers {ok, running, steps: [{id, label, state, from_cache, bypassed, error, attempt}], transports: [{name, registered, tested: [{index, endpoint, domain, result: answered or silent, delay_ms, message}], kept, kept_tag, kept_type}], outcome, outcome_text, folder, folder_id, changed}; outcome: ready, partly_ready, no_working_server, check_not_started (the test core did not start, the reason is in hint: the network is not at fault), could_not_register, failed or stopped. Without a working server nothing is added, only new registrations are saved. 409 with running true — WARP is already being set up." + rebuiltNote + schemaNote,
+		Description: "The Auto tab of Get WARP: registers WireGuard and MASQUE (saved registrations are used again), tests up to 15 addresses of each with a temporary core, keeps the first that answers and puts the servers into a new folder WARP (WARP 2… if taken) with automatic selection. Works on this computer, for a machine too: what answers here may not answer there. The VPN of this computer must be off, otherwise 409 with outcome vpn_running: turn it off with the consent of the user, it is not started or stopped here. Waits up to 180 s; a longer run goes on and the answer is 202 with running true: read the result from GET /warp/quick. Answers {ok, running, steps: [{id, label, state, from_cache, bypassed, error, attempt}], transports: [{name, registered, tested: [{index, endpoint, domain, result: answered or silent, delay_ms, message}], kept, kept_tag, kept_type}], outcome, outcome_text, folder, folder_id, rule_target (the name for outbound of a rule: the folder picks a working server by itself), changed}; outcome: ready, partly_ready, no_working_server, check_not_started (the test core did not start, the reason is in hint: the network is not at fault), could_not_register, failed or stopped. Without a working server nothing is added, only new registrations are saved. 409 with running true — WARP is already being set up." + rebuiltNote + schemaNote,
 		Query:       []helpParam{query("wait", false, "seconds to wait for the result, 0..180, default 180; only in the address")},
 		Body: body(`{"retry":"masque"}`,
 			may("retry", "string", "awg or masque: repeat only this one, the server goes into the folder of the last run; omitted — both, a new folder")),
@@ -1047,7 +1053,7 @@ var endpointDocs = map[string]endpointDoc{
 	},
 
 	"GET /assistant/overview": {
-		Description: "Start here. launcher and core versions, engine (classic — a process of the launcher, daemon — a service), vpn_status (started | stopped), selected_group, active_proxy, default_route (where traffic without a rule goes), directions [{tag, name, enabled, exit_count, exits_from, current_exit}], counts (subscriptions, folders, servers, servers_enabled, chains, nodes, nodes_enabled, rules, rules_enabled, dns_servers, dns_rules; …_enabled — with the folder or the subscription on), config_stale (the settings were changed after the last build, the next start of the VPN builds the config again; null — there is no built config), build_checked (was the config built since the launcher started), build_errors [{kind, subject, reason, code, node_count}] of the last build, subs_last_updated_unix. current_exit empty with exits_from config or nothing — what is selected is not known, the core does not say. counts, directions and default_route null — the settings could not be read, see state_error." + exitsNote,
+		Description: "Start here. launcher and core versions, engine (classic — a process of the launcher, daemon — a service), vpn_status (started | stopped), selected_group, active_proxy, default_route (where traffic without a rule goes), directions [{tag, name, enabled, exit_count, exits_from, current_exit}], sources [{kind: folder | subscription, title, enabled, rule_target, make_group}], counts (subscriptions, folders, servers, servers_enabled, chains, nodes, nodes_enabled, rules, rules_enabled, dns_servers, dns_rules; …_enabled — with the folder or the subscription on), config_stale (the settings were changed after the last build, the next start of the VPN builds the config again; null — there is no built config), build_checked (was the config built since the launcher started), build_errors [{kind, subject, reason, code, node_count}] of the last build, subs_last_updated_unix. current_exit empty with exits_from config or nothing — what is selected is not known, the core does not say. counts, directions, sources and default_route null — the settings could not be read, see state_error." + sourceTargetNote + exitsNote,
 	},
 
 	"POST /proxies/delay": {
@@ -1196,7 +1202,7 @@ var endpointDocs = map[string]endpointDoc{
 			must("outbound", "string", "tag of a Direction, a group or a node of the machine; direct-out — without the VPN, the address of the machine itself. direction is accepted as another name of this field")),
 	},
 	"GET /remote/machines/{id}/assistant/overview": {
-		Description: "Start here for a machine. The fields of GET /assistant/overview, about the machine: machine {id, name}, reachable, error (why it did not answer), last_error (the last config the machine rejected or failed to start), launcher, core (version on the machine), engine (always daemon), vpn_status (started | stopped | unknown — the machine did not answer), selected_group (its first group) and active_proxy, default_route, directions [{tag, name, enabled, exit_count, exits_from, current_exit}], counts, config_stale, subs_last_updated_unix. default_route, directions and counts come from the profile kept in the launcher, they are there for an unreachable machine too and may differ from what is deployed: compare active_sha in …/health. state_error — the profile is missing or not readable, counts, directions and default_route are null then. last_error null — the machine did not answer. build_checked and build_errors — the last build of the config of this machine." + exitsNote,
+		Description: "Start here for a machine. The fields of GET /assistant/overview, about the machine: machine {id, name}, reachable, error (why it did not answer), last_error (the last config the machine rejected or failed to start), launcher, core (version on the machine), engine (always daemon), vpn_status (started | stopped | unknown — the machine did not answer), selected_group (its first group) and active_proxy, default_route, directions [{tag, name, enabled, exit_count, exits_from, current_exit}], sources [{kind, title, enabled, rule_target, make_group}], counts, config_stale, subs_last_updated_unix. default_route, directions and counts come from the profile kept in the launcher, they are there for an unreachable machine too and may differ from what is deployed: compare active_sha in …/health. state_error — the profile is missing or not readable, counts, directions and default_route are null then. last_error null — the machine did not answer. build_checked and build_errors — the last build of the config of this machine." + sourceTargetNote + exitsNote,
 	},
 	"GET /remote/machines/{id}/state/log-level": {
 		Description: "Log level of the core saved in the profile of the machine: level (may be empty), is_set, default, effective (what the next build will write), allowed. The machine may still run an older config. 404 — no profile yet.",

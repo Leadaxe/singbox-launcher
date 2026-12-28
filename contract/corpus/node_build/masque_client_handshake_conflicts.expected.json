@@ -1,0 +1,32 @@
+{
+  "nodes": {
+    "de": {
+      "type": "trojan"
+    }
+  },
+  "left_out": [
+    "h2",
+    "plain",
+    "no6"
+  ],
+  "report": [
+    {
+      "code": "handshake_detour_conflict",
+      "params": {
+        "tag": "h2"
+      }
+    },
+    {
+      "code": "handshake_detour_conflict",
+      "params": {
+        "tag": "plain"
+      }
+    },
+    {
+      "code": "handshake_detour_conflict",
+      "params": {
+        "tag": "no6"
+      }
+    }
+  ]
+}

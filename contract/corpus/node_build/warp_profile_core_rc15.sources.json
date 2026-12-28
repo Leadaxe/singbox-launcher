@@ -1,0 +1,237 @@
+{
+  "_": "Официальный формат WARP: выбор человека важнее тела, без выбора действует тело; чужие заголовки, два пира и не WARP ключа не получают.",
+  "core": "1.15.0-lx.1-rc.15",
+  "sources": [
+    {
+      "kind": "server",
+      "tag": "on",
+      "enabled": true,
+      "body": {
+        "type": "wireguard",
+        "address": [
+          "172.16.0.2/32"
+        ],
+        "private_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "peers": [
+          {
+            "address": "162.159.192.1",
+            "port": 2408,
+            "public_key": "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=",
+            "allowed_ips": [
+              "0.0.0.0/0"
+            ]
+          }
+        ],
+        "mtu": 1280
+      },
+      "warp_profile": true
+    },
+    {
+      "kind": "server",
+      "tag": "off",
+      "enabled": true,
+      "body": {
+        "type": "wireguard",
+        "address": [
+          "172.16.0.2/32"
+        ],
+        "private_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "peers": [
+          {
+            "address": "162.159.192.2",
+            "port": 2408,
+            "public_key": "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=",
+            "allowed_ips": [
+              "0.0.0.0/0"
+            ]
+          }
+        ],
+        "mtu": 1280,
+        "profile": "cloudflare"
+      },
+      "warp_profile": false
+    },
+    {
+      "kind": "server",
+      "tag": "body",
+      "enabled": true,
+      "body": {
+        "type": "wireguard",
+        "address": [
+          "172.16.0.2/32"
+        ],
+        "private_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "peers": [
+          {
+            "address": "162.159.192.3",
+            "port": 2408,
+            "public_key": "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=",
+            "allowed_ips": [
+              "0.0.0.0/0"
+            ]
+          }
+        ],
+        "mtu": 1280,
+        "profile": "cloudflare"
+      }
+    },
+    {
+      "kind": "server",
+      "tag": "unset",
+      "enabled": true,
+      "body": {
+        "type": "wireguard",
+        "address": [
+          "172.16.0.2/32"
+        ],
+        "private_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "peers": [
+          {
+            "address": "162.159.192.4",
+            "port": 2408,
+            "public_key": "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=",
+            "allowed_ips": [
+              "0.0.0.0/0"
+            ]
+          }
+        ],
+        "mtu": 1280
+      }
+    },
+    {
+      "kind": "server",
+      "tag": "quic",
+      "enabled": true,
+      "body": {
+        "type": "wireguard",
+        "address": [
+          "172.16.0.2/32"
+        ],
+        "private_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "peers": [
+          {
+            "address": "162.159.192.5",
+            "port": 2408,
+            "public_key": "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=",
+            "allowed_ips": [
+              "0.0.0.0/0"
+            ]
+          }
+        ],
+        "mtu": 1280,
+        "jc": 4,
+        "jmin": 40,
+        "jmax": 70
+      },
+      "warp_profile": true
+    },
+    {
+      "kind": "server",
+      "tag": "headers",
+      "enabled": true,
+      "body": {
+        "type": "wireguard",
+        "address": [
+          "172.16.0.2/32"
+        ],
+        "private_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "peers": [
+          {
+            "address": "162.159.192.6",
+            "port": 2408,
+            "public_key": "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=",
+            "allowed_ips": [
+              "0.0.0.0/0"
+            ]
+          }
+        ],
+        "mtu": 1280,
+        "s1": 20,
+        "s2": 30
+      },
+      "warp_profile": true
+    },
+    {
+      "kind": "server",
+      "tag": "two-peers",
+      "enabled": true,
+      "body": {
+        "type": "wireguard",
+        "address": [
+          "172.16.0.2/32"
+        ],
+        "private_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "peers": [
+          {
+            "address": "162.159.192.7",
+            "port": 2408,
+            "public_key": "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=",
+            "allowed_ips": [
+              "0.0.0.0/0"
+            ]
+          },
+          {
+            "address": "192.0.2.9",
+            "port": 51820,
+            "public_key": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA=",
+            "allowed_ips": [
+              "10.9.0.0/24"
+            ]
+          }
+        ],
+        "mtu": 1280
+      },
+      "warp_profile": true
+    },
+    {
+      "kind": "server",
+      "tag": "not-warp",
+      "enabled": true,
+      "body": {
+        "type": "wireguard",
+        "address": [
+          "172.16.0.2/32"
+        ],
+        "private_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "peers": [
+          {
+            "address": "192.0.2.9",
+            "port": 51820,
+            "public_key": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA=",
+            "allowed_ips": [
+              "0.0.0.0/0"
+            ]
+          }
+        ],
+        "mtu": 1280
+      },
+      "warp_profile": true
+    },
+    {
+      "kind": "server",
+      "tag": "headers-body",
+      "enabled": true,
+      "body": {
+        "type": "wireguard",
+        "address": [
+          "172.16.0.2/32"
+        ],
+        "private_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "peers": [
+          {
+            "address": "162.159.192.20",
+            "port": 2408,
+            "public_key": "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=",
+            "allowed_ips": [
+              "0.0.0.0/0"
+            ]
+          }
+        ],
+        "mtu": 1280,
+        "s1": 20,
+        "s2": 30,
+        "profile": "cloudflare"
+      }
+    }
+  ]
+}

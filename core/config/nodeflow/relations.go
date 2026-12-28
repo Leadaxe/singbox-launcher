@@ -429,6 +429,9 @@ func (s *sanitizer) valuePredicateHolds(path string, want interface{}) bool {
 			re, err := regexp.Compile(pattern)
 			return err == nil && present && re.MatchString(fmt.Sprintf("%v", got))
 		}
+		if pattern, ok := op["not_matches"].(string); ok {
+			return !present || registry.NoneMatches(pattern, got)
+		}
 		// Неизвестный оператор — реестр вправе уехать вперёд кода; правило
 		// с опечаткой не должно ронять узлы.
 		return false

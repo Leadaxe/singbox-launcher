@@ -15,6 +15,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/driver/desktop"
+	"fyne.io/systray"
 	fynetooltip "github.com/dweymouth/fyne-tooltip"
 
 	"singbox-launcher/api"
@@ -706,6 +707,11 @@ func main() {
 		debuglog.InfoLog("System tray: Creating initial menu...")
 		initialMenu := trayMenu(controller)
 		desk.SetSystemTrayMenu(initialMenu)
+		if runtime.GOOS == "windows" {
+			// The left button opens the window, the right one the menu. Not
+			// SetSystemTrayWindow: it takes over the close of the window.
+			systray.SetOnTapped(controller.UIService.ShowMainWindowOrFocusWizard)
+		}
 		debuglog.InfoLog("System tray: Icon and menu initialized successfully")
 
 		// Set a handler that fires when the application is fully ready
@@ -894,6 +900,9 @@ func main() {
 			debuglog.WarnLog("Application shutting down: macOS quit request (Cmd+Q, Dock menu, log out or shut down).")
 			controller.GracefulExit()
 		}, macQuitBudget)
+		platform.SetAppActivatedHandler(func() {
+			fyne.Do(func() { controller.UIService.RaiseCoveredWizards(fynewidget.WindowMostlyCovered) })
+		})
 		platform.SetupDockReopenHandler(func() {
 			fyne.Do(func() {
 				// Show() is safe to call even if window is already visible

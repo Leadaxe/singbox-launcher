@@ -1,0 +1,40 @@
+{
+  "meta": {
+    "body_kind": "singbox-config"
+  },
+  "nodes": [
+    {
+      "entry": {
+        "password": "testpass123",
+        "server": "example-1.com",
+        "server_port": 443,
+        "tls": {
+          "enabled": true,
+          "server_name": "example-1.com"
+        },
+        "type": "trojan"
+      },
+      "kind": "outbound",
+      "label": "de",
+      "scheme": "trojan"
+    },
+    {
+      "entry": {
+        "address": [
+          "172.16.0.2/32",
+          "2001:db8::2/128"
+        ],
+        "private_key": "MHcCAQEEIB5oxGzgOdLvTY2aAbRsyJslxnlvPpOzLR076h3cgsncoAoGCCqGSM49AwEHoUQDQgAEDQBTbtpEikpJDklVHdnMhgIR8YatYDJLUILDQWGdwBbqaLiKKiuawVQz6MIaHr0I/4mNM/TfUUnoENKv9qZEWw==",
+        "profile": "cloudflare",
+        "public_key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEDQBTbtpEikpJDklVHdnMhgIR8YatYDJLUILDQWGdwBbqaLiKKiuawVQz6MIaHr0I/4mNM/TfUUnoENKv9qZEWw==",
+        "server": "192.0.2.44",
+        "server_port": 443,
+        "type": "masque-client"
+      },
+      "kind": "endpoint",
+      "label": "warp",
+      "scheme": "masque-client"
+    }
+  ],
+  "v": 1
+}

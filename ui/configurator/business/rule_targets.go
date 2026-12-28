@@ -110,17 +110,45 @@ func RuleTargetTag(model *wizardmodels.WizardModel, tag string) bool {
 }
 
 // GetRuleTargetOptions — цели правила и detour DNS-сервера: корневые
-// (GetRootTargetOptions) и следом серверы папок (§13). route.final этот
-// список не берёт.
+// (GetRootTargetOptions), следом по источникам — группа свёрнутого (§14) и серверы
+// папки (§13). route.final этот список не берёт.
 func GetRuleTargetOptions(model *wizardmodels.WizardModel) []string {
-	opts := GetRootTargetOptions(model)
-	have := make(map[string]bool, len(opts))
-	for _, o := range opts {
-		have[o] = true
+	folds := map[*wizardmodels.Source]FoldRuleTarget{}
+	own := map[string]bool{} // имена групп: место им — у своего источника
+	for _, t := range FoldRuleTargets(model) {
+		folds[t.Source] = t
+		own[t.Tag] = true
+		if t.TwinTag != "" {
+			own[t.TwinTag] = true
+		}
 	}
+	var opts []string
+	have := map[string]bool{}
+	add := func(tag string) {
+		if !have[tag] {
+			have[tag] = true
+			opts = append(opts, tag)
+		}
+	}
+	for _, o := range GetRootTargetOptions(model) {
+		if !own[o] {
+			add(o)
+		}
+	}
+	if model == nil {
+		return opts
+	}
+	servers := map[*wizardmodels.Source][]string{}
 	for _, t := range FolderRuleTargets(model) {
-		if !have[t.Tag] {
-			opts = append(opts, t.Tag)
+		servers[t.Folder] = append(servers[t.Folder], t.Tag)
+	}
+	for i := range model.Sources {
+		s := &model.Sources[i]
+		if t, ok := folds[s]; ok {
+			add(t.Tag)
+		}
+		for _, tag := range servers[s] {
+			add(tag)
 		}
 	}
 	return opts
@@ -150,7 +178,8 @@ func GetRootTargetOptions(model *wizardmodels.WizardModel) []string {
 var RuleTargetSystemTags = []string{wizardmodels.DefaultOutboundTag, "block-out", wizardmodels.RejectActionName, "drop"}
 
 // RuleTargetChoices — смысл опций для пикера с ветками: корневые узлы — в
-// ветке Servers с видом справа, серверы папок — в ветке своей папки, остальное — листья верхнего уровня.
+// ветке Servers с видом справа, серверы папок — в ветке своей папки, группа свёрнутого источника — сама
+// строка ветки, остальное — листья верхнего уровня.
 func RuleTargetChoices(model *wizardmodels.WizardModel) map[string]DetourChoice {
 	choices := map[string]DetourChoice{}
 	for _, tag := range RuleTargetSystemTags {
@@ -165,6 +194,12 @@ func RuleTargetChoices(model *wizardmodels.WizardModel) map[string]DetourChoice 
 		// «имя · вид», папку называет её префикс.
 		choices[t.Tag] = DetourChoice{Label: t.Tag, Kind: DetourKindFolder, Display: t.Tag,
 			Detail: serverBodyDetail(t.Node.Body), Branch: t.Folder.ID, BranchTitle: SourceDisplayName(*t.Folder)}
+	}
+	for _, t := range FoldRuleTargets(model) {
+		// Последней: имя группы сборка раздаёт раньше имён узлов.
+		name := foldTargetName(t)
+		choices[t.Tag] = DetourChoice{Label: name, Kind: DetourKindFolder, Display: name, Head: true, Subscription: t.Source.Kind == corestate.SourceKindSubscription,
+			Detail: foldTargetDetail(t), Branch: t.Source.ID, BranchTitle: SourceDisplayName(*t.Source)}
 	}
 	return choices
 }

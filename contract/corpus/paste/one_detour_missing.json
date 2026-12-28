@@ -1,0 +1,21 @@
+{
+  "_": "Один сервер с чужим detour: ссылка убрана, сервер добавлен.",
+  "paste": {
+    "type": "trojan",
+    "tag": "a",
+    "server": "example-1.com",
+    "server_port": 443,
+    "password": "testpass123",
+    "detour": "gone"
+  },
+  "servers": {
+    "a": {}
+  },
+  "removed": [
+    {
+      "tag": "a",
+      "field": "detour",
+      "target": "gone"
+    }
+  ]
+}

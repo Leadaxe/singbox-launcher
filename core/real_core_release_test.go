@@ -28,6 +28,7 @@ import (
 	"singbox-launcher/core/build"
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/configtypes"
+	"singbox-launcher/core/config/nodeflow"
 	"singbox-launcher/core/config/subscription"
 	"singbox-launcher/core/services"
 	"singbox-launcher/core/state"
@@ -294,6 +295,16 @@ func corpusSources(t *testing.T) ([]state.Source, []corpusNode) {
 	return sources, nodes
 }
 
+func slicesWithout(sources []state.Source, name string) []state.Source {
+	var out []state.Source
+	for _, s := range sources {
+		if !strings.Contains(s.Name, name) {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
 func typedObjects(doc any) []map[string]any {
 	var out []map[string]any
 	switch v := doc.(type) {
@@ -367,6 +378,10 @@ func TestRealCoreChecksSameAsPrevious(t *testing.T) {
 func checksSame(t *testing.T, previous, next string) {
 	captureLauncherLog(t)
 	sources, nodes := corpusSources(t)
+	if _, isNew := parseNewLine(next); isNew {
+		// Broken servers of a type that only the newer core has.
+		sources = slicesWithout(sources, "masque_client_invalid")
+	}
 	launchers := []*spec129Launcher{newRealCoreLauncher(t), newRealCoreLauncher(t)}
 	installRealCore(t, launchers[0].ac, previous)
 	installRealCore(t, launchers[1].ac, next)
@@ -375,10 +390,15 @@ func checksSame(t *testing.T, previous, next string) {
 	_, wasNew := parseNewLine(previous)
 	_, isNew := parseNewLine(next)
 	otherLine := wasNew != isNew
-	// Broken nodes 1.14 found out only at the start, 1.15 names them in check: the
+	// 1.14.11-lx.62 checks the keys of AmneziaWG in check and knows the tag <c>.
+	otherAWG := !wasNew && !nodeflow.CoreAtLeast(previous, "1.14.11-lx.62")
+	// Broken nodes 1.14 before lx.62 found out only at the start, 1.15 names them in check: the
 	// build switches such a node off by the answer of the core. A jump server is not
 	// in the config of one node.
-	strict := regexp.MustCompile(`invalid key length|h1 and h2 must not overlap|handshake_detour: unknown outbound`)
+	strict := regexp.MustCompile(`invalid key length|hex string does not fit the slice|headers must not overlap|h1 and h2 must not overlap|handshake_detour: unknown outbound`)
+	// The older line has no such type: the gate leaves the node out and the core has
+	// nothing to judge. A broken body is then refused only by the newer one.
+	onlyNew := regexp.MustCompile(`"type":\s*"masque-client"|"handshake_detour_warmup":\s*"`)
 	answers := make([][2]string, len(nodes))
 	queue := make(chan int)
 	var wg sync.WaitGroup
@@ -410,7 +430,9 @@ func checksSame(t *testing.T, previous, next string) {
 		}
 		switch {
 		case a[0] == a[1]:
-		case a[0] == "" && otherLine && strict.MatchString(a[1]):
+		case a[0] == "" && otherLine && onlyNew.Match(nodes[i].body):
+			t.Logf("the older core does not get it, %s: %s", nodes[i].name, a[1])
+		case a[0] == "" && (otherLine || otherAWG) && strict.MatchString(a[1]):
 			t.Logf("the new core names it earlier, %s: %s", nodes[i].name, a[1])
 		case a[0] == "":
 			t.Errorf("only the new core rejects %s: %s\n%s", nodes[i].name, a[1], nodes[i].body)
@@ -472,7 +494,7 @@ func checksSame(t *testing.T, previous, next string) {
 	if rejected[0] != rejected[1] {
 		t.Error("the cores reject different nodes")
 	}
-	if !otherLine && configs[0] != configs[1] {
+	if !otherLine && !otherAWG && configs[0] != configs[1] {
 		t.Error("the configs for the two cores differ")
 	}
 }
@@ -665,7 +687,7 @@ func waitRealCore(t *testing.T, what string, limit time.Duration, cond func() bo
 // TestRealCoreRun — Start, the list of nodes, a switch, Restart and Stop.
 func TestRealCoreRun(t *testing.T) {
 	requireRealCoreTest(t)
-	versions := []string{constants.RequiredCoreVersion}
+	versions := []string{constants.RequiredCoreVersion, constants.PreviewCoreVersion}
 	if v := os.Getenv("REAL_CORE_PREVIOUS"); v != "" {
 		versions = append(versions, v)
 	}
@@ -715,9 +737,12 @@ func runRealCore(t *testing.T, version string) {
 	}
 	ac.FileService.ChildLogFile = logFile
 	t.Cleanup(func() { _ = logFile.Close() })
+	// The elevated core of Windows adds to one log: the lines of the versions run
+	// before are not of this one.
+	before, _ := os.ReadFile(ac.CoreLogPath())
 	coreLog := func() string {
 		raw, _ := os.ReadFile(ac.CoreLogPath())
-		return string(raw)
+		return string(bytes.TrimPrefix(raw, before))
 	}
 	t.Cleanup(func() {
 		if t.Failed() {
@@ -813,7 +838,9 @@ func runRealCore(t *testing.T, version string) {
 		t.Errorf("a core is still running, PID %d", pid)
 	}
 	for _, line := range strings.Split(coreLog(), "\n") {
-		if strings.Contains(line, "panic") || strings.Contains(line, "FATAL") || strings.Contains(line, "deprecated") {
+		// The one warning known on 1.15: partial allowed_ips are written until 1.17.
+		known := strings.HasPrefix(version, "1.15.") && strings.Contains(line, "`allowed_ips` in WireGuard peers is deprecated")
+		if strings.Contains(line, "panic") || strings.Contains(line, "FATAL") || strings.Contains(line, "deprecated") && !known {
 			t.Errorf("core log: %s", line)
 		}
 	}

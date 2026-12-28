@@ -8180,6 +8180,9 @@
   "Turn off": {
     "value": "Выключить"
   },
+  "Turn off the group?": {
+    "value": "Выключить группу?"
+  },
   "No connection to the chat server. The AI chat stays on.": {
     "value": "Нет связи с сервером чата. AI-чат остаётся включённым."
   },
@@ -9083,11 +9086,26 @@
   "Warm up the direct path": {
     "value": "Прогрев прямой линии"
   },
-  "If WARP is connected but sites do not open, switch this.": {
-    "value": "Если WARP подключён, а сайты не открываются, переключите."
+  "WARP first connects over the direct path. If that fails, it tries without the warm-up by itself. Turn off only if you do not need it at all.": {
+    "value": "WARP сначала соединяется по прямой линии. Не вышло — сам пробует без прогрева. Выключайте, только если прогрев вам не нужен совсем."
   },
   "Needs core %s or newer.": {
     "value": "Нужно ядро %s или новее."
+  },
+  "Only for Cloudflare WARP servers.": {
+    "value": "Настройки только для серверов Cloudflare WARP."
+  },
+  "Official WARP format": {
+    "value": "Официальный формат WARP"
+  },
+  "Connects the way the Cloudflare app does. If WARP does not connect, turn this off.": {
+    "value": "Соединяется так же, как приложение Cloudflare. Если WARP не подключается, выключите."
+  },
+  "Not available: the server has AmneziaWG headers (S1–S4, H1–H4) that WARP does not understand.": {
+    "value": "Недоступно: у сервера заголовки AmneziaWG (S1–S4, H1–H4), которых WARP не понимает."
+  },
+  "Not available: needs VPN core %s or newer.": {
+    "value": "Недоступно: нужно ядро VPN %s или новее."
   },
   "Needs core 1.15. Choose it on the Local tab, in the Core row.": {
     "value": "Нужно ядро 1.15. Выберите его на вкладке «Локально», в строке «Ядро»."

@@ -121,6 +121,7 @@ A field that is not legal for the `kind` is dropped on load
 | `group` | `auto` | `{group_type, default, members, strategy}`. `group_type` is `selector` or `urltest`; `default` is one of the members, for a selector; `strategy` is the object from §3.5, field `auto`. |
 | `service` | relays from a subscription | The node arrived as a dialer inside another node's record. Directions do not offer it unless the subscription sets `relays_in_directions`. |
 | `skip_tailscale_presets`, `allow_local`, `allow_lan`, `allow_gateway`, `own_routes` | own servers and folder members | Flags the template presets read as `@node.<field>`. Only `true` is stored. |
+| `warp_profile` | own servers and folder members | The official format of a WARP server over WireGuard (the core key `profile: cloudflare`): `true`, `false`, or no field — the body decides. The build writes the key or takes it out; `body` itself does not change. |
 | `disable_taildrop_commands`, `disable_taildrop_autosave` | Tailscale nodes | Do not accept the clipboard and links; do not save received files without asking. |
 | `state_dir_id` | Tailscale nodes | The name of the tailnet state directory. Empty — the directory is named after the final tag. |
 | `taildrop_double_copy` | Tailscale nodes | `{peer_id, peer_name}` — the device that receives what is copied twice. |

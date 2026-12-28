@@ -538,6 +538,11 @@ func initializeWizardContent(presenter *wizardpresentation.WizardPresenter, guiS
 	wizardWindow.SetCloseIntercept(guiState.RequestClose)
 
 	wizardWindow.Show()
+	// Лесенкой от главного окна: Конфигуратор меньше его и по центру экрана лёг бы
+	// ровно внутрь его границ.
+	if ui := presenter.Controller().UIService; ui != nil && ui.MainWindow != nil {
+		fynewidget.CascadeWindow(wizardWindow, ui.MainWindow, ui.WizardWindowCount()-1)
+	}
 }
 
 // createWizardTabs создает табы визарда.

@@ -710,6 +710,9 @@ func (run *warpRun) json() map[string]any {
 	}
 	if run.folder != nil {
 		out["folder"], out["folder_id"] = run.folder.Name, run.folder.ID
+		if run.folder.Replace != "" {
+			out["rule_target"] = run.folder.Replace // папка целиком — цель правила
+		}
 	}
 	return out
 }

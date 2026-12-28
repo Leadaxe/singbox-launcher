@@ -187,6 +187,9 @@ func (s *Server) stateServersWith(w http.ResponseWriter, r *http.Request, acc st
 			"added":        res.Added,
 			"skipped":      res.Skipped,
 		}
+		if len(res.LinksRemoved) > 0 {
+			out["links_removed"] = res.LinksRemoved
+		}
 		if len(res.Added) == 0 {
 			// Состояние не тронуто, конфиг пересобирать незачем.
 			out["ok"] = true
@@ -349,10 +352,14 @@ func (s *Server) stateFoldersWith(w http.ResponseWriter, r *http.Request, acc st
 				writeStateEditError(w, err)
 				return
 			}
-			writeJSON(w, http.StatusOK, map[string]any{"folder": folder, "record": record})
+			out := map[string]any{"folder": folder, "record": record}
+			s.fillSourceTargets(acc, st, out)
+			writeJSON(w, http.StatusOK, out)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"folders": stateedit.ListFolders(st)})
+		out := map[string]any{"folders": stateedit.ListFolders(st)}
+		s.fillSourceTargets(acc, st, out)
+		writeJSON(w, http.StatusOK, out)
 
 	case http.MethodPost:
 		if !guardStateSchema(w, acc) {
@@ -373,6 +380,7 @@ func (s *Server) stateFoldersWith(w http.ResponseWriter, r *http.Request, acc st
 				"diff_summary": []string{fmt.Sprintf("folders: +1 %q (%s)", folder.Name, folder.ID)},
 				"folder":       folder,
 			}
+			s.fillSourceTargets(acc, st, out)
 			return nil
 		}) {
 			return
@@ -404,14 +412,14 @@ func (s *Server) stateFoldersWith(w http.ResponseWriter, r *http.Request, acc st
 			return
 		}
 		if keep {
-			s.folderDeleteKeeping(w, acc, ref)
+			s.folderDeleteKeeping(w, acc, ref, q.Get("target"))
 			return
 		}
 		var res *stateedit.DeleteFolderResult
 		var out map[string]any
 		if !s.editState(w, acc, func(st *state.State) error {
 			var err error
-			res, err = stateedit.DeleteFolder(st, ref, withNodes)
+			res, err = stateedit.DeleteFolder(st, s.editTemplate(), ref, withNodes, q.Get("target"))
 			if err != nil {
 				return err
 			}

@@ -2219,19 +2219,19 @@
       "params": [
         "reason"
       ],
-      "title_en": "WARP MASQUE node cannot run on this core",
-      "title_ru": "Узел WARP MASQUE не работает на этом ядре",
-      "text_en": "The node uses a MASQUE setting that this core no longer has ({reason}). The node was excluded from the config, because the core rejects such a node and would refuse to start the whole config; the remaining nodes work.",
-      "text_ru": "У узла есть настройка MASQUE, которой в этом ядре больше нет ({reason}). Узел исключён из конфига: ядро отвергает такой узел и не запустит весь конфиг. Остальные узлы работают.",
-      "cause_en": "Core 1.15 replaced the old MASQUE node with a new one, and the app rewrites the node for it. A field the core never had, a request address that is not https, or no valid address inside the tunnel cannot be rewritten.",
-      "cause_ru": "Ядро 1.15 заменило старый узел MASQUE новым, и приложение переписывает узел под него. Поле, которого в ядре не было, адрес запроса не https и узел без верного адреса внутри туннеля переписать нельзя.",
+      "title_en": "MASQUE node cannot run on this core",
+      "title_ru": "Узел MASQUE не работает на этом ядре",
+      "text_en": "The core cannot run this MASQUE node ({reason}). The node was excluded from the config, because the core rejects such a node and would refuse to start the whole config; the remaining nodes work.",
+      "text_ru": "Ядро не может запустить этот узел MASQUE ({reason}). Узел исключён из конфига: ядро отвергает такой узел и не запустит весь конфиг. Остальные узлы работают.",
+      "cause_en": "Core 1.15 replaced the old MASQUE node with a new one, masque-client. A node written as masque-client does not run on an older core. A node in the old form is rewritten for core 1.15 by the app, but a field the core never had, a request address that is not https, or a node with no valid address inside the tunnel cannot be rewritten.",
+      "cause_ru": "Ядро 1.15 заменило старый узел MASQUE новым, masque-client. Узел, записанный как masque-client, на ядре старше не работает. Узел в старой форме приложение переписывает под ядро 1.15 само, но поле, которого в ядре не было, адрес запроса не https и узел без верного адреса внутри туннеля переписать нельзя.",
       "fix_en": [
-        "Remove the setting named in the message from the node.",
-        "Add WARP again with the wizard: its nodes work on both cores."
+        "If the core is older than the message asks, update it.",
+        "Otherwise remove the setting named in the message from the node, or add WARP again with the wizard."
       ],
       "fix_ru": [
-        "Уберите у узла настройку, названную в сообщении.",
-        "Добавьте WARP заново мастером: такие узлы работают на обоих ядрах."
+        "Если ядро старше, чем названо в сообщении, обновите его.",
+        "Иначе уберите у узла настройку, названную в сообщении, или добавьте WARP заново мастером."
       ],
       "desc": "Узел `masque` снят на сборке: ядро не младше `successor.min_core` старого типа не знает, а таблицей `successor` узел не выразить. Код называет реестр: protocols/masque.json, body.successor.on_unsupported. Запись пользователя не меняется, ядру 1.14 узел пишется как прежде.",
       "dart": "lib/services/builder/node_successor.dart",
@@ -2247,8 +2247,8 @@
       "title_ru": "Узел {tag} исключён: открыть его через {target} нельзя",
       "text_en": "WARP node {tag} is opened through {target} to exit in its country, but {target} is missing or does not guarantee that. The node was left out of the config on purpose: it could silently exit in your own country.",
       "text_ru": "Узел WARP {tag} открывается через {target}, чтобы выходить в его стране, но {target} недоступен или этого не гарантирует. Узел исключён из конфига намеренно: он мог бы молча выйти в интернет с вашей собственной страной.",
-      "cause_en": "The server or direction chosen for opening WARP was deleted, switched off or left out of the config itself, or its own path leads back through this WARP node. The same happens when it is a direct connection or a block itself, or a direction or group where there is a block, where a direct connection is the only option, or where it can be picked automatically. A direct connection next to servers is fine when you choose by hand. A chain cannot open WARP. In a node pasted or imported as JSON the name belongs to someone else's list and points at nothing here.",
-      "cause_ru": "Сервер или Направление, через которые открывается WARP, удалены, выключены или сами не попали в конфиг, либо их путь ведёт обратно через этот узел WARP. То же, когда это само прямое подключение или блокировка либо Направление или группа, где есть блокировка, где кроме прямого подключения ничего нет или где его может взять автовыбор. Прямое подключение рядом с серверами годится, если выбираете вы сами. Цепочка открывать WARP не может. У узла, вставленного или импортированного как JSON, это имя из чужого списка, и здесь оно никуда не указывает.",
+      "cause_en": "The server or direction chosen for opening WARP was deleted, switched off or left out of the config itself, or its own path leads back through this WARP node. The same happens when it is a direct connection or a block itself, or a direction or group where there is a block, where a direct connection is the only option, or where it can be picked automatically. A direct connection next to servers is fine when you choose by hand. A chain cannot open WARP. In a node of a subscription the name belongs to the list of the provider and points at nothing here.",
+      "cause_ru": "Сервер или Направление, через которые открывается WARP, удалены, выключены или сами не попали в конфиг, либо их путь ведёт обратно через этот узел WARP. То же, когда это само прямое подключение или блокировка либо Направление или группа, где есть блокировка, где кроме прямого подключения ничего нет или где его может взять автовыбор. Прямое подключение рядом с серверами годится, если выбираете вы сами. Цепочка открывать WARP не может. У узла подписки это имя из списка провайдера, и здесь оно никуда не указывает.",
       "fix_en": [
         "Bring {target} back: restore it or switch it on.",
         "If {target} is a direction or a group, take the block out of it and leave at least one server; in an automatic one leave only servers. Or choose one server for opening WARP.",
@@ -2259,9 +2259,9 @@
         "Если {target} — Направление или группа, уберите оттуда блокировку и оставьте хотя бы один сервер, а в автовыборе — одни серверы. Или выберите для открытия WARP один сервер.",
         "Если узел должен открываться без другого сервера, снимите этот сервер там, где его выбирали: тогда узел будет выходить с вашей собственной страной."
       ],
-      "desc": "Контракт 1.1.261, SPEC 204 ядра. Цель ссылки handshake_detour не разрешилась, выключена, сама не попала в конфиг или ведёт обратно (сам узел, кольцо) либо не годится: сам прямой или блокирующий выход, группа с блокировкой, с одним прямым выходом или с прямым выходом под автовыбором (1.1.276) — узел-носитель выпадает; ссылка в записи НЕ стирается. Строже detour_unavailable намеренно: там узел без хопа остаётся, здесь без ключа сменилась бы страна выхода. Тот же код — когда ключ пришёл в теле узла со входа (атрибут on_input поля): тег чужого списка здесь ничего не называет.",
+      "desc": "Контракт 1.1.261, SPEC 204 ядра. Цель ссылки handshake_detour не разрешилась, выключена, сама не попала в конфиг или ведёт обратно (сам узел, кольцо) либо не годится: сам прямой или блокирующий выход, группа с блокировкой, с одним прямым выходом или с прямым выходом под автовыбором (1.1.276) — узел-носитель выпадает; ссылка в записи НЕ стирается. Строже detour_unavailable намеренно: там узел без хопа остаётся, здесь без ключа сменилась бы страна выхода. Тот же код — когда ключ пришёл в теле узла подписки (атрибут on_input поля). Во вставке человека ссылка разрешается или убирается до разбора (1.1.278).",
       "dart": null,
-      "go": "EmissionWarning.Code в отчёт сборки: core/config/handshake_detour.go (резолв и состав групп), последний рубеж — core/build/outbound_graph_sanitize.go; ключ в теле со входа — core/config/nodeflow/sanitize.go (on_input реестра protocols/masque.json)"
+      "go": "EmissionWarning.Code в отчёт сборки: core/config/handshake_detour.go (резолв и состав групп), последний рубеж — core/build/outbound_graph_sanitize.go"
     },
     "handshake_detour_conflict": {
       "severity": "error",

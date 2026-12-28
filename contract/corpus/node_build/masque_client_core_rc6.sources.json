@@ -1,0 +1,40 @@
+{
+  "_": "Узел вписан сразу в новой форме: ядру от 1.15.0-lx.1-rc.6 идёт без изменений, on_demand не дописывается (1.1.278).",
+  "core": "1.15.0-lx.1-rc.6",
+  "sources": [
+    {
+      "kind": "server",
+      "tag": "warp",
+      "enabled": true,
+      "body": {
+        "type": "masque-client",
+        "server": "192.0.2.44",
+        "server_port": 443,
+        "profile": "cloudflare",
+        "private_key": "MHcCAQEEIB5oxGzgOdLvTY2aAbRsyJslxnlvPpOzLR076h3cgsncoAoGCCqGSM49AwEHoUQDQgAEDQBTbtpEikpJDklVHdnMhgIR8YatYDJLUILDQWGdwBbqaLiKKiuawVQz6MIaHr0I/4mNM/TfUUnoENKv9qZEWw==",
+        "public_key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEDQBTbtpEikpJDklVHdnMhgIR8YatYDJLUILDQWGdwBbqaLiKKiuawVQz6MIaHr0I/4mNM/TfUUnoENKv9qZEWw==",
+        "address": [
+          "172.16.0.2/32",
+          "2001:db8::2/128"
+        ],
+        "headers": {
+          "X-Own": [
+            "1"
+          ]
+        },
+        "udp_timeout": "5m"
+      }
+    },
+    {
+      "kind": "server",
+      "tag": "de",
+      "enabled": true,
+      "body": {
+        "type": "trojan",
+        "server": "example-1.com",
+        "server_port": 443,
+        "password": "testpass123"
+      }
+    }
+  ]
+}

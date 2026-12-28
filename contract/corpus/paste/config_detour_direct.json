@@ -1,0 +1,23 @@
+{
+  "_": "Целый конфиг, detour на прямой выход этого же конфига: не ссылка на сервер, убирать нечего.",
+  "paste": {
+    "outbounds": [
+      {
+        "type": "trojan",
+        "tag": "a",
+        "server": "example-1.com",
+        "server_port": 443,
+        "password": "testpass123",
+        "detour": "direct"
+      },
+      {
+        "type": "direct",
+        "tag": "direct"
+      }
+    ]
+  },
+  "servers": {
+    "a": {}
+  },
+  "removed": []
+}

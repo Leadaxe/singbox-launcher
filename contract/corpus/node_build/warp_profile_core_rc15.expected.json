@@ -1,0 +1,42 @@
+{
+  "nodes": {
+    "on": {
+      "type": "wireguard",
+      "profile": "cloudflare"
+    },
+    "off": {
+      "type": "wireguard",
+      "profile": null
+    },
+    "body": {
+      "type": "wireguard",
+      "profile": "cloudflare"
+    },
+    "unset": {
+      "type": "wireguard",
+      "profile": null
+    },
+    "quic": {
+      "type": "wireguard",
+      "profile": "cloudflare"
+    },
+    "headers": {
+      "type": "wireguard",
+      "profile": null
+    },
+    "two-peers": {
+      "type": "wireguard",
+      "profile": null
+    },
+    "not-warp": {
+      "type": "wireguard",
+      "profile": null
+    },
+    "headers-body": {
+      "type": "wireguard",
+      "profile": null
+    }
+  },
+  "left_out": [],
+  "report": []
+}

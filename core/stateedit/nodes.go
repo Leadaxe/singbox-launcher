@@ -34,6 +34,11 @@ func findNode(st *state.State, kind state.SourceKind, tag, folder string) (*stat
 				return &st.Sources[i].Node, nil, nil
 			}
 		}
+		if kind == state.SourceKindAuto {
+			if err := foldGroupRefusal(st, tag); err != nil {
+				return nil, nil, err
+			}
+		}
 		return nil, nil, fmt.Errorf("%s %q in root: %w", kind, tag, ErrNotFound)
 	}
 	idx, err := findContainer(st, folder)
@@ -92,7 +97,9 @@ type NodeDetail struct {
 	Strategy *state.AutoStrategy `json:"strategy,omitempty"`
 	// BrokenMembers — члены без цели (FillBrokenMembers).
 	BrokenMembers []BrokenMember `json:"broken_members,omitempty"`
-	UsedBy        []UsedBy       `json:"used_by"`
+	// Replaces — группа стоит вместо серверов папки или подписки (FoldGroups).
+	Replaces *Replaces `json:"replaces,omitempty"`
+	UsedBy   []UsedBy  `json:"used_by"`
 }
 
 func nodeDetail(st *state.State, n *state.Node, src *state.Source) NodeDetail {

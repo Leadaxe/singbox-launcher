@@ -11,6 +11,7 @@ import (
 // конфига, чьё поле с `on_core_unsupported` ядру версии version не по силам. Так
 // бывает, когда ядро откатили после сборки: сам конфиг оно бы не загрузило, а без
 // поля узел работал бы иначе (WARP с handshake_detour вышел бы со своей страной).
+// То же с узлом, вписанным сразу в новой форме, который старой не выразить.
 // Группы и правила ссылаются на тег, поэтому узел не удаляется, а блокируется.
 // Версия неизвестна — то же. Возвращаются теги и причины.
 func BlockUnsupported(root map[string]json.RawMessage, version string) []SuccessorDrop {
@@ -26,7 +27,7 @@ func BlockUnsupported(root map[string]json.RawMessage, version string) []Success
 			}
 			old, ok := DemoteNode(body)
 			if !ok {
-				return nil
+				return r // старой формы у узла нет, а один такой тип не даёт загрузить весь конфиг
 			}
 			body = old
 		}

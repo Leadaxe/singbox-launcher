@@ -1,8 +1,16 @@
 # Release Notes
 
-Полный черновик следующего релиза: [docs/release_notes/upcoming.md](docs/release_notes/upcoming.md) · последний релиз — [v2.5.3](docs/release_notes/2-5-3.md)
+Полный черновик следующего релиза: [docs/release_notes/upcoming.md](docs/release_notes/upcoming.md) · последний релиз — [v2.5.4](docs/release_notes/2-5-4.md)
 
 ---
+
+### Выжимка (RU) — v2.5.4
+
+Выпуск после v2.5.3, **ядро `sing-box-lx 1.14.11-lx.62`** (было lx.61), контракт 1.1.280 (был 1.1.277). **Папку или подписку, показанную одной группой,** можно выбрать целью правила и DNS-сервера. **Вставленный JSON-сервер, который подключается через другой,** больше не теряется. **Ядро 1.15 по выбору** теперь rc.15: с ним WARP может соединяться в официальном формате Cloudflare (выключено по умолчанию), а WireGuard и WARP быстрее пробуют другой порт. **Windows:** левая кнопка на значке возле часов открывает окно. Полный список: [2-5-4.md](docs/release_notes/2-5-4.md).
+
+### Highlights (EN) — v2.5.4
+
+A release after v2.5.3, **core `sing-box-lx 1.14.11-lx.62`** (was lx.61), contract 1.1.280 (was 1.1.277). **A folder or a subscription shown as one group** can be the target of a rule and of a DNS server. **A pasted JSON server that connects through another one** is no longer lost. **Core 1.15, if you choose it,** is now rc.15: WARP can connect in the official Cloudflare format (off by default), WireGuard and WARP try another port sooner. **Windows:** a left click on the tray icon opens the window. Full list: [2-5-4.md](docs/release_notes/2-5-4.md).
 
 ### Выжимка (RU) — v2.5.3
 

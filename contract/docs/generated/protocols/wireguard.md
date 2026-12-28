@@ -285,6 +285,10 @@ The node body itself — the sing-box JSON kept in the launcher state. The path 
 - <a id="body-workers"></a>**`workers`** — Number of packet processing workers.
   - Type: int, `0–…`
   - If invalid: removed → [`type_invalid`](../warnings.md#type_invalid)
+- <a id="body-profile"></a>**`profile`** — The packet format of a Cloudflare WARP server: cloudflare is the official one, the server gives the client its mark by itself and an open connection survives a change of the port. Not set means plain WireGuard.
+  - Type: enum, `cloudflare`, normalized: `trim_lower`
+  - If invalid: removed → [`type_invalid`](../warnings.md#type_invalid)
+  - Only written when: core ≥ `1.15.0-lx.1-rc.15`, lx fork only
 - <a id="body-jc"></a>**`jc`** — Number of junk packets sent before the handshake.
   - Type: int, `0–…`
   - Set by link parameter: [`jc`](#link-proto-jc)
@@ -592,6 +596,7 @@ Every code that can be raised on a node of this scheme, including the ones comin
   - [`peers.reserved`](#body-peers-reserved) — the value does not fit the field → removed
   - [`udp_nat_max`](#body-udp-nat-max) — the value does not fit the field → removed
   - [`workers`](#body-workers) — the value does not fit the field → removed
+  - [`profile`](#body-profile) — the value does not fit the field → removed
   - [`inet4_bind_address`](#body-inet4-bind-address) — the value does not fit the field → removed
 - [`wg_key_invalid`](../warnings.md#wg_key_invalid)
   - [`private_key`](#body-private-key) — the value does not fit the field → node dropped
@@ -618,6 +623,7 @@ Every code that can be raised on a node of this scheme, including the ones comin
 - `peers.pre_shared_key` — normalized: `base64_std`
 - `peers.allowed_ips` — normalized: `cidr_prefix`
 - `peers.allowed_ips` — when absent, filled in with `0.0.0.0/0`, `::/0`
+- `profile` — normalized: `trim_lower`
 - `h1` — normalized: `range_order`
 - `h2` — normalized: `range_order`
 - `h3` — normalized: `range_order`
@@ -676,6 +682,7 @@ Every code that can be raised on a node of this scheme, including the ones comin
 - `mtu` — invalid value
 - `peers.allowed_ips` — invalid value
 - `peers.reserved` — invalid value
+- `profile` — invalid value
 - `random_trailers` — invalid value
 - `reject_after_time` — invalid value
 - `rekey_after_time` — invalid value
@@ -729,6 +736,7 @@ Every code that can be raised on a node of this scheme, including the ones comin
 - `max_handshake_attempts` — needs core ≥ `1.14.0-lx.32`, lx fork only, build tag `with_awg`
 - `max_handshake_attempts` — on a core that lacks it the whole node is dropped (`awg3_core_unsupported`)
 - `peers.persistent_keepalive_interval` as a range `N-M` — on a core that lacks it the whole node is dropped (`awg3_core_unsupported`)
+- `profile` — needs core ≥ `1.15.0-lx.1-rc.15`, lx fork only
 - `random_trailers` — needs core ≥ `1.14.0-lx.32`, lx fork only, build tag `with_awg`
 - `random_trailers` — on a core that lacks it the whole node is dropped (`awg3_core_unsupported`)
 - `reject_after_time` — needs core ≥ `1.14.0-lx.32`, lx fork only, build tag `with_awg`

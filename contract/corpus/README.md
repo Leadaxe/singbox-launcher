@@ -40,6 +40,8 @@ corpus/
 │     (1.1.253, формат — successor/README.md)
 ├── node_build/<case>.sources.json # записи sources[] → узлы конфига и коды
 │     отчёта под ядро цели (1.1.261, формат — node_build/README.md)
+├── paste/<case>.json          # вставка человека: серверы и их связи (1.1.278,
+│     формат — paste/README.md)
 ├── rule_link/<case>.link       # ссылка на правила (1.1.241, формат —
 │     rule_link/README.md)
 ├── lxbox_link/<case>.link      # ссылка на подписку и сервер (1.1.260,
