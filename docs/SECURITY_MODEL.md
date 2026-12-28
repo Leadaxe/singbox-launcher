@@ -150,7 +150,7 @@ the machine-wide `lxbox://` entry (the system `reg.exe`). The Windows 7 build al
 
 | What | Where |
 |---|---|
-| Copy of the core | `<ProgramFiles>\sing-box-lxd\sing-box-lxd.exe` with `libcronet.dll` and the install record |
+| Copy of the core | `<ProgramFiles>\sing-box-lxd\sing-box-lxd.exe` with `libcronet.dll`, `wintun.dll` (cores since 1.15.0-lx.1-rc.16) and the install record |
 | Service data | `<ProgramData>\sing-box-lxd\state\` |
 | Logs | `<ProgramData>\sing-box-lxd\logs\` (`lxd.log`, `classic.log`) |
 
@@ -165,7 +165,8 @@ the machine-wide `lxbox://` entry (the system `reg.exe`). The Windows 7 build al
   `<ProgramData>\sing-box-lxd` and `logs\` are checked.
 
 The copy is also compared with the launcher's core by sha256, together with
-`libcronet.dll`.
+`libcronet.dll`. `wintun.dll` is accepted only with one of the known checksums of
+Wintun 0.14.1.
 
 ### 5.3 Warning in place of a refusal
 

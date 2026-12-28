@@ -150,7 +150,7 @@ Windows 7 всегда работает от администратора.
 
 | Что | Где |
 |---|---|
-| Копия ядра | `<ProgramFiles>\sing-box-lxd\sing-box-lxd.exe` с `libcronet.dll` и записью установки |
+| Копия ядра | `<ProgramFiles>\sing-box-lxd\sing-box-lxd.exe` с `libcronet.dll`, `wintun.dll` (ядра от 1.15.0-lx.1-rc.16) и записью установки |
 | Данные службы | `<ProgramData>\sing-box-lxd\state\` |
 | Логи | `<ProgramData>\sing-box-lxd\logs\` (`lxd.log`, `classic.log`) |
 
@@ -166,6 +166,7 @@ Windows 7 всегда работает от администратора.
   `<ProgramData>\sing-box-lxd` и `logs\`.
 
 Копия также сверяется с ядром лаунчера по sha256, вместе с `libcronet.dll`.
+`wintun.dll` принимается, только если его сумма — одна из известных для Wintun 0.14.1.
 
 ### 5.3 Предупреждение вместо отказа
 
