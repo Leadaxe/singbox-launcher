@@ -76,7 +76,7 @@ var serverSettings = []helpField{
 	may("disable_taildrop_autosave", "boolean", "Tailscale: true — do not save received files to Downloads"),
 	may("taildrop_double_copy", "object or null", "Tailscale: the device a double copy is sent to, {\"peer_id\": \"…\", \"peer_name\": \"…\"}; null — to none"),
 	may("exit_node", "string or null", "Tailscale: the device the traffic leaves through, its address or name; null — none"),
-	may("warp_profile", "boolean or null", "WARP over WireGuard: true — the official WARP format (the core key profile: cloudflare), it connects the way the Cloudflare app does; false — off, also when the body has the key; null — as in the body, and without the key there off. Needs core 1.15.0-lx.1-rc.15 or newer. If WARP does not connect, set false"),
+	may("warp_profile", "boolean or null", "WARP over WireGuard: true — the official WARP format (the core key profile: cloudflare), it connects the way the Cloudflare app does; false — off, also when the body has the key; null — as in the body, and without the key there off. Needs core 1.15.0-lx.1-rc.15 or newer. If a single WARP does not connect, set false. WARP over another WARP connects but opens no pages: in some cities Cloudflare does not answer a WARP that comes through a WARP. Then set true on both servers: it helped where this was tested, not promised everywhere. On core 1.14 use a lower server that is not WARP"),
 }
 
 // Поля папки и подписки — PATCH /state/folders и /state/subscriptions.
