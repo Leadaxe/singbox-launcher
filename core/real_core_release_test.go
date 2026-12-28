@@ -687,7 +687,7 @@ func waitRealCore(t *testing.T, what string, limit time.Duration, cond func() bo
 // TestRealCoreRun — Start, the list of nodes, a switch, Restart and Stop.
 func TestRealCoreRun(t *testing.T) {
 	requireRealCoreTest(t)
-	versions := []string{constants.RequiredCoreVersion}
+	versions := []string{constants.RequiredCoreVersion, constants.PreviewCoreVersion}
 	if v := os.Getenv("REAL_CORE_PREVIOUS"); v != "" {
 		versions = append(versions, v)
 	}
@@ -835,7 +835,9 @@ func runRealCore(t *testing.T, version string) {
 		t.Errorf("a core is still running, PID %d", pid)
 	}
 	for _, line := range strings.Split(coreLog(), "\n") {
-		if strings.Contains(line, "panic") || strings.Contains(line, "FATAL") || strings.Contains(line, "deprecated") {
+		// The one warning known on 1.15: partial allowed_ips are written until 1.17.
+		known := strings.HasPrefix(version, "1.15.") && strings.Contains(line, "`allowed_ips` in WireGuard peers is deprecated")
+		if strings.Contains(line, "panic") || strings.Contains(line, "FATAL") || strings.Contains(line, "deprecated") && !known {
 			t.Errorf("core log: %s", line)
 		}
 	}
