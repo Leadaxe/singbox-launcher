@@ -558,6 +558,7 @@ func generateSelectorJSONs(
 		if outboundConfig.TwinOf != "" {
 			genPool = dropGroupNodes(genPool)
 		}
+		outboundConfig.BlockDefaultTag = blockDefaultTag(outboundConfig, directions)
 		selectorJSON, err := GenerateSelectorWithFilteredAddOutbounds(genPool, outboundConfig, outboundsInfo, true, exposeCandidates)
 		if err != nil {
 			debuglog.WarnLog("GenerateOutboundsFromParserConfig: Failed to generate global selector %s: %v",

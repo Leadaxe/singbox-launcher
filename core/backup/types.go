@@ -178,6 +178,7 @@ type Direction struct {
 	Default                   string         `json:"default,omitempty"`
 	IncludeDirect             bool           `json:"include_direct,omitempty"`
 	IncludeBlock              bool           `json:"include_block,omitempty"`
+	PreferBlock               bool           `json:"prefer_block,omitempty"`
 	Include                   []string       `json:"include,omitempty"`
 	InterruptExistConnections *bool          `json:"interrupt_exist_connections,omitempty"`
 	Auto                      *DirectionAuto `json:"auto,omitempty"`

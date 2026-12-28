@@ -1,0 +1,18 @@
+{
+  "_": "prefer_block при обоих выходах и без иного выбора: умолчание — блокировка, порядок опций прежний.",
+  "directions": [
+    {
+      "tag": "vpn-1",
+      "include_direct": true,
+      "include_block": true,
+      "prefer_block": true
+    }
+  ],
+  "node_tags": [
+    "🇩🇪 Frankfurt"
+  ],
+  "magic": {
+    "direct": "direct-out",
+    "block": "block-out"
+  }
+}

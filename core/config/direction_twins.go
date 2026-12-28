@@ -245,6 +245,23 @@ func NewDirectionBuildOptions(td *template.TemplateData, settings map[string]str
 // urltest тоже отвергает, а мерить задержку до заглушек бессмысленно.
 func isSelectorType(t string) bool { return t == "" || t == "selector" }
 
+// blockDefaultTag — тег блокировки, если её ставит умолчанием prefer_block
+// (контракт 1.1.282): в Направлении есть и прямой выход, и блокировка. Иначе "".
+func blockDefaultTag(d configtypes.Direction, opts DirectionBuildOptions) string {
+	if !d.PreferBlock || opts.BlockTag == "" || opts.DirectTag == "" {
+		return ""
+	}
+	var direct, block bool
+	for _, t := range d.AddOutbounds {
+		direct = direct || t == opts.DirectTag
+		block = block || t == opts.BlockTag
+	}
+	if !direct || !block {
+		return ""
+	}
+	return opts.BlockTag
+}
+
 // emptyDirectionFallbackJSON собирает запасной состав пустого Направления:
 // [block, direct] с default=block.
 //

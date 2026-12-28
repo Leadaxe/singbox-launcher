@@ -508,6 +508,12 @@ func GenerateSelectorWithFilteredAddOutbounds(
 		}
 	}
 
+	// prefer_block (контракт 1.1.282): выбора нет ни у человека, ни у
+	// автогруппы, ни в options — умолчанием становится блокировка.
+	if defaultTag == "" && outboundConfig.Options["default"] == nil {
+		defaultTag = outboundConfig.BlockDefaultTag
+	}
+
 	// Последний рубеж: `default` ОБЯЗАН входить в состав — иначе ядро
 	// отвергает ВЕСЬ конфиг («default outbound not found»), то есть
 	// пользователь остаётся без VPN из-за одной группы.

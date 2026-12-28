@@ -389,7 +389,7 @@ func DirectionFormBase(body *configtypes.Direction) configtypes.Direction {
 	if body.Type != "" {
 		out.Type = body.Type
 	}
-	out.Comment, out.Disabled = body.Comment, body.Disabled
+	out.Comment, out.Disabled, out.PreferBlock = body.Comment, body.Disabled, body.PreferBlock
 	if body.Options != nil {
 		out.Options = make(map[string]interface{}, len(body.Options))
 		for k, v := range body.Options {

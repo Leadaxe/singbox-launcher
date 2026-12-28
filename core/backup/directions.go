@@ -70,6 +70,8 @@ func exportDirection(d configtypes.Direction, blockTag string, directionTags map
 		Filter:  body,
 		Invert:  invert,
 		Default: defBody,
+
+		PreferBlock: d.PreferBlock,
 	}
 	if d.Disabled {
 		disabled := false
@@ -125,6 +127,8 @@ func importDirection(in Direction, blockTag string) configtypes.Direction {
 		Type:     "selector",
 		Disabled: in.Enabled != nil && !*in.Enabled,
 		Filters:  configtypes.SetDirectionFilterTag(nil, in.Filter, in.Invert),
+
+		PreferBlock: in.PreferBlock,
 	}
 	d.PreferredDefault = configtypes.SetDirectionFilterTag(nil, in.Default, false)
 

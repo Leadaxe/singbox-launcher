@@ -29,7 +29,7 @@ var (
 	DirectionPatchFields = append([]string{"reset"}, DirectionAddFields...)
 	// DirectionReadFields — ключи body из чтения, которых правка не меняет: с нынешним
 	// значением они проходят, с другим — отказ.
-	DirectionReadFields = []string{"required", "ref", "disabled"}
+	DirectionReadFields = []string{"required", "ref", "disabled", "prefer_block"}
 )
 
 // DirectionForm — что человек видит и меняет на вкладках Settings и Auto-select.
@@ -559,15 +559,18 @@ func PatchDirection(st *state.State, td *template.TemplateData, tag string, f Fi
 // с чем: он сперва возвращает умолчания.
 func changedDirectionFields(st *state.State, td *template.TemplateData, i int, f Fields) (Fields, error) {
 	_, body := directionView(st, td, i)
-	now := map[string]any{"required": body.Required, "ref": body.Ref, "disabled": st.Directions[i].Disabled}
+	now := map[string]any{"required": body.Required, "ref": body.Ref, "disabled": st.Directions[i].Disabled, "prefer_block": body.PreferBlock}
 	left := f.changedOnly(now)
 	for _, name := range DirectionReadFields {
 		if !left.has(name) {
 			continue
 		}
 		hint := "it comes from the template or from a preset rule"
-		if name == "disabled" {
+		switch name {
+		case "disabled":
 			hint = "send enabled"
+		case "prefer_block":
+			hint = "it is set when a direction is created"
 		}
 		return nil, fieldErr(name, "%s cannot be changed here: %s. Nothing was changed", name, hint)
 	}
