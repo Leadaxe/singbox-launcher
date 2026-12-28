@@ -191,14 +191,13 @@ func BuildWARPProbeConfig(uri, tag string, port int, secret, coreVersion string)
 		if err := json.Unmarshal(moved[0], &nodeObj); err != nil {
 			return nil, fmt.Errorf("candidate node: %w", err)
 		}
+		// Up to 1.15.0-lx.1-rc.15 only an on_demand node makes the delay check wait
+		// for its tunnel; since rc.16 the check waits by itself.
 		nodeObj["on_demand"] = true
 	}
 	if len(moved) > 0 || config.IsEndpointScheme(node.Scheme) {
 		cfg["endpoints"] = []interface{}{nodeObj}
 		cfg["outbounds"] = []interface{}{direct}
-		// Since 1.15.0-lx.1-rc.16 an on_demand node works only while the routing
-		// leads to it; the delay check alone does not wake it.
-		cfg["route"] = map[string]interface{}{"final": tag}
 	} else {
 		cfg["outbounds"] = []interface{}{nodeObj, direct}
 	}

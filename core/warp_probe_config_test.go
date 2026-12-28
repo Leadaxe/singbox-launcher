@@ -31,8 +31,5 @@ func TestBuildWARPProbeConfigCoreForm(t *testing.T) {
 		if isNew := strings.Contains(string(raw), "masque-client"); isNew != (want == "endpoints") || (cfg[want][0]["on_demand"] == true) != isNew {
 			t.Errorf("core %q: %s", version, raw)
 		}
-		if led := strings.Contains(string(all["route"]), `"final": "probe"`); led != (want == "endpoints") {
-			t.Errorf("core %q: the routing leads to the node: %v", version, led)
-		}
 	}
 }
