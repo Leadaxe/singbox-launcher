@@ -289,7 +289,7 @@ type NodeRecordFlags struct {
 	DisableTaildropAutosave bool `json:"disable_taildrop_autosave,omitempty"`
 	// WarpProfile — официальный формат у сервера WARP по WireGuard (контракт
 	// 1.1.280). Три состояния: nil — человек не выбирал, действует тело; хранится
-	// и false. Значение не правится на месте, а заменяется: копии записи делят его.
+	// и false.
 	WarpProfile *bool `json:"warp_profile,omitempty"`
 }
 
