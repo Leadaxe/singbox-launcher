@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"singbox-launcher/core/config/nodeflow"
+	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/platform"
 )
@@ -96,10 +98,10 @@ func inspectDaemonServiceDefinition(l daemonServiceLayout) DaemonServiceCheck {
 
 // checkDaemonCopyChain — инвариант SPEC 141 §6.1 для копии раскладки l:
 // предки от корня тома, каталог копии, главный файл (обязателен) и
-// libcronet.dll (если лежит). Нет каталога или файла — errDaemonCopyMissing.
+// libcronet.dll и wintun.dll (если лежат). Нет каталога или файла — errDaemonCopyMissing.
 func checkDaemonCopyChain(l daemonServiceLayout) error {
 	err := platform.CheckProtectedCopy(filepath.Dir(l.CorePath),
-		[]string{filepath.Base(l.CorePath)}, []string{platform.PrivilegedCronetName})
+		[]string{filepath.Base(l.CorePath)}, []string{platform.PrivilegedCronetName, constants.WinTunDLLName})
 	if errors.Is(err, platform.ErrProtectedPathMissing) {
 		return fmt.Errorf("%w: %v", errDaemonCopyMissing, err)
 	}
@@ -115,43 +117,57 @@ func daemonServiceDefined(_ daemonServiceLayout) bool {
 // sameServicePath — пути Windows без учёта регистра после Clean (§6.2).
 func sameServicePath(a, b string) bool { return platform.SamePathFold(a, b) }
 
+// coreLoadsWintun — с этой версии ядро не несёт wintun.dll в себе, а грузит из
+// каталога своего исполняемого файла (и только файл версии WinTunVersion).
+const coreLoadsWintun = "1.15.0-lx.1-rc.16"
+
 // daemonSetMismatch — члены набора кроме главного файла и лишние файлы в
 // каталоге копии (SPEC 141 §6.2): libcronet.dll — то же присутствие и sha,
-// что у ядра лаунчера (launcherCore — после EvalSymlinks); лишнее — любое
+// что у ядра лаунчера (launcherCore — после EvalSymlinks); wintun.dll — так же,
+// но спрос за отсутствие только с ядра, которое его грузит; лишнее — любое
 // имя, кроме членов набора, сайдкара и остатков замены образа
 // (<член>.old, .<член>.tmp-<hex>). err — хэш не посчитался.
 func daemonSetMismatch(corePath, launcherCore string, hashes *fileHashCache) (name string, extra bool, detail string, err error) {
 	copyDir := filepath.Dir(corePath)
-	lib := platform.PrivilegedCronetName
-	copyLib := filepath.Join(copyDir, lib)
-	srcLib := filepath.Join(filepath.Dir(launcherCore), lib)
-	_, copyErr := os.Lstat(copyLib)
-	_, srcErr := os.Stat(srcLib)
-	copyHas, srcHas := copyErr == nil, srcErr == nil
-	switch {
-	case srcHas && !copyHas:
-		return lib, false, fmt.Sprintf("the protected copy has no %s, the launcher core %s has one", lib, launcherCore), nil
-	case copyHas && !srcHas:
-		return lib, false, fmt.Sprintf("the protected copy has %s, the launcher core %s has none", lib, launcherCore), nil
-	case copyHas:
-		copySum, err := hashes.sum(copyLib)
-		if err != nil {
-			return "", false, "", fmt.Errorf("cannot read %s: %w", copyLib, err)
+	libs := []string{platform.PrivilegedCronetName, constants.WinTunDLLName}
+	loadsWintun := nodeflow.CoreReached(readDaemonServiceSidecarVersion(corePath))(coreLoadsWintun)
+	for _, lib := range libs {
+		copyLib := filepath.Join(copyDir, lib)
+		srcLib := filepath.Join(filepath.Dir(launcherCore), lib)
+		_, copyErr := os.Lstat(copyLib)
+		_, srcErr := os.Stat(srcLib)
+		copyHas, srcHas := copyErr == nil, srcErr == nil
+		if copyHas != srcHas && lib == constants.WinTunDLLName && !loadsWintun {
+			continue
 		}
-		srcSum, err := hashes.sum(srcLib)
-		if err != nil {
-			return "", false, "", fmt.Errorf("cannot read %s: %w", srcLib, err)
-		}
-		if copySum != srcSum {
-			return lib, false, fmt.Sprintf("%s in the protected copy (sha256 %s) is not the launcher's %s (sha256 %s)",
-				lib, shortSHA(copySum), srcLib, shortSHA(srcSum)), nil
+		switch {
+		case srcHas && !copyHas:
+			return lib, false, fmt.Sprintf("the protected copy has no %s, the launcher core %s has one", lib, launcherCore), nil
+		case copyHas && !srcHas:
+			return lib, false, fmt.Sprintf("the protected copy has %s, the launcher core %s has none", lib, launcherCore), nil
+		case copyHas:
+			copySum, err := hashes.sum(copyLib)
+			if err != nil {
+				return "", false, "", fmt.Errorf("cannot read %s: %w", copyLib, err)
+			}
+			srcSum, err := hashes.sum(srcLib)
+			if err != nil {
+				return "", false, "", fmt.Errorf("cannot read %s: %w", srcLib, err)
+			}
+			if copySum != srcSum {
+				return lib, false, fmt.Sprintf("%s in the protected copy (sha256 %s) is not the launcher's %s (sha256 %s)",
+					lib, shortSHA(copySum), srcLib, shortSHA(srcSum)), nil
+			}
 		}
 	}
 	entries, err := os.ReadDir(copyDir)
 	if err != nil {
 		return "", false, "", fmt.Errorf("list %s: %w", copyDir, err)
 	}
-	known := []string{strings.ToLower(filepath.Base(corePath)), strings.ToLower(lib), strings.ToLower(platform.PrivilegedSidecarName)}
+	known := []string{strings.ToLower(filepath.Base(corePath)), strings.ToLower(platform.PrivilegedSidecarName)}
+	for _, lib := range libs {
+		known = append(known, strings.ToLower(lib))
+	}
 	for _, e := range entries {
 		if !daemonCopyKnownEntry(e.Name(), known) {
 			return e.Name(), true, fmt.Sprintf("unknown file %s in the protected copy folder",

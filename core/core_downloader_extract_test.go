@@ -170,6 +170,8 @@ func TestIsCompanionLib(t *testing.T) {
 		{"sing-box-1.14.0-lx.4-windows-amd64/sing-box.exe", false},
 		{"sing-box-1.14.0-lx.4-windows-amd64/LICENSE", false},
 		{"some/dir/libcronet", false},
+		{"sing-box-1.15.0-lx.1-rc.16-windows-amd64/wintun.dll", true},
+		{"sing-box-1.15.0-lx.1-rc.16-windows-amd64/licenses/wintun.txt", false},
 	}
 	for _, c := range cases {
 		if got := isCompanionLib(c.name); got != c.want {

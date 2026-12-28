@@ -134,7 +134,7 @@ func (ac *AppController) DownloadCore(ctx context.Context, version string, progr
 		return
 	}
 
-	// 6.5. Install companion libraries (libcronet.*) next to the binary. The
+	// 6.5. Install companion libraries (libcronet.*, wintun.dll) next to the binary. The
 	// naive outbound in purego core builds loads libcronet at runtime from the
 	// executable's directory (SPEC 044) — without it every naive node fails
 	// `sing-box check`. Non-fatal: the core itself works without the library,
@@ -143,7 +143,7 @@ func (ac *AppController) DownloadCore(ctx context.Context, version string, progr
 	for _, libPath := range companionPaths {
 		destPath := filepath.Join(binDir, filepath.Base(libPath))
 		if err := ac.installBinary(libPath, destPath); err != nil {
-			debuglog.WarnLog("DownloadCore: failed to install companion library %s: %v — naive outbounds won't work", filepath.Base(libPath), err)
+			debuglog.WarnLog("DownloadCore: failed to install companion library %s: %v — naive outbounds (libcronet) or TUN (wintun) won't work", filepath.Base(libPath), err)
 		}
 	}
 
@@ -632,11 +632,13 @@ func (ac *AppController) downloadFileFromURL(ctx context.Context, url, destPath 
 }
 
 // isCompanionLib reports whether an archive entry is a runtime companion
-// library shipped next to the sing-box binary. Today that's libcronet
-// (libcronet.dll / .dylib / .so) — the naive outbound in purego core builds
-// loads it from the executable's directory at runtime (SPEC 044).
+// library shipped next to the sing-box binary: libcronet (libcronet.dll /
+// .dylib / .so) — the naive outbound in purego core builds loads it from the
+// executable's directory at runtime (SPEC 044) — and wintun.dll, which cores
+// since 1.15.0-lx.1-rc.16 load from there too.
 func isCompanionLib(name string) bool {
-	return strings.HasPrefix(path.Base(name), "libcronet.")
+	base := path.Base(name)
+	return strings.HasPrefix(base, "libcronet.") || base == constants.WinTunDLLName
 }
 
 // extractArchive extracts archive and returns path to binary plus paths to

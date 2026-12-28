@@ -196,6 +196,9 @@ func BuildWARPProbeConfig(uri, tag string, port int, secret, coreVersion string)
 	if len(moved) > 0 || config.IsEndpointScheme(node.Scheme) {
 		cfg["endpoints"] = []interface{}{nodeObj}
 		cfg["outbounds"] = []interface{}{direct}
+		// Since 1.15.0-lx.1-rc.16 an on_demand node works only while the routing
+		// leads to it; the delay check alone does not wake it.
+		cfg["route"] = map[string]interface{}{"final": tag}
 	} else {
 		cfg["outbounds"] = []interface{}{nodeObj, direct}
 	}

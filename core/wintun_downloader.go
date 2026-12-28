@@ -125,6 +125,8 @@ func (ac *AppController) DownloadWintunDLL(ctx context.Context, progressChan cha
 		archDir = "amd64"
 	} else if runtime.GOARCH == "arm64" {
 		archDir = "arm64"
+	} else if runtime.GOARCH == "386" {
+		archDir = "x86"
 	} else {
 		progressChan <- DownloadProgress{
 			Progress: 0,
