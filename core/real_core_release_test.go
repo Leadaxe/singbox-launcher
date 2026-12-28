@@ -737,9 +737,12 @@ func runRealCore(t *testing.T, version string) {
 	}
 	ac.FileService.ChildLogFile = logFile
 	t.Cleanup(func() { _ = logFile.Close() })
+	// The elevated core of Windows adds to one log: the lines of the versions run
+	// before are not of this one.
+	before, _ := os.ReadFile(ac.CoreLogPath())
 	coreLog := func() string {
 		raw, _ := os.ReadFile(ac.CoreLogPath())
-		return string(raw)
+		return string(bytes.TrimPrefix(raw, before))
 	}
 	t.Cleanup(func() {
 		if t.Failed() {
