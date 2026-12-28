@@ -2333,7 +2333,7 @@
       },
       "profile": {
         "type": "enum",
-        "values": ["", "cloudflare"],
+        "values": ["cloudflare"],
         "normalize": "trim_lower",
         "on_invalid": {
           "action": "drop",
@@ -2344,7 +2344,7 @@
         "min_core": "1.15.0-lx.1-rc.15",
         "desc_en": "The packet format of a Cloudflare WARP server: cloudflare is the official one, the server gives the client its mark by itself and an open connection survives a change of the port. Not set means plain WireGuard.",
         "desc_ru": "Формат пакетов сервера Cloudflare WARP: cloudflare — официальный, метку клиенту выдаёт сам сервер, открытое соединение переживает смену порта. Не задан — обычный WireGuard.",
-        "impl": "Контракт 1.1.279, только линия 1.15 ядра. ОБЫЧНОЕ поле тела. Рядом с ним в записи узла живёт выбор человека warp_profile (docs/BACKUP.md): true ставит ключ на сборке, false убирает его, даже вписанный в тело, поля нет — действует тело. Ядру младше min_core ключ не пишется, узел остаётся: он работает в обычном формате. В ссылку wireguard:// и в .conf не пишется."
+        "impl": "Контракт 1.1.279, только линия 1.15 ядра. ОБЫЧНОЕ поле тела. Рядом с ним в записи узла живёт выбор человека warp_profile (docs/BACKUP.md): true ставит ключ на сборке, false убирает его, даже вписанный в тело, поля нет — действует тело. Ядру младше min_core ключ не пишется, узел остаётся: он работает в обычном формате. Выбор человека ставит ключ только узлу с одним пиром и без чужих заголовков (s1-s4 не 0, h1-h4 не 1-4): WARP их не понимает, узел с ними не подключается ни в каком формате. jc/jmin/jmax, i1-i5, ip/id/ib и reserved совместимы. В ссылку wireguard:// и в .conf не пишется."
       },
       "jc": {
         "type": "int",

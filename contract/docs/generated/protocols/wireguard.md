@@ -286,7 +286,7 @@ The node body itself — the sing-box JSON kept in the launcher state. The path 
   - Type: int, `0–…`
   - If invalid: removed → [`type_invalid`](../warnings.md#type_invalid)
 - <a id="body-profile"></a>**`profile`** — The packet format of a Cloudflare WARP server: cloudflare is the official one, the server gives the client its mark by itself and an open connection survives a change of the port. Not set means plain WireGuard.
-  - Type: enum, `""`, `cloudflare`, normalized: `trim_lower`
+  - Type: enum, `cloudflare`, normalized: `trim_lower`
   - If invalid: removed → [`type_invalid`](../warnings.md#type_invalid)
   - Only written when: core ≥ `1.15.0-lx.1-rc.15`, lx fork only
 - <a id="body-jc"></a>**`jc`** — Number of junk packets sent before the handshake.
