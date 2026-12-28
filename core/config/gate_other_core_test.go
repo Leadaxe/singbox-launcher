@@ -18,6 +18,7 @@ func TestGateConfigForOlderCore(t *testing.T) {
 	}{
 		"1.15.0-lx.1-rc.13": {"masque-client", true}, "1.15.0-lx.1": {"masque-client", true},
 		"1.15.0-lx.1-rc.12": {"block", false}, "1.14.11-lx.61": {"block", false}, "": {"block", false},
+		"1.14.11-lx.62": {"block", true},
 	} {
 		var out struct{ Outbounds, Endpoints []map[string]interface{} }
 		if err := json.Unmarshal(GateConfigJSONForCore([]byte(cfg), version), &out); err != nil {
