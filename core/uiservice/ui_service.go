@@ -16,6 +16,7 @@ import (
 
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/debuglog"
+	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/uitheme"
 )
 
@@ -335,12 +336,14 @@ func (ui *UIService) ShowMainWindowOrFocusWizard() {
 	}
 	fyne.Do(func() {
 		if ui.MainWindow != nil {
+			fynewidget.RestoreMinimized(ui.MainWindow)
 			ui.MainWindow.Show()
 			ui.MainWindow.RequestFocus()
 			forceRepaint(ui.MainWindow)
 		}
 
 		if e, ok := ui.AnyWizardWindow(); ok {
+			fynewidget.RestoreMinimized(e.Window)
 			e.Window.Show()
 			e.Window.RequestFocus()
 			forceRepaint(e.Window)
