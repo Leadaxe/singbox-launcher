@@ -118,6 +118,7 @@ Settings → Storage.
 | `group` | `auto` | `{group_type, default, members, strategy}`. `group_type` — `selector` или `urltest`; `default` — один из членов, у селектора; `strategy` — объект из §3.5, поле `auto`. |
 | `service` | релеи подписки | Узел приехал дозвонщиком внутри записи другого узла. Направления его не предлагают, пока у подписки не включено `relays_in_directions`. |
 | `skip_tailscale_presets`, `allow_local`, `allow_lan`, `allow_gateway`, `own_routes` | свои серверы и члены папок | Флаги, которые пресеты шаблона читают как `@node.<поле>`. Хранится только `true`. |
+| `warp_profile` | свои серверы и члены папок | Официальный формат сервера WARP по WireGuard (ключ ядра `profile: cloudflare`): `true`, `false` или нет поля — решает тело. Ключ пишет или убирает сборка, само `body` не меняется. |
 | `disable_taildrop_commands`, `disable_taildrop_autosave` | узлы Tailscale | Не принимать буфер и ссылки; не сохранять принятые файлы без вопроса. |
 | `state_dir_id` | узлы Tailscale | Имя каталога состояния tailnet. Пусто — каталог назван по финальному тегу. |
 | `taildrop_double_copy` | узлы Tailscale | `{peer_id, peer_name}` — устройство, куда уходит скопированное дважды. |

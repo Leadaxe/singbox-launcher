@@ -1053,7 +1053,12 @@ func showSourceEditWindowAt(
 		}
 		afterFormWrite()
 	})
+	warpUI := newWarpProfileBlock(func(on bool) {
+		scratch.WarpProfile = &on
+		presenter.MarkAsChanged()
+	})
 	refreshHandshake = func() {
+		warpUI.show(presenter.Model(), nodeLink, &scratch.Node)
 		folderID := ""
 		if editingNode {
 			folderID = containerIDAtOpen
@@ -1182,6 +1187,7 @@ func showSourceEditWindowAt(
 			refreshHandshake()
 			settingsContent.Add(handshakeUI.content)
 			settingsContent.Add(handshakeUI.warmup)
+			settingsContent.Add(warpUI.content)
 			// LxBox §578: исключение узла Tailscale из пресета `tailscale`
 			// (#filter читает skip_tailscale_presets).
 			if blk := skipPresetsBlock(m, nodeLink, &scratch.Node); blk != nil {

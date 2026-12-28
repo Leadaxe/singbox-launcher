@@ -117,6 +117,15 @@ func onlyInSuccessor(s *registry.Successor, f *registry.Field) bool {
 	return s != nil && f.MinCore != "" && compareCoreVersions(f.MinCore, s.MinCore) >= 0
 }
 
+// newLine — начало линии ядра, которую человек ставит по выбору. Ядро неизвестной
+// версии считается ядром прежней линии: лишний ключ не даёт запуститься всему VPN.
+const newLine = "1.15.0"
+
+// onlyInNewLine — поле знают только ядра новой линии, а узел без него работает.
+func onlyInNewLine(f *registry.Field) bool {
+	return f.MinCore != "" && !dropsNode(f.OnCoreUnsupported) && CoreAtLeast(f.MinCore, newLine)
+}
+
 func dropsNode(a *registry.OnCoreUnsupported) bool {
 	return a != nil && a.Action == registry.CoreUnsupportedDropNode
 }
@@ -275,14 +284,15 @@ func (g *gate) supported(f *registry.Field) bool {
 		}
 	}
 	// Версия неизвестна — пишется старая форма узла, а она такого поля не знает
-	// (контракт 1.1.277).
-	return KnownVersion(g.core.Version) != "" || !onlyInSuccessor(g.successor, f)
+	// (контракт 1.1.277). Поле новой линии неизвестному ядру не пишется тоже.
+	return KnownVersion(g.core.Version) != "" || !onlyInSuccessor(g.successor, f) && !onlyInNewLine(f)
 }
 
 // StripNewFormFields снимает у узлов готового конфига поля новой формы, которых
 // ядро версии version не знает (или версия неизвестна), а узел без них работает
 // (контракт 1.1.277). Поле с `on_core_unsupported` сюда не относится: без него узел
-// блокируется (BlockUnsupported). Возвращает снятое, «тег: поле».
+// блокируется (BlockUnsupported). У типа без новой формы так же снимаются поля новой
+// линии (`profile` у wireguard, 1.1.280). Возвращает снятое, «тег: поле».
 func StripNewFormFields(root map[string]json.RawMessage, version string) []string {
 	reg, err := registry.Get()
 	if err != nil {
@@ -292,7 +302,23 @@ func StripNewFormFields(root map[string]json.RawMessage, version string) []strin
 	strip := map[string][]string{}
 	for _, scheme := range reg.Schemes() {
 		schema, ok := reg.Body(scheme)
-		if !ok || schema.Successor == nil {
+		if !ok {
+			continue
+		}
+		if schema.Successor == nil {
+			if schema.MinCore != "" && CoreAtLeast(schema.MinCore, newLine) {
+				continue // о типе целиком судит BlockUnsupported
+			}
+			var paths []string
+			for name, f := range schema.Fields {
+				if f != nil && onlyInNewLine(f) && (version == "" || !CoreAtLeast(version, f.MinCore)) {
+					paths = append(paths, name)
+				}
+			}
+			sort.Strings(paths)
+			if len(paths) > 0 {
+				strip[reg.SingboxType(scheme)] = paths
+			}
 			continue
 		}
 		var paths []string

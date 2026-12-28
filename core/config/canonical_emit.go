@@ -193,7 +193,8 @@ func buildCanonicalServer(cs *configtypes.CanonicalSource, cn *configtypes.Canon
 	if len(cn.Body) == 0 {
 		return nil, fmt.Errorf("server node has no body")
 	}
-	obj, err := decodeOrderedJSONObject(cn.Body)
+	body := withWarpProfile(cn.Body, cn.Record.WarpProfile)
+	obj, err := decodeOrderedJSONObject(body)
 	if err != nil {
 		return nil, err
 	}
@@ -206,7 +207,7 @@ func buildCanonicalServer(cs *configtypes.CanonicalSource, cn *configtypes.Canon
 	// цепочек — они читают поля узла, а не строку. Эмиссию она НЕ определяет
 	// (её определяет EmitBody), поэтому потери типов при разборе безвредны.
 	var outbound map[string]interface{}
-	if err := json.Unmarshal(cn.Body, &outbound); err != nil {
+	if err := json.Unmarshal(body, &outbound); err != nil {
 		return nil, fmt.Errorf("body is not a JSON object: %w", err)
 	}
 
@@ -217,7 +218,7 @@ func buildCanonicalServer(cs *configtypes.CanonicalSource, cn *configtypes.Canon
 		Server:      server,
 		Port:        port,
 		Outbound:    outbound,
-		EmitBody:    cn.Body,
+		EmitBody:    body,
 		IdentityTag: cn.Tag,
 		Service:     cn.Service,
 		Record:      cn.Record,

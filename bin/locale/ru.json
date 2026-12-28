@@ -9092,6 +9092,21 @@
   "Needs core %s or newer.": {
     "value": "Нужно ядро %s или новее."
   },
+  "Only for Cloudflare WARP servers.": {
+    "value": "Настройки только для серверов Cloudflare WARP."
+  },
+  "Official WARP format": {
+    "value": "Официальный формат WARP"
+  },
+  "Connects the way the Cloudflare app does. If WARP does not connect, turn this off.": {
+    "value": "Соединяется так же, как приложение Cloudflare. Если WARP не подключается, выключите."
+  },
+  "Not available: the server has AmneziaWG headers (S1–S4, H1–H4) that WARP does not understand.": {
+    "value": "Недоступно: у сервера заголовки AmneziaWG (S1–S4, H1–H4), которых WARP не понимает."
+  },
+  "Not available: needs VPN core %s or newer.": {
+    "value": "Недоступно: нужно ядро VPN %s или новее."
+  },
   "Needs core 1.15. Choose it on the Local tab, in the Core row.": {
     "value": "Нужно ядро 1.15. Выберите его на вкладке «Локально», в строке «Ядро»."
   },

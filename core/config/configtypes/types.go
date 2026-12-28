@@ -287,6 +287,10 @@ type NodeRecordFlags struct {
 	// DisableTaildropAutosave — не сохранять принятые файлы без вопроса
 	// (контракт 1.1.159). В конфиг не идёт.
 	DisableTaildropAutosave bool `json:"disable_taildrop_autosave,omitempty"`
+	// WarpProfile — официальный формат у сервера WARP по WireGuard (контракт
+	// 1.1.280). Три состояния: nil — человек не выбирал, действует тело; хранится
+	// и false. Значение не правится на месте, а заменяется: копии записи делят его.
+	WarpProfile *bool `json:"warp_profile,omitempty"`
 }
 
 // Any — поднят хотя бы один флаг, видимый пресетам.
@@ -295,7 +299,8 @@ func (f NodeRecordFlags) Any() bool {
 }
 
 // MergeTrue — слияние импорта: флаг из файла переносится, только если он
-// true; отсутствие поля неотличимо от false и своё значение не сбрасывает
+// true; отсутствие поля неотличимо от false и своё значение не сбрасывает.
+// WarpProfile замещается любым значением файла, false тоже
 // (BACKUP.md, норма поля записи).
 func (f *NodeRecordFlags) MergeTrue(in NodeRecordFlags) {
 	f.SkipTailscalePresets = f.SkipTailscalePresets || in.SkipTailscalePresets
@@ -305,6 +310,9 @@ func (f *NodeRecordFlags) MergeTrue(in NodeRecordFlags) {
 	f.OwnRoutes = f.OwnRoutes || in.OwnRoutes
 	f.DisableTaildropCommands = f.DisableTaildropCommands || in.DisableTaildropCommands
 	f.DisableTaildropAutosave = f.DisableTaildropAutosave || in.DisableTaildropAutosave
+	if in.WarpProfile != nil {
+		f.WarpProfile = in.WarpProfile
+	}
 }
 
 // CanonicalNode — один готовый узел канона в сборочной форме.

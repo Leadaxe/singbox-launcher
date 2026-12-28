@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"strings"
 
+	"singbox-launcher/core/build"
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/state"
 )
@@ -18,7 +19,7 @@ import (
 // handshake_detour: имена те же, что в записи узла, exit_node — поле его тела.
 var ServerSettingFields = []string{
 	"allow_local", "allow_lan", "allow_gateway", "own_routes", "skip_tailscale_presets",
-	"disable_taildrop_commands", "disable_taildrop_autosave", "taildrop_double_copy", "exit_node",
+	"disable_taildrop_commands", "disable_taildrop_autosave", "taildrop_double_copy", "exit_node", "warp_profile",
 }
 
 // TunnelIngressType — клиентский туннель, чей входящий поток ядро умеет
@@ -73,6 +74,16 @@ func PatchServerSettings(st *state.State, tag, folder string, f Fields) (NodeDet
 		}
 		*flag.field = on != nil && *on
 	}
+	if f.has("warp_profile") {
+		on, err := f.Flag("warp_profile")
+		if err != nil {
+			return NodeDetail{}, false, err
+		}
+		if on != nil && *on && !config.JudgeWarpProfile(node.Body, nil, "").Applies {
+			return NodeDetail{}, false, fieldErr("warp_profile", "warp_profile applies to WARP servers over WireGuard, and %q is not one. Nothing was changed", node.Tag)
+		}
+		node.WarpProfile = on
+	}
 	if f.has("taildrop_double_copy") {
 		var peer *state.TaildropPeer
 		if err := f.read("taildrop_double_copy", &peer, `{"peer_id":…, "peer_name"?:…}`); err != nil {
@@ -105,6 +116,28 @@ func PatchServerSettings(st *state.State, tag, folder string, f Fields) (NodeDet
 		return NodeDetail{}, false, err
 	}
 	return nodeDetail(st, node, src), !bytes.Equal(before, after), nil
+}
+
+// WarpProfileWarning — почему включённый warp_profile сервера не подействует; "" —
+// подействует, выключен или не про него.
+func WarpProfileWarning(st *state.State, tag, folder string) string {
+	node, _, err := ownServer(st, tag, folder)
+	if err != nil || node.WarpProfile == nil || !*node.WarpProfile {
+		return ""
+	}
+	core := ""
+	if build.CoreVersionForTarget != nil {
+		core = build.CoreVersionForTarget(build.TargetSpecFromState(st))
+	}
+	switch v := config.JudgeWarpProfile(node.Body, node.WarpProfile, core); {
+	case !v.Applies:
+		return ""
+	case v.ForeignHeaders:
+		return "saved, but has no effect: the server has AmneziaWG headers (S1–S4, H1–H4) that WARP does not understand"
+	case v.OldCore:
+		return fmt.Sprintf("saved, but has no effect: needs VPN core %s or newer", v.MinCore)
+	}
+	return ""
 }
 
 // ownServer — сервер корня или папки; у узла подписки — отказ.
