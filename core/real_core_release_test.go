@@ -295,6 +295,16 @@ func corpusSources(t *testing.T) ([]state.Source, []corpusNode) {
 	return sources, nodes
 }
 
+func slicesWithout(sources []state.Source, name string) []state.Source {
+	var out []state.Source
+	for _, s := range sources {
+		if !strings.Contains(s.Name, name) {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
 func typedObjects(doc any) []map[string]any {
 	var out []map[string]any
 	switch v := doc.(type) {
@@ -368,6 +378,10 @@ func TestRealCoreChecksSameAsPrevious(t *testing.T) {
 func checksSame(t *testing.T, previous, next string) {
 	captureLauncherLog(t)
 	sources, nodes := corpusSources(t)
+	if _, isNew := parseNewLine(next); isNew {
+		// Broken servers of a type that only the newer core has.
+		sources = slicesWithout(sources, "masque_client_invalid")
+	}
 	launchers := []*spec129Launcher{newRealCoreLauncher(t), newRealCoreLauncher(t)}
 	installRealCore(t, launchers[0].ac, previous)
 	installRealCore(t, launchers[1].ac, next)
@@ -381,7 +395,10 @@ func checksSame(t *testing.T, previous, next string) {
 	// Broken nodes 1.14 before lx.62 found out only at the start, 1.15 names them in check: the
 	// build switches such a node off by the answer of the core. A jump server is not
 	// in the config of one node.
-	strict := regexp.MustCompile(`invalid key length|h1 and h2 must not overlap|handshake_detour: unknown outbound`)
+	strict := regexp.MustCompile(`invalid key length|hex string does not fit the slice|headers must not overlap|h1 and h2 must not overlap|handshake_detour: unknown outbound`)
+	// The older line has no such type: the gate leaves the node out and the core has
+	// nothing to judge. A broken body is then refused only by the newer one.
+	onlyNew := regexp.MustCompile(`"type":\s*"masque-client"|"handshake_detour_warmup":\s*"`)
 	answers := make([][2]string, len(nodes))
 	queue := make(chan int)
 	var wg sync.WaitGroup
@@ -413,6 +430,8 @@ func checksSame(t *testing.T, previous, next string) {
 		}
 		switch {
 		case a[0] == a[1]:
+		case a[0] == "" && otherLine && onlyNew.Match(nodes[i].body):
+			t.Logf("the older core does not get it, %s: %s", nodes[i].name, a[1])
 		case a[0] == "" && (otherLine || otherAWG) && strict.MatchString(a[1]):
 			t.Logf("the new core names it earlier, %s: %s", nodes[i].name, a[1])
 		case a[0] == "":
