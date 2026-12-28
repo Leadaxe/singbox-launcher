@@ -121,16 +121,45 @@ func sameServicePath(a, b string) bool { return platform.SamePathFold(a, b) }
 // каталога своего исполняемого файла (и только файл версии WinTunVersion).
 const coreLoadsWintun = "1.15.0-lx.1-rc.16"
 
+// wintunSums — sha256 wintun.dll WinTunVersion для amd64, arm64 и x86. Каталог
+// ядра лаунчера доступен на запись программам пользователя, а копия исполняется с
+// правами администратора: чужая библиотека с этим именем в ней — отказ.
+var wintunSums = []string{
+	"e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce",
+	"f7ba89005544be9d85231a9e0d5f23b2d15b3311667e2dad0debd344918a3f80",
+	"d694fa46ab4cfebcb2632d094c7aa97278eef2f8052438621766d863ae98a931",
+}
+
+func knownWintun(sum string) bool {
+	for _, known := range wintunSums {
+		if strings.EqualFold(sum, known) {
+			return true
+		}
+	}
+	return false
+}
+
 // daemonSetMismatch — члены набора кроме главного файла и лишние файлы в
 // каталоге копии (SPEC 141 §6.2): libcronet.dll — то же присутствие и sha,
 // что у ядра лаунчера (launcherCore — после EvalSymlinks); wintun.dll — так же,
-// но спрос за отсутствие только с ядра, которое его грузит; лишнее — любое
+// но только с известной суммой (wintunSums), а
+// спрос за отсутствие — с ядра, которое его грузит; лишнее — любое
 // имя, кроме членов набора, сайдкара и остатков замены образа
 // (<член>.old, .<член>.tmp-<hex>). err — хэш не посчитался.
 func daemonSetMismatch(corePath, launcherCore string, hashes *fileHashCache) (name string, extra bool, detail string, err error) {
 	copyDir := filepath.Dir(corePath)
 	libs := []string{platform.PrivilegedCronetName, constants.WinTunDLLName}
 	loadsWintun := nodeflow.CoreReached(readDaemonServiceSidecarVersion(corePath))(coreLoadsWintun)
+	if copyLib := filepath.Join(copyDir, constants.WinTunDLLName); fileExistsNoFollow(copyLib) {
+		sum, err := hashes.sum(copyLib)
+		if err != nil {
+			return "", false, "", fmt.Errorf("cannot read %s: %w", copyLib, err)
+		}
+		if !knownWintun(sum) {
+			return constants.WinTunDLLName, false, fmt.Sprintf("%s (sha256 %s) is not Wintun %s: delete %s, press Download on Local, then update the copy",
+				copyLib, shortSHA(sum), WinTunVersion, filepath.Join(filepath.Dir(launcherCore), constants.WinTunDLLName)), nil
+		}
+	}
 	for _, lib := range libs {
 		copyLib := filepath.Join(copyDir, lib)
 		srcLib := filepath.Join(filepath.Dir(launcherCore), lib)
@@ -175,6 +204,11 @@ func daemonSetMismatch(corePath, launcherCore string, hashes *fileHashCache) (na
 		}
 	}
 	return "", false, "", nil
+}
+
+func fileExistsNoFollow(path string) bool {
+	_, err := os.Lstat(path)
+	return err == nil
 }
 
 // daemonCopyKnownEntry — член набора, сайдкар или остаток замены образа
