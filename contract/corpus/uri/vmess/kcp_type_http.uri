@@ -1,2 +1,0 @@
-# net=kcp с type=http: маскировка есть только у tcp; транспорт kcp снимается, как и без type (type_invalid).
-vmess://eyJ2IjoiMiIsInBzIjoidm1lc3Mta2NwLXR5cGUtaHR0cCIsImFkZCI6IjE5Mi4wLjIuMSIsInBvcnQiOiI4MCIsImlkIjoiMTExMTExMTEtMTExMS0xMTExLTExMTEtMTExMTExMTExMTExIiwiYWlkIjoiMCIsInNjeSI6ImF1dG8iLCJuZXQiOiJrY3AiLCJ0eXBlIjoiaHR0cCIsImhvc3QiOiIiLCJwYXRoIjoiIiwidGxzIjoiIn0=
