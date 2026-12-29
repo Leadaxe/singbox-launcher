@@ -222,6 +222,11 @@ type Field struct {
 	// узел остаётся. С `drop_node` снимается УЗЕЛ с кодом: поле, без которого
 	// узел с сервером не договорится, а ядро конфиг с ним не примет.
 	OnCoreUnsupported *OnCoreUnsupported `json:"on_core_unsupported"`
+
+	// GateDropsWith — пути тела, которые снимаются вместе с полем, когда ядро
+	// его не знает (контракт 1.1.293): без отпечатка сертификата `insecure`
+	// оставил бы сервер вовсе без проверки.
+	GateDropsWith []string `json:"gate_drops_with"`
 	// RangeForm — свои требования ФОРМЫ-ДИАПАЗОНА значения типа awg_range
 	// («N-M»), когда они отличаются от числовой формы (контракт 1.1.60).
 	RangeForm *RangeForm `json:"range_form"`
