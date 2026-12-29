@@ -11,6 +11,7 @@
 - Subscriptions and links: VLESS servers with `flow=xtls-rprx-vision` over TLS or REALITY that the provider also marked `headerType=http` are added. Before, the launcher left them out, though they work: Vision does not use this mark. Servers without Vision and with this mark are still left out.
 - A subscription that answered with servers the launcher could not read no longer says `empty body` in the error window.
 - Linux: TUN starts on Debian and other systems where `getcap` is not in the `PATH` of a usual user. Before, the launcher asked for `setcap` again and again and did not connect ([#184](https://github.com/Leadaxe/singbox-launcher/issues/184)).
+- AI chat: a key of a WireGuard `.conf` written as `preshared_key`, with an underscore or a dash, is hidden like the others. Before, it went to the server of the chat if the assistant was allowed to see your config.
 - A server left out of a subscription says what it lacks in plain words: `Server address is missing` instead of `Required field server is missing`. For Xray configs the reason is shown in the language of the window and once, not twice; a server with an unsupported transport is no longer said to be moved to another one.
 
 ### Core
@@ -46,6 +47,7 @@
 - Подписки и ссылки: серверы VLESS с `flow=xtls-rprx-vision` поверх TLS или REALITY, у которых провайдер указал ещё и `headerType=http`, добавляются. Раньше лаунчер их отбрасывал, хотя они работают: Vision эту пометку не использует. Серверы без Vision с такой пометкой по-прежнему отбрасываются.
 - Если подписка прислала серверы, которые лаунчер не смог прочесть, окно ошибки больше не говорит `empty body`.
 - Linux: TUN запускается на Debian и в других системах, где у обычного пользователя нет `getcap` в `PATH`. Раньше лаунчер снова и снова просил `setcap` и не подключался ([#184](https://github.com/Leadaxe/singbox-launcher/issues/184)).
+- AI-чат: ключ из `.conf` WireGuard, записанный как `preshared_key`, с подчёркиванием или дефисом, скрывается, как остальные. Раньше он уходил на сервер чата, если помощнику разрешено видеть ваш конфиг.
 - У сервера, который не вошёл из подписки, причина названа понятнее: «Не указан адрес сервера» вместо «Нет обязательного поля server». Для конфигов Xray причина написана на языке окна и один раз, а не два; о сервере с неподдержанным транспортом больше не говорится, что он переведён на другой.
 
 ### Ядро

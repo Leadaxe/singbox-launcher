@@ -1167,7 +1167,7 @@ func (l *secretLabels) hitAt(text string, i int, in *foundLink) *needle {
 
 var (
 	urlRe      = regexp.MustCompile("[A-Za-z][A-Za-z0-9+.\\-]*://[^\\s\"'<>`]+")
-	iniKeyRe   = regexp.MustCompile(`(?i)(?:PrivateKey|PresharedKey|HeaderProtectionKey)\s*=\s*([^\s"\\]+)`)
+	iniKeyRe   = regexp.MustCompile(`(?i)(?:Private[_-]?Key|Pre[_-]?Shared[_-]?Key|Header[_-]?Protection[_-]?Key)\s*=\s*([^\s"\\]+)`)
 	confRe     = regexp.MustCompile(`(?im)^\s*\[Interface\]`)
 	sectionRe  = regexp.MustCompile(`(?m)^\s*\[(\w+)\]`)
 	endpointRe = regexp.MustCompile(`(?im)^\s*Endpoint\s*=\s*(\S+)`)

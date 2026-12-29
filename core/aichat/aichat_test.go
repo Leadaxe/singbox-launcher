@@ -650,6 +650,27 @@ func labelOf(t *testing.T, sent string) string {
 // publicKeyField — a public key in a node body, in a link and in a .conf.
 var publicKeyField = regexp.MustCompile(`(?i)(public_?key)\\*"?\s*[:=]\s*\\*"?[^"\\&\s]*`)
 
+// publicPrintField — the fingerprint of the certificate of a server: public too,
+// and the corpus writes it with the same made-up digits as a key of OpenVPN.
+var publicPrintField = regexp.MustCompile(`(peer_fingerprint)\\*"\s*:\s*\[[^\]]*\]`)
+
+// TestConfKeySpellings — a key of a .conf is hidden also when its name is written
+// with underscores or dashes: the origin of a server keeps the text as it was.
+func TestConfKeySpellings(t *testing.T) {
+	const key = "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM="
+	for _, name := range []string{"PresharedKey", "preshared_key", "pre_shared_key", "Pre-Shared-Key", "private_key", "header_protection_key"} {
+		conf := "[Interface]\nPrivateKey = AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\nAddress = 10.0.0.2/32\n[Peer]\n" + name + " = " + key + "\nEndpoint = a.example.com:1\n"
+		l := newSecretLabels()
+		sent := l.mask(map[string]any{"raw": conf}).(map[string]any)["raw"].(string)
+		if strings.Contains(sent, key) || !strings.Contains(sent, "Endpoint = a.example.com:1") {
+			t.Errorf("%s: %q", name, sent)
+		}
+		if back, err := l.restoreBody(map[string]any{"raw": sent}); err != nil || back.(map[string]any)["raw"] != conf {
+			t.Errorf("%s came back changed: %v %v", name, back, err)
+		}
+	}
+}
+
 func checkSent(t *testing.T, sent []string, state, machineState any, nodes []any, chatToken string) {
 	t.Helper()
 	secrets := map[string]string{
@@ -685,6 +706,7 @@ func checkSent(t *testing.T, sent []string, state, machineState any, nodes []any
 		// the public key of another. Only the value of a public key field is cut
 		// out: the same value anywhere else is still a leak.
 		body = publicKeyField.ReplaceAllString(body, "$1")
+		body = publicPrintField.ReplaceAllString(body, "$1")
 		for value, what := range secrets {
 			for _, s := range spellings(value) {
 				if strings.Contains(body, s) {
