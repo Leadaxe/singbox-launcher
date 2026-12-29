@@ -211,6 +211,10 @@ type Field struct {
 	Conflicts   []Relation `json:"conflicts"`
 	Requires    []Relation `json:"requires"`
 
+	// OwnOnly — поле действует только у своего сервера; с узла подписки ключ
+	// снимается с кодом (контракт 1.1.296). Только у полей корня тела.
+	OwnOnly *OwnOnly `json:"own_only"`
+
 	// Гейты сборки.
 	MinCore  string `json:"min_core"`
 	Platform string `json:"platform"`
@@ -644,6 +648,11 @@ func (c *Condition) UnmarshalJSON(data []byte) error {
 		}
 	}
 	return nil
+}
+
+// OwnOnly — см. Field.OwnOnly.
+type OwnOnly struct {
+	Code string `json:"code"`
 }
 
 // RequiredUnless — условия, снимающие обязательность отсутствующего поля

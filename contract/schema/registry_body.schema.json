@@ -716,6 +716,13 @@
           "type": "boolean",
           "description": "Поля нет в upstream sing-box — только в форке lx."
         },
+        "own_only": {
+          "type": "object",
+          "properties": { "code": { "type": "string", "description": "Код из registry/warnings.json, который получает узел." } },
+          "required": ["code"],
+          "additionalProperties": false,
+          "description": "Контракт 1.1.296: поле действует только у своего сервера. У узла подписки и у узла папки с непустым `origin.sub_url` ключ снимается с кодом: при загрузке подписки, при чтении сохранённого состояния и при сборке. Ставится только на поле корня тела. Имя ключа сравнивается без учёта регистра, как читает его ядро."
+        },
         "min_core": {
           "type": "string",
           "description": "Минимальная версия ядра; ниже неё ключ снимается на сборке."

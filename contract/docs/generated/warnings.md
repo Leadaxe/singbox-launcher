@@ -54,6 +54,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`ech_ignored`](#ech_ignored) · `info` — ECH from the link removed
 - [`field_conflict`](#field_conflict) · `warning` — Field {path} removed: conflicts with {with}
 - [`field_missing`](#field_missing) · `error` — Required field {field} is missing
+- [`field_own_server_only`](#field_own_server_only) · `warning` — Setting {path} works only in your own server
 - [`field_requires`](#field_requires) · `warning` — Field {path} removed: {requires} is missing
 - [`fields_order_invalid`](#fields_order_invalid) · `warning` — {a} is greater than {b}
 - [`flow_deprecated`](#flow_deprecated) · `info` — Obsolete flow removed
@@ -1086,6 +1087,23 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`wireguard`](protocols/wireguard.md)
   - [`peers`](protocols/wireguard.md#body-peers) — required and missing → node dropped
   - [`peers.address`](protocols/wireguard.md#body-peers-address) — the value does not fit the field → node dropped
+
+<a id="field_own_server_only"></a>
+### field_own_server_only
+
+**severity:** `warning` · **params:** `path`
+
+**Setting {path} works only in your own server**
+
+- **What happened:** The subscription sets {path}. This setting concerns your computer, so it is taken only from a server you added yourself. It was left out, the rest of the server is unchanged.
+- **Why it happens:** The provider of the subscription wrote this setting into the server.
+- **What you can do:**
+  - Nothing to do if the server works.
+  - If you need this setting, add the server as your own and set it there.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
 
 <a id="field_requires"></a>
 ### field_requires

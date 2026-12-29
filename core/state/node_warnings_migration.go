@@ -52,12 +52,18 @@ func recountNodeWarnings(s *State) int {
 	rewritten := 0
 	for i := range s.Sources {
 		rewritten += recountOneNode(&s.Sources[i].Node, s.Sources[i].Node.Authored())
+		if fromSubscription(s.Sources[i].Kind, &s.Sources[i].Node) && DropOwnOnlyFields(&s.Sources[i].Node) {
+			rewritten++
+		}
 		// Член папки может быть авторским, узел подписки — никогда
 		// (контракт 1.1.87, PARSING_PRINCIPLES §10.1).
 		inFolder := s.Sources[i].Kind == SourceKindFolder
 		for j := range s.Sources[i].Nodes {
 			n := &s.Sources[i].Nodes[j]
 			rewritten += recountOneNode(n, inFolder && n.Authored())
+			if fromSubscription(s.Sources[i].Kind, n) && DropOwnOnlyFields(n) {
+				rewritten++
+			}
 		}
 	}
 	return rewritten

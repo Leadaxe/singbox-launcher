@@ -36,6 +36,7 @@
     "fields": {
       "state_directory": {
         "type": "string",
+        "own_only": { "code": "field_own_server_only" },
         "default": "tailscale",
         "desc_en": "Directory holding the tailnet state.",
         "desc_ru": "Каталог, где хранится состояние tailnet.",
@@ -197,6 +198,7 @@
       },
       "ssh_server": {
         "type": "object",
+        "own_only": { "code": "field_own_server_only" },
         "order": ["enabled", "disable_pty", "disable_sftp", "disable_forwarding"],
         "fields": {
           "enabled": {
@@ -234,6 +236,7 @@
       },
       "taildrop_directory": {
         "type": "string",
+        "own_only": { "code": "field_own_server_only" },
         "default": "Taildrop",
         "desc_en": "Directory receiving Taildrop files.",
         "desc_ru": "Каталог, куда попадают файлы Taildrop.",

@@ -2898,6 +2898,29 @@
       "dart": "WsEarlyDataConvertedWarning",
       "go": "правило реестра contract/registry/transports.json blocks.uri.ws.path.extract.into.ed (code); исполнение — core/config/linkmap/exec_source.go:execState.applyExtractGroup. Вход Xray этот код не ставит"
     },
+    "field_own_server_only": {
+      "severity": "warning",
+      "params": [
+        "path"
+      ],
+      "title_en": "Setting {path} works only in your own server",
+      "title_ru": "Настройка {path} действует только у своего сервера",
+      "text_en": "The subscription sets {path}. This setting concerns your computer, so it is taken only from a server you added yourself. It was left out, the rest of the server is unchanged.",
+      "text_ru": "Подписка задаёт {path}. Эта настройка касается вашего компьютера, поэтому берётся только из сервера, который вы добавили сами. Она снята, остальное в сервере не изменилось.",
+      "cause_en": "The provider of the subscription wrote this setting into the server.",
+      "cause_ru": "Эту настройку записал в сервер провайдер подписки.",
+      "fix_en": [
+        "Nothing to do if the server works.",
+        "If you need this setting, add the server as your own and set it there."
+      ],
+      "fix_ru": [
+        "Если сервер работает, делать ничего не нужно.",
+        "Если настройка нужна, добавьте сервер как свой и задайте её там."
+      ],
+      "desc": "Поле с атрибутом own_only у узла подписки (контракт 1.1.296): ключ снимается при загрузке подписки, при чтении состояния и при сборке.",
+      "dart": null,
+      "go": "core/config/own_only.go:stripOwnOnly"
+    },
     "unknown_key": {
       "severity": "warning",
       "params": [

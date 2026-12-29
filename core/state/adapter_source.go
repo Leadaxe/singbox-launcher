@@ -127,6 +127,9 @@ func (s *Source) canonicalProjection() *configtypes.CanonicalSource {
 				continue
 			}
 			cn := canonicalNodeProjection(&s.Nodes[i])
+			if fromSubscription(s.Kind, &s.Nodes[i]) {
+				cn.Body = bodyWithoutOwnOnly(cn.Body)
+			}
 			// У узла подписки записи нет — её поля всегда ложь (D-134).
 			if s.Kind == SourceKindSubscription {
 				cn.Record = configtypes.NodeRecordFlags{}
@@ -144,6 +147,9 @@ func (s *Source) canonicalProjection() *configtypes.CanonicalSource {
 			return nil
 		}
 		n := canonicalNodeProjection(&s.Node)
+		if fromSubscription(s.Kind, &s.Node) {
+			n.Body = bodyWithoutOwnOnly(n.Body)
+		}
 		n.Authored = s.Node.Authored()
 		// Тег корневого узла — тот, под которым его знает конфиг.
 		n.Tag = s.NodeTagOrLabel()
