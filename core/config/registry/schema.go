@@ -897,14 +897,25 @@ type WarningEntry struct {
 	Params   []string `json:"params"`
 	TitleEn  string   `json:"title_en"`
 	TitleRu  string   `json:"title_ru"`
-	TextEn   string   `json:"text_en"`
-	TextRu   string   `json:"text_ru"`
-	CauseEn  string   `json:"cause_en"`
-	CauseRu  string   `json:"cause_ru"`
-	FixEn    []string `json:"fix_en"`
-	FixRu    []string `json:"fix_ru"`
-	Desc     string   `json:"desc"`
-	Doc      string   `json:"doc"`
+	// TitlesByField — свой заголовок для названного поля (параметр `field`,
+	// путь тела с пустым индексом: `peers[].public_key`). Нет поля в карте —
+	// общий заголовок.
+	TitlesByField map[string]FieldTitle `json:"titles_by_field"`
+
+	TextEn  string   `json:"text_en"`
+	TextRu  string   `json:"text_ru"`
+	CauseEn string   `json:"cause_en"`
+	CauseRu string   `json:"cause_ru"`
+	FixEn   []string `json:"fix_en"`
+	FixRu   []string `json:"fix_ru"`
+	Desc    string   `json:"desc"`
+	Doc     string   `json:"doc"`
+}
+
+// FieldTitle — заголовок кода для одного поля.
+type FieldTitle struct {
+	En string `json:"en"`
+	Ru string `json:"ru"`
 }
 
 // Limit — запись из registry/limits.json.

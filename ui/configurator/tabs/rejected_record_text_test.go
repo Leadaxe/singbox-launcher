@@ -28,7 +28,9 @@ func TestRejectedRecordShowsCodeText(t *testing.T) {
 	const wgNoKey = "[Interface]\nAddress = 10.0.0.2/32\n[Peer]\nPublicKey = xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg=\nEndpoint = a.example.com:51820\n"
 	cases := []struct{ name, body, en, ru string }{
 		{"ovpn", string(tap), "TAP profiles are not supported, only TUN", "Профили TAP не поддерживаются, только TUN"},
-		{"conf", wgNoKey, "Required field private_key is missing", "Нет обязательного поля private_key"},
+		{"conf", wgNoKey, "Private key is missing", "Не указан закрытый ключ"},
+		{"xray without an address", `{"outbounds":[{"tag":"x","protocol":"vless","settings":{"vnext":[{"port":443,"users":[{"id":"11111111-2222-3333-4444-555555555555"}]}]}}]}`,
+			"Server address is missing", "Не указан адрес сервера"},
 		{"vpn", "vpn://AAAA\ntrojan://p@a.example.com:443#x", "Entry could not be read", "Запись не прочитана"},
 		{"banner", "Оплата: РФ/зарубеж\ntrojan://p@a.example.com:443#x", "", ""},
 	}

@@ -470,10 +470,9 @@ func ParseSubscriptionBody(body []byte, skip []map[string]string, capN int) (*Pa
 		if bodyKind == BodyKindXrayConfig {
 			xrayBody = XrayConfigToArray(contentStr)
 		}
-		arrayNodes, xrayReasons, xrayRejects, emptyGroups, err := parseNodesFromXrayJSONArrayFull(xrayBody, skip)
-		for _, r := range xrayReasons {
-			st.warn(r)
-		}
+		// Причины отбраковки едут с самими записями (flushJSON ниже): вторая
+		// строка о том же была бы без кода и читалась бы только по-английски.
+		arrayNodes, _, xrayRejects, emptyGroups, err := parseNodesFromXrayJSONArrayFull(xrayBody, skip)
 		// Группа-балансировщик без единого выжившего члена: исходника у неё
 		// нет (синтезирована), поэтому не отбраковка, а код уровня тела.
 		for _, tag := range emptyGroups {
@@ -665,6 +664,10 @@ func (st *bodyParseState) warnRejected(err error) {
 	var rej *linkmap.RejectError
 	if errors.As(err, &rej) {
 		st.warnCoded(msg, rej.Code, rej.Params)
+		return
+	}
+	if protocol, ok := xrayUnsupportedProtocol(err); ok {
+		st.warnCoded(msg, WarnProtocolUnsupported, map[string]string{"scheme": protocol})
 		return
 	}
 	st.warn(msg)

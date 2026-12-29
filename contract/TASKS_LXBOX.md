@@ -12561,3 +12561,23 @@ WARP: некоторые сети обрывают соединение, нач�
 
 Кейс: `body/xray/flat_settings` — все шесть протоколов, прежняя запись VMess с `experiments` и
 элемент с обеими записями сразу.
+
+## 278. Контракт 1.1.284 — `field_missing`: свой заголовок у частых полей (29.12.2026)
+
+В L×Box фраза `desc_en` попадала на место `{field}`: «Required field empty server address is
+missing».
+
+1. Параметр `field` у `field_missing` — путь тела: `server`, `server_port`, `password`, `uuid`,
+   `private_key`, `peers[].public_key`. `desc_en` записи — причина для журнала, в параметр она
+   не идёт. Лаунчер так и делал.
+2. `registry/warnings.json`, `field_missing.titles_by_field`: заголовок для названного поля,
+   `{en, ru}`. Перед поиском номер строки списка убирается: `peers[0].public_key` →
+   `peers[].public_key`. Совпадает путь целиком: `token.password` — это не `password`. Поля в
+   карте нет — общий заголовок.
+3. `fix_en` и `fix_ru`: вторым пунктом — проверить, не закончилась ли подписка.
+
+4. `transport_unsupported`: заголовок и текст говорили «Транспорт заменён на {fallback}», хотя
+   узел снимается (`on_invalid: drop`) на обеих сторонах. Теперь «Транспорт {transport} не
+   поддержан», параметр `fallback` убран. `severity` прежний.
+
+Корпус не менялся: `reason` не нормативен.

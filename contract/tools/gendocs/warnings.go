@@ -71,6 +71,17 @@ func renderWarnings(raw *rawRegistry, reg *registry.Registry) string {
 		if w.TitleEn != "" {
 			b.WriteString("**" + mdText(w.TitleEn) + "**\n\n")
 		}
+		if len(w.TitlesByField) > 0 {
+			fields := make([]string, 0, len(w.TitlesByField))
+			for f := range w.TitlesByField {
+				fields = append(fields, f)
+			}
+			sort.Strings(fields)
+			for _, f := range fields {
+				b.WriteString("- `" + f + "` — " + mdText(w.TitlesByField[f].En) + "\n")
+			}
+			b.WriteString("\n")
+		}
 		writeAdvice(&b, w)
 		writeUsages(&b, index[c])
 	}

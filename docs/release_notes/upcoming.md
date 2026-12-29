@@ -9,6 +9,7 @@
 - Subscriptions and pasted configs in the new Xray form are read: the address, the port and the keys stand right in `settings`, without `vnext` and `servers`; current Xray knows only this form. Before, such a subscription gave 0 servers with `empty server address`.
 - A subscription that answered with servers the launcher could not read no longer says `empty body` in the error window.
 - Linux: TUN starts on Debian and other systems where `getcap` is not in the `PATH` of a usual user. Before, the launcher asked for `setcap` again and again and did not connect ([#184](https://github.com/Leadaxe/singbox-launcher/issues/184)).
+- A server left out of a subscription says what it lacks in plain words: `Server address is missing` instead of `Required field server is missing`. For Xray configs the reason is shown in the language of the window and once, not twice; a server with an unsupported transport is no longer said to be moved to another one.
 
 ### Core
 - **Core `sing-box-lx 1.14.12-lx.63`** (was 1.14.11-lx.62), on sing-box 1.14.12.
@@ -28,6 +29,7 @@
 - Two Tailscale servers with one state folder are a config error now.
 
 ### Technical / Internal
+- Contract 1.1.284: titles of `field_missing` by field.
 - Contract 1.1.283: the flat form of Xray outbounds; `experiments` of VMess reaches `authenticated_length`.
 - Contract 1.1.282: `prefer_block` of a Direction. Preset `cn-direct` of L×Box is in the registry (1.1.281).
 
@@ -38,6 +40,7 @@
 - Читаются подписки и вставленные конфиги в новой записи Xray: адрес, порт и ключи стоят прямо в `settings`, без `vnext` и `servers`; нынешний Xray знает только её. Раньше такая подписка давала 0 серверов с ошибкой `empty server address`.
 - Если подписка прислала серверы, которые лаунчер не смог прочесть, окно ошибки больше не говорит `empty body`.
 - Linux: TUN запускается на Debian и в других системах, где у обычного пользователя нет `getcap` в `PATH`. Раньше лаунчер снова и снова просил `setcap` и не подключался ([#184](https://github.com/Leadaxe/singbox-launcher/issues/184)).
+- У сервера, который не вошёл из подписки, причина названа понятнее: «Не указан адрес сервера» вместо «Нет обязательного поля server». Для конфигов Xray причина написана на языке окна и один раз, а не два; о сервере с неподдержанным транспортом больше не говорится, что он переведён на другой.
 
 ### Ядро
 - **Ядро `sing-box-lx 1.14.12-lx.63`** (было 1.14.11-lx.62), на sing-box 1.14.12.
@@ -57,5 +60,6 @@
 - Два сервера Tailscale с одной папкой состояния — теперь ошибка конфига.
 
 ### Техническое / Внутреннее
+- Контракт 1.1.284: заголовки `field_missing` по полям.
 - Контракт 1.1.283: плоская запись outbound'ов Xray; `experiments` у VMess доходит до `authenticated_length`.
 - Контракт 1.1.282: `prefer_block` у Направления. Пресет `cn-direct` из L×Box — в реестре (1.1.281).
