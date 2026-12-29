@@ -9,6 +9,7 @@
 - **New ready-made rule: China internet segment.** Chinese sites, the Chinese servers of Microsoft, Apple and games, and Chinese IP ranges go directly, and a Chinese DNS server resolves these sites: AliDNS or DNSPod. Off until you turn it on in the rules. The same rule is in L×Box, a backup carries it over. Suggested by Cultsonfire.
 - Subscriptions and pasted configs in the new Xray form are read: the address, the port and the keys stand right in `settings`, without `vnext` and `servers`; current Xray knows only this form. Before, such a subscription gave 0 servers with `empty server address`.
 - Subscriptions and links: VLESS servers with `flow=xtls-rprx-vision` over TLS or REALITY that the provider also marked `headerType=http` are added. Before, the launcher left them out, though they work: Vision does not use this mark. Servers without Vision and with this mark are still left out.
+- A link or an Xray config with `headerType=http` and no connection type is read as TCP, like in Xray: without Vision such a server is left out with the reason, because the core cannot disguise it. Before, it was added and did not connect.
 - A subscription that answered with servers the launcher could not read no longer says `empty body` in the error window.
 - Linux: TUN starts on Debian and other systems where `getcap` is not in the `PATH` of a usual user. Before, the launcher asked for `setcap` again and again and did not connect ([#184](https://github.com/Leadaxe/singbox-launcher/issues/184)).
 - AI chat: a key of a WireGuard `.conf` written as `preshared_key`, with an underscore or a dash, is hidden like the others. Before, it went to the server of the chat if the assistant was allowed to see your config.
@@ -32,6 +33,8 @@
 - Two Tailscale servers with one state folder are a config error now.
 
 ### Technical / Internal
+- Contract 1.1.288: a source that is not there equals an empty string for `in`.
+- Contract 1.1.287: `ui.default_regions` of a preset, read by L×Box alone.
 - Contract 1.1.286: `headerType=http` of a VLESS server with Vision is ignored.
 - Contract 1.1.285: preset `cn-direct` in both apps.
 - Contract 1.1.284: titles of `field_missing` by field.
@@ -45,6 +48,7 @@
 - **Новое готовое правило China internet segment.** Китайские сайты, китайские серверы Microsoft, Apple и игр и китайские диапазоны IP идут напрямую, а имена этих сайтов определяет китайский DNS-сервер: AliDNS или DNSPod. Выключено, пока вы не включите его в правилах. Такое же есть в L×Box, резервная копия его переносит. Предложил Cultsonfire.
 - Читаются подписки и вставленные конфиги в новой записи Xray: адрес, порт и ключи стоят прямо в `settings`, без `vnext` и `servers`; нынешний Xray знает только её. Раньше такая подписка давала 0 серверов с ошибкой `empty server address`.
 - Подписки и ссылки: серверы VLESS с `flow=xtls-rprx-vision` поверх TLS или REALITY, у которых провайдер указал ещё и `headerType=http`, добавляются. Раньше лаунчер их отбрасывал, хотя они работают: Vision эту пометку не использует. Серверы без Vision с такой пометкой по-прежнему отбрасываются.
+- Ссылка или конфиг Xray с `headerType=http` без типа соединения читается как TCP, как в самом Xray: без Vision такой сервер отбрасывается с причиной, потому что ядро не умеет такую маскировку. Раньше он добавлялся и не подключался.
 - Если подписка прислала серверы, которые лаунчер не смог прочесть, окно ошибки больше не говорит `empty body`.
 - Linux: TUN запускается на Debian и в других системах, где у обычного пользователя нет `getcap` в `PATH`. Раньше лаунчер снова и снова просил `setcap` и не подключался ([#184](https://github.com/Leadaxe/singbox-launcher/issues/184)).
 - AI-чат: ключ из `.conf` WireGuard, записанный как `preshared_key`, с подчёркиванием или дефисом, скрывается, как остальные. Раньше он уходил на сервер чата, если помощнику разрешено видеть ваш конфиг.
@@ -68,6 +72,8 @@
 - Два сервера Tailscale с одной папкой состояния — теперь ошибка конфига.
 
 ### Техническое / Внутреннее
+- Контракт 1.1.288: отсутствующий источник для `in` равен пустой строке.
+- Контракт 1.1.287: `ui.default_regions` у пресета, читает только L×Box.
 - Контракт 1.1.286: `headerType=http` у VLESS с Vision не учитывается.
 - Контракт 1.1.285: пресет `cn-direct` в обоих приложениях.
 - Контракт 1.1.284: заголовки `field_missing` по полям.

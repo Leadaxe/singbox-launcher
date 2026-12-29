@@ -180,7 +180,9 @@ func (st *execState) oneWhen(key string, want interface{}) bool {
 func (st *execState) whenOperator(got interface{}, present bool, spec map[string]interface{}) bool {
 	if list, ok := spec["in"].([]interface{}); ok {
 		if !present {
-			return false
+			// A parameter that is not there is the same as an empty one: `type`
+			// left out is tcp. The list says so itself by having "".
+			return valueInList("", list)
 		}
 		return valueInList(got, list)
 	}

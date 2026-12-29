@@ -12612,3 +12612,21 @@ TLS или REALITY (`proxy/vless/outbound/outbound.go`), а заголовок �
 4. Корпус: `uri/vless/vision_headertype_http_kept`, `vision_udp443_headertype_http_tls_kept`,
    `vision_headertype_http_no_tls_dropped`, `headertype_http_reality_no_flow_dropped`,
    `body/xray/vision_header_http`.
+
+## 281. Контракт 1.1.287 — `ui.default_regions` (29.12.2026)
+
+Описано в `docs/TEMPLATE_LANG.md` §6.1 по вашему письму. Читает только L×Box; реестр, корпус и код
+лаунчера не меняются.
+
+## 282. Контракт 1.1.288 — `type` и `network` не указаны (29.12.2026)
+
+Решение владельца 29.12.2026: такие ссылки ведут себя как у Xray, где отсутствующий `type`
+(`network`) — это tcp. Лаунчер не отбраковывал `headerType=http` без `type`: узел собирался чистым
+TCP и не соединялся.
+
+1. `when` с `in`: источника нет — сравнивается пустая строка, `""` в списке срабатывает. У вас так
+   уже есть (`_Op.inSet`), код менять не нужно. `not_in` прежний. Записано в
+   `docs/MAPPER_ENGINE.md` §10.2.
+2. Реестр не менялся: списки `["tcp", "raw", ""]` уже говорят это сами.
+3. Корпус: `uri/vless/headertype_http_no_type_dropped`, `uri/vless/vision_headertype_http_no_type_kept`,
+   `body/xray/header_http_no_network`.
