@@ -315,6 +315,7 @@ func StripNewFormFields(root map[string]json.RawMessage, version string) []strin
 					paths = append(paths, name)
 				}
 			}
+			paths = append(paths, newLineSubFields("", schema.Fields, version)...)
 			sort.Strings(paths)
 			if len(paths) > 0 {
 				strip[reg.SingboxType(scheme)] = paths
@@ -330,6 +331,7 @@ func StripNewFormFields(root map[string]json.RawMessage, version string) []strin
 			}
 			paths = append(paths, name)
 		}
+		paths = append(paths, newLineSubFields("", schema.Fields, version)...)
 		sort.Strings(paths)
 		strip[schema.Successor.Type], strip[reg.SingboxType(scheme)] = paths, paths
 	}
@@ -346,8 +348,9 @@ func StripNewFormFields(root map[string]json.RawMessage, version string) []strin
 			tag, _ := body["tag"].(string)
 			hit := false
 			for _, name := range strip[typ] {
-				if _, set := body[name]; set {
-					delete(body, name)
+				path := strings.Split(name, ".")
+				if hasJSONPath(body, path) {
+					deleteJSONPath(body, path)
 					notes = append(notes, tag+": "+name)
 					hit = true
 				}
@@ -364,6 +367,45 @@ func StripNewFormFields(root map[string]json.RawMessage, version string) []strin
 		}
 	}
 	return notes
+}
+
+// newLineSubFields — пути вложенных полей новой линии (`tls.…`), которых ядро
+// version не знает: ключ внутри блока роняет старое ядро так же, как верхний.
+func newLineSubFields(prefix string, fields map[string]*registry.Field, version string) []string {
+	var out []string
+	for name, f := range fields {
+		if f == nil || f.Wildcard {
+			continue
+		}
+		path := joinPath(prefix, name)
+		if prefix != "" && onlyInNewLine(f) && (version == "" || !CoreAtLeast(version, f.MinCore)) {
+			out = append(out, path)
+			continue
+		}
+		out = append(out, newLineSubFields(path, f.Fields, version)...)
+		for _, v := range f.Variants {
+			if v != nil {
+				out = append(out, newLineSubFields(path, v.Fields, version)...)
+			}
+		}
+	}
+	return out
+}
+
+func hasJSONPath(m map[string]interface{}, parts []string) bool {
+	for i, p := range parts {
+		v, ok := m[p]
+		if !ok {
+			return false
+		}
+		if i == len(parts)-1 {
+			return true
+		}
+		if m, ok = v.(map[string]interface{}); !ok {
+			return false
+		}
+	}
+	return false
 }
 
 // compareCoreVersions сравнивает версии ядра форка вида

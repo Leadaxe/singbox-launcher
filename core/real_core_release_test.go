@@ -382,6 +382,11 @@ func checksSame(t *testing.T, previous, next string) {
 		// Broken servers of a type that only the newer core has.
 		sources = slicesWithout(sources, "masque_client_invalid")
 	}
+	// As in the launcher: cores since 1.15.0-lx.1-rc.16 refuse two Tailscale servers
+	// with one state folder.
+	root := config.TailscaleStateDirRoot()
+	config.SetTailscaleStateDirRoot(t.TempDir())
+	t.Cleanup(func() { config.SetTailscaleStateDirRoot(root) })
 	launchers := []*spec129Launcher{newRealCoreLauncher(t), newRealCoreLauncher(t)}
 	installRealCore(t, launchers[0].ac, previous)
 	installRealCore(t, launchers[1].ac, next)

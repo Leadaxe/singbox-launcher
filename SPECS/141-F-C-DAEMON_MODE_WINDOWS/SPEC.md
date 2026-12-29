@@ -58,11 +58,11 @@
 | 1a | DACL службы | `(A;;0x2008d;;;AU)` — `QUERY_STATUS`, `QUERY_CONFIG`, `READ_CONTROL` для Authenticated Users, без `CHANGE_CONFIG`/`WRITE_DAC`/`WRITE_OWNER`/`DELETE`/`START`/`STOP`; SYSTEM и Administrators — полный доступ | классификатор без прав; «Start the service» — через runas (§5.1) |
 | 2 | Команды | `lxd --service=install\|copy\|status\|uninstall [--keep-copy] [--purge]`; копия — `<ProgramFiles>\sing-box-lxd\`, каталог данных — `<ProgramData>\sing-box-lxd\` (SYSTEM + Administrators): `state\` = `<StateDir>` (`DefaultServiceStateDir`, как `state/` на macOS: `daemon.json`, tls, клиенты, `resources`, `tailscale`) и `logs\` (п. 8); `--purge` удаляет весь `<ProgramData>\sing-box-lxd`, включая `logs\classic.log`; install/copy/uninstall — только с elevated token; строка рестарта в сводке install — `Restart-Service sing-box-lxd` (PowerShell от администратора) | «Remove all data» (§9); NotRunning — `sc.exe start` под runas (§5.1) |
 | 2a | Захват `ProgramData` | install и copy забирают владение `<ProgramData>\sing-box-lxd` и заменяют DACL целиком на всём дереве без исключений (`state\`, `logs\` и содержимое, в том числе `classic.log`; с явными строками вывода); отказ — только если владение забрать нельзя. Секрет и серверная пара не перегенерируются; если до install каталог принадлежал чужому SID или был ему читаем — `WARN: <путь> was readable by <имя> (<SID>) before this install; rotate the admin secret …`, в сайдкар — код `state_dir_foreign_before_install` (п. 3) | `daemon_secret` в `settings.json` остаётся валидным; WARN — §5.3; чтение `classic.log` — §8 |
-| 3 | Набор копии | `sing-box-lxd.exe` + `libcronet.dll` (если лежит рядом с источником); `wintun.dll` не нужен — `sing-tun` несёт его `go:embed`. Сайдкар `sing-box-lxd.install.json`: `files[{name, sha256}]`, `source`, `version`, `installed_at`, `service`, `warnings[{code, text}]` — предупреждения install (п. 2a; SPEC 103 §2.5: каждый install/copy переписывает поле заново, даже при неизменном наборе; поля нет или массив пуст — предупреждений нет); идемпотентность по sha набора; лишний файл в каталоге копии — MISMATCH (остатки п. 3a — не лишние) | §6.2 Stale; `warnings` — §5.3 |
+| 3 | Набор копии | `sing-box-lxd.exe` + `libcronet.dll` (если лежит рядом с источником); ядра от 1.15.0-lx.1-rc.16 берут и `wintun.dll` (если лежит рядом с источником): они грузят его только из каталога своего exe и только с известной sha версии 0.14.1; ядра старше, включая линию 1.14, несут его в себе (`go:embed`) и в набор не кладут. Сайдкар `sing-box-lxd.install.json`: `files[{name, sha256}]`, `source`, `version`, `installed_at`, `service`, `warnings[{code, text}]` — предупреждения install (п. 2a; SPEC 103 §2.5: каждый install/copy переписывает поле заново, даже при неизменном наборе; поля нет или массив пуст — предупреждений нет; код `wintun_missing` — ядру от rc.16 не хватает `wintun.dll`, TUN не поднимется); идемпотентность по sha набора; лишний файл в каталоге копии — MISMATCH (остатки п. 3a — не лишние) | §6.2 Stale; `warnings` — §5.3 |
 | 3a | Замена образа | stop службы → temp `.<имя>.tmp-<hex>` + fsync + sha → rename в `<имя>.old` → rename на место → удалить `.old` (занят — удалит следующий install); copy без службы — то же без stop. Остатки `<член набора>.old` и `.<член набора>.tmp-<hex>` (пока старый образ исполняется classic'ом) — не MISMATCH: `--service=status` их называет, вердикт не меняет | §6.2 Stale, §10 |
 | 4 | Инвариант | модель `boxdd`: предки — владелец из {SYSTEM, Administrators, TrustedInstaller}, чужим SID нельзя `DELETE`/`WRITE_DAC`/`WRITE_OWNER`/`GENERIC_WRITE\|ALL`/`FILE_DELETE_CHILD`; каталог копии и файлы — сверх того `FILE_WRITE_DATA`/`APPEND_DATA`/`WRITE_EA`/`WRITE_ATTRIBUTES`; «чужой» — любой SID вне allowlist; без reparse points; локальный NTFS | проверяет так же (§6.1) |
 | 5 | Самопроверка | строгий отказ — только при `svc.IsWindowsService()`; иначе WARN; `--allow-unsafe-exec` | classic с правами — гейт лаунчера (§8) |
-| 6 | `--service=status` | 0 OK, 2 MISMATCH/UNSAFE, 3 NOT INSTALLED, 4 COPY ONLY, 5 NOT RUNNING (установлена, но не `SERVICE_RUNNING`), 1 ошибка; `QueryServiceStatus` без прав | вызывает только после install с кодом 1 (§5.3); иначе — для ручной проверки |
+| 6 | `--service=status` | 0 OK (или WARNING — слово вердикта лаунчер не читает, только код), 2 MISMATCH/UNSAFE, 3 NOT INSTALLED, 4 COPY ONLY, 5 NOT RUNNING (установлена, но не `SERVICE_RUNNING`), 1 ошибка; `QueryServiceStatus` без прав | вызывает только после install с кодом 1 (§5.3); иначе — для ручной проверки |
 | 7 | Приглашение | `--invite-out <file>` у `--service=install` (создаёт клиента `--invite-name`, по умолчанию `singbox-launcher`, лаунчер на Windows передаёт имя на пользователя `singbox-launcher-<user>` (§5.3); `--invite-name` есть только у install; повторный install без флага клиентов не трогает) и у `client add` (имя — существующий `--name`); O_EXCL, без следования ссылкам, отказ, если файл есть; в stdout не печатается; флаг на всех платформах. Демон не дал приглашение за 15 с — install с `--invite-out` выходит с кодом 1: служба остаётся установленной, файл удаляется. Enroll по приглашению с именем заменяет запись клиента с тем же именем, старый сертификат отзывается | §5.1, §5.3 |
 | 8 | Логи | install и copy создают `<ProgramData>\sing-box-lxd\logs\` (SYSTEM + Administrators, наследуемый DACL); демон пишет туда `lxd.log` с ротацией (путь install записывает в `daemon.json` ключом `log_file`); Event Log нет | `classic.log` — файл лаунчера там же (§8) |
 | 9 | `/admin/info` | `executable` (путь exe), `executable_sha256` | ProcessStale |
@@ -201,7 +201,7 @@ detail называет SID).
 |---|---|---|
 | **NotInstalled** | plist нет | `OpenService` → `ERROR_SERVICE_DOES_NOT_EXIST` (1060) |
 | **Unsafe** | plist не разобрался; `ProgramArguments[0]` ≠ копия; цепочка нарушена | `QueryServiceConfig` не прочитался (в т. ч. отказ в доступе); `BinaryPathName` не разбирается `DecomposeCommandLine`; argv[0] ≠ канонической копии (без учёта регистра, после `Clean`); путь с пробелом без кавычек; DACL службы (§6.1); цепочка или набор нарушают инвариант |
-| **Stale** | sha копии ≠ ядра лаунчера; копии нет | по файлам набора: `sing-box-lxd.exe` ↔ `<CoreDir>\sing-box.exe`, `libcronet.dll` ↔ `<CoreDir>\libcronet.dll` (`wintun.dll` в набор не входит, §3 п. 3); разное присутствие или sha — Stale; лишний файл в каталоге копии — Stale (у ядра MISMATCH, лечит install) — это любое имя, кроме членов набора, сайдкара и остатков замены образа; остатки `<член набора>.old` и `.<член набора>.tmp-<hex>` (живут, пока старый exe исполняется classic'ом) — не лишние и не Stale: ядро называет их в `--service=status`, вердикт не меняет (§3 п. 3a); нет exe при целой цепочке — Stale (`CopyMissing`) |
+| **Stale** | sha копии ≠ ядра лаунчера; копии нет | по файлам набора: `sing-box-lxd.exe` ↔ `<CoreDir>\sing-box.exe`, `libcronet.dll` ↔ `<CoreDir>\libcronet.dll` (§3 п. 3); разное присутствие или sha — Stale; `wintun.dll` в копии — только с одной из известных sha 0.14.1 (`wintunSums`), любой другой — Stale, у classic с правами отказ (§8): каталог ядра лаунчера доступен на запись программам пользователя, а копия исполняется с повышенными правами; нет `wintun.dll` в копии, а рядом с ядром лаунчера он есть — Stale только у ядра от 1.15.0-lx.1-rc.16; лишний файл в каталоге копии — Stale (у ядра MISMATCH, лечит install) — это любое имя, кроме членов набора, сайдкара и остатков замены образа; остатки `<член набора>.old` и `.<член набора>.tmp-<hex>` (живут, пока старый exe исполняется classic'ом) — не лишние и не Stale: ядро называет их в `--service=status`, вердикт не меняет (§3 п. 3a); нет exe при целой цепочке — Stale (`CopyMissing`) |
 | **NotRunning** | `launchctl print`: не загружена / `state` ≠ running | `QueryServiceStatus` без прав: `CurrentState` ≠ `SERVICE_RUNNING` — как exit 5 у ядра (§3 п. 6); `START_PENDING` виден как NotRunning до следующего Refresh |
 | **ProcessStale** | паспорт `/admin/info` ≠ копии | то же (`executable` — путь exe, §3 п. 9); сравнение без учёта регистра после `Clean` |
 | **OK** | иначе | иначе |
@@ -327,7 +327,8 @@ detail называет SID).
 
 ## 10. Обновление ядра
 
-Core → Download пишет `<Data>\bin\sing-box.exe` (+ `libcronet.dll`,
+Core → Download пишет `<Data>\bin\sing-box.exe` (+ `libcronet.dll` и
+`wintun.dll`, если они есть в архиве,
 `DownloadCore` шаг 6.5), затем шаг 6.7:
 
 - `notifyDaemonServiceAfterCoreUpdate`: служба есть и вердикт по файлам не
@@ -375,7 +376,9 @@ macOS (`lx.12`) новая линия проходит.
    `C:\Program Files\sing-box-lxd\sing-box-lxd.exe`, `AUTO_START`, `Tcpip`,
    `LocalSystem`; `sc qfailure` — RESTART; `sc sdshow` — у AU нет записи;
    `icacls` копии и `C:\ProgramData\sing-box-lxd` — без (W)/(M)/(F) для
-   Users/AU; `type …\sing-box-lxd.install.json` — `files[]` без `wintun.dll`,
+   Users/AU; `type …\sing-box-lxd.install.json` — в `files[]` нет `wintun.dll` у ядра
+   старше 1.15.0-lx.1-rc.16 и есть у rc.16 и новее, `warnings` без
+   `wintun_missing`,
    `Get-FileHash` совпадает с ядром лаунчера; `--service=status` → 0;
    `service_state = ok`; Start/Stop без UAC.
 2. **Отказ UAC** → «prompt was cancelled», ничего не изменилось.
@@ -383,6 +386,10 @@ macOS (`lx.12`) новая линия проходит.
    раньше входа, TUN работает, лаунчер из автозапуска — без UAC.
 4. **Stale.** Подменить `<Data>\bin\sing-box.exe` (затем `libcronet.dll`)
    → жёлтая плашка с двумя sha → install → OK.
+4a. **Без `wintun.dll`** (ядро от 1.15.0-lx.1-rc.16). Убрать
+   `<Data>\bin\wintun.dll` → install → служба работает, под строкой итога —
+   текст `wintun_missing` ядра как есть; вернуть файл → плашка Stale →
+   install → предупреждения нет.
 5. **Unsafe.** `sc config sing-box-lxd binPath= …` на ядро в
    `%LOCALAPPDATA%` → красная плашка, модальное окно раз на версию, WARN
    перед apply → install → OK; `icacls "C:\Program Files\sing-box-lxd"

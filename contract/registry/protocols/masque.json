@@ -642,6 +642,7 @@
         "tls.engine": { "values": { "": {}, "go": {} }, "drop": true, "code": "masque_tls_field_ignored" },
         "tls.certificate": { "drop": true, "code": "masque_tls_field_ignored", "unless": { "path": "profile", "value": "standard", "action": "keep" } },
         "tls.certificate_path": { "drop": true, "code": "masque_tls_field_ignored", "unless": { "path": "profile", "value": "standard", "action": "keep" } },
+        "tls.certificate_sha256": { "drop": true, "code": "masque_tls_field_ignored", "unless": { "path": "profile", "value": "standard", "action": "keep" } },
         "tls.certificate_public_key_sha256": { "drop": true, "code": "masque_tls_field_ignored", "unless": { "path": "profile", "value": "standard", "action": "keep" } },
         "tls.client_certificate": { "drop": true, "code": "masque_tls_field_ignored", "unless": { "path": "profile", "value": "standard", "action": "keep" } },
         "tls.client_certificate_path": { "drop": true, "code": "masque_tls_field_ignored", "unless": { "path": "profile", "value": "standard", "action": "keep" } },

@@ -211,6 +211,7 @@ twin is not stored: it is expanded on every build
 | `preferredDefault` | The same language; the first matching node becomes the default. Has no effect for `urltest`. |
 | `addOutbounds` | Extra options: `direct-out`, `block-out`, Directions that stand higher in the list. |
 | `auto` | Auto-select. No object — no twin. |
+| `prefer_block` | `true` — with both `direct-out` and `block-out` in the direction, no twin and no match of `preferredDefault`, the default is `block-out`. No field — the core takes the first option. |
 | `comment` | A comment for the user. |
 | `required` | The Direction cannot be deleted; the flag comes from the template. |
 | `ref`, `updates` | The link to the template or a preset and the edits on top of it (§5). |

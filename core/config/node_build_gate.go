@@ -186,7 +186,9 @@ func GateConfigJSONForCore(config []byte, version string) []byte {
 // версии version: узел, который своему ядру не по силам (узловой гейт реестра),
 // заменён заглушкой с тем же тегом. Судить о таком узле своё ядро не может, а его
 // отказ выключил бы рабочий узел машины. Тег остаётся, поэтому ссылки групп,
-// правил и DNS проверяются как есть.
+// правил и DNS проверяются как есть. Узлу tailscale без state_directory (каталог
+// ставит демон машины) вписан свой: с общим каталогом по умолчанию ядро от
+// 1.15.0-lx.1-rc.16 не принимает второй такой узел.
 func StubNodesForCheck(config []byte, version string) []byte {
 	reg, err := registry.Get()
 	var root map[string]json.RawMessage
@@ -210,6 +212,7 @@ func StubNodesForCheck(config []byte, version string) []byte {
 		sections[key] = list
 	}
 	var stubs []json.RawMessage
+	ownDirs := false
 	for key, list := range sections {
 		kept := make([]json.RawMessage, 0, len(list))
 		for _, raw := range list {
@@ -232,6 +235,12 @@ func StubNodesForCheck(config []byte, version string) []byte {
 				}
 			}
 			if refusal == nil {
+				if _, present := body["state_directory"]; typ == SchemeTailscale && !present {
+					body["state_directory"] = "tailscale/" + sanitizeStateDirName(tag)
+					if own, err := json.Marshal(body); err == nil {
+						raw, ownDirs = own, true
+					}
+				}
 				kept = append(kept, raw)
 				continue
 			}
@@ -241,7 +250,7 @@ func StubNodesForCheck(config []byte, version string) []byte {
 		}
 		sections[key] = kept
 	}
-	if len(stubs) == 0 {
+	if len(stubs) == 0 && !ownDirs {
 		return config
 	}
 	sections["outbounds"] = append(sections["outbounds"], stubs...)

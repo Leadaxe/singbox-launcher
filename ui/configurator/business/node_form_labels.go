@@ -435,6 +435,10 @@ var nodeFormSchemeSides = map[string]nodeFormSchemeSide{
 			label:       "Address",     // l10n-key
 			placeholder: "10.0.0.2/32", // l10n-exempt: CIDR sample
 		}},
+		{path: "listen_port", side: nodeFormSide{
+			label: "Listen port",                                                           // l10n-key
+			hint:  "For a peer that connects to this device: Server and Port may be empty", // l10n-key
+		}},
 	}},
 }
 

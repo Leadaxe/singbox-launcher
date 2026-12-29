@@ -1,0 +1,31 @@
+{
+  "nodes": [
+    {
+      "entry": {
+        "password": "pass123",
+        "server": "203.0.113.1",
+        "server_port": 443,
+        "tls": {
+          "certificate_sha256": [
+            "q6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6s="
+          ],
+          "enabled": true,
+          "insecure": true,
+          "server_name": "hy.example-1.com"
+        },
+        "type": "hysteria2"
+      },
+      "kind": "outbound",
+      "label": "h",
+      "scheme": "hysteria2",
+      "warnings": [
+        {
+          "code": "tls_insecure",
+          "path": "tls.insecure",
+          "value": "true"
+        }
+      ]
+    }
+  ],
+  "v": 1
+}

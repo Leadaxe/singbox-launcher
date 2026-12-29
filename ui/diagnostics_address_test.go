@@ -169,3 +169,72 @@ func TestBlockedHidesQUIC(t *testing.T) {
 		t.Errorf("said %d times of an open address, %d of a blocked one", open, blocked)
 	}
 }
+
+// TestStepStaysAsLeft — every event of a check draws its result anew: a step the
+// person opened or closed stays so until the next check, also a step that failed
+// and opens by itself; the page does not scroll away.
+func TestStepStaysAsLeft(t *testing.T) {
+	test.NewTempApp(t).Settings().SetTheme(uitheme.New("dark"))
+	p := &addressPage{out: newDiagSlot(), errL: diagErrorLabel(), savedL: diagnosticsCaption("")}
+	scroll := container.NewVScroll(p.out.Container)
+	scroll.Resize(fyne.NewSize(700, 120))
+	// rows — the rows with an arrow by name and whether what is under them is seen.
+	rows := func() (map[string]*fynewidget.SettingsRow, map[string]bool) {
+		byName, open := map[string]*fynewidget.SettingsRow{}, map[string]bool{}
+		var walk func(o fyne.CanvasObject)
+		walk = func(o fyne.CanvasObject) {
+			var inside []fyne.CanvasObject
+			switch o := o.(type) {
+			case *fyne.Container:
+				inside = o.Objects
+			case fyne.Widget:
+				inside = test.WidgetRenderer(o).Objects()
+			}
+			for i, inner := range inside {
+				if row, ok := inner.(*fynewidget.SettingsRow); ok && row.OnTapped != nil && i+1 < len(inside) {
+					byName[row.Name.Text], open[row.Name.Text] = row, inside[i+1].Visible()
+				}
+				walk(inner)
+			}
+		}
+		walk(p.out.Container)
+		return byName, open
+	}
+	s := addressSaved{Link: "https://site.example", Running: true, Stages: map[uint32]services.ConnectionTestStage{},
+		Way: &nettools.RouteReport{Outcome: nettools.OutcomeOK, Rule: &nettools.RouteRule{Final: true}, Route: &nettools.RouteView{Direct: true}}}
+	event := func(id uint32, kind, result string) {
+		s.Stages[id] = services.ConnectionTestStage{ID: id, Kind: kind, Result: result}
+		p.showResult(s)
+	}
+	event(1, "app_dns", services.StageOK)
+	event(2, "route", services.StageOK)
+	way, _ := wayText(*s.Way)
+	dns, connection := stepName(stepDNS), stepName(stepConnection)
+	byName, open := rows()
+	if byName[dns] == nil || byName[way] == nil || open[dns] || open[way] {
+		t.Fatalf("the steps at the start: %v", open)
+	}
+	byName[dns].OnTapped()
+	byName[way].OnTapped()
+	scroll.ScrollToOffset(fyne.NewPos(0, 40))
+	at := scroll.Offset.Y
+	event(3, "dial", services.StageFailed)
+	if _, open = rows(); !open[dns] || !open[way] || open[connection] || at == 0 || scroll.Offset.Y != at {
+		t.Errorf("after one more event: %v, scrolled to %v of %v", open, scroll.Offset.Y, at)
+	}
+	s.Running, s.Res = false, &services.ConnectionTestResult{RootCause: 3}
+	p.showResult(s)
+	if byName, open = rows(); !open[dns] || !open[way] || !open[connection] {
+		t.Errorf("after the end: %v", open)
+	}
+	byName[connection].OnTapped()
+	p.showResult(s)
+	if _, open = rows(); open[connection] || !open[dns] {
+		t.Errorf("the step that failed was closed: %v", open)
+	}
+	p.clearResults()
+	p.showResult(s)
+	if _, open = rows(); open[dns] || open[way] || !open[connection] {
+		t.Errorf("the next check starts anew: %v", open)
+	}
+}

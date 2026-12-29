@@ -88,6 +88,34 @@
         "type": "tls"
       },
       {
+        "path": "/dns-query",
+        "server": "223.5.5.5",
+        "server_port": 443,
+        "tag": "cn-direct:alidns_doh",
+        "tls": {
+          "enabled": true,
+          "server_name": "dns.alidns.com"
+        },
+        "type": "https"
+      },
+      {
+        "path": "/dns-query",
+        "server": "1.12.12.12",
+        "server_port": 443,
+        "tag": "cn-direct:dnspod_doh",
+        "tls": {
+          "enabled": true,
+          "server_name": "doh.pub"
+        },
+        "type": "https"
+      },
+      {
+        "server": "223.5.5.5",
+        "server_port": 53,
+        "tag": "cn-direct:alidns_udp",
+        "type": "udp"
+      },
+      {
         "inet4_range": "198.18.0.0/15",
         "inet6_range": "2001:2::/48",
         "tag": "fakeip:fakeip",

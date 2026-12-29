@@ -24,6 +24,8 @@ type dottedButton struct {
 	*ttwidget.Button
 	box *fyne.Container
 	dot *canvas.Circle
+	// wheel крутится на месте значка, пока идёт то, что кнопка начала.
+	wheel *widget.Activity
 }
 
 func newDottedButton(btn *ttwidget.Button) *dottedButton {
@@ -31,6 +33,42 @@ func newDottedButton(btn *ttwidget.Button) *dottedButton {
 	b.dot.Hide()
 	b.box = container.New(&cornerDotLayout{size: 8}, btn, b.dot)
 	return b
+}
+
+// setBusy — колесо вместо значка icon или снова значок.
+func (b *dottedButton) setBusy(on bool, icon fyne.Resource) {
+	if on == (b.wheel != nil && b.wheel.Visible()) {
+		return
+	}
+	if !on {
+		b.wheel.Stop()
+		b.wheel.Hide()
+		b.SetIcon(icon)
+		return
+	}
+	if b.wheel == nil {
+		b.wheel = widget.NewActivity()
+		b.box.Add(container.New(buttonIconLayout{}, b.wheel))
+	}
+	b.SetIcon(blankIcon)
+	b.wheel.Show()
+	b.wheel.Start()
+}
+
+// blankIcon держит в кнопке место значка.
+var blankIcon = fyne.NewStaticResource("blank.svg", []byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"></svg>`))
+
+// buttonIconLayout ставит объект туда, где у кнопки со словом стоит значок.
+type buttonIconLayout struct{}
+
+func (buttonIconLayout) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.Size{} }
+
+func (buttonIconLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
+	side := theme.IconInlineSize()
+	for _, o := range objects {
+		o.Resize(fyne.NewSquareSize(side))
+		o.Move(fyne.NewPos(theme.InnerPadding(), (size.Height-side)/2))
+	}
 }
 
 // set — цвет точки ("" — точки нет), подсказка и доступность.
@@ -68,6 +106,9 @@ func (l *cornerDotLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
 	objects[0].Move(fyne.NewPos(0, 0))
 	objects[1].Resize(fyne.NewSize(l.size, l.size))
 	objects[1].Move(fyne.NewPos(size.Width-l.size-3, 3))
+	for _, o := range objects[2:] { // колесо занятой кнопки ставит себя само
+		o.Resize(size)
+	}
 }
 
 // newRevealBox оборачивает содержимое в контейнер, который «выезжает» по

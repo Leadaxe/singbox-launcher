@@ -244,7 +244,7 @@ func (st *execState) checkRequired() error {
 	for _, list := range [][]Entry{st.plan.Selectors, st.plan.Rest} {
 		for i := range list {
 			e := &list[i]
-			if e.Param == nil || !e.Param.Required {
+			if e.Param == nil || !paramRequired(e.Param, st.space) {
 				continue
 			}
 			// Запись без своего maps_to всё равно бывает обязательной:
@@ -316,6 +316,20 @@ func (st *execState) checkRequired() error {
 		}
 	}
 	return nil
+}
+
+// paramRequired — обязательна ли запись на этом входе: required задан и не снят
+// источником из required_unless.
+func paramRequired(p *registry.Param, space *Space) bool {
+	if !p.Required || p.RequiredUnless == nil {
+		return p.Required
+	}
+	for _, src := range p.RequiredUnless.Source {
+		if v, ok := space.Lookup(src); ok && strings.TrimSpace(v) != "" {
+			return false
+		}
+	}
+	return true
 }
 
 // applySchemeSets — присваивания по написанию схемы.

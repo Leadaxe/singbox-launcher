@@ -352,6 +352,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/
 - `addOutbounds` — what is offered besides servers, the whole list: `direct-out`, `block-out`, Directions above it in the list, the name of a folder shown as one server.
 - `auto` — auto-select, the paired group `<tag>-auto`: `null` — off, `{}` — on with the usual settings. The fields are those of `strategy` of an [auto group](#auto-groups), only a new one has mode `fastest`; they merge one by one.
 - `options` — keys of the group as they are: `interrupt_exist_connections`, `default`; merged, `null` removes a key. `type` — `selector` or `urltest`. `comment`.
+- `prefer_block` — read only: `true` — while nothing else is chosen, the Direction starts with `block-out`, not `direct-out`. A new Direction gets it by itself; one from the template or created before has no such field.
 
 `null` in place of a field returns it to the template or the preset, for a Direction of your own — to the value of a new one (`auto: null` switches auto-select off). `reset: true` drops all the changes of a Direction of the template or of a preset, as Reset in the window does, and then applies the other fields of the request. `changed_fields` in `direction` — what is changed over the template.
 

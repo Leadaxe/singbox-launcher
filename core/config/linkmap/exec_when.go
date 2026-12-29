@@ -148,6 +148,12 @@ func (st *execState) oneWhen(key string, want interface{}) bool {
 		}
 	}
 
+	return matchCondition(got, present, want)
+}
+
+// matchCondition — значение против условия: скаляр, null («адреса нет») либо
+// объект-оператор. Общее для `when` и `emit_if`.
+func matchCondition(got interface{}, present bool, want interface{}) bool {
 	switch w := want.(type) {
 	case nil:
 		return !present
@@ -171,16 +177,19 @@ func (st *execState) oneWhen(key string, want interface{}) bool {
 		}
 		return toString(got) == formatNumber(w)
 	case map[string]interface{}:
-		return st.whenOperator(got, present, w)
+		return whenOperator(got, present, w)
 	}
 	return false
 }
 
-// whenOperator — операторы условия: in / not_in / present / absent / lt / gt.
-func (st *execState) whenOperator(got interface{}, present bool, spec map[string]interface{}) bool {
+// whenOperator — операторы условия: in / not_in / matches / not_matches /
+// present / absent / lt / gt.
+func whenOperator(got interface{}, present bool, spec map[string]interface{}) bool {
 	if list, ok := spec["in"].([]interface{}); ok {
 		if !present {
-			return false
+			// A parameter that is not there is the same as an empty one: `type`
+			// left out is tcp. The list says so itself by having "".
+			return valueInList("", list)
 		}
 		return valueInList(got, list)
 	}
@@ -193,6 +202,10 @@ func (st *execState) whenOperator(got interface{}, present bool, spec map[string
 	if re, ok := spec["matches"].(string); ok {
 		rx, err := compileShared(re)
 		return present && err == nil && rx.MatchString(toString(got))
+	}
+	if re, ok := spec["not_matches"].(string); ok {
+		rx, err := compileShared(re)
+		return present && err == nil && !rx.MatchString(toString(got))
 	}
 	if v, ok := spec["present"].(bool); ok {
 		return present == v

@@ -1,0 +1,25 @@
+{
+  "nodes": [
+    {
+      "entry": {
+        "security": "auto",
+        "server": "192.0.2.1",
+        "server_port": 80,
+        "transport": {
+          "host": [
+            "example.com"
+          ],
+          "method": "GET",
+          "path": "/video",
+          "type": "http"
+        },
+        "type": "vmess",
+        "uuid": "11111111-1111-1111-1111-111111111111"
+      },
+      "kind": "outbound",
+      "label": "vmess-header-upper",
+      "scheme": "vmess"
+    }
+  ],
+  "v": 1
+}

@@ -2472,6 +2472,21 @@
   "Building the config…": {
     "value": "Конфиг собирается…"
   },
+  "Listen port": {
+    "value": "Порт для входящих"
+  },
+  "For a peer that connects to this device: Server and Port may be empty": {
+    "value": "Для пира, который сам подключается к этому устройству: «Сервер» и «Порт» можно не заполнять"
+  },
+  "Updating rule sets…": {
+    "value": "Наборы правил обновляются…"
+  },
+  "Sending rule sets… %d of %d": {
+    "value": "Наборы правил отправляются… %d из %d"
+  },
+  "Applying the config…": {
+    "value": "Конфиг применяется…"
+  },
   "The core on this machine was changed. Press Deploy: the config will be written for %s.": {
     "value": "Ядро на этой машине сменили. Нажмите Deploy: конфиг запишется под %s."
   },
@@ -11024,6 +11039,18 @@
   },
   "Where to route traffic for Russian domains and IPs.": {
     "value": "Куда направлять трафик российских доменов и IP."
+  },
+  "Route Chinese sites, services and IP ranges directly. Chinese names are resolved by a Chinese DNS server.": {
+    "value": "Китайские сайты, сервисы и диапазоны IP идут напрямую. Китайские имена определяет китайский DNS-сервер."
+  },
+  "Where to route traffic for Chinese domains and IPs.": {
+    "value": "Куда направлять трафик китайских доменов и IP."
+  },
+  "Send matched domains to this preset's DNS server. Turn off to resolve them via global DNS.": {
+    "value": "Отправлять эти домены на DNS-сервер пресета. Выключите, чтобы их определял общий DNS."
+  },
+  "Resolves Chinese domains. Queries go to it directly.": {
+    "value": "Определяет адреса китайских доменов. Запросы к нему идут напрямую."
   },
   "Use Yandex DNS for these domains": {
     "value": "Яндекс DNS для этих доменов"

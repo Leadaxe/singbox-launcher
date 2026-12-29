@@ -120,6 +120,8 @@ type machineListPanel struct {
 	// unbuilt — настройки машины новее её собранного конфига (refreshUnbuilt);
 	// building — конфиг собирает кнопка Deploy. Только UI-поток.
 	unbuilt, building map[string]bool
+	// deploying — что сейчас идёт на машину, кто бы это ни начал. Только UI-поток.
+	deploying map[string]services.DeployProgress
 	// unbuiltSeen — по каким файлам посчитан ответ refreshUnbuilt.
 	unbuiltMu   sync.Mutex
 	unbuiltSeen map[string]unbuiltAnswer
@@ -161,6 +163,7 @@ func CreateMachineListPanel(ac *core.AppController, proxies *ProxyListPanel) fyn
 		deployDrift:    make(map[string]bool),
 		unbuilt:        make(map[string]bool),
 		building:       make(map[string]bool),
+		deploying:      make(map[string]services.DeployProgress),
 		unbuiltSeen:    make(map[string]unbuiltAnswer),
 		commands:       make(map[string]serviceCommandsCache),
 	}
@@ -219,6 +222,7 @@ func CreateMachineListPanel(ac *core.AppController, proxies *ProxyListPanel) fyn
 	// SPEC 164: сборка конфига машины живёт в презентере Мастера, обход
 	// авто-деплоя в core зовёт её через хук. Ставится здесь, потому что
 	// панель — единственный владелец цепочки «машина → Configure → Deploy».
+	services.WatchDeploys(p.onDeployProgress)
 	ac.MachineConfigRebuildFunc = configurator.RebuildMachineConfig
 	if ac.EventBus != nil {
 		ac.EventBus.Subscribe(events.MachineAutoDeploy, func(e events.Event) {
@@ -472,6 +476,15 @@ func (r *machineRow) updateHead(active bool, health services.RemoteHealth, live 
 			Tapped: r.openService, ToolTip: verdict + "\n\n" + verdictTip,
 		})
 	}
+	// Ядра неподключённой машины в списке нет — ход авто-деплоя виден у паспорта.
+	stage := ""
+	if !r.connected {
+		stage = p.deployStageText(d.ID)
+	}
+	r.head.SetBusy(stage != "")
+	if stage != "" {
+		parts = append(parts, fynewidget.RowPart{Text: stage, Color: theme.ColorNameForeground})
+	}
 	r.head.SetDetails(append(parts, fynewidget.RowPart{Text: platformText}, fynewidget.RowPart{Text: d.Addr})...)
 	r.head.ToolTip = d.Name + "\n" + platformText + " · " + d.Addr
 
@@ -497,7 +510,13 @@ func (r *machineRow) updateHead(active bool, health services.RemoteHealth, live 
 func (r *machineRow) updateCore(health services.RemoteHealth, level serviceLevel, verdict, verdictTip string) {
 	r.running = health.CoreStatus == "started"
 	// Текст ошибки связи — в строке машины: две копии одной ошибки шумят.
-	r.core.SetName(nil, machineCoreTitle(health), "")
+	stage := r.p.deployStageText(r.d.ID)
+	title := machineCoreTitle(health)
+	if stage != "" {
+		title = stage
+	}
+	r.core.SetBusy(stage != "")
+	r.core.SetName(nil, title, "")
 	var parts []fynewidget.RowPart
 	if level != serviceLevelDown && verdict != "" {
 		parts = append(parts, fynewidget.RowPart{
@@ -537,8 +556,9 @@ func (r *machineRow) updateCore(health services.RemoteHealth, level serviceLevel
 	}
 	r.power.SetIcon(icon)
 	r.power.SetText(text)
-	setEnabled(r.power, health.Err == "")
-	setEnabled(r.restart, health.Err == "" && r.running)
+	// Остановка посреди Deploy сорвала бы его.
+	setEnabled(r.power, health.Err == "" && stage == "")
+	setEnabled(r.restart, health.Err == "" && r.running && stage == "")
 }
 
 func (r *machineRow) updateActions(health services.RemoteHealth) {
@@ -557,9 +577,12 @@ func (r *machineRow) updateActions(health services.RemoteHealth) {
 	drift := p.configDrift(id, health)
 	p.deployDrift[id] = drift
 	dot, tip := fyne.ThemeColorName(""), ""
+	stage := p.deployStageText(id)
+	// Слово прежнее: с длинным колонка машин стала бы шире, и окно раздвинулось бы.
+	r.deploy.setBusy(stage != "", icons.Upload)
 	switch {
-	case p.building[id]:
-		tip = locale.T("Building the config…")
+	case stage != "":
+		tip = stage
 	case p.unbuilt[id]:
 		dot, tip = theme.ColorNameWarning, locale.T(machinesUnbuiltTip)
 	case p.needsDeployForCore(id, health):
@@ -572,7 +595,7 @@ func (r *machineRow) updateActions(health services.RemoteHealth) {
 	case p.builtConfigSHA(id) != "":
 		tip = locale.T("The machine runs the config saved here.")
 	}
-	r.deploy.set(dot, tip, health.Err == "" && !p.building[id])
+	r.deploy.set(dot, tip, health.Err == "" && stage == "")
 	setEnabled(r.resources, health.Err == "")
 }
 

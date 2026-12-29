@@ -1,0 +1,2 @@
+# pinSHA256 в форме Hysteria: hex всего сертификата, с двоеточиями
+hysteria2://pass123@203.0.113.1:443?sni=hy.example-1.com&pinSHA256=AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB#h

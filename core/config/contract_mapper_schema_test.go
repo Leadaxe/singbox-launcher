@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -516,4 +517,87 @@ func TestContractUserInfoDeclaresSingleInto(t *testing.T) {
 		t.Fatal("ни одной секции с userinfo не проверено — линтер смотрит не туда")
 	}
 	t.Logf("проверено секций с userinfo: %d", checked)
+}
+
+// TestContractMapperEmitIfIsValid — `emit_if` движок исполняет без сообщений:
+// негодное объявление просто заставило бы запись молчать в ссылке. Форму держит
+// этот проход по реестру (определение emit_conditions схемы).
+func TestContractMapperEmitIfIsValid(t *testing.T) {
+	bodyPath := regexp.MustCompile(`^[a-z_]+(\.[a-z_]+)*$`)
+	checkConditions := func(v any) string {
+		conds, ok := v.(map[string]any)
+		if !ok || len(conds) == 0 {
+			return "нужна непустая карта условий"
+		}
+		for path, want := range conds {
+			if !bodyPath.MatchString(path) {
+				return "не путь тела: " + path
+			}
+			op, isOp := want.(map[string]any)
+			if _, isList := want.([]any); isList || isOp && len(op) != 1 {
+				return path + ": нужен скаляр либо один оператор"
+			}
+			for name, arg := range op {
+				_, isList := arg.([]any)
+				_, isBool := arg.(bool)
+				if !((name == "in" || name == "not_in") && isList || (name == "present" || name == "absent") && isBool) {
+					return path + ": оператор " + name
+				}
+			}
+		}
+		return ""
+	}
+	check := func(v any) string {
+		list, ok := v.([]any)
+		if !ok {
+			return checkConditions(v)
+		}
+		if len(list) == 0 {
+			return "пустой список"
+		}
+		for _, one := range list {
+			if why := checkConditions(one); why != "" {
+				return why
+			}
+		}
+		return ""
+	}
+	for _, bad := range []any{"x", []any{}, map[string]any{}, map[string]any{"$form": "url"}, map[string]any{"query.type": "tcp", "a": map[string]any{"gt": 1.0}}} {
+		if check(bad) == "" {
+			t.Errorf("негодное объявление прошло: %v", bad)
+		}
+	}
+	found := 0
+	var walk func(v any, path string)
+	walk = func(v any, path string) {
+		switch n := v.(type) {
+		case map[string]any:
+			for k, x := range n {
+				if k == "emit_if" {
+					found++
+					if why := check(x); why != "" {
+						t.Errorf("%s: emit_if: %s", path, why)
+					}
+				}
+				walk(x, path+"."+k)
+			}
+		case []any:
+			for _, x := range n {
+				walk(x, path)
+			}
+		}
+	}
+	for _, glob := range []string{"*.json", "protocols/*.json"} {
+		files, _ := filepath.Glob(filepath.Join(mapperRegistryDir, glob))
+		for _, file := range files {
+			raw, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			walk(rawJSONAny(t, raw), filepath.Base(file))
+		}
+	}
+	if found == 0 {
+		t.Fatal("в реестре нет ни одного emit_if")
+	}
 }

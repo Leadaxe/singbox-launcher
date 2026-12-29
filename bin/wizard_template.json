@@ -1669,6 +1669,144 @@
       "num": 1125
     },
     {
+      "id": "cn-direct",
+      "label": "China internet segment",
+      "description": "Route Chinese sites, services and IP ranges directly. Chinese names are resolved by a Chinese DNS server.",
+      "vars": [
+        {
+          "name": "outbound",
+          "type": "outbound",
+          "title": "Outbound",
+          "tooltip": "Where to route traffic for Chinese domains and IPs.",
+          "default": "direct-out"
+        },
+        {
+          "name": "dns_enable",
+          "type": "bool",
+          "title": "DNS",
+          "tooltip": "Send matched domains to this preset's DNS server. Turn off to resolve them via global DNS.",
+          "default": "true"
+        },
+        {
+          "name": "dns_server",
+          "type": "dns_server",
+          "title": "DNS server",
+          "tooltip": "Resolves Chinese domains. Queries go to it directly.",
+          "select": "local",
+          "default": "alidns_doh",
+          "#enable": ["@dns_enable"]
+        },
+        {
+          "name": "force_ipv4",
+          "type": "bool",
+          "title": "IPv4 only",
+          "tooltip": "Resolve these domains to IPv4 only. Keeps them working on networks without working IPv6. Turn off if your network has working IPv6.",
+          "default": "false"
+        }
+      ],
+      "rule_set": [
+        {
+          "tag": "cn-microsoft",
+          "type": "remote",
+          "format": "binary",
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/microsoft@cn.srs"
+        },
+        {
+          "tag": "cn-apple",
+          "type": "remote",
+          "format": "binary",
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/apple-cn.srs"
+        },
+        {
+          "tag": "cn-games",
+          "type": "remote",
+          "format": "binary",
+          "url": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/category-games@cn.srs"
+        },
+        {
+          "tag": "cn-domains",
+          "type": "remote",
+          "format": "binary",
+          "url": "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-cn.srs"
+        },
+        {
+          "tag": "not-cn",
+          "type": "remote",
+          "format": "binary",
+          "url": "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-geolocation-!cn.srs"
+        },
+        {
+          "tag": "geoip-cn",
+          "type": "remote",
+          "format": "binary",
+          "url": "https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-cn.srs"
+        }
+      ],
+      "dns_servers": [
+        {
+          "tag": "alidns_doh",
+          "type": "https",
+          "server": "223.5.5.5",
+          "server_port": 443,
+          "path": "/dns-query",
+          "tls": {"enabled": true, "server_name": "dns.alidns.com"},
+          "title": "AliDNS DoH",
+          "#enable": ["@dns_enable"]
+        },
+        {
+          "tag": "dnspod_doh",
+          "type": "https",
+          "server": "1.12.12.12",
+          "server_port": 443,
+          "path": "/dns-query",
+          "tls": {"enabled": true, "server_name": "doh.pub"},
+          "title": "DNSPod DoH",
+          "#enable": ["@dns_enable"]
+        },
+        {
+          "tag": "alidns_udp",
+          "type": "udp",
+          "server": "223.5.5.5",
+          "server_port": 53,
+          "title": "AliDNS UDP",
+          "#enable": ["@dns_enable"]
+        }
+      ],
+      "rules": [
+        {
+          "rule_set": ["cn-microsoft", "cn-apple", "cn-games", "cn-domains"],
+          "action": "resolve",
+          "#if": ["@force_ipv4", {"strategy": "ipv4_only"}]
+        },
+        {"rule_set": ["cn-microsoft", "cn-apple", "cn-games", "cn-domains"], "outbound": "@outbound"},
+        {
+          "type": "logical",
+          "mode": "and",
+          "rules": [{"rule_set": "geoip-cn"}, {"rule_set": "not-cn", "invert": true}],
+          "outbound": "@outbound"
+        }
+      ],
+      "dns_rules": [
+        {
+          "#if": [
+            "@force_ipv4",
+            {
+              "rule_set": ["cn-microsoft", "cn-apple", "cn-games", "cn-domains"],
+              "ip_version": 6,
+              "action": "predefined",
+              "rcode": "NOERROR"
+            }
+          ]
+        },
+        {
+          "rule_set": ["cn-microsoft", "cn-apple", "cn-games", "cn-domains"],
+          "server": "@dns_server",
+          "#enable": ["@dns_enable"]
+        }
+      ],
+      "num": 1127
+    },
+    {
       "id": "israel-sites",
       "label": "Israel-specific sites",
       "description": "Send Israel-focused traffic via main proxy selector (geoip-il).",

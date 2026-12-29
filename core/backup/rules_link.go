@@ -420,7 +420,7 @@ func planRule(raw json.RawMessage, env RulesImportEnv, dnsTags, seen map[string]
 	if !ok {
 		return RuleImportItem{Label: label, Skip: RuleSkipUnreadable}
 	}
-	r, _ = decode10Rule(r, nil)
+	r, _ = decode10Rule(r, nil, nil)
 	if _, err := r.DecodeBody(); err != nil {
 		return RuleImportItem{Label: label, Skip: RuleSkipUnreadable}
 	}

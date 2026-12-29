@@ -1,0 +1,24 @@
+{
+  "nodes": [
+    {
+      "entry": {
+        "password": "secret",
+        "server": "192.0.2.1",
+        "server_port": 8080,
+        "transport": {
+          "host": [
+            "example.com"
+          ],
+          "method": "GET",
+          "path": "/video",
+          "type": "http"
+        },
+        "type": "trojan"
+      },
+      "kind": "outbound",
+      "label": "trojan-header",
+      "scheme": "trojan"
+    }
+  ],
+  "v": 1
+}

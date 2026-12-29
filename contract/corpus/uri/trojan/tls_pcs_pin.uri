@@ -1,0 +1,2 @@
+# pcs у trojan
+trojan://pw@example-1.com:443?security=tls&sni=example-1.com&pcs=abababababababababababababababababababababababababababababababab#Pin

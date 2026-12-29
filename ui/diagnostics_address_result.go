@@ -104,7 +104,7 @@ func (p *addressPage) showResult(s addressSaved) {
 	depth := s.depth()
 	steps := addressSteps(s.Stages)
 	if s.Way != nil && depth != services.DepthDNS {
-		out = append(out, fynewidget.NewSettingsBlock(locale.T("Where it goes"), whereRows(s, steps[stepRoute], p.redraw)...))
+		out = append(out, fynewidget.NewSettingsBlock(locale.T("Where it goes"), whereRows(s, steps[stepRoute], p.fold)...))
 		if s.NameLost {
 			out = append(out, diagnosticsCaption(locale.T("“Connection only” sends no data, so rules by domain are not matched. Take “Full” to see the route of a rule by domain.")))
 		}
@@ -136,7 +136,7 @@ func (p *addressPage) showResult(s addressSaved) {
 				break
 			}
 			if part := steps[step]; len(part) > 0 {
-				rows = append(rows, stepRows(step, part, times[step], s, p.redraw)...)
+				rows = append(rows, stepRows(step, part, times[step], s, p.fold)...)
 			}
 		}
 		if len(rows) > 0 {
@@ -156,8 +156,29 @@ func (p *addressPage) showResult(s addressSaved) {
 	p.out.show(out...)
 }
 
-// redraw — раскрыли или свернули строку итога.
-func (p *addressPage) redraw() { p.out.Refresh() }
+// rowFold — раскрыта ли строка этапа и что делать, когда её раскрыли или
+// свернули.
+type rowFold struct {
+	open   bool
+	turned func(open bool)
+}
+
+// fold — строка этапа step: каждое событие прогона рисует итог заново, поэтому
+// выбор человека помнит страница, до следующего прогона (clearResults). Он
+// главнее byDefault — раскрытия этапа, на котором проверка упала.
+func (p *addressPage) fold(step int, byDefault bool) rowFold {
+	open, chosen := p.folds[step]
+	if !chosen {
+		open = byDefault
+	}
+	return rowFold{open: open, turned: func(open bool) {
+		if p.folds == nil {
+			p.folds = map[int]bool{}
+		}
+		p.folds[step] = open
+		p.out.Refresh()
+	}}
+}
 
 // ─── куда пойдёт ───
 
@@ -192,7 +213,7 @@ func dnsServerText(d nettools.RouteDNS) string {
 
 // whereRows — строки блока; route — этапы маршрута настоящего соединения, их
 // раскрывает первая строка.
-func whereRows(s addressSaved, route map[uint32]services.ConnectionTestStage, redraw func()) []fyne.CanvasObject {
+func whereRows(s addressSaved, route map[uint32]services.ConnectionTestStage, fold func(step int, byDefault bool) rowFold) []fyne.CanvasObject {
 	r := *s.Way
 	if !wayKnown(r) {
 		note := diagErrorLine(r.Error)
@@ -202,10 +223,10 @@ func whereRows(s addressSaved, route map[uint32]services.ConnectionTestStage, re
 		if r.Outcome == nettools.OutcomeBusy {
 			note = locale.T("Too many checks at once, try again")
 		}
-		return unfolding(locale.T("The way is not known"), note, nil, stagePart(route, s), hasCause(route, s.Res), redraw)
+		return unfolding(locale.T("The way is not known"), note, nil, stagePart(route, s), fold(stepRoute, hasCause(route, s.Res)))
 	}
 	name, path := wayText(r)
-	rows := unfolding(name, path, nil, stagePart(route, s), hasCause(route, s.Res) && !r.Route.Blocked, redraw)
+	rows := unfolding(name, path, nil, stagePart(route, s), fold(stepRoute, hasCause(route, s.Res) && !r.Route.Blocked))
 	if r.Route.Blocked {
 		rows[0].(*fynewidget.SettingsRow).Name.Importance = widget.DangerImportance
 	}
@@ -490,7 +511,7 @@ func stagePart(part map[uint32]services.ConnectionTestStage, s addressSaved) fyn
 }
 
 // stepRows — этап строкой: что получилось, время; стрелка раскрывает стадии.
-func stepRows(step int, part map[uint32]services.ConnectionTestStage, took time.Duration, s addressSaved, redraw func()) []fyne.CanvasObject {
+func stepRows(step int, part map[uint32]services.ConnectionTestStage, took time.Duration, s addressSaved, fold func(step int, byDefault bool) rowFold) []fyne.CanvasObject {
 	host := ""
 	if u, err := url.Parse(s.Link); err == nil {
 		host = u.Hostname()
@@ -539,7 +560,7 @@ func stepRows(step int, part map[uint32]services.ConnectionTestStage, took time.
 		fillDiagnosticsResponse(reply, connTestReply(*s.Res), true, false)
 		detail = container.NewVBox(detail, reply)
 	}
-	return unfolding(stepName(step), about, value, detail, hasCause(part, s.Res), redraw)
+	return unfolding(stepName(step), about, value, detail, fold(step, hasCause(part, s.Res)))
 }
 
 func diagBytes(n int) string {
@@ -564,7 +585,7 @@ func firstSubject(part map[uint32]services.ConnectionTestStage, kind string) str
 }
 
 // unfolding — строка со стрелкой и подробности под ней; detail nil — без стрелки.
-func unfolding(name, note string, value, detail fyne.CanvasObject, open bool, redraw func()) []fyne.CanvasObject {
+func unfolding(name, note string, value, detail fyne.CanvasObject, fold rowFold) []fyne.CanvasObject {
 	if detail == nil {
 		return []fyne.CanvasObject{fynewidget.NewSettingsRow(name, note, value)}
 	}
@@ -575,7 +596,7 @@ func unfolding(name, note string, value, detail fyne.CanvasObject, open bool, re
 		}
 		return icons.ChevronDown
 	}
-	if !open {
+	if !fold.open {
 		body.Hide()
 	}
 	arrow := widget.NewButtonWithIcon("", icon(), nil)
@@ -587,7 +608,7 @@ func unfolding(name, note string, value, detail fyne.CanvasObject, open bool, re
 			body.Show()
 		}
 		arrow.SetIcon(icon())
-		redraw()
+		fold.turned(body.Visible())
 	}
 	arrow.OnTapped = flip
 	control := fyne.CanvasObject(arrow)

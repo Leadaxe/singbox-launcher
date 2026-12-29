@@ -13,10 +13,17 @@ Companion documents:
 
 ## 0. What CI changes, what you change
 
-CI (`ci.yml`, the `release` job) assembles the release body from two parts:
+CI (`ci.yml`, the `release` job) builds the page of the release with `scripts/release_body.py`:
 
-1. **The header** — an inline template in `body:` (Downloads, per-platform instructions, Checksums), templated from `${{ needs.meta.outputs.version }}`. Not your concern.
-2. **Release notes** — read from **`docs/release_notes/<slug>.md`** (the `Read release notes` step), where `<slug>` is `VERSION` without the leading `v` and with `-` in place of `.`.
+1. **The table of files** — links to every file of the release, how to install, checksums. Made by the script, not your concern.
+2. **English** — the whole of `## EN`, open. Nothing is cut.
+3. **Technical / Internal** and **На русском** — folded; the Russian text is whole too.
+
+Put the main changes first and begin every item with a bold sentence of 12 to 160 signs: the support bot makes its post in the chat of them, the first item of every `###` section, then the others in order.
+
+Look at the page before the release: `python3 scripts/release_body.py vX.Y.Z docs/release_notes/X-Y-Z.md`.
+
+The notes are read from **`docs/release_notes/<slug>.md`** (the `Read release notes` step), where `<slug>` is `VERSION` without the leading `v` and with `-` in place of `.`.
 
 | VERSION                               | SLUG                                  | file                                                         |
 |---------------------------------------|---------------------------------------|--------------------------------------------------------------|
@@ -114,7 +121,7 @@ gh run watch <RUN_ID> --exit-status
 At the finish line expect:
 - 6 artifacts: `macos.zip`, `macos-catalina.zip`, `win64-setup.exe` (Inno Setup installer, [SPEC 140](../SPECS/140-F-C-WINDOWS_INSTALLER/SPEC.md): the same set as `win64-full` without `portable.txt`, built by the `build-windows-installer` job), `win64.zip`, `win64-full.zip` (exe + pinned core + wintun + template + Mesa3D in `mesa3d/`, staged by `build/installer/stage_win64_full.sh` from the source constants), `win7-32.zip` + `checksums.txt` (covers the installer too).
 - The release is published (`isDraft=false`, `isPrerelease=false`).
-- The body contains Downloads + Checksums + your `X-Y-Z.md` and no foreign blocks.
+- The page starts with the table of files, every link in it opens, the list of changes is whole, `На русском` unfolds.
 
 ### 1.5. Post-flight: bring main back into develop
 
@@ -216,7 +223,7 @@ gh run watch "$RUN_ID" --exit-status
 On success CI itself:
 - creates the annotated tag `vX.Y.Z-N-gSHA-prerelease`;
 - creates a GitHub Release with `prerelease=true`;
-- fills the body with Downloads + Checksums + the `⚠️ Pre-release build` banner + the contents of your `<SLUG>.md`;
+- builds the page: the `⚠️ Pre-release build` banner, the table of files, your `<SLUG>.md` folded;
 - attaches the artifacts + `checksums.txt`.
 
 > Releases used to be created as **drafts**, and you had to un-draft them and fix the body by hand. With the current CI that's unnecessary: `isDraft=false` out of the box, and the body is already clean.

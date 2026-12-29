@@ -145,6 +145,9 @@ type corpusExpectation struct {
 		// user-правила имя необязательно), а вот потеря правила при
 		// переносе — расхождение.
 		Rules *int `json:"rules"`
+		// RuleBodies — тела DNS-правил вида user по порядку, deep-equal
+		// (контракт 1.1.290). Нет ключа — «не проверяем».
+		RuleBodies []json.RawMessage `json:"rule_bodies"`
 	} `json:"dns"`
 
 	Vars     map[string]string `json:"vars"`
@@ -468,6 +471,7 @@ func TestBackupCorpus(t *testing.T) {
 				// символическая ссылка в никуда.
 				KnownOutbounds: []string{"proxy", "direct"},
 				RecordVars:     recordVars,
+				KnownPresets:   corpusKnownPresets(recordVars),
 			})
 			if err != nil {
 				t.Fatalf("Import: %v", err)
@@ -543,6 +547,19 @@ func loadCorpusRecordVars(t *testing.T, name string) *state.RecordVarDecls {
 	presets, _ := template.LoadPresets(fx.Presets, nil)
 	td := &template.TemplateData{DNSOptionsRaw: normalized, DNSServerVars: decls, Presets: presets}
 	return template.RecordVarDeclsFor(td, nil, template.LocalTarget())
+}
+
+// corpusKnownPresets — пресеты приёмника: id из `<case>.template.json`; фикстуры
+// нет — «проверять нечем», как прежде.
+func corpusKnownPresets(decls *state.RecordVarDecls) []string {
+	if decls == nil {
+		return nil
+	}
+	var ids []string
+	for id := range decls.Presets {
+		ids = append(ids, id)
+	}
+	return ids
 }
 
 // loadCorpusPre читает предсостояние кейса; nil = его нет (тогда импорт идёт
@@ -829,6 +846,26 @@ func checkDNS(t *testing.T, dst *state.State, exp corpusExpectation) {
 	}
 	if exp.DNS.Rules != nil && len(dst.DNS.Rules) != *exp.DNS.Rules {
 		t.Errorf("DNS-правил %d, ожидалось %d", len(dst.DNS.Rules), *exp.DNS.Rules)
+	}
+	if exp.DNS.RuleBodies != nil {
+		var got []json.RawMessage
+		for _, r := range dst.DNS.Rules {
+			if r.Kind == state.DNSRuleKindUser {
+				raw, err := json.Marshal(r.Body)
+				if err != nil {
+					t.Fatal(err)
+				}
+				got = append(got, raw)
+			}
+		}
+		if len(got) != len(exp.DNS.RuleBodies) {
+			t.Fatalf("тел DNS-правил %d, ожидалось %d", len(got), len(exp.DNS.RuleBodies))
+		}
+		for i, want := range exp.DNS.RuleBodies {
+			if !jsonDeepEqual(got[i], want) {
+				t.Errorf("DNS-правило %d: %s, ожидалось %s", i, got[i], want)
+			}
+		}
 	}
 	// Три скаляра секции — одним правилом (§9 п. 5): файл их замещает.
 	if exp.DNS.Strategy != "" && dst.DNS.Strategy != exp.DNS.Strategy {

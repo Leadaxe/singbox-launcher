@@ -121,10 +121,10 @@
         "type": "string",
         "default": null,
         "ext": "desktop",
-        "maps_to": "tls.certificate_public_key_sha256",
-        "desc_en": "Pinned SHA-256 of the server certificate public key.",
-        "desc_ru": "Закреплённый SHA-256 публичного ключа сертификата сервера.",
-        "impl": "→ tls.certificate_public_key_sha256 ([значение]). Только Go. ЗАПИСЬ ИСПРАВЛЕНА (DRIFT §4): пометка «только Go» протухла — Dart читает (hysteria2_parser.dart:97,107). Расхождения нет."
+        "maps_to": "tls.certificate_sha256",
+        "desc_en": "SHA-256 fingerprint of the server certificate, hex.",
+        "desc_ru": "Отпечаток сертификата сервера SHA-256, hex.",
+        "impl": "hex → tls.certificate_sha256, base64 → tls.certificate_public_key_sha256 (контракт 1.1.292)."
       },
       "alpn": {
         "type": "string",
@@ -772,12 +772,34 @@
         },
         "pinSHA256": {
           "source": "query.pinSHA256",
+          "maps_to": "tls.certificate_sha256",
+          "list": {
+            "sep": ",",
+            "coerce_scalar": true
+          },
+          "normalize": "hex_sha256_base64",
+          "emit_normalize": "base64_hex",
+          "emit_as": "join",
+          "when": {
+            "query.pinSHA256": {
+              "matches": "^\\s*(?:[0-9A-Fa-f]{2}:?){32}\\s*(?:,|$)"
+            }
+          },
+          "impl": "Контракт 1.1.292. У Hysteria pinSHA256 — SHA-256 ВСЕГО сертификата в hex, двоеточия допустимы (hysteria app/cmd/client.go: sha256.Sum256(rawCerts[0])). Прежде hex уезжал в certificate_public_key_sha256: 64 знака hex законны и как base64, хеш не совпадал никогда, и сервер не подключался."
+        },
+        "pinSHA256_public_key": {
+          "source": "query.pinSHA256",
           "maps_to": "tls.certificate_public_key_sha256",
           "list": {
             "sep": ",",
             "coerce_scalar": true
           },
-          "impl": "§103/D-078 — пиннинг публичного ключа сертификата; на QUIC валиден (в отличие от utls/reality). DELTAS D133-11 / delta480-1: список по запятой вместо одного элемента 'a,b'."
+          "when": {
+            "query.pinSHA256": {
+              "not_matches": "^\\s*(?:[0-9A-Fa-f]{2}:?){32}\\s*(?:,|$)"
+            }
+          },
+          "impl": "§103/D-078 — значение не в форме Hysteria (base64) читается хешем открытого ключа, как до 1.1.292. DELTAS D133-11 / delta480-1: список по запятой вместо одного элемента 'a,b'."
         },
         "sni": {
           "source": [
@@ -929,6 +951,11 @@
         "dialer#xray"
       ],
       "params": {
+        "network": {
+          "source": "json.streamSettings.network",
+          "maps_to": null,
+          "impl": "Контракт 1.1.292. Xray зовёт этот транспорт `hysteria`; вид узла уже известен по protocol, поле объявлено, чтобы не давать json_field_unknown каждому такому серверу."
+        },
         "address": {
           "source": {
             "servers": [

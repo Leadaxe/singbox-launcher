@@ -505,7 +505,7 @@ func importJSONRule(r Rule, index int, presets tagSet) ([]state.Rule, []Warning)
 	if !ok {
 		return nil, warns
 	}
-	rule, w := decode10Rule(read, presets)
+	rule, w := decode10Rule(read, presets, nil)
 	return []state.Rule{rule}, append(warns, w...)
 }
 

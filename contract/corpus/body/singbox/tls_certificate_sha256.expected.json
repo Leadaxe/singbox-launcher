@@ -1,0 +1,54 @@
+{
+  "meta": {
+    "body_kind": "singbox-config"
+  },
+  "nodes": [
+    {
+      "entry": {
+        "server": "example-1.com",
+        "server_port": 443,
+        "tls": {
+          "certificate_sha256": [
+            "q6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6s="
+          ],
+          "enabled": true,
+          "server_name": "example-1.com"
+        },
+        "type": "vless",
+        "uuid": "00000000-0000-4000-8000-000000000001"
+      },
+      "kind": "outbound",
+      "label": "pin",
+      "scheme": "vless",
+      "warnings": [
+        {
+          "code": "type_invalid",
+          "path": "tls.certificate_sha256[1]",
+          "value": "abababababababababababababababababababababababababababababababab"
+        }
+      ]
+    },
+    {
+      "entry": {
+        "password": "pw",
+        "server": "example-1.com",
+        "server_port": 443,
+        "tls": {
+          "certificate_path": "/etc/ca.pem",
+          "enabled": true
+        },
+        "type": "trojan"
+      },
+      "kind": "outbound",
+      "label": "pin-ca",
+      "scheme": "trojan",
+      "warnings": [
+        {
+          "code": "field_conflict",
+          "path": "tls.certificate_sha256"
+        }
+      ]
+    }
+  ],
+  "v": 1
+}

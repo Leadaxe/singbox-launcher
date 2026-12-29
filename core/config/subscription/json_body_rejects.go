@@ -158,7 +158,11 @@ func newJSONRejectFlusher(st *bodyParseState, records []jsonRejectedRecord) func
 		for next < len(records) && records[next].AfterNodes <= processed {
 			r := records[next]
 			next++
-			st.warn(fmt.Sprintf("record rejected: %s", r.Reason))
+			if r.Err != nil {
+				st.warnRejected(r.Err)
+			} else {
+				st.warn(fmt.Sprintf("record rejected: %s", r.Reason))
+			}
 			// Вид исходника отбраковки — диалект её текста по реестру
 			// (контракт 1.1.165): у Xray-тела это сам элемент Xray, у
 			// sing-box — запись sing-box.

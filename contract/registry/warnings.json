@@ -8,24 +8,23 @@
     "transport_unsupported": {
       "severity": "warning",
       "params": [
-        "transport",
-        "fallback"
+        "transport"
       ],
-      "title_en": "Transport replaced with {fallback}",
-      "title_ru": "Транспорт заменён на {fallback}",
-      "text_en": "The subscription asked for the {transport} transport, which this build of the core cannot run. The node was switched to {fallback}, because the core rejects an unknown transport and refuses to start the whole config.",
-      "text_ru": "Подписка запрашивала транспорт {transport}, который эта сборка ядра не умеет. Узел переведён на {fallback}: ядро отвергает такое значение и не запустит весь конфиг.",
+      "title_en": "Transport {transport} is not supported",
+      "title_ru": "Транспорт {transport} не поддержан",
+      "text_en": "The entry uses the {transport} transport, which the core does not have. The node was dropped: over another transport the server would not answer.",
+      "text_ru": "Запись использует транспорт {transport}, которого у ядра нет. Узел отброшен: по другому транспорту сервер не ответит.",
       "cause_en": "The subscription asked for a transport that this build of the core was not compiled with, or a transport that only another client understands — the Xray converter meets kcp/quic-style values that sing-box has no counterpart for, and XHTTP needs a build with the XHTTP transport included.",
       "cause_ru": "Подписка запросила транспорт, которого нет в этой сборке ядра, либо транспорт, понятный только другому клиенту: конвертер Xray встречает значения вроде kcp, для которых у sing-box нет пары, а XHTTP требует сборки с этим транспортом.",
       "fix_en": [
-        "Check that the node works after the replacement — if it does not connect, pick another node.",
+        "Pick another node: this one cannot be used with this core.",
         "Ask the subscription provider for a link in a format sing-box supports."
       ],
       "fix_ru": [
-        "Проверьте, работает ли узел после замены — если не соединяется, выберите другой узел.",
+        "Выберите другой узел: с этим ядром этот не заработает.",
         "Попросите у провайдера подписки ссылку в формате, который поддерживает sing-box."
       ],
-      "desc": "Транспорт не поддержан ядром/билдом — применён fallback (например XHTTP → httpupgrade при emit'е без with_xhttp). РАЗРЫВ: Go в Xray-конверте молча возвращает nil для неизвестного network (kcp и пр.) — транспорт теряется без предупреждения; целевое поведение — warning как в Dart.",
+      "desc": "Транспорт Xray, пары которому у ядра нет (kcp, quic и пр.): узел снимается. До контракта 1.1.284 текст описывал замену транспорта, которой ни одна сторона не делает.",
       "dart": "UnsupportedTransportWarning",
       "go": "правило реестра contract/registry/transports.json blocks.xray.$selector.network.on_invalid (drop: у селектора снимается узел); исполнение — core/config/linkmap/exec_convert.go:execState.convert. Ставится только на входе Xray JSON; эмиссионного отката транспорта (XHTTP → httpupgrade) в Go нет"
     },
@@ -36,10 +35,10 @@
       ],
       "title_en": "TCP header obfuscation {value} is not supported",
       "title_ru": "Обфускация TCP-заголовком {value} не поддержана",
-      "text_en": "The entry asks for Xray header obfuscation {value} over plain TCP. The core has no counterpart for it, so the node was dropped: it could only have been built as a node without obfuscation, and the server expects an HTTP header in the very first packet and would break the connection.",
-      "text_ru": "Запись просит обфускацию Xray заголовком {value} поверх обычного TCP. У ядра пары для неё нет, поэтому узел отброшен: собрать его можно было бы только без обфускации, а сервер ждёт HTTP-заголовок в самом первом пакете и оборвёт соединение.",
-      "cause_en": "Xray disguises a plain TCP stream as HTTP: the first packet carries a fabricated HTTP request, and the transport stays TCP. This is not the HTTP/2 transport of sing-box, which is a different protocol on the wire, so the value cannot be carried over to it. Panels write this obfuscation for nodes meant to pass DPI.",
-      "cause_ru": "Xray маскирует обычный TCP-поток под HTTP: в первом пакете едет поддельный HTTP-запрос, а транспорт остаётся TCP. Это не транспорт HTTP/2 у sing-box — на проводе он другой протокол, — поэтому значение туда не переносится. Панели пишут такую обфускацию узлам, которым нужно проходить DPI.",
+      "text_en": "The entry asks for Xray header obfuscation {value} that the core cannot build here: it builds only the http one, and only for a server without TLS and REALITY. The node was dropped: without the obfuscation the server would break the connection.",
+      "text_ru": "Запись просит обфускацию Xray заголовком {value}, которую ядро здесь собрать не может: оно собирает только http и только у сервера без TLS и REALITY. Узел отброшен: без обфускации сервер оборвёт соединение.",
+      "cause_en": "Xray disguises a plain TCP stream as HTTP: the first packet carries a fabricated HTTP request, and the transport stays TCP. Without TLS the http transport of the core looks the same on the wire; with TLS it is HTTP/2, a different protocol. Panels write this obfuscation for nodes meant to pass DPI.",
+      "cause_ru": "Xray маскирует обычный TCP-поток под HTTP: в первом пакете едет поддельный HTTP-запрос, а транспорт остаётся TCP. Без TLS транспорт http ядра на проводе такой же, а с TLS это HTTP/2, другой протокол. Панели пишут такую обфускацию узлам, которым нужно проходить DPI.",
       "fix_en": [
         "Pick another node from this subscription — this one cannot work here.",
         "Ask the provider for a link to the same server with a real transport (ws, grpc, httpupgrade, xhttp) instead of TCP header obfuscation."
@@ -48,7 +47,7 @@
         "Выберите другой узел из этой подписки — этот здесь работать не может.",
         "Попросите у провайдера ссылку на тот же сервер с настоящим транспортом (ws, grpc, httpupgrade, xhttp) вместо обфускации TCP-заголовком."
       ],
-      "desc": "Обфускация Xray заголовком поверх TCP/RAW (`headerType=http` у ссылки, `tcpSettings.header.type`/`rawSettings.header.type` у Xray-JSON). РЕШЕНИЕ ВЛАДЕЛЬЦА 24.09.2026 (делегировано): обе формы отбраковывают УЗЕЛ, а не теряют свойство. Прежде ссылочная форма маппилась в `transport.type: \"http\"` — НЕВЕРНЫЙ маппинг: у sing-box это транспорт HTTP/2, на проводе другой протокол, и такой узел не соединялся; JSON-форма терялась МОЛЧА и узел выходил чистым TCP, который сервер с обфускацией обрывает. Оба пути давали «рабочий» на вид узел, который не работает, — отбраковка с кодом называет причину вместо молчания. severity=error: это отказ, а не деградация. Значение заголовка едет в `value` (`http` у всех живых написаний).",
+      "desc": "Обфускация Xray заголовком поверх TCP/RAW (`headerType=http` у ссылки, `tcpSettings.header.type`/`rawSettings.header.type` у Xray-JSON). С контракта 1.1.289 маскировка http БЕЗ TLS собирается (transport http с методом), код остаётся у http поверх TLS/REALITY и у прочих заголовков. РЕШЕНИЕ ВЛАДЕЛЬЦА 24.09.2026 (делегировано): обе формы отбраковывают УЗЕЛ, а не теряют свойство. Прежде ссылочная форма маппилась в `transport.type: \"http\"` — НЕВЕРНЫЙ маппинг: у sing-box это транспорт HTTP/2, на проводе другой протокол, и такой узел не соединялся; JSON-форма терялась МОЛЧА и узел выходил чистым TCP, который сервер с обфускацией обрывает. Оба пути давали «рабочий» на вид узел, который не работает, — отбраковка с кодом называет причину вместо молчания. severity=error: это отказ, а не деградация. Значение заголовка едет в `value` (`http` у всех живых написаний).",
       "dart": null,
       "go": "правило реестра contract/registry/transports.json blocks.uri.$selector.headerType.on_invalid, blocks.xray.raw.header.on_invalid; исполнение — core/config/linkmap/exec_convert.go:execState.convert"
     },
@@ -103,17 +102,45 @@
       ],
       "title_en": "Required field {field} is missing",
       "title_ru": "Нет обязательного поля {field}",
+      "titles_by_field": {
+        "server": {
+          "en": "Server address is missing",
+          "ru": "Не указан адрес сервера"
+        },
+        "server_port": {
+          "en": "Server port is missing or out of range",
+          "ru": "Порт сервера не указан или вне допустимых значений"
+        },
+        "password": {
+          "en": "Password is missing",
+          "ru": "Не указан пароль"
+        },
+        "uuid": {
+          "en": "User ID is missing",
+          "ru": "Не указан ID пользователя"
+        },
+        "private_key": {
+          "en": "Private key is missing",
+          "ru": "Не указан закрытый ключ"
+        },
+        "peers[].public_key": {
+          "en": "Peer public key is missing",
+          "ru": "Не указан открытый ключ пира"
+        }, "peers[].address": {"en": "Peer address is missing, and no listen port is set", "ru": "Не указан адрес пира, и не задан listen_port"}
+      },
       "text_en": "The entry has no {field}, although the protocol requires it. The node was dropped, because the core rejects such an entry and would refuse to start the whole config.",
       "text_ru": "В записи нет поля {field}, хотя протокол его требует. Узел отброшен: ядро отвергает такую запись и не запустит весь конфиг.",
       "cause_en": "The entry was generated by a panel that lost a mandatory value, or the link was cut short when it was copied: a password, a UUID or an address simply is not there. Hand-written JSON bodies lose the same fields to a typo in a key name.",
       "cause_ru": "Запись сделана панелью, потерявшей обязательное значение, или ссылку обрезали при копировании: пароля, UUID или адреса просто нет. В JSON-теле, написанном руками, то же поле теряется из-за опечатки в имени ключа.",
       "fix_en": [
         "Copy the link again from the provider's page — a truncated link is the usual cause.",
+        "Check that the subscription has not expired: some panels then send empty entries.",
         "Ask the provider to fix the entry in the subscription.",
         "If you typed the JSON body yourself, add the missing field."
       ],
       "fix_ru": [
         "Скопируйте ссылку с сайта провайдера заново — чаще всего её обрезали при копировании.",
+        "Проверьте, не закончилась ли подписка: некоторые панели тогда присылают пустые записи.",
         "Попросите провайдера исправить запись в подписке.",
         "Если тело JSON вы писали сами, добавьте недостающее поле."
       ],
@@ -3446,26 +3473,46 @@
       "dart": null,
       "go": "правило реестра contract/registry/protocols/wireguard.json mappers.xray.params.$reserved_base64.on_present (note); исполнение — core/config/linkmap/exec.go:execState.applyEntry"
     },
+    "cert_pin_core_unsupported": {
+      "severity": "warning",
+      "title_en": "TLS: this core does not check the certificate fingerprint",
+      "title_ru": "TLS: это ядро не проверяет отпечаток сертификата",
+      "text_en": "The server is given with a fingerprint of its certificate, and only core 1.15 can check it. With a certificate of a public authority the server works here too, with its own (self-signed) one it does not connect. If the link allows any certificate, the server connects without any check.",
+      "text_ru": "Сервер задан с отпечатком своего сертификата, а проверять его умеет только ядро 1.15. С сертификатом публичного центра сервер работает и здесь, со своим (самоподписанным) не подключится. Если ссылка разрешает любой сертификат, сервер подключается без всякой проверки.",
+      "cause_en": "Core 1.14 does not know tls.certificate_sha256 and refuses a config with it, so the build leaves it out.",
+      "cause_ru": "Ядро 1.14 не знает tls.certificate_sha256 и не принимает конфиг с ним, поэтому сборка его не пишет.",
+      "fix_en": [
+        "If the server connects, there is nothing to do.",
+        "If it does not, choose core 1.15 in the list of versions of the core, or another server."
+      ],
+      "fix_ru": [
+        "Если сервер подключается, ничего делать не нужно.",
+        "Если нет, выберите ядро 1.15 в списке версий ядра или другой сервер."
+      ],
+      "desc": "Живой код лаунчера (контракт 1.1.292): в записи узла не хранится, добавляется при показе, когда тело несёт tls.certificate_sha256, а ядро цели младше min_core поля или его версия неизвестна.",
+      "dart": null,
+      "go": "ui/configurator/business/node_warnings.go:NodeWarningIndex.Lookup"
+    },
     "xray_cert_chain_pin_unsupported": {
       "severity": "warning",
       "params": [
         "value"
       ],
-      "title_en": "TLS: certificate pinning not applied",
-      "title_ru": "TLS: пиннинг сертификата не применяется",
-      "text_en": "The element pins the server certificate chain by its hash. The node works and the certificate is still verified the usual way, but this extra check is not applied: the core pins a different thing — the hash of the server's public key, not of the certificate chain — and the two values never match.",
-      "text_ru": "Элемент закрепляет цепочку сертификатов сервера по её хешу. Узел работает, и сертификат по-прежнему проверяется обычным образом, но эта дополнительная проверка не применяется: ядро закрепляет другое — хеш открытого ключа сервера, а не цепочки сертификатов, — и одно значение никогда не совпадёт с другим.",
-      "cause_en": "Both clients can pin the server certificate, but they hash different things: Xray hashes the raw certificates of the chain, sing-box hashes the public key taken from the leaf certificate. Carrying the value across would not add protection — it would break every handshake, which is the opposite of what pinning is for, so the value is deliberately not carried.",
-      "cause_ru": "Закреплять сертификат сервера умеют оба клиента, но хешируют они РАЗНОЕ: Xray — сырые сертификаты цепочки, sing-box — открытый ключ из листового сертификата. Перенести значение как есть значило бы не усилить защиту, а сорвать каждое рукопожатие, то есть добиться обратного тому, ради чего пиннинг ставят, — поэтому значение сознательно не переносится.",
+      "title_en": "TLS: fingerprint of the certificate chain is not checked",
+      "title_ru": "TLS: отпечаток цепочки сертификатов не проверяется",
+      "text_en": "The server is given with a fingerprint of its certificate chain, and the core cannot check it. The certificate is checked the usual way: with a certificate of a public authority the server works, with its own (self-signed) one it does not connect.",
+      "text_ru": "Сервер задан с отпечатком цепочки сертификатов, а ядро такой отпечаток проверять не умеет. Сертификат проверяется обычным образом: с сертификатом публичного центра сервер работает, со своим (самоподписанным) — не подключится.",
+      "cause_en": "The core can check the fingerprint of the server certificate itself or of its public key. This is an older field of Xray, the hash of the whole chain: the values never match, so it is not carried over.",
+      "cause_ru": "Ядро умеет проверять отпечаток самого сертификата сервера или его открытого ключа. Здесь старое поле Xray — хеш всей цепочки: значения никогда не совпадут, поэтому оно не переносится.",
       "fix_en": [
-        "Nothing to do if the node connects: the certificate is still verified against the usual trust store.",
-        "If you need pinning exactly, ask the provider for the hash of the server public key — that is the form this application can apply."
+        "Nothing to do if the server connects.",
+        "If it does not, choose another server of the subscription or ask the provider for the fingerprint of the certificate itself (pinnedPeerCertSha256)."
       ],
       "fix_ru": [
-        "Если узел соединяется, делать ничего не нужно: сертификат по-прежнему проверяется обычным образом.",
-        "Если пиннинг нужен именно как проверка, попросите у провайдера хеш ОТКРЫТОГО КЛЮЧА сервера — эту форму приложение применить умеет."
+        "Если сервер подключается, делать ничего не нужно.",
+        "Если нет, выберите другой сервер подписки или попросите у провайдера отпечаток самого сертификата (pinnedPeerCertSha256)."
       ],
-      "desc": "tlsSettings.pinnedPeerCertificateChainSha256 (алиас pinnedPeerCertSha256) Xray-элемента. НЕ маппится в certificate_public_key_sha256: прообраз хеша РАЗНЫЙ — ядро хеширует SPKI ЛИСТОВОГО сертификата (common/tls/std_client.go:278 VerifyPublicKeySHA256: x509.MarshalPKIXPublicKey от leaf → sha256), Xray — сырой DER сертификатов ЦЕПОЧКИ. Значение, годное в Xray, в sing-box не совпадёт никогда, и перенос сломал бы рукопожатие у каждого узла с пином. Проверено по коду ядра, а не по имени поля (имена похожи, семантика нет).",
+      "desc": "tlsSettings.pinnedPeerCertificateChainSha256 Xray-элемента: хеш ЦЕПОЧКИ сертификатов. Ядро хеширует листовой сертификат (certificate_sha256) или его открытый ключ (certificate_public_key_sha256), поэтому значение не переносится. До контракта 1.1.292 сюда ошибочно попадал и pinnedPeerCertSha256 — хеш самого сертификата; он читается в certificate_sha256.",
       "dart": null,
       "go": "правило реестра contract/registry/tls.json blocks.xray.pinnedPeerCertificateChainSha256.on_present (note); исполнение — core/config/linkmap/exec.go:execState.applyEntry"
     },

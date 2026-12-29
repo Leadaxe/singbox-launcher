@@ -38,7 +38,9 @@ const (
 	PrivilegedCopyName     = "sing-box-lxd.exe"
 	PrivilegedPkillPattern = ""
 	// PrivilegedCronetName — библиотека naive, член набора, если лежит рядом
-	// с ядром лаунчера (wintun.dll ядро несёт go:embed).
+	// с ядром лаунчера. Второй член — constants.WinTunDLLName: ядра от
+	// 1.15.0-lx.1-rc.16 грузят его из своего каталога, ядра старше несут внутри
+	// и в копию не кладут.
 	PrivilegedCronetName = "libcronet.dll"
 	// PrivilegedSidecarName — сайдкар установки в каталоге копии.
 	PrivilegedSidecarName = "sing-box-lxd.install.json"

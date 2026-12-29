@@ -268,9 +268,9 @@ func TestDirectionsThroughAPI(t *testing.T) {
 		if out := call(200, "POST", dirs, `{"enabled":true}`); out["direction"].(map[string]any)["tag"] != "vpn-1" {
 			t.Errorf("the name of a new Direction: %v", out["direction"])
 		}
-		same("untouched new Direction", record(load(at.path), "vpn-1"), `{"tag":"vpn-1","type":"selector","options":{"interrupt_exist_connections":true}}`)
+		same("untouched new Direction", record(load(at.path), "vpn-1"), `{"tag":"vpn-1","type":"selector","prefer_block":true,"options":{"interrupt_exist_connections":true}}`)
 		call(200, "POST", dirs, `{"tag":"mine","filters":{"tag":"!/RU/i"},"addOutbounds":["block-out","proxy-out"],"auto":{"mode":"hold","interval":"7m"}}`)
-		same("own Direction", record(load(at.path), "mine"), `{"tag":"mine","type":"selector","options":{"interrupt_exist_connections":true},"filters":{"tag":"!/RU/i"},"addOutbounds":["block-out","proxy-out"],"auto":{"mode":"hold","url":"@urltest_url","interval":"7m","tolerance":"@urltest_tolerance"}}`)
+		same("own Direction", record(load(at.path), "mine"), `{"tag":"mine","type":"selector","prefer_block":true,"options":{"interrupt_exist_connections":true},"filters":{"tag":"!/RU/i"},"addOutbounds":["block-out","proxy-out"],"auto":{"mode":"hold","url":"@urltest_url","interval":"7m","tolerance":"@urltest_tolerance"}}`)
 
 		if err := state.Update(at.path, func(st *state.State) error {
 			st.Rules = append(st.Rules, state.Rule{Kind: state.RuleKindInline, Name: "to mine", Enabled: true, Num: &n1000,
@@ -303,7 +303,7 @@ func TestDirectionsThroughAPI(t *testing.T) {
 			t.Errorf("%s: hold %s, rules %s", at.path, groups["ours-auto"], rules)
 		}
 		call(200, "PATCH", dirs+"?tag=ours", `{"auto":null,"addOutbounds":[],"filters":{"tag":null}}`)
-		same("fields cleared", record(load(at.path), "ours"), `{"tag":"ours","type":"selector","options":{"interrupt_exist_connections":true}}`)
+		same("fields cleared", record(load(at.path), "ours"), `{"tag":"ours","type":"selector","prefer_block":true,"options":{"interrupt_exist_connections":true}}`)
 		if groups, _ = built(at.path); groups["ours-auto"] != "" || !strings.Contains(groups["ours"], "RU 1") || strings.Contains(groups["ours"], "proxy-out") {
 			t.Errorf("%s: cleared in the config: %v", at.path, groups["ours"])
 		}

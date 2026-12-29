@@ -513,3 +513,57 @@ func TestEmitOverlays(t *testing.T) {
 		requireSameBody(t, h, "socks", body, got, uri)
 	})
 }
+
+// TestEmitHeaderTypeHTTP — маскировка HTTP (контракт 1.1.289) уезжает как
+// headerType=http и возвращается тем же телом; транспорт http без метода и
+// поверх TLS остаётся type=http.
+func TestEmitHeaderTypeHTTP(t *testing.T) {
+	h := newEmitHarness(t)
+	transport := func(method string) map[string]interface{} {
+		tr := map[string]interface{}{"type": "http", "host": []interface{}{"a.example", "b.example"}, "path": "/video"}
+		if method != "" {
+			tr["method"] = method
+		}
+		return tr
+	}
+	const uuid = "11111111-1111-1111-1111-111111111111"
+	for dir, creds := range map[string]map[string]interface{}{
+		"vless":  {"uuid": uuid},
+		"trojan": {"password": "secret"},
+		"vmess":  {"uuid": uuid, "security": "auto"},
+	} {
+		body := func(method string) map[string]interface{} {
+			b := map[string]interface{}{"server": "192.0.2.1", "server_port": 80, "transport": transport(method)}
+			for k, v := range creds {
+				b[k] = v
+			}
+			return b
+		}
+		uri, back := emitOverlayRoundTrip(t, h, dir, body("GET"), "x")
+		requireSameBody(t, h, dir, body("GET"), back, uri)
+		if dir != "vmess" {
+			if !strings.Contains(uri, "headerType=http") || strings.Contains(uri, "type=http&") || strings.HasSuffix(uri, "&type=http#x") {
+				t.Errorf("%s: %s", dir, uri)
+			}
+		}
+		// Выключенный TLS в теле — это «TLS нет».
+		off := body("GET")
+		off["tls"] = map[string]interface{}{"enabled": false}
+		uri, back = emitOverlayRoundTrip(t, h, dir, off, "x")
+		requireSameBody(t, h, dir, body("GET"), back, uri)
+		// Свой метод в ссылку не пишется, маскировка остаётся.
+		_, back = emitOverlayRoundTrip(t, h, dir, body("POST"), "x")
+		requireSameBody(t, h, dir, body("GET"), back, "POST")
+		uri, back = emitOverlayRoundTrip(t, h, dir, body(""), "x")
+		requireSameBody(t, h, dir, body(""), back, uri)
+		if strings.Contains(uri, "headerType") {
+			t.Errorf("%s: %s", dir, uri)
+		}
+	}
+	tls := map[string]interface{}{"server": "192.0.2.1", "server_port": 443, "uuid": uuid,
+		"transport": transport("GET"), "tls": map[string]interface{}{"enabled": true, "server_name": "w.example"}}
+	uri, err := h.emitOne("vless", tls, "x")
+	if err != nil || !strings.Contains(uri, "type=http") || strings.Contains(uri, "headerType") {
+		t.Errorf("tls: %v %s", err, uri)
+	}
+}

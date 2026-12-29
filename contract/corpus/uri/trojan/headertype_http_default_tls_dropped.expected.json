@@ -1,0 +1,12 @@
+{
+  "dropped": [
+    {
+      "code": "transport_header_unsupported",
+      "index": 0,
+      "reason": "parse_error",
+      "ref": "trojan://secret@192.0.2.1:443?type=tcp&headerType=http&host=example.com#trojan-header-tls"
+    }
+  ],
+  "nodes": [],
+  "v": 1
+}

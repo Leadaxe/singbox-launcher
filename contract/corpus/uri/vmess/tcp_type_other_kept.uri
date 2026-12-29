@@ -1,0 +1,2 @@
+# Прочие значения type при net=tcp не читаются, как и прежде.
+vmess://eyJ2IjoiMiIsInBzIjoidm1lc3MtdHlwZS1vdGhlciIsImFkZCI6IjE5Mi4wLjIuMSIsInBvcnQiOiI4MCIsImlkIjoiMTExMTExMTEtMTExMS0xMTExLTExMTEtMTExMTExMTExMTExIiwiYWlkIjoiMCIsInNjeSI6ImF1dG8iLCJuZXQiOiJ0Y3AiLCJ0eXBlIjoiYXV0byIsImhvc3QiOiIiLCJwYXRoIjoiIiwidGxzIjoiIn0=

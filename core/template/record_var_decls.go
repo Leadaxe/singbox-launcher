@@ -31,6 +31,7 @@ func RecordVarDeclsFor(td *TemplateData, globalValues map[string]string, target 
 		DNSServerLinks:       map[string]state.DNSServerLinks{},
 		PresetDNSRuleServers: map[string][]string{},
 		Presets:              map[string][]state.RecordVarDecl{},
+		PresetTags:           map[string]state.PresetTags{},
 	}
 
 	var section struct {
@@ -75,6 +76,11 @@ func RecordVarDeclsFor(td *TemplateData, globalValues map[string]string, target 
 			continue
 		}
 		out.Presets[p.ID] = PresetRecordVarDecls(p)
+		tags := state.PresetTags{DNSServers: p.PresetDNSServerTags()}
+		for _, rs := range p.RuleSet {
+			tags.RuleSets = append(tags.RuleSets, rs.Tag)
+		}
+		out.PresetTags[p.ID] = tags
 		var servers []string
 		collectRuleServers(p.DNSRule, &servers)
 		for _, r := range p.DNSRules {
@@ -148,6 +154,7 @@ func PresetRecordVarDecls(p *Preset) []state.RecordVarDecl {
 			Default:  strings.TrimSpace(v.Default),
 			Ref:      v.Ref != "",
 			Internal: v.IsInternal(),
+			Options:  enumOptionValues(v),
 		})
 	}
 	return list
@@ -168,4 +175,29 @@ func dnsServerDefaultEnabled(srv map[string]interface{}) bool {
 		return v
 	}
 	return true
+}
+
+// enumOptionValues — значения `options` переменной типа enum: строки либо
+// объекты {title, value}. nil — не enum или список не читается.
+func enumOptionValues(v PresetVar) []string {
+	if v.Type != "enum" || len(v.Options) == 0 {
+		return nil
+	}
+	var raw []json.RawMessage
+	if json.Unmarshal(v.Options, &raw) != nil {
+		return nil
+	}
+	var out []string
+	for _, r := range raw {
+		var s string
+		if json.Unmarshal(r, &s) != nil {
+			var o OptionEntry
+			if json.Unmarshal(r, &o) != nil {
+				return nil
+			}
+			s = o.Value
+		}
+		out = append(out, s)
+	}
+	return out
 }

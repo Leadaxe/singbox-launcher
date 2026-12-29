@@ -97,7 +97,20 @@ func TestDeployAsksCoreVersionForFastFailKeys(t *testing.T) {
 				}
 			}
 
+			var steps []string
+			WatchDeploys(func(_ string, p *DeployProgress) {
+				if p == nil {
+					steps = append(steps, "end")
+					return
+				}
+				steps = append(steps, string(p.Stage))
+			})
+			defer WatchDeploys(nil)
 			_, err := r.Deploy("m1", nil)
+			// The wheel in the row stops after a failure too.
+			if got := strings.Join(steps, " "); got != "rule_sets apply end" {
+				t.Errorf("steps of the deploy: %q", got)
+			}
 			if (err == nil) != (c.applyCode == 200) {
 				t.Fatalf("deploy error: %v", err)
 			}

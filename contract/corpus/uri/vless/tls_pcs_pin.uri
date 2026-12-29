@@ -1,0 +1,2 @@
+# pcs — отпечаток сертификата Xray: hex, двоеточия, список через запятую; негодный элемент снимается
+vless://00000000-0000-4000-8000-000000000001@example-1.com:443?security=tls&sni=example-1.com&fp=chrome&pcs=AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB,cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd,zz&type=tcp#Pin

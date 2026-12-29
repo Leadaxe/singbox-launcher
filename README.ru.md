@@ -183,7 +183,7 @@
 
 1. Со страницы [выпусков sing-box-lx](https://github.com/Leadaxe/sing-box-lx/releases) скачайте архив для своей системы: Windows — `windows-amd64.zip` (`windows-arm64.zip` на ARM, `windows-386-legacy-windows-7.zip` на Windows 7); macOS — `darwin-arm64.tar.gz` для Apple Silicon, `darwin-amd64.tar.gz` для Intel (`darwin-amd64-legacy-macos-10.13.tar.gz` на macOS старше 13); Linux — `linux-amd64.tar.gz` или `linux-arm64.tar.gz`. Ядро исходного sing-box не подойдёт.
 2. Нажмите **Стоп** и закройте лаунчер.
-3. Положите `sing-box` (на Windows `sing-box.exe`) и `libcronet.*`, если он есть в архиве, в папку `bin` данных лаунчера поверх прежних файлов:
+3. Положите `sing-box` (на Windows `sing-box.exe`), `libcronet.*` и, на Windows, `wintun.dll`, если они есть в архиве, в папку `bin` данных лаунчера поверх прежних файлов. С `1.15.0-lx.1-rc.16` TUN на Windows без `wintun.dll` рядом с ядром не запускается:
 
    | Система | Папка |
    |---|---|
@@ -253,6 +253,7 @@ singbox-launcher -autostart=on  # Windows: запуск при входе в с�
 | Russian domains & IPs | выкл. | `.ru`/`.su`/`.рф`, российские сервисы и их CDN, российские диапазоны IP → `direct-out`, имена резолвятся через Яндекс DNS. Для схемы «Россия напрямую, остальное через VPN» |
 | Russia-only services | выкл. | Короткий список сервисов, которые работают только с российского адреса (`geosite-ru-available-only-inside`) → группа `ru VPN 🇷🇺` (напрямую или через российский узел, если он есть) |
 | Russian blocked resources | выкл. | Диапазоны IP ресурсов, заблокированных в России → `proxy-out`. Для обратной схемы: поставьте **Направление по умолчанию** `direct-out`, и через VPN пойдут только заблокированные ресурсы |
+| China internet segment | выкл. | Китайские сайты, китайские серверы Microsoft, Apple и игр, китайские диапазоны IP → `direct-out`. Имена этих сайтов резолвит китайский DNS-сервер, AliDNS или DNSPod, запросы к нему идут напрямую |
 | Israel-specific sites · AI services · Messengers | выкл. | Израильские IP; Claude, ChatGPT, Perplexity, Gemini; Telegram, WhatsApp, Discord, Signal, Zoom (домены и программы) → `proxy-out` |
 | Games | выкл. | Домены игровых сервисов (`geosite-category-games`) → `direct-out` |
 | Gaming ports | выкл. | Популярные игровые порты и диапазон Steam 27000–27100, TCP и UDP → `direct-out` |

@@ -25,6 +25,7 @@ package linkmap
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -435,7 +436,8 @@ func (st *emitState) emitPath(p *registry.Param) string {
 func (st *emitState) collect() {
 	entries := st.orderedEntries()
 	for _, e := range entries {
-		if e.Param == nil {
+		// Запись, которую `emit_if` заставит молчать, путём не владеет.
+		if e.Param == nil || !st.emitAllowed(e.Param.EmitIf) {
 			continue
 		}
 		if p := st.emitPath(e.Param); p != "" {
@@ -552,6 +554,9 @@ func (st *emitState) emitEntry(e *Entry) {
 	if p.Implicit {
 		return
 	}
+	if !st.emitAllowed(p.EmitIf) {
+		return
+	}
 	if p.EmitAs == emitAsOverlay {
 		st.emitOverlayMember(p)
 		return
@@ -614,6 +619,38 @@ func (st *emitState) emitEntry(e *Entry) {
 		return
 	}
 	st.putEncoded(name, out, encodePasses(p))
+}
+
+// emitAllowed — выполнено ли `emit_if` записи на готовом теле. Адреса — только
+// пути тела, операторы — in, not_in, present, absent.
+func (st *emitState) emitAllowed(raw json.RawMessage) bool {
+	if len(raw) == 0 {
+		return true
+	}
+	var any []map[string]interface{}
+	if err := json.Unmarshal(raw, &any); err != nil {
+		var one map[string]interface{}
+		// Негодное объявление ловит схема (TestContractMapperEmitIfIsValid); здесь
+		// запись с ним молчит, а не пишется без условия.
+		if json.Unmarshal(raw, &one) != nil {
+			return false
+		}
+		any = []map[string]interface{}{one}
+	}
+	for _, conds := range any {
+		ok := true
+		for key, want := range conds {
+			got, present := getPath(st.in.Body, key)
+			if !matchCondition(got, present, want) {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			return true
+		}
+	}
+	return false
 }
 
 // alwaysFor — объявлено ли у записи `emit_when: "always"`.
@@ -1125,11 +1162,21 @@ func emitNormalizeValue(kind, v string) string {
 		// клиент читает дефис как признак ДИАПАЗОНА, и одиночное число
 		// сказало бы ему «порт-хоппинга нет», хотя узел его несёт.
 		return t[:i] + "-" + t[i+1:]
+	case emitNormBase64Hex:
+		raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(v))
+		if err != nil {
+			return v
+		}
+		return hex.EncodeToString(raw)
 	}
 	return v
 }
 
-const emitNormPortRangeURI = "port_range_spec_uri"
+const (
+	emitNormPortRangeURI = "port_range_spec_uri"
+	// emitNormBase64Hex — обращение hex_sha256_base64.
+	emitNormBase64Hex = "base64_hex"
+)
 
 // joinNormalized склеивает список, применяя обращение normalize к каждому
 // элементу.

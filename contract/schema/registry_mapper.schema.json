@@ -5,6 +5,46 @@
   "description": "Исполняемые таблицы превращения ВНЕШНЕГО источника в тело узла. Секция на вид источника (uri / xray / singbox / conf): таблицы разные, движок один. Отличается от описательной секции `mapper` (registry_body.schema.json), которую в рантайме не исполняет никто: здесь каждая запись ИСПОЛНЯЕТСЯ, и значение доступно параметру только через `source`. Значений секция не судит — их судит санитайзер по body-схеме (PARSING_PRINCIPLES §8).",
   "type": "object",
   "definitions": {
+    "emit_conditions": {
+      "description": "Условия emit_if: путь тела → значение. Все сразу.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "pattern": "^[a-z_]+(\\.[a-z_]+)*$"
+      },
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "type": [
+              "string",
+              "number",
+              "boolean",
+              "null"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "minProperties": 1,
+            "maxProperties": 1,
+            "properties": {
+              "in": {
+                "type": "array"
+              },
+              "not_in": {
+                "type": "array"
+              },
+              "present": {
+                "type": "boolean"
+              },
+              "absent": {
+                "type": "boolean"
+              }
+            }
+          }
+        ]
+      }
+    },
     "detect": {
       "description": "Декларативный признак «этот контент — мой». Один и тот же словарь на обоих уровнях: вид источника (source_kinds.json) и секция/форма протокола. Предикаты внутри объекта — конъюнкция.",
       "type": "object",
@@ -390,6 +430,15 @@
         "required": {
           "type": "boolean"
         },
+        "required_unless": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["source"],
+          "properties": {
+            "source": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "Источники входа: задан любой — запись не обязательна." }
+          },
+          "description": "Контракт 1.1.294: когда обязательность записи снимается. Судит вход, до тела; остальное решает правило поля тела."
+        },
         "selector": {
           "type": "boolean",
           "description": "Параметр первого прохода: его значение строит тело, по которому дальше проверяется when у зависимых."
@@ -743,7 +792,8 @@
         },
         "emit_normalize": {
           "enum": [
-            "port_range_spec_uri"
+            "port_range_spec_uri",
+            "base64_hex"
           ],
           "description": "Обращение normalize на ВЫХОДЕ. Автоматически обратить normalize нельзя: часть правил необратима (trim_lower теряет регистр), поэтому обращение ОБЪЯВЛЯЕТСЯ. port_range_spec_uri — форма ядра `low:high` обратно в написание ссылки `low-high` (дефис — конвенция hysteria, на двоеточии её клиенты спотыкаются)."
         },
@@ -753,6 +803,21 @@
             "type": "string"
           },
           "description": "ЯВНАЯ обратная таблица «значение тела → написание ссылки». Нужна там, где прямая таблица НЕИНЪЕКТИВНА (у awg-флагов on/true/1 читаются в одно true, и обратить их нечем — написание выбирает схема). Объявлять, а не выводить, приходится и потому, что порядок ключей карты JSON в Go не сохраняется: «первый объявленный» зависел бы от обхода хеш-таблицы."
+        },
+        "emit_if": {
+          "oneOf": [
+            {
+              "$ref": "#/definitions/emit_conditions"
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/definitions/emit_conditions"
+              }
+            }
+          ],
+          "description": "Условие обратного хода по ГОТОВОМУ телу (контракт 1.1.289): запись пишется в ссылку, только если оно выполнено. Объект — конъюнкция, массив объектов — «хотя бы один». Ключ — путь тела; значение — скаляр, null либо оператор in, not_in, present, absent. На разборе не читается."
         },
         "on_empty": {
           "type": "object",

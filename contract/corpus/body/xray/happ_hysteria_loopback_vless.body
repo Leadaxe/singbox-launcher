@@ -1,0 +1,185 @@
+[
+  {
+    "remarks": "Server",
+    "dns": {
+      "servers": [
+        "1.1.1.1"
+      ]
+    },
+    "inbounds": [
+      {
+        "tag": "socks",
+        "port": 10808,
+        "protocol": "socks",
+        "listen": "127.0.0.1"
+      }
+    ],
+    "outbounds": [
+      {
+        "tag": "proxy",
+        "protocol": "hysteria",
+        "settings": {
+          "version": 2,
+          "address": "192.0.2.1",
+          "port": 443
+        },
+        "streamSettings": {
+          "network": "hysteria",
+          "security": "tls",
+          "tlsSettings": {
+            "serverName": "hy.example",
+            "alpn": [
+              "h3"
+            ],
+            "pinnedPeerCertSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "hysteriaSettings": {
+            "version": 2,
+            "auth": "pass123"
+          }
+        }
+      },
+      {
+        "tag": "loop-1",
+        "protocol": "loopback",
+        "settings": {
+          "inboundTag": "in-loop-1"
+        }
+      },
+      {
+        "tag": "proxy-2",
+        "protocol": "vless",
+        "settings": {
+          "vnext": [
+            {
+              "address": "192.0.2.2",
+              "port": 443,
+              "users": [
+                {
+                  "id": "00000000-0000-4000-8000-000000000001",
+                  "encryption": "none",
+                  "flow": "xtls-rprx-vision"
+                }
+              ]
+            }
+          ]
+        },
+        "streamSettings": {
+          "network": "tcp",
+          "security": "reality",
+          "realitySettings": {
+            "serverName": "www.example.com",
+            "fingerprint": "chrome",
+            "publicKey": "Z84J2IelR9ch3k8VtlVhhs5ycBUlXA7wHBWcBrjqnAw",
+            "shortId": "0123abcd",
+            "spiderX": "/"
+          },
+          "tcpSettings": {}
+        }
+      },
+      {
+        "tag": "proxy-3",
+        "protocol": "vless",
+        "settings": {
+          "vnext": [
+            {
+              "address": "192.0.2.3",
+              "port": 443,
+              "users": [
+                {
+                  "id": "00000000-0000-4000-8000-000000000001",
+                  "encryption": "none"
+                }
+              ]
+            }
+          ]
+        },
+        "streamSettings": {
+          "network": "xhttp",
+          "security": "tls",
+          "tlsSettings": {
+            "serverName": "x.example",
+            "alpn": [
+              "h2"
+            ],
+            "fingerprint": "chrome",
+            "pinnedPeerCertSha256": "AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB, cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+          },
+          "xhttpSettings": {
+            "path": "/p",
+            "host": "x.example",
+            "mode": "auto",
+            "extra": {
+              "xPaddingBytes": "100-1000",
+              "xmux": {
+                "maxConcurrency": "16-32",
+                "hMaxRequestTimes": "600-900",
+                "hKeepAlivePeriod": 0
+              }
+            }
+          }
+        }
+      },
+      {
+        "tag": "proxy-4",
+        "protocol": "vless",
+        "settings": {
+          "vnext": [
+            {
+              "address": "192.0.2.4",
+              "port": 443,
+              "users": [
+                {
+                  "id": "00000000-0000-4000-8000-000000000001",
+                  "encryption": "none"
+                }
+              ]
+            }
+          ]
+        },
+        "streamSettings": {
+          "network": "xhttp",
+          "security": "tls",
+          "tlsSettings": {
+            "serverName": "x.example",
+            "alpn": [
+              "h2"
+            ],
+            "fingerprint": "chrome",
+            "pinnedPeerCertificateChainSha256": "q6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6s="
+          },
+          "xhttpSettings": {
+            "path": "/p",
+            "host": "x.example",
+            "mode": "auto",
+            "extra": {
+              "xPaddingBytes": "100-1000",
+              "xmux": {
+                "maxConcurrency": "16-32",
+                "hMaxRequestTimes": "600-900",
+                "hKeepAlivePeriod": 0
+              }
+            }
+          }
+        }
+      },
+      {
+        "tag": "direct",
+        "protocol": "freedom"
+      },
+      {
+        "tag": "block",
+        "protocol": "blackhole"
+      }
+    ],
+    "routing": {
+      "rules": [
+        {
+          "type": "field",
+          "network": "tcp,udp",
+          "outboundTag": "proxy"
+        }
+      ]
+    }
+  }
+]

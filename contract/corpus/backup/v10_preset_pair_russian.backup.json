@@ -1,0 +1,116 @@
+{
+  "lx_backup": 2,
+  "exported_by": {
+    "app": "launcher",
+    "version": "corpus",
+    "platform": "test"
+  },
+  "exported_at": "2026-12-29T00:00:00Z",
+  "rules": [
+    {
+      "kind": "preset",
+      "ref": "russian",
+      "enabled": true,
+      "num": 1120,
+      "vars": {
+        "use_dns_override": "false",
+        "dns_ip": "77.88.8.1"
+      }
+    },
+    {
+      "kind": "inline",
+      "name": "own",
+      "enabled": true,
+      "num": 1200,
+      "body": {
+        "rule_set": [
+          "russian:ru-services",
+          "own-set"
+        ],
+        "action": "resolve",
+        "server": "russian:yandex_dot"
+      }
+    }
+  ],
+  "dns": {
+    "servers": [
+      {
+        "kind": "preset",
+        "ref": "russian:yandex_udp",
+        "enabled": true
+      },
+      {
+        "kind": "preset",
+        "ref": "russian:own_dns",
+        "enabled": true
+      },
+      {
+        "kind": "preset",
+        "ref": "russian:yandex_doh",
+        "enabled": false
+      },
+      {
+        "kind": "user",
+        "tag": "grp",
+        "enabled": true,
+        "body": {
+          "type": "group",
+          "servers": [
+            "russian:yandex_udp",
+            "russian:own_dns"
+          ],
+          "mode": "fallback"
+        }
+      },
+      {
+        "kind": "user",
+        "tag": "dom",
+        "enabled": true,
+        "body": {
+          "type": "https",
+          "server": "dns.example.com",
+          "domain_resolver": "russian:yandex_udp"
+        }
+      }
+    ],
+    "rules": [
+      {
+        "kind": "preset",
+        "ref": "russian",
+        "enabled": true
+      },
+      {
+        "kind": "user",
+        "enabled": true,
+        "body": {
+          "rule_set": [
+            "russian:ru-domains",
+            "russian:own-set"
+          ],
+          "server": "russian:yandex_doh"
+        }
+      },
+      {
+        "kind": "user",
+        "enabled": true,
+        "body": {
+          "type": "logical",
+          "mode": "or",
+          "rules": [
+            {
+              "rule_set": "russian:geoip-ru"
+            },
+            {
+              "domain_suffix": [
+                "example.com"
+              ]
+            }
+          ],
+          "server": "russian:own_dns"
+        }
+      }
+    ],
+    "final": "russian:yandex_udp",
+    "default_domain_resolver": "russian:own_dns"
+  }
+}

@@ -1,0 +1,10 @@
+# ВХОДЯЩИЙ ПИР (контракт 1.1.294): у [Peer] нет Endpoint, но задан ListenPort —
+# пир подключается к узлу сам. Узел живой, код wg_peer_incoming (info).
+[Interface]
+PrivateKey = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaA=
+Address = 10.99.2.1/32
+ListenPort = 51822
+
+[Peer]
+PublicKey = bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbA=
+AllowedIPs = 10.99.2.2/32

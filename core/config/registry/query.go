@@ -610,6 +610,9 @@ func (r *Registry) Warning(code string) (*WarningEntry, bool) {
 	return w, ok
 }
 
+// rowIndex — номер строки списка в пути поля: `peers[0].public_key`.
+var rowIndex = regexp.MustCompile(`\[\d+\]`)
+
 // WarningText отдаёт заголовок и текст кода на языке lang ("ru" — русский,
 // всё прочее — английский), подставляя {path}, {value} и параметры. Подстановка, для
 // которой значения нет, из текста уходит: {имя} человеку не показывается.
@@ -622,6 +625,12 @@ func (r *Registry) WarningText(code, lang string, params map[string]string) (tit
 		title, text = w.TitleRu, w.TextRu
 	} else {
 		title, text = w.TitleEn, w.TextEn
+	}
+	if t, own := w.TitlesByField[rowIndex.ReplaceAllString(params["field"], "[]")]; own {
+		title = t.En
+		if lang == "ru" {
+			title = t.Ru
+		}
 	}
 	return substitute(title, params), substitute(text, params), true
 }

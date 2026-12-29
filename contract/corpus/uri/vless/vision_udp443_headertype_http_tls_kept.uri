@@ -1,0 +1,2 @@
+# То же с vision-udp443 и обычным TLS.
+vless://11111111-1111-1111-1111-111111111111@example-1.com:443?encryption=none&type=tcp&headerType=http&flow=xtls-rprx-vision-udp443&security=tls&sni=w.example.com#vision-udp443-header

@@ -1,0 +1,25 @@
+{
+  "nodes": [
+    {
+      "entry": {
+        "server": "192.0.2.1",
+        "server_port": 8080,
+        "transport": {
+          "host": [
+            "a.example",
+            "b.example"
+          ],
+          "method": "GET",
+          "path": "/a",
+          "type": "http"
+        },
+        "type": "vless",
+        "uuid": "11111111-1111-1111-1111-111111111111"
+      },
+      "kind": "outbound",
+      "label": "header-lists",
+      "scheme": "vless"
+    }
+  ],
+  "v": 1
+}

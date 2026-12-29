@@ -1,0 +1,2 @@
+# Без TLS/REALITY Vision не действует и заголовка не отменяет -> узел снимается.
+vless://11111111-1111-1111-1111-111111111111@example-1.com:443?encryption=none&type=tcp&headerType=http&flow=xtls-rprx-vision&security=none#vision-header-no-tls

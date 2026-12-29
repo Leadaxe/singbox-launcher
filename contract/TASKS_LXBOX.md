@@ -12512,5 +12512,240 @@ WARP: некоторые сети обрывают соединение, нач�
    AmneziaWG (S1–S4, H1–H4), которых WARP не понимает.»; «Not available: needs VPN core … or
    newer.» / «Недоступно: нужно ядро VPN … или новее.»
 
-Кейсы: `node_build/warp_profile_core_rc15`, `_core_rc14`, `_core_unknown`. Ядра с ключом ещё нет:
-граница взята у сессии ядра, на выпущенном ядре не проверена.
+Кейсы: `node_build/warp_profile_core_rc15`, `_core_rc14`, `_core_unknown`. Граница
+проверена на вышедшем `1.15.0-lx.1-rc.15`: оно ключ принимает, rc.14 — нет.
+
+## 275. Контракт 1.1.281 — пресет `cn-direct` в реестре (29.12.2026)
+
+Запись по запросу L×Box: пресет выходит у них в 2.27.5, выключен по умолчанию.
+
+1. `registry/presets.json`: `cn-direct`, `in: mobile`, рядом с `ru-direct`. Vars — `outbound`,
+   `dns_enable`, `dns_server`, `force_ipv4`; `num` 1125.
+2. Пока `in: mobile`, лаунчер при импорте копии с таким правилом выключает его и
+   предупреждает — как с любым неизвестным id пресета.
+3. Когда пресет появится в шаблоне лаунчера, запись станет `in: both`: тот же id и те же имена
+   vars, чтобы ссылка из копии переносилась без `read_as`.
+
+## 276. Контракт 1.1.282 — `prefer_block` у Направления (29.12.2026)
+
+Решение владельца о блокировке по умолчанию: «нет, по умолчанию при создании а не для всех».
+
+1. Поле `direction.prefer_block` (`schema/direction.schema.json`): необязательное, пишется
+   только `true`.
+2. Действует, когда включены и `include_direct`, и `include_block`, `default` никого не поймал
+   и пары `<tag>-auto` нет (выключена или без узлов): селектору пишется `default` — тег
+   блокировки. Порядок `outbounds` прежний. В остальных случаях поле ничего не меняет.
+3. Пишет приложение при создании Направления человеком, через API или помощницей.
+   Направления шаблона, существующие и пришедшие из копии без поля остаются без него. Правка,
+   копия и перенос поле сохраняют.
+4. Лаунчер поле читает, исполняет на сборке, переносит копией и ставит при создании
+   Направления в окне, через API и помощницей.
+
+Кейсы: `direction/prefer_block_starts_blocked`, `prefer_block_yields_to_default`,
+`prefer_block_needs_direct`; `include_direct_and_block` не изменился.
+
+## 277. Контракт 1.1.283 — плоская запись Xray (29.12.2026)
+
+Жалоба на подписку из полных конфигов v2rayN: 0 узлов, `empty server address`. Xray-core
+перенёс адрес, порт и ключи пользователя прямо в `settings`, а `settings.vnext` и
+`settings.servers` больше не читает (`infra/conf`).
+
+1. `mappers.xray` у `vless`, `vmess`, `trojan`, `shadowsocks`, `socks`, `http`: новая форма
+   `flat`, первой в `forms`. Условие: есть `settings.address`, нет `settings.vnext`
+   (`settings.servers`). Есть и то и другое — действует прежняя форма.
+2. Источники записей пользователя — по формам: `users.0.id` у прежней, `id` у плоской; так же
+   `flow`, `encryption`, `security`, `alterId`, `experiments`, `user`, `pass`.
+3. `vmess`, `experiments`: условие записи называло оператор `contains`, которого у `when` нет, и
+   `authenticated_length` не писался никогда. Теперь `$value` + `matches` и `implies`. Проверьте,
+   что ваш движок знает `$value` и `matches` в `when`.
+
+Кейс: `body/xray/flat_settings` — все шесть протоколов, прежняя запись VMess с `experiments` и
+элемент с обеими записями сразу.
+
+## 278. Контракт 1.1.284 — `field_missing`: свой заголовок у частых полей (29.12.2026)
+
+В L×Box фраза `desc_en` попадала на место `{field}`: «Required field empty server address is
+missing».
+
+1. Параметр `field` у `field_missing` — путь тела: `server`, `server_port`, `password`, `uuid`,
+   `private_key`, `peers[].public_key`. `desc_en` записи — причина для журнала, в параметр она
+   не идёт. Лаунчер так и делал.
+2. `registry/warnings.json`, `field_missing.titles_by_field`: заголовок для названного поля,
+   `{en, ru}`. Перед поиском номер строки списка убирается: `peers[0].public_key` →
+   `peers[].public_key`. Совпадает путь целиком: `token.password` — это не `password`. Поля в
+   карте нет — общий заголовок.
+3. `fix_en` и `fix_ru`: вторым пунктом — проверить, не закончилась ли подписка.
+
+4. `transport_unsupported`: заголовок и текст говорили «Транспорт заменён на {fallback}», хотя
+   узел снимается (`on_invalid: drop`) на обеих сторонах. Теперь «Транспорт {transport} не
+   поддержан», параметр `fallback` убран. `severity` прежний.
+
+Корпус не менялся: `reason` не нормативен.
+
+## 279. Контракт 1.1.285 — пресет `cn-direct` в шаблоне лаунчера (29.12.2026)
+
+Запись `cn-direct` в `registry/presets.json` теперь `in: both` (§275, п. 3).
+
+1. Те же id, vars (`outbound`, `dns_enable`, `dns_server`, `force_ipv4`), их умолчания, шесть
+   списков и три DNS-сервера; выключен по умолчанию. Копия с таким правилом
+   переносится между приложениями без замены.
+2. Отличия лаунчера, L×Box менять не нужно. `num` — 1127: 1125 в его шаблоне занят
+   пресетом `ru-blocked`, а номера не повторяются. `force_ipv4` действует и при выключенном
+   `dns_enable`, как у его пресета `russian`. У правила `resolve` нет `server`: эти домены на
+   `dns_server` ведёт DNS-правило пресета.
+
+## 280. Контракт 1.1.286 — Vision и `headerType=http` (29.12.2026)
+
+Панели пишут `headerType=http` серверам с `flow=xtls-rprx-vision` и `security=reality`; такой узел
+снимался целиком. У Xray эта пара работать не может: Vision принимает только голое соединение
+TLS или REALITY (`proxy/vless/outbound/outbound.go`), а заголовок оборачивает его сверху
+(`transport/internet/tcp/dialer.go`). Запись о заголовке пустая.
+
+1. `registry/transports.json`, `blocks.uri.$selector.headerType` и `blocks.xray.raw.header`: при
+   vless, `flow` из `xtls-rprx-vision`, `xtls-rprx-vision-udp443` и `security` из `tls`, `reality`
+   заголовок не учитывается. Узел — чистый TCP, без `transport`, без кода и предупреждения.
+2. Отбраковка `transport_header_unsupported` остаётся: без Vision; без TLS; со слоем VLESS
+   Encryption (Vision тогда работает поверх него, и заголовок может действовать); у других
+   протоколов.
+3. `when` — конъюнкция, поэтому остальные случаи держат соседние записи с тем же `source` и
+   суффиксами `_not_vless`, `_no_tls`, `_encryption` (у xray ещё и `_flat`). Движок не менялся.
+4. Корпус: `uri/vless/vision_headertype_http_kept`, `vision_udp443_headertype_http_tls_kept`,
+   `vision_headertype_http_no_tls_dropped`, `headertype_http_reality_no_flow_dropped`,
+   `body/xray/vision_header_http`.
+
+## 281. Контракт 1.1.287 — `ui.default_regions` (29.12.2026)
+
+Описано в `docs/TEMPLATE_LANG.md` §6.1 по вашему письму. Читает только L×Box; реестр, корпус и код
+лаунчера не меняются.
+
+## 282. Контракт 1.1.288 — `type` и `network` не указаны (29.12.2026)
+
+Решение владельца 29.12.2026: такие ссылки ведут себя как у Xray, где отсутствующий `type`
+(`network`) — это tcp. Лаунчер не отбраковывал `headerType=http` без `type`: узел собирался чистым
+TCP и не соединялся.
+
+1. `when` с `in`: источника нет — сравнивается пустая строка, `""` в списке срабатывает. У вас так
+   уже есть (`_Op.inSet`), код менять не нужно. `not_in` прежний. Записано в
+   `docs/MAPPER_ENGINE.md` §10.2.
+2. Реестр не менялся: списки `["tcp", "raw", ""]` уже говорят это сами.
+3. Корпус: `uri/vless/headertype_http_no_type_dropped`, `uri/vless/vision_headertype_http_no_type_kept`,
+   `body/xray/header_http_no_network`.
+
+## 283. Контракт 1.1.289 — `headerType=http` без TLS собирается (29.12.2026)
+
+Решение владельца 29.12.2026: «поправьте поведение как у хапа … делайте чтобы работали эти ссылки в
+следующей версии да». Заменяет отбраковку D133-58 для случая без TLS. Сессия ядра проверила
+транспорт на Xray v26.12.22 с VLESS, VMess и Trojan; ядро не менялось.
+
+1. Тело: `"transport": {"type": "http", "method": "GET", "host": […], "path": "/video"}`. `method`
+   обязателен: без него ядро шлёт PUT. Свой метод из Xray JSON сохраняется. `host` — все значения, без
+   них поля нет; `path` — первый, без него `/`. Прочие заголовки маскировки не переносятся и кодов не дают.
+2. Входы: ссылки vless и trojan (`headerType=http` при `type` tcp, raw или без него), vmess v2rayN
+   (`type: http` при `net: tcp`; раньше в L×Box поле не читалось и узел выходил чистым TCP, а в лаунчере — транспортом http без метода), Xray JSON вложенный
+   и плоский, `tcpSettings` и `rawSettings`.
+3. TLS нет: `security=none`; у vless ещё и ссылка без `security` (умолчание TLS для неё снимается); у
+   vmess `tls` не равен `tls`. У trojan без `security` TLS есть.
+4. Отбраковка `transport_header_unsupported` остаётся: TLS или REALITY без Vision (у vmess с TLS — новая),
+   Vision без TLS, прочие заголовки. Vision поверх TLS или REALITY — §280.
+5. Обратная ссылка: транспорт http с методом и без TLS — `headerType=http`, `host`, `path`, без `type`; у
+   vmess `net: tcp, type: http`. Транспорт http без метода и поверх TLS — `type=http`, как прежде.
+   Свой метод в ссылку не пишется.
+6. Движок: атрибут записи `emit_if` — условие обратного хода по готовому телу (MAPPER_ENGINE §9.5).
+7. Корпус: `uri/vless/headertype_http_plain_kept`, `headertype_http_lists`, `headertype_http_bare`,
+   `headertype_other_dropped`, `type_http_no_tls`, `uri/trojan/headertype_http_plain_kept`,
+   `headertype_http_default_tls_dropped`, `uri/vmess/tcp_type_http_kept`, `tcp_type_http_tls_dropped`,
+   `tcp_type_other_kept`, `no_net_type_http_kept`, `empty_net_type_http_kept`,
+   `tcp_type_http_upper_kept`, `ws_type_http_ignored`, `grpc_type_http_ignored`, `body/xray/header_http_plain`. Ожидания `uri/vless/raw_headertype_http` и
+   `body/xray/raw_header_http` (было `raw_header_http_dropped`) сменились: узлы собираются.
+8. Порога ядра нет. Живьём проверены lx.63 и rc.16. По исходникам путь без TLS (`dialHTTP` в
+   `transport/v2rayhttp/client.go`) от v1.13.13-lx.1 до текущего ядра тот же: запрос HTTP/1.1 с
+   `method` тела, без него PUT. Разница одна: адрес IPv6 в Host, взятый от сервера, раньше шёл без скобок.
+9. У контейнера v2rayN ключ `type` — только маскировка: общая запись `$selector.type` его больше не
+   читает, и `net=ws` с `type=http` остаётся ws. В L×Box это уже держал оверлей.
+10. Тело с `tls: {enabled: false}` — это `security=none`: запись `security_off` блока
+    `tls#uri_security`, только на выходе.
+
+## 284. Контракт 1.1.290 — пара `ru-direct` ↔ `russian` (29.12.2026)
+
+Решение ai PM 29.12.2026, согласовано с вами: копия, перенесённая между приложениями, теряла пресет
+RU и всё, что на него ссылается.
+
+1. `registry/presets.json`: `read_as` у обоих, `dns_enable` ↔ `use_dns_override`.
+2. `docs/BACKUP.md` §5: перевод ссылок `<id>:<тег>`, условия и список мест.
+3. Новое сверх вашего письма: значение `enum`, которого нет в `options` пресета приёмника, снимается
+   (`dns_ip: off` стало бы у лаунчера адресом сервера); значения переменных записей, равные полному
+   имени сервера, тоже переводятся; `dns.rules[].ref` записи `preset` переводится как id.
+4. Корпус: `backup/v10_preset_pair_ru_direct` (ваша копия у лаунчера) и `backup/v10_preset_pair_russian`
+   (копия лаунчера у вас). Приёмника задаёт `<case>.template.json`, оба раннера гоняют оба кейса;
+   `presets[]` фикстуры — все пресеты приёмника. Новый ключ ожидания `dns.rule_bodies`.
+
+## 285. Контракт 1.1.291 — отпечаток сертификата, форма Happ (29.12.2026)
+
+По вашему письму; разбор не меняется.
+
+1. `warnings.json`, `xray_cert_chain_pin_unsupported`: новые заголовок, текст, причина и советы.
+2. `mappers.xray` у `hysteria` и `hysteria2`: `streamSettings.network` объявлен (`$network`,
+   `maps_to: null`), лишнего `json_field_unknown` нет.
+3. Корпус: `body/xray/happ_hysteria_loopback_vless`. На вашем полном примере (14 конфигов) тела всех
+   42 серверов у сторон совпали; имена разные: лаунчер пишет `Server-1 proxy`, это прежнее правило.
+
+## 286. Контракт 1.1.292 — отпечаток сертификата сервера (29.12.2026)
+
+Поручение ai PM 29.12.2026 по словам владельца «делайте чтобы работали эти ссылки в следующей версии да».
+Поле ядра проверено на живом сервере XHTTP с самоподписанным сертификатом на 1.15.0-lx.1-rc.17:
+верный отпечаток подключается, испорченный и отсутствующий — нет.
+
+1. `registry/tls.json` `body.fields.certificate_sha256`: список, base64, 32 байта у элемента
+   (`item_pattern`), негодный элемент снимается с `type_invalid`. Конфликт с `certificate` и
+   `certificate_path` — снимаются отпечатки. У `naive` запрещено, у `masque` как у
+   `certificate_public_key_sha256`. `min_core: 1.15.0-lx.1-rc.1`: ядро 1.14 ключа не знает и отвергает
+   весь конфиг, сборка снимает поле, в теле узла оно остаётся.
+2. Xray JSON: `pinnedPeerCertSha256` (hex, двоеточия, список через запятую) → `certificate_sha256`.
+   `pinnedPeerCertificateChainSha256` — хеш цепочки, остаётся с `xray_cert_chain_pin_unsupported`;
+   алиас между ними был неверен. Тексты кода новые: свой сертификат без проверки не подключится.
+3. Ссылки VLESS, Trojan, VMess: `pcs` — новый блок `tls#uri_pin`. Наружу пишется hex без двоеточий.
+4. Hysteria и Hysteria 2: `pinSHA256` в hex — SHA-256 всего сертификата (hysteria `app/cmd/client.go`),
+   идёт в `certificate_sha256`; значение в base64 — в `certificate_public_key_sha256`, как раньше.
+5. Нормализаторы `hex_sha256_base64` и обратный `base64_hex`; `when` понимает `not_matches`.
+6. `streamSettings.network` у hysteria объявлено, `json_field_unknown` за него больше нет.
+7. Ограничение: Xray принимает и отпечаток центра сертификации из цепочки, ядро — только сертификата
+   самого сервера. Такой сервер получит отказ.
+8. Корпус: `uri/vless/tls_pcs_pin`, `uri/trojan/tls_pcs_pin`, `uri/hysteria2/pinsha256_hex`,
+   `pinsha256_hex_insecure`, `body/singbox/tls_certificate_sha256`,
+   `body/xray/happ_hysteria_loopback_vless`.
+9. Новый код `cert_pin_core_unsupported`: ядро 1.14 отпечаток не проверяет, поле снято сборкой. Код
+   живой, в узле не хранится: лаунчер добавляет его при показе, если у сервера есть
+   `tls.certificate_sha256`, а ядро младше `min_core`. У L×Box ядро 1.15, вам он не нужен.
+
+## 287. Контракт 1.1.293 — `gate_drops_with` (29.12.2026)
+
+Решение ai PM 29.12.2026. Ссылка с отпечатком и `insecure=1` на ядре 1.14 подключалась бы без всякой
+проверки: отпечаток снят, `insecure` остался.
+
+1. Атрибут поля `gate_drops_with`: пути тела, которые полевой гейт снимает вместе с полем, когда ядро
+   его не знает, — при сборке и при смене ядра. У `tls.certificate_sha256` — `["tls.insecure"]`.
+2. Тело узла, ссылка и корпус не меняются. `insecure` без отпечатка не трогается.
+3. У L×Box ядро 1.15, поле не снимается: исполнять атрибут не нужно, достаточно его не отвергать.
+
+## 288. Контракт 1.1.294 — WireGuard без адреса пира в форме и в `.conf` (30.12.2026)
+
+Решение владельца 30.12.2026: без адреса пира можно обойтись, если задан `listen_port`. Тело sing-box
+так и работало с 1.1.110, а форма всегда требовала адрес и порт, и `.conf` без `Endpoint` отвергался.
+
+1. `body.fields.peers.items.fields.address.form` и `.port.form` получили
+   `required_unless {set: [listen_port]}`. Адрес без порта по-прежнему отвергает правило самого поля.
+2. `listen_port` теперь поле формы, блок `advanced`.
+3. Новый атрибут записи маппера `required_unless {source: [...]}`: задан любой из источников входа —
+   `required` записи снят. У `endpoint` формы `.conf` — `ini.Interface.ListenPort`. Действует и на
+   отдельный `[Peer]` файла с несколькими пирами (`ini_dialect … on_drop`).
+4. Без `ListenPort` всё прежнее: `[Peer]` без `Endpoint` — отказ с причиной. Название отказа
+   `field_missing` для `peers[].address` своё: «Не указан адрес пира, и не задан listen_port».
+5. Корпус: `form/wireguard_form` (+2 случая, `listen_port` в видимых), `body/wgconf/ini_incoming_peer`,
+   `body/wgconf/ini_incoming_and_outgoing_peers`.
+
+Что сделать L×Box: синк; исполнить `required_unless {source}` в маппере; подпись поля `listen_port` в форме.
+
+## 289. Контракт 1.1.295 — `gate_drops_with` снят (30.12.2026)
+
+Откат 1.1.293, решение владельца 30.12.2026: `insecure` стоит в самой ссылке, приложение его не убирает. Атрибута `gate_drops_with` в
+реестре и схеме больше нет, текст `cert_pin_core_unsupported` прежний, из 1.1.292. Корпус не менялся.

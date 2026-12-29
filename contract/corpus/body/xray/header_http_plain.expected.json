@@ -1,0 +1,113 @@
+{
+  "dropped": [
+    {
+      "code": "transport_header_unsupported",
+      "index": 0,
+      "reason": "vless outbound rejected: the server is left out: transport_header_unsupported (value=\"http\")",
+      "ref": "proxy"
+    }
+  ],
+  "meta": {
+    "body_kind": "xray-array"
+  },
+  "nodes": [
+    {
+      "entry": {
+        "server": "a.example",
+        "server_port": 80,
+        "transport": {
+          "host": [
+            "a.example",
+            "b.example"
+          ],
+          "method": "POST",
+          "path": "/video",
+          "type": "http"
+        },
+        "type": "vless",
+        "uuid": "11111111-1111-1111-1111-111111111111"
+      },
+      "kind": "outbound",
+      "label": "vnext, own method",
+      "scheme": "vless"
+    },
+    {
+      "entry": {
+        "server": "b.example",
+        "server_port": 80,
+        "transport": {
+          "method": "GET",
+          "path": "/",
+          "type": "http"
+        },
+        "type": "vless",
+        "uuid": "11111111-1111-1111-1111-111111111111"
+      },
+      "kind": "outbound",
+      "label": "flat, bare",
+      "scheme": "vless"
+    },
+    {
+      "entry": {
+        "security": "auto",
+        "server": "c.example",
+        "server_port": 80,
+        "transport": {
+          "host": [
+            "one.example"
+          ],
+          "method": "GET",
+          "path": "/one",
+          "type": "http"
+        },
+        "type": "vmess",
+        "uuid": "11111111-1111-1111-1111-111111111111"
+      },
+      "kind": "outbound",
+      "label": "vmess, scalars",
+      "scheme": "vmess"
+    },
+    {
+      "entry": {
+        "password": "secret",
+        "server": "d.example",
+        "server_port": 80,
+        "transport": {
+          "host": [
+            "d.example"
+          ],
+          "method": "GET",
+          "path": "/x",
+          "type": "http"
+        },
+        "type": "trojan"
+      },
+      "kind": "outbound",
+      "label": "trojan",
+      "scheme": "trojan"
+    },
+    {
+      "entry": {
+        "server": "f.example",
+        "server_port": 443,
+        "tls": {
+          "enabled": true,
+          "server_name": "f.example"
+        },
+        "transport": {
+          "host": [
+            "f.example"
+          ],
+          "path": "/h",
+          "type": "http"
+        },
+        "type": "vless",
+        "uuid": "11111111-1111-1111-1111-111111111111"
+      },
+      "kind": "outbound",
+      "label": "h2 stays",
+      "scheme": "vless"
+    }
+  ],
+  "v": 1
+}

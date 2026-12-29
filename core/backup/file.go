@@ -431,7 +431,7 @@ var (
 		"tag": true, "label": true, "ping_url": true, "ping_timeout_ms": true,
 		"enabled": true, "filter": true,
 		"invert": true, "default": true, "include_direct": true,
-		"include_block": true, "include": true,
+		"include_block": true, "prefer_block": true, "include": true,
 		"interrupt_exist_connections": true, "auto": true,
 	}
 	// refs — kind=srs, все наборы одного правила (черновик D-100): объявлено

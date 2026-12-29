@@ -1,0 +1,17 @@
+{
+  "_": "Без прямого выхода prefer_block ничего не меняет: ключа default нет.",
+  "directions": [
+    {
+      "tag": "vpn-1",
+      "include_block": true,
+      "prefer_block": true
+    }
+  ],
+  "node_tags": [
+    "🇩🇪 Frankfurt"
+  ],
+  "magic": {
+    "direct": "direct-out",
+    "block": "block-out"
+  }
+}

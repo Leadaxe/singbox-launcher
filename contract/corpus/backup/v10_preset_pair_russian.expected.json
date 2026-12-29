@@ -1,0 +1,94 @@
+{
+  "rules": [
+    {
+      "name": "ru-direct",
+      "enabled": true,
+      "vars": {
+        "dns_enable": "false",
+        "dns_ip": "77.88.8.1"
+      }
+    },
+    {
+      "name": "own",
+      "enabled": true,
+      "body": {
+        "rule_set": [
+          "ru-direct:ru-services",
+          "own-set"
+        ],
+        "action": "resolve",
+        "server": "ru-direct:yandex_dot"
+      }
+    }
+  ],
+  "warnings": [],
+  "dns": {
+    "servers": [
+      {
+        "kind": "preset",
+        "ref": "ru-direct:yandex_udp",
+        "enabled": true
+      },
+      {
+        "kind": "preset",
+        "ref": "russian:own_dns",
+        "enabled": true
+      },
+      {
+        "kind": "preset",
+        "ref": "ru-direct:yandex_doh",
+        "enabled": false
+      },
+      {
+        "kind": "user",
+        "tag": "grp",
+        "enabled": true,
+        "body": {
+          "type": "group",
+          "servers": [
+            "ru-direct:yandex_udp",
+            "russian:own_dns"
+          ],
+          "mode": "fallback"
+        }
+      },
+      {
+        "kind": "user",
+        "tag": "dom",
+        "enabled": true,
+        "body": {
+          "type": "https",
+          "server": "dns.example.com",
+          "domain_resolver": "ru-direct:yandex_udp"
+        }
+      }
+    ],
+    "rules": 3,
+    "rule_bodies": [
+      {
+        "rule_set": [
+          "ru-direct:ru-domains",
+          "russian:own-set"
+        ],
+        "server": "ru-direct:yandex_doh"
+      },
+      {
+        "type": "logical",
+        "mode": "or",
+        "rules": [
+          {
+            "rule_set": "ru-direct:geoip-ru"
+          },
+          {
+            "domain_suffix": [
+              "example.com"
+            ]
+          }
+        ],
+        "server": "russian:own_dns"
+      }
+    ],
+    "final": "ru-direct:yandex_udp",
+    "default_domain_resolver": "russian:own_dns"
+  }
+}

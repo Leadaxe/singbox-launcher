@@ -191,6 +191,8 @@ func BuildWARPProbeConfig(uri, tag string, port int, secret, coreVersion string)
 		if err := json.Unmarshal(moved[0], &nodeObj); err != nil {
 			return nil, fmt.Errorf("candidate node: %w", err)
 		}
+		// Up to 1.15.0-lx.1-rc.15 only an on_demand node makes the delay check wait
+		// for its tunnel; since rc.16 the check waits by itself.
 		nodeObj["on_demand"] = true
 	}
 	if len(moved) > 0 || config.IsEndpointScheme(node.Scheme) {

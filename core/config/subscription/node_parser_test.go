@@ -899,20 +899,20 @@ func TestParseNode_VLESS_TransportAndTLS(t *testing.T) {
 	// Здесь остаётся только `none`: это перевод диалекта («нет инкапсуляции»
 	// = ключа нет), и его делает именно маппер.
 
-	// Обфускация Xray заголовком поверх plain-TCP ОТБРАКОВЫВАЕТ узел
-	// (контракт 1.1.52, решение владельца 24.09.2026). Прежде тест ждал
-	// здесь transport.type == "http", и это был НЕВЕРНЫЙ маппинг: у sing-box
-	// http есть транспорт HTTP/2, на проводе другой протокол, а Xray
-	// оставляет транспорт TCP и лишь подделывает первый пакет. Сервер,
-	// ждущий камуфляж, получал h2-рукопожатие и обрывал соединение — узел
-	// выглядел рабочим и не работал.
-	t.Run("tcp raw headerType=http → узел отбракован (goida-style)", func(t *testing.T) {
-		uri := "vless://c060fdda-385d-aea1-3982-5a6c92876481@85.133.249.43:58387?encryption=none&type=raw&headerType=http&host=arvancloud.ir&path=%2F&security=none#t"
-		node, err := ParseNode(uri, nil)
-		if err == nil {
-			t.Fatalf("ожидалась отбраковка, получен узел: %+v", node)
+	// Контракт 1.1.289: без TLS маскировка HTTP собирается транспортом http ядра
+	// с методом GET (на проводе это HTTP/1.1, как у Xray); поверх TLS пары нет,
+	// и узел снимается с кодом.
+	t.Run("tcp raw headerType=http (goida-style)", func(t *testing.T) {
+		const uri = "vless://11111111-1111-1111-1111-111111111111@192.0.2.1:58387?encryption=none&type=raw&headerType=http&host=cdn.example&path=%2F&security="
+		node, err := ParseNode(uri+"none#t", nil)
+		if err != nil {
+			t.Fatal(err)
 		}
-		// Код едет МАШИННЫМ полем отказа, а не подстрокой текста.
+		tr, _ := node.Outbound["transport"].(map[string]interface{})
+		if tr["type"] != "http" || tr["method"] != "GET" || tr["path"] != "/" {
+			t.Fatalf("transport = %v", tr)
+		}
+		_, err = ParseNode(uri+"tls#t", nil)
 		if code := linkmap.RejectCode(err); code != "transport_header_unsupported" {
 			t.Fatalf("код отбраковки = %q, ожидался transport_header_unsupported (err=%v)", code, err)
 		}

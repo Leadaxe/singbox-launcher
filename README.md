@@ -179,7 +179,7 @@ The **Core** row offers two versions; the launcher was checked with these only. 
 
 1. From [sing-box-lx releases](https://github.com/Leadaxe/sing-box-lx/releases) download the archive for your system: Windows — `windows-amd64.zip` (`windows-arm64.zip` on ARM, `windows-386-legacy-windows-7.zip` on Windows 7); macOS — `darwin-arm64.tar.gz` for Apple Silicon, `darwin-amd64.tar.gz` for Intel (`darwin-amd64-legacy-macos-10.13.tar.gz` below macOS 13); Linux — `linux-amd64.tar.gz` or `linux-arm64.tar.gz`. A core of the original sing-box will not do.
 2. Press **Stop** and quit the launcher.
-3. Put `sing-box` (`sing-box.exe` on Windows) and `libcronet.*`, if the archive has it, into the `bin` folder of the launcher data, over the old files:
+3. Put `sing-box` (`sing-box.exe` on Windows), `libcronet.*` and, on Windows, `wintun.dll`, if the archive has them, into the `bin` folder of the launcher data, over the old files. Since `1.15.0-lx.1-rc.16` TUN on Windows does not start without `wintun.dll` next to the core:
 
    | System | Folder |
    |---|---|
@@ -249,6 +249,7 @@ Two-level rule model:
 | Russian domains & IPs | off | `.ru`/`.su`/`.рф`, Russian services and their CDNs, Russian IP ranges → `direct-out`, resolved through Yandex DNS. For "Russia direct, everything else through the VPN" |
 | Russia-only services | off | The short list of services that work only from a Russian address (`geosite-ru-available-only-inside`) → the `ru VPN 🇷🇺` group (direct, or a Russian node if you have one) |
 | Russian blocked resources | off | IP ranges of resources blocked in Russia → `proxy-out`. For the opposite setup: set **Default direction** to `direct-out`, and only blocked resources go through the VPN |
+| China internet segment | off | Chinese sites, the Chinese servers of Microsoft, Apple and games, Chinese IP ranges → `direct-out`. A Chinese DNS server, AliDNS or DNSPod, resolves these sites and is asked directly |
 | Israel-specific sites · AI services · Messengers | off | Israeli IPs; Claude, ChatGPT, Perplexity, Gemini; Telegram, WhatsApp, Discord, Signal, Zoom (domains and programs) → `proxy-out` |
 | Games | off | Domains of game services (`geosite-category-games`) → `direct-out` |
 | Gaming ports | off | Popular game ports and Steam's 27000–27100, TCP and UDP → `direct-out` |

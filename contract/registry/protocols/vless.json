@@ -444,6 +444,7 @@
       "include": [
         "transports#uri",
         "tls#uri",
+        "tls#uri_pin",
         "tls#uri_security",
         "tls#uri_reality",
         "dialer#uri"
@@ -508,6 +509,26 @@
             }
           },
           "impl": "Служебная запись без maps_to: её единственная работа — СНЯТЬ блок tls, который дефолт security ''→tls.enabled успел завести. Выражается sets со значением null (G2), а не пустым набором {}: пустой набор означает «ничего не писать», и блок оставался бы (QUIRKS Q133-34, тот же корень, что у trojan security=none). priority 5 — больше, чем у security из блока tls#uri (0): security исполняется РАНЬШЕ, эта запись снимает его результат. Прежде это делал рукописный путь (plaintextVLESSPorts)."
+        },
+        "$header_plain": {
+          "source": "query.headerType",
+          "selector": true,
+          "priority": 5,
+          "when": {
+            "query.security": "",
+            "transport.type": "http",
+            "transport.method": {
+              "present": true
+            }
+          },
+          "sets": {
+            "http": {
+              "tls": null
+            }
+          },
+          "impl": "Служебная запись без maps_to: снимает блок tls, который умолчание security ''→tls.enabled завело ссылке с маскировкой HTTP (transports, headerType_http_no_security). Пара к $plaintext_port.",
+          "round_trip": false,
+          "round_trip_why": "Снимает умолчание разбора; маскировку в ссылку пишет headerType_emit."
         },
         "flow": {
           "source": "query.flow",
@@ -588,6 +609,51 @@
       "body_source": "xray",
       "forms": [
         {
+          "id": "flat",
+          "detect": {
+            "all": [
+              {
+                "json": {
+                  "type_of": {
+                    "settings": "object"
+                  }
+                }
+              },
+              {
+                "json": {
+                  "key_absent": [
+                    "settings.vnext"
+                  ],
+                  "required_keys": [
+                    "settings.address"
+                  ]
+                }
+              },
+              {
+                "any": [
+                  {
+                    "json": {
+                      "type_of": {
+                        "streamSettings": "object"
+                      }
+                    }
+                  },
+                  {
+                    "json": {
+                      "key_absent": [
+                        "streamSettings"
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "space": "json",
+          "base": "settings",
+          "impl": "Плоская запись Xray: адрес, порт и ключи пользователя лежат прямо в settings. В нынешнем Xray-core она единственная, settings.vnext он больше не читает (infra/conf). Есть и то и другое — действует прежняя форма."
+        },
+        {
           "id": "vnext",
           "detect": {
             "all": [
@@ -644,13 +710,27 @@
           "desc_en": "server port is missing or out of range"
         },
         "id": {
-          "source": "json.$base.users.0.id",
+          "source": {
+            "vnext": [
+              "json.$base.users.0.id"
+            ],
+            "flat": [
+              "json.$base.id"
+            ]
+          },
           "maps_to": "uuid",
           "required": true,
           "desc_en": "empty user id — the server returned a placeholder, subscription may be expired"
         },
         "flow": {
-          "source": "json.$base.users.0.flow",
+          "source": {
+            "vnext": [
+              "json.$base.users.0.flow"
+            ],
+            "flat": [
+              "json.$base.flow"
+            ]
+          },
           "maps_to": "flow",
           "value_map": {
             "xtls-rprx-vision-udp443": "xtls-rprx-vision"
@@ -662,7 +742,14 @@
           }
         },
         "encryption": {
-          "source": "json.$base.users.0.encryption",
+          "source": {
+            "vnext": [
+              "json.$base.users.0.encryption"
+            ],
+            "flat": [
+              "json.$base.encryption"
+            ]
+          },
           "maps_to": "encryption",
           "normalize": "trim",
           "value_map": {
@@ -706,7 +793,9 @@
           "proxySettings"
         ],
         "nested_quiet": [
-          "streamSettings.sockopt"
+          "streamSettings.sockopt",
+          "streamSettings.tcpSettings.header",
+          "streamSettings.rawSettings.header"
         ],
         "impl": "Ключи УРОВНЯ ДОКУМЕНТА, полем узла не являющиеся: бухгалтерия элемента (protocol — по нему элемент и опознан, tag/remarks — имя, которое читает сборка документа) ПЛЮС контейнеры, чьи листья читают записи таблицы. Без контейнеров каждый узел получал бы json_field_unknown на ключ, который секция читает своими записями. Список дословно равен списку LxBox — общий, не наш. РОЛЬ КОНТЕЙНЕРОВ ДВОЙНАЯ с 1.1.52: на верхнем уровне они молчат, а ВНУТРЬ них идёт обход вложенных ключей — прежде всё, что лежало в `settings.*`/`streamSettings.*` и не названо ни одним `source`, терялось АБСОЛЮТНО МОЛЧА (аудит outbound-параметров Xray-core 24.09.2026, §0). `nested_quiet` объявляет поддеревья, молчащие ЦЕЛИКОМ: `sockopt` читается записями dialerProxy/tcpKeepAlive*, а полей у него у Xray десятки (tcpMptcp, tcpFastOpen, mark, interface, tcpNoDelay) — все серверные либо неприменимые на клиенте, и код на каждом узле с sockopt был бы шумом, а не сведением."
       },

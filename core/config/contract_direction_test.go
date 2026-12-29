@@ -37,6 +37,7 @@ type corpusDirection struct {
 	Default                   string           `json:"default,omitempty"`
 	IncludeDirect             bool             `json:"include_direct,omitempty"`
 	IncludeBlock              bool             `json:"include_block,omitempty"`
+	PreferBlock               bool             `json:"prefer_block,omitempty"`
 	Include                   []string         `json:"include,omitempty"`
 	InterruptExistConnections *bool            `json:"interrupt_exist_connections,omitempty"`
 	Auto                      *corpusAutoGroup `json:"auto,omitempty"`
@@ -157,6 +158,8 @@ func (c corpusDirection) toDirection() configtypes.Direction {
 		Type:     "selector",
 		Disabled: c.Enabled != nil && !*c.Enabled,
 		Filters:  configtypes.SetDirectionFilterTag(nil, c.Filter, c.Invert),
+
+		PreferBlock: c.PreferBlock,
 	}
 	d.PreferredDefault = configtypes.SetDirectionFilterTag(nil, c.Default, false)
 

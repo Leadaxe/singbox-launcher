@@ -1,0 +1,19 @@
+{
+  "_": "Сервер, пойманный default, важнее prefer_block.",
+  "directions": [
+    {
+      "tag": "vpn-1",
+      "default": "🇩🇪",
+      "include_direct": true,
+      "include_block": true,
+      "prefer_block": true
+    }
+  ],
+  "node_tags": [
+    "🇩🇪 Frankfurt"
+  ],
+  "magic": {
+    "direct": "direct-out",
+    "block": "block-out"
+  }
+}

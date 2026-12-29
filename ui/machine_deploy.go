@@ -110,6 +110,37 @@ func (p *machineListPanel) deployTo(d services.RemoteDaemon) {
 	}()
 }
 
+// onDeployProgress — этап Deploy из core; nil — всё закончилось.
+func (p *machineListPanel) onDeployProgress(id string, progress *services.DeployProgress) {
+	fyne.Do(func() {
+		if progress == nil {
+			delete(p.deploying, id)
+		} else {
+			p.deploying[id] = *progress
+		}
+		if row := p.rows[id]; row != nil {
+			activeID, _, _ := GetLxdRemoteOverride()
+			row.update(row.d, id == activeID)
+		}
+	})
+}
+
+// deployStageText — что сейчас делается с машиной; "" — ничего.
+func (p *machineListPanel) deployStageText(id string) string {
+	progress, ok := p.deploying[id]
+	switch {
+	case ok && progress.Stage == services.DeployRuleSets:
+		return locale.T("Updating rule sets…")
+	case ok && progress.Stage == services.DeploySending:
+		return locale.Tf("Sending rule sets… %d of %d", progress.Done, progress.Total)
+	case ok && progress.Stage == services.DeployApplying:
+		return locale.T("Applying the config…")
+	case ok || p.building[id]:
+		return locale.T("Building the config…")
+	}
+	return ""
+}
+
 // unbuiltAnswer — ответ refreshUnbuilt и файлы, по которым он посчитан.
 type unbuiltAnswer struct {
 	files string

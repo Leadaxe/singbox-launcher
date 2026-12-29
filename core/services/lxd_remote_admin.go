@@ -115,7 +115,7 @@ func (r *RemoteRegistry) StopCore(id string) error {
 //
 // Блокирующие сетевые вызовы — звать из горутины.
 func (r *RemoteRegistry) SyncResources(id string, files map[string][]byte) (kept, rejected []string, err error) {
-	_, kept, rejected, err = r.syncResourcesCounted(id, files)
+	_, kept, rejected, err = r.syncResourcesCounted(id, files, func(int, int) {})
 	return kept, rejected, err
 }
 

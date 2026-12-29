@@ -1,0 +1,133 @@
+{
+  "meta": {
+    "body_kind": "xray-array"
+  },
+  "nodes": [
+    {
+      "entry": {
+        "password": "pass123",
+        "server": "192.0.2.1",
+        "server_port": 443,
+        "tls": {
+          "alpn": [
+            "h3"
+          ],
+          "certificate_sha256": [
+            "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqo="
+          ],
+          "enabled": true,
+          "server_name": "hy.example"
+        },
+        "type": "hysteria2"
+      },
+      "kind": "outbound",
+      "label": "Server",
+      "scheme": "hysteria2"
+    },
+    {
+      "entry": {
+        "flow": "xtls-rprx-vision",
+        "server": "192.0.2.2",
+        "server_port": 443,
+        "tls": {
+          "enabled": true,
+          "reality": {
+            "enabled": true,
+            "public_key": "Z84J2IelR9ch3k8VtlVhhs5ycBUlXA7wHBWcBrjqnAw",
+            "short_id": "0123abcd"
+          },
+          "server_name": "www.example.com",
+          "utls": {
+            "enabled": true,
+            "fingerprint": "chrome"
+          }
+        },
+        "type": "vless",
+        "uuid": "00000000-0000-4000-8000-000000000001"
+      },
+      "kind": "outbound",
+      "label": "Server",
+      "scheme": "vless"
+    },
+    {
+      "entry": {
+        "server": "192.0.2.3",
+        "server_port": 443,
+        "tls": {
+          "alpn": [
+            "h2"
+          ],
+          "certificate_sha256": [
+            "q6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6s=",
+            "zc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc0="
+          ],
+          "enabled": true,
+          "server_name": "x.example",
+          "utls": {
+            "enabled": true,
+            "fingerprint": "chrome"
+          }
+        },
+        "transport": {
+          "host": "x.example",
+          "mode": "auto",
+          "path": "/p",
+          "type": "xhttp",
+          "x_padding_bytes": "100-1000",
+          "xmux": {
+            "h_keep_alive_period": 0,
+            "h_max_request_times": "600-900",
+            "max_concurrency": "16-32"
+          }
+        },
+        "type": "vless",
+        "uuid": "00000000-0000-4000-8000-000000000001"
+      },
+      "kind": "outbound",
+      "label": "Server",
+      "scheme": "vless"
+    },
+    {
+      "entry": {
+        "server": "192.0.2.4",
+        "server_port": 443,
+        "tls": {
+          "alpn": [
+            "h2"
+          ],
+          "enabled": true,
+          "server_name": "x.example",
+          "utls": {
+            "enabled": true,
+            "fingerprint": "chrome"
+          }
+        },
+        "transport": {
+          "host": "x.example",
+          "mode": "auto",
+          "path": "/p",
+          "type": "xhttp",
+          "x_padding_bytes": "100-1000",
+          "xmux": {
+            "h_keep_alive_period": 0,
+            "h_max_request_times": "600-900",
+            "max_concurrency": "16-32"
+          }
+        },
+        "type": "vless",
+        "uuid": "00000000-0000-4000-8000-000000000001"
+      },
+      "kind": "outbound",
+      "label": "Server",
+      "scheme": "vless",
+      "warnings": [
+        {
+          "code": "xray_cert_chain_pin_unsupported",
+          "path": "pinnedPeerCertificateChainSha256",
+          "value": "q6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6s="
+        }
+      ]
+    }
+  ],
+  "v": 1
+}
