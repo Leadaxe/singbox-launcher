@@ -261,10 +261,14 @@ func verifyCoreArchive(archive, asset string, sums map[string]string) (sha strin
 	return sha, true, nil
 }
 
-// fetchReleaseSums — SHA256SUMS релиза как имя ассета → sha256; nil — файл
+// fetchReleaseSums — SHA256SUMS релиза как имя ассета → sha256; у закреплённой
+// версии суммы свои, из программы. nil — файл
 // не скачался (best-effort: ядро всё равно скачается, sha бинаря покажется
 // для ручной сверки).
 func (ac *AppController) fetchReleaseSums(ctx context.Context, version, dest string) map[string]string {
+	if sums := pinnedCoreSums(version); sums != nil {
+		return sums
+	}
 	// downloadFile шлёт прогресс в канал — свой, сливаемый: полоса скачивания
 	// архива не должна прыгать от крошечного файла сумм.
 	sink := make(chan DownloadProgress, 10)

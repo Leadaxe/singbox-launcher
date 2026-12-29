@@ -28,6 +28,8 @@ package platform
 
 import (
 	"archive/zip"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"net/http"
@@ -53,6 +55,9 @@ const (
 	// светиться как «latest» для проверки обновлений лаунчера.
 	mesaReleaseTag = "mesa3d-26.2.0"
 	mesaAssetName  = "mesa3d-26.2.0-win64.zip"
+	// mesaAssetSHA256 меняется вместе с mesaReleaseTag: архив сверяется с ним,
+	// откуда бы он ни пришёл.
+	mesaAssetSHA256 = "cea56d25ddad60e2681f195de3c208cf7f0335a74785122301bd4cee97ecb6cb"
 
 	mesaDownloadCap  = 100 * 1024 * 1024 // байт; реальный ассет ~24 МБ
 	rdpOpenGLDocURL  = "https://github.com/Leadaxe/singbox-launcher/blob/main/docs/RDP_OPENGL.md"
@@ -843,7 +848,9 @@ func downloadMesa(a paths.AppDir) ([]string, error) {
 	var lastErr error
 	for _, u := range urls {
 		if lastErr = downloadToFile(u, tmpPath); lastErr == nil {
-			break
+			if lastErr = checkFileSHA256(tmpPath, mesaAssetSHA256); lastErr == nil {
+				break
+			}
 		}
 		debuglog.WarnLog("gl: mesa download from %s failed: %v", u, lastErr)
 	}
@@ -860,6 +867,23 @@ func downloadMesa(a paths.AppDir) ([]string, error) {
 	}
 	debuglog.InfoLog("gl: extracted %d Mesa3D DLLs next to exe: %s", len(names), strings.Join(names, ", "))
 	return names, nil
+}
+
+// checkFileSHA256 — файл не тот, если его сумма другая.
+func checkFileSHA256(path, want string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = f.Close() }()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return err
+	}
+	if got := hex.EncodeToString(h.Sum(nil)); got != want {
+		return fmt.Errorf("the file is damaged or not the expected one: sha256 %s, expected %s", got, want)
+	}
+	return nil
 }
 
 // downloadToFile качает url в destPath с жёстким потолком размера.

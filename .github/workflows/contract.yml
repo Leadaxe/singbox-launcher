@@ -77,3 +77,6 @@ jobs:
 
       - name: Registry linter
         run: go test ./core/config/ -run 'Registry' -count=1
+
+      - name: Sums of the pinned cores
+        run: scripts/update_core_pins.sh --check
