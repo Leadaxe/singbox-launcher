@@ -289,7 +289,8 @@ func TestRealCoreMasqueIngress(t *testing.T) {
 					"tls": map[string]any{"enabled": true, "server_name": "example.org", "certificate": []string{certPEM}, "key": []string{keyPEM}}}},
 				"inbounds":  []any{map[string]any{"type": "mixed", "tag": "in", "listen": "127.0.0.1", "listen_port": farProxy}},
 				"outbounds": []any{map[string]any{"type": "direct", "tag": "direct"}},
-				"route":     map[string]any{"rules": []any{map[string]any{"inbound": "in", "outbound": "far"}}, "final": "direct"},
+				"route": map[string]any{"rules": []any{map[string]any{"inbound": "in", "outbound": "far"},
+					map[string]any{"ip_cidr": "203.0.113.7/32", "outbound": "direct", "override_address": "127.0.0.1"}}, "final": "direct"},
 			})
 			runCoreConfig(t, l.ac.FileService.SingboxPath, "far.json", raw)
 			num, after := 940, 950 // «Private IPs» is on for everybody and leads to this computer
@@ -298,7 +299,7 @@ func TestRealCoreMasqueIngress(t *testing.T) {
 				true, "node", ownProxy, state.Rule{Kind: state.RuleKindPreset, Ref: "tunnel-ingress", Enabled: closed, Num: &num},
 				state.Rule{Kind: state.RuleKindPreset, Ref: "private-ips", Enabled: true, Num: &after})
 			waitRealCore(t, "the tunnel works", 40*time.Second, func() bool {
-				return siteThrough(ownProxy, fmt.Sprintf("10.8.0.1:%d", site)) == "this computer"
+				return siteThrough(ownProxy, fmt.Sprintf("203.0.113.7:%d", site)) == "this computer"
 			})
 			reached := false
 			for deadline := time.Now().Add(15 * time.Second); !reached && time.Now().Before(deadline); time.Sleep(300 * time.Millisecond) {
