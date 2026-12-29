@@ -876,6 +876,11 @@
           "maps_to": null,
           "impl": "См. запись секции hysteria2."
         },
+        "$network": {
+          "source": "json.streamSettings.network",
+          "maps_to": null,
+          "impl": "Имя транспорта hysteria у Xray: транспорт здесь и есть протокол. Ключ объявлен только затем, чтобы он не считался неизвестным."
+        },
         "$version": {
           "source": [
             "json.streamSettings.hysteriaSettings.version",

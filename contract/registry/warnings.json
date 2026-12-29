@@ -3478,19 +3478,19 @@
       "params": [
         "value"
       ],
-      "title_en": "TLS: certificate pinning not applied",
-      "title_ru": "TLS: пиннинг сертификата не применяется",
-      "text_en": "The element pins the server certificate chain by its hash. The node works and the certificate is still verified the usual way, but this extra check is not applied: the core pins a different thing — the hash of the server's public key, not of the certificate chain — and the two values never match.",
-      "text_ru": "Элемент закрепляет цепочку сертификатов сервера по её хешу. Узел работает, и сертификат по-прежнему проверяется обычным образом, но эта дополнительная проверка не применяется: ядро закрепляет другое — хеш открытого ключа сервера, а не цепочки сертификатов, — и одно значение никогда не совпадёт с другим.",
-      "cause_en": "Both clients can pin the server certificate, but they hash different things: Xray hashes the raw certificates of the chain, sing-box hashes the public key taken from the leaf certificate. Carrying the value across would not add protection — it would break every handshake, which is the opposite of what pinning is for, so the value is deliberately not carried.",
-      "cause_ru": "Закреплять сертификат сервера умеют оба клиента, но хешируют они РАЗНОЕ: Xray — сырые сертификаты цепочки, sing-box — открытый ключ из листового сертификата. Перенести значение как есть значило бы не усилить защиту, а сорвать каждое рукопожатие, то есть добиться обратного тому, ради чего пиннинг ставят, — поэтому значение сознательно не переносится.",
+      "title_en": "TLS: certificate fingerprint not supported",
+      "title_ru": "TLS: отпечаток сертификата не поддерживается",
+      "text_en": "The server is given with a fingerprint of its certificate, and the core cannot check it. The certificate is checked the usual way: with a certificate of a public authority the server works, with its own (self-signed) one it does not connect.",
+      "text_ru": "Сервер задан с отпечатком своего сертификата, а ядро проверять отпечаток не умеет. Сертификат проверяется обычным образом: с сертификатом публичного центра сервер работает, со своим (самоподписанным) — не подключится.",
+      "cause_en": "Xray compares the SHA-256 of the certificate or of its chain. This core compares another value, the hash of the server's public key, and the two never match. The fingerprint is therefore not carried over: with it no connection would succeed.",
+      "cause_ru": "Xray сверяет SHA-256 самого сертификата или его цепочки. Это ядро сверяет другое значение, хеш открытого ключа сервера, и они никогда не совпадут. Поэтому отпечаток не переносится: с ним не удалось бы ни одно соединение.",
       "fix_en": [
-        "Nothing to do if the node connects: the certificate is still verified against the usual trust store.",
-        "If you need pinning exactly, ask the provider for the hash of the server public key — that is the form this application can apply."
+        "If the server connects, there is nothing to do.",
+        "If it does not, choose another server of the subscription or ask the provider for a certificate of a public authority."
       ],
       "fix_ru": [
-        "Если узел соединяется, делать ничего не нужно: сертификат по-прежнему проверяется обычным образом.",
-        "Если пиннинг нужен именно как проверка, попросите у провайдера хеш ОТКРЫТОГО КЛЮЧА сервера — эту форму приложение применить умеет."
+        "Если сервер подключается, ничего делать не нужно.",
+        "Если нет, выберите другой сервер подписки или попросите у провайдера сертификат публичного центра."
       ],
       "desc": "tlsSettings.pinnedPeerCertificateChainSha256 (алиас pinnedPeerCertSha256) Xray-элемента. НЕ маппится в certificate_public_key_sha256: прообраз хеша РАЗНЫЙ — ядро хеширует SPKI ЛИСТОВОГО сертификата (common/tls/std_client.go:278 VerifyPublicKeySHA256: x509.MarshalPKIXPublicKey от leaf → sha256), Xray — сырой DER сертификатов ЦЕПОЧКИ. Значение, годное в Xray, в sing-box не совпадёт никогда, и перенос сломал бы рукопожатие у каждого узла с пином. Проверено по коду ядра, а не по имени поля (имена похожи, семантика нет).",
       "dart": null,

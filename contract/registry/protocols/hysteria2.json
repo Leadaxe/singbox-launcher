@@ -1114,6 +1114,11 @@
           "maps_to": null,
           "impl": "finalmask.quicParams у sing-box соответствия не имеет, а незнакомое поле валит весь конфиг. Объявлено чтением без записи, чтобы ключ не уехал в json_field_unknown. Читаемые ЛИСТЬЯ блока (`udp[0].type` и `udp[0].settings.password`) объявлены записями obfs_type_finalmask/obfs_password_finalmask выше; `udp[1..]` отбрасываются: ядро держит одну обфускацию, а не цепочку — второй маскировщик применить некуда."
         },
+        "$network": {
+          "source": "json.streamSettings.network",
+          "maps_to": null,
+          "impl": "Имя транспорта hysteria у Xray: транспорт здесь и есть протокол. Ключ объявлен только затем, чтобы он не считался неизвестным."
+        },
         "$version": {
           "source": [
             "json.streamSettings.hysteriaSettings.version",

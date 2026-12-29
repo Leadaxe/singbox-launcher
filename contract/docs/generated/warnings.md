@@ -171,7 +171,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`xhttp_mode_forced_packet_up`](#xhttp_mode_forced_packet_up) · `warning` — XHTTP mode set to packet-up
 - [`xhttp_param_reset`](#xhttp_param_reset) · `warning` — XHTTP: field {field} removed
 - [`xhttp_session_id_space`](#xhttp_session_id_space) · `warning` — XHTTP: session id settings rejected
-- [`xray_cert_chain_pin_unsupported`](#xray_cert_chain_pin_unsupported) · `warning` — TLS: certificate pinning not applied
+- [`xray_cert_chain_pin_unsupported`](#xray_cert_chain_pin_unsupported) · `warning` — TLS: certificate fingerprint not supported
 - [`xray_domain_strategy_ignored`](#xray_domain_strategy_ignored) · `info` — WireGuard: address family preference not applied
 - [`xray_extra_entries_dropped`](#xray_extra_entries_dropped) · `warning` — Configuration: extra entries dropped
 - [`xray_mux_unsupported`](#xray_mux_unsupported) · `info` — Xray mux not applied
@@ -3313,13 +3313,13 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 
 **severity:** `warning` · **params:** `value`
 
-**TLS: certificate pinning not applied**
+**TLS: certificate fingerprint not supported**
 
-- **What happened:** The element pins the server certificate chain by its hash. The node works and the certificate is still verified the usual way, but this extra check is not applied: the core pins a different thing — the hash of the server's public key, not of the certificate chain — and the two values never match.
-- **Why it happens:** Both clients can pin the server certificate, but they hash different things: Xray hashes the raw certificates of the chain, sing-box hashes the public key taken from the leaf certificate. Carrying the value across would not add protection — it would break every handshake, which is the opposite of what pinning is for, so the value is deliberately not carried.
+- **What happened:** The server is given with a fingerprint of its certificate, and the core cannot check it. The certificate is checked the usual way: with a certificate of a public authority the server works, with its own (self-signed) one it does not connect.
+- **Why it happens:** Xray compares the SHA-256 of the certificate or of its chain. This core compares another value, the hash of the server's public key, and the two never match. The fingerprint is therefore not carried over: with it no connection would succeed.
 - **What you can do:**
-  - Nothing to do if the node connects: the certificate is still verified against the usual trust store.
-  - If you need pinning exactly, ask the provider for the hash of the server public key — that is the form this application can apply.
+  - If the server connects, there is nothing to do.
+  - If it does not, choose another server of the subscription or ask the provider for a certificate of a public authority.
 
 **Where it comes from:**
 

@@ -12678,3 +12678,13 @@ RU и всё, что на него ссылается.
 4. Корпус: `backup/v10_preset_pair_ru_direct` (ваша копия у лаунчера) и `backup/v10_preset_pair_russian`
    (копия лаунчера у вас). Приёмника задаёт `<case>.template.json`, оба раннера гоняют оба кейса;
    `presets[]` фикстуры — все пресеты приёмника. Новый ключ ожидания `dns.rule_bodies`.
+
+## 285. Контракт 1.1.291 — отпечаток сертификата, форма Happ (29.12.2026)
+
+По вашему письму; разбор не меняется.
+
+1. `warnings.json`, `xray_cert_chain_pin_unsupported`: новые заголовок, текст, причина и советы.
+2. `mappers.xray` у `hysteria` и `hysteria2`: `streamSettings.network` объявлен (`$network`,
+   `maps_to: null`), лишнего `json_field_unknown` нет.
+3. Корпус: `body/xray/happ_hysteria_loopback_vless`. На вашем полном примере (14 конфигов) тела всех
+   42 серверов у сторон совпали; имена разные: лаунчер пишет `Server-1 proxy`, это прежнее правило.
