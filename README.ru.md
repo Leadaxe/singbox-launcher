@@ -183,7 +183,7 @@
 
 1. Со страницы [выпусков sing-box-lx](https://github.com/Leadaxe/sing-box-lx/releases) скачайте архив для своей системы: Windows — `windows-amd64.zip` (`windows-arm64.zip` на ARM, `windows-386-legacy-windows-7.zip` на Windows 7); macOS — `darwin-arm64.tar.gz` для Apple Silicon, `darwin-amd64.tar.gz` для Intel (`darwin-amd64-legacy-macos-10.13.tar.gz` на macOS старше 13); Linux — `linux-amd64.tar.gz` или `linux-arm64.tar.gz`. Ядро исходного sing-box не подойдёт.
 2. Нажмите **Стоп** и закройте лаунчер.
-3. Положите `sing-box` (на Windows `sing-box.exe`) и `libcronet.*`, если он есть в архиве, в папку `bin` данных лаунчера поверх прежних файлов:
+3. Положите `sing-box` (на Windows `sing-box.exe`), `libcronet.*` и, на Windows, `wintun.dll`, если они есть в архиве, в папку `bin` данных лаунчера поверх прежних файлов. С `1.15.0-lx.1-rc.16` TUN на Windows без `wintun.dll` рядом с ядром не запускается:
 
    | Система | Папка |
    |---|---|

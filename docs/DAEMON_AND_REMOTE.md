@@ -523,7 +523,9 @@ Terminal on this Mac with `ssh <target> '<command>'` (`-t` when the command need
 `sudo`; a non-root ssh user gets `sudo` added). The upload step is the only one that
 runs on this computer. A remote Windows machine gets copy-only commands for an elevated
 PowerShell; a remote macOS or Windows machine gets no upload/swap steps — the core is
-installed there with `lxd --service=install`. Dangerous steps (roll back, remove the
+installed there with `lxd --service=install`. On Windows run it from the unpacked archive:
+since core `1.15.0-lx.1-rc.16` the service takes `wintun.dll` from the folder of the exe,
+and without that file TUN does not start. Dangerous steps (roll back, remove the
 service, revoke a client, delete the state) are folded, labelled in red and confirmed.
 
 The same recipes, for when the launcher is not at hand:

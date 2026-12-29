@@ -179,7 +179,7 @@ The **Core** row offers two versions; the launcher was checked with these only. 
 
 1. From [sing-box-lx releases](https://github.com/Leadaxe/sing-box-lx/releases) download the archive for your system: Windows — `windows-amd64.zip` (`windows-arm64.zip` on ARM, `windows-386-legacy-windows-7.zip` on Windows 7); macOS — `darwin-arm64.tar.gz` for Apple Silicon, `darwin-amd64.tar.gz` for Intel (`darwin-amd64-legacy-macos-10.13.tar.gz` below macOS 13); Linux — `linux-amd64.tar.gz` or `linux-arm64.tar.gz`. A core of the original sing-box will not do.
 2. Press **Stop** and quit the launcher.
-3. Put `sing-box` (`sing-box.exe` on Windows) and `libcronet.*`, if the archive has it, into the `bin` folder of the launcher data, over the old files:
+3. Put `sing-box` (`sing-box.exe` on Windows), `libcronet.*` and, on Windows, `wintun.dll`, if the archive has them, into the `bin` folder of the launcher data, over the old files. Since `1.15.0-lx.1-rc.16` TUN on Windows does not start without `wintun.dll` next to the core:
 
    | System | Folder |
    |---|---|
