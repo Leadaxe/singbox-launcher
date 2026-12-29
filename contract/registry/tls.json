@@ -318,6 +318,7 @@
       "curve_preferences",
       "certificate",
       "certificate_path",
+      "certificate_sha256",
       "certificate_public_key_sha256",
       "client_certificate",
       "client_certificate_path",
@@ -543,6 +544,36 @@
         "desc_en": "Path to a file with the trusted certificate.",
         "desc_ru": "Путь к файлу с доверенным сертификатом.",
         "impl": "Конфликт с certificate_public_key_sha256 (common/tls/std_client.go)."
+      },
+      "certificate_sha256": {
+        "type": "string_array",
+        "item_pattern": "^[A-Za-z0-9+/]{43}=$",
+        "on_item_invalid": {
+          "action": "drop_item",
+          "code": "type_invalid"
+        },
+        "conflicts": [
+          {
+            "with": "tls.certificate",
+            "code": "field_conflict"
+          },
+          {
+            "with": "tls.certificate_path",
+            "code": "field_conflict"
+          }
+        ],
+        "on_invalid": {
+          "action": "drop",
+          "code": "type_invalid"
+        },
+        "forbidden_for": [
+          "naive"
+        ],
+        "code": "tls_field_unsupported_naive",
+        "min_core": "1.15.0-lx.1-rc.1",
+        "desc_en": "Fingerprints of the server certificate: SHA-256 of the whole certificate, base64. With a matching fingerprint the certificate is not checked against the trust store.",
+        "desc_ru": "Отпечатки сертификата сервера: SHA-256 всего сертификата, base64. Если отпечаток совпал, сертификат по списку доверенных не проверяется.",
+        "impl": "Контракт 1.1.291. Ядро 1.15 (option/tls.go OutboundTLSOptions.CertificateSHA256, []byte в base64, common/tls VerifyPinnedCertificate): сверяется SHA-256 DER ЛИСТОВОГО сертификата, совпадение с любым из списка принимается; insecure для этого не нужен. Отпечаток центра сертификации ядро не понимает (Xray понимает): такой сервер получит отказ. 32 байта — ровно 44 знака base64, это и судит item_pattern: hex, вписанный в тело как есть, не совпал бы никогда. Конфликт с certificate/certificate_path — отказ ядра, снимаются отпечатки, как у certificate_public_key_sha256. ГЕЙТ ВЕРСИИ: ядро 1.14 ключа не знает и отвергает весь конфиг, поэтому сборка снимает поле (min_core), в теле узла оно хранится всегда."
       },
       "certificate_public_key_sha256": {
         "type": "string_array",
@@ -1339,6 +1370,23 @@
         "impl": "ВЫНЕСЕНО из tls#uri отдельным блоком (SPEC 133): истину TLS у ссылки несёт `query.security` НЕ У ВСЕХ схем, подключающих блок. У vmess её несут `json.tls` (форма v2rayN) и `query.tls` (legacy), и написания у них свои — D133-16. Пока запись жила в общем блоке, vmess получал от неё `\"\": {tls.enabled: true}`, то есть TLS у КАЖДОГО узла без security, которого в его ссылке нет никогда: корпус видел лишний блок tls у tcp_no_tls, ws_tls и ещё шести кейсов. Та же ловушка, что у REALITY (QUIRKS Q133-47), и лечится тем же примитивом — разделением блока, а не условием внутри записи. security=none → блока tls НЕТ вовсе (не enabled:false): явный блок ронял ядра lx.5..lx.18 в SIGSEGV, SPEC 045. Выражается `sets` со значением null (G2): он СНИМАЕТ путь, а не «не пишет» — QUIRKS Q133-34. Пустой набор {} выражал бы «ничего не писать», и запись sni со своим default_from успевала бы написать tls.server_name в пустоту. Записи блока ниже стоят под when: {tls.enabled: true} — после снятия tls их условие ложно."
       }
     },
+    "uri_pin": {
+      "note": "Контракт 1.1.291. Отпечаток сертификата в ссылках Xray: pcs = pinnedPeerCertSha256. Отдельным блоком, потому что у hysteria и hysteria2 то же значение зовётся pinSHA256.",
+      "pcs": {
+        "source": "query.pcs",
+        "maps_to": "tls.certificate_sha256",
+        "list": {
+          "sep": ","
+        },
+        "normalize": "hex_sha256_base64",
+        "emit_normalize": "base64_hex",
+        "emit_as": "join",
+        "when": {
+          "tls.enabled": true
+        },
+        "impl": "Имя параметра — Xray: «\"pinnedPeerCertSha256\"(pcs)» (infra/conf/transport_security.go). Значение то же, что в JSON: hex через запятую. Ссылка наружу пишет hex без двоеточий."
+      }
+    },
     "uri_reality": {
       "note": "Записи REALITY, вынесенные ИЗ tls#uri отдельным блоком (19.09.2026). Причина: REALITY по ссылке разбирают не все схемы, подключающие tls#uri. Прежний рукописный путь строил блок reality ТОЛЬКО в vlessTLSFromNode; trojan и http шли через trojanTLSFromNode, где ветки pbk не было вовсе, и trojan.json прямо пишет: «REALITY у trojan-URI не разбирается ни одним проектом (pbk игнорируется; reality приезжает только через sing-box/Xray-импорт)». Лежав в общем блоке, записи отдавали REALITY и trojan, и http — корпус этого не ловил, потому что ни одна их фикстура pbk не несёт. Находка LxBox на сверке 1.1.15, пункт 1. Подключают vless и anytls (у последнего REALITY по ссылке есть: корпус uri/anytls/reality_pbk_sid).",
       "pbk": {
@@ -1551,11 +1599,20 @@
         },
         "impl": "option/tls.go OutboundECHOptions.Config (Listable[string]); enabled выводится записью, потому что ядро блок без него игнорирует. Сервер с обязательным ECH иначе даёт отказ."
       },
+      "pinnedPeerCertSha256": {
+        "source": "json.streamSettings.tlsSettings.pinnedPeerCertSha256",
+        "maps_to": "tls.certificate_sha256",
+        "list": {
+          "sep": ","
+        },
+        "normalize": "hex_sha256_base64",
+        "when": {
+          "tls.enabled": true
+        },
+        "impl": "Контракт 1.1.291. Xray (infra/conf/transport_security.go): hex через запятую, двоеточия снимаются, SHA-256 всего сертификата; то же хранит ядро 1.15 в tls.certificate_sha256, только в base64. Негодное значение остаётся как пришло и снимается правилом поля с кодом type_invalid. Прежний алиас с pinnedPeerCertificateChainSha256 был неверен: там хеш ЦЕПОЧКИ."
+      },
       "pinnedPeerCertificateChainSha256": {
-        "source": [
-          "json.streamSettings.tlsSettings.pinnedPeerCertificateChainSha256",
-          "json.streamSettings.tlsSettings.pinnedPeerCertSha256"
-        ],
+        "source": "json.streamSettings.tlsSettings.pinnedPeerCertificateChainSha256",
         "maps_to": null,
         "on_present": {
           "action": "note",
@@ -1564,7 +1621,7 @@
         "when": {
           "tls.enabled": true
         },
-        "impl": "НЕ МАППИТСЯ В certificate_public_key_sha256, и это не недосмотр: ПРООБРАЗ ХЕША РАЗНЫЙ. Ядро хеширует SPKI ЛИСТОВОГО сертификата (x509.MarshalPKIXPublicKey от leaf, затем sha256 — common/tls/std_client.go, VerifyPublicKeySHA256), Xray — сырой DER сертификатов ЦЕПОЧКИ. Значение, годное в Xray, в sing-box не совпадёт никогда, и перенос сломал бы рукопожатие у КАЖДОГО узла, который пин задал, — то есть дал бы ровно тот отказ, от которого пин защищает. Потеря объявлена кодом: MITM-защита ослаблена, и человек обязан это знать."
+        "impl": "НЕ МАППИТСЯ ни в certificate_sha256, ни в certificate_public_key_sha256: ПРООБРАЗ ХЕША РАЗНЫЙ. Ядро хеширует ЛИСТОВОЙ сертификат либо его открытый ключ, старое поле Xray — сертификаты ЦЕПОЧКИ. Значение не совпало бы никогда, и перенос сломал бы рукопожатие у КАЖДОГО такого узла. Потеря объявлена кодом."
       },
       "verifyPeerCertInNames": {
         "source": "json.streamSettings.tlsSettings.verifyPeerCertInNames",

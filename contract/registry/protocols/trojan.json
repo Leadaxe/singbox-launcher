@@ -324,6 +324,7 @@
       "include": [
         "transports#uri",
         "tls#uri",
+        "tls#uri_pin",
         "tls#uri_security",
         "dialer#uri"
       ],

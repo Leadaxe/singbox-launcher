@@ -180,6 +180,12 @@ The node body itself — the sing-box JSON kept in the launcher state. The path 
   - Type: listable_string
 - <a id="body-tls-certificate-path"></a>**`tls.certificate_path`** — Path to a file with the trusted certificate.
   - Type: string
+- <a id="body-tls-certificate-sha256"></a>**`tls.certificate_sha256`** — Fingerprints of the server certificate: SHA-256 of the whole certificate, base64. With a matching fingerprint the certificate is not checked against the trust store.
+  - Type: string_array
+  - Not applicable to `naive`: removed → [`tls_field_unsupported_naive`](../warnings.md#tls_field_unsupported_naive)
+  - Conflicts with: `tls.certificate`
+  - Conflicts with: `tls.certificate_path`
+  - Only written when: core ≥ `1.15.0-lx.1-rc.1`
 - <a id="body-tls-certificate-public-key-sha256"></a>**`tls.certificate_public_key_sha256`** — Pinned SHA-256 hashes of the server public key.
   - Type: string_array, format `base64`
   - Not applicable to `naive`: removed → [`tls_field_unsupported_naive`](../warnings.md#tls_field_unsupported_naive)
@@ -352,6 +358,7 @@ Every code that can be raised on a node of this scheme, including the ones comin
   - [`tls.max_version`](#body-tls-max-version) — not supported by `naive` → removed
   - [`tls.cipher_suites`](#body-tls-cipher-suites) — not supported by `naive` → removed
   - [`tls.curve_preferences`](#body-tls-curve-preferences) — not supported by `naive` → removed
+  - [`tls.certificate_sha256`](#body-tls-certificate-sha256) — not supported by `naive` → removed
   - [`tls.certificate_public_key_sha256`](#body-tls-certificate-public-key-sha256) — not supported by `naive` → removed
   - [`tls.client_certificate`](#body-tls-client-certificate) — not supported by `naive` → removed
   - [`tls.client_certificate_path`](#body-tls-client-certificate-path) — not supported by `naive` → removed
@@ -419,6 +426,7 @@ Every code that can be raised on a node of this scheme, including the ones comin
 - `stream_receive_window` — invalid value
 - `tls.alpn` — not supported by this protocol
 - `tls.certificate_public_key_sha256` — not supported by this protocol
+- `tls.certificate_sha256` — not supported by this protocol
 - `tls.cipher_suites` — not supported by this protocol
 - `tls.client_certificate_path` — not supported by this protocol
 - `tls.client_certificate` — not supported by this protocol

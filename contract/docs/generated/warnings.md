@@ -171,7 +171,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`xhttp_mode_forced_packet_up`](#xhttp_mode_forced_packet_up) · `warning` — XHTTP mode set to packet-up
 - [`xhttp_param_reset`](#xhttp_param_reset) · `warning` — XHTTP: field {field} removed
 - [`xhttp_session_id_space`](#xhttp_session_id_space) · `warning` — XHTTP: session id settings rejected
-- [`xray_cert_chain_pin_unsupported`](#xray_cert_chain_pin_unsupported) · `warning` — TLS: certificate pinning not applied
+- [`xray_cert_chain_pin_unsupported`](#xray_cert_chain_pin_unsupported) · `warning` — TLS: fingerprint of the certificate chain is not checked
 - [`xray_domain_strategy_ignored`](#xray_domain_strategy_ignored) · `info` — WireGuard: address family preference not applied
 - [`xray_extra_entries_dropped`](#xray_extra_entries_dropped) · `warning` — Configuration: extra entries dropped
 - [`xray_mux_unsupported`](#xray_mux_unsupported) · `info` — Xray mux not applied
@@ -975,6 +975,8 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`tls`](protocols/_tls.md)
   - [`certificate_public_key_sha256`](protocols/_tls.md#body-certificate-public-key-sha256) — conflicts with `tls.certificate_path` → removed
   - [`certificate_public_key_sha256`](protocols/_tls.md#body-certificate-public-key-sha256) — conflicts with `tls.certificate` → removed
+  - [`certificate_sha256`](protocols/_tls.md#body-certificate-sha256) — conflicts with `tls.certificate_path` → removed
+  - [`certificate_sha256`](protocols/_tls.md#body-certificate-sha256) — conflicts with `tls.certificate` → removed
   - [`disable_sni`](protocols/_tls.md#body-disable-sni) — conflicts with `tls.reality.enabled` → removed
   - [`ech.enabled`](protocols/_tls.md#body-ech-enabled) — conflicts with `tls.reality.enabled` → removed
   - [`reality.enabled`](protocols/_tls.md#body-reality-enabled) — conflicts with `tls.disable_sni` → removed
@@ -2678,6 +2680,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`tls`](protocols/_tls.md)
   - [`alpn`](protocols/_tls.md#body-alpn) — not supported by `naive`, `masque` → removed
   - [`certificate_public_key_sha256`](protocols/_tls.md#body-certificate-public-key-sha256) — not supported by `naive` → removed
+  - [`certificate_sha256`](protocols/_tls.md#body-certificate-sha256) — not supported by `naive` → removed
   - [`cipher_suites`](protocols/_tls.md#body-cipher-suites) — not supported by `naive` → removed
   - [`client_certificate`](protocols/_tls.md#body-client-certificate) — not supported by `naive` → removed
   - [`client_certificate_path`](protocols/_tls.md#body-client-certificate-path) — not supported by `naive` → removed
@@ -2975,6 +2978,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
   - [`system_interface_mtu`](protocols/tailscale.md#body-system-interface-mtu) — the value does not fit the field → removed
 - [`tls`](protocols/_tls.md)
   - [`certificate_public_key_sha256`](protocols/_tls.md#body-certificate-public-key-sha256) — the value does not fit the field → removed
+  - [`certificate_sha256`](protocols/_tls.md#body-certificate-sha256) — the value does not fit the field → removed
   - [`curve_preferences`](protocols/_tls.md#body-curve-preferences) — the value does not fit the field → removed
   - [`engine`](protocols/_tls.md#body-engine) — the value does not fit the field → removed
   - [`max_version`](protocols/_tls.md#body-max-version) — the value does not fit the field → removed
@@ -3313,13 +3317,13 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 
 **severity:** `warning` · **params:** `value`
 
-**TLS: certificate pinning not applied**
+**TLS: fingerprint of the certificate chain is not checked**
 
-- **What happened:** The element pins the server certificate chain by its hash. The node works and the certificate is still verified the usual way, but this extra check is not applied: the core pins a different thing — the hash of the server's public key, not of the certificate chain — and the two values never match.
-- **Why it happens:** Both clients can pin the server certificate, but they hash different things: Xray hashes the raw certificates of the chain, sing-box hashes the public key taken from the leaf certificate. Carrying the value across would not add protection — it would break every handshake, which is the opposite of what pinning is for, so the value is deliberately not carried.
+- **What happened:** The server is given with a fingerprint of its certificate chain, and the core cannot check it. The certificate is checked the usual way: with a certificate of a public authority the server works, with its own (self-signed) one it does not connect.
+- **Why it happens:** The core can check the fingerprint of the server certificate itself or of its public key. This is an older field of Xray, the hash of the whole chain: the values never match, so it is not carried over.
 - **What you can do:**
-  - Nothing to do if the node connects: the certificate is still verified against the usual trust store.
-  - If you need pinning exactly, ask the provider for the hash of the server public key — that is the form this application can apply.
+  - Nothing to do if the server connects.
+  - If it does not, choose another server of the subscription or ask the provider for the fingerprint of the certificate itself (pinnedPeerCertSha256).
 
 **Where it comes from:**
 

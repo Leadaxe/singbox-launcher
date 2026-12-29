@@ -444,6 +444,7 @@
       "include": [
         "transports#uri",
         "tls#uri",
+        "tls#uri_pin",
         "tls#uri_security",
         "tls#uri_reality",
         "dialer#uri"

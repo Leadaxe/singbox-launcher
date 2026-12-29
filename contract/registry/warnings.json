@@ -3478,21 +3478,21 @@
       "params": [
         "value"
       ],
-      "title_en": "TLS: certificate pinning not applied",
-      "title_ru": "TLS: пиннинг сертификата не применяется",
-      "text_en": "The element pins the server certificate chain by its hash. The node works and the certificate is still verified the usual way, but this extra check is not applied: the core pins a different thing — the hash of the server's public key, not of the certificate chain — and the two values never match.",
-      "text_ru": "Элемент закрепляет цепочку сертификатов сервера по её хешу. Узел работает, и сертификат по-прежнему проверяется обычным образом, но эта дополнительная проверка не применяется: ядро закрепляет другое — хеш открытого ключа сервера, а не цепочки сертификатов, — и одно значение никогда не совпадёт с другим.",
-      "cause_en": "Both clients can pin the server certificate, but they hash different things: Xray hashes the raw certificates of the chain, sing-box hashes the public key taken from the leaf certificate. Carrying the value across would not add protection — it would break every handshake, which is the opposite of what pinning is for, so the value is deliberately not carried.",
-      "cause_ru": "Закреплять сертификат сервера умеют оба клиента, но хешируют они РАЗНОЕ: Xray — сырые сертификаты цепочки, sing-box — открытый ключ из листового сертификата. Перенести значение как есть значило бы не усилить защиту, а сорвать каждое рукопожатие, то есть добиться обратного тому, ради чего пиннинг ставят, — поэтому значение сознательно не переносится.",
+      "title_en": "TLS: fingerprint of the certificate chain is not checked",
+      "title_ru": "TLS: отпечаток цепочки сертификатов не проверяется",
+      "text_en": "The server is given with a fingerprint of its certificate chain, and the core cannot check it. The certificate is checked the usual way: with a certificate of a public authority the server works, with its own (self-signed) one it does not connect.",
+      "text_ru": "Сервер задан с отпечатком цепочки сертификатов, а ядро такой отпечаток проверять не умеет. Сертификат проверяется обычным образом: с сертификатом публичного центра сервер работает, со своим (самоподписанным) — не подключится.",
+      "cause_en": "The core can check the fingerprint of the server certificate itself or of its public key. This is an older field of Xray, the hash of the whole chain: the values never match, so it is not carried over.",
+      "cause_ru": "Ядро умеет проверять отпечаток самого сертификата сервера или его открытого ключа. Здесь старое поле Xray — хеш всей цепочки: значения никогда не совпадут, поэтому оно не переносится.",
       "fix_en": [
-        "Nothing to do if the node connects: the certificate is still verified against the usual trust store.",
-        "If you need pinning exactly, ask the provider for the hash of the server public key — that is the form this application can apply."
+        "Nothing to do if the server connects.",
+        "If it does not, choose another server of the subscription or ask the provider for the fingerprint of the certificate itself (pinnedPeerCertSha256)."
       ],
       "fix_ru": [
-        "Если узел соединяется, делать ничего не нужно: сертификат по-прежнему проверяется обычным образом.",
-        "Если пиннинг нужен именно как проверка, попросите у провайдера хеш ОТКРЫТОГО КЛЮЧА сервера — эту форму приложение применить умеет."
+        "Если сервер подключается, делать ничего не нужно.",
+        "Если нет, выберите другой сервер подписки или попросите у провайдера отпечаток самого сертификата (pinnedPeerCertSha256)."
       ],
-      "desc": "tlsSettings.pinnedPeerCertificateChainSha256 (алиас pinnedPeerCertSha256) Xray-элемента. НЕ маппится в certificate_public_key_sha256: прообраз хеша РАЗНЫЙ — ядро хеширует SPKI ЛИСТОВОГО сертификата (common/tls/std_client.go:278 VerifyPublicKeySHA256: x509.MarshalPKIXPublicKey от leaf → sha256), Xray — сырой DER сертификатов ЦЕПОЧКИ. Значение, годное в Xray, в sing-box не совпадёт никогда, и перенос сломал бы рукопожатие у каждого узла с пином. Проверено по коду ядра, а не по имени поля (имена похожи, семантика нет).",
+      "desc": "tlsSettings.pinnedPeerCertificateChainSha256 Xray-элемента: хеш ЦЕПОЧКИ сертификатов. Ядро хеширует листовой сертификат (certificate_sha256) или его открытый ключ (certificate_public_key_sha256), поэтому значение не переносится. До контракта 1.1.291 сюда ошибочно попадал и pinnedPeerCertSha256 — хеш самого сертификата; он читается в certificate_sha256.",
       "dart": null,
       "go": "правило реестра contract/registry/tls.json blocks.xray.pinnedPeerCertificateChainSha256.on_present (note); исполнение — core/config/linkmap/exec.go:execState.applyEntry"
     },

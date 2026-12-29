@@ -1,0 +1,33 @@
+{
+  "outbounds": [
+    {
+      "type": "vless",
+      "tag": "pin",
+      "server": "example-1.com",
+      "server_port": 443,
+      "uuid": "00000000-0000-4000-8000-000000000001",
+      "tls": {
+        "enabled": true,
+        "server_name": "example-1.com",
+        "certificate_sha256": [
+          "q6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6s=",
+          "abababababababababababababababababababababababababababababababab"
+        ]
+      }
+    },
+    {
+      "type": "trojan",
+      "tag": "pin-ca",
+      "server": "example-1.com",
+      "server_port": 443,
+      "password": "pw",
+      "tls": {
+        "enabled": true,
+        "certificate_path": "/etc/ca.pem",
+        "certificate_sha256": [
+          "q6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6s="
+        ]
+      }
+    }
+  ]
+}

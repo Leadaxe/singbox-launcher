@@ -347,6 +347,12 @@ The node body itself — the sing-box JSON kept in the launcher state. The path 
   - Type: listable_string
 - <a id="body-tls-certificate-path"></a>**`tls.certificate_path`** — Path to a file with the trusted certificate.
   - Type: string
+- <a id="body-tls-certificate-sha256"></a>**`tls.certificate_sha256`** — Fingerprints of the server certificate: SHA-256 of the whole certificate, base64. With a matching fingerprint the certificate is not checked against the trust store.
+  - Type: string_array
+  - If invalid: removed → [`type_invalid`](../warnings.md#type_invalid)
+  - Conflicts with: `tls.certificate`
+  - Conflicts with: `tls.certificate_path`
+  - Only written when: core ≥ `1.15.0-lx.1-rc.1`
 - <a id="body-tls-certificate-public-key-sha256"></a>**`tls.certificate_public_key_sha256`** — Pinned SHA-256 hashes of the server public key.
   - Type: string_array, format `base64`
   - If invalid: removed → [`type_invalid`](../warnings.md#type_invalid)
@@ -717,6 +723,8 @@ Every code that can be raised on a node of this scheme, including the ones comin
   - [`tls.fragment`](#body-tls-fragment) — conflicts with `detour` → removed
 - [`field_conflict`](../warnings.md#field_conflict)
   - [`tls.disable_sni`](#body-tls-disable-sni) — conflicts with `tls.reality.enabled` → removed
+  - [`tls.certificate_sha256`](#body-tls-certificate-sha256) — conflicts with `tls.certificate` → removed
+  - [`tls.certificate_sha256`](#body-tls-certificate-sha256) — conflicts with `tls.certificate_path` → removed
   - [`tls.certificate_public_key_sha256`](#body-tls-certificate-public-key-sha256) — conflicts with `tls.certificate` → removed
   - [`tls.certificate_public_key_sha256`](#body-tls-certificate-public-key-sha256) — conflicts with `tls.certificate_path` → removed
   - [`tls.spoof`](#body-tls-spoof) — conflicts with `tls.reality.enabled` → removed
@@ -773,6 +781,7 @@ Every code that can be raised on a node of this scheme, including the ones comin
   - [`tls.min_version`](#body-tls-min-version) — the value does not fit the field → removed
   - [`tls.max_version`](#body-tls-max-version) — the value does not fit the field → removed
   - [`tls.curve_preferences`](#body-tls-curve-preferences) — the value does not fit the field → removed
+  - [`tls.certificate_sha256`](#body-tls-certificate-sha256) — the value does not fit the field → removed
   - [`tls.certificate_public_key_sha256`](#body-tls-certificate-public-key-sha256) — the value does not fit the field → removed
   - [`tls.spoof`](#body-tls-spoof) — the value does not fit the field → removed
   - [`tls.spoof_method`](#body-tls-spoof-method) — the value does not fit the field → removed
@@ -872,6 +881,8 @@ Every code that can be raised on a node of this scheme, including the ones comin
 - `packet_encoding` — invalid value
 - `tls.certificate_public_key_sha256` — conflicts with another field of the same node
 - `tls.certificate_public_key_sha256` — invalid value
+- `tls.certificate_sha256` — conflicts with another field of the same node
+- `tls.certificate_sha256` — invalid value
 - `tls.client_certificate` — conflicts with another field of the same node
 - `tls.client_key` — conflicts with another field of the same node
 - `tls.curve_preferences` — invalid value
@@ -922,6 +933,7 @@ Every code that can be raised on a node of this scheme, including the ones comin
 
 **Left out when the running core is too old**
 
+- `tls.certificate_sha256` — needs core ≥ `1.15.0-lx.1-rc.1`
 - `tls.kernel_rx` — needs OS `linux`
 - `tls.kernel_tx` — needs OS `linux`
 - `tls.reality.client_version` — needs core ≥ `1.14.9-lx.54`, lx fork only

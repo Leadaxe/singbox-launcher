@@ -1,0 +1,35 @@
+{
+  "nodes": [
+    {
+      "entry": {
+        "server": "example-1.com",
+        "server_port": 443,
+        "tls": {
+          "certificate_sha256": [
+            "q6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6s=",
+            "zc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc0="
+          ],
+          "enabled": true,
+          "server_name": "example-1.com",
+          "utls": {
+            "enabled": true,
+            "fingerprint": "chrome"
+          }
+        },
+        "type": "vless",
+        "uuid": "00000000-0000-4000-8000-000000000001"
+      },
+      "kind": "outbound",
+      "label": "Pin",
+      "scheme": "vless",
+      "warnings": [
+        {
+          "code": "type_invalid",
+          "path": "tls.certificate_sha256[2]",
+          "value": "zz"
+        }
+      ]
+    }
+  ],
+  "v": 1
+}

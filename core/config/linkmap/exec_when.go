@@ -182,7 +182,8 @@ func matchCondition(got interface{}, present bool, want interface{}) bool {
 	return false
 }
 
-// whenOperator — операторы условия: in / not_in / present / absent / lt / gt.
+// whenOperator — операторы условия: in / not_in / matches / not_matches /
+// present / absent / lt / gt.
 func whenOperator(got interface{}, present bool, spec map[string]interface{}) bool {
 	if list, ok := spec["in"].([]interface{}); ok {
 		if !present {
@@ -201,6 +202,10 @@ func whenOperator(got interface{}, present bool, spec map[string]interface{}) bo
 	if re, ok := spec["matches"].(string); ok {
 		rx, err := compileShared(re)
 		return present && err == nil && rx.MatchString(toString(got))
+	}
+	if re, ok := spec["not_matches"].(string); ok {
+		rx, err := compileShared(re)
+		return present && err == nil && !rx.MatchString(toString(got))
 	}
 	if v, ok := spec["present"].(bool); ok {
 		return present == v

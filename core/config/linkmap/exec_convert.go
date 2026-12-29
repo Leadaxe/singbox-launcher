@@ -4,6 +4,9 @@ package linkmap
 // normalize, percent-декодирование, числа.
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
 	"net"
 	"net/netip"
 	"sort"
@@ -521,6 +524,14 @@ func normalizeValue(kind, v string) string {
 	case "hex_compact":
 		// Отпечаток без двоеточий, нижним регистром.
 		return strings.ToLower(strings.ReplaceAll(strings.TrimSpace(v), ":", ""))
+	case "hex_sha256_base64":
+		// SHA-256 в hex (двоеточия допустимы) → base64. Прочее остаётся как
+		// пришло: годность судит правило поля тела.
+		raw, err := hex.DecodeString(strings.ReplaceAll(strings.TrimSpace(v), ":", ""))
+		if err != nil || len(raw) != sha256.Size {
+			return v
+		}
+		return base64.StdEncoding.EncodeToString(raw)
 	case "cidr_netmask":
 		return cidrFromNetmask(v)
 	case "cidr_ifconfig":
