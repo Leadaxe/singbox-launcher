@@ -2472,6 +2472,21 @@
   "Building the config…": {
     "value": "Конфиг собирается…"
   },
+  "Listen port": {
+    "value": "Порт для входящих"
+  },
+  "For a peer that connects to this device: Server and Port may be empty": {
+    "value": "Для пира, который сам подключается к этому устройству: «Сервер» и «Порт» можно не заполнять"
+  },
+  "Updating rule sets…": {
+    "value": "Наборы правил обновляются…"
+  },
+  "Sending rule sets… %d of %d": {
+    "value": "Наборы правил отправляются… %d из %d"
+  },
+  "Applying the config…": {
+    "value": "Конфиг применяется…"
+  },
   "The core on this machine was changed. Press Deploy: the config will be written for %s.": {
     "value": "Ядро на этой машине сменили. Нажмите Deploy: конфиг запишется под %s."
   },

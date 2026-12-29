@@ -1119,6 +1119,11 @@
           "source": "ini.Peer.Endpoint",
           "selector": true,
           "required": true,
+          "required_unless": {
+            "source": [
+              "ini.Interface.ListenPort"
+            ]
+          },
           "extract": {
             "re": "^(?:\\[(?P<h6>[^\\]]+)\\](?::(?P<p6>\\d+))?|(?P<h>[^:]+):(?P<p>\\d+))$",
             "into": {
@@ -2116,6 +2121,9 @@
             "core_rejects": true
           }
         ],
+        "form": {
+          "block": "advanced"
+        },
         "desc_en": "Local UDP port the tunnel listens on.",
         "desc_ru": "Локальный порт UDP, который слушает туннель.",
         "impl": "Конфликт с detour — «`listen_port` is conflict with `detour`» (protocol/wireguard/endpoint.go NewEndpoint), отказ старта всего конфига. detour — managed-поле, его пишет сборка после санитайзера: связь проверяется по готовому телу сразу после проставления detour, уступает listen_port с кодом detour_with_listen_port (контракт 1.1.65; Go — core/config/nodelink_resolve.go:yieldToBuildDetour)."
@@ -2155,7 +2163,12 @@
               },
               "form": {
                 "block": "connection",
-                "required": true
+                "required": true,
+                "required_unless": {
+                  "set": [
+                    "listen_port"
+                  ]
+                }
               },
               "desc_en": "Peer endpoint address.",
               "desc_ru": "Адрес точки подключения пира.",
@@ -2179,7 +2192,12 @@
               },
               "form": {
                 "block": "connection",
-                "required": true
+                "required": true,
+                "required_unless": {
+                  "set": [
+                    "listen_port"
+                  ]
+                }
               },
               "desc_en": "Peer endpoint port.",
               "desc_ru": "Порт точки подключения пира.",

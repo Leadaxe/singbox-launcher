@@ -430,6 +430,15 @@
         "required": {
           "type": "boolean"
         },
+        "required_unless": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["source"],
+          "properties": {
+            "source": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "Источники входа: задан любой — запись не обязательна." }
+          },
+          "description": "Контракт 1.1.294: когда обязательность записи снимается. Судит вход, до тела; остальное решает правило поля тела."
+        },
         "selector": {
           "type": "boolean",
           "description": "Параметр первого прохода: его значение строит тело, по которому дальше проверяется when у зависимых."

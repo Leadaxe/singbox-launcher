@@ -237,6 +237,7 @@ The node body itself — the sing-box JSON kept in the launcher state. The path 
   - Set by link parameter: [`listenport`](#link-proto-listenport)
   - If invalid: removed → [`type_invalid`](../warnings.md#type_invalid)
   - Conflicts with: `detour`
+  - Form: block `advanced`
 - <a id="body-peers"></a>**`peers`** — List of WireGuard peers.
   - Type: array
   - Required: the node is dropped without it
@@ -245,12 +246,12 @@ The node body itself — the sing-box JSON kept in the launcher state. The path 
   - Type: string, format `host`
   - Required: the node is dropped without it
   - If invalid: node dropped → [`field_missing`](../warnings.md#field_missing)
-  - Form: block `connection`, required
+  - Form: block `connection`, required unless any of `listen_port` is set
 - <a id="body-peers-port"></a>**`peers.port`** — Peer endpoint port.
   - Type: uint16, format `port`, `1–65535`
   - Required: the node is dropped without it
   - If invalid: node dropped → [`port_invalid`](../warnings.md#port_invalid)
-  - Form: block `connection`, required
+  - Form: block `connection`, required unless any of `listen_port` is set
 - <a id="body-peers-public-key"></a>**`peers.public_key`** — Peer public key.
   - Type: string, format `base64_32`, normalized: `base64_std`
   - Required: the node is dropped without it

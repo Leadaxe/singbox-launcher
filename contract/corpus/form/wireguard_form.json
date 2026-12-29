@@ -22,11 +22,53 @@
       },
       "expect": {
         "visible": [
-          "mtu", "address", "private_key", "peers", "peers.0.address", "peers.0.port", "peers.0.public_key",
+          "mtu", "address", "private_key", "listen_port", "peers", "peers.0.address", "peers.0.port", "peers.0.public_key",
           "peers.0.pre_shared_key", "peers.0.allowed_ips", "peers.0.persistent_keepalive_interval", "jc",
           "jmin", "jmax", "s1", "s2", "s3", "s4", "h1", "h2", "h3", "h4", "i1", "i2", "i3", "i4", "i5"
         ],
         "required": ["address", "private_key", "peers.0.address", "peers.0.port", "peers.0.public_key"],
+        "missing": [],
+        "choices": {},
+        "out_of_range": []
+      }
+    },
+    {
+      "name": "incoming_peer",
+      "comment": "Входящий пир (контракт 1.1.294): задан listen_port, поэтому адрес и порт пира форма не требует.",
+      "body": {
+        "address": ["10.0.0.1/32"],
+        "private_key": "k",
+        "listen_port": 51820,
+        "peers": [{ "public_key": "pk" }]
+      },
+      "expect": {
+        "visible": [
+          "mtu", "address", "private_key", "listen_port", "peers", "peers.0.address", "peers.0.port", "peers.0.public_key",
+          "peers.0.pre_shared_key", "peers.0.allowed_ips", "peers.0.persistent_keepalive_interval", "jc",
+          "jmin", "jmax", "s1", "s2", "s3", "s4", "h1", "h2", "h3", "h4", "i1", "i2", "i3", "i4", "i5"
+        ],
+        "required": ["address", "private_key", "peers.0.public_key"],
+        "missing": [],
+        "choices": {},
+        "out_of_range": []
+      }
+    },
+    {
+      "name": "listen_port_and_address",
+      "comment": "listen_port задан вместе с адресом: форма порт не требует, но без него тело не пройдёт санитайзер (required_unless {absent: [address]} у самого поля).",
+      "body": {
+        "address": ["10.0.0.1/32"],
+        "private_key": "k",
+        "listen_port": 51820,
+        "peers": [{ "address": "w.example.com", "public_key": "pk" }]
+      },
+      "expect": {
+        "visible": [
+          "mtu", "address", "private_key", "listen_port", "peers", "peers.0.address", "peers.0.port", "peers.0.public_key",
+          "peers.0.pre_shared_key", "peers.0.allowed_ips", "peers.0.persistent_keepalive_interval", "jc",
+          "jmin", "jmax", "s1", "s2", "s3", "s4", "h1", "h2", "h3", "h4", "i1", "i2", "i3", "i4", "i5"
+        ],
+        "required": ["address", "private_key", "peers.0.public_key"],
         "missing": [],
         "choices": {},
         "out_of_range": []
@@ -38,7 +80,7 @@
       "body": {},
       "expect": {
         "visible": [
-          "mtu", "address", "private_key", "peers", "peers.0.address", "peers.0.port", "peers.0.public_key",
+          "mtu", "address", "private_key", "listen_port", "peers", "peers.0.address", "peers.0.port", "peers.0.public_key",
           "peers.0.pre_shared_key", "peers.0.allowed_ips", "peers.0.persistent_keepalive_interval", "jc",
           "jmin", "jmax", "s1", "s2", "s3", "s4", "h1", "h2", "h3", "h4", "i1", "i2", "i3", "i4", "i5"
         ],
@@ -67,7 +109,7 @@
       },
       "expect": {
         "visible": [
-          "mtu", "address", "private_key", "peers", "peers.0.address", "peers.0.port", "peers.0.public_key",
+          "mtu", "address", "private_key", "listen_port", "peers", "peers.0.address", "peers.0.port", "peers.0.public_key",
           "peers.0.pre_shared_key", "peers.0.allowed_ips", "peers.0.persistent_keepalive_interval", "jc",
           "jmin", "jmax", "s1", "s2", "s3", "s4", "h1", "h2", "h3", "h4", "i1", "i2", "i3", "i4", "i5"
         ],

@@ -126,7 +126,7 @@
         "peers[].public_key": {
           "en": "Peer public key is missing",
           "ru": "Не указан открытый ключ пира"
-        }
+        }, "peers[].address": {"en": "Peer address is missing, and no listen port is set", "ru": "Не указан адрес пира, и не задан listen_port"}
       },
       "text_en": "The entry has no {field}, although the protocol requires it. The node was dropped, because the core rejects such an entry and would refuse to start the whole config.",
       "text_ru": "В записи нет поля {field}, хотя протокол его требует. Узел отброшен: ядро отвергает такую запись и не запустит весь конфиг.",

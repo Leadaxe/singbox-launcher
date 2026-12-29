@@ -1,0 +1,15 @@
+# Два [Peer] при ListenPort: первый подключается сам (Endpoint нет), ко второму
+# подключается узел. Остаются оба.
+[Interface]
+PrivateKey = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaA=
+Address = 10.99.2.1/32
+ListenPort = 51822
+
+[Peer]
+PublicKey = bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbA=
+AllowedIPs = 10.99.2.2/32
+
+[Peer]
+PublicKey = ccccccccccccccccccccccccccccccccccccccccccA=
+Endpoint = out.example.com:51820
+AllowedIPs = 0.0.0.0/0

@@ -12726,3 +12726,21 @@ RU и всё, что на него ссылается.
    его не знает, — при сборке и при смене ядра. У `tls.certificate_sha256` — `["tls.insecure"]`.
 2. Тело узла, ссылка и корпус не меняются. `insecure` без отпечатка не трогается.
 3. У L×Box ядро 1.15, поле не снимается: исполнять атрибут не нужно, достаточно его не отвергать.
+
+## 288. Контракт 1.1.294 — WireGuard без адреса пира в форме и в `.conf` (30.12.2026)
+
+Решение владельца 30.12.2026: без адреса пира можно обойтись, если задан `listen_port`. Тело sing-box
+так и работало с 1.1.110, а форма всегда требовала адрес и порт, и `.conf` без `Endpoint` отвергался.
+
+1. `body.fields.peers.items.fields.address.form` и `.port.form` получили
+   `required_unless {set: [listen_port]}`. Адрес без порта по-прежнему отвергает правило самого поля.
+2. `listen_port` теперь поле формы, блок `advanced`.
+3. Новый атрибут записи маппера `required_unless {source: [...]}`: задан любой из источников входа —
+   `required` записи снят. У `endpoint` формы `.conf` — `ini.Interface.ListenPort`. Действует и на
+   отдельный `[Peer]` файла с несколькими пирами (`ini_dialect … on_drop`).
+4. Без `ListenPort` всё прежнее: `[Peer]` без `Endpoint` — отказ с причиной. Название отказа
+   `field_missing` для `peers[].address` своё: «Не указан адрес пира, и не задан listen_port».
+5. Корпус: `form/wireguard_form` (+2 случая, `listen_port` в видимых), `body/wgconf/ini_incoming_peer`,
+   `body/wgconf/ini_incoming_and_outgoing_peers`.
+
+Что сделать L×Box: синк; исполнить `required_unless {source}` в маппере; подпись поля `listen_port` в форме.

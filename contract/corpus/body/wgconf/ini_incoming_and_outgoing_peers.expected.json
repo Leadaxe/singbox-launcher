@@ -1,0 +1,42 @@
+{
+  "meta": {
+    "body_kind": "wgconf"
+  },
+  "nodes": [
+    {
+      "entry": {
+        "address": [
+          "10.99.2.1/32"
+        ],
+        "listen_port": 51822,
+        "peers": [
+          {
+            "allowed_ips": [
+              "10.99.2.2/32"
+            ],
+            "public_key": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbA="
+          },
+          {
+            "address": "out.example.com",
+            "allowed_ips": [
+              "0.0.0.0/0"
+            ],
+            "port": 51820,
+            "public_key": "ccccccccccccccccccccccccccccccccccccccccccA="
+          }
+        ],
+        "private_key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaA=",
+        "type": "wireguard"
+      },
+      "kind": "endpoint",
+      "scheme": "wireguard",
+      "warnings": [
+        {
+          "code": "wg_peer_incoming",
+          "path": "peers[0].address"
+        }
+      ]
+    }
+  ],
+  "v": 1
+}

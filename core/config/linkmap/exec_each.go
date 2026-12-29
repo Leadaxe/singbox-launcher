@@ -52,7 +52,7 @@ func execEach(plan *Plan, space *Space, form registry.Form, bodyType string, tra
 	for i, inst := range instances {
 		index := strconv.Itoa(i + 1)
 		path := section + "." + index
-		if missing := missingINIKeys(plan, form, section, inst); len(missing) > 0 {
+		if missing := missingINIKeys(plan, space, form, section, inst); len(missing) > 0 {
 			if rule.OnDrop != nil && rule.OnDrop.Code != "" {
 				drops = append(drops, Note{Code: rule.OnDrop.Code, Path: path, Params: map[string]string{
 					"index": index, "missing": strings.Join(missing, ", "),
@@ -109,14 +109,14 @@ func execEach(plan *Plan, space *Space, form registry.Form, bodyType string, tra
 // Обязательной считается запись с `required`, все источники которой —
 // ключи этой секции (`ini.<Секция>.<Ключ>`): только о таких экземпляр
 // судит сам. Имена — как их пишет реестр, в алфавитном порядке.
-func missingINIKeys(plan *Plan, form registry.Form, section string, inst map[string]string) []string {
+func missingINIKeys(plan *Plan, space *Space, form registry.Form, section string, inst map[string]string) []string {
 	prefix := "ini." + section + "."
 	var missing []string
 	seen := map[string]bool{}
 	for _, list := range [][]Entry{plan.Selectors, plan.Rest} {
 		for i := range list {
 			p := list[i].Param
-			if p == nil || !p.Required {
+			if p == nil || !paramRequired(p, space) {
 				continue
 			}
 			srcs := p.Source.ForForm(form.ID)

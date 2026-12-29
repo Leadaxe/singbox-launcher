@@ -1022,6 +1022,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 **Required field {field} is missing**
 
 - `password` — Password is missing
+- `peers[].address` — Peer address is missing, and no listen port is set
 - `peers[].public_key` — Peer public key is missing
 - `private_key` — Private key is missing
 - `server` — Server address is missing
