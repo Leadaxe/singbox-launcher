@@ -60,6 +60,8 @@ type addressPage struct {
 
 	runStop context.CancelFunc
 	closed  bool
+	// folds — этапы, которые человек раскрыл или свернул в показанном прогоне.
+	folds map[int]bool
 }
 
 // diagDepths — глубина проверки по порядку списка.
@@ -194,6 +196,7 @@ func (p *addressPage) edited() {
 }
 
 func (p *addressPage) clearResults() {
+	p.folds = nil
 	setDiagError(p.errL, "")
 	if p.savedL.Visible() {
 		p.savedL.Hide()
