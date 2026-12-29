@@ -6,6 +6,7 @@
 ### Highlights
 - Subscription settings: the list of ready-made User-Agent values now has `Happ/4.13.0` instead of `Happ/3.3.6`. A value already saved for a subscription does not change.
 - A new Direction with both `direct-out` and `block-out` starts with `block-out`: its traffic is blocked until you choose a server. Before, it went directly. A default server and auto-select still come first. Directions you already have and those of the template do not change.
+- **New ready-made rule: China internet segment.** Chinese sites, the Chinese servers of Microsoft, Apple and games, and Chinese IP ranges go directly, and a Chinese DNS server resolves these sites: AliDNS or DNSPod. Off until you turn it on in the rules. The same rule is in L×Box, a backup carries it over. Suggested by Cultsonfire.
 - Subscriptions and pasted configs in the new Xray form are read: the address, the port and the keys stand right in `settings`, without `vnext` and `servers`; current Xray knows only this form. Before, such a subscription gave 0 servers with `empty server address`.
 - A subscription that answered with servers the launcher could not read no longer says `empty body` in the error window.
 - Linux: TUN starts on Debian and other systems where `getcap` is not in the `PATH` of a usual user. Before, the launcher asked for `setcap` again and again and did not connect ([#184](https://github.com/Leadaxe/singbox-launcher/issues/184)).
@@ -29,14 +30,16 @@
 - Two Tailscale servers with one state folder are a config error now.
 
 ### Technical / Internal
+- Contract 1.1.285: preset `cn-direct` in both apps.
 - Contract 1.1.284: titles of `field_missing` by field.
 - Contract 1.1.283: the flat form of Xray outbounds; `experiments` of VMess reaches `authenticated_length`.
-- Contract 1.1.282: `prefer_block` of a Direction. Preset `cn-direct` of L×Box is in the registry (1.1.281).
+- Contract 1.1.282: `prefer_block` of a Direction.
 
 ## RU
 ### Основное
 - Настройки подписки: в списке готовых User-Agent теперь `Happ/4.13.0` вместо `Happ/3.3.6`. Значение, уже сохранённое у подписки, не меняется.
 - Новое Направление, где есть и `direct-out`, и `block-out`, начинает с `block-out`: его трафик блокируется, пока вы не выберете сервер. Раньше он шёл напрямую. Сервер по умолчанию и автовыбор по-прежнему важнее. Уже созданные Направления и Направления шаблона не меняются.
+- **Новое готовое правило China internet segment.** Китайские сайты, китайские серверы Microsoft, Apple и игр и китайские диапазоны IP идут напрямую, а имена этих сайтов определяет китайский DNS-сервер: AliDNS или DNSPod. Выключено, пока вы не включите его в правилах. Такое же есть в L×Box, резервная копия его переносит. Предложил Cultsonfire.
 - Читаются подписки и вставленные конфиги в новой записи Xray: адрес, порт и ключи стоят прямо в `settings`, без `vnext` и `servers`; нынешний Xray знает только её. Раньше такая подписка давала 0 серверов с ошибкой `empty server address`.
 - Если подписка прислала серверы, которые лаунчер не смог прочесть, окно ошибки больше не говорит `empty body`.
 - Linux: TUN запускается на Debian и в других системах, где у обычного пользователя нет `getcap` в `PATH`. Раньше лаунчер снова и снова просил `setcap` и не подключался ([#184](https://github.com/Leadaxe/singbox-launcher/issues/184)).
@@ -60,6 +63,7 @@
 - Два сервера Tailscale с одной папкой состояния — теперь ошибка конфига.
 
 ### Техническое / Внутреннее
+- Контракт 1.1.285: пресет `cn-direct` в обоих приложениях.
 - Контракт 1.1.284: заголовки `field_missing` по полям.
 - Контракт 1.1.283: плоская запись outbound'ов Xray; `experiments` у VMess доходит до `authenticated_length`.
-- Контракт 1.1.282: `prefer_block` у Направления. Пресет `cn-direct` из L×Box — в реестре (1.1.281).
+- Контракт 1.1.282: `prefer_block` у Направления.

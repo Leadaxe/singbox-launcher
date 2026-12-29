@@ -253,6 +253,7 @@ singbox-launcher -autostart=on  # Windows: запуск при входе в с�
 | Russian domains & IPs | выкл. | `.ru`/`.su`/`.рф`, российские сервисы и их CDN, российские диапазоны IP → `direct-out`, имена резолвятся через Яндекс DNS. Для схемы «Россия напрямую, остальное через VPN» |
 | Russia-only services | выкл. | Короткий список сервисов, которые работают только с российского адреса (`geosite-ru-available-only-inside`) → группа `ru VPN 🇷🇺` (напрямую или через российский узел, если он есть) |
 | Russian blocked resources | выкл. | Диапазоны IP ресурсов, заблокированных в России → `proxy-out`. Для обратной схемы: поставьте **Направление по умолчанию** `direct-out`, и через VPN пойдут только заблокированные ресурсы |
+| China internet segment | выкл. | Китайские сайты, китайские серверы Microsoft, Apple и игр, китайские диапазоны IP → `direct-out`. Имена этих сайтов резолвит китайский DNS-сервер, AliDNS или DNSPod, запросы к нему идут напрямую |
 | Israel-specific sites · AI services · Messengers | выкл. | Израильские IP; Claude, ChatGPT, Perplexity, Gemini; Telegram, WhatsApp, Discord, Signal, Zoom (домены и программы) → `proxy-out` |
 | Games | выкл. | Домены игровых сервисов (`geosite-category-games`) → `direct-out` |
 | Gaming ports | выкл. | Популярные игровые порты и диапазон Steam 27000–27100, TCP и UDP → `direct-out` |
