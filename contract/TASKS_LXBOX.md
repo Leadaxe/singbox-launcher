@@ -12654,5 +12654,8 @@ TCP и не соединялся.
 7. Корпус: `uri/vless/headertype_http_plain_kept`, `headertype_http_lists`, `headertype_http_bare`,
    `headertype_other_dropped`, `type_http_no_tls`, `uri/trojan/headertype_http_plain_kept`,
    `headertype_http_default_tls_dropped`, `uri/vmess/tcp_type_http_kept`, `tcp_type_http_tls_dropped`,
-   `tcp_type_other_kept`, `body/xray/header_http_plain`. Ожидания `uri/vless/raw_headertype_http` и
+   `tcp_type_other_kept`, `no_net_type_http_kept`, `empty_net_type_http_kept`, `body/xray/header_http_plain`. Ожидания `uri/vless/raw_headertype_http` и
    `body/xray/raw_header_http` (было `raw_header_http_dropped`) сменились: узлы собираются.
+8. Порога ядра нет. Живьём проверены lx.63 и rc.16. По исходникам путь без TLS (`dialHTTP` в
+   `transport/v2rayhttp/client.go`) от v1.13.13-lx.1 до текущего ядра тот же: запрос HTTP/1.1 с
+   `method` тела, без него PUT. Разница одна: адрес IPv6 в Host, взятый от сервера, раньше шёл без скобок.
