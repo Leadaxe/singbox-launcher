@@ -63,10 +63,10 @@ def body(version, notes, prerelease=False):
         "\n[How to install](%s/blob/%s/README.md#installation) · [checksums](%s/checksums.txt)\n" % (REPO, version, files),
     ]
     if main:
-        out.append("## 🇬🇧 English\n\n%s\n" % main)
+        out.append("## 🇬🇧 English\n\n### What is new\n\n%s\n" % main)
     if rest:
         out.append(folded("All changes", small(rest)))
-    out.append(folded("Русский", "## 🇷🇺 Русский\n\n" + small(ru)))
+    out.append(folded("На русском", "## 🇷🇺 Русский\n\n### Что нового\n\n" + small(ru)))
     return "\n".join(out)
 
 
