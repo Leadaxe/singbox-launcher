@@ -6,6 +6,12 @@ changes in English, everything else folded.
 
 The notes have `## EN` and `## RU`. What stands in `## EN` before its first `###`
 is seen at once, the rest of it and the whole of `## RU` are under <details>.
+
+The support bot makes its post from this page (lxbox-support-bot, src/releases.ts):
+under a heading `English` or `Русский` it takes the bold beginnings of the first
+five items, 12 to 160 signs each. So the lines before the first `###` begin with a
+bold sentence, and the headings of the folded part are small (h5): the bot takes
+one item from every section it sees.
 """
 import re
 import sys
@@ -20,6 +26,10 @@ def section(notes, name):
 
 def folded(title, text):
     return "<details>\n<summary><b>%s</b></summary>\n\n%s\n\n</details>\n" % (title, text)
+
+
+def small(text):
+    return re.sub(r"^###(?= )", "#####", text, flags=re.M)
 
 
 def body(version, notes, prerelease=False):
@@ -53,10 +63,10 @@ def body(version, notes, prerelease=False):
         "\n[How to install](%s/blob/%s/README.md#installation) · [checksums](%s/checksums.txt)\n" % (REPO, version, files),
     ]
     if main:
-        out.append("## What is new\n\n%s\n" % main)
+        out.append("## 🇬🇧 English\n\n%s\n" % main)
     if rest:
-        out.append(folded("All changes", rest))
-    out.append(folded("На русском", ru))
+        out.append(folded("All changes", small(rest)))
+    out.append(folded("Русский", "## 🇷🇺 Русский\n\n" + small(ru)))
     return "\n".join(out)
 
 
