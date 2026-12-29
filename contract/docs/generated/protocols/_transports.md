@@ -262,8 +262,9 @@ Discriminator: `type` — `http`, `ws`, `quic`, `grpc`, `httpupgrade`, `xhttp`
 - <a id="body-xhttp-headers"></a>**`xhttp.headers`** — Extra HTTP headers sent with each request.
   - Type: object
 - <a id="body-xhttp-x-padding-bytes"></a>**`xhttp.x_padding_bytes`** — Size range of the padding block.
-  - Type: string
+  - Type: string, must match `^\s*0*(?:[0-9]{1,4}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])(?:\s*-\s*0*(?:[0-9]{1,4}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?\s*$`
   - Default: `100-1000`
+  - If invalid: removed → [`xhttp_range_invalid`](../warnings.md#xhttp_range_invalid)
 - <a id="body-xhttp-no-grpc-header"></a>**`xhttp.no_grpc_header`** — Omit the fake gRPC header.
   - Type: bool
   - Default: `false`
@@ -301,12 +302,13 @@ Discriminator: `type` — `http`, `ws`, `quic`, `grpc`, `httpupgrade`, `xhttp`
 - <a id="body-xhttp-seq-key"></a>**`xhttp.seq_key`** — Name of the sequence number key.
   - Type: string
   - Default: `X-Seq`
+- <a id="body-xhttp-session-length"></a>**`xhttp.session_length`** — Length range of the session id.
+  - Type: string, must match `^\s*0*(?:[0-9]{1,3}|10[01][0-9]|102[0-4])(?:\s*-\s*0*(?:[0-9]{1,3}|10[01][0-9]|102[0-4]))?\s*$`
+  - If invalid: removed → [`xhttp_range_invalid`](../warnings.md#xhttp_range_invalid)
+  - Meaningless without: `transport.session_table`
 - <a id="body-xhttp-session-table"></a>**`xhttp.session_table`** — Alphabet used to generate session ids.
   - Type: string
   - Meaningless without: `transport.session_length`
-- <a id="body-xhttp-session-length"></a>**`xhttp.session_length`** — Length range of the session id.
-  - Type: string
-  - Meaningless without: `transport.session_table`
 - <a id="body-xhttp-uplink-data-placement"></a>**`xhttp.uplink_data_placement`** — Where uplink data is carried.
   - Type: enum, `""`, `body`, `auto`, `header`, `cookie`
   - Default: `auto`

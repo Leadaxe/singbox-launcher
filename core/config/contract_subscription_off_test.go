@@ -23,9 +23,12 @@ func TestContractCorpusSubscriptionOff(t *testing.T) {
 			Saved *struct {
 				Enabled bool
 				Body    json.RawMessage
+				Hop     json.RawMessage
 			}
-			Fresh   map[string]any
-			Enabled bool
+			Fresh       map[string]any
+			Hop         map[string]any
+			Enabled     bool
+			HopInConfig bool `json:"hop_in_config"`
 		}
 	}
 	if err := json.Unmarshal(raw, &corpus); err != nil || len(corpus.Cases) == 0 {
@@ -39,9 +42,18 @@ func TestContractCorpusSubscriptionOff(t *testing.T) {
 				list = "outbounds"
 			}
 			c.Fresh["tag"] = "n"
-			doc, _ := json.Marshal(map[string]any{list: []any{c.Fresh}})
+			lists := map[string][]any{list: {c.Fresh}}
+			if c.Hop != nil {
+				c.Hop["tag"], c.Fresh["detour"] = "h", "h"
+				hopList := "outbounds"
+				if c.Hop["type"] == "tailscale" {
+					hopList = "endpoints"
+				}
+				lists[hopList] = append(lists[hopList], c.Hop)
+			}
+			doc, _ := json.Marshal(lists)
 			got, err := MaterializeSubscriptionBody("01SUBSCRIPTION000000000000", doc, nil, 0)
-			if err != nil || len(got.Nodes) != 1 {
+			if err != nil || len(got.Nodes) == 0 {
 				t.Fatalf("fetch: %v, %+v", err, got)
 			}
 			sub := state.NewSubscriptionSource("S", url)
@@ -49,14 +61,31 @@ func TestContractCorpusSubscriptionOff(t *testing.T) {
 			if c.Saved != nil {
 				n := state.Node{Kind: state.SourceKindServer, Tag: "n", Enabled: c.Saved.Enabled, Body: c.Saved.Body}
 				sub.Nodes = []state.Node{n}
+				if c.Saved.Hop != nil {
+					h := state.Node{Kind: state.SourceKindServer, Tag: "n · relay", Enabled: true, Service: true, Body: c.Saved.Hop}
+					n.Detour = &state.NodeLink{FolderID: sub.ID, Tag: h.Tag}
+					sub.Nodes = []state.Node{n, h}
+					h.Origin = &state.Origin{Kind: state.OriginKindSingbox, SubURL: url}
+					folder.Nodes = append(folder.Nodes, h)
+				}
 				n.Origin = &state.Origin{Kind: state.OriginKindSingbox, SubURL: url}
-				folder.Nodes = []state.Node{n}
+				folder.Nodes = append([]state.Node{n}, folder.Nodes...)
 			}
 			state.MergeSubscriptionNodes(&sub, &state.SubFetchMaterial{Nodes: got.Nodes}, true)
 			state.MergeFolderNodesFromSubscription(&folder, url, &state.SubFetchMaterial{Nodes: got.Nodes}, true)
-			for where, nodes := range map[string][]state.Node{"subscription": sub.Nodes, "folder": folder.Nodes} {
-				if len(nodes) != 1 || nodes[0].Enabled != c.Enabled {
-					t.Errorf("%s: %+v, want enabled=%v", where, nodes, c.Enabled)
+			for where, src := range map[string]*state.Source{"subscription": &sub, "folder": &folder} {
+				if len(src.Nodes) == 0 || src.Nodes[0].Tag != "n" || src.Nodes[0].Enabled != c.Enabled {
+					t.Errorf("%s: %+v, want enabled=%v", where, src.Nodes, c.Enabled)
+				}
+				if c.Hop == nil {
+					continue
+				}
+				in := false
+				for _, cn := range src.ToProxySourceV4().Canonical.Nodes {
+					in = in || cn.Service && cn.Enabled
+				}
+				if in != c.HopInConfig {
+					t.Errorf("%s: hop in the config = %v, want %v", where, in, c.HopInConfig)
 				}
 			}
 		})

@@ -11,22 +11,23 @@ import (
 // (updateStatus.last_error_msg) причина лежит готовой английской строкой, поэтому
 // окно узнаёт её по ключу. Подробный ключ стоит раньше общего.
 var fetchReasonKeys = []string{
-	"create request: %s",                                         // l10n-key
-	"network error: %s",                                          // l10n-key
-	"fetch subscription: %s",                                     // l10n-key
-	"read body: %s",                                              // l10n-key
-	"empty subscription body",                                    // l10n-key
-	"subscription: empty body",                                   // l10n-key
-	"subscription content is empty",                              // l10n-key
-	"subscription body exceeds %d bytes",                         // l10n-key
-	"decode subscription: %s",                                    // l10n-key
-	"decoded content is empty",                                   // l10n-key
-	"decoded content contains invalid UTF-8 sequences",           // l10n-key
-	"failed to decode base64 content: %s",                        // l10n-key
-	"failed to decode base64",                                    // l10n-key
-	"subscription JSON array: %s",                                // l10n-key
-	"subscription parser returned no material",                   // l10n-key
-	"subscription body yielded no nodes (%d record(s) degraded)", // l10n-key
+	"create request: %s",            // l10n-key
+	"network error: %s",             // l10n-key
+	"fetch subscription: %s",        // l10n-key
+	"read body: %s",                 // l10n-key
+	"empty subscription body",       // l10n-key
+	"subscription: empty body",      // l10n-key
+	"subscription content is empty", // l10n-key
+	"the subscription is larger than %d MB, the limit of the launcher", // l10n-key
+	"subscription body exceeds %d bytes",                               // l10n-key
+	"decode subscription: %s",                                          // l10n-key
+	"decoded content is empty",                                         // l10n-key
+	"decoded content contains invalid UTF-8 sequences",                 // l10n-key
+	"failed to decode base64 content: %s",                              // l10n-key
+	"failed to decode base64",                                          // l10n-key
+	"subscription JSON array: %s",                                      // l10n-key
+	"subscription parser returned no material",                         // l10n-key
+	"subscription body yielded no nodes (%d record(s) degraded)",       // l10n-key
 	"subscription URL returned JSON configuration instead of subscription list (base64 or plain text links)", // l10n-key
 
 	// core.GetNetworkErrorMessage

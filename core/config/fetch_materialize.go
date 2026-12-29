@@ -157,11 +157,7 @@ func MaterializeSubscriptionBody(subID string, decodedBody []byte, skip []map[st
 		out.Supported++
 		flushRejected()
 	}
-	for i := range out.Nodes {
-		if n := &out.Nodes[i]; n.OffInSubscription() {
-			n.Enabled = false // включает человек; merge хранит его выбор
-		}
-	}
+	state.SwitchOffArriving(out.Nodes) // включает человек; merge хранит его выбор
 	return out, nil
 }
 

@@ -114,6 +114,7 @@ func (s *Source) canonicalProjection() *configtypes.CanonicalSource {
 			cs.TagPostfix = s.TagPolicy.Postfix
 		}
 		cs.Nodes = make([]configtypes.CanonicalNode, 0, len(s.Nodes))
+		idle := idleServiceHops(s.Nodes)
 		for i := range s.Nodes {
 			// Неразобранная запись (kind=unsupported) в сборочную форму не
 			// едет ВООБЩЕ — SPEC 116 W11. Пропуск ровно здесь, ДО тег-машины:
@@ -127,6 +128,7 @@ func (s *Source) canonicalProjection() *configtypes.CanonicalSource {
 				continue
 			}
 			cn := canonicalNodeProjection(&s.Nodes[i])
+			cn.Enabled = cn.Enabled && !idle[i]
 			if fromSubscription(s.Kind, &s.Nodes[i]) {
 				cn.Body = bodyWithoutOwnOnly(cn.Body)
 			}

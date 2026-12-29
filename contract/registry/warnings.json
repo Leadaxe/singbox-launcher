@@ -402,6 +402,30 @@
       "dart": null,
       "go": "contract/registry/tls.json body.fields.reality.fields.enabled.requires (set); исполнение — core/config/nodeflow/implies.go:sanitizer.deferImply; на сборке для тел вне санитайзера — core/config/node_build_gate.go:repairBodyForBuild, core/config/node_emit.go:generateRawNodeJSON (core/config/nodeflow/repairs.go:Repairs)"
     },
+    "xhttp_range_invalid": {
+      "severity": "warning",
+      "params": [
+        "path",
+        "value"
+      ],
+      "title_en": "XHTTP: value of {path} removed",
+      "title_ru": "XHTTP: значение {path} снято",
+      "text_en": "The value {value} at {path} is not a number or a min-max range, or it is larger than allowed. The field was removed: with such a value the core would not start or would take too much memory.",
+      "text_ru": "Значение {value} в поле {path} — не число и не диапазон min-max либо больше допустимого. Поле снято: с таким значением ядро не запустилось бы или заняло слишком много памяти.",
+      "cause_en": "The entry of the subscription has a damaged or an unreasonably large value.",
+      "cause_ru": "В записи подписки испорченное или неоправданно большое значение.",
+      "fix_en": [
+        "Nothing to do if the node works: it runs with the core's default for that field.",
+        "If it does not connect, ask the provider to fix the XHTTP settings in the subscription."
+      ],
+      "fix_ru": [
+        "Если узел работает, делать ничего не нужно: он идёт со значением ядра по умолчанию.",
+        "Если не соединяется, попросите провайдера исправить настройки XHTTP в подписке."
+      ],
+      "desc": "Диапазоны xhttp x_padding_bytes (граница до 65535) и session_length (до 1024), контракт 1.1.299. Без session_length снимается и session_table (правило requires).",
+      "dart": null,
+      "go": null
+    },
     "xhttp_param_reset": {
       "severity": "warning",
       "params": [

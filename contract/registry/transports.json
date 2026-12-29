@@ -752,8 +752,8 @@
           "session_key",
           "seq_placement",
           "seq_key",
-          "session_table",
           "session_length",
+          "session_table",
           "uplink_data_placement",
           "uplink_data_key",
           "uplink_chunk_size",
@@ -828,10 +828,15 @@
           },
           "x_padding_bytes": {
             "type": "string",
+            "pattern": "^\\s*0*(?:[0-9]{1,4}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])(?:\\s*-\\s*0*(?:[0-9]{1,4}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?\\s*$",
+            "on_invalid": {
+              "action": "drop",
+              "code": "xhttp_range_invalid"
+            },
             "default": "100-1000",
             "desc_en": "Size range of the padding block.",
             "desc_ru": "Диапазон размера блока набивки.",
-            "impl": "Диапазон «min-max» или одно число."
+            "impl": "Диапазон «min-max» или одно число, граница не больше 65535 (контракт 1.1.299)."
           },
           "no_grpc_header": {
             "type": "bool",
@@ -971,6 +976,11 @@
           },
           "session_length": {
             "type": "string",
+            "pattern": "^\\s*0*(?:[0-9]{1,3}|10[01][0-9]|102[0-4])(?:\\s*-\\s*0*(?:[0-9]{1,3}|10[01][0-9]|102[0-4]))?\\s*$",
+            "on_invalid": {
+              "action": "drop",
+              "code": "xhttp_range_invalid"
+            },
             "requires": [
               {
                 "path": "transport.session_table",
@@ -997,7 +1007,7 @@
             },
             "desc_en": "Length range of the session id.",
             "desc_ru": "Диапазон длины идентификатора сессии.",
-            "impl": "«N» или «N-M»; нижняя граница > 0, алфавит ASCII и len(table)^min ≥ 2^31, иначе ядро отвергает весь конфиг (transport/v2rayxhttp/meta.go resolveSessionID) — правило id_space. Парное с session_table."
+            "impl": "«N» или «N-M»; граница не больше 1024 (контракт 1.1.299); нижняя граница > 0, алфавит ASCII и len(table)^min ≥ 2^31, иначе ядро отвергает весь конфиг (transport/v2rayxhttp/meta.go resolveSessionID) — правило id_space. Парное с session_table."
           },
           "uplink_data_placement": {
             "type": "enum",

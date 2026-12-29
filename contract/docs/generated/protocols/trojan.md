@@ -175,6 +175,7 @@ Read when the link says `type=xhttp`; the reference page is [`_transports.md`](_
   - Also spelled: `xPaddingBytes`
   - Type: string · Default: `""`
   - Maps to: [`transport.xhttp.x_padding_bytes`](#body-transport-xhttp-x-padding-bytes)
+  - If invalid: removed → [`xhttp_range_invalid`](../warnings.md#xhttp_range_invalid)
 - <a id="link-tr-xhttp-no-grpc-header"></a>**`no_grpc_header`** — Do not send the gRPC-style header.
   - Also spelled: `noGRPCHeader`
   - Type: bool · Default: `false`
@@ -196,6 +197,7 @@ Read when the link says `type=xhttp`; the reference page is [`_transports.md`](_
   - Also spelled: `sessionLength`, `sessionIDLength`
   - Type: string · Default: `""`
   - Maps to: [`transport.xhttp.session_length`](#body-transport-xhttp-session-length)
+  - If invalid: removed → [`xhttp_range_invalid`](../warnings.md#xhttp_range_invalid)
 - <a id="link-tr-xhttp-seq-placement"></a>**`seq_placement`** — Where the packet sequence number is carried.
   - Also spelled: `seqPlacement`
   - Type: enum: `path`, `query`, `header`, `cookie` · Default: `""`
@@ -585,9 +587,10 @@ The node body itself — the sing-box JSON kept in the launcher state. The path 
 - <a id="body-transport-xhttp-headers"></a>**`transport.xhttp.headers`** — Extra HTTP headers sent with each request.
   - Type: object
 - <a id="body-transport-xhttp-x-padding-bytes"></a>**`transport.xhttp.x_padding_bytes`** — Size range of the padding block.
-  - Type: string
+  - Type: string, must match `^\s*0*(?:[0-9]{1,4}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])(?:\s*-\s*0*(?:[0-9]{1,4}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?\s*$`
   - Default: `100-1000`
   - Set by link parameter: [`x_padding_bytes`](#link-tr-xhttp-x-padding-bytes)
+  - If invalid: removed → [`xhttp_range_invalid`](../warnings.md#xhttp_range_invalid)
 - <a id="body-transport-xhttp-no-grpc-header"></a>**`transport.xhttp.no_grpc_header`** — Omit the fake gRPC header.
   - Type: bool
   - Default: `false`
@@ -631,14 +634,15 @@ The node body itself — the sing-box JSON kept in the launcher state. The path 
   - Type: string
   - Default: `X-Seq`
   - Set by link parameter: [`seq_key`](#link-tr-xhttp-seq-key)
+- <a id="body-transport-xhttp-session-length"></a>**`transport.xhttp.session_length`** — Length range of the session id.
+  - Type: string, must match `^\s*0*(?:[0-9]{1,3}|10[01][0-9]|102[0-4])(?:\s*-\s*0*(?:[0-9]{1,3}|10[01][0-9]|102[0-4]))?\s*$`
+  - Set by link parameter: [`session_length`](#link-tr-xhttp-session-length)
+  - If invalid: removed → [`xhttp_range_invalid`](../warnings.md#xhttp_range_invalid)
+  - Meaningless without: `transport.session_table`
 - <a id="body-transport-xhttp-session-table"></a>**`transport.xhttp.session_table`** — Alphabet used to generate session ids.
   - Type: string
   - Set by link parameter: [`session_table`](#link-tr-xhttp-session-table)
   - Meaningless without: `transport.session_length`
-- <a id="body-transport-xhttp-session-length"></a>**`transport.xhttp.session_length`** — Length range of the session id.
-  - Type: string
-  - Set by link parameter: [`session_length`](#link-tr-xhttp-session-length)
-  - Meaningless without: `transport.session_table`
 - <a id="body-transport-xhttp-uplink-data-placement"></a>**`transport.xhttp.uplink_data_placement`** — Where uplink data is carried.
   - Type: enum, `""`, `body`, `auto`, `header`, `cookie`
   - Default: `auto`
@@ -772,8 +776,8 @@ Every code that can be raised on a node of this scheme, including the ones comin
   - [`tls.reality.short_id`](#body-tls-reality-short-id) — set without `tls.reality.public_key` → removed
   - [`tls.reality.key_share`](#body-tls-reality-key-share) — set without `tls.reality.public_key` → removed
   - [`tls.reality.client_version`](#body-tls-reality-client-version) — set without `tls.reality.public_key` → removed
-  - [`transport.xhttp.session_table`](#body-transport-xhttp-session-table) — set without `transport.session_length` → removed
   - [`transport.xhttp.session_length`](#body-transport-xhttp-session-length) — set without `transport.session_table` → removed
+  - [`transport.xhttp.session_table`](#body-transport-xhttp-session-table) — set without `transport.session_length` → removed
 - [`masque_tls_fragment_h3`](../warnings.md#masque_tls_fragment_h3)
   - [`tls.fragment`](#body-tls-fragment) — conflicts with `vhttp` when `vhttp` is `h3` → removed
   - [`tls.record_fragment`](#body-tls-record-fragment) — conflicts with `vhttp` when `vhttp` is `h3` → removed
@@ -830,6 +834,9 @@ Every code that can be raised on a node of this scheme, including the ones comin
   - [`transport.xhttp.uplink_data_placement`](#body-transport-xhttp-uplink-data-placement) — set without `transport.mode` when `transport.uplink_data_placement` is one of `header`, `cookie` → removed
   - [`transport.xhttp.x_padding_placement`](#body-transport-xhttp-x-padding-placement) — the value does not fit the field → removed
   - [`transport.xhttp.x_padding_method`](#body-transport-xhttp-x-padding-method) — the value does not fit the field → removed
+- [`xhttp_range_invalid`](../warnings.md#xhttp_range_invalid)
+  - [`transport.xhttp.x_padding_bytes`](#body-transport-xhttp-x-padding-bytes) — the value does not fit the field → removed
+  - [`transport.xhttp.session_length`](#body-transport-xhttp-session-length) — the value does not fit the field → removed
 
 ## Replacements
 
@@ -923,10 +930,12 @@ Every code that can be raised on a node of this scheme, including the ones comin
 - `transport.xhttp.mode` — invalid value
 - `transport.xhttp.seq_placement` — invalid value
 - `transport.xhttp.session_length` — conflicts with another field of the same node
+- `transport.xhttp.session_length` — invalid value
 - `transport.xhttp.session_placement` — invalid value
 - `transport.xhttp.session_table` — conflicts with another field of the same node
 - `transport.xhttp.uplink_data_placement` — conflicts with another field of the same node
 - `transport.xhttp.uplink_data_placement` — invalid value
+- `transport.xhttp.x_padding_bytes` — invalid value
 - `transport.xhttp.x_padding_method` — invalid value
 - `transport.xhttp.x_padding_placement` — invalid value
 - `transport.xhttp.xmux.max_concurrency` — conflicts with another field of the same node

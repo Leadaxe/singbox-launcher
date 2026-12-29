@@ -482,8 +482,8 @@ func (s *sanitizer) relationsOK(path, prefix string, f *registry.Field) bool {
 			if s.pathEquals(rq.Path, prefix, rq.Equals) {
 				continue
 			}
-		} else if s.pathPresent(rq.Path, prefix) {
-			continue
+		} else if s.pathPresent(rq.Path, prefix) && !s.droppedByValue(rq.Path, prefix) {
+			continue // сосед, снятый своим правилом значения, — не сосед
 		}
 		if rq.Set != nil && rq.Equals == nil && !s.schemeRemoved(rq.Path) {
 			// `set`: требуемого соседа нет — поле остаётся, соседа
@@ -513,17 +513,7 @@ func (s *sanitizer) relationsOK(path, prefix string, f *registry.Field) bool {
 // правилом значения (dropped) И был обязательным полем своего объекта, то
 // есть объект, в котором он лежал, уже обречён (missingRequired).
 func (s *sanitizer) doomedWith(path, prefix string) bool {
-	candidates := []string{path}
-	if prefix != "" {
-		if i := strings.Index(path, "."); i >= 0 {
-			head := path[:i]
-			if head == prefix || strings.HasSuffix(prefix, "."+head) {
-				candidates = append(candidates, joinPath(prefix, path[i+1:]))
-			}
-		}
-		candidates = append(candidates, joinPath(prefix, path))
-	}
-	for _, p := range candidates {
+	for _, p := range relationPaths(path, prefix) {
 		if !s.dropped[p] {
 			continue
 		}
@@ -534,6 +524,31 @@ func (s *sanitizer) doomedWith(path, prefix string) bool {
 		}
 	}
 	return false
+}
+
+// droppedByValue — сосед уже обойдён и снят своим правилом значения.
+func (s *sanitizer) droppedByValue(path, prefix string) bool {
+	for _, p := range relationPaths(path, prefix) {
+		if s.dropped[p] {
+			return true
+		}
+	}
+	return false
+}
+
+// relationPaths — чем путь связи может быть от корня тела (см. pathPresent).
+func relationPaths(path, prefix string) []string {
+	candidates := []string{path}
+	if prefix != "" {
+		if i := strings.Index(path, "."); i >= 0 {
+			head := path[:i]
+			if head == prefix || strings.HasSuffix(prefix, "."+head) {
+				candidates = append(candidates, joinPath(prefix, path[i+1:]))
+			}
+		}
+		candidates = append(candidates, joinPath(prefix, path))
+	}
+	return candidates
 }
 
 // anyPresent — задан ли хоть один из путей (Relation.UnlessSet). Наличие

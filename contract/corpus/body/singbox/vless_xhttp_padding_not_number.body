@@ -1,0 +1,2 @@
+# x_padding_bytes не число: поле снято.
+{"outbounds": [{"type": "vless", "tag": "n", "server": "example-5.com", "server_port": 443, "uuid": "00000000-0000-4000-8000-000000000591", "transport": {"type": "xhttp", "path": "/x", "mode": "stream-one", "x_padding_bytes": "many"}}]}

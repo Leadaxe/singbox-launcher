@@ -172,6 +172,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`ws_early_data_converted`](#ws_early_data_converted) · `info` — WebSocket: early data converted
 - [`xhttp_mode_forced_packet_up`](#xhttp_mode_forced_packet_up) · `warning` — XHTTP mode set to packet-up
 - [`xhttp_param_reset`](#xhttp_param_reset) · `warning` — XHTTP: field {field} removed
+- [`xhttp_range_invalid`](#xhttp_range_invalid) · `warning` — XHTTP: value of {path} removed
 - [`xhttp_session_id_space`](#xhttp_session_id_space) · `warning` — XHTTP: session id settings rejected
 - [`xray_cert_chain_pin_unsupported`](#xray_cert_chain_pin_unsupported) · `warning` — TLS: fingerprint of the certificate chain is not checked
 - [`xray_domain_strategy_ignored`](#xray_domain_strategy_ignored) · `info` — WireGuard: address family preference not applied
@@ -3331,6 +3332,25 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
   - [`xhttp.uplink_data_placement`](protocols/_transports.md#body-xhttp-uplink-data-placement) — the value does not fit the field → removed
   - [`xhttp.x_padding_method`](protocols/_transports.md#body-xhttp-x-padding-method) — the value does not fit the field → removed
   - [`xhttp.x_padding_placement`](protocols/_transports.md#body-xhttp-x-padding-placement) — the value does not fit the field → removed
+
+<a id="xhttp_range_invalid"></a>
+### xhttp_range_invalid
+
+**severity:** `warning` · **params:** `path`, `value`
+
+**XHTTP: value of {path} removed**
+
+- **What happened:** The value {value} at {path} is not a number or a min-max range, or it is larger than allowed. The field was removed: with such a value the core would not start or would take too much memory.
+- **Why it happens:** The entry of the subscription has a damaged or an unreasonably large value.
+- **What you can do:**
+  - Nothing to do if the node works: it runs with the core's default for that field.
+  - If it does not connect, ask the provider to fix the XHTTP settings in the subscription.
+
+**Where it comes from:**
+
+- [`transports`](protocols/_transports.md)
+  - [`xhttp.session_length`](protocols/_transports.md#body-xhttp-session-length) — the value does not fit the field → removed
+  - [`xhttp.x_padding_bytes`](protocols/_transports.md#body-xhttp-x-padding-bytes) — the value does not fit the field → removed
 
 <a id="xhttp_session_id_space"></a>
 ### xhttp_session_id_space

@@ -11796,6 +11796,9 @@
   "subscription URL returned JSON configuration instead of subscription list (base64 or plain text links)": {
     "value": "по адресу лежит JSON-конфиг, а не список серверов"
   },
+  "the subscription is larger than %d MB, the limit of the launcher": {
+    "value": "подписка больше %d МБ, это предел лаунчера"
+  },
   "subscription body exceeds %d bytes": {
     "value": "ответ сервера подписки больше %d байт"
   },
