@@ -12641,7 +12641,7 @@ TCP и не соединялся.
    обязателен: без него ядро шлёт PUT. Свой метод из Xray JSON сохраняется. `host` — все значения, без
    них поля нет; `path` — первый, без него `/`. Прочие заголовки маскировки не переносятся и кодов не дают.
 2. Входы: ссылки vless и trojan (`headerType=http` при `type` tcp, raw или без него), vmess v2rayN
-   (`type: http` при `net: tcp`; раньше поле не читалось и узел выходил чистым TCP), Xray JSON вложенный
+   (`type: http` при `net: tcp`; раньше в L×Box поле не читалось и узел выходил чистым TCP, а в лаунчере — транспортом http без метода), Xray JSON вложенный
    и плоский, `tcpSettings` и `rawSettings`.
 3. TLS нет: `security=none`; у vless ещё и ссылка без `security` (умолчание TLS для неё снимается); у
    vmess `tls` не равен `tls`. У trojan без `security` TLS есть.

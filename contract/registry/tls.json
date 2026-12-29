@@ -1301,6 +1301,23 @@
     },
     "uri_security": {
       "note": "Истина TLS по ссылке через `query.security`. Отдельный блок, потому что у vmess этого параметра нет вовсе — он объявляет свою истину сам (params.tls / params.tls_legacy).",
+      "security_off": {
+        "source": "query.security",
+        "selector": true,
+        "maps_to": "tls.enabled",
+        "round_trip_only": "emit",
+        "value_map": {
+          "none": false
+        },
+        "emit_if": {
+          "tls.enabled": {
+            "in": [
+              false
+            ]
+          }
+        },
+        "impl": "Выключенный блок `tls: {enabled: false}` тела — это security=none (контракт 1.1.289). Ветка none записи security снимает блок целиком и такого тела не узнаёт: ссылка уезжала без security, и разбор включал TLS."
+      },
       "security": {
         "source": "query.security",
         "selector": true,

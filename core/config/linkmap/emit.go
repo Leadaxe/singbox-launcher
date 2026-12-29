@@ -435,7 +435,8 @@ func (st *emitState) emitPath(p *registry.Param) string {
 func (st *emitState) collect() {
 	entries := st.orderedEntries()
 	for _, e := range entries {
-		if e.Param == nil {
+		// Запись, которую `emit_if` заставит молчать, путём не владеет.
+		if e.Param == nil || !st.emitAllowed(e.Param.EmitIf) {
 			continue
 		}
 		if p := st.emitPath(e.Param); p != "" {
@@ -619,8 +620,8 @@ func (st *emitState) emitEntry(e *Entry) {
 	st.putEncoded(name, out, encodePasses(p))
 }
 
-// emitAllowed — выполнено ли `emit_if` записи на готовом теле. Операторы те же,
-// что у `when`; адреса — только пути тела.
+// emitAllowed — выполнено ли `emit_if` записи на готовом теле. Адреса — только
+// пути тела, операторы — in, not_in, present, absent.
 func (st *emitState) emitAllowed(raw json.RawMessage) bool {
 	if len(raw) == 0 {
 		return true
@@ -628,8 +629,10 @@ func (st *emitState) emitAllowed(raw json.RawMessage) bool {
 	var any []map[string]interface{}
 	if err := json.Unmarshal(raw, &any); err != nil {
 		var one map[string]interface{}
+		// Негодное объявление ловит схема (TestContractMapperEmitIfIsValid); здесь
+		// запись с ним молчит, а не пишется без условия.
 		if json.Unmarshal(raw, &one) != nil {
-			return true
+			return false
 		}
 		any = []map[string]interface{}{one}
 	}

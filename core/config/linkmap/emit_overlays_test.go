@@ -546,6 +546,11 @@ func TestEmitHeaderTypeHTTP(t *testing.T) {
 				t.Errorf("%s: %s", dir, uri)
 			}
 		}
+		// Выключенный TLS в теле — это «TLS нет».
+		off := body("GET")
+		off["tls"] = map[string]interface{}{"enabled": false}
+		uri, back = emitOverlayRoundTrip(t, h, dir, off, "x")
+		requireSameBody(t, h, dir, body("GET"), back, uri)
 		// Свой метод в ссылку не пишется, маскировка остаётся.
 		_, back = emitOverlayRoundTrip(t, h, dir, body("POST"), "x")
 		requireSameBody(t, h, dir, body("GET"), back, "POST")
