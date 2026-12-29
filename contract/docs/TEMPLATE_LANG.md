@@ -1023,7 +1023,7 @@ LxBox: `preset_id`, `ui{}`, `vars[].default_value`), D-046. Тело в форм
 {
   "id": "tunnel-ingress",
   "label": "Tunnel ingress",
-  "description": "Connections arriving from a client tunnel (WireGuard, AWG, OpenVPN, OpenConnect) are rejected unless the node's own switches allow them: access to this device, the local network, or using this device as a gateway. The settings below choose what happens to the rest and where allowed and gateway traffic goes.",
+  "description": "Connections arriving from a client tunnel (WireGuard, AWG, OpenVPN, OpenConnect, MASQUE) are rejected unless the node's own switches allow them: access to this device, the local network, or using this device as a gateway. The settings below choose what happens to the rest and where allowed and gateway traffic goes.",
   "default_enabled": true,
   "num": 940,
   "vars": [
@@ -1040,7 +1040,7 @@ LxBox: `preset_id`, `ui{}`, `vars[].default_value`), D-046. Тело в форм
       "tooltip": "Outbound for peers allowed to use this device as a gateway." }
   ],
   "for_each_node_do": {
-    "#filter": { "@node.body.type": { "#in": ["wireguard", "openvpn-client", "openconnect"] } },
+    "#filter": { "@node.body.type": { "#in": ["wireguard", "openvpn-client", "openconnect", "masque", "masque-client"] } },
     "#do": {
       "@all_nodes":           { "#append": "@node" },
       "@allow_local_nodes":   { "#if": ["@node.allow_local",   { "#append": "@node" }] },

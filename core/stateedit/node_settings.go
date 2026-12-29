@@ -23,8 +23,15 @@ var ServerSettingFields = []string{
 }
 
 // TunnelIngressType — клиентский туннель, чей входящий поток ядро умеет
-// выпускать к этому устройству и чьи сети умеют пускаться отдельно.
+// выпускать к этому устройству: #filter пресета `tunnel-ingress`. MASQUE обеих
+// форм: на ядре 1.15 старая становится новой при сборке.
 func TunnelIngressType(typ string) bool {
+	return TunnelRoutesType(typ) || typ == "masque" || typ == "masque-client"
+}
+
+// TunnelRoutesType — туннель, чьи собственные сети умеют пускаться отдельно:
+// #filter пресета `tunnel-routes`.
+func TunnelRoutesType(typ string) bool {
 	switch typ {
 	case "wireguard", "openvpn-client", "openconnect":
 		return true

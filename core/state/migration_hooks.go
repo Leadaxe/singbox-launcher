@@ -114,9 +114,10 @@ type MigrationHooks struct {
 	// SanitizeBody — пересчёт кодов по сохранённому телу (без origin.raw).
 	SanitizeBody func(req SanitizeBodyRequest) (*SanitizeBodyResult, error)
 	// StripOwnOnly — тело узла подписки без полей, которые действуют только у
-	// своего сервера (атрибут own_only реестра), и коды о снятом. Снимать
-	// нечего — nil, nil.
-	StripOwnOnly func(body json.RawMessage) (json.RawMessage, []NodeWarning)
+	// своего сервера (атрибут own_only реестра), и коды о снятом; originRaw —
+	// исходный текст узла, из него уходят те же поля: копию узла собирают из
+	// него заново. Снимать нечего — вход как есть.
+	StripOwnOnly func(body json.RawMessage, originRaw string) (json.RawMessage, string, []NodeWarning)
 	// ClassifyOriginKind — вид происхождения текста по реестру видов
 	// источника (OriginKind*; "" — вид не опознан). Нужен миграции старого
 	// вида "json" (контракт 1.1.165): диалект решает движок реестра, а не

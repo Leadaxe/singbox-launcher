@@ -2,7 +2,8 @@
   "rules": [
     {
       "inbound": [
-        "oc-work"
+        "oc-work",
+        "mq"
       ],
       "ip_cidr": [
         "127.0.0.0/8",
@@ -27,7 +28,9 @@
       "inbound": [
         "wg-home",
         "oc-work",
-        "wg-exit"
+        "wg-exit",
+        "warp",
+        "mq"
       ],
       "action": "reject"
     }
@@ -37,7 +40,9 @@
     {
       "inbound": [
         "wg-home",
-        "oc-work"
+        "oc-work",
+        "warp",
+        "mq"
       ],
       "action": "reject"
     }

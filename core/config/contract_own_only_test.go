@@ -52,6 +52,20 @@ func TestContractCorpusOwnOnly(t *testing.T) {
 					t.Errorf("%s: codes %v, want %v", where, got, c.Expect.Warnings)
 				}
 			}
+			// «Собрать заново» берёт исходный текст: снятое не возвращается и у копии.
+			rebuilt := func(where string, n *state.Node) {
+				t.Helper()
+				if n.Origin == nil || n.Origin.Raw == "" {
+					t.Fatalf("%s: no source text", where)
+				}
+				copied := *n
+				copied.Origin = &state.Origin{Kind: n.Origin.Kind, Raw: n.Origin.Raw}
+				mat, err := MaterializeServerNode(copied.Origin.Raw, nil)
+				if err != nil {
+					t.Fatalf("%s: rebuild: %v", where, err)
+				}
+				check(where+", rebuilt", mat.Body)
+			}
 			var head struct{ Type string }
 			_ = json.Unmarshal(c.Body, &head)
 			list := "endpoints"
@@ -68,6 +82,7 @@ func TestContractCorpusOwnOnly(t *testing.T) {
 					t.Fatalf("fetch: %v, %+v", err, got)
 				}
 				check("fetch", got.Nodes[0].Body)
+				rebuilt("fetch", &got.Nodes[0])
 				codes("fetch", got.Nodes[0].Warnings)
 			}
 			// Сохранённое прежней версией: в подписке и в папке, которую она наполняет.
@@ -82,6 +97,11 @@ func TestContractCorpusOwnOnly(t *testing.T) {
 				places = map[string]state.Source{
 					"subscription": {Node: state.Node{Kind: state.SourceKindSubscription, Enabled: true}, Nodes: []state.Node{node}},
 					"folder":       {Node: state.Node{Kind: state.SourceKindFolder, Enabled: true}, Nodes: []state.Node{linked}},
+					"document": {Node: state.Node{Kind: state.SourceKindSubscription, Enabled: true}, Nodes: []state.Node{func() state.Node {
+						d := linked
+						d.Origin = &state.Origin{Kind: state.OriginKindSingbox, Raw: "// a note\n{\"" + list + "\": [" + string(c.Body) + "]}"}
+						return d
+					}()}},
 				}
 			}
 			for name, src := range places {
@@ -107,6 +127,9 @@ func TestContractCorpusOwnOnly(t *testing.T) {
 				}
 				check("load from "+name, n.Body)
 				codes("load from "+name, n.Warnings)
+				if n.Origin != nil {
+					rebuilt("load from "+name, n)
+				}
 			}
 		})
 	}

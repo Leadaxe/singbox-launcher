@@ -14,15 +14,24 @@ func fromSubscription(container SourceKind, n *Node) bool {
 }
 
 // DropOwnOnlyFields снимает с узла подписки поля, которые действуют только у
-// своего сервера (own_only реестра, контракт 1.1.296), и ставит узлу код о
-// каждом. Звать только на узле, который прислала подписка. true — тело другое.
+// своего сервера (own_only реестра, контракт 1.1.296), — и из тела, и из
+// исходного текста, — и ставит узлу код о каждом. Звать только на узле, который прислала подписка. true — тело другое.
 func DropOwnOnlyFields(n *Node) bool {
 	if n == nil || n.Kind != SourceKindServer || len(n.Body) == 0 || migrationHooks.StripOwnOnly == nil {
 		return false
 	}
-	body, warns := migrationHooks.StripOwnOnly(n.Body)
+	raw := ""
+	if n.Origin != nil {
+		raw = n.Origin.Raw
+	}
+	body, cleanRaw, warns := migrationHooks.StripOwnOnly(n.Body, raw)
+	if cleanRaw != raw {
+		o := *n.Origin // копии узла делят origin: правка — на новом экземпляре
+		o.Raw = cleanRaw
+		n.Origin = &o
+	}
 	if len(warns) == 0 {
-		return false
+		return cleanRaw != raw
 	}
 	n.Body = body
 	n.Warnings = append(append([]NodeWarning{}, n.Warnings...), warns...)
@@ -36,7 +45,7 @@ func bodyWithoutOwnOnly(body json.RawMessage) json.RawMessage {
 	if len(body) == 0 || migrationHooks.StripOwnOnly == nil {
 		return body
 	}
-	if clean, warns := migrationHooks.StripOwnOnly(body); len(warns) > 0 {
+	if clean, _, warns := migrationHooks.StripOwnOnly(body, ""); len(warns) > 0 {
 		return clean
 	}
 	return body

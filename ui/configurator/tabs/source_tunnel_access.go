@@ -74,7 +74,7 @@ func tunnelRoutesBlock(m *wizardmodels.WizardModel, link wizardmodels.NodeLink, 
 	if m == nil || node == nil || node.Kind != wizardmodels.SourceKindServer || inSubscription(m, link) {
 		return nil
 	}
-	if !stateedit.TunnelIngressType(nodeBodyType(node)) {
+	if !stateedit.TunnelRoutesType(nodeBodyType(node)) {
 		return nil
 	}
 	notice := widget.NewLabel(locale.T(ownRoutesDefaultRoute))
