@@ -413,6 +413,33 @@
       },
       "forms": [
         {
+          "id": "flat",
+          "detect": {
+            "all": [
+              {
+                "json": {
+                  "type_of": {
+                    "settings": "object"
+                  }
+                }
+              },
+              {
+                "json": {
+                  "key_absent": [
+                    "settings.servers"
+                  ],
+                  "required_keys": [
+                    "settings.address"
+                  ]
+                }
+              }
+            ]
+          },
+          "space": "json",
+          "base": "settings",
+          "impl": "Плоская запись Xray — развёрнуто у vless."
+        },
+        {
           "id": "servers",
           "detect": {
             "json": {
@@ -455,12 +482,26 @@
           "desc_en": "server port is missing or out of range"
         },
         "user": {
-          "source": "json.$base.users.0.user",
+          "source": {
+            "servers": [
+              "json.$base.users.0.user"
+            ],
+            "flat": [
+              "json.$base.user"
+            ]
+          },
           "maps_to": "username",
           "impl": "Xray зовёт пару user/pass, ядро — username/password (option/simple.go HTTPOutboundOptions)."
         },
         "pass": {
-          "source": "json.$base.users.0.pass",
+          "source": {
+            "servers": [
+              "json.$base.users.0.pass"
+            ],
+            "flat": [
+              "json.$base.pass"
+            ]
+          },
           "maps_to": "password"
         },
         "headers": {

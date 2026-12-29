@@ -870,6 +870,51 @@
       },
       "forms": [
         {
+          "id": "flat",
+          "detect": {
+            "all": [
+              {
+                "json": {
+                  "type_of": {
+                    "settings": "object"
+                  }
+                }
+              },
+              {
+                "json": {
+                  "key_absent": [
+                    "settings.vnext"
+                  ],
+                  "required_keys": [
+                    "settings.address"
+                  ]
+                }
+              },
+              {
+                "any": [
+                  {
+                    "json": {
+                      "type_of": {
+                        "streamSettings": "object"
+                      }
+                    }
+                  },
+                  {
+                    "json": {
+                      "key_absent": [
+                        "streamSettings"
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "space": "json",
+          "base": "settings",
+          "impl": "Плоская запись Xray — развёрнуто у vless."
+        },
+        {
           "id": "vnext",
           "detect": {
             "all": [
@@ -924,13 +969,27 @@
           "impl": "БЕЗ дефолта 443: узел без порта или с портом вне диапазона отбраковывается (required этой записи и формат порта тела; так же делал прежний рукописный конвертер — port <= 0 || port > 65535), фолбэка на этом входе нет. Черновик LxBox нёс materialize_default:true — поведение Dart."
         },
         "id": {
-          "source": "json.$base.users.0.id",
+          "source": {
+            "vnext": [
+              "json.$base.users.0.id"
+            ],
+            "flat": [
+              "json.$base.id"
+            ]
+          },
           "maps_to": "uuid",
           "required": true,
           "desc_en": "empty user id — the server returned a placeholder, subscription may be expired"
         },
         "security": {
-          "source": "json.$base.users.0.security",
+          "source": {
+            "vnext": [
+              "json.$base.users.0.security"
+            ],
+            "flat": [
+              "json.$base.security"
+            ]
+          },
           "maps_to": "security",
           "normalize": "trim_lower",
           "materialize_default": true,
@@ -943,7 +1002,14 @@
           "impl": "§459 — то же правило написания, что у маппера ссылки. Ключ обязан ПОЯВИТЬСЯ в теле даже при пустом значении: у ядра поле без omitempty, опущенный ключ снял бы узел кодом field_missing. Годность судит реестр (enum + on_invalid coerce auto)."
         },
         "alterId": {
-          "source": "json.$base.users.0.alterId",
+          "source": {
+            "vnext": [
+              "json.$base.users.0.alterId"
+            ],
+            "flat": [
+              "json.$base.alterId"
+            ]
+          },
           "maps_to": "alter_id",
           "type": "int",
           "materialize_default": true,
@@ -969,23 +1035,34 @@
           }
         },
         "experiments_authlen": {
-          "source": "json.$base.users.0.experiments",
-          "maps_to": "authenticated_length",
+          "source": {
+            "vnext": [
+              "json.$base.users.0.experiments"
+            ],
+            "flat": [
+              "json.$base.experiments"
+            ]
+          },
+          "maps_to": null,
           "when": {
-            "json.settings.vnext.0.users.0.experiments": {
-              "contains": "AuthenticatedLength"
+            "$value": {
+              "matches": "AuthenticatedLength"
             }
           },
-          "sets": {
-            "": {
-              "authenticated_length": true
-            }
+          "implies": {
+            "authenticated_length": true
           },
-          "materialize_default": true,
-          "impl": "option/vmess.go VMessOutboundOptions.AuthenticatedLength. У Xray это СТРОКА-ПЕРЕЧЕНЬ («AuthenticatedLength|NoTerminationSignal»), а не булево, и смысл несёт наличие ПОДСТРОКИ — отсюда предикат contains, а не value_map. Сервер, требующий authenticated length, рвёт соединение с клиентом без него: по влиянию это отказ, а не деградация. NoTerminationSignal пары у ядра не имеет (global_padding — другое свойство, из другого поля Xray) и объявлен отдельной записью без записи в тело."
+          "impl": "option/vmess.go VMessOutboundOptions.AuthenticatedLength. У Xray это СТРОКА-ПЕРЕЧЕНЬ («AuthenticatedLength|NoTerminationSignal»), а не булево, и смысл несёт наличие ПОДСТРОКИ — отсюда оператор matches, а не value_map. Сервер, требующий authenticated length, рвёт соединение с клиентом без него: по влиянию это отказ, а не деградация. NoTerminationSignal пары у ядра не имеет (global_padding — другое свойство, из другого поля Xray) и объявлен отдельной записью без записи в тело. До контракта 1.1.283 условие называло оператор contains, которого у when нет: запись не исполнялась ни разу."
         },
         "experiments_rest": {
-          "source": "json.$base.users.0.experiments",
+          "source": {
+            "vnext": [
+              "json.$base.users.0.experiments"
+            ],
+            "flat": [
+              "json.$base.experiments"
+            ]
+          },
           "maps_to": null,
           "impl": "Парная запись к experiments_authlen: объявляет ЧТЕНИЕ строки целиком, чтобы ключ не попал в json_field_unknown при написании без AuthenticatedLength (например одинокий NoTerminationSignal, у которого пары у ядра нет)."
         }

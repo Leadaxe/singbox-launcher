@@ -1,0 +1,13 @@
+# Плоская запись Xray (контракт 1.1.283): адрес, порт и ключи пользователя прямо
+# в `settings`, без `vnext` и `servers`. Нынешний Xray-core читает только её, так
+# пишет её и v2rayN. Раньше каждый такой узел отбраковывался: `empty server address`.
+[
+{"remarks":"flat vless","outbounds":[{"tag":"proxy","protocol":"vless","settings":{"address":"a.example","port":443,"id":"11111111-2222-3333-4444-555555555555","encryption":"none","flow":"xtls-rprx-vision"},"streamSettings":{"network":"tcp","security":"reality","realitySettings":{"serverName":"www.example.com","publicKey":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","shortId":"01ab","fingerprint":"chrome"}}},{"tag":"direct","protocol":"freedom"}]},
+{"remarks":"flat vmess","outbounds":[{"tag":"proxy","protocol":"vmess","settings":{"address":"b.example","port":8443,"id":"11111111-2222-3333-4444-555555555555","security":"aes-128-gcm","experiments":"AuthenticatedLength"},"streamSettings":{"network":"ws","wsSettings":{"path":"/x"}}}]},
+{"remarks":"flat trojan","outbounds":[{"tag":"proxy","protocol":"trojan","settings":{"address":"c.example","port":443,"password":"secret"},"streamSettings":{"security":"tls","tlsSettings":{"serverName":"c.example"}}}]},
+{"remarks":"flat ss","outbounds":[{"tag":"proxy","protocol":"shadowsocks","settings":{"address":"d.example","port":8388,"method":"aes-128-gcm","password":"secret"}}]},
+{"remarks":"flat socks","outbounds":[{"tag":"proxy","protocol":"socks","settings":{"address":"e.example","port":1080,"user":"u","pass":"p"}}]},
+{"remarks":"flat http","outbounds":[{"tag":"proxy","protocol":"http","settings":{"address":"f.example","port":3128,"user":"u","pass":"p"}}]},
+{"remarks":"nested vmess","outbounds":[{"tag":"proxy","protocol":"vmess","settings":{"vnext":[{"address":"g.example","port":8443,"users":[{"id":"11111111-2222-3333-4444-555555555555","security":"auto","experiments":"AuthenticatedLength|NoTerminationSignal"}]}]}}]},
+{"remarks":"both forms","outbounds":[{"tag":"proxy","protocol":"vless","settings":{"address":"flat.example","port":1,"id":"22222222-2222-3333-4444-555555555555","vnext":[{"address":"nested.example","port":443,"users":[{"id":"11111111-2222-3333-4444-555555555555","encryption":"none"}]}]}}]}
+]

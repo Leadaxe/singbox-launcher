@@ -12543,3 +12543,21 @@ WARP: некоторые сети обрывают соединение, нач�
 
 Кейсы: `direction/prefer_block_starts_blocked`, `prefer_block_yields_to_default`,
 `prefer_block_needs_direct`; `include_direct_and_block` не изменился.
+
+## 277. Контракт 1.1.283 — плоская запись Xray (29.12.2026)
+
+Жалоба на подписку из полных конфигов v2rayN: 0 узлов, `empty server address`. Xray-core
+перенёс адрес, порт и ключи пользователя прямо в `settings`, а `settings.vnext` и
+`settings.servers` больше не читает (`infra/conf`).
+
+1. `mappers.xray` у `vless`, `vmess`, `trojan`, `shadowsocks`, `socks`, `http`: новая форма
+   `flat`, первой в `forms`. Условие: есть `settings.address`, нет `settings.vnext`
+   (`settings.servers`). Есть и то и другое — действует прежняя форма.
+2. Источники записей пользователя — по формам: `users.0.id` у прежней, `id` у плоской; так же
+   `flow`, `encryption`, `security`, `alterId`, `experiments`, `user`, `pass`.
+3. `vmess`, `experiments`: условие записи называло оператор `contains`, которого у `when` нет, и
+   `authenticated_length` не писался никогда. Теперь `$value` + `matches` и `implies`. Проверьте,
+   что ваш движок знает `$value` и `matches` в `when`.
+
+Кейс: `body/xray/flat_settings` — все шесть протоколов, прежняя запись VMess с `experiments` и
+элемент с обеими записями сразу.

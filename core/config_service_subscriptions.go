@@ -371,6 +371,8 @@ func (f *subscriptionFetch) applyTo(src *state.Source) {
 			}
 		}
 		st := failedSubStatus(src.UpdateStatus, src.URL, now, reason, res.HTTPStatus, "")
+		// The answer came with a body: without its size the window said "empty body".
+		st.RawBodyBytes = res.RawBodyBytes
 		if material != nil {
 			// Причины «почему не родилось» — пользователю в диагностику.
 			st.Warnings = mergeFetchWarnings(st.Warnings, parseFetchWarnings(material))

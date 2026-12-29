@@ -588,6 +588,51 @@
       "body_source": "xray",
       "forms": [
         {
+          "id": "flat",
+          "detect": {
+            "all": [
+              {
+                "json": {
+                  "type_of": {
+                    "settings": "object"
+                  }
+                }
+              },
+              {
+                "json": {
+                  "key_absent": [
+                    "settings.vnext"
+                  ],
+                  "required_keys": [
+                    "settings.address"
+                  ]
+                }
+              },
+              {
+                "any": [
+                  {
+                    "json": {
+                      "type_of": {
+                        "streamSettings": "object"
+                      }
+                    }
+                  },
+                  {
+                    "json": {
+                      "key_absent": [
+                        "streamSettings"
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "space": "json",
+          "base": "settings",
+          "impl": "Плоская запись Xray: адрес, порт и ключи пользователя лежат прямо в settings. В нынешнем Xray-core она единственная, settings.vnext он больше не читает (infra/conf). Есть и то и другое — действует прежняя форма."
+        },
+        {
           "id": "vnext",
           "detect": {
             "all": [
@@ -644,13 +689,27 @@
           "desc_en": "server port is missing or out of range"
         },
         "id": {
-          "source": "json.$base.users.0.id",
+          "source": {
+            "vnext": [
+              "json.$base.users.0.id"
+            ],
+            "flat": [
+              "json.$base.id"
+            ]
+          },
           "maps_to": "uuid",
           "required": true,
           "desc_en": "empty user id — the server returned a placeholder, subscription may be expired"
         },
         "flow": {
-          "source": "json.$base.users.0.flow",
+          "source": {
+            "vnext": [
+              "json.$base.users.0.flow"
+            ],
+            "flat": [
+              "json.$base.flow"
+            ]
+          },
           "maps_to": "flow",
           "value_map": {
             "xtls-rprx-vision-udp443": "xtls-rprx-vision"
@@ -662,7 +721,14 @@
           }
         },
         "encryption": {
-          "source": "json.$base.users.0.encryption",
+          "source": {
+            "vnext": [
+              "json.$base.users.0.encryption"
+            ],
+            "flat": [
+              "json.$base.encryption"
+            ]
+          },
           "maps_to": "encryption",
           "normalize": "trim",
           "value_map": {

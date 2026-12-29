@@ -329,6 +329,33 @@
       },
       "forms": [
         {
+          "id": "flat",
+          "detect": {
+            "all": [
+              {
+                "json": {
+                  "type_of": {
+                    "settings": "object"
+                  }
+                }
+              },
+              {
+                "json": {
+                  "key_absent": [
+                    "settings.servers"
+                  ],
+                  "required_keys": [
+                    "settings.address"
+                  ]
+                }
+              }
+            ]
+          },
+          "space": "json",
+          "base": "settings",
+          "impl": "Плоская запись Xray — развёрнуто у vless."
+        },
+        {
           "id": "servers",
           "detect": {
             "json": {
@@ -373,12 +400,26 @@
           "impl": "Дефолта 1080 у этого входа НЕТ, в отличие от ссылки: элемент Xray порт пишет всегда, а подставленный дефолт увёл бы узел на чужой порт молча."
         },
         "user": {
-          "source": "json.$base.users.0.user",
+          "source": {
+            "servers": [
+              "json.$base.users.0.user"
+            ],
+            "flat": [
+              "json.$base.user"
+            ]
+          },
           "maps_to": "username",
           "impl": "Xray зовёт пару user/pass, ядро — username/password (option/simple.go SOCKSOutboundOptions). У версии 4 пароля нет вовсе, но написанный в элементе переносится как есть: годность пары судит ядро — то же решение, что у URI-входа (mapper socks_scheme_is_version)."
         },
         "pass": {
-          "source": "json.$base.users.0.pass",
+          "source": {
+            "servers": [
+              "json.$base.users.0.pass"
+            ],
+            "flat": [
+              "json.$base.pass"
+            ]
+          },
           "maps_to": "password"
         },
         "$extra_servers": {

@@ -1,0 +1,140 @@
+{
+  "meta": {
+    "body_kind": "xray-array"
+  },
+  "nodes": [
+    {
+      "entry": {
+        "flow": "xtls-rprx-vision",
+        "server": "a.example",
+        "server_port": 443,
+        "tls": {
+          "enabled": true,
+          "reality": {
+            "enabled": true,
+            "public_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            "short_id": "01ab"
+          },
+          "server_name": "www.example.com",
+          "utls": {
+            "enabled": true,
+            "fingerprint": "chrome"
+          }
+        },
+        "type": "vless",
+        "uuid": "11111111-2222-3333-4444-555555555555"
+      },
+      "kind": "outbound",
+      "label": "flat vless",
+      "scheme": "vless"
+    },
+    {
+      "entry": {
+        "authenticated_length": true,
+        "security": "aes-128-gcm",
+        "server": "b.example",
+        "server_port": 8443,
+        "transport": {
+          "path": "/x",
+          "type": "ws"
+        },
+        "type": "vmess",
+        "uuid": "11111111-2222-3333-4444-555555555555"
+      },
+      "kind": "outbound",
+      "label": "flat vmess",
+      "scheme": "vmess"
+    },
+    {
+      "entry": {
+        "password": "secret",
+        "server": "c.example",
+        "server_port": 443,
+        "tls": {
+          "enabled": true,
+          "server_name": "c.example"
+        },
+        "type": "trojan"
+      },
+      "kind": "outbound",
+      "label": "flat trojan",
+      "scheme": "trojan"
+    },
+    {
+      "entry": {
+        "method": "aes-128-gcm",
+        "password": "secret",
+        "server": "d.example",
+        "server_port": 8388,
+        "type": "shadowsocks"
+      },
+      "kind": "outbound",
+      "label": "flat ss",
+      "scheme": "ss"
+    },
+    {
+      "entry": {
+        "password": "p",
+        "server": "e.example",
+        "server_port": 1080,
+        "type": "socks",
+        "username": "u",
+        "version": "5"
+      },
+      "kind": "outbound",
+      "label": "flat socks",
+      "scheme": "socks"
+    },
+    {
+      "entry": {
+        "password": "p",
+        "server": "f.example",
+        "server_port": 3128,
+        "type": "http",
+        "username": "u"
+      },
+      "kind": "outbound",
+      "label": "flat http",
+      "scheme": "http"
+    },
+    {
+      "entry": {
+        "authenticated_length": true,
+        "security": "auto",
+        "server": "g.example",
+        "server_port": 8443,
+        "type": "vmess",
+        "uuid": "11111111-2222-3333-4444-555555555555"
+      },
+      "kind": "outbound",
+      "label": "nested vmess",
+      "scheme": "vmess"
+    },
+    {
+      "entry": {
+        "server": "nested.example",
+        "server_port": 443,
+        "type": "vless",
+        "uuid": "11111111-2222-3333-4444-555555555555"
+      },
+      "kind": "outbound",
+      "label": "both forms",
+      "scheme": "vless",
+      "warnings": [
+        {
+          "code": "json_field_unknown",
+          "path": "settings.address"
+        },
+        {
+          "code": "json_field_unknown",
+          "path": "settings.id"
+        },
+        {
+          "code": "json_field_unknown",
+          "path": "settings.port"
+        }
+      ]
+    }
+  ],
+  "v": 1
+}
