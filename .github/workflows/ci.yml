@@ -1037,23 +1037,11 @@ jobs:
 
           echo "✓ Using release notes from: $SRC"
 
-          NOTES_FILE="$(mktemp)"
-          if [ "$PRERELEASE" = "true" ]; then
-            # printf instead of heredoc — heredoc body un-indented inside a
-            # YAML block scalar collides with YAML structural characters
-            # (leading `>` parses as folded scalar, leading `---` as document
-            # separator). printf keeps the script entirely on indented lines.
-            printf '> :warning: **Pre-release build** off `%s` — for testing only, not for production. Use the latest stable release on the Releases page if you are not sure.\n\n---\n\n' "$VERSION" >> "$NOTES_FILE"
-          fi
-          cat "$SRC" >> "$NOTES_FILE"
-
-          DELIMITER="RELEASE_NOTES_EOF_b8f0dt821h7"
-          {
-            echo "notes<<${DELIMITER}"
-            cat "$NOTES_FILE"
-            echo "${DELIMITER}"
-          } >> "$GITHUB_OUTPUT"
-          rm -f "$NOTES_FILE"
+          # The page: links to the files, the main changes, the rest folded.
+          FLAG=""
+          if [ "$PRERELEASE" = "true" ]; then FLAG="--prerelease"; fi
+          python3 scripts/release_body.py "$VERSION" "$SRC" $FLAG > release-body.md
+          head -20 release-body.md
 
       - name: Upload to GitHub Release
         uses: softprops/action-gh-release@v2
@@ -1061,82 +1049,7 @@ jobs:
           tag_name: ${{ needs.meta.outputs.tag }}
           name: ${{ needs.meta.outputs.channel }} ${{ needs.meta.outputs.version }}
           fail_on_unmatched_files: false
-          body: |
-            ## Release ${{ needs.meta.outputs.version }}
-
-            ### Downloads
-
-            #### macOS (Universal) - Supports both Apple Silicon and Intel
-
-            **Option 1: Installation Script (Recommended)**
-
-            Install with a single command (version ${{ needs.meta.outputs.version }}):
-            ```bash
-            curl -fsSL https://raw.githubusercontent.com/Leadaxe/singbox-launcher/develop/scripts/install-macos.sh | bash -s -- ${{ needs.meta.outputs.version }}
-            ```
-
-            The script will:
-            - Download the release archive
-            - Extract and install to `/Applications/`
-            - Fix macOS quarantine attributes and permissions
-            - Launch the application automatically
-
-            **Option 2: Homebrew** (stable releases only, available a few hours after the release)
-
-            ```bash
-            brew install --cask leadaxe/tap/singbox-launcher
-            ```
-
-            Update later with `brew upgrade --cask singbox-launcher`. The Cask installs the latest stable release, not a pre-release.
-
-            **Option 3: Manual Installation**
-
-            1. Download: `singbox-launcher-${{ needs.meta.outputs.version }}-macos.zip`
-            2. Extract the ZIP file
-            3. Remove quarantine attribute (required):
-               ```bash
-               xattr -cr "singbox-launcher.app" && chmod +x "singbox-launcher.app/Contents/MacOS/singbox-launcher"
-               ```
-            4. Double-click `singbox-launcher.app` to run
-               - If macOS blocks the app, go to **System Settings → Privacy & Security** and click **"Open Anyway"**
-               - Alternatively, right-click the app and select **"Open"** (first time only)
-
-            #### Windows (amd64)
-
-            **Option 1: Installer (Recommended)**
-
-            1. Download: `singbox-launcher-${{ needs.meta.outputs.version }}-win64-setup.exe`
-            2. Run it and confirm the administrator prompt once. The launcher goes to `C:\Program Files\singbox-launcher`, your data to `%LOCALAPPDATA%\singbox-launcher`; `sing-box.exe`, `wintun.dll`, the config template and Mesa3D are included, nothing is downloaded on first launch
-               - Tasks: desktop shortcut, Start with Windows, software OpenGL (Mesa3D) for RDP / VMs without a GPU
-               - Installing over a previous version keeps your data; uninstall from **Settings → Apps** asks whether to remove the data too
-               - The installer is not code-signed yet: if SmartScreen shows "Windows protected your PC", click **More info → Run anyway**
-
-            **Option 2: Portable ZIP**
-
-            1. Download: `singbox-launcher-${{ needs.meta.outputs.version }}-win64.zip`
-               - or `singbox-launcher-${{ needs.meta.outputs.version }}-win64-full.zip` — **full** bundle: `sing-box.exe`, `wintun.dll`, the config template and Mesa3D (`mesa3d/`, used only when no hardware OpenGL — RDP, VMs) are already inside, nothing is downloaded on first launch
-            2. Extract the ZIP file to a folder your account can write to, for example `D:\Tools\singbox-launcher\` — settings stay next to the program (`portable.txt`)
-               - Under `C:\Program Files\` the launcher keeps its data in `%LOCALAPPDATA%\singbox-launcher` instead
-            3. Run `singbox-launcher.exe` from that folder — no administrator rights, no UAC prompt
-               - TUN needs administrator rights: Start offers **Restart as administrator** or **Switch to proxy mode**
-               - The regular archive downloads `sing-box` and `wintun.dll` on first launch
-
-            #### Windows 7 (x86, legacy)
-
-            1. Download: `singbox-launcher-${{ needs.meta.outputs.version }}-win7-32.zip`
-            2. Extract the ZIP file to a folder and run `singbox-launcher-win7-32.exe`
-               - For Windows 7 / 32-bit or legacy compatibility only
-               - Runs as administrator (UAC prompt on every start), settings stay next to the program (`portable.txt`); no installer and no daemon service
-
-            #### Linux Support
-
-            ⚠️ **Linux build temporarily unavailable** - мы ищем тестировщика для ручного тестирования перед включением автоматической сборки.
-
-            ### Checksums
-
-            See `checksums.txt` for SHA256 checksums of all files.
-
-            ${{ steps.release_notes.outputs.notes }}
+          body_path: release-body.md
           files: |
             release-artifacts/singbox-launcher-${{ needs.meta.outputs.version }}-macos.zip
             release-artifacts/singbox-launcher-${{ needs.meta.outputs.version }}-macos-catalina.zip

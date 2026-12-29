@@ -3,6 +3,13 @@
 Сюда складываем пункты, которые войдут в следующий релиз. Перед релизом переносим в `X-Y-Z.md` и очищаем этот файл.
 
 ## EN
+
+- **Linux:** the VPN starts on Debian again.
+- **More servers of a subscription work:** new Xray configs, servers marked `headerType=http`, Hysteria links with the fingerprint of the certificate.
+- **New core `1.14.12-lx.64`:** WARP through WARP opens sites, VMess over TLS and XHTTP connect to more servers, TUN on Windows does not corrupt data at high speed.
+- **China internet segment,** a ready-made rule, off by default.
+- **Address check:** a line you opened no longer closes by itself.
+
 ### Highlights
 - Subscription settings: the list of ready-made User-Agent values now has `Happ/4.13.0` instead of `Happ/3.3.6`. A value already saved for a subscription does not change.
 - A new Direction with both `direct-out` and `block-out` starts with `block-out`: its traffic is blocked until you choose a server. Before, it went directly. A default server and auto-select still come first. Directions you already have and those of the template do not change.
@@ -51,6 +58,13 @@
 - Contract 1.1.282: `prefer_block` of a Direction.
 
 ## RU
+
+- **Linux:** VPN снова запускается на Debian.
+- **Работает больше серверов из подписок:** новые конфиги Xray, серверы с пометкой `headerType=http`, ссылки Hysteria с отпечатком сертификата.
+- **Новое ядро `1.14.12-lx.64`:** WARP через WARP открывает сайты, VMess с TLS и XHTTP подключаются к большему числу серверов, TUN на Windows не портит данные на большой скорости.
+- **China internet segment,** готовое правило, по умолчанию выключено.
+- **Проверка адреса:** раскрытая строка больше не сворачивается сама.
+
 ### Основное
 - Настройки подписки: в списке готовых User-Agent теперь `Happ/4.13.0` вместо `Happ/3.3.6`. Значение, уже сохранённое у подписки, не меняется.
 - Новое Направление, где есть и `direct-out`, и `block-out`, начинает с `block-out`: его трафик блокируется, пока вы не выберете сервер. Раньше он шёл напрямую. Сервер по умолчанию и автовыбор по-прежнему важнее. Уже созданные Направления и Направления шаблона не меняются.

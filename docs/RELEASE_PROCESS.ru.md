@@ -13,10 +13,15 @@
 
 ## 0. Что меняет CI, что делаете вы
 
-CI (`ci.yml`, job `release`) формирует тело релиза из двух частей:
+CI (`ci.yml`, job `release`) собирает страницу релиза скриптом `scripts/release_body.py`:
 
-1. **Шапка** — инлайн-шаблон в `body:` (Downloads, инструкции по платформам, Checksums). Шаблонится по `${{ needs.meta.outputs.version }}`. Вас это не касается.
-2. **Release notes** — читаются из **`docs/release_notes/<slug>.md`** (шаг `Read release notes`). Где `<slug>` = `VERSION` без ведущего `v`, с `-` вместо `.`.
+1. **Таблица файлов** — ссылки на все файлы релиза, как установить, контрольные суммы. Её делает скрипт, не ваша забота.
+2. **What is new** — то, что стоит в `## EN` заметок до первого `###`: три–шесть строк, которые человек прочтёт перед скачиванием. Их нужно написать: без них CI стабильного релиза падает.
+3. **All changes** и **На русском** — остальное из `## EN` и весь `## RU`, свёрнуто.
+
+Посмотреть страницу до релиза: `python3 scripts/release_body.py vX.Y.Z docs/release_notes/X-Y-Z.md`.
+
+Заметки читаются из **`docs/release_notes/<slug>.md`** (шаг `Read release notes`). Где `<slug>` = `VERSION` без ведущего `v`, с `-` вместо `.`.
 
 | VERSION                               | SLUG                                  | файл                                                         |
 |---------------------------------------|---------------------------------------|--------------------------------------------------------------|
@@ -114,7 +119,7 @@ gh run watch <RUN_ID> --exit-status
 На финише ожидаем:
 - 6 артефактов: `macos.zip`, `macos-catalina.zip`, `win64-setup.exe` (установщик Inno Setup, [SPEC 140](../SPECS/140-F-C-WINDOWS_INSTALLER/SPEC.md): тот же набор, что `win64-full`, без `portable.txt`; собирает job `build-windows-installer`), `win64.zip`, `win64-full.zip` (exe + запиненное ядро + wintun + шаблон + Mesa3D в `mesa3d/`; набор готовит `build/installer/stage_win64_full.sh` из констант кода), `win7-32.zip` + `checksums.txt` (со строкой установщика).
 - Release опубликован (`isDraft=false`, `isPrerelease=false`).
-- Тело содержит Downloads + Checksums + вашу `X-Y-Z.md` без посторонних блоков.
+- Страница начинается с таблицы файлов, каждая ссылка в ней открывается, `All changes` и `На русском` раскрываются.
 
 ### 1.5. Post-flight: вернуть main в develop
 
@@ -216,7 +221,7 @@ gh run watch "$RUN_ID" --exit-status
 При успехе CI сам:
 - создаст аннотированный тег `vX.Y.Z-N-gSHA-prerelease`;
 - создаст GitHub Release с `prerelease=true`;
-- нальёт в тело: Downloads + Checksums + баннер `⚠️ Pre-release build` + содержимое вашего `<SLUG>.md`;
+- соберёт страницу: баннер `⚠️ Pre-release build`, таблица файлов, ваш `<SLUG>.md` в свёрнутом виде;
 - приложит артефакты + `checksums.txt`.
 
 > Раньше релиз создавался в **draft** и нужно было вручную снимать draft + править body. С новым CI это не требуется: `isDraft=false` из коробки, body уже чистый.
