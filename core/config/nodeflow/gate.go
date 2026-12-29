@@ -180,11 +180,6 @@ func GateForCore(scheme string, body []byte, core CoreInfo) (out []byte, dropped
 	}
 	g := &gate{core: core, successor: schema.Successor}
 	g.object("", schema.Order, schema.Fields, m)
-	for _, path := range g.with {
-		if hasJSONPath(m, strings.Split(path, ".")) {
-			g.dropped = append(g.dropped, path)
-		}
-	}
 	if len(g.dropped) == 0 {
 		return body, nil, nil
 	}
@@ -241,8 +236,6 @@ type gate struct {
 	core      CoreInfo
 	successor *registry.Successor
 	dropped   []string
-	// with — пути, которые снимаются вместе со снятыми (`gate_drops_with`).
-	with []string
 }
 
 func (g *gate) object(prefix string, order []string, fields map[string]*registry.Field, m map[string]interface{}) {
@@ -259,7 +252,6 @@ func (g *gate) object(prefix string, order []string, fields map[string]*registry
 		if !g.supported(f) {
 			delete(m, name)
 			g.dropped = append(g.dropped, path)
-			g.with = append(g.with, f.GateDropsWith...)
 			continue
 		}
 		if f.LineTags != nil {
@@ -308,13 +300,6 @@ func StripNewFormFields(root map[string]json.RawMessage, version string) []strin
 	}
 	version = KnownVersion(version)
 	strip := map[string][]string{}
-	with := func(typ, path string) []string {
-		scheme, _ := reg.SchemeForSingboxType(typ)
-		if f, ok := reg.Field(scheme, path); ok {
-			return f.GateDropsWith
-		}
-		return nil
-	}
 	for _, scheme := range reg.Schemes() {
 		schema, ok := reg.Body(scheme)
 		if !ok {
@@ -366,12 +351,6 @@ func StripNewFormFields(root map[string]json.RawMessage, version string) []strin
 				path := strings.Split(name, ".")
 				if hasJSONPath(body, path) {
 					deleteJSONPath(body, path)
-					for _, extra := range with(typ, name) {
-						if parts := strings.Split(extra, "."); hasJSONPath(body, parts) {
-							deleteJSONPath(body, parts)
-							notes = append(notes, tag+": "+extra)
-						}
-					}
 					notes = append(notes, tag+": "+name)
 					hit = true
 				}

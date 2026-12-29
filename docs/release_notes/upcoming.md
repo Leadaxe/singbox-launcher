@@ -8,7 +8,7 @@
 - **Subscriptions and pasted configs in the new Xray form are read.** The address, the port and the keys stand right in `settings`, without `vnext` and `servers`; current Xray knows only this form. Before, such a subscription gave 0 servers with `empty server address`.
 - **VLESS servers with Vision that the provider also marked `headerType=http` are added.** They have `flow=xtls-rprx-vision` over TLS or REALITY. Before, the launcher left them out, though they work: Vision does not use this mark.
 - **Servers disguised as plain HTTP work** (`headerType=http` in Xray) when they have no TLS: VLESS, Trojan and VMess links and Xray configs; a link you copy keeps the disguise. Over TLS or REALITY without Vision such a server is left out with the reason: the core cannot disguise it there. A connection type that is not given is read as TCP, like in Xray.
-- **Hysteria and Hysteria 2 links with the fingerprint of the certificate are read right** (`pinSHA256` in hex). Before, such a server never connected. Core 1.15 checks the fingerprint, and also that of VLESS, VMess and Trojan (`pcs` in a link, `pinnedPeerCertSha256` in an Xray config): a server with a self-signed certificate connects. Core 1.14 cannot check it: there such a server connects only with a certificate of a public authority, and the launcher says so at the server. Refresh the subscription or paste the link again.
+- **Hysteria and Hysteria 2 links with the fingerprint of the certificate are read right** (`pinSHA256` in hex). Before, such a server never connected. Core 1.15 checks the fingerprint, and also that of VLESS, VMess and Trojan (`pcs` in a link, `pinnedPeerCertSha256` in an Xray config): a server with a self-signed certificate connects. Core 1.14 cannot check it: there such a server connects only with a certificate of a public authority, or without any check if the link allows it (`insecure`), and the launcher says so at the server. Refresh the subscription or paste the link again.
 - VMess links with `type: http` over WebSocket or gRPC keep their connection type. Before, they got the wrong one and did not connect.
 - **A new ready-made rule: China internet segment.** Chinese sites, the Chinese servers of Microsoft, Apple and games, and Chinese IP ranges go directly, and a Chinese DNS server resolves these sites: AliDNS or DNSPod. Off until you turn it on in the rules. The same rule is in L×Box, a backup carries it over. Suggested by Cultsonfire.
 - **Deploy to a machine shows what is going on:** a wheel and the step in the row of the machine, from building the config to applying it. The same is seen when a subscription update starts it. **Deploy**, **Stop** and restart wait for the end.
@@ -43,7 +43,6 @@
 
 ### Technical / Internal
 - Contract 1.1.294: `listen_port` in the WireGuard form, `required_unless` of a mapper entry and of the form.
-- Contract 1.1.293: `gate_drops_with`: `tls.insecure` goes with the fingerprint a core does not know.
 - Contract 1.1.292: `tls.certificate_sha256` from `pinnedPeerCertSha256`, `pcs` and `pinSHA256`; warning `cert_pin_core_unsupported`.
 - Contract 1.1.291: texts of `xray_cert_chain_pin_unsupported`; `streamSettings.network` of hysteria is known.
 - Contract 1.1.290: `read_as` of presets `ru-direct` and `russian`; references `<id>:<tag>` are translated on import.
@@ -62,7 +61,7 @@
 - **Читаются подписки и вставленные конфиги в новой записи Xray.** Адрес, порт и ключи стоят прямо в `settings`, без `vnext` и `servers`; нынешний Xray знает только её. Раньше такая подписка давала 0 серверов с ошибкой `empty server address`.
 - **Добавляются серверы VLESS с Vision, у которых провайдер указал ещё и `headerType=http`.** У них `flow=xtls-rprx-vision` поверх TLS или REALITY. Раньше лаунчер их отбрасывал, хотя они работают: Vision эту пометку не использует.
 - **Работают серверы с маскировкой под обычный HTTP** (`headerType=http` в Xray), если у них нет TLS: ссылки VLESS, Trojan и VMess и конфиги Xray; скопированная ссылка маскировку сохраняет. Поверх TLS или REALITY без Vision такой сервер отбрасывается с причиной: там ядро маскировать не умеет. Если тип соединения не указан, это TCP, как в самом Xray.
-- **Ссылки Hysteria и Hysteria 2 с отпечатком сертификата читаются верно** (`pinSHA256` в hex). Раньше такой сервер не подключался никогда. Ядро 1.15 отпечаток проверяет, и так же у VLESS, VMess и Trojan (`pcs` в ссылке, `pinnedPeerCertSha256` в конфиге Xray): сервер с самоподписанным сертификатом подключается. Ядро 1.14 проверять его не умеет: там такой сервер подключится только с сертификатом публичного центра, и лаунчер пишет об этом у сервера. Обновите подписку или вставьте ссылку заново.
+- **Ссылки Hysteria и Hysteria 2 с отпечатком сертификата читаются верно** (`pinSHA256` в hex). Раньше такой сервер не подключался никогда. Ядро 1.15 отпечаток проверяет, и так же у VLESS, VMess и Trojan (`pcs` в ссылке, `pinnedPeerCertSha256` в конфиге Xray): сервер с самоподписанным сертификатом подключается. Ядро 1.14 проверять его не умеет: там такой сервер подключится только с сертификатом публичного центра или вовсе без проверки, если это разрешает ссылка (`insecure`), и лаунчер пишет об этом у сервера. Обновите подписку или вставьте ссылку заново.
 - Ссылки VMess с `type: http` поверх WebSocket или gRPC сохраняют свой тип соединения. Раньше они получали не тот и не подключались.
 - **Новое готовое правило China internet segment.** Китайские сайты, китайские серверы Microsoft, Apple и игр и китайские диапазоны IP идут напрямую, а имена этих сайтов определяет китайский DNS-сервер: AliDNS или DNSPod. Выключено, пока вы не включите его в правилах. Такое же есть в L×Box, резервная копия его переносит. Предложил Cultsonfire.
 - **При отправке конфига на машину видно, что происходит:** в строке машины крутится колесо и назван шаг, от сборки конфига до применения. То же видно, если отправку начало обновление подписки. **«Отправить»**, **«Стоп»** и перезапуск ждут конца.
@@ -97,7 +96,6 @@
 
 ### Техническое / Внутреннее
 - Контракт 1.1.294: `listen_port` в форме WireGuard, `required_unless` у записи маппера и у формы.
-- Контракт 1.1.293: `gate_drops_with`: `tls.insecure` снимается вместе с отпечатком, которого ядро не знает.
 - Контракт 1.1.292: `tls.certificate_sha256` из `pinnedPeerCertSha256`, `pcs` и `pinSHA256`; предупреждение `cert_pin_core_unsupported`.
 - Контракт 1.1.291: тексты `xray_cert_chain_pin_unsupported`; `streamSettings.network` у hysteria известен.
 - Контракт 1.1.290: `read_as` у пресетов `ru-direct` и `russian`; ссылки `<id>:<тег>` переводятся при загрузке копии.

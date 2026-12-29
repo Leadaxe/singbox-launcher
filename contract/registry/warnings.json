@@ -3477,10 +3477,10 @@
       "severity": "warning",
       "title_en": "TLS: this core does not check the certificate fingerprint",
       "title_ru": "TLS: это ядро не проверяет отпечаток сертификата",
-      "text_en": "The server is given with a fingerprint of its certificate, and only core 1.15 can check it. With a certificate of a public authority the server works here too, with its own (self-signed) one it does not connect, even if the link allows any certificate: without the fingerprint nothing would check the server.",
-      "text_ru": "Сервер задан с отпечатком своего сертификата, а проверять его умеет только ядро 1.15. С сертификатом публичного центра сервер работает и здесь, со своим (самоподписанным) не подключится, даже если ссылка разрешает любой сертификат: без отпечатка сервер не проверял бы никто.",
-      "cause_en": "Core 1.14 does not know tls.certificate_sha256 and refuses a config with it, so the build leaves it out, and tls.insecure with it. The saved server does not change.",
-      "cause_ru": "Ядро 1.14 не знает tls.certificate_sha256 и не принимает конфиг с ним, поэтому сборка его не пишет, а вместе с ним и tls.insecure. Сохранённый сервер не меняется.",
+      "text_en": "The server is given with a fingerprint of its certificate, and only core 1.15 can check it. With a certificate of a public authority the server works here too, with its own (self-signed) one it does not connect. If the link allows any certificate, the server connects without any check.",
+      "text_ru": "Сервер задан с отпечатком своего сертификата, а проверять его умеет только ядро 1.15. С сертификатом публичного центра сервер работает и здесь, со своим (самоподписанным) не подключится. Если ссылка разрешает любой сертификат, сервер подключается без всякой проверки.",
+      "cause_en": "Core 1.14 does not know tls.certificate_sha256 and refuses a config with it, so the build leaves it out.",
+      "cause_ru": "Ядро 1.14 не знает tls.certificate_sha256 и не принимает конфиг с ним, поэтому сборка его не пишет.",
       "fix_en": [
         "If the server connects, there is nothing to do.",
         "If it does not, choose core 1.15 in the list of versions of the core, or another server."
