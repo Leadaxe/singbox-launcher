@@ -78,6 +78,10 @@ func (r *RemoteRegistry) Deploy(id string, config []byte) (DeployResult, error) 
 		config = raw
 	}
 
+	step, end := TrackDeploy(id)
+	defer end()
+	step(DeployProgress{Stage: DeployRuleSets})
+
 	// SPEC 185 §2.3: перед заливкой наборы машины обновляются (отсутствующие
 	// и с истёкшим периодом) — изменившиеся уедут ниже по сравнению SHA-256.
 	if PreDeployFunc != nil {
@@ -92,10 +96,13 @@ func (r *RemoteRegistry) Deploy(id string, config []byte) (DeployResult, error) 
 	if err != nil {
 		return DeployResult{}, err
 	}
-	uploaded, kept, rejected, err := r.syncResourcesCounted(id, resources)
+	uploaded, kept, rejected, err := r.syncResourcesCounted(id, resources, func(n, total int) {
+		step(DeployProgress{Stage: DeploySending, Done: n, Total: total})
+	})
 	if err != nil {
 		return DeployResult{}, err
 	}
+	step(DeployProgress{Stage: DeployApplying})
 	built := config
 	config, stripped, err := r.confirmConfigForMachine(id, config)
 	if err == nil {
@@ -183,7 +190,7 @@ func (r *RemoteRegistry) keepDeployedConfig(id string, built, sent []byte) {
 // попадает в kept. 422 «содержимое не годится» — тоже не обрыв: на машине
 // прежний файл, запись «имя: причина» попадает в rejected. Любая другая
 // ошибка заливки обрывает цикл.
-func (r *RemoteRegistry) syncResourcesCounted(id string, files map[string][]byte) (int, []string, []string, error) {
+func (r *RemoteRegistry) syncResourcesCounted(id string, files map[string][]byte, sending func(n, total int)) (int, []string, []string, error) {
 	if len(files) == 0 {
 		return 0, nil, nil, nil
 	}
@@ -201,19 +208,20 @@ func (r *RemoteRegistry) syncResourcesCounted(id string, files map[string][]byte
 	}
 
 	names := make([]string, 0, len(files))
-	for name := range files {
+	for name, body := range files {
+		sum := sha256.Sum256(body)
+		if have[name] == hex.EncodeToString(sum[:]) {
+			continue // на машине уже ровно этот файл
+		}
 		names = append(names, name)
 	}
 	sort.Strings(names) // детерминированный порядок — читаемые логи
 
 	uploaded := 0
 	var kept, rejected []string
-	for _, name := range names {
+	for i, name := range names {
 		body := files[name]
-		sum := sha256.Sum256(body)
-		if have[name] == hex.EncodeToString(sum[:]) {
-			continue // на машине уже ровно этот файл
-		}
+		sending(i+1, len(names))
 		if _, putErr := client.PutResource(name, body); putErr != nil {
 			var resErr *lxdclient.ResourceError
 			if errors.As(putErr, &resErr) && resErr.InUse() {

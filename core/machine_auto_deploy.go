@@ -225,7 +225,11 @@ func (ac *AppController) autoDeployHealthyMachine(registry *services.RemoteRegis
 		if cur, ok, err := registry.Get(d.ID); err == nil && ok && cur.LeftOut != nil {
 			leftOut = *cur.LeftOut
 		}
-		if _, err := ac.MachineConfigRebuildFunc(d.ID); err != nil {
+		step, end := services.TrackDeploy(d.ID)
+		step(services.DeployProgress{Stage: services.DeployBuilding})
+		_, err := ac.MachineConfigRebuildFunc(d.ID)
+		end()
+		if err != nil {
 			// Отвергнутый ядром конфиг сборка пишет на диск: ручному Deploy он
 			// нужен, судья — ядро машины. Обход отправляет без человека, поэтому
 			// возвращает прежний файл, и «собран обходом» не ставится.

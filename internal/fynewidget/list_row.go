@@ -83,7 +83,10 @@ type ListRow struct {
 	// leadAction — одна из actions, стоит на месте значка.
 	leadAction *RowButton
 	stale      bool // данные новее рисунка, см. listRowRenderer.update
-	grip       *DragHandle
+	// busy — колесо на месте значка; nil — у строки его ещё не было.
+	busy   *widget.Activity
+	busyOn bool
+	grip   *DragHandle
 
 	hovered, focused bool
 	region           int // над чем мышь: см. regionAt
@@ -117,6 +120,25 @@ func (r *ListRow) SetName(icon fyne.Resource, name, mark string) {
 // SetLead — подсказка и нажатие значка (или эмодзи на его месте).
 func (r *ListRow) SetLead(tip string, tapped func()) {
 	r.lead = RowPart{ToolTip: tip, Tapped: tapped}
+}
+
+// SetBusy — вместо значка крутится колесо: со строкой что-то делается.
+func (r *ListRow) SetBusy(on bool) {
+	if r.busyOn == on {
+		return
+	}
+	r.busyOn, r.stale = on, true
+	if r.busy == nil {
+		r.busy = widget.NewActivity()
+		r.partsChanged()
+	}
+	if on {
+		r.busy.Show()
+		r.busy.Start()
+	} else {
+		r.busy.Stop()
+		r.busy.Hide()
+	}
 }
 
 // SetServer — имя сервера целиком, вместе с его флагами и эмодзи: слева у всех
@@ -479,7 +501,7 @@ func (d *listRowRenderer) update() {
 	if themed, ok := r.icon.(fyne.ThemedResource); ok && themed.ThemeColorName() == theme.ColorNameForeground {
 		d.icon.Resource = theme.NewColoredResource(r.icon, uitheme.ColorMuted)
 	}
-	d.icon.Hidden = r.icon == nil
+	d.icon.Hidden = r.icon == nil || r.busyOn
 
 	text, muted := theme.ColorNameForeground, uitheme.ColorMuted
 	if r.Off {
@@ -535,7 +557,7 @@ func (d *listRowRenderer) valueWidth() float32 {
 
 // leadWidth — колонка значка вместе с отступом; без значка её нет.
 func (d *listRowRenderer) leadWidth() float32 {
-	if d.r.icon == nil {
+	if d.r.icon == nil && !d.r.busyOn {
 		return 0
 	}
 	return listRowLead + listRowGap
@@ -558,7 +580,11 @@ func (d *listRowRenderer) MinSize() fyne.Size {
 		}
 	}
 	// Остальные действия в минимум не входят: они ложатся на место текста.
-	return fyne.NewSize(2*listRowInset+d.leadWidth()+listRowMinText+always+d.valueWidth(), h)
+	lead := d.leadWidth()
+	if d.r.icon == nil {
+		lead = 0 // колесо приходит и уходит: окно из-за него не раздвигается
+	}
+	return fyne.NewSize(2*listRowInset+lead+listRowMinText+always+d.valueWidth(), h)
 }
 
 func (d *listRowRenderer) Layout(size fyne.Size) {
@@ -581,6 +607,10 @@ func (d *listRowRenderer) Layout(size fyne.Size) {
 	x := listRowInset
 	d.icon.Move(fyne.NewPos(x+(listRowLead-listRowIcon)/2, (size.Height-listRowIcon)/2))
 	d.icon.Resize(fyne.NewSquareSize(listRowIcon))
+	if d.r.busy != nil {
+		d.r.busy.Move(d.icon.Position())
+		d.r.busy.Resize(d.icon.Size())
+	}
 	if b := d.r.leadAction; b != nil {
 		m := b.MinSize()
 		b.Move(fyne.NewPos(x+(listRowLead-m.Width)/2, (size.Height-m.Height)/2))
@@ -716,6 +746,9 @@ func (d *listRowRenderer) Objects() []fyne.CanvasObject {
 	d.objects = []fyne.CanvasObject{d.back, d.shade, d.bar, d.icon, d.name, d.mark, d.value}
 	for i, t := range d.details {
 		d.objects = append(d.objects, t, d.marks[i])
+	}
+	if d.r.busy != nil {
+		d.objects = append(d.objects, d.r.busy)
 	}
 	if d.r.grip != nil {
 		d.objects = append(d.objects, d.r.grip)

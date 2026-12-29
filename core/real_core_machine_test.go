@@ -206,7 +206,19 @@ func TestRealCoreMachineUpdate(t *testing.T) {
 	}
 	compiler := fetchRunnerCore(t, ac, previous)
 	local(compiler + " rule-set compile --output " + filepath.Join(setsDir, setName) + " " + source)
+	var steps []string
+	services.WatchDeploys(func(_ string, p *services.DeployProgress) {
+		if p != nil {
+			steps = append(steps, fmt.Sprintf("%s %d/%d", p.Stage, p.Done, p.Total))
+			return
+		}
+		steps = append(steps, "end")
+	})
 	deployed, err := registry.Deploy(id, config)
+	services.WatchDeploys(nil)
+	if got := strings.Join(steps, ", "); got != "rule_sets 0/0, send 1/1, apply 0/0, end" {
+		t.Errorf("steps of the deploy: %s", got)
+	}
 	if err != nil || deployed.ResourcesUploaded != 1 {
 		t.Fatalf("deploy: %+v, %v", deployed, err)
 	}
