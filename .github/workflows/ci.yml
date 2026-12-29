@@ -228,7 +228,7 @@ jobs:
         env:
           CGO_ENABLED: 1
           REAL_CORE_TEST: 1
-          REAL_CORE_PREVIOUS: 1.14.11-lx.61
+          REAL_CORE_PREVIOUS: 1.14.11-lx.62
         shell: bash
         run: |
           set -euo pipefail

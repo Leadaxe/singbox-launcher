@@ -7,6 +7,15 @@
 - Subscription settings: the list of ready-made User-Agent values now has `Happ/4.13.0` instead of `Happ/3.3.6`. A value already saved for a subscription does not change.
 - A new Direction with both `direct-out` and `block-out` starts with `block-out`: its traffic is blocked until you choose a server. Before, it went directly. A default server and auto-select still come first. Directions you already have and those of the template do not change.
 
+### Core
+- **Core `sing-box-lx 1.14.12-lx.63`** (was 1.14.11-lx.62), on sing-box 1.14.12.
+- **WARP through WARP opens sites**, and so does any chain of two WireGuard or AmneziaWG servers whose upper server is set by name. Before, the upper server usually did not connect at all.
+- **Windows: TUN no longer corrupts data at high speed** and no longer hangs or crashes at the start. A connection left without an answer stays in TUN.
+- **Hysteria 2 without a set speed, TUIC and TrustTunnel with `bbr` send faster.**
+- Domain rules match a name with a dot at the end (`example.com.`). Rules by the program (`client`) tell QUIC of Chromium, Safari and Go programs apart better.
+- A DNS rule by the address of a device with a rule set of addresses alone no longer prevents the start.
+- A ping of an auto-select group by hand moves its next planned check by a full interval.
+
 ### Core 1.15, if you want to try it
 - **The preview in the list of versions is now `1.15.0-lx.1-rc.16`** (was rc.15). 1.14 stays the recommended one, nothing changes until you choose.
 - **WARP through WARP no longer loses HTTPS**, and so does any chain of two WireGuard or AmneziaWG servers whose upper server is set by name. The connection starts over IPv4 and moves to IPv6 only without an answer.
@@ -22,6 +31,15 @@
 ### Основное
 - Настройки подписки: в списке готовых User-Agent теперь `Happ/4.13.0` вместо `Happ/3.3.6`. Значение, уже сохранённое у подписки, не меняется.
 - Новое Направление, где есть и `direct-out`, и `block-out`, начинает с `block-out`: его трафик блокируется, пока вы не выберете сервер. Раньше он шёл напрямую. Сервер по умолчанию и автовыбор по-прежнему важнее. Уже созданные Направления и Направления шаблона не меняются.
+
+### Ядро
+- **Ядро `sing-box-lx 1.14.12-lx.63`** (было 1.14.11-lx.62), на sing-box 1.14.12.
+- **WARP через WARP открывает сайты**, как и любая цепочка из двух серверов WireGuard или AmneziaWG, где верхний задан именем. Раньше верхний сервер обычно не подключался вовсе.
+- **Windows: TUN больше не портит данные на большой скорости**, не зависает и не падает при запуске. Соединение, оставшееся без ответа, не уходит мимо TUN.
+- **Hysteria 2 без заданной скорости, TUIC и TrustTunnel с `bbr` отправляют быстрее.**
+- Правила по домену срабатывают на имя с точкой на конце (`example.com.`). Правила по программе (`client`) точнее различают QUIC Chromium, Safari и программ на Go.
+- DNS-правило по адресу устройства с набором из одних адресов больше не мешает запуску.
+- Ручной пинг группы автовыбора отодвигает её следующую плановую проверку на полный интервал.
 
 ### Ядро 1.15, если хотите попробовать
 - **На выбор в списке версий теперь `1.15.0-lx.1-rc.16`** (была rc.15). Рекомендуемой остаётся 1.14, пока вы не выберете сами, ничего не меняется.
