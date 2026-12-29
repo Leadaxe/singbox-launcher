@@ -411,6 +411,7 @@ func applyDecoded(s *state.State, dec *decodedFile, opts ImportOptions) (*Import
 	}
 
 	res := &ImportResult{Warnings: append([]Warning(nil), dec.Warnings...)}
+	translatePresetRefs(dec, newTagSet(opts.KnownPresets), opts.RecordVars)
 
 	// SPEC 129: своё хранение приёмника — к нормам записи ДО слияния.
 	// Состояние, не пересохранённое после обновления (debug API читает файл

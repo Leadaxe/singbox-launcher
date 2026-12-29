@@ -13,6 +13,7 @@
 - VMess links with `type: http` over WebSocket or gRPC keep their connection type. Before, they got the wrong one and did not connect.
 - A subscription that answered with servers the launcher could not read no longer says `empty body` in the error window.
 - Linux: TUN starts on Debian and other systems where `getcap` is not in the `PATH` of a usual user. Before, the launcher asked for `setcap` again and again and did not connect ([#184](https://github.com/Leadaxe/singbox-launcher/issues/184)).
+- A backup of L×Box keeps the ready-made rule for Russian sites: it has another name there, and the launcher now reads it as its own `Russian domains & IPs`. Your rules, DNS groups and `DNS Final` that use its DNS servers and lists keep working too. Before, the rule came switched off, and the others lost their server or list.
 - AI chat: a key of a WireGuard `.conf` written as `preshared_key`, with an underscore or a dash, is hidden like the others. Before, it went to the server of the chat if the assistant was allowed to see your config.
 - A server left out of a subscription says what it lacks in plain words: `Server address is missing` instead of `Required field server is missing`. For Xray configs the reason is shown in the language of the window and once, not twice; a server with an unsupported transport is no longer said to be moved to another one.
 
@@ -34,6 +35,7 @@
 - Two Tailscale servers with one state folder are a config error now.
 
 ### Technical / Internal
+- Contract 1.1.290: `read_as` of presets `ru-direct` and `russian`; references `<id>:<tag>` are translated on import.
 - Contract 1.1.289: `headerType=http` without TLS is the `http` transport with a method; `emit_if` of a registry entry.
 - Contract 1.1.288: a source that is not there equals an empty string for `in`.
 - Contract 1.1.287: `ui.default_regions` of a preset, read by L×Box alone.
@@ -54,6 +56,7 @@
 - Ссылки VMess с `type: http` поверх WebSocket или gRPC сохраняют свой тип соединения. Раньше они получали не тот и не подключались.
 - Если подписка прислала серверы, которые лаунчер не смог прочесть, окно ошибки больше не говорит `empty body`.
 - Linux: TUN запускается на Debian и в других системах, где у обычного пользователя нет `getcap` в `PATH`. Раньше лаунчер снова и снова просил `setcap` и не подключался ([#184](https://github.com/Leadaxe/singbox-launcher/issues/184)).
+- Копия из L×Box сохраняет готовое правило для российских сайтов: там оно называется иначе, и лаунчер теперь читает его как своё `Russian domains & IPs`. Ваши правила, DNS-группы и `DNS Final`, которые берут из него DNS-серверы и списки, тоже продолжают работать. Раньше само правило приезжало выключенным, а остальные теряли сервер или список.
 - AI-чат: ключ из `.conf` WireGuard, записанный как `preshared_key`, с подчёркиванием или дефисом, скрывается, как остальные. Раньше он уходил на сервер чата, если помощнику разрешено видеть ваш конфиг.
 - У сервера, который не вошёл из подписки, причина названа понятнее: «Не указан адрес сервера» вместо «Нет обязательного поля server». Для конфигов Xray причина написана на языке окна и один раз, а не два; о сервере с неподдержанным транспортом больше не говорится, что он переведён на другой.
 
@@ -75,6 +78,7 @@
 - Два сервера Tailscale с одной папкой состояния — теперь ошибка конфига.
 
 ### Техническое / Внутреннее
+- Контракт 1.1.290: `read_as` у пресетов `ru-direct` и `russian`; ссылки `<id>:<тег>` переводятся при загрузке копии.
 - Контракт 1.1.289: `headerType=http` без TLS — транспорт `http` с методом; `emit_if` у записи реестра.
 - Контракт 1.1.288: отсутствующий источник для `in` равен пустой строке.
 - Контракт 1.1.287: `ui.default_regions` у пресета, читает только L×Box.

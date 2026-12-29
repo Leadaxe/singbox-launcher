@@ -1,0 +1,116 @@
+{
+  "lx_backup": 2,
+  "exported_by": {
+    "app": "lxbox",
+    "version": "corpus",
+    "platform": "test"
+  },
+  "exported_at": "2026-12-29T00:00:00Z",
+  "rules": [
+    {
+      "kind": "preset",
+      "ref": "ru-direct",
+      "enabled": true,
+      "num": 1120,
+      "vars": {
+        "dns_enable": "false",
+        "dns_ip": "off"
+      }
+    },
+    {
+      "kind": "inline",
+      "name": "own",
+      "enabled": true,
+      "num": 1200,
+      "body": {
+        "rule_set": [
+          "ru-direct:ru-services",
+          "own-set"
+        ],
+        "action": "resolve",
+        "server": "ru-direct:yandex_dot"
+      }
+    }
+  ],
+  "dns": {
+    "servers": [
+      {
+        "kind": "preset",
+        "ref": "ru-direct:yandex_udp",
+        "enabled": true
+      },
+      {
+        "kind": "preset",
+        "ref": "ru-direct:dns_ru",
+        "enabled": true
+      },
+      {
+        "kind": "preset",
+        "ref": "ru-direct:yandex_doh",
+        "enabled": false
+      },
+      {
+        "kind": "user",
+        "tag": "grp",
+        "enabled": true,
+        "body": {
+          "type": "group",
+          "servers": [
+            "ru-direct:yandex_udp",
+            "ru-direct:dns_ru"
+          ],
+          "mode": "fallback"
+        }
+      },
+      {
+        "kind": "user",
+        "tag": "dom",
+        "enabled": true,
+        "body": {
+          "type": "https",
+          "server": "dns.example.com",
+          "domain_resolver": "ru-direct:yandex_udp"
+        }
+      }
+    ],
+    "rules": [
+      {
+        "kind": "preset",
+        "ref": "ru-direct",
+        "enabled": true
+      },
+      {
+        "kind": "user",
+        "enabled": true,
+        "body": {
+          "rule_set": [
+            "ru-direct:ru-domains",
+            "ru-direct:ru-apps"
+          ],
+          "server": "ru-direct:yandex_doh"
+        }
+      },
+      {
+        "kind": "user",
+        "enabled": true,
+        "body": {
+          "type": "logical",
+          "mode": "or",
+          "rules": [
+            {
+              "rule_set": "ru-direct:geoip-ru"
+            },
+            {
+              "domain_suffix": [
+                "example.com"
+              ]
+            }
+          ],
+          "server": "ru-direct:dns_ru"
+        }
+      }
+    ],
+    "final": "ru-direct:yandex_udp",
+    "default_domain_resolver": "ru-direct:dns_ru"
+  }
+}

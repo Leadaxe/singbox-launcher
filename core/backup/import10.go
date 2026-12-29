@@ -72,7 +72,7 @@ func decode10(b *Backup10, opts ImportOptions) (*decodedFile, error) {
 			}
 			r = read
 		}
-		rule, warns := decode10Rule(r, presets)
+		rule, warns := decode10Rule(r, presets, opts.RecordVars)
 		out.Warnings = append(out.Warnings, warns...)
 		out.Rules = append(out.Rules, rule)
 	}
@@ -349,13 +349,13 @@ func disabledTags10(in map[string]int64) []string {
 // приезжает ВЫКЛЮЧЕННЫМ. Цель правила проверяется позже, после слияния
 // (checkImportedRuleTargets): известные цели зависят от того, что слияние
 // положило в состояние.
-func decode10Rule(r state.Rule, presets tagSet) (state.Rule, []Warning) {
+func decode10Rule(r state.Rule, presets tagSet, decls *state.RecordVarDecls) (state.Rule, []Warning) {
 	var warns []Warning
 	out := state.CloneRule(r)
 	// Пара пресетов с разными id у сторон (registry/presets.json read_as) —
 	// до проверки пресета и до норм записи: переменные нормируются уже по
 	// своим именам.
-	applyPresetReadAs(&out, presets)
+	applyPresetReadAs(&out, presets, decls)
 	state.NormalizeRuleRecord(&out)
 
 	if out.Kind == state.RuleKindPreset && !presets.empty() && !presets.has(out.Ref) {

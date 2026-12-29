@@ -1,0 +1,110 @@
+{
+  "_": "Пресет-пара с другим id: файл знает «russian», приёмник — «ru-direct» (read_as, контракт 1.1.290).",
+  "dns_options": {
+    "servers": []
+  },
+  "presets": [
+    {
+      "id": "ru-direct",
+      "vars": [
+        {
+          "name": "outbound",
+          "type": "outbound",
+          "default_value": "direct-out"
+        },
+        {
+          "name": "dns_enable",
+          "type": "bool",
+          "default_value": "true"
+        },
+        {
+          "name": "dns_ip",
+          "type": "enum",
+          "default_value": "77.88.8.8",
+          "options": [
+            {
+              "title": "Base",
+              "value": "77.88.8.8"
+            },
+            {
+              "title": "Base alt",
+              "value": "77.88.8.1"
+            },
+            {
+              "title": "Off",
+              "value": "off"
+            }
+          ]
+        }
+      ],
+      "dns_servers": [
+        {
+          "tag": "yandex_udp",
+          "type": "udp",
+          "server": "@dns_ip"
+        },
+        {
+          "tag": "yandex_dot",
+          "type": "udp",
+          "server": "@dns_ip"
+        },
+        {
+          "tag": "yandex_doh",
+          "type": "udp",
+          "server": "@dns_ip"
+        },
+        {
+          "tag": "dns_ru",
+          "type": "udp",
+          "server": "@dns_ip"
+        }
+      ],
+      "rule_set": [
+        {
+          "tag": "ru-domains",
+          "type": "inline",
+          "rules": [
+            {
+              "domain_suffix": [
+                "ru"
+              ]
+            }
+          ]
+        },
+        {
+          "tag": "ru-services",
+          "type": "inline",
+          "rules": [
+            {
+              "domain_suffix": [
+                "ru"
+              ]
+            }
+          ]
+        },
+        {
+          "tag": "geoip-ru",
+          "type": "inline",
+          "rules": [
+            {
+              "domain_suffix": [
+                "ru"
+              ]
+            }
+          ]
+        },
+        {
+          "tag": "ru-apps",
+          "type": "inline",
+          "rules": [
+            {
+              "domain_suffix": [
+                "ru"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
