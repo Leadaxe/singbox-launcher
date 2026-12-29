@@ -16,8 +16,10 @@ Companion documents:
 CI (`ci.yml`, the `release` job) builds the page of the release with `scripts/release_body.py`:
 
 1. **The table of files** — links to every file of the release, how to install, checksums. Made by the script, not your concern.
-2. **English** — what stands in `## EN` of the notes before its first `###`: three to five items a user reads before downloading. Each begins with a bold sentence of 12 to 160 signs: the support bot puts these sentences into its post in the chat, the same for `## RU`. Write it; without it CI fails for a stable release.
-3. **All changes** and **На русском** — the rest of `## EN` and the whole of `## RU`, folded.
+2. **English** — the whole of `## EN`, open. Nothing is cut.
+3. **Technical / Internal** and **На русском** — folded; the Russian text is whole too.
+
+Put the main changes first and begin every item with a bold sentence of 12 to 160 signs: the support bot makes its post in the chat of them, the first item of every `###` section, then the others in order.
 
 Look at the page before the release: `python3 scripts/release_body.py vX.Y.Z docs/release_notes/X-Y-Z.md`.
 
@@ -119,7 +121,7 @@ gh run watch <RUN_ID> --exit-status
 At the finish line expect:
 - 6 artifacts: `macos.zip`, `macos-catalina.zip`, `win64-setup.exe` (Inno Setup installer, [SPEC 140](../SPECS/140-F-C-WINDOWS_INSTALLER/SPEC.md): the same set as `win64-full` without `portable.txt`, built by the `build-windows-installer` job), `win64.zip`, `win64-full.zip` (exe + pinned core + wintun + template + Mesa3D in `mesa3d/`, staged by `build/installer/stage_win64_full.sh` from the source constants), `win7-32.zip` + `checksums.txt` (covers the installer too).
 - The release is published (`isDraft=false`, `isPrerelease=false`).
-- The page starts with the table of files, every link in it opens, `All changes` and `На русском` unfold.
+- The page starts with the table of files, every link in it opens, the list of changes is whole, `На русском` unfolds.
 
 ### 1.5. Post-flight: bring main back into develop
 

@@ -1,17 +1,13 @@
 #!/usr/bin/env python3
-"""The page of a release on GitHub: links to the files first, then the main
-changes in English, everything else folded.
+"""The page of a release on GitHub: links to the files first, then the whole
+list of changes in English; the technical part and the Russian text are folded.
 
     scripts/release_body.py v2.5.5 docs/release_notes/2-5-5.md [--prerelease]
 
-The notes have `## EN` and `## RU`. What stands in `## EN` before its first `###`
-is seen at once, the rest of it and the whole of `## RU` are under <details>.
-
-The support bot makes its post from this page (lxbox-support-bot, src/releases.ts):
-under a heading `English` or `Русский` it takes the bold beginnings of the first
-five items, 12 to 160 signs each. So the lines before the first `###` begin with a
-bold sentence, and the headings of the folded part are small (h5): the bot takes
-one item from every section it sees.
+Nothing of the notes is cut. The support bot makes its post from this page
+(lxbox-support-bot, src/releases.ts): under a heading `English` or `Русский` it
+takes the bold beginnings of items, 12 to 160 signs, five at most: the first one
+of every section with a heading up to h4, then the others in order.
 """
 import re
 import sys
@@ -28,10 +24,6 @@ def folded(title, text):
     return "<details>\n<summary><b>%s</b></summary>\n\n%s\n\n</details>\n" % (title, text)
 
 
-def small(text):
-    return re.sub(r"^###(?= )", "#####", text, flags=re.M)
-
-
 def body(version, notes, prerelease=False):
     files = "%s/releases/download/%s" % (REPO, version)
 
@@ -41,10 +33,7 @@ def body(version, notes, prerelease=False):
     en, ru = section(notes, "EN"), section(notes, "RU")
     if not en or not ru:
         sys.exit("release_body: the notes need both ## EN and ## RU")
-    parts = re.split(r"^(?=### )", en, maxsplit=1, flags=re.M)
-    main, rest = parts[0].strip(), parts[1].strip() if len(parts) > 1 else ""
-    if not main and not prerelease:
-        sys.exit("release_body: write the main changes in ## EN before the first ###")
+    parts = re.split(r"^(?=### Technical)", en, maxsplit=1, flags=re.M)
     out = []
     if prerelease:
         out.append("> :warning: **Pre-release build**, for testing only. If you are not sure, take the "
@@ -62,11 +51,10 @@ def body(version, notes, prerelease=False):
         "| **Linux** | [build from source](%s/blob/%s/docs/BUILD_LINUX.md) |" % (REPO, version),
         "\n[How to install](%s/blob/%s/README.md#installation) · [checksums](%s/checksums.txt)\n" % (REPO, version, files),
     ]
-    if main:
-        out.append("## 🇬🇧 English\n\n### What is new\n\n%s\n" % main)
-    if rest:
-        out.append(folded("All changes", small(rest)))
-    out.append(folded("На русском", "## 🇷🇺 Русский\n\n### Что нового\n\n" + small(ru)))
+    out.append("## 🇬🇧 English\n\n%s\n" % parts[0].strip())
+    if len(parts) > 1:
+        out.append(folded("Technical / Internal", parts[1].strip()))
+    out.append(folded("На русском", "## 🇷🇺 Русский\n\n" + ru))
     return "\n".join(out)
 
 
