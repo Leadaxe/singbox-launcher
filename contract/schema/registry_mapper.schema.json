@@ -783,7 +783,8 @@
         },
         "emit_normalize": {
           "enum": [
-            "port_range_spec_uri"
+            "port_range_spec_uri",
+            "base64_hex"
           ],
           "description": "Обращение normalize на ВЫХОДЕ. Автоматически обратить normalize нельзя: часть правил необратима (trim_lower теряет регистр), поэтому обращение ОБЪЯВЛЯЕТСЯ. port_range_spec_uri — форма ядра `low:high` обратно в написание ссылки `low-high` (дефис — конвенция hysteria, на двоеточии её клиенты спотыкаются)."
         },

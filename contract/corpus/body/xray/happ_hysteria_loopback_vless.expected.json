@@ -5,12 +5,15 @@
   "nodes": [
     {
       "entry": {
-        "password": "00000000-0000-0000-0000-000000001023",
-        "server": "192.0.2.35",
+        "password": "pass123",
+        "server": "192.0.2.1",
         "server_port": 443,
         "tls": {
           "alpn": [
             "h3"
+          ],
+          "certificate_sha256": [
+            "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqo="
           ],
           "enabled": true,
           "server_name": "hy.example"
@@ -18,20 +21,13 @@
         "type": "hysteria2"
       },
       "kind": "outbound",
-      "label": "Happ form",
-      "scheme": "hysteria2",
-      "warnings": [
-        {
-          "code": "xray_cert_chain_pin_unsupported",
-          "path": "pinnedPeerCertificateChainSha256",
-          "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-        }
-      ]
+      "label": "Server",
+      "scheme": "hysteria2"
     },
     {
       "entry": {
         "flow": "xtls-rprx-vision",
-        "server": "192.0.2.36",
+        "server": "192.0.2.2",
         "server_port": 443,
         "tls": {
           "enabled": true,
@@ -47,15 +43,53 @@
           }
         },
         "type": "vless",
-        "uuid": "00000000-0000-0000-0000-000000001024"
+        "uuid": "00000000-0000-4000-8000-000000000001"
       },
       "kind": "outbound",
-      "label": "Happ form",
+      "label": "Server",
       "scheme": "vless"
     },
     {
       "entry": {
-        "server": "192.0.2.37",
+        "server": "192.0.2.3",
+        "server_port": 443,
+        "tls": {
+          "alpn": [
+            "h2"
+          ],
+          "certificate_sha256": [
+            "q6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6s=",
+            "zc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc0="
+          ],
+          "enabled": true,
+          "server_name": "x.example",
+          "utls": {
+            "enabled": true,
+            "fingerprint": "chrome"
+          }
+        },
+        "transport": {
+          "host": "x.example",
+          "mode": "auto",
+          "path": "/p",
+          "type": "xhttp",
+          "x_padding_bytes": "100-1000",
+          "xmux": {
+            "h_keep_alive_period": 0,
+            "h_max_request_times": "600-900",
+            "max_concurrency": "16-32"
+          }
+        },
+        "type": "vless",
+        "uuid": "00000000-0000-4000-8000-000000000001"
+      },
+      "kind": "outbound",
+      "label": "Server",
+      "scheme": "vless"
+    },
+    {
+      "entry": {
+        "server": "192.0.2.4",
         "server_port": 443,
         "tls": {
           "alpn": [
@@ -81,16 +115,16 @@
           }
         },
         "type": "vless",
-        "uuid": "00000000-0000-0000-0000-000000001025"
+        "uuid": "00000000-0000-4000-8000-000000000001"
       },
       "kind": "outbound",
-      "label": "Happ form",
+      "label": "Server",
       "scheme": "vless",
       "warnings": [
         {
           "code": "xray_cert_chain_pin_unsupported",
           "path": "pinnedPeerCertificateChainSha256",
-          "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          "value": "q6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6s="
         }
       ]
     }

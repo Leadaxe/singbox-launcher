@@ -26,6 +26,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`awg_mtu_high`](#awg_mtu_high) · `warning` — AmneziaWG: MTU above 1360
 - [`awg_packet_line_invalid`](#awg_packet_line_invalid) · `warning` — AmneziaWG: packet {path} is not sent
 - [`awg_packet_line_removed`](#awg_packet_line_removed) · `warning` — AmneziaWG: packet {path} is not sent
+- [`cert_pin_core_unsupported`](#cert_pin_core_unsupported) · `warning` — TLS: this core does not check the certificate fingerprint
 - [`chain_cycle_through_direction`](#chain_cycle_through_direction) · `warning` — Chain {chain} excluded from {direction}
 - [`chain_detour_conflict`](#chain_detour_conflict) · `error` — Chain {chain}: {node} is already used by chain {other}
 - [`chain_detour_ring`](#chain_detour_ring) · `error` — Chain {chain}: {node} is on the entry and inside {group}
@@ -171,7 +172,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`xhttp_mode_forced_packet_up`](#xhttp_mode_forced_packet_up) · `warning` — XHTTP mode set to packet-up
 - [`xhttp_param_reset`](#xhttp_param_reset) · `warning` — XHTTP: field {field} removed
 - [`xhttp_session_id_space`](#xhttp_session_id_space) · `warning` — XHTTP: session id settings rejected
-- [`xray_cert_chain_pin_unsupported`](#xray_cert_chain_pin_unsupported) · `warning` — TLS: certificate fingerprint not supported
+- [`xray_cert_chain_pin_unsupported`](#xray_cert_chain_pin_unsupported) · `warning` — TLS: fingerprint of the certificate chain is not checked
 - [`xray_domain_strategy_ignored`](#xray_domain_strategy_ignored) · `info` — WireGuard: address family preference not applied
 - [`xray_extra_entries_dropped`](#xray_extra_entries_dropped) · `warning` — Configuration: extra entries dropped
 - [`xray_mux_unsupported`](#xray_mux_unsupported) · `info` — Xray mux not applied
@@ -495,6 +496,23 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
   - [`i3`](protocols/wireguard.md#body-i3) — the core that runs the config cannot read a tag of the line → not written to the config
   - [`i4`](protocols/wireguard.md#body-i4) — the core that runs the config cannot read a tag of the line → not written to the config
   - [`i5`](protocols/wireguard.md#body-i5) — the core that runs the config cannot read a tag of the line → not written to the config
+
+<a id="cert_pin_core_unsupported"></a>
+### cert_pin_core_unsupported
+
+**severity:** `warning`
+
+**TLS: this core does not check the certificate fingerprint**
+
+- **What happened:** The server is given with a fingerprint of its certificate, and only core 1.15 can check it. With a certificate of a public authority the server works here too, with its own (self-signed) one it does not connect. If the link allows any certificate, the server connects without any check.
+- **Why it happens:** Core 1.14 does not know tls.certificate_sha256 and refuses a config with it, so the build leaves it out.
+- **What you can do:**
+  - If the server connects, there is nothing to do.
+  - If it does not, choose core 1.15 in the list of versions of the core, or another server.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
 
 <a id="chain_cycle_through_direction"></a>
 ### chain_cycle_through_direction
@@ -975,6 +993,8 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`tls`](protocols/_tls.md)
   - [`certificate_public_key_sha256`](protocols/_tls.md#body-certificate-public-key-sha256) — conflicts with `tls.certificate_path` → removed
   - [`certificate_public_key_sha256`](protocols/_tls.md#body-certificate-public-key-sha256) — conflicts with `tls.certificate` → removed
+  - [`certificate_sha256`](protocols/_tls.md#body-certificate-sha256) — conflicts with `tls.certificate_path` → removed
+  - [`certificate_sha256`](protocols/_tls.md#body-certificate-sha256) — conflicts with `tls.certificate` → removed
   - [`disable_sni`](protocols/_tls.md#body-disable-sni) — conflicts with `tls.reality.enabled` → removed
   - [`ech.enabled`](protocols/_tls.md#body-ech-enabled) — conflicts with `tls.reality.enabled` → removed
   - [`reality.enabled`](protocols/_tls.md#body-reality-enabled) — conflicts with `tls.disable_sni` → removed
@@ -2678,6 +2698,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`tls`](protocols/_tls.md)
   - [`alpn`](protocols/_tls.md#body-alpn) — not supported by `naive`, `masque` → removed
   - [`certificate_public_key_sha256`](protocols/_tls.md#body-certificate-public-key-sha256) — not supported by `naive` → removed
+  - [`certificate_sha256`](protocols/_tls.md#body-certificate-sha256) — not supported by `naive` → removed
   - [`cipher_suites`](protocols/_tls.md#body-cipher-suites) — not supported by `naive` → removed
   - [`client_certificate`](protocols/_tls.md#body-client-certificate) — not supported by `naive` → removed
   - [`client_certificate_path`](protocols/_tls.md#body-client-certificate-path) — not supported by `naive` → removed
@@ -2975,6 +2996,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
   - [`system_interface_mtu`](protocols/tailscale.md#body-system-interface-mtu) — the value does not fit the field → removed
 - [`tls`](protocols/_tls.md)
   - [`certificate_public_key_sha256`](protocols/_tls.md#body-certificate-public-key-sha256) — the value does not fit the field → removed
+  - [`certificate_sha256`](protocols/_tls.md#body-certificate-sha256) — the value does not fit the field → removed
   - [`curve_preferences`](protocols/_tls.md#body-curve-preferences) — the value does not fit the field → removed
   - [`engine`](protocols/_tls.md#body-engine) — the value does not fit the field → removed
   - [`max_version`](protocols/_tls.md#body-max-version) — the value does not fit the field → removed
@@ -3313,13 +3335,13 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 
 **severity:** `warning` · **params:** `value`
 
-**TLS: certificate fingerprint not supported**
+**TLS: fingerprint of the certificate chain is not checked**
 
-- **What happened:** The server is given with a fingerprint of its certificate, and the core cannot check it. The certificate is checked the usual way: with a certificate of a public authority the server works, with its own (self-signed) one it does not connect.
-- **Why it happens:** Xray compares the SHA-256 of the certificate or of its chain. This core compares another value, the hash of the server's public key, and the two never match. The fingerprint is therefore not carried over: with it no connection would succeed.
+- **What happened:** The server is given with a fingerprint of its certificate chain, and the core cannot check it. The certificate is checked the usual way: with a certificate of a public authority the server works, with its own (self-signed) one it does not connect.
+- **Why it happens:** The core can check the fingerprint of the server certificate itself or of its public key. This is an older field of Xray, the hash of the whole chain: the values never match, so it is not carried over.
 - **What you can do:**
-  - If the server connects, there is nothing to do.
-  - If it does not, choose another server of the subscription or ask the provider for a certificate of a public authority.
+  - Nothing to do if the server connects.
+  - If it does not, choose another server of the subscription or ask the provider for the fingerprint of the certificate itself (pinnedPeerCertSha256).
 
 **Where it comes from:**
 

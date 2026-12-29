@@ -869,6 +869,7 @@
       "include": [
         "transports#uri",
         "tls#uri",
+        "tls#uri_pin",
         "dialer#uri"
       ],
       "unknown_key": {

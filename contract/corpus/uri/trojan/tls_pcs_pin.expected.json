@@ -1,0 +1,23 @@
+{
+  "nodes": [
+    {
+      "entry": {
+        "password": "pw",
+        "server": "example-1.com",
+        "server_port": 443,
+        "tls": {
+          "certificate_sha256": [
+            "q6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6s="
+          ],
+          "enabled": true,
+          "server_name": "example-1.com"
+        },
+        "type": "trojan"
+      },
+      "kind": "outbound",
+      "label": "Pin",
+      "scheme": "trojan"
+    }
+  ],
+  "v": 1
+}

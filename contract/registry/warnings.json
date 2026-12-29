@@ -3473,26 +3473,46 @@
       "dart": null,
       "go": "правило реестра contract/registry/protocols/wireguard.json mappers.xray.params.$reserved_base64.on_present (note); исполнение — core/config/linkmap/exec.go:execState.applyEntry"
     },
+    "cert_pin_core_unsupported": {
+      "severity": "warning",
+      "title_en": "TLS: this core does not check the certificate fingerprint",
+      "title_ru": "TLS: это ядро не проверяет отпечаток сертификата",
+      "text_en": "The server is given with a fingerprint of its certificate, and only core 1.15 can check it. With a certificate of a public authority the server works here too, with its own (self-signed) one it does not connect. If the link allows any certificate, the server connects without any check.",
+      "text_ru": "Сервер задан с отпечатком своего сертификата, а проверять его умеет только ядро 1.15. С сертификатом публичного центра сервер работает и здесь, со своим (самоподписанным) не подключится. Если ссылка разрешает любой сертификат, сервер подключается без всякой проверки.",
+      "cause_en": "Core 1.14 does not know tls.certificate_sha256 and refuses a config with it, so the build leaves it out.",
+      "cause_ru": "Ядро 1.14 не знает tls.certificate_sha256 и не принимает конфиг с ним, поэтому сборка его не пишет.",
+      "fix_en": [
+        "If the server connects, there is nothing to do.",
+        "If it does not, choose core 1.15 in the list of versions of the core, or another server."
+      ],
+      "fix_ru": [
+        "Если сервер подключается, ничего делать не нужно.",
+        "Если нет, выберите ядро 1.15 в списке версий ядра или другой сервер."
+      ],
+      "desc": "Живой код лаунчера (контракт 1.1.292): в записи узла не хранится, добавляется при показе, когда тело несёт tls.certificate_sha256, а ядро цели младше min_core поля или его версия неизвестна.",
+      "dart": null,
+      "go": "ui/configurator/business/node_warnings.go:NodeWarningIndex.Lookup"
+    },
     "xray_cert_chain_pin_unsupported": {
       "severity": "warning",
       "params": [
         "value"
       ],
-      "title_en": "TLS: certificate fingerprint not supported",
-      "title_ru": "TLS: отпечаток сертификата не поддерживается",
-      "text_en": "The server is given with a fingerprint of its certificate, and the core cannot check it. The certificate is checked the usual way: with a certificate of a public authority the server works, with its own (self-signed) one it does not connect.",
-      "text_ru": "Сервер задан с отпечатком своего сертификата, а ядро проверять отпечаток не умеет. Сертификат проверяется обычным образом: с сертификатом публичного центра сервер работает, со своим (самоподписанным) — не подключится.",
-      "cause_en": "Xray compares the SHA-256 of the certificate or of its chain. This core compares another value, the hash of the server's public key, and the two never match. The fingerprint is therefore not carried over: with it no connection would succeed.",
-      "cause_ru": "Xray сверяет SHA-256 самого сертификата или его цепочки. Это ядро сверяет другое значение, хеш открытого ключа сервера, и они никогда не совпадут. Поэтому отпечаток не переносится: с ним не удалось бы ни одно соединение.",
+      "title_en": "TLS: fingerprint of the certificate chain is not checked",
+      "title_ru": "TLS: отпечаток цепочки сертификатов не проверяется",
+      "text_en": "The server is given with a fingerprint of its certificate chain, and the core cannot check it. The certificate is checked the usual way: with a certificate of a public authority the server works, with its own (self-signed) one it does not connect.",
+      "text_ru": "Сервер задан с отпечатком цепочки сертификатов, а ядро такой отпечаток проверять не умеет. Сертификат проверяется обычным образом: с сертификатом публичного центра сервер работает, со своим (самоподписанным) — не подключится.",
+      "cause_en": "The core can check the fingerprint of the server certificate itself or of its public key. This is an older field of Xray, the hash of the whole chain: the values never match, so it is not carried over.",
+      "cause_ru": "Ядро умеет проверять отпечаток самого сертификата сервера или его открытого ключа. Здесь старое поле Xray — хеш всей цепочки: значения никогда не совпадут, поэтому оно не переносится.",
       "fix_en": [
-        "If the server connects, there is nothing to do.",
-        "If it does not, choose another server of the subscription or ask the provider for a certificate of a public authority."
+        "Nothing to do if the server connects.",
+        "If it does not, choose another server of the subscription or ask the provider for the fingerprint of the certificate itself (pinnedPeerCertSha256)."
       ],
       "fix_ru": [
-        "Если сервер подключается, ничего делать не нужно.",
-        "Если нет, выберите другой сервер подписки или попросите у провайдера сертификат публичного центра."
+        "Если сервер подключается, делать ничего не нужно.",
+        "Если нет, выберите другой сервер подписки или попросите у провайдера отпечаток самого сертификата (pinnedPeerCertSha256)."
       ],
-      "desc": "tlsSettings.pinnedPeerCertificateChainSha256 (алиас pinnedPeerCertSha256) Xray-элемента. НЕ маппится в certificate_public_key_sha256: прообраз хеша РАЗНЫЙ — ядро хеширует SPKI ЛИСТОВОГО сертификата (common/tls/std_client.go:278 VerifyPublicKeySHA256: x509.MarshalPKIXPublicKey от leaf → sha256), Xray — сырой DER сертификатов ЦЕПОЧКИ. Значение, годное в Xray, в sing-box не совпадёт никогда, и перенос сломал бы рукопожатие у каждого узла с пином. Проверено по коду ядра, а не по имени поля (имена похожи, семантика нет).",
+      "desc": "tlsSettings.pinnedPeerCertificateChainSha256 Xray-элемента: хеш ЦЕПОЧКИ сертификатов. Ядро хеширует листовой сертификат (certificate_sha256) или его открытый ключ (certificate_public_key_sha256), поэтому значение не переносится. До контракта 1.1.292 сюда ошибочно попадал и pinnedPeerCertSha256 — хеш самого сертификата; он читается в certificate_sha256.",
       "dart": null,
       "go": "правило реестра contract/registry/tls.json blocks.xray.pinnedPeerCertificateChainSha256.on_present (note); исполнение — core/config/linkmap/exec.go:execState.applyEntry"
     },
