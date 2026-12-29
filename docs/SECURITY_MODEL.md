@@ -184,7 +184,7 @@ The choice is kept in memory only. See accepted risks in [§10](#10-accepted-ris
 
 The launcher runs nothing as `root`. The core runs as the user with the file
 capabilities `cap_net_admin` and `cap_net_bind_service`. The launcher checks
-them with `getcap` and, when they are missing, shows the `sudo setcap` command
+them in the file itself and, when they are missing, shows the `sudo setcap` command
 for the user to run. Writing to the file removes its capabilities, so replacing
 the core does not give higher rights.
 

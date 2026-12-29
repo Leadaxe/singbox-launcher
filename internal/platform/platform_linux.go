@@ -4,11 +4,12 @@
 package platform
 
 import (
+	"encoding/binary"
 	"fmt"
 	"os"
 	"os/exec"
 	"strconv"
-	"strings"
+	"syscall"
 
 	"singbox-launcher/internal/debuglog"
 )
@@ -66,23 +67,28 @@ func GetBuildFlags() string {
 	return ""
 }
 
-// CheckSingBoxCapabilities checks if sing-box has the required capabilities
-// Returns true if capabilities are set, false otherwise
+// Bits of the capabilities in linux/capability.h; both are in the first word.
+const (
+	capNetBindService = 10
+	capNetAdmin       = 12
+)
+
+// CheckSingBoxCapabilities reports whether the file of the core has the capabilities
+// TUN needs. They are read from the file itself: getcap is not in PATH of a usual user
+// on Debian, and without it a core with the capabilities looked like one without them.
 func CheckSingBoxCapabilities(singboxPath string) bool {
-	// Use getcap to check capabilities
-	cmd := exec.Command("getcap", singboxPath)
-	output, err := cmd.Output()
-	if err != nil {
-		// getcap returns error if no capabilities are set
+	// struct vfs_cap_data, little-endian: magic, then permitted and inheritable words.
+	data := make([]byte, 64)
+	n, err := syscall.Getxattr(singboxPath, "security.capability", data)
+	if err != nil || n < 8 {
+		if err != nil && err != syscall.ENODATA {
+			debuglog.WarnLog("capabilities of %s: %v", singboxPath, err)
+		}
 		return false
 	}
-
-	// Check if output contains required capabilities
-	outputStr := string(output)
-	hasNetAdmin := strings.Contains(outputStr, "cap_net_admin")
-	hasNetBind := strings.Contains(outputStr, "cap_net_bind_service")
-
-	return hasNetAdmin && hasNetBind
+	permitted := binary.LittleEndian.Uint32(data[4:8])
+	const want = 1<<capNetBindService | 1<<capNetAdmin
+	return permitted&want == want
 }
 
 // GetSetCapCommand returns the command to set capabilities on sing-box
