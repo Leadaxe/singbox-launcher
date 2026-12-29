@@ -292,10 +292,11 @@ func TestRealCoreMasqueIngress(t *testing.T) {
 				"route":     map[string]any{"rules": []any{map[string]any{"inbound": "in", "outbound": "far"}}, "final": "direct"},
 			})
 			runCoreConfig(t, l.ac.FileService.SingboxPath, "far.json", raw)
-			num := 940
+			num, after := 940, 950 // «Private IPs» is on for everybody and leads to this computer
 			startLauncherNode(t, version, map[string]any{"type": "masque-client", "server": "127.0.0.1", "server_port": port,
 				"username": "u", "password": "p", "tls": map[string]any{"enabled": true, "server_name": "example.org", "certificate": []string{certPEM}}},
-				true, "node", ownProxy, state.Rule{Kind: state.RuleKindPreset, Ref: "tunnel-ingress", Enabled: closed, Num: &num})
+				true, "node", ownProxy, state.Rule{Kind: state.RuleKindPreset, Ref: "tunnel-ingress", Enabled: closed, Num: &num},
+				state.Rule{Kind: state.RuleKindPreset, Ref: "private-ips", Enabled: true, Num: &after})
 			waitRealCore(t, "the tunnel works", 40*time.Second, func() bool {
 				return siteThrough(ownProxy, fmt.Sprintf("10.8.0.1:%d", site)) == "this computer"
 			})
