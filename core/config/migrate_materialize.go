@@ -34,6 +34,7 @@ func init() {
 		MaterializeServer:       materializeServerForMigration,
 		SanitizeBody:            sanitizeStoredNodeBody,
 		StripOwnOnly:            stripOwnOnly,
+		OffInSubscription:       offInSubscription,
 		ClassifyOriginKind: func(raw string) string {
 			kind, _ := subscription.ClassifyOriginText(raw)
 			return kind

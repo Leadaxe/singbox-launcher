@@ -723,6 +723,8 @@ type section struct {
 	MinCore           string             `json:"min_core"`
 	BuildTag          string             `json:"build_tag"`
 	OnCoreUnsupported *OnCoreUnsupported `json:"on_core_unsupported"`
+	// OffInSubscription — новый узел подписки приходит выключенным (1.1.298).
+	OffInSubscription bool `json:"off_in_subscription"`
 	// Levels — словарь уровней расширения протокола по возрастанию (подпись
 	// узла, контракт 1.1.60): поля и формы диапазона ссылаются на него
 	// атрибутом `level`.
@@ -830,6 +832,8 @@ type BodySchema struct {
 	MinCore           string
 	BuildTag          string
 	OnCoreUnsupported *OnCoreUnsupported
+	// OffInSubscription — см. section.
+	OffInSubscription bool
 	// Levels — словарь уровней расширения по возрастанию (см. section).
 	Levels []string
 	// Form — раскладка формы (см. section); nil — формы по реестру нет.

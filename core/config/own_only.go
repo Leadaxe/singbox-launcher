@@ -28,6 +28,24 @@ func stripOwnOnly(body json.RawMessage, originRaw string) (json.RawMessage, stri
 	return clean, originRaw, warns
 }
 
+// offInSubscription — новый узел подписки с таким телом приходит выключенным
+// (off_in_subscription реестра, контракт 1.1.298).
+func offInSubscription(body json.RawMessage) bool {
+	var head struct {
+		Type string `json:"type"`
+	}
+	if json.Unmarshal(body, &head) != nil {
+		return false
+	}
+	reg := registry.MustGet()
+	scheme, ok := reg.NodeSchemeForSingboxType(strings.TrimSpace(head.Type))
+	if !ok {
+		return false
+	}
+	rules, ok := reg.Body(scheme)
+	return ok && rules.OffInSubscription
+}
+
 // ownOnlyFields — поля с own_only у схемы узла obj в порядке реестра и их коды.
 func ownOnlyFields(obj []byte) (names []string, codes map[string]string) {
 	var head struct {

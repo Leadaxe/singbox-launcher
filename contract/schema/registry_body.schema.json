@@ -926,6 +926,7 @@
           "items": { "$ref": "#/definitions/bodyRelation" }
         },
         "lx_only": { "type": "boolean" },
+        "off_in_subscription": { "type": "boolean", "description": "Контракт 1.1.298: новый узел подписки приходит выключенным, пока его не включит человек. Имеющиеся узлы и свои серверы не меняются." },
         "min_core": { "type": "string" },
         "build_tag": { "type": "string" },
         "on_core_unsupported": {

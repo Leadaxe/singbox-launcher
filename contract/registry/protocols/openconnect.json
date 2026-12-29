@@ -27,6 +27,7 @@
   },
   "body": {
     "core": "1.14.3-lx.17",
+    "off_in_subscription": true,
     "lx_only": true,
     "min_core": "1.14.0-lx.10",
     "build_tag": "with_openconnect",

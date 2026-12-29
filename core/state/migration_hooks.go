@@ -118,6 +118,9 @@ type MigrationHooks struct {
 	// исходный текст узла, из него уходят те же поля: копию узла собирают из
 	// него заново. Снимать нечего — вход как есть.
 	StripOwnOnly func(body json.RawMessage, originRaw string) (json.RawMessage, string, []NodeWarning)
+	// OffInSubscription — новый узел подписки с таким телом приходит
+	// выключенным (off_in_subscription реестра).
+	OffInSubscription func(body json.RawMessage) bool
 	// ClassifyOriginKind — вид происхождения текста по реестру видов
 	// источника (OriginKind*; "" — вид не опознан). Нужен миграции старого
 	// вида "json" (контракт 1.1.165): диалект решает движок реестра, а не

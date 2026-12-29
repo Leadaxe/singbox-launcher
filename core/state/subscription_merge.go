@@ -82,7 +82,12 @@ func refreshMergedNode(fresh *Node, old *Node) string {
 		// пользователя. Свежий узел приходит включённым — как всякий новый.
 		return ""
 	}
+	arrived := fresh.Enabled
 	fresh.Enabled = old.Enabled
+	if fresh.OffInSubscription() && !old.OffInSubscription() {
+		// Под прежним именем приехал узел другого вида: включали не его.
+		fresh.Enabled = arrived
+	}
 	// Вердикт ядра (SPEC 132, PARSING_PRINCIPLES §9.4) привязан к ТЕЛУ узла: то же тело —
 	// вердикт держится и узел остаётся выключенным С объяснением; другое
 	// тело — вердикт недействителен, запись стирается и узел включается
@@ -111,7 +116,8 @@ func refreshMergedNode(fresh *Node, old *Node) string {
 //
 //   - совпавший тег — body/origin/состав группы освежаются из свежего тела,
 //     а пользовательские enabled и detour живут;
-//   - новый тег — узел добавляется включённым;
+//   - новый тег — узел добавляется включённым, а вида off_in_subscription —
+//     выключенным (Node.OffInSubscription);
 //   - исчезнувший тег — удаляется (состав подписки принадлежит провайдеру),
 //     НО при truncated удаление запрещено — узел остаётся как был;
 //   - порядок nodes[] после merge = порядок свежего тела (выжившие занимают
@@ -290,8 +296,9 @@ func MergeFolderNodesFromSubscription(folder *Source, subURL string, res *SubFet
 			warns = append(warns, fmt.Sprintf("node %q: raw tag already taken in folder by another node — not merged", n.Tag))
 			continue
 		}
-		// Новый: включён, помечен родной подпиской, в хвост.
-		n.Enabled = true
+		// Новый: включён, помечен родной подпиской, в хвост. Узел вида,
+		// который подписка приносит выключенным, — как был в материале.
+		n.Enabled = n.Enabled || !n.OffInSubscription()
 		setNodeSubURL(&n, subURL)
 		touched[n.Tag] = true
 		added = append(added, n)

@@ -39,6 +39,13 @@ func DropOwnOnlyFields(n *Node) bool {
 	return true
 }
 
+// OffInSubscription — узел такого вида подписка приносит выключенным: он
+// открывает компьютер чужой сети, и включает его человек (контракт 1.1.298).
+func (n *Node) OffInSubscription() bool {
+	return n != nil && n.Kind == SourceKindServer && len(n.Body) > 0 &&
+		migrationHooks.OffInSubscription != nil && migrationHooks.OffInSubscription(n.Body)
+}
+
 // bodyWithoutOwnOnly — то же для сборки: в конфиг такие поля не идут, каким бы
 // путём они ни попали в состояние.
 func bodyWithoutOwnOnly(body json.RawMessage) json.RawMessage {
