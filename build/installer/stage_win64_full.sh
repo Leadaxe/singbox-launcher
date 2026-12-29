@@ -47,6 +47,17 @@ require_file() {
   fi
 }
 
+# check_sum <file> <sha256>: the sums are kept in the sources of the launcher.
+check_sum() {
+  local got
+  if command -v sha256sum >/dev/null 2>&1; then got=$(sha256sum "$1"); else got=$(shasum -a 256 "$1"); fi
+  got=${got#\\}
+  if [ -z "$2" ] || [ "${got%% *}" != "$2" ]; then
+    echo "::error::stage_win64_full: $1 has sha256 ${got%% *}, expected ${2:-a sum in the sources}" >&2
+    exit 1
+  fi
+}
+
 CORE_VER=$(sed -n 's/.*RequiredCoreVersion = "\([^"]*\)".*/\1/p' "$REPO_ROOT/internal/constants/constants.go" | head -1)
 WINTUN_VER=$(sed -n 's/.*WinTunVersion = "\([^"]*\)".*/\1/p' "$REPO_ROOT/core/wintun_downloader.go" | head -1)
 MESA_TAG=$(sed -n 's/.*mesaReleaseTag *= *"\([^"]*\)".*/\1/p' "$REPO_ROOT/internal/platform/glprobe_windows.go" | head -1)
@@ -64,6 +75,7 @@ DL_TMP="$(mktemp -d)"
 trap 'rm -rf "$DL_TMP"' EXIT
 curl -fsSL --retry 3 -o "$DL_TMP/core.zip" \
   "https://github.com/Leadaxe/sing-box-lx/releases/download/v${CORE_VER}/sing-box-${CORE_VER}-windows-amd64.zip"
+check_sum "$DL_TMP/core.zip" "$(tr -d '\r' < "$REPO_ROOT/core/core_pins.txt" | awk -v f="sing-box-${CORE_VER}-windows-amd64.zip" '$2 == f {print $1}')"
 extract_junk "$DL_TMP/core.zip" "$OUT_DIR/bin" '*/sing-box.exe' 'sing-box.exe' r
 require_file "$OUT_DIR/bin/sing-box.exe"
 # libcronet.dll accompanies the naive outbound; the core archive may not carry it.
@@ -74,6 +86,7 @@ cp "$REPO_ROOT/bin/wizard_template.json" "$OUT_DIR/bin/wizard_template.json"
 printf '%s\n' "$VERSION" > "$OUT_DIR/bin/wizard_template.version"
 curl -fsSL --retry 3 -o "$DL_TMP/mesa.zip" \
   "https://github.com/Leadaxe/singbox-launcher/releases/download/${MESA_TAG}/${MESA_ASSET}"
+check_sum "$DL_TMP/mesa.zip" "$(sed -n 's/.*mesaAssetSHA256 *= *"\([^"]*\)".*/\1/p' "$REPO_ROOT/internal/platform/glprobe_windows.go" | head -1)"
 extract_junk "$DL_TMP/mesa.zip" "$OUT_DIR/mesa3d" '*.dll' '*.dll' r
 if ! ls "$OUT_DIR"/mesa3d/*.dll >/dev/null 2>&1; then
   echo "::error::stage_win64_full: no Mesa3D DLLs were extracted" >&2

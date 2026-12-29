@@ -48,12 +48,18 @@ func TagFromURL(urlStr string) string {
 		ext = jsonExt
 		path = path[:len(path)-len(jsonExt)]
 	}
-	filename := strings.TrimSuffix(path, srsExt)
+	filename := safeName(strings.TrimSuffix(path, srsExt))
 	if filename == "" {
 		filename = "srs"
 	}
 	sum := sha256.Sum256([]byte(urlStr))
 	return filename + "-" + hex.EncodeToString(sum[:4]) + ext
+}
+
+// safeName — имя без знаков, которые Windows читает как путь: у обычных адресов
+// их нет, имя не меняется.
+func safeName(name string) string {
+	return strings.NewReplacer("/", "_", `\`, "_", ":", "_").Replace(name)
 }
 
 const (
@@ -73,6 +79,7 @@ func hasJSONExt(s string) bool {
 // or the tag itself when it already carries ".json" (SPEC 187). The only place
 // the name is formed — downloader, refresh loop, build, deploy and GC share it.
 func FileName(tag string) string {
+	tag = safeName(tag)
 	if hasJSONExt(tag) {
 		return tag
 	}
