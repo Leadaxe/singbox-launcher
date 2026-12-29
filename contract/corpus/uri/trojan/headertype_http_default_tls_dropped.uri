@@ -1,0 +1,2 @@
+# У trojan без security шифрование включено: маскировка поверх TLS снимает узел.
+trojan://secret@192.0.2.1:443?type=tcp&headerType=http&host=example.com#trojan-header-tls

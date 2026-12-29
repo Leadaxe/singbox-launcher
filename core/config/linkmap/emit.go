@@ -552,6 +552,9 @@ func (st *emitState) emitEntry(e *Entry) {
 	if p.Implicit {
 		return
 	}
+	if !st.emitAllowed(p.EmitIf) {
+		return
+	}
 	if p.EmitAs == emitAsOverlay {
 		st.emitOverlayMember(p)
 		return
@@ -614,6 +617,36 @@ func (st *emitState) emitEntry(e *Entry) {
 		return
 	}
 	st.putEncoded(name, out, encodePasses(p))
+}
+
+// emitAllowed — выполнено ли `emit_if` записи на готовом теле. Операторы те же,
+// что у `when`; адреса — только пути тела.
+func (st *emitState) emitAllowed(raw json.RawMessage) bool {
+	if len(raw) == 0 {
+		return true
+	}
+	var any []map[string]interface{}
+	if err := json.Unmarshal(raw, &any); err != nil {
+		var one map[string]interface{}
+		if json.Unmarshal(raw, &one) != nil {
+			return true
+		}
+		any = []map[string]interface{}{one}
+	}
+	for _, conds := range any {
+		ok := true
+		for key, want := range conds {
+			got, present := getPath(st.in.Body, key)
+			if !matchCondition(got, present, want) {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			return true
+		}
+	}
+	return false
 }
 
 // alwaysFor — объявлено ли у записи `emit_when: "always"`.

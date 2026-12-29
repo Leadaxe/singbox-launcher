@@ -95,7 +95,7 @@
           "impl": "В sing-box host — СПИСОК строк (не заголовок): оба заворачивают одиночное значение в [host]."
         }
       },
-      "impl": "Три пути к transport 'http': (1) type=http; (2) type=h2 — vmess net=h2 (оба, + принудительный TLS) и Xray network h2 (оба), но в URI-query vless/trojan ветка 'h2' есть ТОЛЬКО у Dart (host fallback sni → defaultHost) — Go молча теряет транспорт (новое расхождение вне §9 PLAN); (3) type=tcp|raw + headerType=http — Xray HTTP-камуфляж: с D133-58 (24.09.2026) он в transport http НЕ переводится — узел отбраковывается кодом transport_header_unsupported (записи blocks.uri.$selector.headerType и blocks.xray.raw.header): у ядра http — это HTTP/2, другой протокол на проводе.",
+      "impl": "Три пути к transport 'http': (1) type=http; (2) type=h2 — vmess net=h2 (оба, + принудительный TLS) и Xray network h2 (оба), но в URI-query vless/trojan ветка 'h2' есть ТОЛЬКО у Dart (host fallback sni → defaultHost) — Go молча теряет транспорт (новое расхождение вне §9 PLAN); (3) type=tcp|raw + headerType=http — Xray HTTP-камуфляж: без TLS это тот же транспорт с методом GET (контракт 1.1.289, записи headerType_http и raw.header_http): на проводе HTTP/1.1. Поверх TLS транспорт http — HTTP/2, другой протокол, и узел отбраковывается кодом transport_header_unsupported.",
       "maps_to": "transport.type"
     },
     "httpupgrade": {
@@ -495,7 +495,7 @@
       "kind": "spelling",
       "desc_en": "Xray and vmess name transports differently from sing-box; the mapper translates the name, not the settings.",
       "desc_ru": "Xray и vmess называют транспорты иначе, чем sing-box; маппер переводит имя, а не настройки.",
-      "impl": "Данные: $selector.type блока uri (value_map splithttp → xhttp, tcp/raw/'' → транспорта нет; набор знаемых написаний — when.in), $selector.network блока xray (h2 → http, splithttp → xhttp), запись секции vmess (protocols/vmess.json, h2 → http). headerType=http в http больше НЕ переводится (D133-58): записи $selector.headerType блока uri и raw.header блока xray отбраковывают узел кодом transport_header_unsupported. Исполнение — core/config/linkmap/exec_convert.go:applyValueMapCase и execState.applySets. Прежде — рукописный uriTransportFromQuery."
+      "impl": "Данные: $selector.type блока uri (value_map splithttp → xhttp, tcp/raw/'' → транспорта нет; набор знаемых написаний — when.in), $selector.network блока xray (h2 → http, splithttp → xhttp), запись секции vmess (protocols/vmess.json, h2 → http). headerType=http переводится в http только без TLS (контракт 1.1.289: headerType_http, raw.header_http); иначе записи $selector.headerType блока uri и raw.header блока xray отбраковывают узел кодом transport_header_unsupported. Исполнение — core/config/linkmap/exec_convert.go:applyValueMapCase и execState.applySets. Прежде — рукописный uriTransportFromQuery."
     }
   ],
   "refs": {
@@ -1192,7 +1192,99 @@
               ]
             }
           },
-          "impl": "Набор ЗНАЕМЫХ написаний транспорта. Прежний путь — рукописный switch с этими же ветками (удалённый uriTransportFromQuery) — на незнакомом значении не возвращал транспорта ВООБЩЕ, и в тело не попадало ничего. Без гейта движок писал незнакомое значение в transport.type как есть, санитайзер снимал его правилом enum и вешал узлу type_invalid: корпус uri/vless/h2_tls ждёт узел БЕЗ transport и БЕЗ кода. h2 в набор не входит намеренно: ветка network==h2 → type:http прежнего парсера читала параметр network, то есть принадлежит VMESS, а у vless параметр зовётся type, и значения h2 он не знал. Перевод живёт записью секции vmess (protocols/vmess.json); общий селектор навязал бы его и vless, изменив тела живых узлов. АЛИАС splithttp → xhttp (контракт 1.1.37): ТЕМ ЖЕ примитивом, что в диалекте xray ($selector.network.value_map). Прежде набор when.in был закрыт без него, и ссылка Xray с `type=splithttp` теряла транспорт МОЛЧА — узел уезжал голым TCP. Рукописный парсер алиаса тоже не знал (switch по типу имел только ветку `xhttp`), так что это не регрессия перехода, а давний дефект обеих реализаций. На ВЫХОДЕ пишется канон `xhttp`: обращение value_map неинъективно (в xhttp ведут два ключа), и emit_as: raw объявляет, что писать значение тела как есть."
+          "impl": "Набор ЗНАЕМЫХ написаний транспорта. Прежний путь — рукописный switch с этими же ветками (удалённый uriTransportFromQuery) — на незнакомом значении не возвращал транспорта ВООБЩЕ, и в тело не попадало ничего. Без гейта движок писал незнакомое значение в transport.type как есть, санитайзер снимал его правилом enum и вешал узлу type_invalid: корпус uri/vless/h2_tls ждёт узел БЕЗ transport и БЕЗ кода. h2 в набор не входит намеренно: ветка network==h2 → type:http прежнего парсера читала параметр network, то есть принадлежит VMESS, а у vless параметр зовётся type, и значения h2 он не знал. Перевод живёт записью секции vmess (protocols/vmess.json); общий селектор навязал бы его и vless, изменив тела живых узлов. АЛИАС splithttp → xhttp (контракт 1.1.37): ТЕМ ЖЕ примитивом, что в диалекте xray ($selector.network.value_map). Прежде набор when.in был закрыт без него, и ссылка Xray с `type=splithttp` теряла транспорт МОЛЧА — узел уезжал голым TCP. Рукописный парсер алиаса тоже не знал (switch по типу имел только ветку `xhttp`), так что это не регрессия перехода, а давний дефект обеих реализаций. На ВЫХОДЕ пишется канон `xhttp`: обращение value_map неинъективно (в xhttp ведут два ключа), и emit_as: raw объявляет, что писать значение тела как есть.",
+          "emit_if": [
+            {
+              "transport.method": {
+                "absent": true
+              }
+            },
+            {
+              "tls.enabled": true
+            }
+          ]
+        },
+        "headerType_emit": {
+          "source": "query.headerType",
+          "selector": true,
+          "maps_to": "transport.type",
+          "round_trip_only": "emit",
+          "emit_as": "raw",
+          "emit_if": {
+            "transport.type": "http",
+            "transport.method": {
+              "present": true
+            },
+            "tls.enabled": {
+              "absent": true
+            }
+          },
+          "impl": "Обратный ход маскировки: транспорт http с методом и без TLS уезжает как headerType=http, а type молчит (его emit_if), и ссылка читается как tcp. Транспорт http без метода — это type=http, как прежде."
+        },
+        "headerType_http": {
+          "source": "query.headerType",
+          "selector": true,
+          "maps_to": null,
+          "round_trip": false,
+          "round_trip_why": "Разбор: на выходе headerType пишет запись headerType_emit, единая для всех методов.",
+          "when": {
+            "query.type": {
+              "in": [
+                "tcp",
+                "raw",
+                ""
+              ]
+            },
+            "query.flow": {
+              "not_in": [
+                "xtls-rprx-vision",
+                "xtls-rprx-vision-udp443"
+              ]
+            },
+            "query.security": "none"
+          },
+          "sets": {
+            "http": {
+              "transport.type": "http",
+              "transport.method": "GET"
+            },
+            "none": {},
+            "": {}
+          },
+          "impl": "Контракт 1.1.289 (решение владельца 29.12.2026: «делайте чтобы работали эти ссылки»; заменяет D133-58 для случая БЕЗ TLS). Xray-маскировка под HTTP/1.1 поверх TCP. У ядра без TLS транспорт http — это HTTP/1.1, а не HTTP/2, и с методом GET на проводе он совпадает с маскировкой: сессия ядра проверила его на Xray v26.12.22 с VLESS, VMess и Trojan. method обязателен: без него ядро шлёт PUT. Отсутствие TLS судится по ИСТОЧНИКУ: блок transports разворачивается раньше блока tls, и тела tls здесь ещё нет. Запись стоит ДО headerType: та снимает узел, только если транспорт не собран. С TLS и REALITY транспорт http — HTTP/2, пары нет, узел снимает запись headerType."
+        },
+        "headerType_http_no_security": {
+          "source": "query.headerType",
+          "selector": true,
+          "maps_to": null,
+          "round_trip": false,
+          "round_trip_why": "Разбор: на выходе headerType пишет запись headerType_emit, единая для всех методов.",
+          "when": {
+            "$type": "vless",
+            "query.type": {
+              "in": [
+                "tcp",
+                "raw",
+                ""
+              ]
+            },
+            "query.flow": {
+              "not_in": [
+                "xtls-rprx-vision",
+                "xtls-rprx-vision-udp443"
+              ]
+            },
+            "query.security": ""
+          },
+          "sets": {
+            "http": {
+              "transport.type": "http",
+              "transport.method": "GET"
+            },
+            "none": {},
+            "": {}
+          },
+          "impl": "Ссылка vless без параметра security: у Xray это «без шифрования», и маскировка под HTTP это подтверждает. Умолчание разбора включило бы TLS; его снимает запись $header_plain секции vless. У trojan молчание значит TLS, поэтому запись только для vless."
         },
         "headerType": {
           "source": "query.headerType",
@@ -1213,6 +1305,9 @@
                 "xtls-rprx-vision",
                 "xtls-rprx-vision-udp443"
               ]
+            },
+            "transport.type": {
+              "absent": true
             }
           },
           "value_map": {
@@ -1223,7 +1318,7 @@
             "action": "drop",
             "code": "transport_header_unsupported"
           },
-          "impl": "Xray-камуфляж HTTP поверх TCP/RAW: headerType читается ТОЛЬКО когда type пуст или tcp/raw. РЕШЕНИЕ ВЛАДЕЛЬЦА 24.09.2026 (делегировано): значение, означающее настоящую обфускацию, ОТБРАКОВЫВАЕТ УЗЕЛ кодом transport_header_unsupported (D133-58). Прежде стояло `\"http\": \"http\"`, то есть узел уезжал с `transport.type: \"http\"`, и это НЕВЕРНЫЙ МАППИНГ, а не приблизительный: у sing-box `http` есть транспорт HTTP/2 (`option/v2ray_transport.go`), на проводе он другой протокол, а Xray-камуфляж оставляет транспорт TCP и лишь подделывает первый пакет под HTTP-запрос. Сервер, ждущий камуфляж, получал h2-рукопожатие и обрывал соединение — узел выглядел рабочим и не работал. Пара к записи `header` диалекта xray, где та же форма терялась МОЛЧА. Отбраковка, а не нота: собрать узел без обфускации можно, но он заведомо мёртв, и предлагать его человеку значит прятать отказ. `none` и пусто по-прежнему означают отсутствие камуфляжа и кода не дают — это не обфускация, а её отсутствие. УТОЧНЕНО контрактом 1.1.286 (29.12.2026, по жалобе владельца на пропавшие серверы; поручение ai PM): ИСКЛЮЧЕНИЕ из решения выше — с flow Vision поверх TLS/REALITY заголовок НЕ УЧИТЫВАЕТСЯ, узел остаётся чистым TCP. Vision у Xray принимает только голое TLS/REALITY-соединение (proxy/vless/outbound/outbound.go: «XTLS only supports TLS and REALITY directly for now»), а заголовок оборачивает его сверху (transport/internet/tcp/dialer.go), поэтому сервер с такой парой с обфускацией работать не может, и запись о ней пустая: её пишет панель. Кода и предупреждения нет: человек ничего не потерял. Условие `when` — конъюнкция, поэтому остальные случаи отбраковки держат соседние записи с тем же source."
+          "impl": "Xray-камуфляж HTTP поверх TCP/RAW: headerType читается ТОЛЬКО когда type пуст или tcp/raw. РЕШЕНИЕ ВЛАДЕЛЬЦА 24.09.2026 (делегировано): значение, означающее настоящую обфускацию, ОТБРАКОВЫВАЕТ УЗЕЛ кодом transport_header_unsupported (D133-58). Прежде стояло `\"http\": \"http\"`, то есть узел уезжал с `transport.type: \"http\"`, и это НЕВЕРНЫЙ МАППИНГ, а не приблизительный: у sing-box `http` есть транспорт HTTP/2 (`option/v2ray_transport.go`), на проводе он другой протокол, а Xray-камуфляж оставляет транспорт TCP и лишь подделывает первый пакет под HTTP-запрос. Сервер, ждущий камуфляж, получал h2-рукопожатие и обрывал соединение — узел выглядел рабочим и не работал. Пара к записи `header` диалекта xray, где та же форма терялась МОЛЧА. Отбраковка, а не нота: собрать узел без обфускации можно, но он заведомо мёртв, и предлагать его человеку значит прятать отказ. `none` и пусто по-прежнему означают отсутствие камуфляжа и кода не дают — это не обфускация, а её отсутствие. УТОЧНЕНО контрактом 1.1.286 (29.12.2026, по жалобе владельца на пропавшие серверы; поручение ai PM): ИСКЛЮЧЕНИЕ из решения выше — с flow Vision поверх TLS/REALITY заголовок НЕ УЧИТЫВАЕТСЯ, узел остаётся чистым TCP. Vision у Xray принимает только голое TLS/REALITY-соединение (proxy/vless/outbound/outbound.go: «XTLS only supports TLS and REALITY directly for now»), а заголовок оборачивает его сверху (transport/internet/tcp/dialer.go), поэтому сервер с такой парой с обфускацией работать не может, и запись о ней пустая: её пишет панель. Кода и предупреждения нет: человек ничего не потерял. Условие `when` — конъюнкция, поэтому остальные случаи отбраковки держат соседние записи с тем же source. С КОНТРАКТА 1.1.289 запись ловит только остаток: без TLS маскировку http собирает headerType_http, и условие transport.type absent её пропускает; здесь остаются http поверх TLS/REALITY и прочие заголовки."
         },
         "headerType_not_vless": {
           "source": "query.headerType",
@@ -1452,7 +1547,10 @@
           "source": "query.path",
           "maps_to": "transport.path",
           "when": {
-            "transport.type": "http"
+            "transport.type": "http",
+            "transport.method": {
+              "absent": true
+            }
           }
         },
         "host": {
@@ -1467,9 +1565,63 @@
           },
           "emit_as": "join",
           "when": {
-            "transport.type": "http"
+            "transport.type": "http",
+            "transport.method": {
+              "absent": true
+            }
           },
           "impl": "У http host — СПИСОК."
+        },
+        "header_path": {
+          "source": "query.path",
+          "extract": {
+            "re": "^(?P<path>[^,]*)",
+            "into": {
+              "path": "transport.path"
+            }
+          },
+          "when": {
+            "transport.type": "http",
+            "transport.method": {
+              "present": true
+            }
+          },
+          "impl": "Путь маскировки HTTP (контракт 1.1.289). Панели пишут несколько путей через запятую, ядро держит один — берётся первый."
+        },
+        "header_path_default": {
+          "source": "query.path",
+          "maps_to": "transport.path",
+          "priority": 90,
+          "materialize_default": true,
+          "default_when": {
+            "absent": true,
+            "value": "/"
+          },
+          "round_trip": false,
+          "round_trip_why": "Умолчание разбора; путь пишет header_path.",
+          "when": {
+            "transport.type": "http",
+            "transport.method": {
+              "present": true
+            }
+          },
+          "impl": "Без path — `/`. priority 90 ставит запись после header_path: занятый путь она не трогает."
+        },
+        "header_host": {
+          "source": "query.host",
+          "maps_to": "transport.host",
+          "list": {
+            "sep": ",",
+            "coerce_scalar": true
+          },
+          "emit_as": "join",
+          "when": {
+            "transport.type": "http",
+            "transport.method": {
+              "present": true
+            }
+          },
+          "impl": "Host маскировки HTTP: несколько через запятую, едут все. Отката на sni и адрес сервера нет: без host ядро берёт адрес сервера само."
         }
       },
       "grpc": {
@@ -1962,6 +2114,51 @@
         }
       },
       "raw": {
+        "header_http": {
+          "source": [
+            "json.streamSettings.tcpSettings.header.type",
+            "json.streamSettings.rawSettings.header.type"
+          ],
+          "selector": true,
+          "maps_to": null,
+          "when": {
+            "json.streamSettings.network": {
+              "in": [
+                "tcp",
+                "raw",
+                ""
+              ]
+            },
+            "json.$base.users.0.flow": {
+              "not_in": [
+                "xtls-rprx-vision",
+                "xtls-rprx-vision-udp443"
+              ]
+            },
+            "json.$base.flow": {
+              "not_in": [
+                "xtls-rprx-vision",
+                "xtls-rprx-vision-udp443"
+              ]
+            },
+            "json.streamSettings.security": {
+              "in": [
+                "none",
+                ""
+              ]
+            }
+          },
+          "sets": {
+            "http": {
+              "transport.type": "http",
+              "transport.method": "GET",
+              "transport.path": "/"
+            },
+            "none": {},
+            "": {}
+          },
+          "impl": "Пара к headerType_http диалекта uri: маскировка HTTP без TLS собирается транспортом http ядра (контракт 1.1.289)."
+        },
         "header": {
           "source": [
             "json.streamSettings.tcpSettings.header.type",
@@ -1988,6 +2185,9 @@
                 "xtls-rprx-vision",
                 "xtls-rprx-vision-udp443"
               ]
+            },
+            "transport.type": {
+              "absent": true
             }
           },
           "value_map": {
@@ -1998,7 +2198,82 @@
             "action": "drop",
             "code": "transport_header_unsupported"
           },
-          "impl": "Обфускация Xray заголовком поверх plain-TCP — ПАРА к записи headerType диалекта uri, и норма у них одна (РЕШЕНИЕ ВЛАДЕЛЬЦА 24.09.2026, D133-58): настоящая обфускация ОТБРАКОВЫВАЕТ УЗЕЛ кодом transport_header_unsupported. Прежде источника не знала ни одна запись, и форма терялась АБСОЛЮТНО МОЛЧА: узел собирался чистым TCP (`{server, server_port, uuid}` — проверено прогоном, аудит Xray-outbound D-07), а сервер, ждущий HTTP-заголовок в первом пакете, такое соединение обрывает. Перенести значение в `transport.type: \"http\"` НЕЛЬЗЯ — у ядра это транспорт HTTP/2, на проводе другой протокол (ровно этой ошибкой страдала ссылочная форма до 1.1.52). Два написания в source: `tcpSettings` — имя Xray до переименования, `rawSettings` — после (апстрим #3994), панели пишут оба. Гейт по ИСТОЧНИКУ (`json.streamSettings.network`), а не по `transport.type`: у tcp/raw транспорта в теле нет вовсе, и условие по телу здесь непроверяемо. `none` и пусто кода не дают — это отсутствие обфускации. УТОЧНЕНО контрактом 1.1.286 (29.12.2026, по жалобе владельца на пропавшие серверы; поручение ai PM): ИСКЛЮЧЕНИЕ из решения выше — с flow Vision поверх TLS/REALITY заголовок НЕ УЧИТЫВАЕТСЯ, узел остаётся чистым TCP. Vision у Xray принимает только голое TLS/REALITY-соединение (proxy/vless/outbound/outbound.go: «XTLS only supports TLS and REALITY directly for now»), а заголовок оборачивает его сверху (transport/internet/tcp/dialer.go), поэтому сервер с такой парой с обфускацией работать не может, и запись о ней пустая: её пишет панель. Кода и предупреждения нет: человек ничего не потерял. Условие `when` — конъюнкция, поэтому остальные случаи отбраковки держат соседние записи с тем же source."
+          "impl": "Обфускация Xray заголовком поверх plain-TCP — ПАРА к записи headerType диалекта uri, и норма у них одна (РЕШЕНИЕ ВЛАДЕЛЬЦА 24.09.2026, D133-58): настоящая обфускация ОТБРАКОВЫВАЕТ УЗЕЛ кодом transport_header_unsupported. Прежде источника не знала ни одна запись, и форма терялась АБСОЛЮТНО МОЛЧА: узел собирался чистым TCP (`{server, server_port, uuid}` — проверено прогоном, аудит Xray-outbound D-07), а сервер, ждущий HTTP-заголовок в первом пакете, такое соединение обрывает. Перенести значение в `transport.type: \"http\"` НЕЛЬЗЯ — у ядра это транспорт HTTP/2, на проводе другой протокол (ровно этой ошибкой страдала ссылочная форма до 1.1.52). Два написания в source: `tcpSettings` — имя Xray до переименования, `rawSettings` — после (апстрим #3994), панели пишут оба. Гейт по ИСТОЧНИКУ (`json.streamSettings.network`), а не по `transport.type`: у tcp/raw транспорта в теле нет вовсе, и условие по телу здесь непроверяемо. `none` и пусто кода не дают — это отсутствие обфускации. УТОЧНЕНО контрактом 1.1.286 (29.12.2026, по жалобе владельца на пропавшие серверы; поручение ai PM): ИСКЛЮЧЕНИЕ из решения выше — с flow Vision поверх TLS/REALITY заголовок НЕ УЧИТЫВАЕТСЯ, узел остаётся чистым TCP. Vision у Xray принимает только голое TLS/REALITY-соединение (proxy/vless/outbound/outbound.go: «XTLS only supports TLS and REALITY directly for now»), а заголовок оборачивает его сверху (transport/internet/tcp/dialer.go), поэтому сервер с такой парой с обфускацией работать не может, и запись о ней пустая: её пишет панель. Кода и предупреждения нет: человек ничего не потерял. Условие `when` — конъюнкция, поэтому остальные случаи отбраковки держат соседние записи с тем же source. С КОНТРАКТА 1.1.289 запись ловит только остаток: без TLS маскировку http собирает headerType_http, и условие transport.type absent её пропускает; здесь остаются http поверх TLS/REALITY и прочие заголовки."
+        },
+        "header_method": {
+          "source": [
+            "json.streamSettings.tcpSettings.header.request.method",
+            "json.streamSettings.rawSettings.header.request.method"
+          ],
+          "maps_to": "transport.method",
+          "priority": 20,
+          "merge": "overwrite",
+          "when": {
+            "json.streamSettings.network": {
+              "in": [
+                "tcp",
+                "raw",
+                ""
+              ]
+            },
+            "transport.type": "http",
+            "transport.method": {
+              "present": true
+            }
+          },
+          "impl": "Свой метод запроса; без него — GET из header_http."
+        },
+        "header_path": {
+          "source": [
+            "json.streamSettings.tcpSettings.header.request.path.0",
+            "json.streamSettings.tcpSettings.header.request.path",
+            "json.streamSettings.rawSettings.header.request.path.0",
+            "json.streamSettings.rawSettings.header.request.path"
+          ],
+          "maps_to": "transport.path",
+          "when": {
+            "json.streamSettings.network": {
+              "in": [
+                "tcp",
+                "raw",
+                ""
+              ]
+            },
+            "transport.type": "http",
+            "transport.method": {
+              "present": true
+            }
+          },
+          "impl": "У Xray путей список и берётся случайный; ядро держит один — первый.",
+          "priority": 20,
+          "merge": "overwrite"
+        },
+        "header_host": {
+          "source": [
+            "json.streamSettings.tcpSettings.header.request.headers.Host",
+            "json.streamSettings.tcpSettings.header.request.headers.host",
+            "json.streamSettings.rawSettings.header.request.headers.Host",
+            "json.streamSettings.rawSettings.header.request.headers.host"
+          ],
+          "maps_to": "transport.host",
+          "list": {
+            "sep": ",",
+            "coerce_scalar": true
+          },
+          "when": {
+            "json.streamSettings.network": {
+              "in": [
+                "tcp",
+                "raw",
+                ""
+              ]
+            },
+            "transport.type": "http",
+            "transport.method": {
+              "present": true
+            }
+          },
+          "impl": "Все Host запроса. Прочие заголовки маскировки серверу не нужны и не переносятся (unknown_key.nested_quiet)."
         },
         "header_not_vless": {
           "source": [

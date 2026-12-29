@@ -1,0 +1,27 @@
+{
+  "meta": {
+    "body_kind": "xray-array"
+  },
+  "nodes": [
+    {
+      "entry": {
+        "server": "a.example",
+        "server_port": 443,
+        "transport": {
+          "host": [
+            "cdn.example-1.com"
+          ],
+          "method": "GET",
+          "path": "/",
+          "type": "http"
+        },
+        "type": "vless",
+        "uuid": "11111111-2222-3333-4444-555555555555"
+      },
+      "kind": "outbound",
+      "label": "raw-http-hdr",
+      "scheme": "vless"
+    }
+  ],
+  "v": 1
+}

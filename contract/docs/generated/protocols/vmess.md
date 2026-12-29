@@ -82,7 +82,7 @@ Everything a link of this scheme can carry, including the TLS and transport para
   - Type: enum: `tcp`, `ws`, `http`, `h2`, `grpc`, `httpupgrade`, `xhttp` · Default: `tcp`
   - Maps to: `transport.type`
 - <a id="link-proto-type"></a>**`type`** — Header camouflage of the tcp transport.
-  - Type: string: `none` · Default: `none`
+  - Type: string: `none`, `http` · Default: `none`
   - Maps to: `transport.type`
 - <a id="link-proto-host"></a>**`host`** — Host of the transport request.
   - Type: string · Default: `""`

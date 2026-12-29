@@ -2767,8 +2767,8 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 
 **TCP header obfuscation {value} is not supported**
 
-- **What happened:** The entry asks for Xray header obfuscation {value} over plain TCP. The core has no counterpart for it, so the node was dropped: it could only have been built as a node without obfuscation, and the server expects an HTTP header in the very first packet and would break the connection.
-- **Why it happens:** Xray disguises a plain TCP stream as HTTP: the first packet carries a fabricated HTTP request, and the transport stays TCP. This is not the HTTP/2 transport of sing-box, which is a different protocol on the wire, so the value cannot be carried over to it. Panels write this obfuscation for nodes meant to pass DPI.
+- **What happened:** The entry asks for Xray header obfuscation {value} that the core cannot build here: it builds only the http one, and only for a server without TLS and REALITY. The node was dropped: without the obfuscation the server would break the connection.
+- **Why it happens:** Xray disguises a plain TCP stream as HTTP: the first packet carries a fabricated HTTP request, and the transport stays TCP. Without TLS the http transport of the core looks the same on the wire; with TLS it is HTTP/2, a different protocol. Panels write this obfuscation for nodes meant to pass DPI.
 - **What you can do:**
   - Pick another node from this subscription — this one cannot work here.
   - Ask the provider for a link to the same server with a real transport (ws, grpc, httpupgrade, xhttp) instead of TCP header obfuscation.

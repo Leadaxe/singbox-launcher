@@ -1,0 +1,2 @@
+# Trojan без TLS с маскировкой HTTP — собирается, как у vless.
+trojan://secret@192.0.2.1:8080?type=tcp&headerType=http&security=none&host=example.com&path=%2Fvideo#trojan-header

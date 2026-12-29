@@ -1,0 +1,3 @@
+# net=tcp, type=http — маскировка HTTP контейнера v2rayN (контракт 1.1.289).
+# Раньше поле не читалось и узел молча собирался чистым TCP.
+vmess://eyJ2IjoiMiIsInBzIjoidm1lc3MtaGVhZGVyIiwiYWRkIjoiMTkyLjAuMi4xIiwicG9ydCI6IjgwIiwiaWQiOiIxMTExMTExMS0xMTExLTExMTEtMTExMS0xMTExMTExMTExMTEiLCJhaWQiOiIwIiwic2N5IjoiYXV0byIsIm5ldCI6InRjcCIsInR5cGUiOiJodHRwIiwiaG9zdCI6ImV4YW1wbGUuY29tIiwicGF0aCI6Ii92aWRlbyIsInRscyI6IiJ9

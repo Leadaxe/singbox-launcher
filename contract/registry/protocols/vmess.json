@@ -131,7 +131,8 @@
       "type": {
         "type": "string",
         "values": [
-          "none"
+          "none",
+          "http"
         ],
         "allowlist": null,
         "default": "none",
@@ -139,7 +140,7 @@
         "maps_to": "transport.type",
         "desc_en": "Header camouflage of the tcp transport.",
         "desc_ru": "Камуфляж заголовка у транспорта tcp.",
-        "impl": "Поле контейнера v2rayN (headerType); при парсе игнорируется обоими, при эмите пишется 'none'."
+        "impl": "Поле контейнера v2rayN (headerType). При net=tcp и без TLS значение http собирается транспортом http с методом GET (контракт 1.1.289), поверх TLS снимает узел; прочие значения не читаются. При эмите — http у такого узла, иначе 'none'."
       },
       "host": {
         "type": "string",
@@ -584,7 +585,10 @@
           },
           "priority": 90,
           "when": {
-            "transport.type": "http"
+            "transport.type": "http",
+            "transport.method": {
+              "absent": true
+            }
           },
           "impl": "ОТКАТ host на адрес сервера у транспорта http (контракт 1.1.53, ревизия зеркала §3 п.17 — забрано из оверлея LxBox). При `net=h2` без своего host транспорт берёт адресом САМ СЕРВЕР; без отката узел приезжал с транспортом http БЕЗ host, и ядро слало запросы с пустым Host. Откат объявлен СВОЕЙ записью, а не переопределением блочного `host`: спор с блоком решается по имени и источнику, а записей `host` у блока три (ws/http/xhttp), и одноимённая запись схемы снесла бы все — вместе с транспортами, которые отката не знают. priority 90 ставит её ПОСЛЕ блочной, и умолчание merge keep_first само делает её откатом: названный автором host уже занял путь с меньшим priority, и запись молчит. coerce.scalar_to_list: у http транспорта host СПИСОК."
         },
@@ -666,7 +670,101 @@
               "tls.enabled": true
             }
           },
-          "impl": "У cleartext-формы транспорт зовётся 'type', а не 'net' (uri.query.net.aliases). net=h2 включает TLS ПРИНУДИТЕЛЬНО (uri.query.tls.impl, оба проекта) — sets на значении селектора, без отдельной ветки. emit_as raw: `h2` и `http` читаются в один транспорт, а на выходе канон один — `http`; обращение таблицы вернуло бы устаревшее написание."
+          "impl": "У cleartext-формы транспорт зовётся 'type', а не 'net' (uri.query.net.aliases). net=h2 включает TLS ПРИНУДИТЕЛЬНО (uri.query.tls.impl, оба проекта) — sets на значении селектора, без отдельной ветки. emit_as raw: `h2` и `http` читаются в один транспорт, а на выходе канон один — `http`; обращение таблицы вернуло бы устаревшее написание.",
+          "emit_if": [
+            {
+              "transport.method": {
+                "absent": true
+              }
+            },
+            {
+              "tls.enabled": true
+            }
+          ]
+        },
+        "header_type": {
+          "source": {
+            "v2rayn": "json.type"
+          },
+          "selector": true,
+          "maps_to": "transport.type",
+          "when": {
+            "$form": "v2rayn",
+            "$value": {
+              "in": [
+                "http"
+              ]
+            },
+            "json.net": {
+              "in": [
+                "tcp",
+                "raw",
+                ""
+              ]
+            },
+            "json.tls": {
+              "not_in": [
+                "tls"
+              ]
+            }
+          },
+          "value_map": {
+            "http": "http",
+            "none": null,
+            "": null
+          },
+          "on_invalid": {
+            "action": "drop",
+            "code": "transport_header_unsupported"
+          },
+          "implies": {
+            "transport.method": "GET"
+          },
+          "emit_as": "raw",
+          "emit_if": {
+            "transport.type": "http",
+            "transport.method": {
+              "present": true
+            },
+            "tls.enabled": {
+              "absent": true
+            }
+          },
+          "impl": "Маскировка контейнера v2rayN: поле type при net=tcp — это headerType ссылок (контракт 1.1.289). Прочие значения поля не читаются, как прежде. Раньше не читался и http: узел молча собирался чистым TCP и не работал. На выходе уезжает ключом type (emit.json_map)."
+        },
+        "header_type_tls": {
+          "source": {
+            "v2rayn": "json.type"
+          },
+          "selector": true,
+          "maps_to": "transport.type",
+          "round_trip": false,
+          "round_trip_why": "Только отбраковка.",
+          "when": {
+            "$form": "v2rayn",
+            "$value": {
+              "in": [
+                "http"
+              ]
+            },
+            "json.net": {
+              "in": [
+                "tcp",
+                "raw",
+                ""
+              ]
+            },
+            "json.tls": "tls"
+          },
+          "value_map": {
+            "none": null,
+            "": null
+          },
+          "on_invalid": {
+            "action": "drop",
+            "code": "transport_header_unsupported"
+          },
+          "impl": "Маскировка поверх TLS: у ядра пары нет, норма та же, что у headerType."
         },
         "tls": {
           "source": "json.tls",
@@ -803,7 +901,7 @@
           "aid": "alter_id",
           "scy": "security",
           "net": "$param.net",
-          "type": "=none",
+          "type": "$param.headerType|=none",
           "host": "$param.host",
           "path": "$param.path",
           "tls": "$param.tls",
@@ -1087,7 +1185,9 @@
           "proxySettings"
         ],
         "nested_quiet": [
-          "streamSettings.sockopt"
+          "streamSettings.sockopt",
+          "streamSettings.tcpSettings.header",
+          "streamSettings.rawSettings.header"
         ],
         "impl": "Ключи уровня документа плюс контейнеры, чьи листья читают записи таблицы. Список дословно равен списку LxBox и остальных xray-секций — см. развёрнутую сноску у vless."
       },

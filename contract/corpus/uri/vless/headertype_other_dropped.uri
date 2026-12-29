@@ -1,0 +1,2 @@
+# Маскировка не http — пары у ядра нет, узел снимается.
+vless://11111111-1111-1111-1111-111111111111@192.0.2.1:8080?encryption=none&type=tcp&headerType=srtp&security=none#header-other

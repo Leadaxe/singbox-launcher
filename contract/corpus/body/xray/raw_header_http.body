@@ -1,0 +1,4 @@
+# tcpSettings.header.type = "http" без TLS — маскировка HTTP Xray. С контракта
+# 1.1.289 собирается транспортом http ядра с методом GET; раньше узел снимался
+# (D133-58), а ещё раньше маскировка терялась молча. Пара к headerType=http ссылки.
+[{"remarks":"raw-http-hdr","outbounds":[{"tag":"proxy","protocol":"vless","settings":{"vnext":[{"address":"a.example","port":443,"users":[{"id":"11111111-2222-3333-4444-555555555555","encryption":"none"}]}]},"streamSettings":{"network":"tcp","security":"none","tcpSettings":{"header":{"type":"http","request":{"path":["/"],"headers":{"Host":["cdn.example-1.com"]}}}}}}]}]
