@@ -12593,3 +12593,22 @@ missing».
    пресетом `ru-blocked`, а номера не повторяются. `force_ipv4` действует и при выключенном
    `dns_enable`, как у его пресета `russian`. У правила `resolve` нет `server`: эти домены на
    `dns_server` ведёт DNS-правило пресета.
+
+## 280. Контракт 1.1.286 — Vision и `headerType=http` (29.12.2026)
+
+Панели пишут `headerType=http` серверам с `flow=xtls-rprx-vision` и `security=reality`; такой узел
+снимался целиком. У Xray эта пара работать не может: Vision принимает только голое соединение
+TLS или REALITY (`proxy/vless/outbound/outbound.go`), а заголовок оборачивает его сверху
+(`transport/internet/tcp/dialer.go`). Запись о заголовке пустая.
+
+1. `registry/transports.json`, `blocks.uri.$selector.headerType` и `blocks.xray.raw.header`: при
+   vless, `flow` из `xtls-rprx-vision`, `xtls-rprx-vision-udp443` и `security` из `tls`, `reality`
+   заголовок не учитывается. Узел — чистый TCP, без `transport`, без кода и предупреждения.
+2. Отбраковка `transport_header_unsupported` остаётся: без Vision; без TLS; со слоем VLESS
+   Encryption (Vision тогда работает поверх него, и заголовок может действовать); у других
+   протоколов.
+3. `when` — конъюнкция, поэтому остальные случаи держат соседние записи с тем же `source` и
+   суффиксами `_not_vless`, `_no_tls`, `_encryption` (у xray ещё и `_flat`). Движок не менялся.
+4. Корпус: `uri/vless/vision_headertype_http_kept`, `vision_udp443_headertype_http_tls_kept`,
+   `vision_headertype_http_no_tls_dropped`, `headertype_http_reality_no_flow_dropped`,
+   `body/xray/vision_header_http`.

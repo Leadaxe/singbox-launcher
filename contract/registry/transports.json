@@ -1207,6 +1207,12 @@
                 "raw",
                 ""
               ]
+            },
+            "query.flow": {
+              "not_in": [
+                "xtls-rprx-vision",
+                "xtls-rprx-vision-udp443"
+              ]
             }
           },
           "value_map": {
@@ -1217,7 +1223,120 @@
             "action": "drop",
             "code": "transport_header_unsupported"
           },
-          "impl": "Xray-камуфляж HTTP поверх TCP/RAW: headerType читается ТОЛЬКО когда type пуст или tcp/raw. РЕШЕНИЕ ВЛАДЕЛЬЦА 24.09.2026 (делегировано): значение, означающее настоящую обфускацию, ОТБРАКОВЫВАЕТ УЗЕЛ кодом transport_header_unsupported (D133-58). Прежде стояло `\"http\": \"http\"`, то есть узел уезжал с `transport.type: \"http\"`, и это НЕВЕРНЫЙ МАППИНГ, а не приблизительный: у sing-box `http` есть транспорт HTTP/2 (`option/v2ray_transport.go`), на проводе он другой протокол, а Xray-камуфляж оставляет транспорт TCP и лишь подделывает первый пакет под HTTP-запрос. Сервер, ждущий камуфляж, получал h2-рукопожатие и обрывал соединение — узел выглядел рабочим и не работал. Пара к записи `header` диалекта xray, где та же форма терялась МОЛЧА. Отбраковка, а не нота: собрать узел без обфускации можно, но он заведомо мёртв, и предлагать его человеку значит прятать отказ. `none` и пусто по-прежнему означают отсутствие камуфляжа и кода не дают — это не обфускация, а её отсутствие."
+          "impl": "Xray-камуфляж HTTP поверх TCP/RAW: headerType читается ТОЛЬКО когда type пуст или tcp/raw. РЕШЕНИЕ ВЛАДЕЛЬЦА 24.09.2026 (делегировано): значение, означающее настоящую обфускацию, ОТБРАКОВЫВАЕТ УЗЕЛ кодом transport_header_unsupported (D133-58). Прежде стояло `\"http\": \"http\"`, то есть узел уезжал с `transport.type: \"http\"`, и это НЕВЕРНЫЙ МАППИНГ, а не приблизительный: у sing-box `http` есть транспорт HTTP/2 (`option/v2ray_transport.go`), на проводе он другой протокол, а Xray-камуфляж оставляет транспорт TCP и лишь подделывает первый пакет под HTTP-запрос. Сервер, ждущий камуфляж, получал h2-рукопожатие и обрывал соединение — узел выглядел рабочим и не работал. Пара к записи `header` диалекта xray, где та же форма терялась МОЛЧА. Отбраковка, а не нота: собрать узел без обфускации можно, но он заведомо мёртв, и предлагать его человеку значит прятать отказ. `none` и пусто по-прежнему означают отсутствие камуфляжа и кода не дают — это не обфускация, а её отсутствие. УТОЧНЕНО контрактом 1.1.286 (решение владельца 29.12.2026): с flow Vision поверх TLS/REALITY заголовок НЕ УЧИТЫВАЕТСЯ, узел остаётся чистым TCP. Vision у Xray принимает только голое TLS/REALITY-соединение (proxy/vless/outbound/outbound.go: «XTLS only supports TLS and REALITY directly for now»), а заголовок оборачивает его сверху (transport/internet/tcp/dialer.go), поэтому сервер с такой парой с обфускацией работать не может, и запись о ней пустая: её пишет панель. Кода и предупреждения нет: человек ничего не потерял. Условие `when` — конъюнкция, поэтому остальные случаи отбраковки держат соседние записи с тем же source."
+        },
+        "headerType_not_vless": {
+          "source": "query.headerType",
+          "selector": true,
+          "maps_to": "transport.type",
+          "round_trip": false,
+          "round_trip_why": "Пишет в transport.type, уже занятый записью type: на выходе обе дали бы ссылке два имени одного транспорта. Истину транспорта несёт type.",
+          "when": {
+            "query.type": {
+              "in": [
+                "tcp",
+                "raw",
+                ""
+              ]
+            },
+            "$type": {
+              "not_in": [
+                "vless"
+              ]
+            },
+            "query.flow": {
+              "in": [
+                "xtls-rprx-vision",
+                "xtls-rprx-vision-udp443"
+              ]
+            }
+          },
+          "value_map": {
+            "none": null,
+            "": null
+          },
+          "on_invalid": {
+            "action": "drop",
+            "code": "transport_header_unsupported"
+          },
+          "impl": "Пара к записи без суффикса: Vision понимает только vless, у прочих протоколов flow заголовка не отменяет."
+        },
+        "headerType_no_tls": {
+          "source": "query.headerType",
+          "selector": true,
+          "maps_to": "transport.type",
+          "round_trip": false,
+          "round_trip_why": "Пишет в transport.type, уже занятый записью type: на выходе обе дали бы ссылке два имени одного транспорта. Истину транспорта несёт type.",
+          "when": {
+            "query.type": {
+              "in": [
+                "tcp",
+                "raw",
+                ""
+              ]
+            },
+            "query.flow": {
+              "in": [
+                "xtls-rprx-vision",
+                "xtls-rprx-vision-udp443"
+              ]
+            },
+            "query.security": {
+              "not_in": [
+                "tls",
+                "reality"
+              ]
+            }
+          },
+          "value_map": {
+            "none": null,
+            "": null
+          },
+          "on_invalid": {
+            "action": "drop",
+            "code": "transport_header_unsupported"
+          },
+          "impl": "Пара к записи без суффикса: без TLS/REALITY Vision не работает и заголовка не отменяет."
+        },
+        "headerType_encryption": {
+          "source": "query.headerType",
+          "selector": true,
+          "maps_to": "transport.type",
+          "round_trip": false,
+          "round_trip_why": "Пишет в transport.type, уже занятый записью type: на выходе обе дали бы ссылке два имени одного транспорта. Истину транспорта несёт type.",
+          "when": {
+            "query.type": {
+              "in": [
+                "tcp",
+                "raw",
+                ""
+              ]
+            },
+            "query.flow": {
+              "in": [
+                "xtls-rprx-vision",
+                "xtls-rprx-vision-udp443"
+              ]
+            },
+            "query.security": {
+              "in": [
+                "tls",
+                "reality"
+              ]
+            },
+            "query.encryption": {
+              "matches": "^\\s*mlkem"
+            }
+          },
+          "value_map": {
+            "none": null,
+            "": null
+          },
+          "on_invalid": {
+            "action": "drop",
+            "code": "transport_header_unsupported"
+          },
+          "impl": "Пара к записи без суффикса: со слоем VLESS Encryption Vision работает поверх него (CommonConn), нижнего TLS не трогает, и заголовок может действовать по-настоящему. Иное непустое значение encryption судит правило тела."
         }
       },
       "ws": {
@@ -1857,6 +1976,18 @@
                 "raw",
                 ""
               ]
+            },
+            "json.$base.users.0.flow": {
+              "not_in": [
+                "xtls-rprx-vision",
+                "xtls-rprx-vision-udp443"
+              ]
+            },
+            "json.$base.flow": {
+              "not_in": [
+                "xtls-rprx-vision",
+                "xtls-rprx-vision-udp443"
+              ]
             }
           },
           "value_map": {
@@ -1867,7 +1998,239 @@
             "action": "drop",
             "code": "transport_header_unsupported"
           },
-          "impl": "Обфускация Xray заголовком поверх plain-TCP — ПАРА к записи headerType диалекта uri, и норма у них одна (РЕШЕНИЕ ВЛАДЕЛЬЦА 24.09.2026, D133-58): настоящая обфускация ОТБРАКОВЫВАЕТ УЗЕЛ кодом transport_header_unsupported. Прежде источника не знала ни одна запись, и форма терялась АБСОЛЮТНО МОЛЧА: узел собирался чистым TCP (`{server, server_port, uuid}` — проверено прогоном, аудит Xray-outbound D-07), а сервер, ждущий HTTP-заголовок в первом пакете, такое соединение обрывает. Перенести значение в `transport.type: \"http\"` НЕЛЬЗЯ — у ядра это транспорт HTTP/2, на проводе другой протокол (ровно этой ошибкой страдала ссылочная форма до 1.1.52). Два написания в source: `tcpSettings` — имя Xray до переименования, `rawSettings` — после (апстрим #3994), панели пишут оба. Гейт по ИСТОЧНИКУ (`json.streamSettings.network`), а не по `transport.type`: у tcp/raw транспорта в теле нет вовсе, и условие по телу здесь непроверяемо. `none` и пусто кода не дают — это отсутствие обфускации."
+          "impl": "Обфускация Xray заголовком поверх plain-TCP — ПАРА к записи headerType диалекта uri, и норма у них одна (РЕШЕНИЕ ВЛАДЕЛЬЦА 24.09.2026, D133-58): настоящая обфускация ОТБРАКОВЫВАЕТ УЗЕЛ кодом transport_header_unsupported. Прежде источника не знала ни одна запись, и форма терялась АБСОЛЮТНО МОЛЧА: узел собирался чистым TCP (`{server, server_port, uuid}` — проверено прогоном, аудит Xray-outbound D-07), а сервер, ждущий HTTP-заголовок в первом пакете, такое соединение обрывает. Перенести значение в `transport.type: \"http\"` НЕЛЬЗЯ — у ядра это транспорт HTTP/2, на проводе другой протокол (ровно этой ошибкой страдала ссылочная форма до 1.1.52). Два написания в source: `tcpSettings` — имя Xray до переименования, `rawSettings` — после (апстрим #3994), панели пишут оба. Гейт по ИСТОЧНИКУ (`json.streamSettings.network`), а не по `transport.type`: у tcp/raw транспорта в теле нет вовсе, и условие по телу здесь непроверяемо. `none` и пусто кода не дают — это отсутствие обфускации. УТОЧНЕНО контрактом 1.1.286 (решение владельца 29.12.2026): с flow Vision поверх TLS/REALITY заголовок НЕ УЧИТЫВАЕТСЯ, узел остаётся чистым TCP. Vision у Xray принимает только голое TLS/REALITY-соединение (proxy/vless/outbound/outbound.go: «XTLS only supports TLS and REALITY directly for now»), а заголовок оборачивает его сверху (transport/internet/tcp/dialer.go), поэтому сервер с такой парой с обфускацией работать не может, и запись о ней пустая: её пишет панель. Кода и предупреждения нет: человек ничего не потерял. Условие `when` — конъюнкция, поэтому остальные случаи отбраковки держат соседние записи с тем же source."
+        },
+        "header_not_vless": {
+          "source": [
+            "json.streamSettings.tcpSettings.header.type",
+            "json.streamSettings.rawSettings.header.type"
+          ],
+          "selector": true,
+          "maps_to": "transport.type",
+          "when": {
+            "json.streamSettings.network": {
+              "in": [
+                "tcp",
+                "raw",
+                ""
+              ]
+            },
+            "$type": {
+              "not_in": [
+                "vless"
+              ]
+            },
+            "json.$base.users.0.flow": {
+              "in": [
+                "xtls-rprx-vision",
+                "xtls-rprx-vision-udp443"
+              ]
+            }
+          },
+          "value_map": {
+            "none": null,
+            "": null
+          },
+          "on_invalid": {
+            "action": "drop",
+            "code": "transport_header_unsupported"
+          },
+          "impl": "Пара к записи без суффикса: Vision понимает только vless, у прочих протоколов flow заголовка не отменяет."
+        },
+        "header_no_tls": {
+          "source": [
+            "json.streamSettings.tcpSettings.header.type",
+            "json.streamSettings.rawSettings.header.type"
+          ],
+          "selector": true,
+          "maps_to": "transport.type",
+          "when": {
+            "json.streamSettings.network": {
+              "in": [
+                "tcp",
+                "raw",
+                ""
+              ]
+            },
+            "json.$base.users.0.flow": {
+              "in": [
+                "xtls-rprx-vision",
+                "xtls-rprx-vision-udp443"
+              ]
+            },
+            "json.streamSettings.security": {
+              "not_in": [
+                "tls",
+                "reality"
+              ]
+            }
+          },
+          "value_map": {
+            "none": null,
+            "": null
+          },
+          "on_invalid": {
+            "action": "drop",
+            "code": "transport_header_unsupported"
+          },
+          "impl": "Пара к записи без суффикса: без TLS/REALITY Vision не работает и заголовка не отменяет."
+        },
+        "header_encryption": {
+          "source": [
+            "json.streamSettings.tcpSettings.header.type",
+            "json.streamSettings.rawSettings.header.type"
+          ],
+          "selector": true,
+          "maps_to": "transport.type",
+          "when": {
+            "json.streamSettings.network": {
+              "in": [
+                "tcp",
+                "raw",
+                ""
+              ]
+            },
+            "json.$base.users.0.flow": {
+              "in": [
+                "xtls-rprx-vision",
+                "xtls-rprx-vision-udp443"
+              ]
+            },
+            "json.streamSettings.security": {
+              "in": [
+                "tls",
+                "reality"
+              ]
+            },
+            "json.$base.users.0.encryption": {
+              "matches": "^\\s*mlkem"
+            }
+          },
+          "value_map": {
+            "none": null,
+            "": null
+          },
+          "on_invalid": {
+            "action": "drop",
+            "code": "transport_header_unsupported"
+          },
+          "impl": "Пара к записи без суффикса: со слоем VLESS Encryption Vision работает поверх него (CommonConn), нижнего TLS не трогает, и заголовок может действовать по-настоящему. Иное непустое значение encryption судит правило тела."
+        },
+        "header_not_vless_flat": {
+          "source": [
+            "json.streamSettings.tcpSettings.header.type",
+            "json.streamSettings.rawSettings.header.type"
+          ],
+          "selector": true,
+          "maps_to": "transport.type",
+          "when": {
+            "json.streamSettings.network": {
+              "in": [
+                "tcp",
+                "raw",
+                ""
+              ]
+            },
+            "$type": {
+              "not_in": [
+                "vless"
+              ]
+            },
+            "json.$base.flow": {
+              "in": [
+                "xtls-rprx-vision",
+                "xtls-rprx-vision-udp443"
+              ]
+            }
+          },
+          "value_map": {
+            "none": null,
+            "": null
+          },
+          "on_invalid": {
+            "action": "drop",
+            "code": "transport_header_unsupported"
+          },
+          "impl": "Пара к записи без суффикса: Vision понимает только vless, у прочих протоколов flow заголовка не отменяет."
+        },
+        "header_no_tls_flat": {
+          "source": [
+            "json.streamSettings.tcpSettings.header.type",
+            "json.streamSettings.rawSettings.header.type"
+          ],
+          "selector": true,
+          "maps_to": "transport.type",
+          "when": {
+            "json.streamSettings.network": {
+              "in": [
+                "tcp",
+                "raw",
+                ""
+              ]
+            },
+            "json.$base.flow": {
+              "in": [
+                "xtls-rprx-vision",
+                "xtls-rprx-vision-udp443"
+              ]
+            },
+            "json.streamSettings.security": {
+              "not_in": [
+                "tls",
+                "reality"
+              ]
+            }
+          },
+          "value_map": {
+            "none": null,
+            "": null
+          },
+          "on_invalid": {
+            "action": "drop",
+            "code": "transport_header_unsupported"
+          },
+          "impl": "Пара к записи без суффикса: без TLS/REALITY Vision не работает и заголовка не отменяет."
+        },
+        "header_encryption_flat": {
+          "source": [
+            "json.streamSettings.tcpSettings.header.type",
+            "json.streamSettings.rawSettings.header.type"
+          ],
+          "selector": true,
+          "maps_to": "transport.type",
+          "when": {
+            "json.streamSettings.network": {
+              "in": [
+                "tcp",
+                "raw",
+                ""
+              ]
+            },
+            "json.$base.flow": {
+              "in": [
+                "xtls-rprx-vision",
+                "xtls-rprx-vision-udp443"
+              ]
+            },
+            "json.streamSettings.security": {
+              "in": [
+                "tls",
+                "reality"
+              ]
+            },
+            "json.$base.encryption": {
+              "matches": "^\\s*mlkem"
+            }
+          },
+          "value_map": {
+            "none": null,
+            "": null
+          },
+          "on_invalid": {
+            "action": "drop",
+            "code": "transport_header_unsupported"
+          },
+          "impl": "Пара к записи без суффикса: со слоем VLESS Encryption Vision работает поверх него (CommonConn), нижнего TLS не трогает, и заголовок может действовать по-настоящему. Иное непустое значение encryption судит правило тела."
         }
       },
       "ws": {

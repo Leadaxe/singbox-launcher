@@ -1,0 +1,88 @@
+{
+  "dropped": [
+    {
+      "code": "transport_header_unsupported",
+      "index": 0,
+      "reason": "vless outbound rejected: the server is left out: transport_header_unsupported (value=\"http\")",
+      "ref": "proxy"
+    },
+    {
+      "code": "transport_header_unsupported",
+      "index": 1,
+      "reason": "vless outbound rejected: the server is left out: transport_header_unsupported (value=\"http\")",
+      "ref": "proxy"
+    },
+    {
+      "code": "transport_header_unsupported",
+      "index": 2,
+      "reason": "vless outbound rejected: the server is left out: transport_header_unsupported (value=\"http\")",
+      "ref": "proxy"
+    },
+    {
+      "code": "transport_header_unsupported",
+      "index": 3,
+      "reason": "vless outbound rejected: the server is left out: transport_header_unsupported (value=\"http\")",
+      "ref": "proxy"
+    },
+    {
+      "code": "transport_header_unsupported",
+      "index": 4,
+      "reason": "vless outbound rejected: the server is left out: transport_header_unsupported (value=\"http\")",
+      "ref": "proxy"
+    },
+    {
+      "code": "transport_header_unsupported",
+      "index": 5,
+      "reason": "trojan outbound rejected: the server is left out: transport_header_unsupported (value=\"http\")",
+      "ref": "proxy"
+    }
+  ],
+  "meta": {
+    "body_kind": "xray-array"
+  },
+  "nodes": [
+    {
+      "entry": {
+        "flow": "xtls-rprx-vision",
+        "server": "a.example",
+        "server_port": 443,
+        "tls": {
+          "enabled": true,
+          "reality": {
+            "enabled": true,
+            "public_key": "AwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dw",
+            "short_id": "01ab"
+          },
+          "server_name": "www.example.com",
+          "utls": {
+            "enabled": true,
+            "fingerprint": "chrome"
+          }
+        },
+        "type": "vless",
+        "uuid": "11111111-2222-3333-4444-555555555555"
+      },
+      "kind": "outbound",
+      "label": "vnext kept",
+      "scheme": "vless"
+    },
+    {
+      "entry": {
+        "flow": "xtls-rprx-vision",
+        "packet_encoding": "xudp",
+        "server": "b.example",
+        "server_port": 443,
+        "tls": {
+          "enabled": true,
+          "server_name": "www.example.com"
+        },
+        "type": "vless",
+        "uuid": "11111111-2222-3333-4444-555555555555"
+      },
+      "kind": "outbound",
+      "label": "flat kept",
+      "scheme": "vless"
+    }
+  ],
+  "v": 1
+}

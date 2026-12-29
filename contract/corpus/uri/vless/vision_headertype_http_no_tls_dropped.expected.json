@@ -1,0 +1,12 @@
+{
+  "dropped": [
+    {
+      "code": "transport_header_unsupported",
+      "index": 0,
+      "reason": "parse_error",
+      "ref": "vless://11111111-1111-1111-1111-111111111111@example-1.com:443?encryption=none&type=tcp&headerType=http&flow=xtls-rprx-vision&security=none#vision-header-no-tls"
+    }
+  ],
+  "nodes": [],
+  "v": 1
+}
