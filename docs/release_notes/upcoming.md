@@ -20,7 +20,10 @@
 - **Happ in the list of ready-made User-Agent values is now 4.13.0:** `Happ/4.13.0` instead of `Happ/3.3.6`, in the settings of a subscription. A value already saved for a subscription does not change.
 
 ### Core
-- **Core `sing-box-lx 1.14.12-lx.63`** (was 1.14.11-lx.62), on sing-box 1.14.12.
+- **Core `sing-box-lx 1.14.12-lx.64`** (was 1.14.11-lx.62), on sing-box 1.14.12.
+- **VMess over TLS connects to new Xray servers again**, v26.7.11 and later. The data is now encrypted twice, as in Xray, so on devices whose processor does not speed up AES (Raspberry Pi 4, some routers) it may be slower. If the server is sing-box or an older Xray, `"security": "zero"` in the server brings the former speed back.
+- **XHTTP works with servers that answered `400` to every request**, and its requests look the same as those of Xray.
+- XHTTP: when a site refuses a file in the middle of an upload, the program gets its answer and not a broken connection.
 - **WARP through WARP opens sites**, and so does any chain of two WireGuard or AmneziaWG servers whose upper server is set by name. Before, the upper server usually did not connect at all.
 - **Windows: TUN no longer corrupts data at high speed** and no longer hangs or crashes at the start. A connection left without an answer stays in TUN.
 - **Hysteria 2 without a set speed, TUIC and TrustTunnel with `bbr` send faster.**
@@ -29,11 +32,11 @@
 - A ping of an auto-select group by hand moves its next planned check by a full interval.
 
 ##### Core 1.15, if you want to try it
-- **The preview in the list of versions is now `1.15.0-lx.1-rc.16`** (was rc.15). 1.14 stays the recommended one, nothing changes until you choose.
+- **The preview in the list of versions is now `1.15.0-lx.1-rc.17`** (was rc.15). 1.14 stays the recommended one, nothing changes until you choose. The fixes of VMess and XHTTP above are in it too.
 - **WARP through WARP no longer loses HTTPS**, and so does any chain of two WireGuard or AmneziaWG servers whose upper server is set by name. The connection starts over IPv4 and moves to IPv6 only without an answer.
 - **A ping right after the start waits for the tunnel** of WARP, WireGuard, Tailscale, OpenVPN and OpenConnect. Before, it answered with an error, though a second later the server worked.
 - **Uploads through these tunnels are faster**, most of all on lines with packet loss; downloads through MASQUE over HTTP/3 are faster on routers.
-- **Windows: the core needs `wintun.dll` next to it.** The launcher puts it there itself. If you replace the core by hand, copy this file from the archive too. Launcher 2.5.4 and older does not start TUN on rc.16 without the service.
+- **Windows: the core needs `wintun.dll` next to it.** The launcher puts it there itself. If you replace the core by hand, copy this file from the archive too. Launcher 2.5.4 and older does not start TUN on this version without the service.
 - Two Tailscale servers with one state folder are a config error now.
 
 ### Technical / Internal
@@ -68,7 +71,10 @@
 - **Happ в списке готовых User-Agent теперь версии 4.13.0:** `Happ/4.13.0` вместо `Happ/3.3.6`, в настройках подписки. Значение, уже сохранённое у подписки, не меняется.
 
 ### Ядро
-- **Ядро `sing-box-lx 1.14.12-lx.63`** (было 1.14.11-lx.62), на sing-box 1.14.12.
+- **Ядро `sing-box-lx 1.14.12-lx.64`** (было 1.14.11-lx.62), на sing-box 1.14.12.
+- **VMess с TLS снова подключается к новым серверам Xray**, v26.7.11 и новее. Данные теперь шифруются дважды, как в самом Xray, поэтому на устройствах, чей процессор не ускоряет AES (Raspberry Pi 4, часть роутеров), может стать медленнее. Если сервер — sing-box или Xray старше, прежнюю скорость возвращает `"security": "zero"` в настройках сервера.
+- **XHTTP работает с серверами, которые отвечали `400` на каждый запрос**, и его запросы выглядят так же, как у Xray.
+- XHTTP: если сайт отказывается от файла посреди отправки, программа получает его ответ, а не обрыв соединения.
 - **WARP через WARP открывает сайты**, как и любая цепочка из двух серверов WireGuard или AmneziaWG, где верхний задан именем. Раньше верхний сервер обычно не подключался вовсе.
 - **Windows: TUN больше не портит данные на большой скорости**, не зависает и не падает при запуске. Соединение, оставшееся без ответа, не уходит мимо TUN.
 - **Hysteria 2 без заданной скорости, TUIC и TrustTunnel с `bbr` отправляют быстрее.**
@@ -77,11 +83,11 @@
 - Ручной пинг группы автовыбора отодвигает её следующую плановую проверку на полный интервал.
 
 ##### Ядро 1.15, если хотите попробовать
-- **На выбор в списке версий теперь `1.15.0-lx.1-rc.16`** (была rc.15). Рекомендуемой остаётся 1.14, пока вы не выберете сами, ничего не меняется.
+- **На выбор в списке версий теперь `1.15.0-lx.1-rc.17`** (была rc.15). Рекомендуемой остаётся 1.14, пока вы не выберете сами, ничего не меняется. Исправления VMess и XHTTP из списка выше есть и в ней.
 - **WARP через WARP больше не теряет HTTPS**, как и любая цепочка из двух серверов WireGuard или AmneziaWG, где верхний задан именем. Соединение начинается по IPv4 и уходит на IPv6, только если ответа нет.
 - **Пинг сразу после запуска ждёт, пока поднимется туннель** WARP, WireGuard, Tailscale, OpenVPN или OpenConnect. Раньше он отвечал ошибкой, хотя через секунду сервер работал.
 - **Отдача через эти туннели быстрее**, больше всего на линиях с потерями; скачивание через MASQUE по HTTP/3 быстрее на роутерах.
-- **Windows: ядру нужен файл `wintun.dll` рядом.** Лаунчер кладёт его сам. Если меняете ядро руками, скопируйте из архива и этот файл. Лаунчер 2.5.4 и старше без службы не запускает TUN на rc.16.
+- **Windows: ядру нужен файл `wintun.dll` рядом.** Лаунчер кладёт его сам. Если меняете ядро руками, скопируйте из архива и этот файл. Лаунчер 2.5.4 и старше без службы не запускает TUN на этой версии.
 - Два сервера Tailscale с одной папкой состояния — теперь ошибка конфига.
 
 ### Техническое / Внутреннее
