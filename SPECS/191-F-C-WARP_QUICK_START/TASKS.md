@@ -20,4 +20,5 @@
 - [x] `ui/configurator/tabs/source_warp_server.go`, `ui/configurator/treepick/rows.go` — строки Server и Port
 - [x] `ui/configurator/dialogs/warp_quickstart.go`, `warp_dialog.go`, `warp_servers.go` — вкладки Auto и Manual
 - [x] `core/debugapi/warp_endpoints.go`, справка API
-- [x] Тесты `TestNat64QuickServers`, `TestWarpServerLists`, `TestWarpFolderWithGateways`
+- [x] Тесты `TestNat64QuickServers`, `TestWarpServerLists`, `TestWarpFolderWithGateways`, `TestWarpFolderLater`,
+  `TestWarpBehindGatewayFitsDetour`

@@ -159,6 +159,14 @@ const (
 	nat64MasqueMTU    = 1150
 )
 
+// MTUInsideWarp — MTU сервера WARP, который идёт внутри другого WARP.
+func MTUInsideWarp(masque bool) int {
+	if masque {
+		return nat64MasqueMTU
+	}
+	return nat64WireguardMTU
+}
+
 // nat64Attempts — попыток на шлюз: живой иногда молчит один раз.
 const nat64Attempts = 2
 

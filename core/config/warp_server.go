@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"singbox-launcher/core/warp"
 )
 
 // WarpServer — адрес и порт сервера Cloudflare WARP в теле узла.
@@ -51,6 +53,28 @@ func SetWarpServer(body map[string]interface{}, host string, port int) {
 		}
 	}
 	body["server"], body["server_port"] = host, port
+}
+
+// fitWarpInsideDetour уменьшает на сборке MTU сервера WARP, который стоит за шлюзом
+// NAT64 и идёт через detour: шлюзу нужен IPv6, и его даёт другой WARP, а полный пакет
+// с обычным MTU в тот туннель не помещается — рукопожатие проходит, сайты не
+// открываются. Запись сервера не меняется.
+func fitWarpInsideDetour(body map[string]interface{}) {
+	raw, err := json.Marshal(body)
+	if err != nil {
+		return
+	}
+	at, ok := WarpServerOf(raw)
+	if !ok || warp.Nat64Of(at.Host) == nil {
+		return
+	}
+	limit := warp.MTUInsideWarp(at.Masque)
+	var now struct {
+		MTU int `json:"mtu"`
+	}
+	if json.Unmarshal(raw, &now) == nil && (now.MTU == 0 || now.MTU > limit) {
+		body["mtu"] = limit
+	}
 }
 
 // TunnelHasIPv6 — есть ли у узла свой IPv6-адрес; known == false — по телу не узнать:

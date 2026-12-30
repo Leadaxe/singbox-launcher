@@ -851,6 +851,7 @@ func resolveCanonicalDetour(n *ParsedNode, targets *NodeLinkTargets, dropped map
 		n.Outbound = map[string]interface{}{}
 	}
 	n.Outbound["detour"] = res.Tag
+	fitWarpInsideDetour(n.Outbound)
 	return "", ""
 }
 
