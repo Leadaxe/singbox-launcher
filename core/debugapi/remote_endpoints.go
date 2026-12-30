@@ -735,7 +735,8 @@ func writeBuiltConfig(w http.ResponseWriter, path, missing string) {
 
 // handleRemoteDeploy — POST: та же цепочка, что кнопка Deploy (ресурсы →
 // конфиг). Body опционален: {config: {…}} деплоит произвольный конфиг вместо
-// собранного.
+// собранного. Собранный устарел — сначала сборка, как у кнопки: прежний файл
+// машине не отправляется.
 func (s *Server) handleRemoteDeploy(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "POST required"})
@@ -756,6 +757,16 @@ func (s *Server) handleRemoteDeploy(w http.ResponseWriter, r *http.Request) {
 		}
 		if len(req.Config) > 0 && string(req.Config) != "null" {
 			config = []byte(req.Config)
+		}
+	}
+	if config == nil && s.remote.Registry.SavedConfigStale(id) {
+		if s.remote.RebuildConfig == nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": ErrBuilderUnavailable.Error()})
+			return
+		}
+		if _, err := s.remote.RebuildConfig(id); err != nil {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "build: " + err.Error()})
+			return
 		}
 	}
 	res, err := s.remote.Registry.Deploy(id, config)
