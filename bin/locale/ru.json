@@ -2484,8 +2484,8 @@
   "Deploy": {
     "value": "Отправить"
   },
-  "The settings of the machine are newer than its config. Press Deploy to build the config and send it.": {
-    "value": "Настройки машины новее её конфига. Нажмите «Отправить», чтобы собрать конфиг и доставить его."
+  "The config of the machine is out of date. Press Deploy to build it anew and send it.": {
+    "value": "Конфиг машины устарел. Нажмите «Отправить», чтобы собрать его заново и доставить."
   },
   "Building the config…": {
     "value": "Конфиг собирается…"

@@ -17,8 +17,8 @@ import (
 const builtWithState = 2 * time.Second
 
 // ConfigStale — новее ли настройки машины st её собранного конфига. known
-// false — конфига нет. Записи о сборке нет (конфиг собран прежней версией
-// лаунчера или файл сменили) — решает время файлов.
+// false — конфига нет. Записи о сборке нет — конфиг собран лаунчером до v2.5.1,
+// он устарел. Запись о другом файле (его сменили) — решает время файлов.
 func (r *RemoteRegistry) ConfigStale(id string, st *state.State) (stale, known bool) {
 	configPath := platform.GetRemoteConfigPathFor(r.dataDir, id)
 	raw, err := os.ReadFile(configPath)
@@ -26,7 +26,10 @@ func (r *RemoteRegistry) ConfigStale(id string, st *state.State) (stale, known b
 		return false, false
 	}
 	d, ok, err := r.Get(id)
-	if err == nil && ok && d.Built != nil && d.Built.ConfigSHA == sumHex(raw) {
+	if err == nil && ok && d.Built == nil {
+		return true, true
+	}
+	if err == nil && ok && d.Built.ConfigSHA == sumHex(raw) {
 		return state.BuiltFromOther(state.SettingsPrint(st), d.Built.StatePrint), true
 	}
 	built, err := os.Stat(configPath)

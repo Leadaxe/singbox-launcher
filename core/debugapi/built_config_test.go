@@ -19,6 +19,7 @@ import (
 	"singbox-launcher/core/aichat"
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/configtypes"
+	"singbox-launcher/core/services"
 	"singbox-launcher/core/state"
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/locale"
@@ -348,7 +349,15 @@ func TestMachineUnknownIsNotZero(t *testing.T) {
 			t.Errorf("%s: %v, stale %v", what, ai, out["config_stale"])
 		}
 	}
-	expect("built", false)
+	// Built by a launcher that kept no record: out of date, and not sent as it is.
+	expect("no record of the build", true)
+	if resp, body := authDo(t, http.MethodPost, base+"/remote/machines/router/deploy", nil); resp.StatusCode != http.StatusServiceUnavailable {
+		t.Errorf("an outdated config is sent to the machine: %d %s", resp.StatusCode, body)
+	}
+	if err := services.NewRemoteRegistry(data).SetBuilt("router", services.MachineBuild{ConfigSHA: "of another file"}); err != nil {
+		t.Fatal(err)
+	}
+	expect("the file was replaced", false)
 	old := time.Now().Add(-time.Hour)
 	if err := os.Chtimes(configPath, old, old); err != nil {
 		t.Fatal(err)

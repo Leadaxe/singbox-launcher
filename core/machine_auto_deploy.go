@@ -205,7 +205,8 @@ func (ac *AppController) autoDeployHealthyMachine(registry *services.RemoteRegis
 	if unsent {
 		base = h.ActiveSHA
 	}
-	nodesNewer := progress.NodesSHA != nodesSHA
+	// Собранное, но не отправленное прежней версией лаунчера собирается заново.
+	nodesNewer := progress.NodesSHA != nodesSHA || unsent && registry.SavedConfigStale(d.ID)
 	// Набор правил, не скачавшийся при Save, оставил машину без правила:
 	// обход качает его снова, а скачался — собирает конфиг заново.
 	ruleSetsNewer := ac.EnsureMachineRuleSets(d.ID) || ac.machineRuleSetsNewer(d.ID, configPath)

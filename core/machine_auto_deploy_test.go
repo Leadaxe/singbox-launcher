@@ -127,7 +127,10 @@ func TestAutoDeployDeliversNodesLoadedEarlier(t *testing.T) {
 			return "", err
 		}
 		builds++
-		return configPath, os.WriteFile(configPath, []byte(nodeTags(&s.Sources[0])+"|"+nodeTags(&s.Sources[1])), 0o644)
+		if err := os.WriteFile(configPath, []byte(nodeTags(&s.Sources[0])+"|"+nodeTags(&s.Sources[1])), 0o644); err != nil {
+			return "", err
+		}
+		return configPath, registry.SetBuilt("m1", services.MachineBuild{ConfigSHA: fileSHA256(configPath), StatePrint: state.SettingsPrint(s)})
 	}
 	ac.MachineConfigRebuildFunc = build
 	if _, err := build(""); err != nil {
