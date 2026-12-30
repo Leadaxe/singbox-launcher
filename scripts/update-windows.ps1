@@ -1,238 +1,223 @@
 #Requires -Version 5.1
-# User-side observer only. See SPECS/225-F-N-LAUNCHER_SELF_UPDATE/PLAN.md.
-# Only the launcher talks to the elevated updater. Never run the downloaded EXE.
-[CmdletBinding()]
-param(
-    [string] $OperationId,
-    [string] $CurrentVersion,
-    [string] $TargetVersion,
-    [string] $PackageSha256
-)
+# Installed next to singbox-launcher.exe. The launcher stops the VPN and
+# clears its proxy first. Only the interactive Inno installer requests UAC.
+param([string] $TargetVersion)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$journal = $null
-$stage = 'preflight'
 
-function Assert-UpdatePath([string] $Path, [bool] $Directory = $false) {
-    $attributes = [IO.File]::GetAttributes($Path)
-    if ($attributes.HasFlag([IO.FileAttributes]::Directory) -ne $Directory) {
-        throw 'Unexpected file type.'
+function Get-InstalledVersion {
+    $key = 'HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{9D2B9E7B-73EA-49AC-A77F-43DE503552B0}_is1'
+    $location = [Microsoft.Win32.Registry]::GetValue($key, 'InstallLocation', '')
+    if (-not $location -or $location.TrimEnd('\') -ne $PSScriptRoot -or
+        -not [IO.File]::Exists([IO.Path]::Combine($PSScriptRoot, 'singbox-launcher.exe'))) {
+        throw 'Update requires a Windows installation made with Setup.'
     }
-    $part = $Path
-    while ($part) {
-        if ([IO.File]::GetAttributes($part).HasFlag([IO.FileAttributes]::ReparsePoint)) {
-            throw 'A path contains a reparse point.'
+    return [Microsoft.Win32.Registry]::GetValue($key, 'DisplayVersion', '')
+}
+
+function Assert-Upgrade {
+    $current = Get-InstalledVersion
+    $tag = '\Av(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\z'
+    if ($current -cnotmatch $tag -or $TargetVersion -cnotmatch $tag -or
+        [version]$TargetVersion.Substring(1) -le [version]$current.Substring(1)) {
+        throw 'Select a newer stable release (vX.Y.Z).'
+    }
+}
+
+# GitHub redirects release downloads to its asset host. Validate the next
+# destination before sending anything. Never log the signed URL.
+function Receive-Asset([string] $Name, [IO.Stream] $OutputStream, [int] $Limit) {
+    $url = [uri]"https://github.com/Leadaxe/singbox-launcher/releases/download/$TargetVersion/$Name"
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    for ($hop = 0; $hop -le 1; $hop++) {
+        $request = [Net.HttpWebRequest]::CreateHttp($url)
+        $request.AllowAutoRedirect = $false
+        $request.Proxy = $null
+        $request.UserAgent = 'singbox-launcher'
+        $request.Timeout = $request.ReadWriteTimeout = 30000
+        $response = $request.GetResponse()
+        try {
+            $code = [int]$response.StatusCode
+            if ($hop -eq 0 -and $code -in 301,302,303,307,308) {
+                $url = [uri]$response.Headers['Location']
+                if (-not $url.IsAbsoluteUri -or $url.Scheme -ne 'https' -or $url.Port -ne 443 -or
+                    $url.UserInfo -or $url.Host -ne 'release-assets.githubusercontent.com') {
+                    throw 'Unexpected release download destination.'
+                }
+                continue
+            }
+            if ($code -ne 200) { throw "Unexpected HTTP status $code." }
+            if ($response.ContentLength -gt $Limit) { throw 'Release file too large.' }
+            $source = $response.GetResponseStream()
+            $buffer = [byte[]]::new(65536)
+            while (($count = $source.Read($buffer, 0, $buffer.Length)) -gt 0) {
+                if ($clock.Elapsed.TotalMinutes -gt 10) { throw 'Download timed out.' }
+                if ($OutputStream.Length + $count -gt $Limit) { throw 'Release file too large.' }
+                $OutputStream.Write($buffer, 0, $count)
+            }
+            if (!$OutputStream.Length -or ($response.ContentLength -ge 0 -and
+                $OutputStream.Length -ne $response.ContentLength)) { throw 'Incomplete download.' }
+            return
+        } finally {
+            $response.Dispose()
         }
-        $part = [IO.Path]::GetDirectoryName($part)
     }
 }
 
-function Write-UpdateStage([string] $Name) {
-    $script:stage = $Name
-    if ($null -ne $journal) {
-        $entry = '{0:o} {1} {2} {3}' -f [DateTime]::UtcNow, $OperationId, $TargetVersion, $Name
-        $journal.WriteLine($entry)
-        $journal.Flush()
+function Get-ReleaseHash([string] $Asset) {
+    $list = [IO.MemoryStream]::new()
+    try {
+        Receive-Asset 'checksums.txt' $list 1MB
+        $text = [Text.Encoding]::ASCII.GetString($list.ToArray())
+    } finally {
+        $list.Dispose()
     }
-}
-
-function Test-UpdatePackage {
-    Assert-UpdatePath $package
-    Assert-UpdatePath $checksums
-    $length = [IO.FileInfo]::new($package).Length
-    if ($length -lt 1 -or $length -gt 256MB -or [IO.FileInfo]::new($checksums).Length -gt 1MB) {
-        throw 'Invalid package or checksum size.'
-    }
-
-    $found = 0
-    foreach ($line in [IO.File]::ReadLines($checksums)) {
+    $hash = $null
+    foreach ($line in ($text -replace '\r?\n\z','' -split '\r?\n')) {
         if ($line -cnotmatch '\A([0-9a-fA-F]{64}) [ *](?:\./)?([a-zA-Z0-9_][a-zA-Z0-9._-]*)\z') {
             throw 'Invalid checksums.txt.'
         }
-        if ($Matches[2] -ceq $asset) {
-            $found++
-            if ($Matches[1] -ine $PackageSha256) { throw 'Release checksum changed.' }
+        if ($Matches[2] -eq $Asset) {
+            if ($hash -or $Matches[2] -cne $Asset) { throw 'Ambiguous installer checksum.' }
+            $hash = $Matches[1]
         }
     }
-    if ($found -ne 1) { throw 'Expected one checksum for the selected installer.' }
-    if ((Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash -ine $PackageSha256) {
-        throw 'Installer SHA-256 mismatch.'
+    if (!$hash) { throw 'Installer missing from checksums.txt.' }
+    return $hash
+}
+
+# A file sharing lock alone does not pin its parent path. Open each directory
+# from the top down, without FILE_SHARE_DELETE and without following junctions.
+function Protect-Directory([string] $Path) {
+    $handle = [Launcher.UpdatePath]::CreateFileW($Path, 1, 3, [IntPtr]::Zero, 3, 0x02200000, [IntPtr]::Zero)
+    if ($handle.IsInvalid) { throw "Cannot lock directory: $Path" }
+    $locks.Add($handle)
+    $attributes = [IO.File]::GetAttributes($Path)
+    if (!$attributes.HasFlag([IO.FileAttributes]::Directory) -or
+        $attributes.HasFlag([IO.FileAttributes]::ReparsePoint)) {
+        throw "Expected a local directory without links: $Path"
     }
 }
 
-function Read-UpdateRecord([string] $Path) {
-    Assert-UpdatePath $Path
-    if ([IO.FileInfo]::new($Path).Length -gt 256) { throw 'Oversized status record.' }
-    $record = [IO.File]::ReadAllText($Path)
-    if ($record -cnotmatch '\A([ -~]+)(?:\r?\n)?\z') {
-        throw 'Expected a single ASCII status record.'
-    }
-    return $Matches[1]
-}
-
-function Start-InstalledLauncher([string] $Arguments, [bool] $Probe) {
-    Assert-UpdatePath $launcher
+function Start-Setup([string] $Path) {
     $info = [Diagnostics.ProcessStartInfo]::new()
-    $info.FileName = $launcher
-    $info.WorkingDirectory = [IO.Path]::GetDirectoryName($launcher)
-    $info.UseShellExecute = $false
-    $info.Arguments = $Arguments
-    $info.RedirectStandardOutput = $Probe
-    $info.CreateNoWindow = $Probe
-    return [Diagnostics.Process]::Start($info)
-}
-
-function Confirm-InstalledLauncher {
-    Write-UpdateStage 'checking-version'
-    $probe = Start-InstalledLauncher '-update-version' $true
+    $info.FileName = $Path
+    $info.WorkingDirectory = [Environment]::SystemDirectory
+    $info.UseShellExecute = $true
+    $setup = [Diagnostics.Process]::Start($info)
+    if (!$setup) { throw 'Windows did not return a Setup process.' }
     try {
-        $line = $probe.StandardOutput.ReadToEndAsync()
-        if (-not $probe.WaitForExit(10000) -or $probe.ExitCode -ne 0 -or
-            -not $line.Wait(1000) -or
-            $line.Result -cnotmatch ('\A' + [regex]::Escape($TargetVersion) + '(?:\r?\n)?\z')) {
-            throw 'The installed launcher did not confirm the requested version.'
+        $setup.WaitForExit()
+        switch ($setup.ExitCode) {
+            0 { return }
+            1 { throw 'Setup could not start. Check the Windows permission prompt and Setup message.' }
+            2 { throw 'Administrator approval or installation was cancelled.' }
+            5 { throw 'Installation was interrupted. Check the installed version.' }
+            8 { throw 'Restart Windows before running Setup again.' }
+            default { throw "Setup failed (exit code $($setup.ExitCode)). Check the Setup message." }
         }
     } finally {
-        $probe.Dispose()
-    }
-
-    Write-UpdateStage 'starting'
-    if (Test-Path -LiteralPath $ready) { throw 'Stale launcher acknowledgement.' }
-    $gui = Start-InstalledLauncher "-after-update=$OperationId" $false
-    try {
-        $clock = [Diagnostics.Stopwatch]::StartNew()
-        while ($clock.Elapsed.TotalSeconds -lt 30) {
-            if ($gui.HasExited) { throw 'The updated launcher exited before startup.' }
-            if (Test-Path -LiteralPath $ready) {
-                if ((Read-UpdateRecord $ready) -cne "ready $OperationId $TargetVersion $($gui.Id)") {
-                    throw 'Unexpected startup acknowledgement.'
-                }
-                return
-            }
-            Start-Sleep -Milliseconds 200
-        }
-        throw 'The new launcher did not confirm startup.'
-    } finally {
-        $gui.Dispose()
+        $setup.Dispose()
     }
 }
 
+$stage = 'checking installation'
+$locks = [Collections.Generic.List[IDisposable]]::new()
+$directory = $package = $null
+$result = 1
 try {
-    if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
-        throw 'Windows is required.'
+    $user = [Security.Principal.WindowsIdentity]::GetCurrent()
+    if ($user.IsSystem -or [Security.Principal.WindowsPrincipal]::new($user).IsInRole(
+            [Security.Principal.WindowsBuiltInRole]::Administrator)) {
+        throw 'Start the updater as a standard user. Only Setup should request administrator rights.'
     }
-    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
-    $principal = [Security.Principal.WindowsPrincipal]::new($identity)
-    if ($identity.IsSystem -or $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-        throw 'Run the launcher as a standard user.'
-    }
-    if (-not [Environment]::Is64BitProcess -or [Environment]::OSVersion.Version.Major -lt 10 -or
+    if (![Environment]::Is64BitProcess -or [Environment]::OSVersion.Version.Major -lt 10 -or
         [Environment]::GetEnvironmentVariable('PROCESSOR_ARCHITECTURE', 'Machine') -ne 'AMD64') {
-        throw 'Windows 10 or later and native 64-bit PowerShell on x64 are required.'
+        throw 'Windows 10 or later and 64-bit Windows PowerShell on x64 are required.'
     }
-    $versionPattern = '\Av(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\z'
-    if ($OperationId -cnotmatch '\A[0-9a-f]{32}\z' -or
-        $PackageSha256 -cnotmatch '\A[0-9a-f]{64}\z' -or
-        $CurrentVersion -cnotmatch $versionPattern -or $TargetVersion -cnotmatch $versionPattern) {
-        throw 'Expected an operation ID, two stable versions and the release SHA-256.'
-    }
-    if ([version]$TargetVersion.Substring(1) -le [version]$CurrentVersion.Substring(1)) {
-        throw 'The target version must be newer.'
-    }
-
-    # The coordinator stages a copy of this script outside the installation.
-    $directory = [IO.DirectoryInfo]::new($PSScriptRoot)
-    if ($directory.Name -cne $OperationId -or $directory.Parent.Name -cne 'updates' -or
-        $directory.FullName -notmatch '^[A-Za-z]:\\') {
-        throw 'Expected a local updates directory for this operation.'
-    }
-    Assert-UpdatePath $directory.FullName $true
-    $programs = [Environment]::GetFolderPath([Environment+SpecialFolder]::ProgramFiles)
-    $launcher = Join-Path $programs 'singbox-launcher\singbox-launcher.exe'
-    $updaterRoot = Join-Path $programs 'singbox-launcher-updater'
-    $helper = Join-Path $updaterRoot 'bin\singbox-launcher-updater.exe'
-    $results = Join-Path $updaterRoot 'results'
-    $receipt = Join-Path $results "$OperationId.txt"
-    $ready = Join-Path $PSScriptRoot 'ready'
+    Assert-Upgrade
     $asset = "singbox-launcher-$TargetVersion-win64-setup.exe"
-    $package = Join-Path $PSScriptRoot $asset
-    $checksums = Join-Path $PSScriptRoot 'checksums.txt'
-    $log = Join-Path $PSScriptRoot 'update.log'
-    $stream = [IO.File]::Open($log, 'CreateNew', 'Write', 'Read')
-    $journal = [IO.StreamWriter]::new($stream)
-    Write-UpdateStage 'checking-installation'
-    if (-not [IO.File]::Exists($helper)) {
-        throw 'Updater missing. Install the official Windows setup package manually first.'
-    }
-    Assert-UpdatePath $helper
-    Assert-UpdatePath $launcher
-    Assert-UpdatePath $results $true
-    if ((Test-Path -LiteralPath $receipt) -or (Test-Path -LiteralPath $ready)) {
-        throw 'This operation already has a result.'
-    }
-    if (-not [Console]::IsInputRedirected -or -not [Console]::IsOutputRedirected) {
-        throw 'Start the update from the launcher.'
-    }
-    Write-UpdateStage 'checking-package'
-    Test-UpdatePackage
-    [Console]::Out.Write("prepared $OperationId $TargetVersion`n")
-    [Console]::Out.Flush()
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    $stage = 'downloading checksums.txt'
+    $expected = Get-ReleaseHash $asset
 
-    # Only a progress notification. This script cannot grant permission to apply.
-    Write-UpdateStage 'waiting-for-launcher'
-    $inputReader = [IO.StreamReader]::new([Console]::OpenStandardInput())
+    $stage = 'preparing a download folder'
+    Add-Type -Name UpdatePath -Namespace Launcher -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet=System.Runtime.InteropServices.CharSet.Unicode, ExactSpelling=true)]
+public static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(
+    string path, uint access, uint share, System.IntPtr security, uint mode, uint flags, System.IntPtr template);
+'@
+    $local = [Environment]::GetFolderPath('LocalApplicationData')
+    if ($local -notmatch '^[A-Za-z]:\\' -or [IO.DriveInfo]::new($local).DriveType -ne 'Fixed') {
+        throw 'A local AppData directory is required.'
+    }
+    $parent = [IO.Path]::GetPathRoot($local)
+    foreach ($part in $local.Substring(3).Split('\')) {
+        $parent = [IO.Path]::Combine($parent, $part)
+        Protect-Directory $parent
+    }
+    $folder = [IO.Path]::Combine($local, 'singbox-update-' + [Guid]::NewGuid().ToString('N'))
+    [void][IO.Directory]::CreateDirectory($folder)
+    Protect-Directory $folder
+    $directory = $folder
+
+    $stage = 'downloading Setup'
+    $path = [IO.Path]::Combine($directory, $asset)
+    $output = [IO.File]::Open($path, 'CreateNew', 'Write', 'None')
+    $package = $path
+    try { Receive-Asset $asset $output 256MB }
+    finally { $output.Dispose() }
+
+    $stage = 'verifying Setup'
+    # Hash the same open stream we keep locked through UAC and Setup exit.
+    # GENERIC_READ, OPEN_EXISTING and FILE_FLAG_OPEN_REPARSE_POINT. Do not
+    # follow a link planted between closing the writer and opening the reader.
+    $reader = [Launcher.UpdatePath]::CreateFileW($package, 2147483648, [IO.FileShare]::Read,
+        [IntPtr]::Zero, 3, 0x00200000, [IntPtr]::Zero)
+    if ($reader.IsInvalid) { throw 'Cannot lock the installer for verification.' }
+    $locks.Add($reader)
+    $locked = [IO.FileStream]::new($reader, [IO.FileAccess]::Read)
     try {
-        $message = $inputReader.ReadLineAsync()
-        if (-not $message.Wait(600000)) { throw 'Launcher timed out.' }
-        if ($message.Result -ceq "cancel $OperationId") {
-            Write-UpdateStage 'cancelled'
-            exit 2
+        if ([IO.File]::GetAttributes($package).HasFlag([IO.FileAttributes]::ReparsePoint) -or
+            $locked.Length -lt 1 -or $locked.Length -gt 256MB) { throw 'Invalid installer file.' }
+        $sha = [Security.Cryptography.SHA256]::Create()
+        try { $actual = [BitConverter]::ToString($sha.ComputeHash($locked)).Replace('-', '') }
+        finally { $sha.Dispose() }
+        if ($actual -ne $expected) { throw 'Installer SHA-256 mismatch.' }
+        Assert-Upgrade
+        if ([IO.Directory]::GetFileSystemEntries($directory).Length -ne 1) {
+            throw 'Unexpected files next to the installer.'
         }
-        if ($message.Result -cne "watch $OperationId $TargetVersion") {
-            throw 'Missing or foreign operation confirmation.'
-        }
+        $stage = 'running Setup'
+        Start-Setup $package
+        $result = 0
     } finally {
-        $inputReader.Dispose()
+        $locked.Dispose()
     }
-
-    # The worker publishes the result atomically after Setup and lock release.
-    Write-UpdateStage 'waiting-for-setup'
-    $timer = [Diagnostics.Stopwatch]::StartNew()
-    while (-not [IO.File]::Exists($receipt)) {
-        if ($timer.Elapsed.TotalMinutes -ge 15) { throw 'No confirmed setup result.' }
-        Start-Sleep -Milliseconds 250
-    }
-    $record = Read-UpdateRecord $receipt
-    $expected = "$OperationId $TargetVersion $PackageSha256"
-    switch -CaseSensitive ($record) {
-        "cancelled $expected" {
-            Write-UpdateStage 'cancelled'
-            exit 2
-        }
-        "reboot $expected" {
-            Write-UpdateStage 'reboot-required'
-            [Console]::Error.WriteLine('Restart Windows to complete setup.')
-            exit 3
-        }
-        "failed $expected" { throw 'Setup failed. See the protected updater log.' }
-        "installed $expected" { Confirm-InstalledLauncher }
-        default { throw 'The result belongs to a different operation or package.' }
-    }
-    foreach ($file in @($package, $checksums, $ready)) {
-        try {
-            Assert-UpdatePath $file
-            [IO.File]::Delete($file)
-        } catch {
-            Write-UpdateStage 'cleanup-pending'
-        }
-    }
-    Write-UpdateStage 'succeeded'
 } catch {
-    $reason = $_.Exception.Message
-    [Console]::Error.WriteLine("Update failed ($stage): $reason")
-    if ($null -ne $journal) { Write-UpdateStage "failed-$stage" }
-    exit 1
+    $errorDetail = $_.Exception.GetBaseException()
+    $reason = $errorDetail.Message
+    if ($errorDetail -is [Net.WebException]) {
+        $reason = "Could not download from GitHub ($($errorDetail.Status))."
+        if ($errorDetail.Response) {
+            $reason = "GitHub returned HTTP $([int]$errorDetail.Response.StatusCode)."
+            $errorDetail.Response.Dispose()
+        }
+    }
+    if ($errorDetail -is [ComponentModel.Win32Exception] -and $errorDetail.NativeErrorCode -eq 1223) {
+        $reason = 'The Windows permission prompt was cancelled.'
+    }
+    $message = "Update failed ($stage). $reason"
+    [Console]::Error.WriteLine($message)
+    Add-Type -AssemblyName System.Windows.Forms
+    [void][Windows.Forms.MessageBox]::Show($message, 'singbox-launcher', 'OK', 'Error')
 } finally {
-    if ($null -ne $journal) { $journal.Dispose() }
+    # Never recurse into an operation directory or delete a pre-existing file.
+    try { if ($package) { [IO.File]::Delete($package) } }
+    catch { [Console]::Error.WriteLine('Could not remove the downloaded installer.') }
+    foreach ($handle in $locks) { $handle.Dispose() }
+    try { if ($directory) { [IO.Directory]::Delete($directory, $false) } }
+    catch { [Console]::Error.WriteLine('Could not remove the download directory.') }
 }
+exit $result
