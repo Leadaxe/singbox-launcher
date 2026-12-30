@@ -66,6 +66,7 @@ type warpStepRow struct {
 	// (владелец 21.12.2026: «тут прелоадер нужен»).
 	spin   *widget.Activity
 	title  *widget.Label
+	name   string
 	detail *fynewidget.Label
 	box    *fyne.Container
 }
@@ -74,6 +75,7 @@ func newWarpStepRow(title string) *warpStepRow {
 	r := &warpStepRow{
 		icon:   fynewidget.NewIcon(theme.RadioButtonIcon()),
 		title:  widget.NewLabel(title),
+		name:   title,
 		detail: fynewidget.NewLabel(""),
 		spin:   widget.NewActivity(),
 	}
@@ -106,6 +108,12 @@ func (r *warpStepRow) set(state string, detail string, imp widget.Importance) {
 	default:
 		r.icon.SetResource(theme.RadioButtonIcon())
 	}
+	// Короткая пометка сделанного шага стоит в его строке: место нужно итогу.
+	r.title.SetText(r.name)
+	if state == warp.StepDone && detail != "" {
+		r.title.SetText(r.name + " " + detail)
+		detail = ""
+	}
 	if detail == "" {
 		r.detail.Hide()
 	} else {
@@ -127,6 +135,7 @@ type warpQuickStartTab struct {
 
 	regWG, regMasque, testing, gateways, adding *warpStepRow
 	awgLine, masqueLine, nat64Line              *widget.Label
+	intro                                       *widget.Label
 	result, hint                                *widget.Label
 	startBtn, retryBtn, okBtn                   *widget.Button
 	content                                     fyne.CanvasObject
@@ -170,8 +179,8 @@ func newWarpQuickStartTab(presenter *wizardpresentation.WizardPresenter, onAdd W
 	t.result.Wrapping = fyne.TextWrapWord
 	t.result.Hide()
 
-	intro := widget.NewLabel(locale.T(warpQuickIntroText))
-	intro.Wrapping = fyne.TextWrapWord
+	t.intro = widget.NewLabel(locale.T(warpQuickIntroText))
+	t.intro.Wrapping = fyne.TextWrapWord
 
 	t.startBtn = widget.NewButtonWithIcon(locale.T("Get WARP"), theme.MediaPlayIcon(), func() {
 		t.run(map[warp.Transport]bool{warp.TransportAWG: true, warp.TransportMasque: true})
@@ -193,7 +202,7 @@ func newWarpQuickStartTab(presenter *wizardpresentation.WizardPresenter, onAdd W
 
 	steps := container.NewVBox(
 		warpTermsLine(),
-		intro,
+		t.intro,
 		widget.NewSeparator(),
 		t.regWG.box, t.regMasque.box, t.testing.box, t.gateways.box, t.adding.box,
 		t.awgLine, t.masqueLine, t.nat64Line,
@@ -245,6 +254,7 @@ func (t *warpQuickStartTab) run(transports map[warp.Transport]bool) {
 	t.mu.Unlock()
 
 	t.startBtn.Hide()
+	t.intro.Hide() // место — шагам и итогу
 	t.retryBtn.Hide()
 	t.okBtn.Hide()
 	t.resetView(transports)

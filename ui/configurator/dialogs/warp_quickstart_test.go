@@ -139,6 +139,7 @@ func TestWarpAutoTabRun(t *testing.T) {
 			if r.spin.Visible() {
 				line = "spin"
 			}
+			line += strings.TrimPrefix(r.title.Text, r.name)
 			if r.detail.Visible() {
 				line += " " + r.detail.Text
 			}
