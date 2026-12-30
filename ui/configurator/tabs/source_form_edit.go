@@ -39,6 +39,10 @@ import (
 // редактор: обфускация AmneziaWG — блок source_awg_edit.go.
 var nodeFormEditSkipBlocks = []string{"amnezia"}
 
+// nodeFormWarpSkipPaths — адрес и порт сервера WARP: их правят строки Server и Port
+// (source_warp_server.go).
+var nodeFormWarpSkipPaths = []string{"server", "server_port", "peers.0.address", "peers.0.port"}
+
 // nodeFormBodyOf — схема и тело узла картой, если у схемы узла (по типу
 // тела через реестр) есть форма; "" — нет.
 func nodeFormBodyOf(node *wizardmodels.Node) (string, map[string]interface{}) {
@@ -98,9 +102,11 @@ type nodeFormBlock struct {
 // формы схемы.
 //
 // nodeRef отдаёт узел рабочей копии, onApplied зовётся после успешной
-// записи в тело (перерисовка JSON, пометка изменений).
+// записи в тело (перерисовка JSON, пометка изменений). warp — узел WARP: адреса и
+// порта в форме нет.
 func newNodeFormBlock(
 	scheme string,
+	warp bool,
 	nodeRef func() *wizardmodels.Node,
 	onApplied func(),
 ) *nodeFormBlock {
@@ -145,7 +151,11 @@ func newNodeFormBlock(
 			onApplied()
 		}
 	}
-	form, err := wizarddialogs.NewNodeForm(scheme, wizardbusiness.NodeFormOptions{SkipBlocks: nodeFormEditSkipBlocks}, commit)
+	opts := wizardbusiness.NodeFormOptions{SkipBlocks: nodeFormEditSkipBlocks}
+	if warp {
+		opts.SkipPaths = nodeFormWarpSkipPaths
+	}
+	form, err := wizarddialogs.NewNodeForm(scheme, opts, commit)
 	if err != nil {
 		return nil
 	}

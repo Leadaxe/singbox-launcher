@@ -52,6 +52,8 @@ type Account struct {
 	WarpPlus   bool           // account_type == "limited"/"unlimited"
 	AWG        map[string]any // nil = plain WireGuard; else AmneziaWG obfuscation fields
 	KeepAlive  int            // persistent keepalive, с; 0 — не задан (быстрый старт ставит 25)
+	Name       string         // имя узла; пусто — DisplayTag
+	MTU        int            // 0 — warpMTU; у сервера внутри другого WARP меньше
 	CreatedAt  string         // ISO-8601, used for the tos field at registration
 }
 
@@ -107,7 +109,11 @@ func (a *Account) ToWireguardURI() (string, error) {
 	q.Set("publickey", a.PeerPublic)
 	q.Set("address", strings.Join(addrs, ","))
 	q.Set("allowedips", "0.0.0.0/0,::/0")
-	q.Set("mtu", strconv.Itoa(warpMTU))
+	mtu := a.MTU
+	if mtu == 0 {
+		mtu = warpMTU
+	}
+	q.Set("mtu", strconv.Itoa(mtu))
 	if a.KeepAlive > 0 {
 		q.Set("keepalive", strconv.Itoa(a.KeepAlive))
 	}
@@ -123,9 +129,16 @@ func (a *Account) ToWireguardURI() (string, error) {
 		User:     url.User(a.PrivateKey),
 		Host:     net.JoinHostPort(host, strconv.Itoa(port)), // re-brackets IPv6
 		RawQuery: q.Encode(),
-		Fragment: a.DisplayTag(),
+		Fragment: firstOf(a.Name, a.DisplayTag()),
 	}
 	return u.String(), nil
+}
+
+func firstOf(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
 }
 
 func (a *Account) endpointOrDefault() string {

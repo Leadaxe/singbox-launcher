@@ -16,10 +16,12 @@ import (
 )
 
 // ServerSettingFields — поля PATCH /state/servers, кроме detour и
-// handshake_detour: имена те же, что в записи узла, exit_node — поле его тела.
+// handshake_detour: имена те же, что в записи узла; exit_node, server и port — поля его
+// тела.
 var ServerSettingFields = []string{
 	"allow_local", "allow_lan", "allow_gateway", "own_routes", "skip_tailscale_presets",
 	"disable_taildrop_commands", "disable_taildrop_autosave", "taildrop_double_copy", "exit_node", "warp_profile",
+	"server", "port",
 }
 
 // TunnelIngressType — клиентский туннель, чей входящий поток ядро умеет
@@ -90,6 +92,9 @@ func PatchServerSettings(st *state.State, tag, folder string, f Fields) (NodeDet
 			return NodeDetail{}, false, fieldErr("warp_profile", "warp_profile applies to WARP servers over WireGuard, and %q is not one. Nothing was changed", node.Tag)
 		}
 		node.WarpProfile = on
+	}
+	if err := patchWarpServer(node, f); err != nil {
+		return NodeDetail{}, false, err
 	}
 	if f.has("taildrop_double_copy") {
 		var peer *state.TaildropPeer

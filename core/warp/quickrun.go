@@ -7,6 +7,10 @@ package warp
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"net/url"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -15,13 +19,14 @@ import (
 )
 
 // QuickStartTimeout — срок всего прогона.
-const QuickStartTimeout = 6 * time.Minute
+const QuickStartTimeout = 9 * time.Minute
 
 // Шаги прогона; имена общие с L×Box.
 const (
 	StepRegisterWG     = "registerWireguard"
 	StepRegisterMasque = "registerMasque"
 	StepTest           = "testCandidates"
+	StepNat64          = "testNat64"
 	StepAdd            = "addServers"
 )
 
@@ -64,6 +69,7 @@ type QuickTransport struct {
 	Registered bool
 	Tested     []ProbeResult
 	Kept       *ProbeResult
+	Tag        string // имя оставленного в папке
 }
 
 // QuickState — снимок прогона.
@@ -71,9 +77,11 @@ type QuickState struct {
 	Running    bool
 	Steps      []QuickStep
 	Transports []QuickTransport // AWG, MASQUE
-	Outcome    string           // пусто, пока прогон идёт
-	Added      bool
-	Stopped    bool
+	// Nat64 — серверы через шлюз: добавленные и почему нет остальных.
+	Nat64   []QuickNat64
+	Outcome string // пусто, пока прогон идёт
+	Added   bool
+	Stopped bool
 	// Missing — транспорты без узла: их чинит повтор.
 	Missing map[Transport]bool
 	// VPNRunning, NotRegistered — почему до проверки не дошло; остановка их не
@@ -90,8 +98,20 @@ type QuickDeps struct {
 	// VPNRunning — включён ли VPN: тогда проба ушла бы в его туннель.
 	VPNRunning func() bool
 	Probe      func(ctx context.Context, uri string) (time.Duration, error)
-	// Add кладёт оставленные узлы, все сразу; порядок — как в Transports.
-	Add func(uris []string) error
+	// Trace — страна и узел Cloudflare на выходе узлов, которые идут друг через
+	// друга; nil — серверов через шлюз NAT64 в прогоне нет.
+	Trace TraceFunc
+	// OldCore — ядро, проверяющее или исполняющее конфиг, не умеет открывать туннель
+	// через другой сервер (handshake_detour). nil — умеет.
+	OldCore func() bool
+	// Add кладёт узлы, все сразу, и отдаёт их имена в папке по порядку; "" — узел не
+	// лёг: того, через кого он идёт, в папке уже нет.
+	Add func(nodes []QuickNode) ([]string, error)
+	// Placed — лежит ли ещё в папке прошлого прогона узел с таким именем.
+	Placed func(tag string) bool
+	// Previous — прошлый прогон, который этот повторяет: его серверы нужны тем, что
+	// идут через них.
+	Previous *QuickStart
 	// OnStep — шаг изменился; звать из неё методы QuickStart нельзя. Может быть nil.
 	OnStep func(QuickStep, QuickState)
 }
@@ -106,6 +126,8 @@ type QuickStart struct {
 	mu     sync.Mutex
 	state  QuickState
 	cancel context.CancelFunc
+	// built — работающие серверы, которые лежат в папке: этого прогона и прошлого.
+	built map[QuickServer]*quickBuilt
 }
 
 var quickRuns int32
@@ -122,12 +144,19 @@ func NewQuickStart(transports map[Transport]bool, deps QuickDeps) *QuickStart {
 		}
 		return StepSkipped
 	}
-	return &QuickStart{deps: deps, transports: transports, state: QuickState{
+	built := map[QuickServer]*quickBuilt{}
+	if deps.Previous != nil {
+		for s, b := range deps.Previous.built {
+			built[s] = b
+		}
+	}
+	return &QuickStart{deps: deps, transports: transports, built: built, state: QuickState{
 		Running: true,
 		Steps: []QuickStep{
 			{ID: StepRegisterWG, State: reg(TransportAWG)},
 			{ID: StepRegisterMasque, State: reg(TransportMasque)},
 			{ID: StepTest, State: StepPending},
+			{ID: StepNat64, State: StepPending},
 			{ID: StepAdd, State: StepPending},
 		},
 		Transports: []QuickTransport{{Transport: TransportAWG}, {Transport: TransportMasque}},
@@ -146,6 +175,7 @@ func (q *QuickStart) snapshot() QuickState {
 	st := q.state
 	st.Steps = append([]QuickStep(nil), st.Steps...)
 	st.Transports = append([]QuickTransport(nil), st.Transports...)
+	st.Nat64 = append([]QuickNat64(nil), st.Nat64...)
 	return st
 }
 
@@ -245,6 +275,7 @@ func (q *QuickStart) Run(ctx context.Context) QuickState {
 	})
 	if wg == nil && masque == nil {
 		q.set(StepTest, StepSkipped)
+		q.set(StepNat64, StepSkipped)
 		q.set(StepAdd, StepSkipped)
 		return q.finish(OutcomeCouldNotRegister,
 			map[Transport]bool{TransportAWG: wgFailed, TransportMasque: masqueFailed},
@@ -277,15 +308,19 @@ func (q *QuickStart) Run(ctx context.Context) QuickState {
 		q.transport(st, TransportMasque).Kept = masqueWin
 	})
 
-	// Этап 3 — добавление оставленных узлов; остановлено — не добавляется ничего.
-	var uris []string
-	for _, win := range []*ProbeResult{awgWin, masqueWin} {
+	// Этап 3 — серверы через шлюз: без них первые два — всё равно успех.
+	adding := map[QuickServer]*quickBuilt{}
+	for t, win := range map[Transport]*ProbeResult{TransportAWG: awgWin, TransportMasque: masqueWin} {
 		if win != nil {
-			uris = append(uris, win.Candidate.URI)
+			server, uri := directServer(t), win.Candidate.URI
+			adding[server] = &quickBuilt{server: server, uri: func(name string) (string, error) { return renamed(uri, name) }}
 		}
 	}
+	q.findNat64(ctx, adding, masqueWin)
+
+	// Этап 4 — добавление; остановлено — не добавляется ничего.
 	if q.State().Stopped {
-		uris = nil
+		adding = nil
 	}
 	added, outcome := false, OutcomeNoWorkingServer
 	var tested []ProbeResult
@@ -298,11 +333,11 @@ func (q *QuickStart) Run(ctx context.Context) QuickState {
 		q.state.CoreErr = err
 		q.mu.Unlock()
 	}
-	if len(uris) == 0 {
+	if len(adding) == 0 {
 		q.set(StepAdd, StepSkipped)
 	} else {
 		q.set(StepAdd, StepRunning)
-		if err := q.deps.Add(uris); err != nil {
+		if err := q.add(adding); err != nil {
 			outcome = OutcomeFailed
 			q.change(StepAdd, func(s *QuickStep, _ *QuickState) { s.State, s.Err = StepFailed, err.Error() })
 		} else {
@@ -358,4 +393,111 @@ func (q *QuickStart) finish(outcome string, missing map[Transport]bool, blocked 
 		}
 	}
 	return q.snapshot()
+}
+
+// renamed — ссылка узла под именем name.
+func renamed(uri, name string) (string, error) {
+	u, err := url.Parse(uri)
+	if err != nil {
+		return "", errors.New("warp: the link of the server did not parse") // в ссылке ключ
+	}
+	u.Fragment = name
+	return u.String(), nil
+}
+
+// findNat64 дополняет adding серверами через шлюз.
+func (q *QuickStart) findNat64(ctx context.Context, adding map[QuickServer]*quickBuilt, masqueWin *ProbeResult) {
+	if q.deps.Trace == nil || len(adding) == 0 || len(nat64.Gateways) == 0 || ctx.Err() != nil {
+		q.set(StepNat64, StepSkipped)
+		return
+	}
+	q.set(StepNat64, StepRunning)
+	have := map[QuickServer]*quickBuilt{}
+	for server, b := range q.built {
+		if q.deps.Placed == nil || q.deps.Placed(b.tag) {
+			have[server] = b
+		}
+	}
+	for server, b := range adding {
+		have[server] = b
+	}
+	s := &nat64Search{
+		wg: q.deps.Accounts.WG(), masque: q.deps.Accounts.Masque(), have: have, trace: q.deps.Trace,
+		oldCore:    q.deps.OldCore != nil && q.deps.OldCore(),
+		masqueHost: quickStart.Masque.Host,
+		onResult: func(r QuickNat64) {
+			said := string(r.Miss)
+			if r.Trace != nil {
+				said = fmt.Sprintf("%s %s %s, %d ms", r.Gateway, r.Trace.Loc, r.Trace.Colo, r.Trace.Delay.Milliseconds())
+			}
+			debuglog.InfoLog("warp quick start: %s: %s %s [%s]", r.Server, said, r.Message, strings.Join(r.Tried, "; "))
+			q.change(StepNat64, func(_ *QuickStep, st *QuickState) { st.Nat64 = append(st.Nat64, r) })
+		},
+	}
+	if first, _ := quickMasqueSNI(); len(first) > 0 {
+		s.masqueSNI = first[0]
+	}
+	if masqueWin != nil {
+		s.masqueSNI = masqueWin.Candidate.Domain
+		// Адрес, где отвечает только HTTP/2, замолчал бы после перехода на HTTP/3.
+		if host, _, err := splitHostPort(masqueWin.Candidate.Addr); err == nil && contains(masqueH3Hosts, host) {
+			s.masqueHost = host
+		}
+	}
+	for server, b := range s.run(ctx) {
+		adding[server] = b
+	}
+	q.set(StepNat64, StepDone)
+}
+
+// add кладёт серверы в папку и запоминает, под какими именами они легли.
+func (q *QuickStart) add(adding map[QuickServer]*quickBuilt) error {
+	link := func(server QuickServer) string {
+		if b := adding[server]; b != nil {
+			return b.name()
+		}
+		if b := q.built[server]; b != nil {
+			return b.tag
+		}
+		return ""
+	}
+	var list []*quickBuilt
+	var nodes []QuickNode
+	for _, server := range quickFolderOrder {
+		b := adding[server]
+		if b == nil {
+			continue
+		}
+		uri, err := b.uri(b.name())
+		if err != nil {
+			return err
+		}
+		list = append(list, b)
+		nodes = append(nodes, QuickNode{Name: b.name(), URI: uri, Detour: link(b.detour), Handshake: link(b.handshake), InAuto: server.InAuto()})
+	}
+	tags, err := q.deps.Add(nodes)
+	if err != nil {
+		return err
+	}
+	placed := map[QuickServer]string{}
+	for i, b := range list {
+		if i < len(tags) && tags[i] != "" {
+			b.tag = tags[i]
+			q.built[b.server] = b
+			placed[b.server] = b.tag
+		}
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	for i := range q.state.Transports {
+		q.state.Transports[i].Tag = placed[directServer(q.state.Transports[i].Transport)]
+	}
+	for i := range q.state.Nat64 {
+		if r := &q.state.Nat64[i]; r.Trace != nil {
+			if r.Tag = placed[r.Server]; r.Tag == "" {
+				r.Trace, r.Miss = nil, MissLink
+			}
+		}
+	}
+	return nil
 }

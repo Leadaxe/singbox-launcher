@@ -131,7 +131,7 @@ func MasqueCandidates(acc *MasqueAccount, rng *rand.Rand) ([]Candidate, error) {
 			host = masqueH3Hosts[pick(len(masqueH3Hosts))]
 		} else {
 			// h2-блок без .1 (адреса .1 — только h3).
-			host = masqueH2Prefixes[pick(len(masqueH2Prefixes))] + strconv.Itoa(2+pick(253))
+			host = randomH2Host(pick)
 		}
 		port := masquePorts[pick(len(masquePorts))]
 		if len(left) == 0 {

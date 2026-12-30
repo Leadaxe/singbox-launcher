@@ -113,6 +113,12 @@ func JudgeHandshake(raw []byte, detour bool, coreVersion string) HandshakeVerdic
 	return v
 }
 
+// HandshakeKnownToCore — умеет ли ядро coreVersion открывать WARP по MASQUE через
+// другой сервер; версия неизвестна — нет.
+func HandshakeKnownToCore(coreVersion string) bool {
+	return !JudgeHandshake([]byte(`{"type":"masque"}`), false, coreVersion).OldCore
+}
+
 // HandshakeUnfit — корневые теги, через которые туннель не открыть
 // (HandshakeTargetFits). До сборки состав Направления по отбору неизвестен: считается,
 // что серверы в нём есть, а пустое разберёт сборка. types — типы прямых и блокирующих

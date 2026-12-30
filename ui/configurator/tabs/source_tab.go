@@ -34,6 +34,7 @@ import (
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/lxboxlink"
 	corestate "singbox-launcher/core/state"
+	"singbox-launcher/core/warp"
 	"singbox-launcher/core/stateedit"
 	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/fynewidget"
@@ -261,13 +262,13 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 	// SPEC 191: вкладка Auto мастера — быстрый старт. Узлы ложатся в новую
 	// папку WARP корня; в режиме папки быстрого старта нет (он заводит свою
 	// папку, а не наполняет открытую).
-	warpQuickAdd := func(folderID string, uris []string) (string, error) {
+	warpQuickAdd := func(folderID string, nodes []warp.QuickNode) (string, []string, error) {
 		presenter.MergeGUIToModel()
-		id, err := wizardbusiness.AddWarpQuickStartNodes(presenter.Model(), folderID, uris)
+		id, tags, err := wizardbusiness.AddWarpQuickStartNodes(presenter.Model(), folderID, nodes)
 		if err == nil {
 			presenter.SourcesChanged(wizardpresentation.SourcesChange{})
 		}
-		return id, err
+		return id, tags, err
 	}
 	addWarpAction := func() {
 		var quick wizarddialogs.WarpQuickStartAddFunc

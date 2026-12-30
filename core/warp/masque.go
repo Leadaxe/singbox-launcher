@@ -37,6 +37,8 @@ type MasqueAccount struct {
 	IdleTimeout   string // optional Go duration
 	KeepAlive     string // optional Go duration
 	CreatedAt     string
+	Name          string // node name; empty — DisplayTag
+	MTU           int    // 0 — warpMasqueMTU; smaller for a server inside another WARP
 }
 
 // DisplayTag mirrors the LxBox MASQUE node tag convention.
@@ -96,7 +98,11 @@ func (a *MasqueAccount) ToMasqueURI() (string, error) {
 	q.Set("address", strings.Join(addrs, ","))
 	q.Set("profile", "cloudflare")
 	q.Set("vhttp", vhttp)
-	q.Set("mtu", strconv.Itoa(warpMasqueMTU))
+	mtu := a.MTU
+	if mtu == 0 {
+		mtu = warpMasqueMTU
+	}
+	q.Set("mtu", strconv.Itoa(mtu))
 	if a.SNI != "" {
 		q.Set("sni", a.SNI)
 	}
@@ -111,7 +117,7 @@ func (a *MasqueAccount) ToMasqueURI() (string, error) {
 		User:     url.User(a.PrivateKeyDER),
 		Host:     net.JoinHostPort(a.Server, strconv.Itoa(port)), // re-brackets IPv6
 		RawQuery: q.Encode(),
-		Fragment: a.DisplayTag(),
+		Fragment: firstOf(a.Name, a.DisplayTag()),
 	}
 	return u.String(), nil
 }

@@ -111,9 +111,13 @@ func TestWarpAutoTabRun(t *testing.T) {
 		added = nil
 		m := &wizardmodels.WizardModel{}
 		p := wizardpresentation.NewWizardPresenter(m, &wizardpresentation.GUIState{}, nil)
-		tab := newWarpQuickStartTab(p, func(folder string, uris []string) (string, error) {
-			added = append(added, append([]string{folder}, uris...))
-			return "F", nil
+		tab := newWarpQuickStartTab(p, func(folder string, nodes []warp.QuickNode) (string, []string, error) {
+			call, tags := []string{folder}, []string{}
+			for _, n := range nodes {
+				call, tags = append(call, n.URI), append(tags, n.Name)
+			}
+			added = append(added, call)
+			return "F", tags, nil
 		}, nil, nil)
 		tab.ac = &core.AppController{FileService: &services.FileService{SingboxPath: exe}}
 		return tab, m
@@ -130,7 +134,7 @@ func TestWarpAutoTabRun(t *testing.T) {
 	// screen — всё, что видно на вкладке.
 	screen := func(tab *warpQuickStartTab) string {
 		var out []string
-		for _, r := range []*warpStepRow{tab.regWG, tab.regMasque, tab.testing, tab.adding} {
+		for _, r := range []*warpStepRow{tab.regWG, tab.regMasque, tab.testing, tab.gateways, tab.adding} {
 			line := r.icon.Resource.Name()
 			if r.spin.Visible() {
 				line = "spin"
@@ -145,6 +149,9 @@ func TestWarpAutoTabRun(t *testing.T) {
 		}
 		if tab.masqueLine.Visible() {
 			out = append(out, tab.masqueLine.Text)
+		}
+		if tab.nat64Line.Visible() {
+			out = append(out, tab.nat64Line.Text)
 		}
 		out = append(out, tab.result.Text)
 		if tab.hint.Visible() {
@@ -167,8 +174,10 @@ func TestWarpAutoTabRun(t *testing.T) {
 	tab, m := newTab()
 	tab.run(both)
 	wait(tab)
-	expect("second address", tab, done, done, done, done,
-		"AWG: #2 answered (42 ms), #1 silent", "MASQUE: #1 answered (42 ms)", "Ready", "Save the configuration to use the new servers.")
+	expect("second address", tab, done, done, done, done, done,
+		"AWG: #2 answered (42 ms), #1 silent", "MASQUE: #1 answered (42 ms)",
+		"WARP NAT64 not added: no WARP server works on this network", "WARP MASQUE + NAT64 not added: no WARP server works on this network",
+		"WARP MASQUE (NAT64) not added: no WARP server works on this network", "Ready", "Save the configuration to use the new servers.")
 	if len(added) != 1 || len(added[0]) != 3 || added[0][0] != "" || !strings.HasPrefix(added[0][1], "wireguard://") || !strings.HasPrefix(added[0][2], "masque://") {
 		t.Errorf("added: %q", added)
 	}
@@ -185,7 +194,7 @@ func TestWarpAutoTabRun(t *testing.T) {
 	tab, m = newTab()
 	tab.run(both)
 	wait(tab)
-	expect("silent", tab, done, done, done, skipped,
+	expect("silent", tab, done, done, done, skipped, skipped,
 		"AWG: none of 15 answered", "MASQUE: none of 15 answered", "Not ready: no working WARP server on this network",
 		"Try another network, or add your own servers.", "[Try again]")
 	if len(added) != 0 || m.WarpAccounts == nil {
@@ -206,7 +215,7 @@ func TestWarpAutoTabRun(t *testing.T) {
 	tab, m = newTab()
 	tab.run(both)
 	wait(tab)
-	expect("refused", tab, failed+" HOST — HTTP: HTTP 403", failed+" HOST — HTTP: HTTP 403", skipped, skipped,
+	expect("refused", tab, failed+" HOST — HTTP: HTTP 403", failed+" HOST — HTTP: HTTP 403", skipped, skipped, skipped,
 		"Not ready: couldn't register with Cloudflare", "[Try again]")
 	if m.WarpAccounts != nil {
 		t.Errorf("refused: %+v", m.WarpAccounts)
