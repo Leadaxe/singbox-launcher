@@ -138,6 +138,21 @@ func buildPreviewRows(stateNodes []wizardmodels.Node, emitted []*config.ParsedNo
 	return rows
 }
 
+// markOffByDefault — причина у узлов, которые подписка приносит выключенными.
+func markOffByDefault(rows []previewRow, src *wizardmodels.Source) {
+	off := src.OffByDefault()
+	for i := range rows {
+		if off[rows[i].RawTag] {
+			rows[i].Warnings = withOffByDefault(rows[i].Warnings)
+		}
+	}
+}
+
+// withOffByDefault — коды узла с этой причиной; сам список общий с состоянием.
+func withOffByDefault(in []corestate.NodeWarning) []corestate.NodeWarning {
+	return append([]corestate.NodeWarning{{Code: corestate.WarnOffByDefault}}, in...)
+}
+
 // annotatePreviewGroupRows — считает живых членов авто-групп по МОДЕЛИ.
 //
 // Эмиссия одного источника резолва ссылок не делает (проход 2 идёт только на

@@ -367,6 +367,7 @@ func buildFolderDrillRows(m *wizardmodels.WizardModel, folderID string) (folderD
 	if len(src.Nodes) > 0 {
 		emitted := wizardbusiness.SourceNodesAsBuilt(m, idx)
 		out.Rows = buildPreviewRows(src.Nodes, emitted.Nodes)
+		markOffByDefault(out.Rows, &src)
 		annotatePreviewGroupRows(out.Rows, src.Nodes, sources, src.ID)
 	}
 	out.Identities = make([]string, len(out.Rows))

@@ -84,3 +84,22 @@ func idleServiceHops(nodes []Node) map[int]bool {
 	}
 	return idle
 }
+
+// WarnOffByDefault — код узла, который подписка приносит выключенным и который
+// человек не включил. Не хранится: вместе с выключателем он и появляется, и
+// пропадает.
+const WarnOffByDefault = "off_by_default"
+
+// OffByDefault — теги таких узлов контейнера.
+func (s *Source) OffByDefault() map[string]bool {
+	if s == nil || s.Kind != SourceKindSubscription && s.Kind != SourceKindFolder {
+		return nil
+	}
+	off := arrivingOff(s.Nodes)
+	for i := range s.Nodes {
+		if n := &s.Nodes[i]; off[n.Tag] && (n.Enabled || !fromSubscription(s.Kind, n)) {
+			delete(off, n.Tag)
+		}
+	}
+	return off
+}

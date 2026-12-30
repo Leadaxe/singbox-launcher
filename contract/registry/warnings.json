@@ -2922,6 +2922,25 @@
       "dart": "WsEarlyDataConvertedWarning",
       "go": "правило реестра contract/registry/transports.json blocks.uri.ws.path.extract.into.ed (code); исполнение — core/config/linkmap/exec_source.go:execState.applyExtractGroup. Вход Xray этот код не ставит"
     },
+    "off_by_default": {
+      "severity": "warning",
+      "params": [],
+      "title_en": "Off by default: joins the provider's network",
+      "title_ru": "Выключен по умолчанию: входит в сеть провайдера",
+      "text_en": "A Tailscale or OpenConnect server connects this device to a private network run by the subscription's provider. Servers of this kind arrive turned off.",
+      "text_ru": "Сервер Tailscale или OpenConnect подключает это устройство к частной сети, которой управляет провайдер подписки. Такие серверы приходят выключенными.",
+      "cause_en": "The server is of this kind itself or connects through one.",
+      "cause_ru": "Сервер сам такого вида или подключается через такой.",
+      "fix_en": [
+        "Turn the server on with its switch if you trust the provider. Your choice is kept when the subscription updates."
+      ],
+      "fix_ru": [
+        "Включите сервер переключателем, если доверяете провайдеру. Ваш выбор сохранится при обновлении подписки."
+      ],
+      "desc": "Узел подписки вида off_in_subscription (или со звеном такого вида), который человек не включил, контракт 1.1.300. Производный: в состоянии не хранится, при включении пропадает.",
+      "dart": null,
+      "go": "core/state/off_in_subscription.go:OffByDefault"
+    },
     "field_own_server_only": {
       "severity": "warning",
       "params": [

@@ -9,7 +9,8 @@
         "type": "tailscale",
         "hostname": "a"
       },
-      "enabled": false
+      "enabled": false,
+      "warned": true
     },
     {
       "name": "openconnect_new",
@@ -22,7 +23,8 @@
         "username": "u",
         "password": "p"
       },
-      "enabled": false
+      "enabled": false,
+      "warned": true
     },
     {
       "name": "trojan_new",
@@ -34,7 +36,8 @@
         "server_port": 443,
         "password": "p"
       },
-      "enabled": true
+      "enabled": true,
+      "warned": false
     },
     {
       "name": "wireguard_new",
@@ -57,7 +60,8 @@
           }
         ]
       },
-      "enabled": true
+      "enabled": true,
+      "warned": false
     },
     {
       "name": "tailscale_turned_on",
@@ -73,7 +77,8 @@
         "type": "tailscale",
         "hostname": "b"
       },
-      "enabled": true
+      "enabled": true,
+      "warned": false
     },
     {
       "name": "tailscale_left_off",
@@ -89,7 +94,8 @@
         "type": "tailscale",
         "hostname": "a"
       },
-      "enabled": false
+      "enabled": false,
+      "warned": true
     },
     {
       "name": "kind_changed",
@@ -107,7 +113,8 @@
         "type": "tailscale",
         "hostname": "a"
       },
-      "enabled": false
+      "enabled": false,
+      "warned": true
     },
     {
       "name": "kind_changed_back",
@@ -125,7 +132,8 @@
         "server_port": 443,
         "password": "p"
       },
-      "enabled": false
+      "enabled": false,
+      "warned": false
     },
     {
       "name": "tailscale_to_openconnect",
@@ -144,7 +152,8 @@
         "username": "u",
         "password": "p"
       },
-      "enabled": true
+      "enabled": true,
+      "warned": false
     },
     {
       "name": "hop_tailscale_new",
@@ -161,7 +170,8 @@
         "hostname": "a"
       },
       "enabled": false,
-      "hop_in_config": false
+      "hop_in_config": false,
+      "warned": true
     },
     {
       "name": "hop_shadowsocks_new",
@@ -181,7 +191,8 @@
         "password": "p"
       },
       "enabled": true,
-      "hop_in_config": true
+      "hop_in_config": true,
+      "warned": false
     },
     {
       "name": "hop_tailscale_turned_on",
@@ -210,7 +221,8 @@
         "hostname": "a"
       },
       "enabled": true,
-      "hop_in_config": true
+      "hop_in_config": true,
+      "warned": false
     },
     {
       "name": "hop_kind_changed",
@@ -242,7 +254,8 @@
         "hostname": "a"
       },
       "enabled": false,
-      "hop_in_config": false
+      "hop_in_config": false,
+      "warned": true
     }
   ]
 }

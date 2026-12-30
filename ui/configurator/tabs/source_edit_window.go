@@ -1327,7 +1327,11 @@ func showSourceEditWindowAt(
 		// узлового источника (server/chain/auto). У контейнера (папка,
 		// подписка) своих кодов нет, Section вернёт nil, и блока не будет —
 		// состав со своими кодами живёт на вкладке Preview.
-		if warn := nodewarn.Section(scratch.Node.Warnings); warn != nil {
+		warnings := scratch.Node.Warnings
+		if cur := presenter.Model(); nodeLink.Tag != "" && cur != nil && sourceIndex < len(cur.Sources) && cur.Sources[sourceIndex].OffByDefault()[nodeLink.Tag] {
+			warnings = withOffByDefault(warnings)
+		}
+		if warn := nodewarn.Section(warnings); warn != nil {
 			settingsContent.Add(widget.NewSeparator())
 			settingsContent.Add(warn)
 		}
@@ -1513,6 +1517,7 @@ func showSourceEditWindowAt(
 					} else {
 						emitted := wizardbusiness.SourceNodesAsBuilt(snap, i)
 						rows = buildPreviewRows(src.Nodes, emitted.Nodes)
+						markOffByDefault(rows, &src)
 						annotatePreviewGroupRows(rows, src.Nodes, sources, src.ID)
 					}
 				default:

@@ -28,6 +28,7 @@ func TestContractCorpusSubscriptionOff(t *testing.T) {
 			Fresh       map[string]any
 			Hop         map[string]any
 			Enabled     bool
+			Warned      bool
 			HopInConfig bool `json:"hop_in_config"`
 		}
 	}
@@ -76,6 +77,9 @@ func TestContractCorpusSubscriptionOff(t *testing.T) {
 			for where, src := range map[string]*state.Source{"subscription": &sub, "folder": &folder} {
 				if len(src.Nodes) == 0 || src.Nodes[0].Tag != "n" || src.Nodes[0].Enabled != c.Enabled {
 					t.Errorf("%s: %+v, want enabled=%v", where, src.Nodes, c.Enabled)
+				}
+				if off := src.OffByDefault(); off["n"] != c.Warned || len(off) > 1 {
+					t.Errorf("%s: off_by_default at %v, want %v", where, off, c.Warned)
 				}
 				if c.Hop == nil {
 					continue

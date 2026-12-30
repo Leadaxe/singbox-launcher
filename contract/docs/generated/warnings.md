@@ -86,6 +86,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`obfs_object_flattened`](#obfs_object_flattened) · `info` — Obfuscation password taken from an object
 - [`obfs_password_missing`](#obfs_password_missing) · `warning` — Obfuscation removed: no password
 - [`obfs_unknown`](#obfs_unknown) · `warning` — Unknown obfuscation removed
+- [`off_by_default`](#off_by_default) · `warning` — Off by default: joins the provider's network
 - [`openconnect_core_unsupported`](#openconnect_core_unsupported) · `warning` — OpenConnect is unavailable in this core
 - [`openconnect_fingerprint_invalid`](#openconnect_fingerprint_invalid) · `warning` — OpenConnect: bogus certificate fingerprint dropped
 - [`openconnect_flavor_invalid`](#openconnect_flavor_invalid) · `warning` — OpenConnect: unknown gateway type {value}
@@ -1702,6 +1703,22 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 
 - [`hysteria2`](protocols/hysteria2.md)
   - [`obfs.type`](protocols/hysteria2.md#body-obfs-type) — the value does not fit the field → removed
+
+<a id="off_by_default"></a>
+### off_by_default
+
+**severity:** `warning`
+
+**Off by default: joins the provider's network**
+
+- **What happened:** A Tailscale or OpenConnect server connects this device to a private network run by the subscription's provider. Servers of this kind arrive turned off.
+- **Why it happens:** The server is of this kind itself or connects through one.
+- **What you can do:**
+  - Turn the server on with its switch if you trust the provider. Your choice is kept when the subscription updates.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
 
 <a id="openconnect_core_unsupported"></a>
 ### openconnect_core_unsupported
