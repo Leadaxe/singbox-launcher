@@ -6552,9 +6552,6 @@
   "By using WARP you agree to the Cloudflare terms.": {
     "value": "Используя WARP, вы принимаете условия Cloudflare."
   },
-  "One press: registers free WARP, checks addresses and keeps one working AmneziaWG and one MASQUE server in a WARP folder with automatic selection.": {
-    "value": "Одно нажатие: регистрирует бесплатный WARP, проверяет адреса и оставляет по одному рабочему серверу AmneziaWG и MASQUE в папке WARP с автовыбором."
-  },
   "Registration is blocked on this network. WARP itself may still work — add a WARP server from another device.": {
     "value": "Регистрация в этой сети заблокирована. Сам WARP может работать — добавьте WARP-сервер с другого устройства."
   },
@@ -11867,5 +11864,107 @@
   },
   "subscription server returned status %d (unauthorized — subscription token may have expired)": {
     "value": "сервер подписки ответил кодом %d (доступ не подтверждён: срок ключа подписки мог истечь)"
+  },
+  "Direct": {
+    "value": "Напрямую"
+  },
+  "Through a NAT64 gateway": {
+    "value": "Через шлюз NAT64"
+  },
+  "HTTP/3 only": {
+    "value": "только HTTP/3"
+  },
+  "HTTP/3 and HTTP/2": {
+    "value": "HTTP/3 и HTTP/2"
+  },
+  "slower": {
+    "value": "медленнее"
+  },
+  "Fallback": {
+    "value": "Запасные"
+  },
+  "Enter your own address…": {
+    "value": "Ввести свой адрес…"
+  },
+  "Enter your own port…": {
+    "value": "Ввести свой порт…"
+  },
+  "Not a valid address.": {
+    "value": "Адрес записан неверно."
+  },
+  "Enter a port from 1 to 65535.": {
+    "value": "Введите порт от 1 до 65535."
+  },
+  "Pick another random address and port": {
+    "value": "Подставить другие случайные адрес и порт"
+  },
+  "Pick another random port": {
+    "value": "Подставить другой случайный порт"
+  },
+  "No IPv6 on your network? Set a WARP server in Detour. All traffic of this server goes through the gateway, which is run by a third party.": {
+    "value": "В вашей сети нет IPv6? Выберите сервер WARP в Detour. Весь трафик этого сервера идёт через шлюз, его держит третья сторона."
+  },
+  "The gateway is reached over IPv6.": {
+    "value": "Шлюз доступен по IPv6."
+  },
+  "Your network has no IPv6. Set a WARP server here.": {
+    "value": "В вашей сети нет IPv6. Выберите здесь сервер WARP."
+  },
+  "The gateway is reached over IPv6. If the machine has no IPv6, set a WARP server here.": {
+    "value": "Шлюз доступен по IPv6. Если на машине нет IPv6, выберите здесь сервер WARP."
+  },
+  "IPv6 comes from %s.": {
+    "value": "IPv6 даёт %s."
+  },
+  "%s has no IPv6 address, the gateway will not answer. Choose another server.": {
+    "value": "У %s нет IPv6-адреса, шлюз не ответит. Выберите другой сервер."
+  },
+  "Use %s as detour": {
+    "value": "Поставить %s в Detour"
+  },
+  "Testing NAT64 gateways": {
+    "value": "Проверка шлюзов NAT64"
+  },
+  "%s not added: %s": {
+    "value": "%s не добавлен: %s"
+  },
+  "%s: %d ms": {
+    "value": "%s: %d мс"
+  },
+  "there is no account for it": {
+    "value": "для него нет аккаунта"
+  },
+  "no WARP server works on this network": {
+    "value": "в этой сети не работает ни один сервер WARP"
+  },
+  "no NAT64 gateway answered": {
+    "value": "ни один шлюз NAT64 не ответил"
+  },
+  "the gateways answered, but the country did not change": {
+    "value": "шлюзы ответили, но страна не сменилась"
+  },
+  "it connects through a NAT64 server, and none works": {
+    "value": "он подключается через сервер NAT64, а ни один из них не работает"
+  },
+  "the server test was interrupted": {
+    "value": "проверка серверов прервалась"
+  },
+  "it needs core 1.15, chosen on the Local tab, in the Core row": {
+    "value": "нужно ядро 1.15, оно выбирается на вкладке «Локально», в строке «Ядро»"
+  },
+  "it needs core 1.15 on the machine": {
+    "value": "нужно ядро 1.15 на машине"
+  },
+  "the server it goes through is no longer in the folder": {
+    "value": "сервера, через который он идёт, в папке уже нет"
+  },
+  "from the registration": {
+    "value": "из регистрации"
+  },
+  "Endpoint must be an address with a port, for example 162.159.198.2:443.": {
+    "value": "Endpoint — это адрес с портом, например 162.159.198.2:443."
+  },
+  "One press: registers free WARP, checks addresses and keeps one working AmneziaWG and one MASQUE server in a WARP folder with automatic selection, plus up to three servers with another exit country.": {
+    "value": "Одно нажатие: регистрирует бесплатный WARP, проверяет адреса и оставляет по одному рабочему серверу AmneziaWG и MASQUE в папке WARP с автовыбором, и к ним до трёх серверов с другой страной выхода."
   }
 }

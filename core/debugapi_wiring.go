@@ -380,7 +380,9 @@ func (ac *AppController) enableDebugAPIGroups(s *debugapi.Server) {
 		err := ac.InstallCore(CoreLine(version))
 		return errors.Is(err, ErrCoreInstallRunning), err
 	}})
-	s.EnableWarp(debugapi.WarpAPI{Probe: ac.ProbeWARPCandidate})
+	s.EnableWarp(debugapi.WarpAPI{
+		Probe: ac.ProbeWARPCandidate, Trace: ac.TraceWARP, NoHandshake: ac.NoWARPHandshake,
+	})
 	// Инспектор окон Fyne: стек overlay-ев и фокус, аварийная очистка
 	// overlay-ев — разбор «UI завис при живом процессе» без перезапуска.
 	s.EnableUI(fyneUIInspector{})

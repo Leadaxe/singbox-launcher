@@ -29,6 +29,12 @@ type warpPools struct {
 	MasqueH3Hosts    []string           `json:"masque_h3_hosts"`
 	MasqueH2Prefixes []string           `json:"masque_h2_prefixes"`
 	MasquePorts      []int              `json:"masque_ports"`
+
+	WireguardHosts          []string            `json:"wireguard_hosts"`
+	WireguardHostsByCountry map[string][]string `json:"wireguard_hosts_by_country"`
+	WireguardPorts          []int               `json:"wireguard_ports"`
+	MasqueH3OnlyHosts       []string            `json:"masque_h3_only_hosts"`
+	Nat64                   nat64Pool           `json:"nat64"`
 }
 
 // quickStartDefaults — кандидат №1 быстрого старта (SPEC 191).
@@ -66,6 +72,15 @@ var (
 	masqueH3Hosts    []string
 	masqueH2Prefixes []string
 	masquePorts      []int
+
+	// Списки Server и Port (server.go): прямые адреса WireGuard, рекомендуемый
+	// первым, свой порядок у страны, основные порты (остальные из endpointPorts —
+	// запасные); адреса MASQUE, где отвечает только HTTP/3.
+	wireguardHosts          []string
+	wireguardHostsByCountry map[string][]string
+	wireguardPorts          []int
+	masqueH3OnlyHosts       []string
+	nat64                   nat64Pool
 )
 
 func init() {
@@ -79,6 +94,8 @@ func init() {
 	masqueH3Hosts = p.MasqueH3Hosts
 	masqueH2Prefixes = p.MasqueH2Prefixes
 	masquePorts = p.MasquePorts
+	wireguardHosts, wireguardHostsByCountry, wireguardPorts = p.WireguardHosts, p.WireguardHostsByCountry, p.WireguardPorts
+	masqueH3OnlyHosts, nat64 = p.MasqueH3OnlyHosts, p.Nat64
 
 	// Fail loud: пустой пул → RandomEndpoint/RandomSNI паникнут на Intn(0) при
 	// первом 🎲. Битый/урезанный embedded ассет — ошибка сборки, а не runtime;
@@ -90,6 +107,9 @@ func init() {
 	if quickStart.WireGuard.Endpoint == "" || quickStart.Masque.Host == "" || len(quickStart.Masque.SNIFirst) == 0 || len(masquePorts) == 0 ||
 		len(masqueH3Hosts)+len(masqueH2Prefixes) == 0 {
 		panic("warp: warp_endpoints.json has no quick_start / masque pools")
+	}
+	if len(wireguardHosts) == 0 || len(wireguardPorts) == 0 {
+		panic("warp: warp_endpoints.json has no wireguard_hosts / wireguard_ports")
 	}
 }
 

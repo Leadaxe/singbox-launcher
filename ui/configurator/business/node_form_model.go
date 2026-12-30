@@ -151,6 +151,9 @@ type NodeFormOptions struct {
 	// SkipBlocks — блоки, поля которых правит другой редактор (обфускация
 	// AmneziaWG в окне узла): форма их не рисует и не трогает.
 	SkipBlocks []string
+	// SkipPaths — поля тела, которые правит другой редактор (адрес и порт сервера
+	// WARP).
+	SkipPaths []string
 }
 
 // NodeFormModel — модель формы схемы.
@@ -191,6 +194,10 @@ func NewNodeFormModel(scheme string, reg *registry.Registry, opts NodeFormOption
 	for _, b := range opts.SkipBlocks {
 		skip[b] = true
 	}
+	skipPath := map[string]bool{}
+	for _, p := range opts.SkipPaths {
+		skipPath[p] = true
+	}
 	m := &NodeFormModel{
 		Scheme: scheme,
 		byKey:  map[string]*NodeFormField{},
@@ -219,7 +226,7 @@ func NewNodeFormModel(scheme string, reg *registry.Registry, opts NodeFormOption
 		if ff.Discriminator {
 			m.discOf[parentPath(ff.Path)] = ff.Path
 		}
-		if bySet[ff.Path] || skip[ff.Block] {
+		if bySet[ff.Path] || skip[ff.Block] || skipPath[ff.Path] {
 			continue
 		}
 		side, rank := nodeFormSideOf(scheme, ff.Path)

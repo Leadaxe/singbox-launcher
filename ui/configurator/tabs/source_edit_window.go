@@ -21,6 +21,7 @@ import (
 	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/core/config/subscription"
 	corestate "singbox-launcher/core/state"
+	"singbox-launcher/core/stateedit"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/jsonfmt"
@@ -660,6 +661,7 @@ func showSourceEditWindowAt(
 	detourSelect.Title = locale.T("Detour server (chain)")
 	detourRow := fynewidget.NewSettingsRow(detourSelect.Title, locale.T(sourceDetourHintText), fynewidget.FixedWidth(sourceFieldWidth, detourSelect.Widget()))
 	detourChoices := map[string]wizardbusiness.DetourChoice{}
+	var detourOpts []string
 	detourOnChanged := func(sel string) {
 		p := srcRef()
 		if p == nil {
@@ -716,7 +718,7 @@ func showSourceEditWindowAt(
 		} else {
 			opts, sel, choices = wizardbusiness.DetourOptionsWithNodes(presenter.Model(), srcRef(), detourNone)
 		}
-		detourChoices = choices
+		detourOpts, detourChoices = opts, choices
 		detourSelect.SetOptions(opts, sel, choices) // onChanged не зовётся
 		if refreshHandshake != nil {
 			refreshHandshake()
@@ -1057,7 +1059,56 @@ func showSourceEditWindowAt(
 		scratch.WarpProfile = &on
 		presenter.MarkAsChanged()
 	})
+	warpServerUI := newWarpServerBlock(win, func(host string, port int) {
+		if err := stateedit.SetWarpServer(&scratch.Node, host, port); err != nil {
+			dialog.ShowError(wizardbusiness.BodyRefusalText(err, nil), win)
+			return
+		}
+		afterFormWrite()
+	})
+	// nat64Use — «поставить этот сервер в Detour»: шлюзу нужен IPv6, а в сети его нет.
+	nat64Use := widget.NewButton("", nil)
+	nat64UseRow := container.NewHBox(nat64Use)
+	nat64UseRow.Hide()
+	// detourNote — что сказать под Detour, когда выбор доступен: у сервера за шлюзом
+	// NAT64 — откуда берётся IPv6.
+	detourNote := func() (string, widget.Importance) {
+		nat64UseRow.Hide()
+		mm := presenter.Model()
+		if mm == nil || scratch.Kind != wizardmodels.SourceKindServer {
+			return locale.T(sourceDetourHintText), widget.LowImportance
+		}
+		folderID := ""
+		if editingNode {
+			folderID = containerIDAtOpen
+		}
+		h := stateedit.Nat64HintOf(mm.Sources, &scratch.Node, folderID, nodeTagAtOpen, mm.Target.IsRemote(), networkHasIPv6)
+		if h == nil {
+			return locale.T(sourceDetourHintText), widget.LowImportance
+		}
+		if h.Bridge != nil {
+			link := *h.Bridge
+			for _, opt := range detourOpts {
+				if c := detourChoices[opt]; c.Link != nil && *c.Link == link && !c.Loop && !c.Missing {
+					opt := opt
+					nat64Use.SetText(locale.Tf("Use %s as detour", link.Tag))
+					nat64Use.OnTapped = func() {
+						detourSelect.SetSelected(opt)
+						detourOnChanged(opt)
+					}
+					nat64UseRow.Show()
+					break
+				}
+			}
+		}
+		imp := widget.LowImportance
+		if h.Warning() {
+			imp = widget.WarningImportance
+		}
+		return nat64HintText(h, h.Server), imp
+	}
 	refreshHandshake = func() {
+		warpServerUI.show(&scratch.Node)
 		warpUI.show(presenter.Model(), nodeLink, &scratch.Node)
 		folderID := ""
 		if editingNode {
@@ -1066,11 +1117,16 @@ func showSourceEditWindowAt(
 		handshakeUI.show(wizardbusiness.HandshakeRowOf(presenter.Model(), &scratch, folderID, nodeTagAtOpen, handshakeUI.none))
 		if handshakeUI.row.Applies && handshakeUI.row.Set && scratch.Detour == nil {
 			detourSelect.Disable()
+			nat64UseRow.Hide()
+			detourRow.Note.Importance = widget.LowImportance
 			detourRow.SetNote(locale.T(handshakeBlocksDetourText))
 		} else {
 			detourSelect.Enable()
-			detourRow.SetNote(locale.T(sourceDetourHintText))
+			note, imp := detourNote()
+			detourRow.Note.Importance = imp
+			detourRow.SetNote(note)
 		}
+		settingsContent.Refresh() // строки появились или ушли
 	}
 	awgUI := newAWGBlock(func() *wizardmodels.Node { return &scratch.Node }, win, afterFormWrite)
 	awgUI.load(&scratch.Node)
@@ -1094,12 +1150,17 @@ func showSourceEditWindowAt(
 		if scheme == "" {
 			return nil
 		}
-		if ui, ok := formUIs[scheme]; ok {
+		_, isWarp := config.WarpServerOf(scratch.Body)
+		key := scheme
+		if isWarp {
+			key += " warp"
+		}
+		if ui, ok := formUIs[key]; ok {
 			return ui
 		}
-		ui := newNodeFormBlock(scheme, func() *wizardmodels.Node { return &scratch.Node }, afterFormWrite)
+		ui := newNodeFormBlock(scheme, isWarp, func() *wizardmodels.Node { return &scratch.Node }, afterFormWrite)
 		ui.setScroll(settingsScroll)
-		formUIs[scheme] = ui
+		formUIs[key] = ui
 		return ui
 	}
 	refreshNodeFormAfterRegen = func() {
@@ -1182,8 +1243,11 @@ func showSourceEditWindowAt(
 			// новой записи не получает. Второе имя рядом с тегом только путало:
 			// правишь подпись — а в конфиге и в ссылках стоит тег.
 			settingsContent.Add(sourceFieldRow(locale.T("Node tag"), wheel.Wrap(nodeTagEntry)))
+			settingsContent.Add(warpServerUI.server)
+			settingsContent.Add(warpServerUI.port)
 			settingsContent.Add(widget.NewSeparator())
 			detourBlock()
+			settingsContent.Add(nat64UseRow)
 			refreshHandshake()
 			settingsContent.Add(handshakeUI.content)
 			settingsContent.Add(handshakeUI.warmup)

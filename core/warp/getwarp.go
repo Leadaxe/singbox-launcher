@@ -87,6 +87,26 @@ func GetWireguard(ctx context.Context, accs Accounts, opts RegisterOptions, forc
 // из пула, таймауты 5m и 30s. Таймауты — длительности Go, как в записи узла.
 type MasqueOptions struct {
 	VHTTP, SNI, IdleTimeout, KeepAlive string
+	// Endpoint — адрес сервера; пусто — тот, что назвал Cloudflare.
+	Endpoint string
+}
+
+// MasqueEndpoint — адрес и порт сервера MASQUE, без порта 443; пусто — "", 0.
+func MasqueEndpoint(endpoint string) (host string, port int, err error) {
+	endpoint = strings.TrimSpace(endpoint)
+	if endpoint == "" {
+		return "", 0, nil
+	}
+	host, port = TrimHost(endpoint), 443
+	if !ValidHost(host) {
+		if host, port, err = splitHostPort(endpoint); err != nil {
+			return "", 0, err
+		}
+	}
+	if !ValidHost(host) || !ValidPort(port) {
+		return "", 0, fmt.Errorf("warp: %q is not host:port", endpoint)
+	}
+	return host, port, nil
 }
 
 // MasqueTimeouts — поля формы (минуты и секунды) в длительности узла; пусто —
@@ -118,6 +138,9 @@ func MasqueTimeouts(idleMinutes, keepAliveSeconds string) (idle, keepAlive strin
 // GetMasque — узел MASQUE.
 func GetMasque(ctx context.Context, accs Accounts, opts MasqueOptions, forceNew bool) (Node, error) {
 	var n Node
+	if _, _, err := MasqueEndpoint(opts.Endpoint); err != nil { // до похода в Cloudflare
+		return n, err
+	}
 	if !forceNew {
 		n.Masque = accs.Masque()
 	}
@@ -138,6 +161,13 @@ func GetMasque(ctx context.Context, accs Accounts, opts MasqueOptions, forceNew 
 	// Транспорт, SNI и таймауты — параметры узла, не регистрации: именно поэтому
 	// H2 и H3 собираются из одной сохранённой записи.
 	n.Masque.ApplyNodeOptions(opts.VHTTP, opts.SNI)
+	if host, port, err := MasqueEndpoint(opts.Endpoint); err != nil {
+		return n, err
+	} else if host != "" { // копия: сохранённая регистрация держит свой адрес
+		masque := *n.Masque
+		n.Masque = &masque
+		n.Masque.Server, n.Masque.Port = host, port
+	}
 	if opts.IdleTimeout != "" {
 		n.Masque.IdleTimeout = opts.IdleTimeout
 	}

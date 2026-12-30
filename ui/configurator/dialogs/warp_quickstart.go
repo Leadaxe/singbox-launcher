@@ -3,7 +3,7 @@ package dialogs
 // warp_quickstart.go — вкладка Auto мастера «Get WARP» (SPEC 191): без полей,
 // одно нажатие — регистрация WireGuard и MASQUE, до 15 кандидатов на транспорт,
 // от каждого транспорта остаётся первый ответивший узел; узлы ложатся в новую
-// папку WARP с видом Auto. Исхода «ничего не произошло» нет: каждый сорвавшийся
+// папку WARP; к ним — до трёх серверов через шлюз NAT64. Исхода «ничего не произошло» нет: каждый сорвавшийся
 // шаг назван, у регистрации — строки по хостам со стадией. Сам ход —
 // warp.QuickStart, общий с Debug API; здесь только его вид.
 
@@ -22,17 +22,21 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core"
+	"singbox-launcher/core/build"
+	"singbox-launcher/core/config"
+	"singbox-launcher/core/stateedit"
 	"singbox-launcher/core/warp"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/uitheme"
+	"singbox-launcher/ui/components"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
 )
 
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
 const (
 	warpTermsText          = "By using WARP you agree to the Cloudflare terms."
-	warpQuickIntroText     = "One press: registers free WARP, checks addresses and keeps one working AmneziaWG and one MASQUE server in a WARP folder with automatic selection."
+	warpQuickIntroText     = "One press: registers free WARP, checks addresses and keeps one working AmneziaWG and one MASQUE server in a WARP folder with automatic selection, plus up to three servers with another exit country."
 	warpRegBlockedText     = "Registration is blocked on this network. WARP itself may still work — add a WARP server from another device."
 	warpNoServerHintText   = "Try another network, or add your own servers."
 	warpStopConfirmText    = "Checking stops and nothing is added. Accounts already registered stay saved."
@@ -44,8 +48,8 @@ const (
 )
 
 // WarpQuickStartAddFunc кладёт узлы в папку WARP (folderID "" — новая папка) и
-// возвращает её ID. Вызывается в главном потоке Fyne.
-type WarpQuickStartAddFunc func(folderID string, uris []string) (string, error)
+// возвращает её ID и имена узлов в ней по порядку. Вызывается в главном потоке Fyne.
+type WarpQuickStartAddFunc func(folderID string, nodes []warp.QuickNode) (id string, tags []string, err error)
 
 // warpTermsLine — строка про условия Cloudflare со ссылкой, одной строкой.
 func warpTermsLine() fyne.CanvasObject {
@@ -62,6 +66,7 @@ type warpStepRow struct {
 	// (владелец 21.12.2026: «тут прелоадер нужен»).
 	spin   *widget.Activity
 	title  *widget.Label
+	name   string
 	detail *fynewidget.Label
 	box    *fyne.Container
 }
@@ -70,6 +75,7 @@ func newWarpStepRow(title string) *warpStepRow {
 	r := &warpStepRow{
 		icon:   fynewidget.NewIcon(theme.RadioButtonIcon()),
 		title:  widget.NewLabel(title),
+		name:   title,
 		detail: fynewidget.NewLabel(""),
 		spin:   widget.NewActivity(),
 	}
@@ -102,6 +108,12 @@ func (r *warpStepRow) set(state string, detail string, imp widget.Importance) {
 	default:
 		r.icon.SetResource(theme.RadioButtonIcon())
 	}
+	// Короткая пометка сделанного шага стоит в его строке: место нужно итогу.
+	r.title.SetText(r.name)
+	if state == warp.StepDone && detail != "" {
+		r.title.SetText(r.name + " " + detail)
+		detail = ""
+	}
 	if detail == "" {
 		r.detail.Hide()
 	} else {
@@ -121,11 +133,12 @@ type warpQuickStartTab struct {
 	onBusy func(bool)
 	onOK   func()
 
-	regWG, regMasque, testing, adding *warpStepRow
-	awgLine, masqueLine               *widget.Label
-	result, hint                      *widget.Label
-	startBtn, retryBtn, okBtn         *widget.Button
-	content                           fyne.CanvasObject
+	regWG, regMasque, testing, gateways, adding *warpStepRow
+	awgLine, masqueLine, nat64Line              *widget.Label
+	intro                                       *widget.Label
+	result, hint                                *widget.Label
+	startBtn, retryBtn, okBtn                   *widget.Button
+	content                                     fyne.CanvasObject
 	// win — окно WARP: родитель вопроса об остановке.
 	win fyne.Window
 
@@ -150,13 +163,15 @@ func newWarpQuickStartTab(presenter *wizardpresentation.WizardPresenter, onAdd W
 		regWG:      newWarpStepRow(locale.T("Registering WireGuard account")),
 		regMasque:  newWarpStepRow(locale.T("Registering MASQUE account")),
 		testing:    newWarpStepRow(locale.T("Testing candidates")),
+		gateways:   newWarpStepRow(locale.T("Testing NAT64 gateways")),
 		adding:     newWarpStepRow(locale.T("Adding servers")),
 		awgLine:    widget.NewLabel(""),
 		masqueLine: widget.NewLabel(""),
+		nat64Line:  widget.NewLabel(""),
 		result:     widget.NewLabel(""),
 		hint:       widget.NewLabel(""),
 	}
-	for _, l := range []*widget.Label{t.awgLine, t.masqueLine, t.hint} {
+	for _, l := range []*widget.Label{t.awgLine, t.masqueLine, t.nat64Line, t.hint} {
 		l.Wrapping = fyne.TextWrapWord
 		l.Hide()
 	}
@@ -164,8 +179,8 @@ func newWarpQuickStartTab(presenter *wizardpresentation.WizardPresenter, onAdd W
 	t.result.Wrapping = fyne.TextWrapWord
 	t.result.Hide()
 
-	intro := widget.NewLabel(locale.T(warpQuickIntroText))
-	intro.Wrapping = fyne.TextWrapWord
+	t.intro = widget.NewLabel(locale.T(warpQuickIntroText))
+	t.intro.Wrapping = fyne.TextWrapWord
 
 	t.startBtn = widget.NewButtonWithIcon(locale.T("Get WARP"), theme.MediaPlayIcon(), func() {
 		t.run(map[warp.Transport]bool{warp.TransportAWG: true, warp.TransportMasque: true})
@@ -185,16 +200,17 @@ func newWarpQuickStartTab(presenter *wizardpresentation.WizardPresenter, onAdd W
 	})
 	t.okBtn.Hide()
 
-	t.content = container.NewVBox(
+	steps := container.NewVBox(
 		warpTermsLine(),
-		intro,
+		t.intro,
 		widget.NewSeparator(),
-		t.regWG.box, t.regMasque.box, t.testing.box, t.adding.box,
-		t.awgLine, t.masqueLine,
-		widget.NewSeparator(),
-		t.result, t.hint,
-		container.NewHBox(t.startBtn, t.retryBtn, t.okBtn),
+		t.regWG.box, t.regMasque.box, t.testing.box, t.gateways.box, t.adding.box,
+		t.awgLine, t.masqueLine, t.nat64Line,
 	)
+	// Итог и кнопки под прокруткой: при длинном списке они видны сразу.
+	bottom := container.NewVBox(widget.NewSeparator(), t.result, t.hint, container.NewHBox(t.startBtn, t.retryBtn, t.okBtn))
+	t.content = container.NewBorder(nil, bottom, nil, nil,
+		container.NewVScroll(container.NewBorder(nil, nil, nil, components.NewScrollGutter(), steps)))
 	return t
 }
 
@@ -210,7 +226,9 @@ func (t *warpQuickStartTab) resetView(transports map[warp.Transport]bool) {
 		t.regMasque.set("skipped", "", widget.LowImportance)
 	}
 	t.testing.set("", "", widget.LowImportance)
+	t.gateways.set("", "", widget.LowImportance)
 	t.adding.set("", "", widget.LowImportance)
+	t.nat64Line.Hide()
 	t.result.Hide()
 	t.hint.Hide()
 	if transports[warp.TransportAWG] {
@@ -236,6 +254,7 @@ func (t *warpQuickStartTab) run(transports map[warp.Transport]bool) {
 	t.mu.Unlock()
 
 	t.startBtn.Hide()
+	t.intro.Hide() // место — шагам и итогу
 	t.retryBtn.Hide()
 	t.okBtn.Hide()
 	t.resetView(transports)
@@ -292,26 +311,44 @@ func (t *warpQuickStartTab) stop(closeAfter bool) {
 // временным ядром, папка черновика.
 func (t *warpQuickStartTab) newRun(transports map[warp.Transport]bool) *warp.QuickStart {
 	return warp.NewQuickStart(transports, warp.QuickDeps{
+		Previous: t.current,
+		Trace: func(ctx context.Context, nodes []warp.TraceNode, targets []int) (map[int]warp.Trace, error) {
+			return t.ac.TraceWARP(ctx, nodes, targets)
+		},
+		OldCore: t.oldForHandshake,
+		Placed: func(tag string) (placed bool) {
+			t.mu.Lock()
+			fid := t.folderID
+			t.mu.Unlock()
+			t.presenter.InUI(func() {
+				if m := t.presenter.Model(); m != nil {
+					placed = stateedit.WarpNodePlaced(m.Sources, fid, tag)
+				}
+			})
+			return placed
+		},
 		Accounts:   draftWarpAccounts(t.presenter),
 		VPNRunning: func() bool { return t.ac != nil && t.ac.RunningState != nil && t.ac.RunningState.IsRunning() },
 		Probe: func(ctx context.Context, uri string) (time.Duration, error) {
 			return t.ac.ProbeWARPCandidate(ctx, uri)
 		},
-		Add: func(uris []string) error {
+		Add: func(nodes []warp.QuickNode) ([]string, error) {
+			var tags []string
 			done := make(chan error, 1)
 			t.ui(func() {
 				t.mu.Lock()
 				fid := t.folderID
 				t.mu.Unlock()
-				id, err := t.onAdd(fid, uris)
+				id, names, err := t.onAdd(fid, nodes)
 				if err == nil {
 					t.mu.Lock()
-					t.folderID = id
+					t.folderID, tags = id, names
 					t.mu.Unlock()
 				}
 				done <- err
 			})
-			return <-done
+			err := <-done
+			return tags, err
 		},
 		OnStep: func(step warp.QuickStep, st warp.QuickState) {
 			t.ui(func() { t.showStep(step, st) })
@@ -348,12 +385,17 @@ func (t *warpQuickStartTab) showStep(step warp.QuickStep, st warp.QuickState) {
 			}
 			detail = strings.Join(parts, " · ")
 		}
+	case warp.StepNat64:
+		row = t.gateways
 	case warp.StepAdd:
 		if step.State == warp.StepFailed {
 			detail, imp = step.Err, widget.DangerImportance
 		}
 	}
 	row.set(step.State, detail, imp)
+	if step.ID == warp.StepNat64 {
+		t.showNat64(st.Nat64)
+	}
 	if step.ID != warp.StepTest || step.State != warp.StepDone {
 		return
 	}
@@ -368,6 +410,40 @@ func (t *warpQuickStartTab) showStep(step warp.QuickStep, st warp.QuickState) {
 		line.SetText(warpSummaryLine(tr.Transport, tr.Kept, tr.Tested))
 		line.Show()
 	}
+}
+
+// showNat64 — серверы через шлюз: найденные и почему нет остальных.
+func (t *warpQuickStartTab) showNat64(list []warp.QuickNat64) {
+	var lines []string
+	for _, r := range list {
+		if r.Trace == nil {
+			lines = append(lines, locale.Tf("%s not added: %s", r.Server.Name(""), locale.T(string(r.Miss))))
+			continue
+		}
+		name := r.Tag
+		if name == "" {
+			name = r.Server.Name(r.Trace.Loc)
+		}
+		lines = append(lines, locale.Tf("%s: %d ms", name, r.Trace.Delay.Milliseconds()))
+	}
+	t.nat64Line.SetText(strings.Join(lines, "\n"))
+	t.nat64Line.Hidden = len(lines) == 0
+	t.nat64Line.Refresh()
+}
+
+// oldForHandshake — ядро, которым проверяют, или ядро машины, для которой собирают, не
+// умеет открывать WARP через другой сервер.
+func (t *warpQuickStartTab) oldForHandshake() (why warp.QuickMiss) {
+	if t.ac.NoWARPHandshake() {
+		return warp.MissOldCore
+	}
+	t.presenter.InUI(func() {
+		if m := t.presenter.Model(); m != nil && m.Target.IsRemote() && build.CoreVersionForTarget != nil &&
+			!config.HandshakeKnownToCore(build.CoreVersionForTarget(m.Target.Normalized())) {
+			why = warp.MissOldMachine
+		}
+	})
+	return why
 }
 
 // finish — итог прогона.
@@ -414,12 +490,13 @@ func (t *warpQuickStartTab) finish(st warp.QuickState) {
 		}
 		if st.Stopped {
 			res, imp, hint = locale.T("Stopped"), widget.WarningImportance, ""
-			for _, r := range []*warpStepRow{t.regWG, t.regMasque, t.testing, t.adding} {
+			for _, r := range []*warpStepRow{t.regWG, t.regMasque, t.testing, t.gateways, t.adding} {
 				if r.spin.Visible() {
 					r.set("skipped", "", widget.LowImportance)
 				}
 			}
 		}
+		t.showNat64(st.Nat64)
 		t.result.SetText(res)
 		t.result.Importance = imp
 		t.result.Show()

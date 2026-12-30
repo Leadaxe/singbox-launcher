@@ -86,9 +86,8 @@ func ShowAddWarpDialog(presenter *wizardpresentation.WizardPresenter, owner fyne
 			}
 		}, func() { warpWindow.Close() })
 		quick.win = warpWindow
-		quickScroll := container.NewVScroll(container.NewBorder(nil, nil, nil, components.NewScrollGutter(), quick.content))
 		tabs = container.NewAppTabs(
-			container.NewTabItem(locale.T("Auto"), quickScroll),
+			container.NewTabItem(locale.T("Auto"), quick.content),
 			container.NewTabItem(locale.T("Manual"), manual),
 		)
 		tabs.SelectIndex(0)
@@ -176,7 +175,7 @@ func buildWarpManualTab(presenter *wizardpresentation.WizardPresenter, win fyne.
 			p, err := mq.collect()
 			if err != nil {
 				// Окно остаётся: введённое не теряется.
-				dialog.ShowError(errors.New(locale.T("Idle timeout and Keep-alive must be whole numbers.")), manualWindow(content, win))
+				dialog.ShowError(err, manualWindow(content, win))
 				return
 			}
 			closeWindow()
@@ -219,9 +218,8 @@ func newWarpWGSection() *warpWGSection {
 	license := widget.NewEntry()
 	license.SetPlaceHolder(locale.T("optional — leave empty for free WARP"))
 
-	endpoint := widget.NewEntry()
-	endpoint.SetPlaceHolder("engage.cloudflareclient.com:2408") // l10n-exempt: wire endpoint
-	randEndpointBtn := randomButton(func() { endpoint.SetText(warp.RandomEndpoint(nil)) })
+	endpointField := newWarpEndpointField(warp.DefaultEndpoint, func() warp.ServerLists { return warp.ServerLists{} })
+	endpoint := endpointField.entry
 
 	// Obfuscation preset — заполняет поля ниже.
 	presetNames := make([]string, 0)
@@ -281,7 +279,7 @@ func newWarpWGSection() *warpWGSection {
 	}
 	advanced := fynewidget.NewFoldBlock(locale.T("Advanced (all fields)"),
 		warpRow(locale.T("WARP+ license"), license),
-		warpRow(locale.T("Endpoint"), randomize(endpoint, randEndpointBtn)),
+		endpointField.row,
 		warpRow(locale.T("Protocol (ip)"), ipSel),
 		warpRow(locale.T("Domain (id)"), randomize(idEntry, randIDBtn)),
 		ibRow,
@@ -350,7 +348,12 @@ func newWarpMasqueSection() *warpMasqueSection {
 	keep := numEntry("")
 	keep.SetPlaceHolder("30")
 	keepRow := fynewidget.NewSettingsRow(locale.T("Keep-alive (sec)"), "", fynewidget.FixedWidth(110, keep))
+	// Пусто — адрес, который назвал Cloudflare при регистрации.
+	endpoint := newWarpEndpointField(locale.T("from the registration"), func() warp.ServerLists {
+		return warp.ServerLists{Masque: true, HTTP2Only: vhttp.Selected == "h2"}
+	})
 	vhttp.OnChanged = func(v string) {
+		endpoint.refresh()
 		// keep-alive — параметр QUIC-ноги: есть у h3 и у auto (её первая нога).
 		if v == "h3" || v == "auto" {
 			keepRow.Show()
@@ -365,18 +368,24 @@ func newWarpMasqueSection() *warpMasqueSection {
 	box := fynewidget.NewCards(fynewidget.NewSettingsBlock("",
 		fynewidget.SettingsContent(masqueNote),
 		warpRow(locale.T("Transport"), vhttp),
+		endpoint.row,
 		warpRow(locale.T("SNI"), container.NewBorder(nil, nil, nil, randSNIBtn, sni)),
 		fynewidget.NewSettingsRow(locale.T("Idle timeout (min)"), "", fynewidget.FixedWidth(110, idle)),
 		keepRow,
 	))
 	collect := func() (warp.MasqueOptions, error) {
-		p := warp.MasqueOptions{VHTTP: vhttp.Selected, SNI: sni.Text}
+		p := warp.MasqueOptions{VHTTP: vhttp.Selected, SNI: sni.Text, Endpoint: endpoint.entry.Text}
+		if _, _, err := warp.MasqueEndpoint(p.Endpoint); err != nil {
+			return p, errors.New(locale.T("Endpoint must be an address with a port, for example 162.159.198.2:443."))
+		}
 		seconds := keep.Text
 		if !keepRow.Visible() {
 			seconds = ""
 		}
 		var err error
-		p.IdleTimeout, p.KeepAlive, err = warp.MasqueTimeouts(idle.Text, seconds)
+		if p.IdleTimeout, p.KeepAlive, err = warp.MasqueTimeouts(idle.Text, seconds); err != nil {
+			err = errors.New(locale.T("Idle timeout and Keep-alive must be whole numbers."))
+		}
 		return p, err
 	}
 	return &warpMasqueSection{container: box, collect: collect}
