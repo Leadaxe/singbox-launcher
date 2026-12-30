@@ -916,6 +916,7 @@ func (s *sanitizer) filterItems(path string, f *registry.Field, v interface{}) (
 // objectField обрабатывает вложенный объект: по варианту дискриминатора
 // (transport), по описанным полям или как свободную карту (headers).
 func (s *sanitizer) objectField(path string, f *registry.Field, raw interface{}) (interface{}, bool) {
+	raw, _ = f.LongForm(raw)
 	m, ok := asObject(raw)
 	if !ok {
 		return s.onInvalid(path, f, raw)

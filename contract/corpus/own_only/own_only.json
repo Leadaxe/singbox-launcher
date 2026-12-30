@@ -62,6 +62,44 @@
       }
     },
     {
+      "name": "tailscale_subscription_short",
+      "comment": "Короткая запись ssh_server: true снимается так же.",
+      "from_subscription": true,
+      "body": {
+        "type": "tailscale",
+        "accept_routes": true,
+        "ssh_server": true
+      },
+      "expect": {
+        "body": {
+          "type": "tailscale",
+          "accept_routes": true
+        },
+        "warnings": [
+          {
+            "code": "field_own_server_only",
+            "path": "ssh_server"
+          }
+        ]
+      }
+    },
+    {
+      "name": "tailscale_own_short",
+      "comment": "Свой сервер: короткая запись остаётся, кода нет.",
+      "from_subscription": false,
+      "body": {
+        "type": "tailscale",
+        "ssh_server": true
+      },
+      "expect": {
+        "body": {
+          "type": "tailscale",
+          "ssh_server": true
+        },
+        "warnings": []
+      }
+    },
+    {
       "name": "tailscale_subscription_clean",
       "comment": "Снимать нечего: тело и коды прежние.",
       "from_subscription": true,

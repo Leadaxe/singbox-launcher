@@ -199,6 +199,7 @@
       },
       "ssh_server": {
         "type": "object",
+        "bool_as": "enabled",
         "own_only": { "code": "field_own_server_only" },
         "order": ["enabled", "disable_pty", "disable_sftp", "disable_forwarding"],
         "fields": {

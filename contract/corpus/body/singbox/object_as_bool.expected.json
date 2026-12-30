@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "body_kind": "singbox-config"
+  },
+  "nodes": [
+    {
+      "entry": {
+        "server": "example-1.com",
+        "server_port": 1080,
+        "type": "socks",
+        "udp_over_tcp": {
+          "enabled": true
+        }
+      },
+      "kind": "outbound",
+      "label": "uot",
+      "scheme": "socks"
+    },
+    {
+      "entry": {
+        "method": "aes-128-gcm",
+        "password": "pw",
+        "server": "example-1.com",
+        "server_port": 8388,
+        "type": "shadowsocks",
+        "udp_over_tcp": {
+          "enabled": false
+        }
+      },
+      "kind": "outbound",
+      "label": "uot-off",
+      "scheme": "ss"
+    },
+    {
+      "entry": {
+        "server": "example-1.com",
+        "server_port": 1080,
+        "type": "socks"
+      },
+      "kind": "outbound",
+      "label": "uot-junk",
+      "scheme": "socks",
+      "warnings": [
+        {
+          "code": "type_invalid",
+          "path": "udp_over_tcp",
+          "value": "yes"
+        }
+      ]
+    }
+  ],
+  "v": 1
+}

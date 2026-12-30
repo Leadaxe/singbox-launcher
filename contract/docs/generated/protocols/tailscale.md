@@ -93,7 +93,7 @@ The node body itself — the sing-box JSON kept in the launcher state. The path 
 - <a id="body-udp-timeout"></a>**`udp_timeout`** — Idle timeout of a UDP session.
   - Type: duration
 - <a id="body-ssh-server"></a>**`ssh_server`** — Built-in SSH server settings.
-  - Type: object
+  - Type: object, or true/false for `enabled`
 - <a id="body-ssh-server-enabled"></a>**`ssh_server.enabled`** — Enable the built-in SSH server.
   - Type: bool
   - Default: `false`

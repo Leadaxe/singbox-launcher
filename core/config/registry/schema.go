@@ -123,14 +123,17 @@ type Field struct {
 	Secret         bool            `json:"secret"`
 	Tristate       bool            `json:"tristate"`
 	AllOrNothing   bool            `json:"all_or_nothing"`
-	Managed        bool            `json:"managed"`
-	Deprecated     bool            `json:"deprecated"`
-	Skip           string          `json:"skip"`
-	Default        interface{}     `json:"default"`
-	OnInvalid      *OnInvalid      `json:"on_invalid"`
-	Advisory       []Advisory      `json:"advisory"`
-	DropAlways     bool            `json:"drop_always"`
-	Aliases        interface{}     `json:"aliases"`
+	// BoolAs — ядро принимает этот объект и коротко, одним true/false; здесь
+	// имя члена, который такое значение задаёт (контракт 1.1.303).
+	BoolAs     string      `json:"bool_as"`
+	Managed    bool        `json:"managed"`
+	Deprecated bool        `json:"deprecated"`
+	Skip       string      `json:"skip"`
+	Default    interface{} `json:"default"`
+	OnInvalid  *OnInvalid  `json:"on_invalid"`
+	Advisory   []Advisory  `json:"advisory"`
+	DropAlways bool        `json:"drop_always"`
+	Aliases    interface{} `json:"aliases"`
 
 	// Role — роль поля в узле (контракт 1.1.59): по ней общий код находит
 	// поле, не зная имени схемы. Только у поля верхнего уровня тела
