@@ -86,9 +86,8 @@ func ShowAddWarpDialog(presenter *wizardpresentation.WizardPresenter, owner fyne
 			}
 		}, func() { warpWindow.Close() })
 		quick.win = warpWindow
-		quickScroll := container.NewVScroll(container.NewBorder(nil, nil, nil, components.NewScrollGutter(), quick.content))
 		tabs = container.NewAppTabs(
-			container.NewTabItem(locale.T("Auto"), quickScroll),
+			container.NewTabItem(locale.T("Auto"), quick.content),
 			container.NewTabItem(locale.T("Manual"), manual),
 		)
 		tabs.SelectIndex(0)

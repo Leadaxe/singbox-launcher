@@ -29,6 +29,7 @@ import (
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/uitheme"
+	"singbox-launcher/ui/components"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
 )
 
@@ -190,16 +191,17 @@ func newWarpQuickStartTab(presenter *wizardpresentation.WizardPresenter, onAdd W
 	})
 	t.okBtn.Hide()
 
-	t.content = container.NewVBox(
+	steps := container.NewVBox(
 		warpTermsLine(),
 		intro,
 		widget.NewSeparator(),
 		t.regWG.box, t.regMasque.box, t.testing.box, t.gateways.box, t.adding.box,
 		t.awgLine, t.masqueLine, t.nat64Line,
-		widget.NewSeparator(),
-		t.result, t.hint,
-		container.NewHBox(t.startBtn, t.retryBtn, t.okBtn),
 	)
+	// Итог и кнопки под прокруткой: при длинном списке они видны сразу.
+	bottom := container.NewVBox(widget.NewSeparator(), t.result, t.hint, container.NewHBox(t.startBtn, t.retryBtn, t.okBtn))
+	t.content = container.NewBorder(nil, bottom, nil, nil,
+		container.NewVScroll(container.NewBorder(nil, nil, nil, components.NewScrollGutter(), steps)))
 	return t
 }
 
