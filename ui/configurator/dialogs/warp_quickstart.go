@@ -421,16 +421,17 @@ func (t *warpQuickStartTab) showNat64(list []warp.QuickNat64) {
 
 // oldForHandshake — ядро, которым проверяют, или ядро машины, для которой собирают, не
 // умеет открывать WARP через другой сервер.
-func (t *warpQuickStartTab) oldForHandshake() (old bool) {
+func (t *warpQuickStartTab) oldForHandshake() (why warp.QuickMiss) {
 	if t.ac.NoWARPHandshake() {
-		return true
+		return warp.MissOldCore
 	}
 	t.presenter.InUI(func() {
-		if m := t.presenter.Model(); m != nil && m.Target.IsRemote() && build.CoreVersionForTarget != nil {
-			old = !config.HandshakeKnownToCore(build.CoreVersionForTarget(m.Target.Normalized()))
+		if m := t.presenter.Model(); m != nil && m.Target.IsRemote() && build.CoreVersionForTarget != nil &&
+			!config.HandshakeKnownToCore(build.CoreVersionForTarget(m.Target.Normalized())) {
+			why = warp.MissOldMachine
 		}
 	})
-	return old
+	return why
 }
 
 // finish — итог прогона.

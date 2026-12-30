@@ -66,14 +66,15 @@ func (s QuickServer) Name(loc string) string {
 type QuickMiss string
 
 const (
-	MissNoAccount   QuickMiss = "there is no account for it"                            // l10n-key
-	MissNoBridge    QuickMiss = "no WARP server works on this network"                  // l10n-key
-	MissSilent      QuickMiss = "no NAT64 gateway answered"                             // l10n-key
-	MissSameCountry QuickMiss = "the gateways answered, but the country did not change" // l10n-key
-	MissNoHelper    QuickMiss = "it connects through a NAT64 server, and none works"    // l10n-key
-	MissInterrupted QuickMiss = "the server test was interrupted"                       // l10n-key
-	MissOldCore     QuickMiss = "it needs core 1.15"                                    // l10n-key
-	MissLink        QuickMiss = "the server it goes through is no longer in the folder" // l10n-key
+	MissNoAccount   QuickMiss = "there is no account for it"                                   // l10n-key
+	MissNoBridge    QuickMiss = "no WARP server works on this network"                         // l10n-key
+	MissSilent      QuickMiss = "no NAT64 gateway answered"                                    // l10n-key
+	MissSameCountry QuickMiss = "the gateways answered, but the country did not change"        // l10n-key
+	MissNoHelper    QuickMiss = "it connects through a NAT64 server, and none works"           // l10n-key
+	MissInterrupted QuickMiss = "the server test was interrupted"                              // l10n-key
+	MissOldCore     QuickMiss = "it needs core 1.15, chosen on the Local tab, in the Core row" // l10n-key
+	MissOldMachine  QuickMiss = "it needs core 1.15 on the machine"                            // l10n-key
+	MissLink        QuickMiss = "the server it goes through is no longer in the folder"        // l10n-key
 )
 
 // Trace — ответ cdn-cgi/trace через узел: страна и узел Cloudflare на выходе.
@@ -167,8 +168,9 @@ type nat64Search struct {
 	// have — работающие серверы прогона и папки.
 	have  map[QuickServer]*quickBuilt
 	trace TraceFunc
-	// oldCore — ядро не умеет открывать туннель через другой сервер.
-	oldCore bool
+	// oldCore — почему открыть туннель через другой сервер нельзя: ядро старое; "" —
+	// можно.
+	oldCore QuickMiss
 	// masqueHost и masqueSNI — сервер, который после открытия идёт напрямую: адрес
 	// обязан отвечать по HTTP/3.
 	masqueHost string
@@ -411,8 +413,8 @@ func (s *nat64Search) openedThrough(ctx context.Context, moved func(Trace, Quick
 	case s.masque == nil:
 		s.miss(server, MissNoAccount, "", nil)
 		return
-	case s.oldCore:
-		s.miss(server, MissOldCore, "", nil)
+	case s.oldCore != "":
+		s.miss(server, s.oldCore, "", nil)
 		return
 	}
 	var tried []string

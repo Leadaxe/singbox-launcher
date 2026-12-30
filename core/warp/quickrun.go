@@ -101,9 +101,10 @@ type QuickDeps struct {
 	// Trace — страна и узел Cloudflare на выходе узлов, которые идут друг через
 	// друга; nil — серверов через шлюз NAT64 в прогоне нет.
 	Trace TraceFunc
-	// OldCore — ядро, проверяющее или исполняющее конфиг, не умеет открывать туннель
-	// через другой сервер (handshake_detour). nil — умеет.
-	OldCore func() bool
+	// OldCore — MissOldCore или MissOldMachine: ядро этого компьютера или машины, для
+	// которой собирают, не умеет открывать туннель через другой сервер
+	// (handshake_detour); "" или nil — умеют.
+	OldCore func() QuickMiss
 	// Add кладёт узлы, все сразу, и отдаёт их имена в папке по порядку; "" — узел не
 	// лёг: того, через кого он идёт, в папке уже нет.
 	Add func(nodes []QuickNode) ([]string, error)
@@ -422,7 +423,6 @@ func (q *QuickStart) findNat64(ctx context.Context, adding map[QuickServer]*quic
 	}
 	s := &nat64Search{
 		wg: q.deps.Accounts.WG(), masque: q.deps.Accounts.Masque(), have: have, trace: q.deps.Trace,
-		oldCore:    q.deps.OldCore != nil && q.deps.OldCore(),
 		masqueHost: quickStart.Masque.Host,
 		onResult: func(r QuickNat64) {
 			said := string(r.Miss)
@@ -432,6 +432,9 @@ func (q *QuickStart) findNat64(ctx context.Context, adding map[QuickServer]*quic
 			debuglog.InfoLog("warp quick start: %s: %s %s [%s]", r.Server, said, r.Message, strings.Join(r.Tried, "; "))
 			q.change(StepNat64, func(_ *QuickStep, st *QuickState) { st.Nat64 = append(st.Nat64, r) })
 		},
+	}
+	if q.deps.OldCore != nil {
+		s.oldCore = q.deps.OldCore()
 	}
 	if first, _ := quickMasqueSNI(); len(first) > 0 {
 		s.masqueSNI = first[0]

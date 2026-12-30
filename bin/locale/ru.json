@@ -11901,8 +11901,8 @@
   "Pick another random port": {
     "value": "Подставить другой случайный порт"
   },
-  "No IPv6 on your network? Set a WARP server in Detour. All traffic of this server goes through the gateway.": {
-    "value": "В вашей сети нет IPv6? Выберите сервер WARP в Detour. Весь трафик этого сервера идёт через шлюз."
+  "No IPv6 on your network? Set a WARP server in Detour. All traffic of this server goes through the gateway, which is run by a third party.": {
+    "value": "В вашей сети нет IPv6? Выберите сервер WARP в Detour. Весь трафик этого сервера идёт через шлюз, его держит третья сторона."
   },
   "The gateway is reached over IPv6.": {
     "value": "Шлюз доступен по IPv6."
@@ -11949,8 +11949,11 @@
   "the server test was interrupted": {
     "value": "проверка серверов прервалась"
   },
-  "it needs core 1.15": {
-    "value": "нужно ядро 1.15"
+  "it needs core 1.15, chosen on the Local tab, in the Core row": {
+    "value": "нужно ядро 1.15, оно выбирается на вкладке «Локально», в строке «Ядро»"
+  },
+  "it needs core 1.15 on the machine": {
+    "value": "нужно ядро 1.15 на машине"
   },
   "the server it goes through is no longer in the folder": {
     "value": "сервера, через который он идёт, в папке уже нет"

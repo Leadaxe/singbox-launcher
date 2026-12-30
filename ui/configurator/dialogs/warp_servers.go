@@ -18,7 +18,7 @@ import (
 )
 
 // WarpNat64NoteText — что надо знать о шлюзах.
-const WarpNat64NoteText = "No IPv6 on your network? Set a WARP server in Detour. All traffic of this server goes through the gateway." // l10n-key
+const WarpNat64NoteText = "No IPv6 on your network? Set a WARP server in Detour. All traffic of this server goes through the gateway, which is run by a third party." // l10n-key
 
 const ipv6Badge = "IPv6" // название протокола, не переводится
 

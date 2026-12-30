@@ -100,8 +100,13 @@ func runNat64(t *testing.T, n *net64, wgDown, masqueDown, oldCore bool) nat64Run
 			}
 			return time.Millisecond, nil
 		},
-		Trace:   n.trace,
-		OldCore: func() bool { return oldCore },
+		Trace: n.trace,
+		OldCore: func() QuickMiss {
+			if oldCore {
+				return MissOldCore
+			}
+			return ""
+		},
 		Add: func(nodes []QuickNode) (tags []string, err error) {
 			r.nodes = nodes
 			for _, n := range nodes {

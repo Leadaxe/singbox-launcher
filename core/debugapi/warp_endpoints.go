@@ -544,8 +544,16 @@ func (s *Server) startWarpQuick(acc stateAccess, transports map[warp.Transport]b
 		VPNRunning: s.facade.IsRunning,
 		Probe:      s.warp.api.Probe,
 		Trace:      s.warp.api.Trace,
-		OldCore:    func() bool { return noHandshake != nil && noHandshake() || s.oldForHandshake(acc) },
-		Previous:   previous,
+		OldCore: func() warp.QuickMiss {
+			switch {
+			case noHandshake != nil && noHandshake():
+				return warp.MissOldCore
+			case s.oldForHandshake(acc):
+				return warp.MissOldMachine
+			}
+			return ""
+		},
+		Previous: previous,
 		Placed: func(tag string) bool {
 			st, err := acc.load()
 			return err == nil && stateedit.WarpNodePlaced(st.Sources, folderID, tag)
