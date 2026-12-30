@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -850,6 +851,7 @@ const (
 	daemonRunNoInviteText     = "The service is installed, but no invite was received. Pair it as a separate step:"
 	daemonRunPairFailedText   = "The command succeeded, but pairing failed: %s"
 	daemonWarnForeignDataText = "The service data folder was readable by another account before this install. Rotate the admin secret in daemon.json and pair again if this computer is shared."
+	daemonWarnMovedAsideText  = "The data folder of the service belonged to another account of this computer. It is kept as %s, and a new one was created. This launcher pairs with the service again by itself; other launchers that managed this service have to be paired again."
 )
 
 // DaemonCommand — команда службы (SPEC 141 §5.1): исполняется argv
@@ -906,11 +908,23 @@ type DaemonServiceWarning struct {
 // читаем чужому SID (SPEC 141 §3 п. 2a).
 const daemonWarnStateDirForeign = "state_dir_foreign_before_install"
 
+// daemonWarnStateDirMoved — каталог данных принадлежал другой учётной записи:
+// install отодвинул его и создал новый (SPEC 218 ядра). Имя отодвинутого —
+// в тексте ядра.
+const daemonWarnStateDirMoved = "state_dir_moved_aside"
+
+var movedAsideRe = regexp.MustCompile(`it is moved to (.+?) and a new one is created`)
+
 // DisplayText — текст предупреждения для показа: известный код —
 // локализованный текст SPEC 141 §5.3, прочие — text ядра как есть.
 func (w DaemonServiceWarning) DisplayText() string {
 	if w.Code == daemonWarnStateDirForeign {
 		return locale.T(daemonWarnForeignDataText)
+	}
+	if w.Code == daemonWarnStateDirMoved {
+		if m := movedAsideRe.FindStringSubmatch(w.Text); m != nil {
+			return locale.Tf(daemonWarnMovedAsideText, m[1])
+		}
 	}
 	if w.Text != "" {
 		return w.Text

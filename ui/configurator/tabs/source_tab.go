@@ -141,14 +141,7 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 		guiState.SourceURLEntry.SetText("")
 		guiState.SourceURLsProgrammatic = false
 	}
-	addSourcesTo = func(folderID, text, defaultTag, fieldText string) {
-		// Ссылка lxbox:// (SPEC 220): сначала окно с тем, что она несёт.
-		if lxboxlink.Is(text) {
-			openPastedLink(guiState, text, func(content string) {
-				addSourcesTo(folderID, content, defaultTag, fieldText)
-			})
-			return
-		}
+	addNow := func(folderID, text, defaultTag, fieldText string) {
 		presenter.MergeGUIToModel()
 		if folderID != "" {
 			// Заход 2: в режиме ПОДПИСКИ Add выключен целиком (поле, кнопка и
@@ -170,6 +163,16 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 		}
 		// Clear the URL field after adding so the user can enter the next URL
 		clearAddField(fieldText)
+	}
+	addSourcesTo = func(folderID, text, defaultTag, fieldText string) {
+		// Ссылка lxbox:// (SPEC 220): сначала окно с тем, что она несёт.
+		if lxboxlink.Is(text) {
+			openPastedLink(guiState, text, func(content string) {
+				addNow(folderID, content, defaultTag, fieldText)
+			})
+			return
+		}
+		askAccess(guiState.Window, text, func() { addNow(folderID, text, defaultTag, fieldText) })
 	}
 
 	// Add при пустом поле открывает форму «Add server»: вставлять нечего,

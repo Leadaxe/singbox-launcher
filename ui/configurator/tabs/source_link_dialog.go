@@ -14,10 +14,12 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core/lxboxlink"
+	"singbox-launcher/core/ownaccess"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/uitheme"
+	"singbox-launcher/ui/accesstext"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
 )
@@ -49,6 +51,26 @@ func openPastedLink(guiState *wizardpresentation.GUIState, link string, add func
 		return
 	}
 	confirmSourceLink(guiState.Window, link, add)
+}
+
+// askAccess — сервер, который открывает компьютер (own_only контракта),
+// добавляется после вопроса, прочие — сразу.
+func askAccess(w fyne.Window, text string, add func()) {
+	about := accesstext.Of(ownaccess.Find(text))
+	if about == "" {
+		add()
+		return
+	}
+	label := widget.NewLabel(about)
+	label.Wrapping = fyne.TextWrapWord
+	d := dialog.NewCustomConfirm(locale.T("Add this server?"), locale.T("Add"), locale.T("Cancel"), label, func(ok bool) {
+		if ok {
+			add()
+		}
+	}, w)
+	d.SetConfirmImportance(widget.DangerImportance)
+	d.Resize(fyne.NewSize(460, 0))
+	d.Show()
 }
 
 // addRootSources добавляет текст в корень списка и отчитывается ВСЕГДА:
@@ -85,7 +107,7 @@ func confirmSourceLink(w fyne.Window, link string, add func(content string)) {
 		return
 	}
 	d := dialog.NewCustomConfirm(title, locale.T("Add"), locale.T("Cancel"),
-		sourceLinkContent(l, preview), func(ok bool) {
+		sourceLinkContent(l, preview, accesstext.Of(ownaccess.Find(l.Text))), func(ok bool) {
 			if ok {
 				add(l.Text)
 			}
@@ -96,8 +118,14 @@ func confirmSourceLink(w fyne.Window, link string, add func(content string)) {
 
 // sourceLinkContent — что добавится. Адрес подписки — целиком, с переносом:
 // по нему человек решает, доверять ли ему.
-func sourceLinkContent(l lxboxlink.Link, preview wizardbusiness.SourcePreview) fyne.CanvasObject {
+func sourceLinkContent(l lxboxlink.Link, preview wizardbusiness.SourcePreview, access string) fyne.CanvasObject {
 	box := container.NewVBox()
+	if access != "" {
+		warn := widget.NewLabel(access)
+		warn.Wrapping = fyne.TextWrapWord
+		warn.Importance = widget.DangerImportance
+		box.Add(warn)
+	}
 	line := func(text string, style fyne.TextStyle) {
 		lbl := widget.NewLabelWithStyle(text, fyne.TextAlignLeading, style)
 		lbl.Wrapping = fyne.TextWrapBreak

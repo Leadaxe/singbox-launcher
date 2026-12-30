@@ -279,6 +279,29 @@ func (r *Registry) ManagedConflict(scheme, path string, body map[string]interfac
 	return nil
 }
 
+// OwnOnlyFields — имена корневых полей с own_only у всех схем: настройки,
+// которые открывают компьютер (контракт 1.1.296).
+func (r *Registry) OwnOnlyFields() []string {
+	seen := map[string]bool{}
+	for _, scheme := range r.Schemes() {
+		b, ok := r.Body(scheme)
+		if !ok {
+			continue
+		}
+		for name, f := range b.Fields {
+			if f != nil && f.OwnOnly != nil {
+				seen[name] = true
+			}
+		}
+	}
+	out := make([]string, 0, len(seen))
+	for name := range seen {
+		out = append(out, name)
+	}
+	sort.Strings(out)
+	return out
+}
+
 // FieldsWithBuildTag — корневые поля тела схемы, которым нужна сборка ядра
 // с тегом tag (`build_tag`), в порядке тела. Так форма узнаёт набор полей
 // расширения (AmneziaWG: with_awg) из реестра, а не своим списком.

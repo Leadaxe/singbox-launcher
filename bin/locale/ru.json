@@ -1,4 +1,22 @@
 {
+  "The data folder of the service belonged to another account of this computer. It is kept as %s, and a new one was created. This launcher pairs with the service again by itself; other launchers that managed this service have to be paired again.": {
+    "value": "Папка данных службы принадлежала другой учётной записи этого компьютера. Она сохранена как %s, создана новая. Этот лаунчер свяжется со службой заново сам, другие лаунчеры, которые ею управляли, нужно связать ещё раз."
+  },
+  "This server lets others sign in to this computer remotely, over SSH.": {
+    "value": "Этот сервер разрешает другим удалённый вход на этот компьютер, по SSH."
+  },
+  "This server runs a program on this computer when it connects.": {
+    "value": "Этот сервер при подключении запускает программу на этом компьютере."
+  },
+  "This server writes files into a folder of its choice on this computer.": {
+    "value": "Этот сервер пишет файлы в указанную им папку на этом компьютере."
+  },
+  "Add it only if you trust where it came from.": {
+    "value": "Добавляйте, только если доверяете тому, от кого он пришёл."
+  },
+  "Add this server?": {
+    "value": "Добавить этот сервер?"
+  },
   "_display_name": "Русский",
   "Local": {
     "value": "Локально"
@@ -8442,8 +8460,8 @@
   "Network interfaces with addresses, default routes, DNS, VPN on or off. Of a public address only the beginning is sent.": {
     "value": "Сетевые интерфейсы с адресами, маршруты по умолчанию, DNS, включён ли VPN. От внешнего адреса уходит только начало."
   },
-  "The assistant does everything below without asking. It still asks before deleting data, stopping the VPN or changing a remote machine.": {
-    "value": "AI-помощь делает всё перечисленное ниже без вопросов. Перед удалением данных, остановкой VPN и изменением на подключённой машине она всё же спросит."
+  "The assistant does everything below without asking. It still asks before deleting data, stopping the VPN, changing a remote machine, sending a key to a new address or adding a server that opens this computer to others.": {
+    "value": "AI-помощь делает всё перечисленное ниже без вопросов. Она всё же спросит перед удалением данных, остановкой VPN, изменением на подключённой машине, отправкой ключа на новый адрес и добавлением сервера, который открывает этот компьютер другим."
   },
   "The assistant does what is on below without asking. It asks in the chat about the rest.": {
     "value": "Включённое ниже AI-помощь делает без вопросов. Об остальном спрашивает в чате."
@@ -8451,8 +8469,8 @@
   "Your ID in the chat. If something is wrong, send it to the developer to find your conversations.": {
     "value": "Ваш номер в чате. Если что-то не так, пришлите его разработчику, он найдёт ваши разговоры."
   },
-  "The assistant reads your settings and makes the changes itself. It asks before deleting data.": {
-    "value": "AI-помощь сама читает настройки и вносит изменения. Перед удалением данных спросит."
+  "The assistant reads your settings and makes the changes itself. It asks before dangerous actions, such as deleting data.": {
+    "value": "AI-помощь сама читает настройки и вносит изменения. Перед опасным, например удалением данных, спросит."
   },
   "The assistant asks before what you have not allowed in the chat settings.": {
     "value": "AI-помощь спрашивает о том, что вы не разрешили в настройках чата."
@@ -8633,8 +8651,8 @@
   "Send keys to new addresses": {
     "value": "Отправлять ключ на новый адрес"
   },
-  "The key of a server or a subscription, where it is not used yet.": {
-    "value": "Ключ сервера или подписки, который там ещё не используется."
+  "The key of a server or a subscription, where it is not used yet. Without this the assistant asks every time.": {
+    "value": "Ключ сервера или подписки, который там ещё не используется. Без этого AI-помощь спрашивает каждый раз."
   },
   "Lines shown: %d of %d": {
     "value": "Показано строк: %d из %d"

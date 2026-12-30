@@ -253,6 +253,10 @@ func (f *folderAddNodes) applyInput(text, defaultTag string) {
 	if text == "" {
 		return
 	}
+	askAccess(f.win, text, func() { f.addInput(text, defaultTag) })
+}
+
+func (f *folderAddNodes) addInput(text, defaultTag string) {
 	m := f.ops.presenter.Model()
 	if m == nil {
 		return

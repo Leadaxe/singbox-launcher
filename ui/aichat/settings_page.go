@@ -70,7 +70,7 @@ func newSettingsPage(w *chatWindow) *settingsPage {
 		func(x *chatcore.Permissions, on bool) { x.Config = on })
 	p.change = row(locale.T("Change configuration"), locale.T("Servers, rules, Directions, DNS, settings and VPN restart."),
 		func(x *chatcore.Permissions, on bool) { x.Change = on })
-	p.keys = row(locale.T("Send keys to new addresses"), locale.T("The key of a server or a subscription, where it is not used yet."),
+	p.keys = row(locale.T("Send keys to new addresses"), locale.T("The key of a server or a subscription, where it is not used yet. Without this the assistant asks every time."),
 		func(x *chatcore.Permissions, on bool) { x.Keys = on })
 	p.links = row(locale.T("Send links from messages"), locale.T("Without asking. The keys the app already has are always hidden."),
 		func(x *chatcore.Permissions, on bool) { x.Links = on })
@@ -167,11 +167,12 @@ func (p *settingsPage) update(v chatcore.View) {
 	for _, o := range []struct {
 		row *fynewidget.SettingsRow
 		on  bool
-	}{{p.logs, perm.Logs}, {p.config, perm.Config}, {p.change, perm.Change}, {p.keys, perm.Keys}, {p.links, perm.Links}, {p.api, perm.API}} {
+	}{{p.logs, perm.Logs}, {p.config, perm.Config}, {p.change, perm.Change}, {p.links, perm.Links}, {p.api, perm.API}} {
 		// Bypass turns the others on and locks them.
 		o.row.Switch.SetChecked(perm.Bypass || o.on)
 		setEnabled(o.row.Switch, !perm.Bypass)
 	}
+	p.keys.Switch.SetChecked(perm.Keys) // its own: Bypass does not cover it
 	p.updating = false
 
 	for level, b := range p.levels {

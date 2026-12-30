@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"reflect"
+	"singbox-launcher/core/ownaccess"
 	"sort"
 	"strings"
 	"time"
@@ -100,6 +101,8 @@ type CallView struct {
 	Method string    `json:"method"`
 	API    string    `json:"api"`
 	Class  CallClass `json:"class"`
+	// Opens — what the call opens on this computer: the card says it.
+	Opens []ownaccess.Kind `json:"opens,omitempty"`
 	// Body — the request body as indented JSON; empty — there is none.
 	Body string `json:"body,omitempty"`
 	// Uses — the keys the call gets, for the "uses key" lines.
@@ -419,7 +422,7 @@ func (e *entry) view() Entry {
 }
 
 func (c Call) view(uses []KeyUse) CallView {
-	v := CallView{Label: c.Label, Method: c.Method, API: c.API, Class: c.class, Uses: uses, CannotUndo: !c.undoReturns()}
+	v := CallView{Label: c.Label, Method: c.Method, API: c.API, Class: c.class, Opens: c.opens, Uses: uses, CannotUndo: !c.undoReturns()}
 	if c.Body != nil {
 		if b, err := json.MarshalIndent(json.RawMessage(marshalText(c.Body)), "", "  "); err == nil {
 			v.Body = string(b)

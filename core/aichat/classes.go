@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"singbox-launcher/core/ownaccess"
 	"strings"
 )
 
@@ -184,6 +185,8 @@ type Call struct {
 
 	class       CallClass
 	wrongMethod bool
+	// opens — what the call opens on this computer (own_only of the contract).
+	opens []ownaccess.Kind
 }
 
 func (c *classifier) newCall(v any) Call {
@@ -216,6 +219,26 @@ func plusInNames(api string) string {
 
 func (c *classifier) classified(call Call) Call {
 	call.class, call.wrongMethod = c.classify(call.Method, call.escapedPath())
+	return call
+}
+
+// guarded — a change that opens this computer is dangerous whatever its route:
+// it is always asked about. Labels are put back first, a link may hide it.
+func guarded(call Call, labels *secretLabels) Call {
+	if call.class == ClassRead {
+		return call
+	}
+	body, err := labels.restoreBody(call.Body)
+	if err != nil {
+		body = call.Body
+	}
+	api := call.API
+	if plain, err := url.QueryUnescape(api); err == nil {
+		api = plain
+	}
+	if call.opens = ownaccess.Find([]any{body, api}); len(call.opens) > 0 {
+		call.class = ClassDangerous
+	}
 	return call
 }
 
