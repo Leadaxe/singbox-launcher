@@ -117,9 +117,11 @@ func onlyInSuccessor(s *registry.Successor, f *registry.Field) bool {
 	return s != nil && f.MinCore != "" && compareCoreVersions(f.MinCore, s.MinCore) >= 0
 }
 
-// newLine — начало линии ядра, которую человек ставит по выбору. Ядро неизвестной
-// версии считается ядром прежней линии: лишний ключ не даёт запуститься всему VPN.
-const newLine = "1.15.0"
+// newLine — первая сборка ядра с полями, которых может не знать ещё стоящее ядро:
+// линия 1.15 и перенесённое из неё в 1.14 (отпечаток сертификата, контракт
+// 1.1.302). Ядро неизвестной версии считается ядром старше неё: лишний ключ не
+// даёт запуститься всему VPN.
+const newLine = "1.14.12-lx.65"
 
 // onlyInNewLine — поле знают только ядра новой линии, а узел без него работает.
 func onlyInNewLine(f *registry.Field) bool {
@@ -249,7 +251,7 @@ func (g *gate) object(prefix string, order []string, fields map[string]*registry
 			continue
 		}
 		path := joinPath(prefix, name)
-		if !g.supported(f) {
+		if !g.supported(f) || !valueReached(f, m[name], g.core.Version) {
 			delete(m, name)
 			g.dropped = append(g.dropped, path)
 			continue
@@ -271,6 +273,21 @@ func (g *gate) object(prefix string, order []string, fields map[string]*registry
 		}
 		g.object(path, subOrder, subFields, inner)
 	}
+}
+
+// valueReached — пишется ли значение ядру версии version: слово «не задано»
+// другого типа (`absent_values`: "auto" у логического поля) — никакому, значение со
+// своим порогом (`value_min_core`) — не младше него; неизвестной версии — нет.
+func valueReached(f *registry.Field, raw interface{}, version string) bool {
+	if _, typed := coerce(f, raw); !typed && isAbsentValue(f, raw) {
+		return false
+	}
+	for _, r := range f.ValueMinCore {
+		if raw == r.Value && !CoreReached(version)(r.MinCore) {
+			return false
+		}
+	}
+	return true
 }
 
 // supported — умеет ли целевое ядро это поле.
@@ -300,10 +317,20 @@ func StripNewFormFields(root map[string]json.RawMessage, version string) []strin
 	}
 	version = KnownVersion(version)
 	strip := map[string][]string{}
+	byValue := map[string]map[string]*registry.Field{} // тип → поля с value_min_core
 	for _, scheme := range reg.Schemes() {
 		schema, ok := reg.Body(scheme)
 		if !ok {
 			continue
+		}
+		for name, f := range schema.Fields {
+			if f != nil && len(f.ValueMinCore) > 0 {
+				typ := reg.SingboxType(scheme)
+				if byValue[typ] == nil {
+					byValue[typ] = map[string]*registry.Field{}
+				}
+				byValue[typ][name] = f
+			}
 		}
 		if schema.Successor == nil {
 			if schema.MinCore != "" && CoreAtLeast(schema.MinCore, newLine) {
@@ -347,6 +374,13 @@ func StripNewFormFields(root map[string]json.RawMessage, version string) []strin
 			typ, _ := body["type"].(string)
 			tag, _ := body["tag"].(string)
 			hit := false
+			for name, f := range byValue[typ] {
+				if raw, has := body[name]; has && !valueReached(f, raw, version) {
+					delete(body, name)
+					notes = append(notes, tag+": "+name)
+					hit = true
+				}
+			}
 			for _, name := range strip[typ] {
 				path := strings.Split(name, ".")
 				if hasJSONPath(body, path) {

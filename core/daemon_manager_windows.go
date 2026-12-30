@@ -452,11 +452,15 @@ func (ac *AppController) DaemonFreshInvite() DaemonRunResult {
 }
 
 // DaemonUninstallService — `lxd --service=uninstall [--keep-copy]
-// [--purge]` (копия, если CopyUsable, иначе ядро лаунчера) под runas;
+// [--purge]` (копия, если CopyUsable, иначе ядро лаунчера; без --keep-copy —
+// ядро лаунчера, см. copyCannotRemoveItself) под runas;
 // keepCopy=false, purge=true — «Remove all data…». Успех — снять свой
 // системный прокси.
 func (ac *AppController) DaemonUninstallService(keepCopy, purge bool) DaemonRunResult {
 	binary := daemonServiceBinaryFor(systemDaemonServiceLayout(), ac.FileService.SingboxPath)
+	if !keepCopy && copyCannotRemoveItself(ac.FileService.SingboxPath) {
+		binary = ac.FileService.SingboxPath
+	}
 	args := []string{"lxd", "--service=uninstall"}
 	if keepCopy {
 		args = append(args, "--keep-copy")

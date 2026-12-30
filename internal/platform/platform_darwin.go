@@ -26,8 +26,8 @@ func OpenFolder(path string) error {
 	return exec.Command("open", path).Start()
 }
 
-// OpenURL opens a URL in the default browser
-func OpenURL(url string) error {
+// openURL opens a URL in the default browser; callers go through OpenURL.
+func openURL(url string) error {
 	return exec.Command("open", url).Start()
 }
 

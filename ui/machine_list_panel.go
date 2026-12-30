@@ -30,7 +30,7 @@ import (
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
 const (
 	machinesRemoveBodyText    = "Remove %s? Its config, wizard states and client keys are deleted from this launcher.\n\nAccess on the machine itself stays registered — revoke it there with `sing-box lxd client remove`."
-	machinesUnbuiltTip        = "The settings of the machine are newer than its config. Press Deploy to build the config and send it."
+	machinesUnbuiltTip        = "The config of the machine is out of date. Press Deploy to build it anew and send it."
 	machinesDeployForCoreText = "The core on this machine was changed. Press Deploy: the config will be written for %s."
 	machinesDriftTip          = "The machine runs a different config than the one saved here. Press Deploy to send it."
 	machinesServiceTip        = "Service: restart, update the core, pairing, paths and logs"

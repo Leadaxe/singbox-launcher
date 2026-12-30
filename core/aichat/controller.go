@@ -1130,10 +1130,10 @@ func (c *talk) restoreEntry(f entryFile) {
 		e.messageID, e.runID, e.from, e.button, e.letter = f.RunID, "", fromOf(string(f.From)), goodButton(f.Button), f.Letter
 	}
 	for _, call := range f.Rest {
-		e.rest = append(e.rest, c.runner.classified(call))
+		e.rest = append(e.rest, guarded(c.runner.classified(call), c.labels))
 	}
 	for _, call := range f.Calls {
-		e.calls = append(e.calls, c.runner.classified(call))
+		e.calls = append(e.calls, guarded(c.runner.classified(call), c.labels))
 	}
 	c.prepareCalls(e)
 	if f.Clock != nil && f.Clock.Waits { // otherwise the time without the launcher would count as work
@@ -2321,7 +2321,7 @@ func (c *talk) onRun(a ask) {
 	e := &entry{kind: EntryRun, runID: textOf(a, "id"), lost: textOf(a, "lost"), labels: c.labels, state: CardWaiting, clock: startClock()}
 	e.noRollback = a["no_rollback"] == true
 	for _, x := range list {
-		e.calls = append(e.calls, c.runner.newCall(x))
+		e.calls = append(e.calls, guarded(c.runner.newCall(x), c.labels))
 	}
 	refused := c.runner.refuse(e.calls, c.granted())
 	if refused == nil && needsCard(e.calls) {
@@ -2358,7 +2358,7 @@ func (c *talk) isFree(e *entry) bool {
 	free := p.Bypass || p.API
 	if e.changes() {
 		free = (p.Bypass || p.Change) && !e.dangerous() && !e.noRollback
-		if free && !p.Bypass && !p.Keys {
+		if free && !p.Keys { // Bypass does not cover it: the words may be of a stranger
 			secrets, away := c.secrets, false
 			c.outside(func() { away = sendsKeyAway(e, secrets) })
 			free = !away

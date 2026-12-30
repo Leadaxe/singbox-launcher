@@ -1,0 +1,31 @@
+{
+  "meta": {
+    "body_kind": "singbox-config"
+  },
+  "nodes": [
+    {
+      "entry": {
+        "server": "example-5.com",
+        "server_port": 443,
+        "transport": {
+          "mode": "stream-one",
+          "path": "/x",
+          "type": "xhttp"
+        },
+        "type": "vless",
+        "uuid": "00000000-0000-4000-8000-000000000591"
+      },
+      "kind": "outbound",
+      "label": "n",
+      "scheme": "vless",
+      "warnings": [
+        {
+          "code": "xhttp_range_invalid",
+          "path": "transport.x_padding_bytes",
+          "value": "100-2000000000"
+        }
+      ]
+    }
+  ],
+  "v": 1
+}

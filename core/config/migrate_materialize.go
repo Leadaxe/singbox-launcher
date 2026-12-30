@@ -33,6 +33,8 @@ func init() {
 		MaterializeSubscription: materializeSubscriptionForMigration,
 		MaterializeServer:       materializeServerForMigration,
 		SanitizeBody:            sanitizeStoredNodeBody,
+		StripOwnOnly:            stripOwnOnly,
+		OffInSubscription:       offInSubscription,
 		ClassifyOriginKind: func(raw string) string {
 			kind, _ := subscription.ClassifyOriginText(raw)
 			return kind
@@ -210,7 +212,7 @@ func canonicalNodeFromEntry(subID string, e *subscription.ParsedBodyEntry) (stat
 	if drop != nil {
 		return state.Node{}, dropErr(drop)
 	}
-	return state.Node{
+	node := state.Node{
 		Kind:    state.SourceKindServer,
 		Tag:     e.RawTag,
 		Enabled: true,
@@ -221,7 +223,9 @@ func canonicalNodeFromEntry(subID string, e *subscription.ParsedBodyEntry) (stat
 		// не трогаем — это сводка по ИСТОЧНИКУ, другая сущность (Л15).
 		// Набор — парсерные коды плюс санитайзерные, в этом порядке (W2c).
 		Warnings: stateWarnings(warns),
-	}, nil
+	}
+	state.DropOwnOnlyFields(&node)
+	return node, nil
 }
 
 // materializeServerForMigration — body корневого server-источника из URI

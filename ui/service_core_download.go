@@ -22,7 +22,6 @@ import (
 
 const (
 	serviceCoreVerifiedText    = "%s  sha256 matches SHA256SUMS"
-	serviceCoreUnverifiedText  = "%s — sha256 %s. SHA256SUMS is unavailable: compare this sum with the one step 3 prints on the machine."
 	serviceCoreNoAssetText     = "The core release has no build for %s/%s — build the core for this machine yourself."
 	serviceCorePackedFallback  = "The machine runs a UPX-packed core, but this release has no packed copy for it: this is the plain binary, 4–5 times larger. Check free space on the machine before uploading."
 	serviceCoreDownloadTimeout = 10 * time.Minute
@@ -137,9 +136,6 @@ func (d *targetCoreDownload) start() {
 func (d *targetCoreDownload) finish(got core.TargetCoreDownload) {
 	d.got = got
 	text, importance := locale.Tf(serviceCoreVerifiedText, got.Path), widget.SuccessImportance
-	if !got.SumsVerified {
-		text, importance = locale.Tf(serviceCoreUnverifiedText, got.Path, got.BinarySHA), widget.WarningImportance
-	}
 	if got.PackedFallback {
 		text, importance = text+"\n"+locale.T(serviceCorePackedFallback), widget.WarningImportance
 	}

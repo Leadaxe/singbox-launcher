@@ -73,7 +73,10 @@ func applyRuleVerdicts(nodes []Node, verdicts map[string]bool) {
 // свежий: enabled и (только у Server) detour. Общая половина обоих merge.
 //
 // Возвращает warning, если detour потерян сменой вида узла у провайдера.
-func refreshMergedNode(fresh *Node, old *Node) string {
+//
+// newlyOff — узел приезжает выключенным, а прежний под этим именем таким не
+// был (вид сменил сам узел или его звено): включали не его.
+func refreshMergedNode(fresh *Node, old *Node, newlyOff bool) string {
 	if old.IsUnsupported() && !fresh.IsUnsupported() {
 		// Запись починилась у провайдера: узел оживает ОБЫЧНЫМ, на своём
 		// месте. `enabled=false` неразобранной записи — не выбор пользователя,
@@ -82,7 +85,7 @@ func refreshMergedNode(fresh *Node, old *Node) string {
 		// пользователя. Свежий узел приходит включённым — как всякий новый.
 		return ""
 	}
-	fresh.Enabled = old.Enabled
+	fresh.Enabled = old.Enabled && !newlyOff
 	// Вердикт ядра (SPEC 132, PARSING_PRINCIPLES §9.4) привязан к ТЕЛУ узла: то же тело —
 	// вердикт держится и узел остаётся выключенным С объяснением; другое
 	// тело — вердикт недействителен, запись стирается и узел включается
@@ -111,7 +114,8 @@ func refreshMergedNode(fresh *Node, old *Node) string {
 //
 //   - совпавший тег — body/origin/состав группы освежаются из свежего тела,
 //     а пользовательские enabled и detour живут;
-//   - новый тег — узел добавляется включённым;
+//   - новый тег — узел добавляется включённым, а вида off_in_subscription —
+//     выключенным (arrivingOff);
 //   - исчезнувший тег — удаляется (состав подписки принадлежит провайдеру),
 //     НО при truncated удаление запрещено — узел остаётся как был;
 //   - порядок nodes[] после merge = порядок свежего тела (выжившие занимают
@@ -145,6 +149,7 @@ func MergeSubscriptionNodes(sub *Source, res *SubFetchMaterial, trusted bool) (b
 		oldByTag[sub.Nodes[i].Tag] = &sub.Nodes[i]
 	}
 
+	offNow, offBefore := arrivingOff(res.Nodes), arrivingOff(sub.Nodes)
 	merged := make([]Node, 0, len(res.Nodes))
 	freshTags := make(map[string]bool, len(res.Nodes))
 	for _, fresh := range res.Nodes {
@@ -163,7 +168,7 @@ func MergeSubscriptionNodes(sub *Source, res *SubFetchMaterial, trusted bool) (b
 				o.Enabled = true
 				old = &o
 			}
-			if w := refreshMergedNode(&n, old); w != "" {
+			if w := refreshMergedNode(&n, old, offNow[n.Tag] && !offBefore[n.Tag]); w != "" {
 				warns = append(warns, w)
 			}
 		}
@@ -264,6 +269,7 @@ func MergeFolderNodesFromSubscription(folder *Source, subURL string, res *SubFet
 	// узел с тем же тегом заливка не трогает и его members не переписывает.
 	touched := make(map[string]bool, len(res.Nodes))
 	var added []Node
+	offNow, offBefore := arrivingOff(res.Nodes), arrivingOff(nodes)
 	for _, fresh := range res.Nodes {
 		// Поверхностная копия — см. MergeSubscriptionNodes. Здесь это особенно
 		// важно: материал заливки — живые узлы подписки-источника, и правка
@@ -274,7 +280,7 @@ func MergeFolderNodesFromSubscription(folder *Source, subURL string, res *SubFet
 		freshTags[n.Tag] = true
 		if idx, ok := ownedIdx[n.Tag]; ok {
 			// Совпавший: содержимое свежее, пометки и ПОЗИЦИЯ старые.
-			if w := refreshMergedNode(&n, &nodes[idx]); w != "" {
+			if w := refreshMergedNode(&n, &nodes[idx], offNow[n.Tag] && !offBefore[n.Tag]); w != "" {
 				warns = append(warns, w)
 			}
 			setNodeSubURL(&n, subURL)
@@ -290,8 +296,9 @@ func MergeFolderNodesFromSubscription(folder *Source, subURL string, res *SubFet
 			warns = append(warns, fmt.Sprintf("node %q: raw tag already taken in folder by another node — not merged", n.Tag))
 			continue
 		}
-		// Новый: включён, помечен родной подпиской, в хвост.
-		n.Enabled = true
+		// Новый: включён, помечен родной подпиской, в хвост. Узел вида,
+		// который подписка приносит выключенным, — как был в материале.
+		n.Enabled = n.Enabled || !offNow[n.Tag]
 		setNodeSubURL(&n, subURL)
 		touched[n.Tag] = true
 		added = append(added, n)

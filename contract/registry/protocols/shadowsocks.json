@@ -208,6 +208,7 @@
       },
       "udp_over_tcp": {
         "type": "object",
+        "bool_as": "enabled",
         "order": [
           "enabled",
           "version"

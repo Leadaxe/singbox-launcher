@@ -40,6 +40,10 @@ corpus/
 │     (1.1.253, формат — successor/README.md)
 ├── node_build/<case>.sources.json # записи sources[] → узлы конфига и коды
 │     отчёта под ядро цели (1.1.261, формат — node_build/README.md)
+├── own_only/own_only.json     # узел подписки → тело без полей своего сервера
+│     (1.1.296, формат — own_only/README.md)
+├── subscription_off/subscription_off.json # новый узел подписки: включён ли
+│     (1.1.298, формат — subscription_off/README.md)
 ├── paste/<case>.json          # вставка человека: серверы и их связи (1.1.278,
 │     формат — paste/README.md)
 ├── rule_link/<case>.link       # ссылка на правила (1.1.241, формат —

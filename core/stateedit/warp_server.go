@@ -1,0 +1,231 @@
+package stateedit
+
+// Адрес сервера WARP: смена адреса и порта и подсказка у Detour, когда сервер стоит
+// за шлюзом NAT64 (SPEC 191 §6). Общее у окна сервера и Debug API.
+
+import (
+	"fmt"
+	"strings"
+
+	"singbox-launcher/core/config"
+	"singbox-launcher/core/state"
+	"singbox-launcher/core/warp"
+)
+
+// SetWarpServer пишет узлу адрес и порт одной правкой, остальное в теле прежнее.
+func SetWarpServer(node *state.Node, host string, port int) error {
+	ob, err := NodeBodyMap(node.Body)
+	if err != nil {
+		return err
+	}
+	config.SetWarpServer(ob, host, port)
+	return WriteBody(node, SchemeOfBody(ob), ob, nil)
+}
+
+// patchWarpServer — поля server и port из PATCH /state/servers.
+func patchWarpServer(node *state.Node, f Fields) error {
+	if !f.has("server") && !f.has("port") {
+		return nil
+	}
+	now, ok := config.WarpServerOf(node.Body)
+	if !ok {
+		field := "server"
+		if !f.has(field) {
+			field = "port"
+		}
+		return fieldErr(field, "%s applies to Cloudflare WARP servers, and %q is not one: change its address with body. Nothing was changed", field, node.Tag)
+	}
+	host, port := now.Host, now.Port
+	if f.has("server") {
+		v, err := f.Text("server")
+		if err != nil {
+			return err
+		}
+		if host = warp.TrimHost(v); !warp.ValidHost(host) {
+			return fieldErr("server", "server must be an IP address or a name without a port, got %q; the known ones: GET /warp/servers. Nothing was changed", v)
+		}
+	}
+	if f.has("port") {
+		port = 0
+		if err := f.read("port", &port, "a number from 1 to 65535"); err != nil {
+			return err
+		}
+		if !warp.ValidPort(port) {
+			return fieldErr("port", "port must be a number from 1 to 65535. Nothing was changed")
+		}
+	}
+	if host == now.Host && port == now.Port {
+		return nil
+	}
+	settled := node.Body
+	if err := SetWarpServer(node, host, port); err != nil {
+		return refusedBody(err)
+	}
+	SourceAfterWrite(node, settled, true)
+	return nil
+}
+
+// Nat64HintKind — что сказать у Detour сервера за шлюзом; имена общие с L×Box,
+// machine — свой.
+type Nat64HintKind string
+
+const (
+	HintNetwork      Nat64HintKind = "network"      // Detour пуст, в сети есть IPv6
+	HintNoIPv6       Nat64HintKind = "noIpv6"       // Detour пуст, IPv6 в сети нет
+	HintMachine      Nat64HintKind = "machine"      // Detour пуст, о сети машины не известно
+	HintDetour       Nat64HintKind = "detour"       // IPv6 даёт сервер в Detour
+	HintDetourNoIPv6 Nat64HintKind = "detourNoIpv6" // у сервера в Detour нет IPv6-адреса
+)
+
+// Тексты подсказки: окно переводит их же.
+const (
+	HintNetworkText      = "The gateway is reached over IPv6."                                                     // l10n-key
+	HintNoIPv6Text       = "Your network has no IPv6. Set a WARP server here."                                     // l10n-key
+	HintMachineText      = "The gateway is reached over IPv6. If the machine has no IPv6, set a WARP server here." // l10n-key
+	HintDetourText       = "IPv6 comes from %s."                                                                   // l10n-key
+	HintDetourNoIPv6Text = "%s has no IPv6 address, the gateway will not answer. Choose another server."           // l10n-key
+)
+
+// Nat64Hint — подсказка у Detour.
+type Nat64Hint struct {
+	Kind Nat64HintKind
+	// Server — имя сервера в Detour.
+	Server string
+	// Bridge — сервер WARP, который можно поставить в Detour; только у noIpv6 и
+	// machine.
+	Bridge *state.NodeLink
+}
+
+// Warning — без правки сервер не подключится.
+func (h *Nat64Hint) Warning() bool { return h.Kind == HintNoIPv6 || h.Kind == HintDetourNoIPv6 }
+
+// Text — подсказка по-английски.
+func (h *Nat64Hint) Text() string {
+	switch h.Kind {
+	case HintNoIPv6:
+		return HintNoIPv6Text
+	case HintMachine:
+		return HintMachineText
+	case HintDetour:
+		return fmt.Sprintf(HintDetourText, h.Server)
+	case HintDetourNoIPv6:
+		return fmt.Sprintf(HintDetourNoIPv6Text, h.Server)
+	}
+	return HintNetworkText
+}
+
+// Nat64HintOf — подсказка узлу node; nil — он не за шлюзом. folderID и tag — его
+// адрес среди sources (у корневого folderID пуст), machine — конфиг удалённой машины:
+// о её сети ничего не известно. networkIPv6 — есть ли IPv6 в сети этого компьютера.
+func Nat64HintOf(sources []state.Source, node *state.Node, folderID, tag string, machine bool, networkIPv6 func() bool) *Nat64Hint {
+	at, ok := config.WarpServerOf(node.Body)
+	if !ok || warp.Nat64Of(at.Host) == nil {
+		return nil
+	}
+	detour := node.Detour
+	if folderID != "" && detour == nil {
+		for i := range sources {
+			if sources[i].ID == folderID {
+				detour = sources[i].Detour
+			}
+		}
+	}
+	if detour != nil && strings.TrimSpace(detour.Tag) != "" {
+		h := &Nat64Hint{Kind: HintDetour, Server: detour.Tag}
+		if n := nodeByLink(sources, *detour); n != nil {
+			if has, known := config.TunnelHasIPv6(n.Body); known && !has {
+				h.Kind = HintDetourNoIPv6
+			}
+		}
+		return h
+	}
+	h := &Nat64Hint{Kind: HintNoIPv6}
+	switch {
+	case machine:
+		h.Kind = HintMachine
+	case networkIPv6():
+		return &Nat64Hint{Kind: HintNetwork}
+	}
+	if node.HandshakeDetour == nil { // вместе с ним detour не бывает
+		h.Bridge = nat64Bridge(sources, folderID, tag)
+	}
+	return h
+}
+
+// nodeByLink — узел по ссылке; nil — группа, Направление или никого.
+func nodeByLink(sources []state.Source, l state.NodeLink) *state.Node {
+	for i := range sources {
+		s := &sources[i]
+		if s.Kind == state.SourceKindFolder || s.Kind == state.SourceKindSubscription {
+			if l.FolderID != "" && s.ID == l.FolderID {
+				return nodeInFolder(s, l.Tag)
+			}
+		} else if l.FolderID == "" && s.NodeTagOrLabel() == l.Tag {
+			return &s.Node
+		}
+	}
+	return nil
+}
+
+// nat64Bridge — первый включённый сервер WARP с прямым адресом, своим IPv6 и без
+// чужих переходов: сначала в папке самого узла, потом в остальных своих.
+func nat64Bridge(sources []state.Source, folderID, tag string) *state.NodeLink {
+	fits := func(n *state.Node) bool {
+		if n.Kind != state.SourceKindServer || !n.Enabled || n.Detour != nil || n.HandshakeDetour != nil {
+			return false
+		}
+		at, ok := config.WarpServerOf(n.Body)
+		has, _ := config.TunnelHasIPv6(n.Body)
+		return ok && has && warp.Nat64Of(at.Host) == nil
+	}
+	in := func(s *state.Source) *state.NodeLink {
+		switch s.Kind {
+		case state.SourceKindFolder:
+			if !s.Enabled || s.Detour != nil {
+				return nil
+			}
+			for i := range s.Nodes {
+				if n := &s.Nodes[i]; fits(n) && !(s.ID == folderID && n.Tag == tag) {
+					return &state.NodeLink{FolderID: s.ID, Tag: n.Tag}
+				}
+			}
+		case state.SourceKindServer:
+			if name := s.NodeTagOrLabel(); fits(&s.Node) && !(folderID == "" && name == tag) {
+				return &state.NodeLink{Tag: name}
+			}
+		}
+		return nil
+	}
+	own := folderAt(sources, folderID)
+	if own >= 0 {
+		if l := in(&sources[own]); l != nil {
+			return l
+		}
+	}
+	for i := range sources {
+		if i != own {
+			if l := in(&sources[i]); l != nil {
+				return l
+			}
+		}
+	}
+	return nil
+}
+
+// WarpServerFacts — сервер WARP по имени и папке и подсказка ему; для GET
+// /warp/servers.
+func WarpServerFacts(st *state.State, tag, folder string, machine bool, networkIPv6 func() bool) (config.WarpServer, *Nat64Hint, error) {
+	node, src, err := findNode(st, state.SourceKindServer, tag, folder)
+	if err != nil {
+		return config.WarpServer{}, nil, err
+	}
+	at, ok := config.WarpServerOf(node.Body)
+	if !ok {
+		return at, nil, fieldErr("tag", "%q is not a Cloudflare WARP server", tag)
+	}
+	folderID := ""
+	if src != nil {
+		folderID = src.ID
+	}
+	return at, Nat64HintOf(st.Sources, node, folderID, tag, machine, networkIPv6), nil
+}

@@ -10,7 +10,8 @@
     "updated_at": "2026-08-01T00:00:00Z",
     "migrations": [
       "ip_version_not_forced",
-      "ip_version_prefer_ipv4_unset"
+      "ip_version_prefer_ipv4_unset",
+      "handshake_warmup_true_is_auto"
     ]
   },
   "sources": [

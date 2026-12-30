@@ -28,6 +28,16 @@ func formRowsFields(b *BodySchema) []string {
 	return out
 }
 
+// LongForm — объект на месте его короткой записи true/false (`bool_as`); прочее
+// значение возвращается как есть.
+func (f *Field) LongForm(raw interface{}) (interface{}, bool) {
+	on, short := raw.(bool)
+	if !short || f.BoolAs == "" {
+		return raw, false
+	}
+	return map[string]interface{}{f.BoolAs: on}, true
+}
+
 // LiftFormRows — тело в виде формы: первый элемент массива поднят в поля
 // корня, в массиве остались прочие. Тело без массива и схема без `rows`
 // возвращаются как есть; вход не меняется.
@@ -40,6 +50,16 @@ func (r *Registry) LiftFormRows(scheme string, body map[string]interface{}) map[
 }
 
 func liftFormRows(b *BodySchema, body map[string]interface{}) map[string]interface{} {
+	for name, f := range b.Fields {
+		if f == nil {
+			continue
+		}
+		// Короткая запись объекта: форма читает и пишет его члены.
+		if v, short := f.LongForm(body[name]); short {
+			body = copyFormMap(body)
+			body[name] = v
+		}
+	}
 	for _, name := range formRowsFields(b) {
 		list, ok := body[name].([]interface{})
 		if !ok || len(list) == 0 {

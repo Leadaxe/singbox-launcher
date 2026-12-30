@@ -1,0 +1,27 @@
+{
+  "outbounds": [
+    {
+      "type": "socks",
+      "tag": "uot",
+      "server": "example-1.com",
+      "server_port": 1080,
+      "udp_over_tcp": true
+    },
+    {
+      "type": "shadowsocks",
+      "tag": "uot-off",
+      "server": "example-1.com",
+      "server_port": 8388,
+      "method": "aes-128-gcm",
+      "password": "pw",
+      "udp_over_tcp": false
+    },
+    {
+      "type": "socks",
+      "tag": "uot-junk",
+      "server": "example-1.com",
+      "server_port": 1080,
+      "udp_over_tcp": "yes"
+    }
+  ]
+}

@@ -161,6 +161,24 @@ if [[ "$ASSET" == "$ASSET_CATALINA" ]]; then
   echo "If the app does not start, please update macOS or use the universal build." 
 fi
 
+# check_sum FILE NAME SUMS_URL — the download against the list of sums of its
+# release. A release without the list (an old one) is not checked.
+check_sum() {
+  local sums want got
+  if ! sums="$(curl -fsSL "$3")"; then
+    echo "Note: this release has no list of checksums, $2 is not checked"
+    return 0
+  fi
+  want="$(printf '%s\n' "$sums" | awk -v f="$2" '{sub(/^\*?(\.\/)?/, "", $2)} $2 == f {print $1}' | head -n 1)"
+  got="$(shasum -a 256 "$1" | awk '{print $1}')"
+  if [[ -z "$want" ]]; then
+    echo "Note: $2 is not in the list of checksums, it is not checked"
+  elif [[ "$got" != "$want" ]]; then
+    echo "Error: $2 is damaged or replaced: its checksum does not match the release. Nothing is installed from it." >&2
+    exit 1
+  fi
+}
+
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
@@ -176,6 +194,8 @@ if (( rc != 0 )); then
   echo "Please check available releases at: https://github.com/${REPO}/releases"
   exit 1
 fi
+
+check_sum "$tmp/$ASSET" "$ASSET" "https://github.com/${REPO}/releases/download/${VERSION}/checksums.txt"
 
 echo "Unpacking..."
 unzip -q "$tmp/$ASSET" -d "$tmp/unpacked"
@@ -290,7 +310,7 @@ elif [[ -n "$core_skip_reason" ]]; then
 elif [[ -n "$core_ver" && -n "$core_suffix" ]]; then
   core_url="https://github.com/Leadaxe/sing-box-lx/releases/download/v${core_ver}/sing-box-${core_ver}-${core_suffix}.tar.gz"
   echo "Downloading core sing-box ${core_ver} (${core_suffix})..."
-  if curl -fL "$core_url" -o "$tmp/core.tgz" && tar -xzf "$tmp/core.tgz" -C "$tmp" 2>/dev/null; then
+  if curl -fL "$core_url" -o "$tmp/core.tgz" && check_sum "$tmp/core.tgz" "sing-box-${core_ver}-${core_suffix}.tar.gz" "https://github.com/Leadaxe/sing-box-lx/releases/download/v${core_ver}/SHA256SUMS" && tar -xzf "$tmp/core.tgz" -C "$tmp" 2>/dev/null; then
     core_bin="$(find "$tmp" -maxdepth 2 -type f -name sing-box | head -n 1 || true)"
     if [[ -n "$core_bin" ]]; then
       mkdir -p "$DATA_BIN"

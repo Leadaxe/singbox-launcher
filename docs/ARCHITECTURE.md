@@ -1694,7 +1694,7 @@ every remote machine state.
 `warp.RegisterViaHosts`: every API host plainly, then a second round with the
 ClientHello split into two TLS records for hosts that failed at the TLS stage;
 each attempt is classified `DNS / TCP / TLS / HTTP / Response` by its own HTTP
-transport (`diagTransport`). Candidates (10 per transport) are checked one by
+transport (`diagTransport`). Candidates (15 per transport) are checked one by
 one with a short-lived user core: `ProbeWARPCandidate` writes a config with only
 the candidate node, `direct` and a Clash API on loopback, runs
 `sing-box -c … -D … run` (global flags before the subcommand, so the macOS
@@ -1702,6 +1702,20 @@ the candidate node, `direct` and a Clash API on loopback, runs
 from `isSingBoxProcessRunning`), asks `/proxies/{tag}/delay` and stops it. The
 winners land in a new `WARP` folder with `replace = auto`
 (`business.AddWarpQuickStartNodes`).
+
+Then `core/warp/quicknat64.go` looks for up to three servers with another exit
+country, through public NAT64 gateways (`nat64` of `warp_endpoints.json`).
+`TraceWARP` starts one core for a whole chain of nodes linked by `detour` and
+`handshake_detour`, with an HTTP inbound on loopback (random password) per asked
+node, and reads `cdn-cgi/trace` through each. `stateedit.ArrangeWarpFolder` sets
+the links. With a server that goes through a gateway all the way the folder
+becomes `replace = manual`: its first member is the `kind: auto` node `WARP auto`
+with the other servers, so automatic selection never takes such a server.
+
+**Address of a WARP server.** `config.WarpServerOf` and `SetWarpServer` read and
+write it in the body, `warp.ServerLists` holds what can be chosen,
+`stateedit.Nat64HintOf` says where a server behind a gateway gets IPv6. The window
+(`tabs/source_warp_server.go`) and the Debug API share all three.
 
 **Diagnostics and rule counters** read the running core over gRPC
 `StartedService` only — the local daemon (`daemonProxyTransport`) and remote

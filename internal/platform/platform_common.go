@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"singbox-launcher/internal/constants"
+	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/paths"
 	"singbox-launcher/internal/srstag"
 )
@@ -212,7 +213,20 @@ func GetOutboundsCachePath(d paths.DataDir) string {
 
 // EnsureDirectories creates the writable directories of the layout:
 // Data/bin, Data/bin/rule-sets and Logs. AppDir is never created or touched.
+//
+// The data folder holds keys of servers. On Linux a home folder may be open to
+// other accounts of the computer, so the folder of the system layout is closed,
+// one made earlier too. A portable folder and one set by a variable belong to the
+// person: their rights stay.
 func EnsureDirectories(l paths.Layout) error {
+	if l.Mode == paths.ModeSystem && runtime.GOOS == "linux" && l.Data != "" {
+		if err := os.MkdirAll(string(l.Data), 0o700); err != nil {
+			return err
+		}
+		if err := os.Chmod(string(l.Data), 0o700); err != nil {
+			debuglog.WarnLog("data folder %s stays open to other accounts: %v", l.Data, err)
+		}
+	}
 	dirs := []string{
 		string(l.Logs),
 		l.Data.Bin(),

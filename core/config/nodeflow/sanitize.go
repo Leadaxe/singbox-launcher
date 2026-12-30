@@ -335,7 +335,9 @@ func (s *sanitizer) markAbsentObjects(prefix string, order []string, fields map[
 			// «настройки нет»: связи соседей не должны видеть его в исходном
 			// теле, иначе поле, идущее по order раньше, приняло бы
 			// выключатель за значение. Обход снимет его сам (isAbsentValue).
-			if v, ok := coerce(f, raw); ok && isAbsentValue(f, v) {
+			// Слово другого типа ("auto" у логического поля) приведения не
+			// проходит и сверяется как пришло (контракт 1.1.304).
+			if v, ok := coerce(f, raw); ok && isAbsentValue(f, v) || !ok && isAbsentValue(f, raw) {
 				s.absent[path] = true
 			}
 			continue
@@ -916,6 +918,7 @@ func (s *sanitizer) filterItems(path string, f *registry.Field, v interface{}) (
 // objectField обрабатывает вложенный объект: по варианту дискриминатора
 // (transport), по описанным полям или как свободную карту (headers).
 func (s *sanitizer) objectField(path string, f *registry.Field, raw interface{}) (interface{}, bool) {
+	raw, _ = f.LongForm(raw)
 	m, ok := asObject(raw)
 	if !ok {
 		return s.onInvalid(path, f, raw)

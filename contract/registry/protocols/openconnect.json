@@ -27,6 +27,7 @@
   },
   "body": {
     "core": "1.14.3-lx.17",
+    "off_in_subscription": true,
     "lx_only": true,
     "min_core": "1.14.0-lx.10",
     "build_tag": "with_openconnect",
@@ -34,7 +35,7 @@
     "order": [
       "server", "flavor", "username", "password", "auth_group", "token", "user_agent", "fortinet_host_check",
       "no_udp", "ipv6_disabled", "external_auth_disabled", "mtu", "dpd_interval", "reconnect_timeout",
-      "allow_insecure_crypto", "tls", "__dialer", "*"
+      "allow_insecure_crypto", "tls", "csd", "hip", "tncc", "__dialer", "*"
     ],
     "form": {
       "blocks": ["connection", "security", "advanced"],
@@ -336,10 +337,31 @@
         "ref": "dialer",
         "inline": true
       },
+      "csd": {
+        "type": "object",
+        "own_only": { "code": "field_own_server_only" },
+        "desc_en": "Host check of AnyConnect servers: settings of the wrapper.",
+        "desc_ru": "Проверка хоста серверов AnyConnect: настройки обёртки.",
+        "impl": "option/openconnect.go. Содержимое проходит как написано."
+      },
+      "hip": {
+        "type": "object",
+        "own_only": { "code": "field_own_server_only" },
+        "desc_en": "Host check of GlobalProtect servers: settings of the wrapper.",
+        "desc_ru": "Проверка хоста серверов GlobalProtect: настройки обёртки.",
+        "impl": "option/openconnect.go. Содержимое проходит как написано."
+      },
+      "tncc": {
+        "type": "object",
+        "own_only": { "code": "field_own_server_only" },
+        "desc_en": "Host check of Network Connect servers: settings of the wrapper.",
+        "desc_ru": "Проверка хоста серверов Network Connect: настройки обёртки.",
+        "impl": "option/openconnect.go. Содержимое проходит как написано."
+      },
       "*": {
         "desc_en": "Other core keys pass through as written.",
         "desc_ru": "Прочие ключи ядра проходят как написаны.",
-        "impl": "cookie, mobile, csd, hip, tncc, form_entries, compression_*, trojan_interval, queue_length, system, name, udp_*, reported_os, version, local_hostname, dtls_local_port, base_mtu, pfs, … — без правил и без unknown_key"
+        "impl": "cookie, mobile, form_entries, compression_*, trojan_interval, queue_length, system, name, udp_*, reported_os, version, local_hostname, dtls_local_port, base_mtu, pfs, … — без правил и без unknown_key"
       }
     },
     "note": "Описаны поля формы и поля, которые ядро проверяет (core_rejects); прочее идёт насквозь через `*` (контракт 1.1.122). Wildcard не наследуется: у tls, token и fortinet_host_check он стоит явно. Снимаются только tag и type (их пишет сборка) и managed detour."

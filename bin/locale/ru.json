@@ -1,4 +1,22 @@
 {
+  "The data folder of the service belonged to another account of this computer. It is kept as %s, and a new one was created. This launcher pairs with the service again by itself; other launchers that managed this service have to be paired again.": {
+    "value": "Папка данных службы принадлежала другой учётной записи этого компьютера. Она сохранена как %s, создана новая. Этот лаунчер свяжется со службой заново сам, другие лаунчеры, которые ею управляли, нужно связать ещё раз."
+  },
+  "This server lets others sign in to this computer remotely, over SSH.": {
+    "value": "Этот сервер разрешает другим удалённый вход на этот компьютер, по SSH."
+  },
+  "This server runs a program on this computer when it connects.": {
+    "value": "Этот сервер при подключении запускает программу на этом компьютере."
+  },
+  "This server writes files into a folder of its choice on this computer.": {
+    "value": "Этот сервер пишет файлы в указанную им папку на этом компьютере."
+  },
+  "Add it only if you trust where it came from.": {
+    "value": "Добавляйте, только если доверяете тому, от кого он пришёл."
+  },
+  "Add this server?": {
+    "value": "Добавить этот сервер?"
+  },
   "_display_name": "Русский",
   "Local": {
     "value": "Локально"
@@ -2466,8 +2484,8 @@
   "Deploy": {
     "value": "Отправить"
   },
-  "The settings of the machine are newer than its config. Press Deploy to build the config and send it.": {
-    "value": "Настройки машины новее её конфига. Нажмите «Отправить», чтобы собрать конфиг и доставить его."
+  "The config of the machine is out of date. Press Deploy to build it anew and send it.": {
+    "value": "Конфиг машины устарел. Нажмите «Отправить», чтобы собрать его заново и доставить."
   },
   "Building the config…": {
     "value": "Конфиг собирается…"
@@ -4704,6 +4722,9 @@
   "The settings file was damaged and has been reset. The old file is kept as settings.json.bad next to it.": {
     "value": "Файл настроек был повреждён и сброшен. Прежний файл сохранён рядом как settings.json.bad."
   },
+  "The checksum of this core version could not be received from GitHub, so the downloaded file was not checked. It was deleted and not installed.": {
+    "value": "Контрольную сумму этой версии ядра не удалось получить с GitHub, поэтому скачанный файл не проверен. Он удалён и не установлен."
+  },
   "The downloaded core file does not match the checksum of its release and was deleted. Try again later or over another network.": {
     "value": "Скачанный файл ядра не совпал с контрольной суммой релиза и удалён. Повторите попытку позже или через другую сеть."
   },
@@ -4952,9 +4973,6 @@
   },
   "%s — core log": {
     "value": "%s — лог ядра"
-  },
-  "%s — sha256 %s. SHA256SUMS is unavailable: compare this sum with the one step 3 prints on the machine.": {
-    "value": "%s — sha256 %s. SHA256SUMS недоступен: сверьте эту сумму с той, что шаг 3 напечатает на машине."
   },
   "(%d failed checks in a row)": {
     "value": "(%d неудачных проверок подряд)"
@@ -6533,9 +6551,6 @@
   },
   "By using WARP you agree to the Cloudflare terms.": {
     "value": "Используя WARP, вы принимаете условия Cloudflare."
-  },
-  "One press: registers free WARP, checks addresses and keeps one working AmneziaWG and one MASQUE server in a WARP folder with automatic selection.": {
-    "value": "Одно нажатие: регистрирует бесплатный WARP, проверяет адреса и оставляет по одному рабочему серверу AmneziaWG и MASQUE в папке WARP с автовыбором."
   },
   "Registration is blocked on this network. WARP itself may still work — add a WARP server from another device.": {
     "value": "Регистрация в этой сети заблокирована. Сам WARP может работать — добавьте WARP-сервер с другого устройства."
@@ -8442,8 +8457,8 @@
   "Network interfaces with addresses, default routes, DNS, VPN on or off. Of a public address only the beginning is sent.": {
     "value": "Сетевые интерфейсы с адресами, маршруты по умолчанию, DNS, включён ли VPN. От внешнего адреса уходит только начало."
   },
-  "The assistant does everything below without asking. It still asks before deleting data, stopping the VPN or changing a remote machine.": {
-    "value": "AI-помощь делает всё перечисленное ниже без вопросов. Перед удалением данных, остановкой VPN и изменением на подключённой машине она всё же спросит."
+  "The assistant does everything below without asking. It still asks before deleting data, stopping the VPN, changing a remote machine, sending a key to a new address or adding a server that opens this computer to others.": {
+    "value": "AI-помощь делает всё перечисленное ниже без вопросов. Она всё же спросит перед удалением данных, остановкой VPN, изменением на подключённой машине, отправкой ключа на новый адрес и добавлением сервера, который открывает этот компьютер другим."
   },
   "The assistant does what is on below without asking. It asks in the chat about the rest.": {
     "value": "Включённое ниже AI-помощь делает без вопросов. Об остальном спрашивает в чате."
@@ -8451,8 +8466,8 @@
   "Your ID in the chat. If something is wrong, send it to the developer to find your conversations.": {
     "value": "Ваш номер в чате. Если что-то не так, пришлите его разработчику, он найдёт ваши разговоры."
   },
-  "The assistant reads your settings and makes the changes itself. It asks before deleting data.": {
-    "value": "AI-помощь сама читает настройки и вносит изменения. Перед удалением данных спросит."
+  "The assistant reads your settings and makes the changes itself. It asks before dangerous actions, such as deleting data.": {
+    "value": "AI-помощь сама читает настройки и вносит изменения. Перед опасным, например удалением данных, спросит."
   },
   "The assistant asks before what you have not allowed in the chat settings.": {
     "value": "AI-помощь спрашивает о том, что вы не разрешили в настройках чата."
@@ -8633,8 +8648,8 @@
   "Send keys to new addresses": {
     "value": "Отправлять ключ на новый адрес"
   },
-  "The key of a server or a subscription, where it is not used yet.": {
-    "value": "Ключ сервера или подписки, который там ещё не используется."
+  "The key of a server or a subscription, where it is not used yet. Without this the assistant asks every time.": {
+    "value": "Ключ сервера или подписки, который там ещё не используется. Без этого AI-помощь спрашивает каждый раз."
   },
   "Lines shown: %d of %d": {
     "value": "Показано строк: %d из %d"
@@ -9101,8 +9116,17 @@
   "Warm up the direct path": {
     "value": "Прогрев прямой линии"
   },
-  "WARP first connects over the direct path. If that fails, it tries without the warm-up by itself. Turn off only if you do not need it at all.": {
-    "value": "WARP сначала соединяется по прямой линии. Не вышло — сам пробует без прогрева. Выключайте, только если прогрев вам не нужен совсем."
+  "Tries with and without the warm-up in turn.": {
+    "value": "Пробует с прогревом и без него по очереди."
+  },
+  "Warms up on every connect. Try it if the tunnel opens and then goes silent.": {
+    "value": "Прогревает при каждом подключении. Попробуйте, если туннель открывается, а потом замолкает."
+  },
+  "Connects without the warm-up.": {
+    "value": "Подключается без прогрева."
+  },
+  "Always": {
+    "value": "Всегда"
   },
   "Needs core %s or newer.": {
     "value": "Нужно ядро %s или новее."
@@ -11202,8 +11226,8 @@
   "Route each tailnet through its Tailscale node and resolve its names with the node's own DNS.": {
     "value": "Трафик каждой сети tailnet идёт через её узел Tailscale, имена разрешает DNS самого узла."
   },
-  "Connections arriving from a client tunnel (WireGuard, AWG, OpenVPN, OpenConnect) are rejected unless the node's own switches allow them: access to this device, the local network, or using this device as a gateway. The settings below choose what happens to the rest and where allowed and gateway traffic goes.": {
-    "value": "Соединения из клиентского туннеля (WireGuard, AWG, OpenVPN, OpenConnect) отклоняются, если их не разрешают переключатели самого узла: доступ к устройству, к локальной сети или работа устройства шлюзом. Настройки ниже задают, что делать с остальными соединениями и куда идёт разрешённый трафик и трафик шлюза."
+  "Connections arriving from a client tunnel (WireGuard, AWG, OpenVPN, OpenConnect, MASQUE) are rejected unless the node's own switches allow them: access to this device, the local network, or using this device as a gateway. The settings below choose what happens to the rest and where allowed and gateway traffic goes.": {
+    "value": "Соединения из клиентского туннеля (WireGuard, AWG, OpenVPN, OpenConnect, MASQUE) отклоняются, если их не разрешают переключатели самого узла: доступ к устройству, к локальной сети или работа устройства шлюзом. Настройки ниже задают, что делать с остальными соединениями и куда идёт разрешённый трафик и трафик шлюза."
   },
   "Send to each client tunnel only the networks it announces: WireGuard allowed IPs, routes pushed by an OpenVPN or OpenConnect server. Everything else follows the rules below. Turned on per tunnel, in the tunnel's own settings.": {
     "value": "Каждому клиентскому туннелю — только сети, которые он объявляет: allowed IPs у WireGuard, маршруты от сервера OpenVPN или OpenConnect. Остальное идёт по правилам ниже. Включается у каждого туннеля в его собственных настройках."
@@ -11796,6 +11820,9 @@
   "subscription URL returned JSON configuration instead of subscription list (base64 or plain text links)": {
     "value": "по адресу лежит JSON-конфиг, а не список серверов"
   },
+  "the subscription is larger than %d MB, the limit of the launcher": {
+    "value": "подписка больше %d МБ, это предел лаунчера"
+  },
   "subscription body exceeds %d bytes": {
     "value": "ответ сервера подписки больше %d байт"
   },
@@ -11837,5 +11864,107 @@
   },
   "subscription server returned status %d (unauthorized — subscription token may have expired)": {
     "value": "сервер подписки ответил кодом %d (доступ не подтверждён: срок ключа подписки мог истечь)"
+  },
+  "Direct": {
+    "value": "Напрямую"
+  },
+  "Through a NAT64 gateway": {
+    "value": "Через шлюз NAT64"
+  },
+  "HTTP/3 only": {
+    "value": "только HTTP/3"
+  },
+  "HTTP/3 and HTTP/2": {
+    "value": "HTTP/3 и HTTP/2"
+  },
+  "slower": {
+    "value": "медленнее"
+  },
+  "Fallback": {
+    "value": "Запасные"
+  },
+  "Enter your own address…": {
+    "value": "Ввести свой адрес…"
+  },
+  "Enter your own port…": {
+    "value": "Ввести свой порт…"
+  },
+  "Not a valid address.": {
+    "value": "Адрес записан неверно."
+  },
+  "Enter a port from 1 to 65535.": {
+    "value": "Введите порт от 1 до 65535."
+  },
+  "Pick another random address and port": {
+    "value": "Подставить другие случайные адрес и порт"
+  },
+  "Pick another random port": {
+    "value": "Подставить другой случайный порт"
+  },
+  "No IPv6 on your network? Set a WARP server in Detour. All traffic of this server goes through the gateway, which is run by a third party.": {
+    "value": "В вашей сети нет IPv6? Выберите сервер WARP в Detour. Весь трафик этого сервера идёт через шлюз, его держит третья сторона."
+  },
+  "The gateway is reached over IPv6.": {
+    "value": "Шлюз доступен по IPv6."
+  },
+  "Your network has no IPv6. Set a WARP server here.": {
+    "value": "В вашей сети нет IPv6. Выберите здесь сервер WARP."
+  },
+  "The gateway is reached over IPv6. If the machine has no IPv6, set a WARP server here.": {
+    "value": "Шлюз доступен по IPv6. Если на машине нет IPv6, выберите здесь сервер WARP."
+  },
+  "IPv6 comes from %s.": {
+    "value": "IPv6 даёт %s."
+  },
+  "%s has no IPv6 address, the gateway will not answer. Choose another server.": {
+    "value": "У %s нет IPv6-адреса, шлюз не ответит. Выберите другой сервер."
+  },
+  "Use %s as detour": {
+    "value": "Поставить %s в Detour"
+  },
+  "Testing NAT64 gateways": {
+    "value": "Проверка шлюзов NAT64"
+  },
+  "%s not added: %s": {
+    "value": "%s не добавлен: %s"
+  },
+  "%s: %d ms": {
+    "value": "%s: %d мс"
+  },
+  "there is no account for it": {
+    "value": "для него нет аккаунта"
+  },
+  "no WARP server works on this network": {
+    "value": "в этой сети не работает ни один сервер WARP"
+  },
+  "no NAT64 gateway answered": {
+    "value": "ни один шлюз NAT64 не ответил"
+  },
+  "the gateways answered, but the country did not change": {
+    "value": "шлюзы ответили, но страна не сменилась"
+  },
+  "it connects through a NAT64 server, and none works": {
+    "value": "он подключается через сервер NAT64, а ни один из них не работает"
+  },
+  "the server test was interrupted": {
+    "value": "проверка серверов прервалась"
+  },
+  "it needs core 1.15, chosen on the Local tab, in the Core row": {
+    "value": "нужно ядро 1.15, оно выбирается на вкладке «Локально», в строке «Ядро»"
+  },
+  "it needs core 1.15 on the machine": {
+    "value": "нужно ядро 1.15 на машине"
+  },
+  "the server it goes through is no longer in the folder": {
+    "value": "сервера, через который он идёт, в папке уже нет"
+  },
+  "from the registration": {
+    "value": "из регистрации"
+  },
+  "Endpoint must be an address with a port, for example 162.159.198.2:443.": {
+    "value": "Endpoint — это адрес с портом, например 162.159.198.2:443."
+  },
+  "One press: registers free WARP, checks addresses and keeps one working AmneziaWG and one MASQUE server in a WARP folder with automatic selection, plus up to three servers with another exit country.": {
+    "value": "Одно нажатие: регистрирует бесплатный WARP, проверяет адреса и оставляет по одному рабочему серверу AmneziaWG и MASQUE в папке WARP с автовыбором, и к ним до трёх серверов с другой страной выхода."
   }
 }

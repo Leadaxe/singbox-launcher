@@ -3,6 +3,8 @@ package aichat
 import (
 	"image/color"
 	"net/http"
+	"singbox-launcher/core/ownaccess"
+	"singbox-launcher/ui/accesstext"
 	"strconv"
 
 	"fyne.io/fyne/v2"
@@ -402,6 +404,11 @@ func (p *talkPage) addAnswer(column *fyne.Container, e chatcore.Entry) {
 			p.w.background(func() bool { return p.w.chat.Disable(e.ID) }, func(bool) {})
 		}))
 	}
+	if text := opensText(e); text != "" {
+		label := wrapped(text)
+		label.Importance = widget.DangerImportance
+		column.Add(label)
+	}
 	if e.NoRollback && e.Changes {
 		label := wrapped(locale.T(noRollbackText))
 		label.Importance = widget.DangerImportance
@@ -409,6 +416,15 @@ func (p *talkPage) addAnswer(column *fyne.Container, e chatcore.Entry) {
 	}
 	column.Add(buttons(locale.T("Cancel"), func() { p.w.chat.Decline(e.ID) },
 		yes, importance, func() { p.w.chat.Approve(e.ID) }, between...))
+}
+
+// opensText — what the calls of a card open on this computer.
+func opensText(e chatcore.Entry) string {
+	var kinds []ownaccess.Kind
+	for _, c := range e.Calls {
+		kinds = append(kinds, c.Opens...)
+	}
+	return accesstext.Of(kinds)
 }
 
 // switchedOff — the person chose to switch the thing off instead of deleting it.

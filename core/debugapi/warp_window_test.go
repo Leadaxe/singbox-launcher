@@ -2,6 +2,7 @@ package debugapi_test
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"singbox-launcher/core/state"
@@ -22,24 +23,29 @@ func TestWarpFolderIsFolderFromWindow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	uris := []string{cands[0].URI, cands[1].URI}
+	nodes := []warp.QuickNode{
+		{Name: "a", URI: named(cands[0].URI, "a"), InAuto: true},
+		{Name: "b", URI: named(cands[1].URI, "b"), Detour: "a"},
+	}
 	sources := func() []state.Source { return []state.Source{state.NewFolderSource("WARP")} }
 
 	model := &wizardmodels.WizardModel{Sources: sources()}
-	if _, err := business.AddWarpQuickStartNodes(model, "", uris); err != nil {
+	if _, _, err := business.AddWarpQuickStartNodes(model, "", nodes); err != nil {
 		t.Fatal(err)
 	}
 	st := state.New()
 	st.Sources = sources()
-	folder, added, err := stateedit.AddWarpServers(st, nil, "", uris)
+	folder, added, _, err := stateedit.AddWarpServers(st, nil, "", nodes)
 	if err != nil || folder.Name != "WARP 2" || len(added) != 2 {
 		t.Fatalf("%+v %+v %v", folder, added, err)
 	}
 	byWindow, byAPI := model.Sources[1], st.Sources[1]
-	byWindow.ID, byAPI.ID = "", ""
 	w, _ := json.Marshal(byWindow)
 	a, _ := json.Marshal(byAPI)
-	if string(w) != string(a) {
+	// id папки у каждой свой, и на него ссылаются её узлы.
+	if strings.ReplaceAll(string(w), byWindow.ID, "ID") != strings.ReplaceAll(string(a), byAPI.ID, "ID") {
 		t.Errorf("by the window:\n%s\nby the API:\n%s", w, a)
 	}
 }
+
+func named(uri, name string) string { return uri[:strings.Index(uri, "#")] + "#" + name }

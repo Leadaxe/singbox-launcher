@@ -32,6 +32,14 @@ func (CoreChecksumError) Error() string {
 	return locale.T("The downloaded core file does not match the checksum of its release and was deleted. Try again later or over another network.")
 }
 
+// CoreUnverifiedError — сверить файл не с чем: он удалён и не поставлен. У
+// закреплённых версий суммы лежат в программе, поэтому люди её не видят.
+type CoreUnverifiedError struct{}
+
+func (CoreUnverifiedError) Error() string {
+	return locale.T("The checksum of this core version could not be received from GitHub, so the downloaded file was not checked. It was deleted and not installed.")
+}
+
 // ErrNoTargetAsset — форк не публикует сборку под платформу машины
 // (например, linux/386): шаги загрузки остаются с плейсхолдером.
 var ErrNoTargetAsset = errors.New("no release asset for this platform")
@@ -46,9 +54,6 @@ type TargetCoreDownload struct {
 	Asset, ArchiveSHA, BinarySHA string
 	// SumsVerified — архив сверен с SHA256SUMS релиза.
 	SumsVerified bool
-	// SumsMissing — SHA256SUMS не скачался или ассета в нём нет: sha256
-	// бинаря надо сверить руками (шаг core_check).
-	SumsMissing bool
 	// Packed — скачана UPX-копия (<platform>.upx.tar.gz). PackedFallback —
 	// ядро машины сжато, но копии в релизе нет: скачан обычный бинарь, в
 	// 4–5 раз крупнее (CI форка выпускает копию не всегда).
@@ -129,7 +134,7 @@ func CheckTargetCore(version, goos, goarch, platform string, packed bool) (Targe
 // SingboxAssetSuffixFor; packed — ядро машины сжато UPX, берётся
 // <platform>.upx.tar.gz, а без такой копии в релизе — обычный архив с
 // PackedFallback, как в lxd update): архив (оригинал → зеркала, прогресс 15–75) → SHA256SUMS
-// (best-effort) → сверка sha архива (несовпадение — ошибка, файл не
+// → сверка sha архива (несовпадение или сверить не с чем — ошибка, файл не
 // кладётся) → распаковка → копия в ~/Downloads, chmod 0755 → сайдкар.
 // Канал progress закрывает сама функция, как DownloadCore.
 func (ac *AppController) DownloadCoreForTarget(ctx context.Context, version, goos, goarch, platform string, packed bool, progress chan DownloadProgress) (TargetCoreDownload, error) {
@@ -206,7 +211,6 @@ func (ac *AppController) downloadCoreForTarget(ctx context.Context, version, goo
 	if out.ArchiveSHA, out.SumsVerified, err = verifyCoreArchive(archive, asset, sums); err != nil {
 		return out, err
 	}
-	out.SumsMissing = !out.SumsVerified
 
 	progress <- DownloadProgress{Progress: 80, Message: "Extracting archive...", Status: "extracting"}
 	binName := "sing-box"
@@ -242,8 +246,7 @@ func (ac *AppController) downloadCoreForTarget(ctx context.Context, version, goo
 }
 
 // verifyCoreArchive сверяет скачанный архив ядра с SHA256SUMS релиза — и для
-// этого компьютера, и для другой машины. Сверить не с чем (файл сумм не
-// скачался или ассета в нём нет) — verified=false без ошибки и строка в логе.
+// этого компьютера, и для другой машины. Сверить не с чем — тоже отказ.
 func verifyCoreArchive(archive, asset string, sums map[string]string) (sha string, verified bool, err error) {
 	if sha, err = sha256File(archive); err != nil {
 		return "", false, err
@@ -251,7 +254,7 @@ func verifyCoreArchive(archive, asset string, sums map[string]string) (sha strin
 	want := sums[asset]
 	if want == "" {
 		debuglog.WarnLog("core download: %s (sha256 %s) is not verified: no checksum in %s", asset, sha, targetCoreSumsFile)
-		return sha, false, nil
+		return sha, false, CoreUnverifiedError{}
 	}
 	if !strings.EqualFold(sha, want) {
 		debuglog.ErrorLog("core download: %s: sha256 %s does not match %s (%s)", asset, sha, targetCoreSumsFile, want)
@@ -261,10 +264,13 @@ func verifyCoreArchive(archive, asset string, sums map[string]string) (sha strin
 	return sha, true, nil
 }
 
-// fetchReleaseSums — SHA256SUMS релиза как имя ассета → sha256; nil — файл
-// не скачался (best-effort: ядро всё равно скачается, sha бинаря покажется
-// для ручной сверки).
+// fetchReleaseSums — SHA256SUMS релиза как имя ассета → sha256; у закреплённой
+// версии суммы свои, из программы. Файл берётся только с GitHub, без зеркал:
+// зеркало отдало бы и архив, и сумму к нему. nil — не скачался.
 func (ac *AppController) fetchReleaseSums(ctx context.Context, version, dest string) map[string]string {
+	if sums := pinnedCoreSums(version); sums != nil {
+		return sums
+	}
 	// downloadFile шлёт прогресс в канал — свой, сливаемый: полоса скачивания
 	// архива не должна прыгать от крошечного файла сумм.
 	sink := make(chan DownloadProgress, 10)
@@ -274,7 +280,7 @@ func (ac *AppController) fetchReleaseSums(ctx context.Context, version, dest str
 		}
 		close(drained)
 	}()
-	err := ac.downloadFile(ctx, releaseDownloadURL(version, targetCoreSumsFile), dest, sink)
+	err := ac.downloadFileFromURL(ctx, releaseDownloadURL(version, targetCoreSumsFile), dest, sink)
 	close(sink)
 	<-drained
 	if err != nil {

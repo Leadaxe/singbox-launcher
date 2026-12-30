@@ -324,7 +324,7 @@ func FetchSubscriptionWithMetaFor(url string, id SourceIdentity) (*FetchResult, 
 		return result, fmt.Errorf("empty subscription body")
 	}
 	if int64(len(rawBody)) > MaxSubscriptionResponseSize {
-		return result, fmt.Errorf("subscription body exceeds %d bytes", MaxSubscriptionResponseSize)
+		return result, fmt.Errorf("the subscription is larger than %d MB, the limit of the launcher", MaxSubscriptionResponseSize>>20)
 	}
 	result.RawBody = rawBody
 	result.RawBodyBytes = int64(len(rawBody))

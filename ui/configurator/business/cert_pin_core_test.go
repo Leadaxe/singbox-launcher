@@ -33,7 +33,7 @@ func TestCertPinByCore(t *testing.T) {
 	}
 	prev := build.CoreVersionForTarget
 	defer func() { build.CoreVersionForTarget = prev }()
-	for version, knows := range map[string]bool{"1.14.12-lx.64": false, "": false, "1.15.0-lx.1-rc.17": true} {
+	for version, knows := range map[string]bool{"1.14.12-lx.64": false, "": false, "1.14.12-lx.65": true, "1.15.0-lx.1-rc.18": true} {
 		out, _, err := nodeflow.GateForCore("hysteria2", body, nodeflow.CoreInfo{Version: version})
 		if err != nil || strings.Contains(string(out), "certificate_sha256") != knows {
 			t.Errorf("%q, a build: %v %s", version, err, out)

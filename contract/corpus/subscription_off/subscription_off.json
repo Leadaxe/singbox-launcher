@@ -1,0 +1,261 @@
+{
+  "v": 1,
+  "cases": [
+    {
+      "name": "tailscale_new",
+      "comment": "Новый узел Tailscale приходит выключенным.",
+      "saved": null,
+      "fresh": {
+        "type": "tailscale",
+        "hostname": "a"
+      },
+      "enabled": false,
+      "warned": true
+    },
+    {
+      "name": "openconnect_new",
+      "comment": "Новый узел OpenConnect приходит выключенным.",
+      "saved": null,
+      "fresh": {
+        "type": "openconnect",
+        "server": "vpn.example.com",
+        "flavor": "anyconnect",
+        "username": "u",
+        "password": "p"
+      },
+      "enabled": false,
+      "warned": true
+    },
+    {
+      "name": "trojan_new",
+      "comment": "Прочие протоколы приходят включёнными.",
+      "saved": null,
+      "fresh": {
+        "type": "trojan",
+        "server": "a.example.com",
+        "server_port": 443,
+        "password": "p"
+      },
+      "enabled": true,
+      "warned": false
+    },
+    {
+      "name": "wireguard_new",
+      "comment": "WireGuard — тоже включённым.",
+      "saved": null,
+      "fresh": {
+        "type": "wireguard",
+        "address": [
+          "10.0.0.2/32"
+        ],
+        "private_key": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=",
+        "peers": [
+          {
+            "address": "a.example.com",
+            "port": 51820,
+            "public_key": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=",
+            "allowed_ips": [
+              "0.0.0.0/0"
+            ]
+          }
+        ]
+      },
+      "enabled": true,
+      "warned": false
+    },
+    {
+      "name": "tailscale_turned_on",
+      "comment": "Включённое человеком обновление не выключает.",
+      "saved": {
+        "enabled": true,
+        "body": {
+          "type": "tailscale",
+          "hostname": "a"
+        }
+      },
+      "fresh": {
+        "type": "tailscale",
+        "hostname": "b"
+      },
+      "enabled": true,
+      "warned": false
+    },
+    {
+      "name": "tailscale_left_off",
+      "comment": "Выключенный остаётся выключенным.",
+      "saved": {
+        "enabled": false,
+        "body": {
+          "type": "tailscale",
+          "hostname": "a"
+        }
+      },
+      "fresh": {
+        "type": "tailscale",
+        "hostname": "a"
+      },
+      "enabled": false,
+      "warned": true
+    },
+    {
+      "name": "kind_changed",
+      "comment": "Под прежним именем приехал Tailscale вместо Trojan: включали не его.",
+      "saved": {
+        "enabled": true,
+        "body": {
+          "type": "trojan",
+          "server": "a.example.com",
+          "server_port": 443,
+          "password": "p"
+        }
+      },
+      "fresh": {
+        "type": "tailscale",
+        "hostname": "a"
+      },
+      "enabled": false,
+      "warned": true
+    },
+    {
+      "name": "kind_changed_back",
+      "comment": "Вместо выключенного Tailscale приехал Trojan: выбор человека прежний.",
+      "saved": {
+        "enabled": false,
+        "body": {
+          "type": "tailscale",
+          "hostname": "a"
+        }
+      },
+      "fresh": {
+        "type": "trojan",
+        "server": "a.example.com",
+        "server_port": 443,
+        "password": "p"
+      },
+      "enabled": false,
+      "warned": false
+    },
+    {
+      "name": "tailscale_to_openconnect",
+      "comment": "Оба вида приходят выключенными, человек включал: остаётся включённым.",
+      "saved": {
+        "enabled": true,
+        "body": {
+          "type": "tailscale",
+          "hostname": "a"
+        }
+      },
+      "fresh": {
+        "type": "openconnect",
+        "server": "vpn.example.com",
+        "flavor": "anyconnect",
+        "username": "u",
+        "password": "p"
+      },
+      "enabled": true,
+      "warned": false
+    },
+    {
+      "name": "hop_tailscale_new",
+      "comment": "Звено цепочки — Tailscale: сервер приходит выключенным, звено в конфиг не идёт.",
+      "saved": null,
+      "fresh": {
+        "type": "trojan",
+        "server": "a.example.com",
+        "server_port": 443,
+        "password": "p"
+      },
+      "hop": {
+        "type": "tailscale",
+        "hostname": "a"
+      },
+      "enabled": false,
+      "hop_in_config": false,
+      "warned": true
+    },
+    {
+      "name": "hop_shadowsocks_new",
+      "comment": "Обычное звено: как раньше.",
+      "saved": null,
+      "fresh": {
+        "type": "trojan",
+        "server": "a.example.com",
+        "server_port": 443,
+        "password": "p"
+      },
+      "hop": {
+        "type": "shadowsocks",
+        "server": "s.example.com",
+        "server_port": 443,
+        "method": "aes-128-gcm",
+        "password": "p"
+      },
+      "enabled": true,
+      "hop_in_config": true,
+      "warned": false
+    },
+    {
+      "name": "hop_tailscale_turned_on",
+      "comment": "Человек включил сервер: звено идёт в конфиг вместе с ним.",
+      "saved": {
+        "enabled": true,
+        "body": {
+          "type": "trojan",
+          "server": "a.example.com",
+          "server_port": 443,
+          "password": "p"
+        },
+        "hop": {
+          "type": "tailscale",
+          "hostname": "a"
+        }
+      },
+      "fresh": {
+        "type": "trojan",
+        "server": "a.example.com",
+        "server_port": 443,
+        "password": "p"
+      },
+      "hop": {
+        "type": "tailscale",
+        "hostname": "a"
+      },
+      "enabled": true,
+      "hop_in_config": true,
+      "warned": false
+    },
+    {
+      "name": "hop_kind_changed",
+      "comment": "Прежнее звено сменилось на Tailscale: включали не его.",
+      "saved": {
+        "enabled": true,
+        "body": {
+          "type": "trojan",
+          "server": "a.example.com",
+          "server_port": 443,
+          "password": "p"
+        },
+        "hop": {
+          "type": "shadowsocks",
+          "server": "s.example.com",
+          "server_port": 443,
+          "method": "aes-128-gcm",
+          "password": "p"
+        }
+      },
+      "fresh": {
+        "type": "trojan",
+        "server": "a.example.com",
+        "server_port": 443,
+        "password": "p"
+      },
+      "hop": {
+        "type": "tailscale",
+        "hostname": "a"
+      },
+      "enabled": false,
+      "hop_in_config": false,
+      "warned": true
+    }
+  ]
+}

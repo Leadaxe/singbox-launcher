@@ -1666,7 +1666,7 @@ OpenConnectSubmitForm / OpenConnectSubmitBrowser / OpenConnectCancel
 `warp.RegisterViaHosts`: сначала каждый хост API как есть, затем второй круг с
 ClientHello, разбитым на две TLS-записи, для хостов, отказавших на стадии TLS;
 каждая попытка классифицируется как `DNS / TCP / TLS / HTTP / Response` собственным
-HTTP-транспортом (`diagTransport`). Кандидаты (по 10 на транспорт) проверяются по
+HTTP-транспортом (`diagTransport`). Кандидаты (по 15 на транспорт) проверяются по
 одному короткоживущим пользовательским ядром: `ProbeWARPCandidate` пишет конфиг только
 с узлом-кандидатом, `direct` и Clash API на loopback, запускает
 `sing-box -c … -D … run` (глобальные флаги до подкоманды, чтобы детектор macOS
@@ -1674,6 +1674,20 @@ HTTP-транспортом (`diagTransport`). Кандидаты (по 10 на 
 из `isSingBoxProcessRunning`), запрашивает `/proxies/{tag}/delay` и останавливает его.
 Победители ложатся в новую папку `WARP` с `replace = auto`
 (`business.AddWarpQuickStartNodes`).
+
+Затем `core/warp/quicknat64.go` ищет до трёх серверов с другой страной выхода,
+через публичные шлюзы NAT64 (`nat64` в `warp_endpoints.json`). `TraceWARP`
+поднимает одно ядро на всю цепочку узлов, связанных `detour` и
+`handshake_detour`, с HTTP-входом на loopback (случайный пароль) на каждый
+спрашиваемый узел и читает через него `cdn-cgi/trace`. Ссылки ставит
+`stateedit.ArrangeWarpFolder`. С сервером, который идёт через шлюз целиком, папка
+становится `replace = manual`: первым в ней стоит узел `kind: auto` «WARP auto» с
+остальными серверами, поэтому автовыбор такой сервер не берёт.
+
+**Адрес сервера WARP.** Читают и пишут его в теле `config.WarpServerOf` и
+`SetWarpServer`, из чего выбирать — `warp.ServerLists`, откуда сервер за шлюзом
+берёт IPv6 — `stateedit.Nat64HintOf`. Окно (`tabs/source_warp_server.go`) и Debug
+API пользуются всеми тремя.
 
 **Диагностика и счётчики правил** читают работающее ядро только по gRPC
 `StartedService` — локальный демон (`daemonProxyTransport`) и удалённые

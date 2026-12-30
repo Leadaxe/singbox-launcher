@@ -123,14 +123,17 @@ type Field struct {
 	Secret         bool            `json:"secret"`
 	Tristate       bool            `json:"tristate"`
 	AllOrNothing   bool            `json:"all_or_nothing"`
-	Managed        bool            `json:"managed"`
-	Deprecated     bool            `json:"deprecated"`
-	Skip           string          `json:"skip"`
-	Default        interface{}     `json:"default"`
-	OnInvalid      *OnInvalid      `json:"on_invalid"`
-	Advisory       []Advisory      `json:"advisory"`
-	DropAlways     bool            `json:"drop_always"`
-	Aliases        interface{}     `json:"aliases"`
+	// BoolAs — ядро принимает этот объект и коротко, одним true/false; здесь
+	// имя члена, который такое значение задаёт (контракт 1.1.303).
+	BoolAs     string      `json:"bool_as"`
+	Managed    bool        `json:"managed"`
+	Deprecated bool        `json:"deprecated"`
+	Skip       string      `json:"skip"`
+	Default    interface{} `json:"default"`
+	OnInvalid  *OnInvalid  `json:"on_invalid"`
+	Advisory   []Advisory  `json:"advisory"`
+	DropAlways bool        `json:"drop_always"`
+	Aliases    interface{} `json:"aliases"`
 
 	// Role — роль поля в узле (контракт 1.1.59): по ней общий код находит
 	// поле, не зная имени схемы. Только у поля верхнего уровня тела
@@ -211,11 +214,18 @@ type Field struct {
 	Conflicts   []Relation `json:"conflicts"`
 	Requires    []Relation `json:"requires"`
 
+	// OwnOnly — поле действует только у своего сервера; с узла подписки ключ
+	// снимается с кодом (контракт 1.1.296). Только у полей корня тела.
+	OwnOnly *OwnOnly `json:"own_only"`
+
 	// Гейты сборки.
-	MinCore  string `json:"min_core"`
-	Platform string `json:"platform"`
-	LxOnly   bool   `json:"lx_only"`
-	BuildTag string `json:"build_tag"`
+	MinCore string `json:"min_core"`
+	// ValueMinCore — у отдельного ЗНАЧЕНИЯ порог выше, чем у поля (контракт
+	// 1.1.304): ядру младше него такое значение не пишется, узел остаётся.
+	ValueMinCore []ValueMinCore `json:"value_min_core"`
+	Platform     string         `json:"platform"`
+	LxOnly       bool           `json:"lx_only"`
+	BuildTag     string         `json:"build_tag"`
 	// OnCoreUnsupported — что делать, когда заданное поле не по силам
 	// текущему ядру (его `build_tag`/`min_core` не выполнены), контракт
 	// 1.1.60. Без атрибута поле снимается полевым гейтом (min_core/platform),
@@ -646,6 +656,17 @@ func (c *Condition) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// ValueMinCore — см. Field.ValueMinCore.
+type ValueMinCore struct {
+	Value   interface{} `json:"value"`
+	MinCore string      `json:"min_core"`
+}
+
+// OwnOnly — см. Field.OwnOnly.
+type OwnOnly struct {
+	Code string `json:"code"`
+}
+
 // RequiredUnless — условия, снимающие обязательность отсутствующего поля
 // (контракт 1.1.110).
 //
@@ -714,6 +735,8 @@ type section struct {
 	MinCore           string             `json:"min_core"`
 	BuildTag          string             `json:"build_tag"`
 	OnCoreUnsupported *OnCoreUnsupported `json:"on_core_unsupported"`
+	// OffInSubscription — новый узел подписки приходит выключенным (1.1.298).
+	OffInSubscription bool `json:"off_in_subscription"`
 	// Levels — словарь уровней расширения протокола по возрастанию (подпись
 	// узла, контракт 1.1.60): поля и формы диапазона ссылаются на него
 	// атрибутом `level`.
@@ -821,6 +844,8 @@ type BodySchema struct {
 	MinCore           string
 	BuildTag          string
 	OnCoreUnsupported *OnCoreUnsupported
+	// OffInSubscription — см. section.
+	OffInSubscription bool
 	// Levels — словарь уровней расширения по возрастанию (см. section).
 	Levels []string
 	// Form — раскладка формы (см. section); nil — формы по реестру нет.

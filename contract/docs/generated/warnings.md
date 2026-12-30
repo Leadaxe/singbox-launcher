@@ -54,6 +54,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`ech_ignored`](#ech_ignored) · `info` — ECH from the link removed
 - [`field_conflict`](#field_conflict) · `warning` — Field {path} removed: conflicts with {with}
 - [`field_missing`](#field_missing) · `error` — Required field {field} is missing
+- [`field_own_server_only`](#field_own_server_only) · `warning` — Setting {path} works only in your own server
 - [`field_requires`](#field_requires) · `warning` — Field {path} removed: {requires} is missing
 - [`fields_order_invalid`](#fields_order_invalid) · `warning` — {a} is greater than {b}
 - [`flow_deprecated`](#flow_deprecated) · `info` — Obsolete flow removed
@@ -85,6 +86,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`obfs_object_flattened`](#obfs_object_flattened) · `info` — Obfuscation password taken from an object
 - [`obfs_password_missing`](#obfs_password_missing) · `warning` — Obfuscation removed: no password
 - [`obfs_unknown`](#obfs_unknown) · `warning` — Unknown obfuscation removed
+- [`off_by_default`](#off_by_default) · `warning` — Off by default: joins the provider's network
 - [`openconnect_core_unsupported`](#openconnect_core_unsupported) · `warning` — OpenConnect is unavailable in this core
 - [`openconnect_fingerprint_invalid`](#openconnect_fingerprint_invalid) · `warning` — OpenConnect: bogus certificate fingerprint dropped
 - [`openconnect_flavor_invalid`](#openconnect_flavor_invalid) · `warning` — OpenConnect: unknown gateway type {value}
@@ -171,6 +173,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`ws_early_data_converted`](#ws_early_data_converted) · `info` — WebSocket: early data converted
 - [`xhttp_mode_forced_packet_up`](#xhttp_mode_forced_packet_up) · `warning` — XHTTP mode set to packet-up
 - [`xhttp_param_reset`](#xhttp_param_reset) · `warning` — XHTTP: field {field} removed
+- [`xhttp_range_invalid`](#xhttp_range_invalid) · `warning` — XHTTP: value of {path} removed
 - [`xhttp_session_id_space`](#xhttp_session_id_space) · `warning` — XHTTP: session id settings rejected
 - [`xray_cert_chain_pin_unsupported`](#xray_cert_chain_pin_unsupported) · `warning` — TLS: fingerprint of the certificate chain is not checked
 - [`xray_domain_strategy_ignored`](#xray_domain_strategy_ignored) · `info` — WireGuard: address family preference not applied
@@ -504,11 +507,11 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 
 **TLS: this core does not check the certificate fingerprint**
 
-- **What happened:** The server is given with a fingerprint of its certificate, and only core 1.15 can check it. With a certificate of a public authority the server works here too, with its own (self-signed) one it does not connect. If the link allows any certificate, the server connects without any check.
-- **Why it happens:** Core 1.14 does not know tls.certificate_sha256 and refuses a config with it, so the build leaves it out.
+- **What happened:** The server is given with a fingerprint of its certificate, and this core cannot check it: 1.14.12-lx.65 and newer can. With a certificate of a public authority the server works here too, with its own (self-signed) one it does not connect. If the link allows any certificate, the server connects without any check.
+- **Why it happens:** A core older than 1.14.12-lx.65 does not know tls.certificate_sha256 and refuses a config with it, so the build leaves it out.
 - **What you can do:**
   - If the server connects, there is nothing to do.
-  - If it does not, choose core 1.15 in the list of versions of the core, or another server.
+  - If it does not, update the core or choose another server.
 
 **Where it comes from:**
 
@@ -1086,6 +1089,23 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`wireguard`](protocols/wireguard.md)
   - [`peers`](protocols/wireguard.md#body-peers) — required and missing → node dropped
   - [`peers.address`](protocols/wireguard.md#body-peers-address) — the value does not fit the field → node dropped
+
+<a id="field_own_server_only"></a>
+### field_own_server_only
+
+**severity:** `warning` · **params:** `path`
+
+**Setting {path} works only in your own server**
+
+- **What happened:** The subscription sets {path}. This setting concerns your device, so it is taken only from a server you added yourself. It was left out, the rest of the server is unchanged.
+- **Why it happens:** The provider of the subscription wrote this setting into the server.
+- **What you can do:**
+  - Nothing to do if the server works.
+  - If you need this setting, add the server as your own and set it there.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
 
 <a id="field_requires"></a>
 ### field_requires
@@ -1683,6 +1703,22 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 
 - [`hysteria2`](protocols/hysteria2.md)
   - [`obfs.type`](protocols/hysteria2.md#body-obfs-type) — the value does not fit the field → removed
+
+<a id="off_by_default"></a>
+### off_by_default
+
+**severity:** `warning`
+
+**Off by default: joins the provider's network**
+
+- **What happened:** A Tailscale or OpenConnect server connects this device to a private network run by the subscription's provider. Servers of this kind arrive turned off.
+- **Why it happens:** The server is of this kind itself or connects through one.
+- **What you can do:**
+  - Turn the server on with its switch if you trust the provider. Your choice is kept when the subscription updates.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
 
 <a id="openconnect_core_unsupported"></a>
 ### openconnect_core_unsupported
@@ -3313,6 +3349,25 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
   - [`xhttp.uplink_data_placement`](protocols/_transports.md#body-xhttp-uplink-data-placement) — the value does not fit the field → removed
   - [`xhttp.x_padding_method`](protocols/_transports.md#body-xhttp-x-padding-method) — the value does not fit the field → removed
   - [`xhttp.x_padding_placement`](protocols/_transports.md#body-xhttp-x-padding-placement) — the value does not fit the field → removed
+
+<a id="xhttp_range_invalid"></a>
+### xhttp_range_invalid
+
+**severity:** `warning` · **params:** `path`, `value`
+
+**XHTTP: value of {path} removed**
+
+- **What happened:** The value {value} at {path} is not a number or a min-max range, or it is larger than allowed. The field was removed: with such a value the core would not start or would take too much memory.
+- **Why it happens:** The entry of the subscription has a damaged or an unreasonably large value.
+- **What you can do:**
+  - Nothing to do if the node works: it runs with the core's default for that field.
+  - If it does not connect, ask the provider to fix the XHTTP settings in the subscription.
+
+**Where it comes from:**
+
+- [`transports`](protocols/_transports.md)
+  - [`xhttp.session_length`](protocols/_transports.md#body-xhttp-session-length) — the value does not fit the field → removed
+  - [`xhttp.x_padding_bytes`](protocols/_transports.md#body-xhttp-x-padding-bytes) — the value does not fit the field → removed
 
 <a id="xhttp_session_id_space"></a>
 ### xhttp_session_id_space

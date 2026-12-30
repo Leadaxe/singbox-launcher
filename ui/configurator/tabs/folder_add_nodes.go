@@ -253,6 +253,10 @@ func (f *folderAddNodes) applyInput(text, defaultTag string) {
 	if text == "" {
 		return
 	}
+	askAccess(f.win, text, func() { f.addInput(text, defaultTag) })
+}
+
+func (f *folderAddNodes) addInput(text, defaultTag string) {
 	m := f.ops.presenter.Model()
 	if m == nil {
 		return
@@ -302,7 +306,7 @@ func (f *folderAddNodes) addServer() {
 		if len(res.ConfigJSON) > 0 {
 			text = string(res.ConfigJSON)
 		}
-		f.applyInput(text, strings.TrimSpace(res.Label))
+		askAccessOfForm(f.win, res, func() { f.addInput(text, strings.TrimSpace(res.Label)) })
 	})
 }
 

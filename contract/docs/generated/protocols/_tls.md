@@ -101,7 +101,7 @@ These are repeated on the page of every scheme that carries a TLS block, togethe
   - Not supported by: `naive`
   - Conflicts with: `tls.certificate`
   - Conflicts with: `tls.certificate_path`
-  - Only written when: core ≥ `1.15.0-lx.1-rc.1`
+  - Only written when: core ≥ `1.14.12-lx.65`
 - <a id="body-certificate-public-key-sha256"></a>**`certificate_public_key_sha256`** — Pinned SHA-256 hashes of the server public key.
   - Type: string_array, format `base64`
   - If invalid: removed → [`type_invalid`](../warnings.md#type_invalid)

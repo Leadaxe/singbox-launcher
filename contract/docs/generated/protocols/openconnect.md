@@ -150,6 +150,12 @@ The node body itself — the sing-box JSON kept in the launcher state. The path 
   - Form: block `security`, shown when any of `tls.client_key_path`, `tls.client_key` is set
 - <a id="body-tls-other-keys"></a>**`tls.*`** — Other TLS keys pass through as written.
   - Other keys of this object pass through as written: no rules, no `unknown_key`; emitted here in alphabetical order. Not inherited by nested objects
+- <a id="body-csd"></a>**`csd`** — Host check of AnyConnect servers: settings of the wrapper.
+  - Type: object
+- <a id="body-hip"></a>**`hip`** — Host check of GlobalProtect servers: settings of the wrapper.
+  - Type: object
+- <a id="body-tncc"></a>**`tncc`** — Host check of Network Connect servers: settings of the wrapper.
+  - Type: object
 - <a id="body-detour"></a>**`detour`** — Tag of the outbound this connection is routed through.
   - Type: string, set by config build
 - <a id="body-bind-interface"></a>**`bind_interface`** — Network interface the connection is bound to.

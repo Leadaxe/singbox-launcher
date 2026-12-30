@@ -46,7 +46,7 @@ func (a *fakeAPI) Help() []Route {
 	return []Route{
 		r("GET", "/state/full", ClassRead), r("GET", "/backup/export", ClassRead), r("GET", "/logs", ClassRead),
 		r("GET", "/config/text", ClassRead), r("GET", "/cache.db", ClassRead),
-		r("POST", "/assistant/check-url", ClassRead), r("PATCH", "/state/servers", ClassChange),
+		r("POST", "/assistant/check-url", ClassRead), r("PATCH", "/state/servers", ClassChange), r("POST", "/state/servers", ClassChange),
 		r("DELETE", "/state/servers", ClassDangerous), r("POST", "/action/rebuild-config", ClassChange),
 		r("POST", "/state/unclassified", ""),
 	}

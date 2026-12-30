@@ -37,18 +37,18 @@ const (
 	outsideAdviceText    = "The VPN does not carry the launcher now: turn on “Enable TUN” in the Configurator settings."                                                                     // l10n-key
 	asksFirstText        = "Your own model will ask before every change. You can change this in the chat settings."                                                                          // l10n-key
 
-	bypassOnText   = "The assistant does everything below without asking. It still asks before deleting data, stopping the VPN or changing a remote machine."                                       // l10n-key
-	bypassOffText  = "The assistant does what is on below without asking. It asks in the chat about the rest."                                                                                      // l10n-key
-	compressText   = "The assistant will remember the main things: your task, the settings and the changes made. It will forget the details of earlier messages and may ask again."                 // l10n-key
-	undoAllText    = "The settings will return to how they were before the assistant's first change at %s. What you changed yourself after that will be undone too. The VPN may drop for a moment." // l10n-key
-	noRollbackText = "If the connection to the assistant is lost after this, the changes will not be undone automatically."                                                                         // l10n-key
+	bypassOnText   = "The assistant does everything below without asking. It still asks before deleting data, stopping the VPN, changing a remote machine, sending a key to a new address or adding a server that opens this computer to others." // l10n-key
+	bypassOffText  = "The assistant does what is on below without asking. It asks in the chat about the rest."                                                                                                                                    // l10n-key
+	compressText   = "The assistant will remember the main things: your task, the settings and the changes made. It will forget the details of earlier messages and may ask again."                                                               // l10n-key
+	undoAllText    = "The settings will return to how they were before the assistant's first change at %s. What you changed yourself after that will be undone too. The VPN may drop for a moment."                                               // l10n-key
+	noRollbackText = "If the connection to the assistant is lost after this, the changes will not be undone automatically."                                                                                                                       // l10n-key
 
 	supportIDText = "Your ID in the chat. If something is wrong, send it to the developer to find your conversations." // l10n-key
 
 	resumedText = "Reading was interrupted when the app closed. It goes on now." // l10n-key
 
-	emptyBypassText = "The assistant reads your settings and makes the changes itself. It asks before deleting data." // l10n-key
-	emptyAskText    = "The assistant asks before what you have not allowed in the chat settings."                     // l10n-key
+	emptyBypassText = "The assistant reads your settings and makes the changes itself. It asks before dangerous actions, such as deleting data." // l10n-key
+	emptyAskText    = "The assistant asks before what you have not allowed in the chat settings."                                                // l10n-key
 )
 
 func levelName(l chatcore.Level) string {

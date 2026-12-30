@@ -1,0 +1,2 @@
+# Граница 1024 ещё годится.
+{"outbounds": [{"type": "vless", "tag": "n", "server": "example-5.com", "server_port": 443, "uuid": "00000000-0000-4000-8000-000000000591", "transport": {"type": "xhttp", "path": "/x", "mode": "stream-one", "session_table": "Base62", "session_length": "8-1024"}}]}

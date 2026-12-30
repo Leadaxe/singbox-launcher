@@ -27,12 +27,46 @@ type HandshakeVerdict struct {
 	// препятствий нет.
 	Conflict string
 	// Warmup — перед переходом на прямую линию ядро проводит на ней полное
-	// рукопожатие (handshake_detour_warmup, контракт 1.1.277): включено, пока в теле
-	// не false. WarmupMinCore — с какого ядра; WarmupOldCore — ядро старше или
-	// неизвестно: узел работает, но настройка до него не доходит.
-	Warmup        bool
-	WarmupMinCore string
-	WarmupOldCore bool
+	// рукопожатие (handshake_detour_warmup, контракт 1.1.304), положение настройки.
+	// WarmupMinCore — с какого ядра она есть; WarmupOldCore — ядро старше или
+	// неизвестно: узел работает, но настройка до него не доходит. WarmupAlways* —
+	// то же для WarmupAlways: ему нужно ядро новее.
+	Warmup              WarmupMode
+	WarmupMinCore       string
+	WarmupOldCore       bool
+	WarmupAlwaysMinCore string
+	WarmupAlwaysOldCore bool
+}
+
+// WarmupMode — положение прогрева прямой линии.
+type WarmupMode string
+
+const (
+	WarmupAuto   WarmupMode = "auto"   // с прогревом и без него по очереди; ключа нет
+	WarmupAlways WarmupMode = "always" // true
+	WarmupNever  WarmupMode = "never"  // false
+)
+
+// SetWarmup пишет положение прогрева в тело узла.
+func SetWarmup(body map[string]interface{}, mode WarmupMode) {
+	switch mode {
+	case WarmupAlways:
+		body[HandshakeWarmupField] = true
+	case WarmupNever:
+		body[HandshakeWarmupField] = false
+	default:
+		delete(body, HandshakeWarmupField)
+	}
+}
+
+func warmupOf(body map[string]interface{}) WarmupMode {
+	switch body[HandshakeWarmupField] {
+	case true:
+		return WarmupAlways
+	case false:
+		return WarmupNever
+	}
+	return WarmupAuto
 }
 
 // HandshakeWarmupField — ключ тела узла, см. HandshakeVerdict.Warmup.
@@ -60,8 +94,13 @@ func JudgeHandshake(raw []byte, detour bool, coreVersion string) HandshakeVerdic
 	coreVersion = strings.TrimSpace(coreVersion)
 	v.OldCore = coreVersion == "" || !nodeflow.CoreAtLeast(coreVersion, field.MinCore)
 	if f, ok := reg.Field(scheme, HandshakeWarmupField); ok {
-		v.Warmup, v.WarmupMinCore = body[HandshakeWarmupField] != false, f.MinCore
-		v.WarmupOldCore = coreVersion == "" || !nodeflow.CoreAtLeast(coreVersion, f.MinCore)
+		reached := nodeflow.CoreReached(coreVersion)
+		v.Warmup, v.WarmupMinCore, v.WarmupOldCore = warmupOf(body), f.MinCore, !reached(f.MinCore)
+		for _, r := range f.ValueMinCore {
+			if r.Value == true {
+				v.WarmupAlwaysMinCore, v.WarmupAlwaysOldCore = r.MinCore, !reached(r.MinCore)
+			}
+		}
 	}
 	delete(body, buildDetourField) // о нём говорит Detour
 	body[buildHandshakeDetourField] = "-"
@@ -72,6 +111,12 @@ func JudgeHandshake(raw []byte, detour bool, coreVersion string) HandshakeVerdic
 		}
 	}
 	return v
+}
+
+// HandshakeKnownToCore — умеет ли ядро coreVersion открывать WARP по MASQUE через
+// другой сервер; версия неизвестна — нет.
+func HandshakeKnownToCore(coreVersion string) bool {
+	return !JudgeHandshake([]byte(`{"type":"masque"}`), false, coreVersion).OldCore
 }
 
 // HandshakeUnfit — корневые теги, через которые туннель не открыть

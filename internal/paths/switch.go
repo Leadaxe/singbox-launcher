@@ -184,7 +184,7 @@ func SwitchToSystem(l Layout, target Layout) (SwitchReport, error) {
 	if exists(stateFile(rep.To)) && !exists(stateFile(rep.From)) {
 		return rep, ErrTargetHasData
 	}
-	if err := os.MkdirAll(string(target.Data), 0o755); err != nil {
+	if err := os.MkdirAll(string(target.Data), 0o700); err != nil {
 		return rep, fmt.Errorf("create %s: %w", target.Data, err)
 	}
 	if exists(rep.From) {

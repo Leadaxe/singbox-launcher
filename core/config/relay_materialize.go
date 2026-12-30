@@ -138,6 +138,7 @@ func relayNodesFromEntry(
 			Detour:   detour,
 			Warnings: warns[i],
 		})
+		state.DropOwnOnlyFields(&out[i])
 	}
 	return out, &state.NodeLink{FolderID: subID, Tag: tags[0]}
 }

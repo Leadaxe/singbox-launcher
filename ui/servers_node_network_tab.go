@@ -334,7 +334,7 @@ func buildTailscaleNetwork(cmd tailscaleCommands, win fyne.Window, box *fyne.Con
 	stateText := widget.NewLabel(word)
 	stateText.Truncation = fyne.TextTruncateEllipsis
 	buttons := container.NewHBox()
-	if st.BackendState == services.TailscaleStateNeedsLogin && strings.TrimSpace(st.AuthURL) != "" {
+	if st.BackendState == services.TailscaleStateNeedsLogin && openConnectWebURL(st.AuthURL) {
 		url := st.AuthURL
 		b := widget.NewButton(locale.T("Sign in"), func() {
 			if err := platform.OpenURL(url); err != nil {

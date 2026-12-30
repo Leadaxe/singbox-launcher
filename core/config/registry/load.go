@@ -191,6 +191,7 @@ func resolveSection(scheme string, sec *section, subs map[string]*section) (*Bod
 		MinCore:           sec.MinCore,
 		BuildTag:          sec.BuildTag,
 		OnCoreUnsupported: sec.OnCoreUnsupported,
+		OffInSubscription: sec.OffInSubscription,
 		Levels:            sec.Levels,
 		Form:              sec.Form,
 		ExitCapableWhen:   sec.ExitCapableWhen,

@@ -14,7 +14,7 @@
     },
     "on": {
       "type": "masque-client",
-      "handshake_detour_warmup": true
+      "handshake_detour_warmup": null
     },
     "unset": {
       "type": "masque-client",

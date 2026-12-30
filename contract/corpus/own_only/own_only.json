@@ -1,0 +1,264 @@
+{
+  "v": 1,
+  "cases": [
+    {
+      "name": "tailscale_subscription",
+      "comment": "Узел подписки: три настройки сняты, остальное прежнее.",
+      "from_subscription": true,
+      "body": {
+        "type": "tailscale",
+        "accept_routes": true,
+        "state_directory": "/srv/state",
+        "ssh_server": {
+          "enabled": true
+        },
+        "taildrop_directory": "/srv/files"
+      },
+      "expect": {
+        "body": {
+          "type": "tailscale",
+          "accept_routes": true
+        },
+        "warnings": [
+          {
+            "code": "field_own_server_only",
+            "path": "state_directory"
+          },
+          {
+            "code": "field_own_server_only",
+            "path": "ssh_server"
+          },
+          {
+            "code": "field_own_server_only",
+            "path": "taildrop_directory"
+          }
+        ]
+      }
+    },
+    {
+      "name": "tailscale_own",
+      "comment": "Свой сервер: ничего не снимается.",
+      "from_subscription": false,
+      "body": {
+        "type": "tailscale",
+        "accept_routes": true,
+        "state_directory": "/srv/state",
+        "ssh_server": {
+          "enabled": true
+        },
+        "taildrop_directory": "/srv/files"
+      },
+      "expect": {
+        "body": {
+          "type": "tailscale",
+          "accept_routes": true,
+          "state_directory": "/srv/state",
+          "ssh_server": {
+            "enabled": true
+          },
+          "taildrop_directory": "/srv/files"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "name": "tailscale_subscription_short",
+      "comment": "Короткая запись ssh_server: true снимается так же.",
+      "from_subscription": true,
+      "body": {
+        "type": "tailscale",
+        "accept_routes": true,
+        "ssh_server": true
+      },
+      "expect": {
+        "body": {
+          "type": "tailscale",
+          "accept_routes": true
+        },
+        "warnings": [
+          {
+            "code": "field_own_server_only",
+            "path": "ssh_server"
+          }
+        ]
+      }
+    },
+    {
+      "name": "tailscale_own_short",
+      "comment": "Свой сервер: короткая запись остаётся, кода нет.",
+      "from_subscription": false,
+      "body": {
+        "type": "tailscale",
+        "ssh_server": true
+      },
+      "expect": {
+        "body": {
+          "type": "tailscale",
+          "ssh_server": true
+        },
+        "warnings": []
+      }
+    },
+    {
+      "name": "tailscale_subscription_clean",
+      "comment": "Снимать нечего: тело и коды прежние.",
+      "from_subscription": true,
+      "body": {
+        "type": "tailscale",
+        "accept_routes": true
+      },
+      "expect": {
+        "body": {
+          "type": "tailscale",
+          "accept_routes": true
+        },
+        "warnings": []
+      }
+    },
+    {
+      "name": "openconnect_subscription",
+      "comment": "Сняты csd, hip, tncc; прочие сквозные ключи остаются.",
+      "from_subscription": true,
+      "body": {
+        "type": "openconnect",
+        "server": "vpn.example.com",
+        "flavor": "anyconnect",
+        "username": "u",
+        "password": "p",
+        "csd": {
+          "wrapper_path": "/opt/a"
+        },
+        "hip": {
+          "wrapper_path": "/opt/b"
+        },
+        "tncc": {
+          "wrapper_path": "/opt/c"
+        },
+        "reported_os": "win"
+      },
+      "expect": {
+        "body": {
+          "type": "openconnect",
+          "server": "vpn.example.com",
+          "flavor": "anyconnect",
+          "username": "u",
+          "password": "p",
+          "reported_os": "win"
+        },
+        "warnings": [
+          {
+            "code": "field_own_server_only",
+            "path": "csd"
+          },
+          {
+            "code": "field_own_server_only",
+            "path": "hip"
+          },
+          {
+            "code": "field_own_server_only",
+            "path": "tncc"
+          }
+        ]
+      }
+    },
+    {
+      "name": "openconnect_own",
+      "comment": "Свой сервер: ничего не снимается.",
+      "from_subscription": false,
+      "body": {
+        "type": "openconnect",
+        "server": "vpn.example.com",
+        "flavor": "anyconnect",
+        "username": "u",
+        "password": "p",
+        "csd": {
+          "wrapper_path": "/opt/a"
+        },
+        "hip": {
+          "wrapper_path": "/opt/b"
+        },
+        "tncc": {
+          "wrapper_path": "/opt/c"
+        },
+        "reported_os": "win"
+      },
+      "expect": {
+        "body": {
+          "type": "openconnect",
+          "server": "vpn.example.com",
+          "flavor": "anyconnect",
+          "username": "u",
+          "password": "p",
+          "csd": {
+            "wrapper_path": "/opt/a"
+          },
+          "hip": {
+            "wrapper_path": "/opt/b"
+          },
+          "tncc": {
+            "wrapper_path": "/opt/c"
+          },
+          "reported_os": "win"
+        },
+        "warnings": []
+      }
+    },
+    {
+      "name": "openconnect_key_case",
+      "comment": "Имя ключа в другом регистре — тот же ключ: ядро читает его без учёта регистра.",
+      "from_subscription": true,
+      "body": {
+        "type": "openconnect",
+        "server": "vpn.example.com",
+        "flavor": "anyconnect",
+        "username": "u",
+        "password": "p",
+        "CSD": {
+          "wrapper_path": "/opt/a"
+        },
+        "Hip": {
+          "wrapper_path": "/opt/b"
+        }
+      },
+      "expect": {
+        "body": {
+          "type": "openconnect",
+          "server": "vpn.example.com",
+          "flavor": "anyconnect",
+          "username": "u",
+          "password": "p"
+        },
+        "warnings": [
+          {
+            "code": "field_own_server_only",
+            "path": "csd"
+          },
+          {
+            "code": "field_own_server_only",
+            "path": "hip"
+          }
+        ]
+      }
+    },
+    {
+      "name": "other_scheme",
+      "comment": "У других протоколов таких полей нет.",
+      "from_subscription": true,
+      "body": {
+        "type": "trojan",
+        "server": "a.example.com",
+        "server_port": 443,
+        "password": "p"
+      },
+      "expect": {
+        "body": {
+          "type": "trojan",
+          "server": "a.example.com",
+          "server_port": 443,
+          "password": "p"
+        },
+        "warnings": []
+      }
+    }
+  ]
+}

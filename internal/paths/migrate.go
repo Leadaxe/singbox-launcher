@@ -59,7 +59,7 @@ func MigrateLegacyData(l Layout, log func(format string, args ...interface{})) (
 		return res, nil
 	}
 
-	if err := os.MkdirAll(string(l.Data), 0o755); err != nil {
+	if err := os.MkdirAll(string(l.Data), 0o700); err != nil {
 		return res, fmt.Errorf("migration: create %s: %w", l.Data, err)
 	}
 	release, busy, err := acquireMigrationLock(l.Data)

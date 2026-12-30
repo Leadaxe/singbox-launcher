@@ -113,7 +113,7 @@ The node body itself — the sing-box JSON kept in the launcher state. The path 
   - Type: int, `0–…`
   - If invalid: removed → [`type_invalid`](../warnings.md#type_invalid)
 - <a id="body-udp-over-tcp"></a>**`udp_over_tcp`** — UDP-over-TCP settings.
-  - Type: object
+  - Type: object, or true/false for `enabled`
 - <a id="body-udp-over-tcp-enabled"></a>**`udp_over_tcp.enabled`** — Tunnel UDP over the TCP connection.
   - Type: bool
   - Default: `false`
@@ -185,7 +185,7 @@ The node body itself — the sing-box JSON kept in the launcher state. The path 
   - Not applicable to `naive`: removed → [`tls_field_unsupported_naive`](../warnings.md#tls_field_unsupported_naive)
   - Conflicts with: `tls.certificate`
   - Conflicts with: `tls.certificate_path`
-  - Only written when: core ≥ `1.15.0-lx.1-rc.1`
+  - Only written when: core ≥ `1.14.12-lx.65`
 - <a id="body-tls-certificate-public-key-sha256"></a>**`tls.certificate_public_key_sha256`** — Pinned SHA-256 hashes of the server public key.
   - Type: string_array, format `base64`
   - Not applicable to `naive`: removed → [`tls_field_unsupported_naive`](../warnings.md#tls_field_unsupported_naive)

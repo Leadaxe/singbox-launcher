@@ -758,6 +758,9 @@ func bodyType(f *registry.Field) string {
 	if f.Managed {
 		typ += ", set by config build"
 	}
+	if f.BoolAs != "" {
+		typ += ", or true/false for `" + f.BoolAs + "`"
+	}
 	if f.AllOrNothing {
 		// Формулировка описывает ПОВЕДЕНИЕ ЯДРА, а не действие конвейера:
 		// дефолты соседей не дописываются, частичная секция едет как есть
@@ -824,6 +827,9 @@ func bodyGate(f *registry.Field) string {
 	var parts []string
 	if f.MinCore != "" {
 		parts = append(parts, "core ≥ "+code(f.MinCore))
+	}
+	for _, r := range f.ValueMinCore {
+		parts = append(parts, code(fmt.Sprint(r.Value))+" needs core ≥ "+code(r.MinCore))
 	}
 	if f.LxOnly {
 		parts = append(parts, "lx fork only")

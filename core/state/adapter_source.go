@@ -114,6 +114,7 @@ func (s *Source) canonicalProjection() *configtypes.CanonicalSource {
 			cs.TagPostfix = s.TagPolicy.Postfix
 		}
 		cs.Nodes = make([]configtypes.CanonicalNode, 0, len(s.Nodes))
+		idle := idleServiceHops(s.Nodes)
 		for i := range s.Nodes {
 			// Неразобранная запись (kind=unsupported) в сборочную форму не
 			// едет ВООБЩЕ — SPEC 116 W11. Пропуск ровно здесь, ДО тег-машины:
@@ -127,6 +128,10 @@ func (s *Source) canonicalProjection() *configtypes.CanonicalSource {
 				continue
 			}
 			cn := canonicalNodeProjection(&s.Nodes[i])
+			cn.Enabled = cn.Enabled && !idle[i]
+			if fromSubscription(s.Kind, &s.Nodes[i]) {
+				cn.Body = bodyWithoutOwnOnly(cn.Body)
+			}
 			// У узла подписки записи нет — её поля всегда ложь (D-134).
 			if s.Kind == SourceKindSubscription {
 				cn.Record = configtypes.NodeRecordFlags{}
@@ -144,6 +149,9 @@ func (s *Source) canonicalProjection() *configtypes.CanonicalSource {
 			return nil
 		}
 		n := canonicalNodeProjection(&s.Node)
+		if fromSubscription(s.Kind, &s.Node) {
+			n.Body = bodyWithoutOwnOnly(n.Body)
+		}
 		n.Authored = s.Node.Authored()
 		// Тег корневого узла — тот, под которым его знает конфиг.
 		n.Tag = s.NodeTagOrLabel()

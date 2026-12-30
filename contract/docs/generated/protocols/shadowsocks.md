@@ -105,7 +105,7 @@ The node body itself — the sing-box JSON kept in the launcher state. The path 
   - Type: listable_string, `tcp`, `udp`, normalized: `trim_lower`
   - If invalid: removed → [`type_invalid`](../warnings.md#type_invalid)
 - <a id="body-udp-over-tcp"></a>**`udp_over_tcp`** — UDP-over-TCP settings.
-  - Type: object
+  - Type: object, or true/false for `enabled`
 - <a id="body-udp-over-tcp-enabled"></a>**`udp_over_tcp.enabled`** — Tunnel UDP over the TCP connection.
   - Type: bool
   - Default: `false`

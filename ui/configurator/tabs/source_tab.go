@@ -35,6 +35,7 @@ import (
 	"singbox-launcher/core/lxboxlink"
 	corestate "singbox-launcher/core/state"
 	"singbox-launcher/core/stateedit"
+	"singbox-launcher/core/warp"
 	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/icons"
@@ -141,14 +142,7 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 		guiState.SourceURLEntry.SetText("")
 		guiState.SourceURLsProgrammatic = false
 	}
-	addSourcesTo = func(folderID, text, defaultTag, fieldText string) {
-		// Ссылка lxbox:// (SPEC 220): сначала окно с тем, что она несёт.
-		if lxboxlink.Is(text) {
-			openPastedLink(guiState, text, func(content string) {
-				addSourcesTo(folderID, content, defaultTag, fieldText)
-			})
-			return
-		}
+	addNow := func(folderID, text, defaultTag, fieldText string) {
 		presenter.MergeGUIToModel()
 		if folderID != "" {
 			// Заход 2: в режиме ПОДПИСКИ Add выключен целиком (поле, кнопка и
@@ -170,6 +164,16 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 		}
 		// Clear the URL field after adding so the user can enter the next URL
 		clearAddField(fieldText)
+	}
+	addSourcesTo = func(folderID, text, defaultTag, fieldText string) {
+		// Ссылка lxbox:// (SPEC 220): сначала окно с тем, что она несёт.
+		if lxboxlink.Is(text) {
+			openPastedLink(guiState, text, func(content string) {
+				addNow(folderID, content, defaultTag, fieldText)
+			})
+			return
+		}
+		askAccess(guiState.Window, text, func() { addNow(folderID, text, defaultTag, fieldText) })
 	}
 
 	// Add при пустом поле открывает форму «Add server»: вставлять нечего,
@@ -258,13 +262,13 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 	// SPEC 191: вкладка Auto мастера — быстрый старт. Узлы ложатся в новую
 	// папку WARP корня; в режиме папки быстрого старта нет (он заводит свою
 	// папку, а не наполняет открытую).
-	warpQuickAdd := func(folderID string, uris []string) (string, error) {
+	warpQuickAdd := func(folderID string, nodes []warp.QuickNode) (string, []string, error) {
 		presenter.MergeGUIToModel()
-		id, err := wizardbusiness.AddWarpQuickStartNodes(presenter.Model(), folderID, uris)
+		id, tags, err := wizardbusiness.AddWarpQuickStartNodes(presenter.Model(), folderID, nodes)
 		if err == nil {
 			presenter.SourcesChanged(wizardpresentation.SourcesChange{})
 		}
-		return id, err
+		return id, tags, err
 	}
 	addWarpAction := func() {
 		var quick wizarddialogs.WarpQuickStartAddFunc
@@ -280,7 +284,7 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 	// подсмотреть. Форма собирает вход и отдаёт в тот же путь Add; вручную
 	// отредактированный JSON идёт своей веткой, чтобы сохраниться побайтово.
 	addServerAction = func() {
-		wizarddialogs.ShowAddServerDialog(presenter, nil, func(res wizarddialogs.AddServerResult) {
+		addFromForm := func(res wizarddialogs.AddServerResult) {
 			presenter.MergeGUIToModel()
 			// SPEC 116 W13: в режиме папки оба исхода формы едут в ПАПКУ, и
 			// оба одним путём — ядром разбора (carveSingboxJSON узнаёт
@@ -322,6 +326,9 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 			}
 
 			presenter.SourcesChanged(wizardpresentation.SourcesChange{})
+		}
+		wizarddialogs.ShowAddServerDialog(presenter, nil, func(res wizarddialogs.AddServerResult) {
+			askAccessOfForm(guiState.Window, res, func() { addFromForm(res) })
 		})
 	}
 

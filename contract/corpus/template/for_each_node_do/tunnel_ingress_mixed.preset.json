@@ -1,5 +1,5 @@
 {
-  "_comment": "SPEC 170, контракт 1.1.126, D-134; форма и Tailscale — 1.1.129, D-136: пресет tunnel-ingress (тело из TEMPLATE_LANG §6.5.2) по узлам с полями записи allow_*, настройки по умолчанию (closed_out = reject, allowed_out = direct-out, gateway_out = proxy-out). wg-home без галок — только reject и DNS-reject; oc-work allow_local+allow_lan — loopback и private в allowed_out, DNS закрыт (нет allow_gateway); wg-exit allow_gateway — в gateway_out, DNS открыт; ts (tailscale) с allow_gateway — #filter его не берёт: пиров tailnet ограничивают ACL Tailscale и фильтр control-plane, поля allow_* у него не читаются; v1 (vless) не туннель — #filter его не берёт, его allow_lan ничего не открывает. closed_out = reject превращается в action: reject (сентинел переменной outbound).",
+  "_comment": "1.1.297: MASQUE обеих форм закрыт, как и прочие туннели. SPEC 170, контракт 1.1.126, D-134; форма и Tailscale — 1.1.129, D-136: пресет tunnel-ingress (тело из TEMPLATE_LANG §6.5.2) по узлам с полями записи allow_*, настройки по умолчанию (closed_out = reject, allowed_out = direct-out, gateway_out = proxy-out). wg-home без галок — только reject и DNS-reject; oc-work allow_local+allow_lan — loopback и private в allowed_out, DNS закрыт (нет allow_gateway); wg-exit allow_gateway — в gateway_out, DNS открыт; ts (tailscale) с allow_gateway — #filter его не берёт: пиров tailnet ограничивают ACL Tailscale и фильтр control-plane, поля allow_* у него не читаются; v1 (vless) не туннель — #filter его не берёт, его allow_lan ничего не открывает. closed_out = reject превращается в action: reject (сентинел переменной outbound).",
   "preset": {
     "for_each_node_do": {
       "#filter": {
@@ -7,7 +7,9 @@
           "#in": [
             "wireguard",
             "openvpn-client",
-            "openconnect"
+            "openconnect",
+            "masque",
+            "masque-client"
           ]
         }
       },
@@ -238,6 +240,25 @@
             ]
           }
         ]
+      }
+    },
+    {
+      "tag": "warp",
+      "body": {
+        "type": "masque",
+        "tag": "warp",
+        "server": "162.159.198.2",
+        "server_port": 443
+      }
+    },
+    {
+      "tag": "mq",
+      "allow_local": true,
+      "body": {
+        "type": "masque-client",
+        "tag": "mq",
+        "server": "mq.example.com",
+        "server_port": 443
       }
     },
     {

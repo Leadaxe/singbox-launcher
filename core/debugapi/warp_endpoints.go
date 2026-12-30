@@ -19,10 +19,13 @@ import (
 	"sync"
 	"time"
 
+	"singbox-launcher/core/build"
+	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/registry"
 	"singbox-launcher/core/state"
 	"singbox-launcher/core/stateedit"
 	"singbox-launcher/core/warp"
+	"singbox-launcher/internal/platform"
 )
 
 const (
@@ -37,6 +40,10 @@ const (
 type WarpAPI struct {
 	// Probe проверяет узел по ссылке временным ядром, как окно.
 	Probe func(ctx context.Context, uri string) (time.Duration, error)
+	// Trace — страна на выходе узлов, которые идут друг через друга, тем же ядром.
+	Trace warp.TraceFunc
+	// NoHandshake — ядро, которым проверяют, не умеет открывать WARP через другой сервер.
+	NoHandshake func() bool
 }
 
 // EnableWarp подключает получение WARP.
@@ -78,6 +85,7 @@ func (s *Server) warpRows() []struct {
 		handle                       stateHandler
 	}{
 		{"POST", "/warp", ClassChange, "Get one WARP server with your own parameters (WireGuard or MASQUE)", s.warpManual},
+		{"GET", "/warp/servers", ClassRead, "Servers, NAT64 gateways and ports a WARP server may use", s.warpServers},
 		{"GET", "/warp/quick", ClassRead, "The last WARP quick start: progress or result", s.warpQuickGet},
 		{"POST", "/warp/quick", ClassChange, "WARP quick start: register, test, keep what answers (?wait=)", s.warpQuickRun},
 		{"POST", "/warp/quick/stop", ClassChange, "Stop the WARP quick start, nothing is added", s.warpQuickStop},
@@ -315,7 +323,7 @@ func (req *warpManualReq) wireguard() (warp.RegisterOptions, error) {
 // masque — параметры узла MASQUE; пустой SNI — первое имя для страны (warp.DefaultMasqueSNI).
 func (req *warpManualReq) masque() (opts warp.MasqueOptions, err error) {
 	for field, sent := range map[string]bool{
-		"licenseKey": req.LicenseKey != nil, "endpoint": req.Endpoint != nil, "obfuscate": req.Obfuscate != nil,
+		"licenseKey": req.LicenseKey != nil, "obfuscate": req.Obfuscate != nil,
 		"preset": req.Preset != nil, "quicParams": req.QuicParams != nil,
 	} {
 		if sent {
@@ -323,6 +331,10 @@ func (req *warpManualReq) masque() (opts warp.MasqueOptions, err error) {
 		}
 	}
 	opts.SNI, opts.IdleTimeout, opts.KeepAlive = warpText(req.SNI), warpText(req.Idle), warpText(req.KeepAlive)
+	opts.Endpoint = warpText(req.Endpoint)
+	if _, _, err := warp.MasqueEndpoint(opts.Endpoint); err != nil {
+		return opts, warpRefuse("endpoint", "endpoint must be host or host:port with a port from 1 to 65535, for example 162.159.198.2:443; without a port it is 443")
+	}
 	if opts.VHTTP, err = warpEnum("vhttp", req.VHTTP, "masque", "vhttp", warp.DefaultVHTTP()); err != nil {
 		return opts, err
 	}
@@ -514,9 +526,14 @@ func (s *Server) startWarpQuick(acc stateAccess, transports map[warp.Transport]b
 	s.warp.mu.Lock()
 	defer s.warp.mu.Unlock()
 	folderID := ""
+	var previous *warp.QuickStart
 	if retry {
 		folderID = s.warp.folders[acc.owner]
+		if last := s.warp.runs[acc.owner]; last != nil {
+			previous = last.q
+		}
 	}
+	noHandshake := s.warp.api.NoHandshake
 	wrote := false
 	accounts := s.warpAccounts(acc)
 	saveWG, saveMasque := accounts.SaveWG, accounts.SaveMasque
@@ -526,19 +543,34 @@ func (s *Server) startWarpQuick(acc stateAccess, transports map[warp.Transport]b
 		Accounts:   accounts,
 		VPNRunning: s.facade.IsRunning,
 		Probe:      s.warp.api.Probe,
-		Add: func(uris []string) error {
+		Trace:      s.warp.api.Trace,
+		OldCore: func() warp.QuickMiss {
+			switch {
+			case noHandshake != nil && noHandshake():
+				return warp.MissOldCore
+			case s.oldForHandshake(acc):
+				return warp.MissOldMachine
+			}
+			return ""
+		},
+		Previous: previous,
+		Placed: func(tag string) bool {
+			st, err := acc.load()
+			return err == nil && stateedit.WarpNodePlaced(st.Sources, folderID, tag)
+		},
+		Add: func(nodes []warp.QuickNode) (tags []string, err error) {
 			var folder stateedit.FolderView
 			var added []stateedit.AddedServer
 			if err := s.saveWarp(acc, func(st *state.State) (err error) {
-				folder, added, err = stateedit.AddWarpServers(st, s.editTemplate(), folderID, uris)
+				folder, added, tags, err = stateedit.AddWarpServers(st, s.editTemplate(), folderID, nodes)
 				return err
 			}); err != nil {
-				return err
+				return nil, err
 			}
 			run.mu.Lock()
 			defer run.mu.Unlock()
 			run.folder, run.added = &folder, added
-			return nil
+			return tags, nil
 		},
 	})
 	if s.warp.runs == nil {
@@ -587,7 +619,7 @@ func (s *Server) warpQuickGet(w http.ResponseWriter, r *http.Request, acc stateA
 	}
 	run := s.lastWarpRun(acc)
 	if run == nil {
-		writeJSON(w, http.StatusOK, map[string]any{"running": false, "outcome": nil, "steps": []any{}, "transports": []any{}})
+		writeJSON(w, http.StatusOK, map[string]any{"running": false, "outcome": nil, "steps": []any{}, "transports": []any{}, "nat64": []any{}})
 		return
 	}
 	writeJSON(w, http.StatusOK, run.json())
@@ -619,6 +651,7 @@ var warpStepLabels = map[string]string{
 	warp.StepRegisterWG:     "Registering WireGuard account",
 	warp.StepRegisterMasque: "Registering MASQUE account",
 	warp.StepTest:           "Testing candidates",
+	warp.StepNat64:          "Testing NAT64 gateways",
 	warp.StepAdd:            "Adding servers",
 }
 
@@ -665,7 +698,11 @@ func (run *warpRun) json() map[string]any {
 		}
 		steps = append(steps, row)
 	}
-	transports, next := make([]map[string]any, 0, len(st.Transports)), 0
+	types := map[string]string{}
+	for _, a := range run.added {
+		types[a.Tag] = a.Type
+	}
+	transports := make([]map[string]any, 0, len(st.Transports))
 	for _, tr := range st.Transports {
 		tested := make([]map[string]any, 0, len(tr.Tested))
 		for _, p := range tr.Tested {
@@ -680,15 +717,14 @@ func (run *warpRun) json() map[string]any {
 		row := map[string]any{"name": strings.ToLower(string(tr.Transport)), "registered": tr.Registered, "tested": tested, "kept": nil}
 		if tr.Kept != nil {
 			row["kept"] = tr.Kept.Candidate.Index
-			if next < len(run.added) {
-				row["kept_tag"], row["kept_type"] = run.added[next].Tag, run.added[next].Type
-				next++
+			if tr.Tag != "" {
+				row["kept_tag"], row["kept_type"] = tr.Tag, types[tr.Tag]
 			}
 		}
 		transports = append(transports, row)
 	}
 	out := map[string]any{
-		"ok": !st.VPNRunning, "running": !finished, "steps": steps, "transports": transports, "outcome": nil,
+		"ok": !st.VPNRunning, "running": !finished, "steps": steps, "transports": transports, "nat64": nat64JSON(st.Nat64), "outcome": nil,
 	}
 	if bypassed {
 		out["bypassed"] = true
@@ -715,6 +751,126 @@ func (run *warpRun) json() map[string]any {
 		}
 	}
 	return out
+}
+
+func nat64JSON(list []warp.QuickNat64) []map[string]any {
+	out := make([]map[string]any, 0, len(list))
+	for _, r := range list {
+		row := map[string]any{"name": string(r.Server), "added": r.Tag != ""}
+		if r.Tag != "" {
+			row["tag"], row["in_auto"] = r.Tag, r.Server.InAuto()
+		}
+		if t := r.Trace; t != nil {
+			row["loc"], row["colo"], row["delay_ms"] = t.Loc, t.Colo, t.Delay.Milliseconds()
+			if r.Gateway != "" {
+				row["gateway"] = r.Gateway
+			}
+		}
+		if r.Miss != "" {
+			row["reason"] = string(r.Miss)
+		}
+		if r.Message != "" {
+			row["message"] = r.Message
+		}
+		if len(r.Tried) > 0 {
+			row["tried"] = r.Tried
+		}
+		out = append(out, row)
+	}
+	return out
+}
+
+// oldForHandshake — ядро машины, для которой собирают, не умеет открывать WARP через
+// другой сервер, или её версия неизвестна.
+func (s *Server) oldForHandshake(acc stateAccess) bool {
+	st, err := acc.load()
+	if err != nil || build.CoreVersionForTarget == nil {
+		return false
+	}
+	target := build.TargetSpecFromState(st)
+	return target.IsRemote() && !config.HandshakeKnownToCore(build.CoreVersionForTarget(target))
+}
+
+// ── /warp/servers ────────────────────────────────────────────────
+
+func warpOptionJSON(o warp.ServerOption) map[string]any {
+	row := map[string]any{"server": o.Host}
+	if o.Recommended {
+		row["recommended"] = true
+	}
+	if len(o.HTTP) > 0 {
+		row["http"] = o.HTTP
+	}
+	if g := o.Gateway; g != nil {
+		row["nat64"], row["country"], row["needs_ipv6"] = g.Name, g.Country, true
+		if g.Slow {
+			row["slower"] = true
+		}
+	}
+	return row
+}
+
+func warpListsJSON(l warp.ServerLists) map[string]any {
+	direct, gateways := []map[string]any{}, []map[string]any{}
+	for _, o := range l.Direct() {
+		direct = append(direct, warpOptionJSON(o))
+	}
+	nat64Ports := []int{}
+	for _, o := range l.Gateways() {
+		gateways = append(gateways, warpOptionJSON(o))
+		nat64Ports = l.Ports(o.Host)
+	}
+	out := map[string]any{"direct": direct, "nat64_list": gateways, "ports": l.Ports(""), "nat64_ports": nat64Ports}
+	if more := l.FallbackPorts(""); len(more) > 0 {
+		out["fallback_ports"] = more
+	}
+	return out
+}
+
+// networkHasIPv6 — IPv6 в сети этого компьютера; тест подставляет своё.
+var networkHasIPv6 = platform.NetworkHasIPv6
+
+func (s *Server) warpServers(w http.ResponseWriter, r *http.Request, acc stateAccess) {
+	if !methodAllowed(w, r, http.MethodGet) {
+		return
+	}
+	st, err := acc.load()
+	if err != nil {
+		writeJSON(w, stateErrStatus(err), map[string]any{"error": err.Error()})
+		return
+	}
+	// О сети удалённой машины этот компьютер не знает.
+	machine := build.TargetSpecFromState(st).IsRemote()
+	out := map[string]any{"network_ipv6": nil}
+	if !machine {
+		out["network_ipv6"] = networkHasIPv6()
+	}
+	tag := strings.TrimSpace(r.URL.Query().Get("tag"))
+	if tag == "" {
+		out["wireguard"], out["masque"] = warpListsJSON(warp.ServerLists{}), warpListsJSON(warp.ServerLists{Masque: true})
+		writeJSON(w, http.StatusOK, out)
+		return
+	}
+	at, hint, err := stateedit.WarpServerFacts(st, tag, r.URL.Query().Get("folder"), machine, networkHasIPv6)
+	if err != nil {
+		writeStateEditError(w, err)
+		return
+	}
+	for k, v := range warpListsJSON(warp.ServerLists{Masque: at.Masque, HTTP2Only: at.HTTP2Only}) {
+		out[k] = v
+	}
+	out["tag"], out["server"], out["port"], out["nat64"] = tag, at.Host, at.Port, nil
+	if g := warp.Nat64Of(at.Host); g != nil {
+		out["nat64"] = g.Name
+	}
+	if hint != nil {
+		row := map[string]any{"kind": string(hint.Kind), "text": hint.Text(), "warning": hint.Warning()}
+		if hint.Bridge != nil {
+			row["use_as_detour"] = hint.Bridge
+		}
+		out["detour_hint"] = row
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func regJSON(rep warp.RegReport) map[string]any {

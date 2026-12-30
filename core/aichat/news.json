@@ -337,7 +337,7 @@
         "i18n": {
           "en": {
             "title": "Support the project",
-            "message": "I make the launcher in my free time, and servers cost money. The project lives on donations, it has no other income.\n\nIf the launcher is useful to you, support it with any amount, once. All the ways are behind the button, cryptocurrency too.\n\nI will not ask for money here again, from now on only news and useful things. Thank you!",
+            "message": "I make the launcher in my free time, and servers cost money. The project lives on donations, it has no other income.\n\nIf the launcher is useful to you, support it with any amount, once. All the ways are behind the button, cryptocurrency too.\n\nThank you!",
             "links": [
               {
                 "label": "Support the project",
@@ -351,7 +351,7 @@
           },
           "ru": {
             "title": "Поддержи проект",
-            "message": "Лаунчер я делаю в свободное время, а серверы стоят денег. Проект живёт на пожертвования, других доходов у него нет.\n\nЕсли лаунчер тебе полезен, поддержи его любой суммой, один раз. Все способы за кнопкой, есть и криптовалюта.\n\nБольше просить о деньгах здесь не буду, дальше только новости и полезное. Спасибо!",
+            "message": "Лаунчер я делаю в свободное время, а серверы стоят денег. Проект живёт на пожертвования, других доходов у него нет.\n\nЕсли лаунчер тебе полезен, поддержи его любой суммой, один раз. Все способы за кнопкой, есть и криптовалюта.\n\nСпасибо!",
             "links": [
               {
                 "label": "Поддержать проект",
