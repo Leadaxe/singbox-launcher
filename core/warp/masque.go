@@ -117,9 +117,8 @@ func (a *MasqueAccount) ToMasqueURI() (string, error) {
 		User:     url.User(a.PrivateKeyDER),
 		Host:     net.JoinHostPort(a.Server, strconv.Itoa(port)), // re-brackets IPv6
 		RawQuery: q.Encode(),
-		Fragment: firstOf(a.Name, a.DisplayTag()),
 	}
-	return u.String(), nil
+	return withName(u, firstOf(a.Name, a.DisplayTag())), nil
 }
 
 // RegisterMasque registers a WARP MASQUE account in two steps (mirrors LxBox):

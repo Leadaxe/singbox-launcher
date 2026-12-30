@@ -401,8 +401,7 @@ func renamed(uri, name string) (string, error) {
 	if err != nil {
 		return "", errors.New("warp: the link of the server did not parse") // в ссылке ключ
 	}
-	u.Fragment = name
-	return u.String(), nil
+	return withName(u, name), nil
 }
 
 // findNat64 дополняет adding серверами через шлюз.

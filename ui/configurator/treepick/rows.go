@@ -25,6 +25,9 @@ type Row struct {
 	Detail string
 }
 
+// rowsHeight — все адреса WARP видны без прокрутки, если окно под ними не ниже.
+const rowsHeight = 640
+
 // ShowRows — окно выбора из rows; foot — содержимое под списком (nil — нет). Выбор
 // закрывает окно.
 func ShowRows(cnv fyne.Canvas, title string, rows []Row, selected string, foot func(m *Modal) fyne.CanvasObject, pick func(key string)) *Modal {
@@ -74,7 +77,7 @@ func ShowRows(cnv fyne.Canvas, title string, rows []Row, selected string, foot f
 	if foot != nil {
 		bottom = foot(m)
 	}
-	m.show(cnv, title, container.NewBorder(nil, bottom, nil, nil, list), fyne.NewSize(modalWidth, modalHeight))
+	m.show(cnv, title, container.NewBorder(nil, bottom, nil, nil, list), fyne.NewSize(modalWidth, rowsHeight))
 	for i, row := range rows {
 		if !row.Header && row.Key == selected {
 			list.ScrollTo(i)

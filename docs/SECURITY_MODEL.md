@@ -37,7 +37,7 @@ path or an environment that the user's account can change.
 | Platform and mode | Who runs the core | What is executed |
 |---|---|---|
 | Any platform, proxy mode without TUN | the user | the launcher's core from the data folder |
-| Any platform, [WARP quick start candidate check](../SPECS/191-F-C-WARP_QUICK_START/SPEC.md) | the user | the launcher's core from the data folder, short-lived, without inbounds and TUN; config in a temporary folder, Clash API on loopback with a secret |
+| Any platform, [WARP quick start candidate check](../SPECS/191-F-C-WARP_QUICK_START/SPEC.md) | the user | the launcher's core from the data folder, short-lived, without TUN; config in a temporary folder, Clash API on loopback with a secret, and for the check of servers through NAT64 gateways HTTP inbounds on loopback with a random password |
 | macOS, classic with TUN | `root`, through the system password prompt | the protected copy `/Library/PrivilegedHelperTools/sing-box-lxd` |
 | macOS, daemon service | `root`, through launchd | the same protected copy |
 | Windows x64/arm64, classic with TUN | an administrator, through UAC | the protected copy `<ProgramFiles>\sing-box-lxd\sing-box-lxd.exe` |
@@ -251,7 +251,7 @@ the release page in the browser. Every release carries `checksums.txt`.
   `X-Device-OS`, `X-Ver-OS`, `X-Device-Model`. The HWID is a random UUID, not
   derived from the hardware. Sending is turned off in the settings, for all
   subscriptions or for one.
-- To Cloudflare, only when the user asks for WARP: the registration request with a public key generated on the device (`api.devices.cloudflare.com`, then `api.cloudflareclient.com`). Private keys stay on the device.
+- To Cloudflare, only when the user asks for WARP: the registration request with a public key generated on the device (`api.devices.cloudflare.com`, then `api.cloudflareclient.com`). Private keys stay on the device. The quick start then checks servers: `https://1.1.1.1/cdn-cgi/trace` is asked through them, and some of them are reached through public NAT64 gateways (their list is in the launcher). A gateway sees the encrypted tunnel, not what is in it.
 - The AI chat, while it is connected: messages and the data the assistant took go to the L×Box chat server; with your own key, to the AI service you chose as well. Keys and passwords in the settings are replaced with labels. While the chat is on, the launcher asks the same server about new messages by itself, after the start and once a day when no conversation is going on; the request has only the access key and the launcher version. In detail: [AI Policy](AI_POLICY.md) and [what leaves the computer](AI_CHAT.md#what-leaves-the-computer-and-when).
 - The L×Box chat: the news are downloaded from GitHub at every start, together with the check for a new version. After the consent of the user their messages go to the L×Box server as they are, with a random access key, the launcher version, the system and the language; the launcher asks the same server about answers. In detail: [Messages to L×Box](AI_POLICY.md#messages-to-lbox).
 - The Diagnostics tools: to the site, DNS servers, domain registries, time, STUN and speed test servers, only when the user presses the button or the AI assistant makes the call; **Exact time** also when its page opens. To whom and what: [what the Diagnostics tools send](../README.md#what-the-diagnostics-tools-send).

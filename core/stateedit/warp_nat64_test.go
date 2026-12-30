@@ -65,7 +65,7 @@ func TestWarpFolderWithGateways(t *testing.T) {
 		{Name: "WARP MASQUE + NAT64 🇳🇱", URI: masque("WARP MASQUE + NAT64 🇳🇱"), Detour: "WARP WireGuard"},
 	})
 	f = &st.Sources[0]
-	if err != nil || tags[1] == "" || len(st.Sources) != 1 || len(f.Nodes[0].Group.Members) != 3 || nodeInFolder(f, tags[1]).Detour.Tag != "WARP WireGuard" {
+	if err != nil || tags[1] != "WARP MASQUE + NAT64 🇳🇱" || len(st.Sources) != 1 || len(f.Nodes[0].Group.Members) != 3 || nodeInFolder(f, tags[1]).Detour.Tag != "WARP WireGuard" {
 		t.Fatalf("repeat: %v %q %+v", err, tags, f.Nodes[0].Group.Members)
 	}
 	// Без серверов через шлюз папка остаётся «Auto».

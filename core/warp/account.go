@@ -129,9 +129,15 @@ func (a *Account) ToWireguardURI() (string, error) {
 		User:     url.User(a.PrivateKey),
 		Host:     net.JoinHostPort(host, strconv.Itoa(port)), // re-brackets IPv6
 		RawQuery: q.Encode(),
-		Fragment: firstOf(a.Name, a.DisplayTag()),
 	}
-	return u.String(), nil
+	return withName(u, firstOf(a.Name, a.DisplayTag())), nil
+}
+
+// withName — ссылка с именем узла. «+» кодируется: разбор ссылок читает его пробелом.
+func withName(u *url.URL, name string) string {
+	u.Fragment, u.RawFragment = name, ""
+	u.RawFragment = strings.ReplaceAll(u.EscapedFragment(), "+", "%2B")
+	return u.String()
 }
 
 func firstOf(a, b string) string {

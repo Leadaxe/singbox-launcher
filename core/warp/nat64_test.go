@@ -86,7 +86,9 @@ func runNat64(t *testing.T, n *net64, wgDown, masqueDown, oldCore bool) nat64Run
 	var r nat64Run
 	q := NewQuickStart(map[Transport]bool{TransportAWG: true, TransportMasque: true}, QuickDeps{
 		Accounts: Accounts{
-			WG: func() *Account { return &Account{PrivateKey: priv, PeerPublic: pub, ClientV4: "172.16.0.2", ClientV6: "fd01::2"} },
+			WG: func() *Account {
+				return &Account{PrivateKey: priv, PeerPublic: pub, ClientV4: "172.16.0.2", ClientV6: "fd01::2"}
+			},
 			Masque: func() *MasqueAccount {
 				return &MasqueAccount{PrivateKeyDER: mpriv, ServerPubDER: mpub, ClientV4: "172.16.0.2", ClientV6: "fd01::2"}
 			},

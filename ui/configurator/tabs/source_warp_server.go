@@ -167,7 +167,7 @@ func ownValue(placeholder, note string, check func(string) (value, why string), 
 		}
 		box := container.NewVBox(widget.NewSeparator())
 		if note != "" {
-			l := widget.NewLabel(note)
+			l := fynewidget.NewLabel(note)
 			l.Wrapping = fyne.TextWrapWord
 			l.Importance = widget.LowImportance
 			box.Add(l)
