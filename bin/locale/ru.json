@@ -4704,6 +4704,9 @@
   "The settings file was damaged and has been reset. The old file is kept as settings.json.bad next to it.": {
     "value": "Файл настроек был повреждён и сброшен. Прежний файл сохранён рядом как settings.json.bad."
   },
+  "The checksum of this core version could not be received from GitHub, so the downloaded file was not checked. It was deleted and not installed.": {
+    "value": "Контрольную сумму этой версии ядра не удалось получить с GitHub, поэтому скачанный файл не проверен. Он удалён и не установлен."
+  },
   "The downloaded core file does not match the checksum of its release and was deleted. Try again later or over another network.": {
     "value": "Скачанный файл ядра не совпал с контрольной суммой релиза и удалён. Повторите попытку позже или через другую сеть."
   },
@@ -4952,9 +4955,6 @@
   },
   "%s — core log": {
     "value": "%s — лог ядра"
-  },
-  "%s — sha256 %s. SHA256SUMS is unavailable: compare this sum with the one step 3 prints on the machine.": {
-    "value": "%s — sha256 %s. SHA256SUMS недоступен: сверьте эту сумму с той, что шаг 3 напечатает на машине."
   },
   "(%d failed checks in a row)": {
     "value": "(%d неудачных проверок подряд)"

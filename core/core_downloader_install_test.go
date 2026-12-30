@@ -101,12 +101,12 @@ func TestDownloadCore_FailureKeepsWorkingCore(t *testing.T) {
 		t.Fatalf("core after install = %q", raw)
 	}
 
-	// The archive is accepted when the sum matches or there is none.
+	// The archive is accepted only when the sum matches.
 	sha, _ := sha256File(archive)
 	if _, ok, err := verifyCoreArchive(archive, asset, map[string]string{asset: strings.ToUpper(sha)}); !ok || err != nil {
 		t.Fatalf("matching sum: %v, %v", ok, err)
 	}
-	if _, ok, err := verifyCoreArchive(archive, asset, nil); ok || err != nil {
+	if _, ok, err := verifyCoreArchive(archive, asset, nil); ok || !errors.Is(err, CoreUnverifiedError{}) {
 		t.Fatalf("no sums: %v, %v", ok, err)
 	}
 }
