@@ -1168,7 +1168,9 @@
         }
       ],
       "for_each_node_do": {
-        "#filter": {"@node.body.type": {"#in": ["wireguard", "openvpn-client", "openconnect", "masque", "masque-client"]}},
+        "#filter": {
+          "@node.body.type": {"#in": ["wireguard", "openvpn-client", "openconnect", "masque", "masque-client"]}
+        },
         "#do": {
           "@all_nodes": {"#append": "@node"},
           "@allow_local_nodes": {"#if": ["@node.allow_local", {"#append": "@node"}]},
