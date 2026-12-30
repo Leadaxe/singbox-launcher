@@ -219,10 +219,13 @@ type Field struct {
 	OwnOnly *OwnOnly `json:"own_only"`
 
 	// Гейты сборки.
-	MinCore  string `json:"min_core"`
-	Platform string `json:"platform"`
-	LxOnly   bool   `json:"lx_only"`
-	BuildTag string `json:"build_tag"`
+	MinCore string `json:"min_core"`
+	// ValueMinCore — у отдельного ЗНАЧЕНИЯ порог выше, чем у поля (контракт
+	// 1.1.304): ядру младше него такое значение не пишется, узел остаётся.
+	ValueMinCore []ValueMinCore `json:"value_min_core"`
+	Platform     string         `json:"platform"`
+	LxOnly       bool           `json:"lx_only"`
+	BuildTag     string         `json:"build_tag"`
 	// OnCoreUnsupported — что делать, когда заданное поле не по силам
 	// текущему ядру (его `build_tag`/`min_core` не выполнены), контракт
 	// 1.1.60. Без атрибута поле снимается полевым гейтом (min_core/platform),
@@ -651,6 +654,12 @@ func (c *Condition) UnmarshalJSON(data []byte) error {
 		}
 	}
 	return nil
+}
+
+// ValueMinCore — см. Field.ValueMinCore.
+type ValueMinCore struct {
+	Value   interface{} `json:"value"`
+	MinCore string      `json:"min_core"`
 }
 
 // OwnOnly — см. Field.OwnOnly.

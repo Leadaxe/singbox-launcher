@@ -495,6 +495,7 @@ service_files.json     service_files.<имя> { value, note }, kinds.<вид> { 
 | 1.1.301 | **Текст `field_own_server_only`: «вашего устройства» вместо «вашего компьютера»** (30.12.2026; `TASKS_LXBOX.md` §295). |
 | 1.1.302 | **`tls.certificate_sha256`: `min_core` 1.14.12-lx.65**, тексты `cert_pin_core_unsupported` (30.12.2026; `TASKS_LXBOX.md` §296). |
 | 1.1.303 | **`bool_as`: `ssh_server` и `udp_over_tcp` принимаются и одним true/false** (30.12.2026; `TASKS_LXBOX.md` §297). |
+| 1.1.304 | **`handshake_detour_warmup`: `"auto"`, true, false; атрибут `value_min_core`** (30.12.2026; `TASKS_LXBOX.md` §298; SPEC 204 ядра). |
 | 1.1.292 | **Отпечаток сертификата сервера** (29.12.2026; `TASKS_LXBOX.md` §286). Новое поле `tls.certificate_sha256` (ядро 1.15): `pinnedPeerCertSha256` Xray, `pcs` в ссылках, `pinSHA256` Hysteria в hex. Прежде `pinSHA256` в hex уезжал в хеш открытого ключа, и сервер не подключался. |
 | 1.1.291 | **Отпечаток сертификата Xray: предупреждение говорит правду** (29.12.2026; `TASKS_LXBOX.md` §285). `xray_cert_chain_pin_unsupported`: сервер с самоподписанным сертификатом не подключится, прежний текст обещал «узел работает». `streamSettings.network` у hysteria и hysteria2 — известный ключ. |
 | 1.1.290 | **Пресеты `ru-direct` и `russian` — пара при загрузке копии** (29.12.2026; `TASKS_LXBOX.md` §284). `read_as` у обоих в `registry/presets.json`; вместе с id переводятся ссылки `<id>:<тег>` на серверы и наборы, которые пара объявляет. Чужое значение `enum` снимается. |

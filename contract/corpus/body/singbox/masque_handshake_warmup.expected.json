@@ -56,6 +56,37 @@
           "value": "later"
         }
       ]
+    },
+    {
+      "entry": {
+        "ip": "172.16.0.2/32",
+        "private_key": "MHcCAQEEIB5oxGzgOdLvTY2aAbRsyJslxnlvPpOzLR076h3cgsncoAoGCCqGSM49AwEHoUQDQgAEDQBTbtpEikpJDklVHdnMhgIR8YatYDJLUILDQWGdwBbqaLiKKiuawVQz6MIaHr0I/4mNM/TfUUnoENKv9qZEWw==",
+        "profile": "cloudflare",
+        "public_key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEDQBTbtpEikpJDklVHdnMhgIR8YatYDJLUILDQWGdwBbqaLiKKiuawVQz6MIaHr0I/4mNM/TfUUnoENKv9qZEWw==",
+        "server": "192.0.2.47",
+        "server_port": 443,
+        "type": "masque",
+        "vhttp": "h3"
+      },
+      "kind": "outbound",
+      "label": "warp-auto",
+      "scheme": "masque"
+    },
+    {
+      "entry": {
+        "handshake_detour_warmup": true,
+        "ip": "172.16.0.2/32",
+        "private_key": "MHcCAQEEIB5oxGzgOdLvTY2aAbRsyJslxnlvPpOzLR076h3cgsncoAoGCCqGSM49AwEHoUQDQgAEDQBTbtpEikpJDklVHdnMhgIR8YatYDJLUILDQWGdwBbqaLiKKiuawVQz6MIaHr0I/4mNM/TfUUnoENKv9qZEWw==",
+        "profile": "cloudflare",
+        "public_key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEDQBTbtpEikpJDklVHdnMhgIR8YatYDJLUILDQWGdwBbqaLiKKiuawVQz6MIaHr0I/4mNM/TfUUnoENKv9qZEWw==",
+        "server": "192.0.2.48",
+        "server_port": 443,
+        "type": "masque",
+        "vhttp": "h3"
+      },
+      "kind": "outbound",
+      "label": "warp-always",
+      "scheme": "masque"
     }
   ],
   "v": 1

@@ -828,6 +828,9 @@ func bodyGate(f *registry.Field) string {
 	if f.MinCore != "" {
 		parts = append(parts, "core ≥ "+code(f.MinCore))
 	}
+	for _, r := range f.ValueMinCore {
+		parts = append(parts, code(fmt.Sprint(r.Value))+" needs core ≥ "+code(r.MinCore))
+	}
 	if f.LxOnly {
 		parts = append(parts, "lx fork only")
 	}

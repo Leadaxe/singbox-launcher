@@ -6,11 +6,11 @@
 
 ### Выжимка (RU) — v2.5.5
 
-Выпуск после v2.5.4, **ядро `sing-box-lx 1.14.12-lx.65`** (было 1.14.11-lx.62), контракт 1.1.303 (был 1.1.280). **Linux:** VPN снова запускается на Debian. **Подписки:** читается новая запись Xray, работают серверы с `headerType=http` и ссылки Hysteria с отпечатком сертификата. **Ядро:** WARP через WARP открывает сайты, VMess с TLS подключается к новым серверам Xray, TUN на Windows не портит данные на большой скорости. **Удалённая машина:** при отправке конфига виден каждый шаг. **WireGuard:** сервер, к которому пир подключается сам, работает без адреса. **Новое готовое правило** China internet segment. Полностью: [2-5-5.md](docs/release_notes/2-5-5.md).
+Выпуск после v2.5.4, **ядро `sing-box-lx 1.14.12-lx.65`** (было 1.14.11-lx.62), контракт 1.1.304 (был 1.1.280). **Linux:** VPN снова запускается на Debian. **Подписки:** читается новая запись Xray, работают серверы с `headerType=http` и ссылки Hysteria с отпечатком сертификата. **Ядро:** WARP через WARP открывает сайты, VMess с TLS подключается к новым серверам Xray, TUN на Windows не портит данные на большой скорости. **Удалённая машина:** при отправке конфига виден каждый шаг. **WireGuard:** сервер, к которому пир подключается сам, работает без адреса. **Новое готовое правило** China internet segment. Полностью: [2-5-5.md](docs/release_notes/2-5-5.md).
 
 ### Highlights (EN) — v2.5.5
 
-A release after v2.5.4, **core `sing-box-lx 1.14.12-lx.65`** (was 1.14.11-lx.62), contract 1.1.303 (was 1.1.280). **Linux:** the VPN starts on Debian again. **Subscriptions:** the new Xray form is read, servers with `headerType=http` and Hysteria links with the fingerprint of the certificate work. **Core:** WARP through WARP opens sites, VMess over TLS connects to new Xray servers, TUN on Windows does not corrupt data at high speed. **Remote machine:** a deploy shows each of its steps. **WireGuard:** a server the peer connects to works without an address. **A new ready-made rule,** China internet segment. Full list: [2-5-5.md](docs/release_notes/2-5-5.md).
+A release after v2.5.4, **core `sing-box-lx 1.14.12-lx.65`** (was 1.14.11-lx.62), contract 1.1.304 (was 1.1.280). **Linux:** the VPN starts on Debian again. **Subscriptions:** the new Xray form is read, servers with `headerType=http` and Hysteria links with the fingerprint of the certificate work. **Core:** WARP through WARP opens sites, VMess over TLS connects to new Xray servers, TUN on Windows does not corrupt data at high speed. **Remote machine:** a deploy shows each of its steps. **WireGuard:** a server the peer connects to works without an address. **A new ready-made rule,** China internet segment. Full list: [2-5-5.md](docs/release_notes/2-5-5.md).
 
 ### Выжимка (RU) — v2.5.4
 
