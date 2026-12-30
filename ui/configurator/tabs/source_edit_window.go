@@ -1126,6 +1126,7 @@ func showSourceEditWindowAt(
 			detourRow.Note.Importance = imp
 			detourRow.SetNote(note)
 		}
+		settingsContent.Refresh() // строки появились или ушли
 	}
 	awgUI := newAWGBlock(func() *wizardmodels.Node { return &scratch.Node }, win, afterFormWrite)
 	awgUI.load(&scratch.Node)
