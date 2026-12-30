@@ -99,7 +99,7 @@ func TestRealCoreWindowsService(t *testing.T) {
 	active, kept := goes("on the previous core"), secret()
 	clients := len(strings.Split(strings.TrimSpace(lxd("client list")), "\n"))
 
-	installRealCore(t, ac, "")
+	installRealCore(t, ac, constants.RequiredCoreVersion)
 	for _, when := range []string{"the move to the pinned core", "the install over itself"} {
 		r := install(when, constants.RequiredCoreVersion)
 		if now := goes(when); now != active {
@@ -149,3 +149,108 @@ func TestRealCoreWindowsService(t *testing.T) {
 }
 
 func itoaPort(port int) string { raw, _ := json.Marshal(port); return string(raw) }
+
+// TestRealCoreWindowsServiceFeature — the service does not turn on the SSH server
+// of a config until the administrator allows it: neither with the config it had
+// before the update, nor with one the launcher sends. The VPN works, and the
+// launcher does not take the words of the service for a failure.
+func TestRealCoreWindowsServiceFeature(t *testing.T) {
+	requireRealCoreTest(t)
+	if os.Getenv("REAL_CORE_SERVICE") == "" {
+		t.Skip("REAL_CORE_SERVICE is not set")
+	}
+	previous := previousRealCore(t)
+	captureLauncherLog(t)
+	ac := newRealCoreLauncher(t).ac
+	root := filepath.Join(os.Getenv("ProgramData"), "sing-box-lxd")
+	t.Cleanup(func() { ac.DaemonUninstallService(false, true) })
+	client := func() *lxdclient.Client {
+		t.Helper()
+		cfg, err := DaemonConfigFromSettings(ac)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return lxdclient.New(cfg)
+	}
+	const refused = "tailscale.ssh_server"
+	log := func() string {
+		raw, _ := os.ReadFile(filepath.Join(root, "logs", "lxd.log"))
+		return string(raw)
+	}
+	site, mixed := startNamedSite(t, "a page"), freeRealCorePort(t)
+	config, _ := json.Marshal(map[string]any{
+		"log": map[string]any{"level": "warn"},
+		"endpoints": []any{map[string]any{"type": "tailscale", "tag": "ts", "control_url": "http://127.0.0.1:9", "hostname": "x",
+			"ssh_server": map[string]any{"enabled": true}}},
+		"inbounds":  []any{map[string]any{"type": "mixed", "tag": "in", "listen": "127.0.0.1", "listen_port": mixed}},
+		"outbounds": []any{map[string]any{"type": "direct", "tag": "direct"}},
+		"route":     map[string]any{"final": "direct"},
+	})
+	install := func(version string) {
+		t.Helper()
+		if r := ac.DaemonInstallOrUpdate(); r.Err != nil || r.ExitCode != 0 || !r.Paired {
+			t.Fatalf("%s: %+v", version, r)
+		}
+		waitRealCore(t, version+": the service answers", 40*time.Second, func() bool {
+			info, err := client().Info()
+			return err == nil && info.Version == version
+		})
+	}
+	goes := func(when string) string {
+		t.Helper()
+		waitRealCore(t, when+": the traffic goes", 40*time.Second, func() bool { return siteThrough(mixed, "127.0.0.1:"+itoaPort(site)) == "a page" })
+		st, err := client().Status()
+		if err != nil || st.Status != "started" {
+			t.Fatalf("%s: %+v, %v", when, st, err)
+		}
+		return st.ActiveSHA
+	}
+	apply := func(when string) string {
+		t.Helper()
+		code, body, _, err := client().Do("POST", "/admin/apply", config, "application/json")
+		var answer struct {
+			Applied bool
+			Warning string
+		}
+		if err != nil || code != 200 || json.Unmarshal(body, &answer) != nil || !answer.Applied {
+			t.Fatalf("%s: %d %s, %v", when, code, body, err)
+		}
+		if err := client().Apply(config); err != nil {
+			t.Fatalf("%s: the launcher takes the answer for a failure: %v", when, err)
+		}
+		t.Logf("%s: warning %q", when, answer.Warning)
+		return answer.Warning
+	}
+
+	installRealCore(t, ac, previous)
+	install(previous)
+	apply("the previous core")
+	active := goes("the previous core")
+
+	installRealCore(t, ac, constants.RequiredCoreVersion)
+	before := len(log())
+	install(constants.RequiredCoreVersion)
+	if now := goes("the service has started with the old config"); now != active {
+		t.Errorf("another config runs: %s, was %s", now, active)
+	}
+	if since := log(); len(since) < before || !strings.Contains(since[before:], refused) {
+		t.Errorf("the log does not say the SSH server is off:\n%s", since)
+	}
+	if !strings.Contains(apply("not allowed"), refused) || goes("not allowed") != active {
+		t.Error("no words about the SSH server, or another config runs")
+	}
+	for _, args := range [][]string{{"feature", "list"}, {"feature", "allow", refused}, {"feature", "list"}} {
+		out, err := exec.Command(ac.FileService.SingboxPath, append([]string{"lxd"}, args...)...).CombinedOutput()
+		t.Logf("lxd %v: %v\n%s", args, err, out)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if r := ac.DaemonRestartService(); r.Err != nil || r.ExitCode != 0 {
+		t.Fatalf("restart: %+v", r)
+	}
+	goes("allowed, after the restart")
+	if w := apply("allowed"); strings.Contains(w, refused) {
+		t.Errorf("still refused: %s", w)
+	}
+}
