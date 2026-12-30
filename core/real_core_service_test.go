@@ -144,4 +144,34 @@ func TestRealCoreService(t *testing.T) {
 			t.Errorf("%s: after the update of the service: %+v", line, check)
 		}
 	}
+
+	// The command of the release notes, word for word.
+	shell, command := []string{"bash", "-c"}, "sudo /Library/PrivilegedHelperTools/sing-box-lxd lxd feature allow tailscale.ssh_server && sudo launchctl kickstart -k system/com.leadaxe.sing-box-lxd"
+	list := "sudo /Library/PrivilegedHelperTools/sing-box-lxd lxd feature list"
+	if runtime.GOOS == "windows" {
+		shell = []string{"powershell", "-NoProfile", "-NonInteractive", "-Command"}
+		command = `& "$env:ProgramFiles\sing-box-lxd\sing-box-lxd.exe" lxd feature allow tailscale.ssh_server; Restart-Service sing-box-lxd`
+		list = `& "$env:ProgramFiles\sing-box-lxd\sing-box-lxd.exe" lxd feature list`
+	}
+	run := func(text string) string {
+		t.Helper()
+		out, err := exec.Command(shell[0], append(shell[1:len(shell):len(shell)], text)...).CombinedOutput()
+		t.Logf("%s: %v\n%s", text, err, out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(out)
+	}
+	if out := run(list); strings.Contains(out, "allowed") {
+		t.Errorf("allowed before the command")
+	}
+	run(command)
+	works("after the command of the notes", CoreVersionOf(CoreLineBase), false)
+	allowed := false
+	for _, line := range strings.Split(run(list), "\n") {
+		allowed = allowed || strings.HasPrefix(line, "tailscale.ssh_server") && strings.Contains(line, "allowed")
+	}
+	if !allowed {
+		t.Error("the command of the notes allowed nothing")
+	}
 }

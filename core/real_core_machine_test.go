@@ -341,6 +341,18 @@ func TestRealCoreMachineUpdate(t *testing.T) {
 		}
 		works("by hand", version)
 	}
+	if router != "" {
+		return
+	}
+	// The command of the release notes, word for word.
+	t.Log(local("sudo sing-box lxd feature allow tailscale.ssh_server && sudo systemctl restart sing-box-lxd"))
+	waitRealCore(t, "after the command of the notes: the core is up", 60*time.Second, func() bool {
+		h := registry.HealthWithin(id, 5*time.Second)
+		return h.Err == "" && h.CoreStatus == "started"
+	})
+	if out := local("sudo sing-box lxd feature list"); !strings.Contains(out, "allowed") {
+		t.Errorf("the command of the notes allowed nothing:\n%s", out)
+	}
 }
 
 // fetchRunnerCore — a core of the platform of this runner.

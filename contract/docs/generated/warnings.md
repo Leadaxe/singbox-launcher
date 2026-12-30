@@ -507,11 +507,11 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 
 **TLS: this core does not check the certificate fingerprint**
 
-- **What happened:** The server is given with a fingerprint of its certificate, and only core 1.15 can check it. With a certificate of a public authority the server works here too, with its own (self-signed) one it does not connect. If the link allows any certificate, the server connects without any check.
-- **Why it happens:** Core 1.14 does not know tls.certificate_sha256 and refuses a config with it, so the build leaves it out.
+- **What happened:** The server is given with a fingerprint of its certificate, and this core cannot check it: 1.14.12-lx.65 and newer can. With a certificate of a public authority the server works here too, with its own (self-signed) one it does not connect. If the link allows any certificate, the server connects without any check.
+- **Why it happens:** A core older than 1.14.12-lx.65 does not know tls.certificate_sha256 and refuses a config with it, so the build leaves it out.
 - **What you can do:**
   - If the server connects, there is nothing to do.
-  - If it does not, choose core 1.15 in the list of versions of the core, or another server.
+  - If it does not, update the core or choose another server.
 
 **Where it comes from:**
 

@@ -3543,17 +3543,17 @@
       "severity": "warning",
       "title_en": "TLS: this core does not check the certificate fingerprint",
       "title_ru": "TLS: это ядро не проверяет отпечаток сертификата",
-      "text_en": "The server is given with a fingerprint of its certificate, and only core 1.15 can check it. With a certificate of a public authority the server works here too, with its own (self-signed) one it does not connect. If the link allows any certificate, the server connects without any check.",
-      "text_ru": "Сервер задан с отпечатком своего сертификата, а проверять его умеет только ядро 1.15. С сертификатом публичного центра сервер работает и здесь, со своим (самоподписанным) не подключится. Если ссылка разрешает любой сертификат, сервер подключается без всякой проверки.",
-      "cause_en": "Core 1.14 does not know tls.certificate_sha256 and refuses a config with it, so the build leaves it out.",
-      "cause_ru": "Ядро 1.14 не знает tls.certificate_sha256 и не принимает конфиг с ним, поэтому сборка его не пишет.",
+      "text_en": "The server is given with a fingerprint of its certificate, and this core cannot check it: 1.14.12-lx.65 and newer can. With a certificate of a public authority the server works here too, with its own (self-signed) one it does not connect. If the link allows any certificate, the server connects without any check.",
+      "text_ru": "Сервер задан с отпечатком своего сертификата, а это ядро проверять его не умеет: умеют 1.14.12-lx.65 и новее. С сертификатом публичного центра сервер работает и здесь, со своим (самоподписанным) не подключится. Если ссылка разрешает любой сертификат, сервер подключается без всякой проверки.",
+      "cause_en": "A core older than 1.14.12-lx.65 does not know tls.certificate_sha256 and refuses a config with it, so the build leaves it out.",
+      "cause_ru": "Ядро старше 1.14.12-lx.65 не знает tls.certificate_sha256 и не принимает конфиг с ним, поэтому сборка его не пишет.",
       "fix_en": [
         "If the server connects, there is nothing to do.",
-        "If it does not, choose core 1.15 in the list of versions of the core, or another server."
+        "If it does not, update the core or choose another server."
       ],
       "fix_ru": [
         "Если сервер подключается, ничего делать не нужно.",
-        "Если нет, выберите ядро 1.15 в списке версий ядра или другой сервер."
+        "Если нет, обновите ядро или выберите другой сервер."
       ],
       "desc": "Живой код лаунчера (контракт 1.1.292): в записи узла не хранится, добавляется при показе, когда тело несёт tls.certificate_sha256, а ядро цели младше min_core поля или его версия неизвестна.",
       "dart": null,
