@@ -21,6 +21,7 @@ import (
 	"singbox-launcher/internal/uitheme"
 	"singbox-launcher/ui/accesstext"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
+	wizarddialogs "singbox-launcher/ui/configurator/dialogs"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
 )
 
@@ -73,6 +74,16 @@ func askAccess(w fyne.Window, text string, add func()) {
 	d.Show()
 }
 
+// askAccessOfForm — то же для итога формы «Add server»: заполненное в полях
+// человек включил сам.
+func askAccessOfForm(w fyne.Window, res wizarddialogs.AddServerResult, add func()) {
+	if !res.Pasted {
+		add()
+		return
+	}
+	askAccess(w, res.Text+string(res.ConfigJSON), add)
+}
+
 // addRootSources добавляет текст в корень списка и отчитывается ВСЕГДА:
 // ошибка — диалогом, итог — коротким сообщением. Раньше ошибка уезжала
 // только в debug-лог, и нажатие на непонятный текст выглядело как «кнопка не
@@ -106,12 +117,16 @@ func confirmSourceLink(w fyne.Window, link string, add func(content string)) {
 		dialogs.ShowInfo(w, title, locale.ErrText(err))
 		return
 	}
+	access := accesstext.Of(ownaccess.Find(l.Text))
 	d := dialog.NewCustomConfirm(title, locale.T("Add"), locale.T("Cancel"),
-		sourceLinkContent(l, preview, accesstext.Of(ownaccess.Find(l.Text))), func(ok bool) {
+		sourceLinkContent(l, preview, access), func(ok bool) {
 			if ok {
 				add(l.Text)
 			}
 		}, w)
+	if access != "" {
+		d.SetConfirmImportance(widget.DangerImportance)
+	}
 	d.Resize(fyne.NewSize(520, 300))
 	d.Show()
 }

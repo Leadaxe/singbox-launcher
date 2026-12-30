@@ -306,7 +306,7 @@ func (f *folderAddNodes) addServer() {
 		if len(res.ConfigJSON) > 0 {
 			text = string(res.ConfigJSON)
 		}
-		f.applyInput(text, strings.TrimSpace(res.Label))
+		askAccessOfForm(f.win, res, func() { f.addInput(text, strings.TrimSpace(res.Label)) })
 	})
 }
 

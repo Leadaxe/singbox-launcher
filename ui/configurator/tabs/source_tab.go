@@ -283,7 +283,7 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 	// подсмотреть. Форма собирает вход и отдаёт в тот же путь Add; вручную
 	// отредактированный JSON идёт своей веткой, чтобы сохраниться побайтово.
 	addServerAction = func() {
-		wizarddialogs.ShowAddServerDialog(presenter, nil, func(res wizarddialogs.AddServerResult) {
+		addFromForm := func(res wizarddialogs.AddServerResult) {
 			presenter.MergeGUIToModel()
 			// SPEC 116 W13: в режиме папки оба исхода формы едут в ПАПКУ, и
 			// оба одним путём — ядром разбора (carveSingboxJSON узнаёт
@@ -325,6 +325,9 @@ func CreateSourcesTab(presenter *wizardpresentation.WizardPresenter) fyne.Canvas
 			}
 
 			presenter.SourcesChanged(wizardpresentation.SourcesChange{})
+		}
+		wizarddialogs.ShowAddServerDialog(presenter, nil, func(res wizarddialogs.AddServerResult) {
+			askAccessOfForm(guiState.Window, res, func() { addFromForm(res) })
 		})
 	}
 

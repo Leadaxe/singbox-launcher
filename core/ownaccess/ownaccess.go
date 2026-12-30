@@ -28,17 +28,25 @@ const (
 var kindOf = map[string]Kind{"ssh_server": RemoteSignIn, "csd": RunsProgram, "hip": RunsProgram, "tncc": RunsProgram}
 
 // fields — the lower-case names: the core reads keys in any case.
-var fields = sync.OnceValue(func() map[string]Kind {
-	out := map[string]Kind{}
-	for _, name := range registry.MustGet().OwnOnlyFields() {
-		kind, ok := kindOf[name]
-		if !ok {
-			kind = OwnFolder
+func fields() map[string]Kind {
+	fieldsOnce.Do(func() {
+		fieldKinds = map[string]Kind{}
+		for _, name := range registry.MustGet().OwnOnlyFields() {
+			kind, ok := kindOf[name]
+			if !ok {
+				kind = OwnFolder
+			}
+			fieldKinds[strings.ToLower(name)] = kind
 		}
-		out[strings.ToLower(name)] = kind
-	}
-	return out
-})
+	})
+	return fieldKinds
+}
+
+// sync.Once: sync.OnceValue is not in go1.20 of the Windows 7 build.
+var (
+	fieldsOnce sync.Once
+	fieldKinds map[string]Kind
+)
 
 // Find — the kinds among the values of a decoded JSON or in a text: a document, a
 // link lxbox://, or a text with them.

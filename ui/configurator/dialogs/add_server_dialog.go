@@ -57,6 +57,9 @@ type AddServerResult struct {
 	ConfigJSON []byte
 	// Label — тег из верхнего поля; для ConfigJSON становится Label источника.
 	Label string
+	// Pasted — текст пришёл готовым (вкладка JSON, Source), а не из полей: о
+	// сервере, который открывает компьютер, спрашивают только тогда.
+	Pasted bool
 }
 
 // ShowAddServerDialog открывает форму ручного добавления источника. onResult
@@ -555,7 +558,9 @@ func (f *addServerForm) result() (AddServerResult, error) {
 
 	// Ручная правка JSON побеждает: в конфиг уходит она, а не поля.
 	if f.jsonDirty {
-		return manualJSONResult(f.jsonView.Text(), label)
+		res, err := manualJSONResult(f.jsonView.Text(), label)
+		res.Pasted = true
+		return res, err
 	}
 
 	// SPEC 122: Tailscale отдаёт документ узла — его разберёт тот же
@@ -575,7 +580,7 @@ func (f *addServerForm) result() (AddServerResult, error) {
 	if text == "" {
 		return AddServerResult{}, fmt.Errorf("%s", locale.T("Input is empty"))
 	}
-	return AddServerResult{Text: text, Label: label}, nil
+	return AddServerResult{Text: text, Label: label, Pasted: true}, nil
 }
 
 // manualJSONResult решает, чем стал отредактированный вручную JSON.

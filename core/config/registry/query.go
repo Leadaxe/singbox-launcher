@@ -5,6 +5,7 @@ package registry
 import (
 	"fmt"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 )
