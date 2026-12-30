@@ -2948,8 +2948,8 @@
       ],
       "title_en": "Setting {path} works only in your own server",
       "title_ru": "Настройка {path} действует только у своего сервера",
-      "text_en": "The subscription sets {path}. This setting concerns your computer, so it is taken only from a server you added yourself. It was left out, the rest of the server is unchanged.",
-      "text_ru": "Подписка задаёт {path}. Эта настройка касается вашего компьютера, поэтому берётся только из сервера, который вы добавили сами. Она снята, остальное в сервере не изменилось.",
+      "text_en": "The subscription sets {path}. This setting concerns your device, so it is taken only from a server you added yourself. It was left out, the rest of the server is unchanged.",
+      "text_ru": "Подписка задаёт {path}. Эта настройка касается вашего устройства, поэтому берётся только из сервера, который вы добавили сами. Она снята, остальное в сервере не изменилось.",
       "cause_en": "The provider of the subscription wrote this setting into the server.",
       "cause_ru": "Эту настройку записал в сервер провайдер подписки.",
       "fix_en": [

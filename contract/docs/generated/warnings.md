@@ -1097,7 +1097,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 
 **Setting {path} works only in your own server**
 
-- **What happened:** The subscription sets {path}. This setting concerns your computer, so it is taken only from a server you added yourself. It was left out, the rest of the server is unchanged.
+- **What happened:** The subscription sets {path}. This setting concerns your device, so it is taken only from a server you added yourself. It was left out, the rest of the server is unchanged.
 - **Why it happens:** The provider of the subscription wrote this setting into the server.
 - **What you can do:**
   - Nothing to do if the server works.
