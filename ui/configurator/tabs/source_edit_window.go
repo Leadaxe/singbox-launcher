@@ -1045,8 +1045,8 @@ func showSourceEditWindowAt(
 	handshakeUI := newHandshakeBlock(win, presenter.GroupNowDirect, func(link *wizardmodels.NodeLink) {
 		scratch.HandshakeDetour = link
 		refreshHandshake()
-	}, func(on bool) {
-		if err := writeHandshakeWarmup(&scratch.Node, on); err != nil {
+	}, func(mode config.WarmupMode) {
+		if err := writeHandshakeWarmup(&scratch.Node, mode); err != nil {
 			dialog.ShowError(err, win)
 			refreshHandshake()
 			return

@@ -9119,8 +9119,17 @@
   "Warm up the direct path": {
     "value": "Прогрев прямой линии"
   },
-  "WARP first connects over the direct path. If that fails, it tries without the warm-up by itself. Turn off only if you do not need it at all.": {
-    "value": "WARP сначала соединяется по прямой линии. Не вышло — сам пробует без прогрева. Выключайте, только если прогрев вам не нужен совсем."
+  "Tries with and without the warm-up in turn.": {
+    "value": "Пробует с прогревом и без него по очереди."
+  },
+  "Warms up on every connect. Try it if the tunnel opens and then goes silent.": {
+    "value": "Прогревает при каждом подключении. Попробуйте, если туннель открывается, а потом замолкает."
+  },
+  "Connects without the warm-up.": {
+    "value": "Подключается без прогрева."
+  },
+  "Always": {
+    "value": "Всегда"
   },
   "Needs core %s or newer.": {
     "value": "Нужно ядро %s или новее."

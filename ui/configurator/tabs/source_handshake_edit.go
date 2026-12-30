@@ -39,9 +39,18 @@ const (
 	handshakeUntilThenText    = "Until then this server is left out of the VPN."
 
 	warmupTitleText   = "Warm up the direct path"
-	warmupHintText    = "WARP first connects over the direct path. If that fails, it tries without the warm-up by itself. Turn off only if you do not need it at all."
 	warmupCoreAnyText = "Needs core %s or newer."
 )
+
+// warmupChoices — положения прогрева; подпись под строкой говорит о выбранном.
+var warmupChoices = []struct {
+	mode       config.WarmupMode
+	name, hint string
+}{
+	{config.WarmupAuto, "Auto", "Tries with and without the warm-up in turn."},                                     // l10n-key
+	{config.WarmupAlways, "Always", "Warms up on every connect. Try it if the tunnel opens and then goes silent."}, // l10n-key
+	{config.WarmupNever, "Never", "Connects without the warm-up."},                                                 // l10n-key
+}
 
 // handshakeNote — текст под строкой: что будет с сервером. enabled — можно ли
 // открыть выбор: выбранный jump-сервер снимается всегда.
@@ -85,20 +94,20 @@ func handshakeNote(r wizardbusiness.HandshakeRow) (text string, imp widget.Impor
 type handshakeBlock struct {
 	content *fynewidget.SettingsRow
 	// warmup — «Warm up the direct path», видна при выбранном jump-сервере.
-	warmup   *fynewidget.SettingsRow
-	warmupOn *fynewidget.Switch
-	filling  bool
-	picker   *treepick.Picker
-	none     string
-	row      wizardbusiness.HandshakeRow
+	warmup     *fynewidget.SettingsRow
+	warmupMode *widget.Select
+	filling    bool
+	picker     *treepick.Picker
+	none       string
+	row        wizardbusiness.HandshakeRow
 	// directNow — выбран ли сейчас в группе Direct; ходит в ядро.
 	directNow func(group string) bool
 	asked     int
 }
 
 // newHandshakeBlock — onPick получает выбранную ссылку (nil — «нет»), onWarmup —
-// новое положение прогрева.
-func newHandshakeBlock(win fyne.Window, directNow func(group string) bool, onPick func(*wizardmodels.NodeLink), onWarmup func(on bool)) *handshakeBlock {
+// выбранное положение прогрева.
+func newHandshakeBlock(win fyne.Window, directNow func(group string) bool, onPick func(*wizardmodels.NodeLink), onWarmup func(config.WarmupMode)) *handshakeBlock {
 	b := &handshakeBlock{none: locale.T("(none)"), directNow: directNow}
 	b.picker = newDetourTreePicker(win, b.none)
 	b.picker.Title = locale.T(handshakeTitleText)
@@ -110,11 +119,17 @@ func newHandshakeBlock(win fyne.Window, directNow func(group string) bool, onPic
 		}
 		onPick(link)
 	}
-	b.warmup, b.warmupOn = fynewidget.NewSwitchRow(locale.T(warmupTitleText), locale.T(warmupHintText), func(on bool) {
-		if !b.filling {
-			onWarmup(on)
+	names := make([]string, len(warmupChoices))
+	for i, c := range warmupChoices {
+		names[i] = locale.T(c.name)
+	}
+	b.warmupMode = widget.NewSelect(names, func(string) {
+		if i := b.warmupMode.SelectedIndex(); !b.filling && i >= 0 {
+			onWarmup(warmupChoices[i].mode)
 		}
 	})
+	b.warmup = fynewidget.NewSettingsRow(locale.T(warmupTitleText), locale.T(warmupChoices[0].hint),
+		fynewidget.FixedWidth(sourceFieldWidth, b.warmupMode))
 	b.warmup.Hide()
 	b.content = sourceFieldRow(locale.T(handshakeTitleText), b.picker.Widget())
 	help := fynewidget.NewIconButton(icons.Help, locale.T("What it is and when it helps"), func() {
@@ -132,44 +147,51 @@ func newHandshakeBlock(win fyne.Window, directNow func(group string) bool, onPic
 }
 
 // showWarmup — без jump-сервера прогрев ни на что не влияет, и строки нет; ядру,
-// которое ключа не знает, сборка его не пишет, и переключать нечего.
+// которое ключа не знает, сборка его не пишет, и выбирать нечего.
 func (b *handshakeBlock) showWarmup(r wizardbusiness.HandshakeRow) {
 	if !r.Applies || !r.Set || r.WarmupMinCore == "" {
 		b.warmup.Hide()
 		return
 	}
-	b.filling = true
-	b.warmupOn.SetChecked(r.Warmup)
-	b.filling = false
-	note := locale.T(warmupHintText)
-	if r.WarmupOldCore {
-		note = locale.Tf(warmupCoreAnyText, r.WarmupMinCore)
+	note := ""
+	for i, c := range warmupChoices {
+		if c.mode == r.Warmup {
+			b.filling = true
+			b.warmupMode.SetSelectedIndex(i)
+			b.filling = false
+			note = locale.T(c.hint)
+		}
+	}
+	needs := ""
+	switch {
+	case r.WarmupOldCore:
+		needs = r.WarmupMinCore
+	case r.Warmup == config.WarmupAlways && r.WarmupAlwaysOldCore:
+		needs = r.WarmupAlwaysMinCore
+	}
+	if needs != "" {
+		note = locale.Tf(warmupCoreAnyText, needs)
 		if r.Core != "" {
-			note = locale.Tf(handshakeCoreOldRCText, r.WarmupMinCore, r.Core)
+			note = locale.Tf(handshakeCoreOldRCText, needs, r.Core)
 		}
 	}
 	b.warmup.SetNote(note)
 	if r.WarmupOldCore {
-		b.warmupOn.Disable()
+		b.warmupMode.Disable()
 	} else {
-		b.warmupOn.Enable()
+		b.warmupMode.Enable()
 	}
 	b.warmup.SetEnabled(!r.WarmupOldCore)
 	b.warmup.Show()
 }
 
-// writeHandshakeWarmup — прогрев в теле узла: включён — ключа нет, это умолчание
-// ядра; выключен — false.
-func writeHandshakeWarmup(node *wizardmodels.Node, on bool) error {
+// writeHandshakeWarmup — положение прогрева в теле узла.
+func writeHandshakeWarmup(node *wizardmodels.Node, mode config.WarmupMode) error {
 	scheme, ob := nodeFormBodyOf(node)
 	if ob == nil {
 		return nil
 	}
-	if on {
-		delete(ob, config.HandshakeWarmupField)
-	} else {
-		ob[config.HandshakeWarmupField] = false
-	}
+	config.SetWarmup(ob, mode)
 	return writeNodeFormBody(node, scheme, ob)
 }
 

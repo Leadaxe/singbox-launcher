@@ -47,6 +47,7 @@ func TestHandshakeWarmupIsKept(t *testing.T) {
 	}
 	patch(`{"`+key+`":true}`, true)
 	patch(`{"`+key+`":null}`, nil)
+	patch(`{"`+key+`":"auto"}`, nil)
 	patch(`{"`+key+`":false}`, false)
 	patch(`{"mtu":1300}`, false)
 
@@ -88,6 +89,65 @@ func TestHandshakeWarmupIsKept(t *testing.T) {
 					t.Errorf("%s, %s, core %q: %s", path, name, c.core, text)
 				}
 			}
+		}
+	}
+}
+
+// TestHandshakeWarmupModes — a saved true becomes auto once, false stays; after that
+// true is "always" and goes only to a core that reads it so; auto goes to none
+// (contract 1.1.304).
+func TestHandshakeWarmupModes(t *testing.T) {
+	node := func(tag, warmup string) string {
+		return `{"kind":"server","tag":"` + tag + `","enabled":true,"body":{"type":"masque-client","server":"162.159.198.2","server_port":443,"profile":"cloudflare","private_key":"cHJpdmF0ZS1rZXk=","public_key":"cHVibGljLWtleQ==","address":["172.16.0.2/32"],"handshake_detour_warmup":` + warmup + `}}`
+	}
+	load := func(marks string) *state.State {
+		s, err := state.Parse([]byte(`{"meta":{"version":10,"migrations":` + marks + `},"sources":[` + node("on", "true") + `,` + node("off", "false") + `,` + node("auto", `"auto"`) + `,{"kind":"folder","id":"01HZZZZZZZZZZZZZZZZZZZZZZZ","name":"f","enabled":true,"nodes":[` + node("in", "true") + `]}]}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	modes := func(s *state.State) string {
+		out := ""
+		add := func(n *state.Node) {
+			if len(n.Body) > 0 {
+				out += n.Tag + ":" + string(config.JudgeHandshake(n.Body, false, "1.15.0-lx.1-rc.18").Warmup) + " "
+			}
+		}
+		for i := range s.Sources {
+			add(&s.Sources[i].Node)
+			for j := range s.Sources[i].Nodes {
+				add(&s.Sources[i].Nodes[j])
+			}
+		}
+		return strings.TrimSpace(out)
+	}
+	if got := modes(load(`["ip_version_not_forced","ip_version_prefer_ipv4_unset"]`)); got != "on:auto off:never auto:auto in:auto" {
+		t.Errorf("a file of the previous launcher: %s", got)
+	}
+	marks, _ := json.Marshal(state.KnownStateMigrations())
+	if got := modes(load(string(marks))); got != "on:always off:never auto:auto in:always" {
+		t.Errorf("a file of this launcher: %s", got)
+	}
+	for core, want := range map[string]string{"1.15.0-lx.1-rc.18": "on:true off:false auto:", "1.15.0-lx.1-rc.17": "on: off:false auto:", "1.15.0-lx.1-rc.13": "on: off: auto:"} {
+		cfg := `{"endpoints":[` + node("on", "true") + `,` + node("off", "false") + `,` + node("auto", `"auto"`) + `]}`
+		cfg = strings.ReplaceAll(strings.ReplaceAll(cfg, `"kind":"server",`, ""), `"enabled":true,"body":{`, "")
+		cfg = strings.ReplaceAll(cfg, `}}`, `}`)
+		var doc struct{ Endpoints []map[string]any }
+		if err := json.Unmarshal(config.GateConfigJSONForCore([]byte(cfg), core), &doc); err != nil {
+			t.Fatalf("%v: %s", err, cfg)
+		}
+		got := ""
+		for _, n := range doc.Endpoints {
+			value := ""
+			if v, ok := n["handshake_detour_warmup"]; ok {
+				b, _ := json.Marshal(v)
+				value = string(b)
+			}
+			got += n["tag"].(string) + ":" + value + " "
+		}
+		if strings.TrimSpace(got) != want {
+			t.Errorf("core %s: %s, want %s", core, got, want)
 		}
 	}
 }

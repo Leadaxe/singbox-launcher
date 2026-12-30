@@ -1,6 +1,8 @@
 package state
 
 import (
+	"bytes"
+	"encoding/json"
 	"strings"
 
 	"singbox-launcher/internal/debuglog"
@@ -34,8 +36,13 @@ const MigrationIPVersionPreferIPv4 = "ip_version_prefer_ipv4_unset"
 
 // KnownStateMigrations — every migration this build knows, in order.
 func KnownStateMigrations() []string {
-	return []string{MigrationIPVersionNotForced, MigrationIPVersionPreferIPv4}
+	return []string{MigrationIPVersionNotForced, MigrationIPVersionPreferIPv4, MigrationHandshakeWarmupAuto}
 }
+
+// MigrationHandshakeWarmupAuto — handshake_detour_warmup true of a WARP server
+// becomes "not set", auto (contract 1.1.304): cores before 1.15.0-lx.1-rc.18 took
+// true for "in turn", and now it means "on every connect". false stays.
+const MigrationHandshakeWarmupAuto = "handshake_warmup_true_is_auto"
 
 // Template variable names the IP version migration reads and rewrites.
 const (
@@ -66,7 +73,31 @@ func applyStateMigrations(s *State) {
 	if val, ok := MoveResolveStrategyToPreset(s, nil); ok {
 		debuglog.InfoLog("state: route resolve strategy %q moved into the Traffic Processing preset", val)
 	}
+	if !done[MigrationHandshakeWarmupAuto] {
+		migrateHandshakeWarmup(s)
+	}
 	s.Migrations = KnownStateMigrations()
+}
+
+func migrateHandshakeWarmup(s *State) {
+	const key = "handshake_detour_warmup"
+	fix := func(n *Node) {
+		var body map[string]json.RawMessage
+		if !bytes.Contains(n.Body, []byte(key)) || json.Unmarshal(n.Body, &body) != nil || string(body[key]) != "true" {
+			return
+		}
+		delete(body, key)
+		if raw, err := json.Marshal(body); err == nil {
+			n.Body = raw
+			debuglog.InfoLog("state: node %q: the warm-up of the direct path is auto now", n.Tag)
+		}
+	}
+	for i := range s.Sources {
+		fix(&s.Sources[i].Node)
+		for j := range s.Sources[i].Nodes {
+			fix(&s.Sources[i].Nodes[j])
+		}
+	}
 }
 
 // Resolve strategy lives in the Traffic Processing preset (contract 1.1.220):
