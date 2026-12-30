@@ -9,7 +9,8 @@ import (
 )
 
 // Сервер WARP за шлюзом NAT64 с detour уходит в конфиг с MTU, который помещается в
-// другой WARP; прямой сервер, сервер без detour и меньшее своё значение не меняются.
+// другой WARP — и когда detour общий у папки; прямой сервер (и через другой WARP),
+// сервер без detour и меньшее своё значение не меняются.
 func TestWarpBehindGatewayFitsDetour(t *testing.T) {
 	gateway := warp.ServerLists{}.Gateways()[0].Host
 	node := func(tag, host string, mtu float64, detour bool) configtypes.CanonicalNode {
@@ -21,11 +22,15 @@ func TestWarpBehindGatewayFitsDetour(t *testing.T) {
 		}
 		return n
 	}
+	inherits := canonFolder("F2", "", "", node("inherits", gateway, 1280, false), node("inherits-small", gateway, 1100, false),
+		node("inherits-direct", "162.159.192.1", 1280, false))
+	inherits.Canonical.FolderDetour = &configtypes.NodeLink{FolderID: "F1", Tag: "bridge"}
 	res := runCanonicalBuild(t, []ProxySource{canonFolder("F1", "", "",
 		node("bridge", "162.159.192.1", 1280, false), node("behind", gateway, 1280, true), node("small", gateway, 1100, true),
-		node("alone", gateway, 1280, false), node("direct", "162.159.192.1", 1280, true))}, nil)
+		node("alone", gateway, 1280, false), node("direct", "162.159.192.1", 1280, true)), inherits}, nil)
 	res.OutboundsJSON = res.EndpointsJSON // WireGuard — endpoint
-	for tag, want := range map[string]float64{"bridge": 1280, "behind": 1200, "small": 1100, "alone": 1280, "direct": 1280} {
+	for tag, want := range map[string]float64{"bridge": 1280, "behind": 1200, "small": 1100, "alone": 1280, "direct": 1280,
+		"inherits": 1200, "inherits-small": 1100, "inherits-direct": 1280} {
 		if got := emittedObject(t, res, tag)["mtu"]; got != want {
 			t.Errorf("%s: mtu %v, want %v", tag, got, want)
 		}
