@@ -164,8 +164,8 @@ func (l ServerLists) Ports(host string) []int {
 	return wireguardPorts
 }
 
-// ReliablePorts — порты, которые открываются надёжнее остальных; за шлюзом не
-// проверяли.
+// ReliablePorts — порты, которые открываются надёжнее остальных, самый надёжный
+// первым; за шлюзом не проверяли.
 func (l ServerLists) ReliablePorts(host string) []int {
 	if !l.Masque || Nat64Of(host) != nil {
 		return nil

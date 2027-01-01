@@ -74,7 +74,7 @@ var (
 	masqueH3Hosts    []string
 	masqueH2Prefixes []string
 	masquePorts      []int
-	// masqueReliablePorts — из masquePorts, надёжнее остальных.
+	// masqueReliablePorts — из masquePorts, надёжнее остальных; самый надёжный первым.
 	masqueReliablePorts []int
 
 	// Списки Server и Port (server.go): прямые адреса WireGuard, рекомендуемый

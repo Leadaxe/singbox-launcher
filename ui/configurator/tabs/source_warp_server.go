@@ -193,9 +193,13 @@ func (b *warpServerBlock) pickPort(cnv fyne.Canvas) {
 	add := func(ports []int) {
 		for _, p := range ports {
 			row := treepick.Row{Key: strconv.Itoa(p), Text: strconv.Itoa(p)}
-			for _, r := range b.lists().ReliablePorts(b.now.Host) {
-				if r == p {
+			for i, r := range b.lists().ReliablePorts(b.now.Host) {
+				switch {
+				case r != p:
+				case i == 0:
 					row.Detail = locale.T("most reliable")
+				default:
+					row.Detail = locale.T("reliable")
 				}
 			}
 			rows = append(rows, row)
