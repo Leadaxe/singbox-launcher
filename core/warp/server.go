@@ -19,16 +19,20 @@ type ServerOption struct {
 	Gateway *Nat64Gateway
 	// Shown — адрес для человека.
 	Shown string
-	// HTTP — какие версии ответили на адресе MASQUE в наших замерах (h3, h2): не
-	// ограничение. Пусто — у WireGuard и там, где ответил один HTTP/3.
+	// HTTP — версии HTTP, которые есть на адресе MASQUE: h3, h2. У WireGuard пусто.
 	HTTP []string
+	// Handshake — у MASQUE: адрес годится вместе с handshake detour. Временный туннель
+	// идёт по HTTP/2, основной — по HTTP/3, поэтому нужны обе версии.
+	Handshake bool
+	// Block — строка блока: в узел пишется случайный адрес из него.
+	Block bool
 }
 
-// ServerLists — списки Server и Port одного протокола. HTTP2Only — у узла MASQUE
-// выбран HTTP/2: меняет только кубик, в списке адреса те же.
+// ServerLists — списки Server и Port одного протокола. HTTP — версия, выбранная у
+// MASQUE: h3, h2; auto или пусто — любая, видны все адреса.
 type ServerLists struct {
-	Masque    bool
-	HTTP2Only bool
+	Masque bool
+	HTTP   string
 }
 
 func contains(list []string, s string) bool {
@@ -40,7 +44,8 @@ func contains(list []string, s string) bool {
 	return false
 }
 
-// Direct — прямые адреса, рекомендуемый первым.
+// Direct — прямые адреса, рекомендуемый первым; у MASQUE без тех, где нет выбранной
+// версии HTTP.
 func (l ServerLists) Direct() []ServerOption {
 	hosts := masqueH3Hosts
 	if !l.Masque {
@@ -53,26 +58,85 @@ func (l ServerLists) Direct() []ServerOption {
 	for _, h := range hosts {
 		o := ServerOption{Host: h, Shown: h, Recommended: len(out) == 0}
 		if l.Masque {
-			o.HTTP = []string{"h3", "h2"}
-			if contains(masqueH3OnlyHosts, h) {
-				o.HTTP = nil
+			if o.HTTP = MasqueHTTPOf(h); !l.fits(o.HTTP) {
+				continue
 			}
+			o.Handshake = len(o.HTTP) == 2
 		}
 		out = append(out, o)
 	}
 	return out
 }
 
-// OtherForHTTP2 — адрес MASQUE взамен host, у которого в наших замерах отвечал только
-// HTTP/3; "" — менять незачем. Замер одной сети: совет, не запрет.
-func (l ServerLists) OtherForHTTP2(host string) string {
-	if !l.Masque || !contains(masqueH3OnlyHosts, host) {
+// Blocks — блоки адресов MASQUE, где есть только HTTP/2; при HTTP/3 их нет.
+func (l ServerLists) Blocks() []ServerOption {
+	if !l.Masque || !l.fits(masqueBlockHTTP) {
+		return nil
+	}
+	var out []ServerOption
+	for _, p := range masqueH2Prefixes {
+		out = append(out, ServerOption{Host: p + blockSuffix, Shown: p + blockSuffix, HTTP: masqueBlockHTTP, Block: true})
+	}
+	return out
+}
+
+// fits — есть ли выбранная версия среди known.
+func (l ServerLists) fits(known []string) bool {
+	return l.HTTP != "h3" && l.HTTP != "h2" || contains(known, l.HTTP)
+}
+
+const blockSuffix = "0/24"
+
+var masqueBlockHTTP = []string{"h2"}
+
+// MasqueHTTPOf — версии HTTP на прямом адресе MASQUE; nil — адрес не из известных.
+func MasqueHTTPOf(host string) []string {
+	switch {
+	case contains(masqueH3OnlyHosts, host):
+		return []string{"h3"}
+	case contains(masqueH3Hosts, host):
+		return []string{"h3", "h2"}
+	case BlockOf(host) != "":
+		return masqueBlockHTTP
+	}
+	return nil
+}
+
+// BlockOf — блок, из которого адрес host; "" — он не из блока или стоит в списке сам.
+func BlockOf(host string) string {
+	ip := net.ParseIP(host)
+	if ip == nil || contains(masqueH3Hosts, host) {
 		return ""
 	}
-	for _, o := range (ServerLists{Masque: true, HTTP2Only: true}).Direct() {
-		return o.Host
+	for _, p := range masqueH2Prefixes {
+		if strings.HasPrefix(ip.String(), p) {
+			return p + blockSuffix
+		}
 	}
 	return ""
+}
+
+// RandomInBlock — случайный адрес блока MASQUE, без .1 и .2; "" — block не из
+// списка.
+func RandomInBlock(block string, rng *rand.Rand) string {
+	prefix := strings.TrimSuffix(block, blockSuffix)
+	if prefix == block || !contains(masqueH2Prefixes, prefix) {
+		return ""
+	}
+	if rng != nil {
+		return prefix + strconv.Itoa(3+rng.Intn(252))
+	}
+	return prefix + strconv.Itoa(3+rand.Intn(252))
+}
+
+// Misfit — адрес MASQUE, на котором нет выбранной версии HTTP: only — версия, которая
+// там есть, use — адрес взамен. Пусто — менять незачем.
+func (l ServerLists) Misfit(host string) (only, use string) {
+	known := MasqueHTTPOf(host)
+	if !l.Masque || len(known) == 0 || l.fits(known) {
+		return "", ""
+	}
+	return known[0], l.Direct()[0].Host
 }
 
 // Gateways — тот же сервер WARP за каждым шлюзом NAT64.
@@ -98,6 +162,15 @@ func (l ServerLists) Ports(host string) []int {
 		return masquePorts
 	}
 	return wireguardPorts
+}
+
+// ReliablePorts — порты, которые открываются надёжнее остальных; за шлюзом не
+// проверяли.
+func (l ServerLists) ReliablePorts(host string) []int {
+	if !l.Masque || Nat64Of(host) != nil {
+		return nil
+	}
+	return masqueReliablePorts
 }
 
 // FallbackPorts — запасные порты WireGuard; у MASQUE и за шлюзом их нет.
@@ -132,7 +205,7 @@ func (l ServerLists) Random(host string, port int, rng *rand.Rand) (string, int)
 			switch {
 			case !l.Masque:
 				host, _, _ = splitHostPort(RandomEndpoint(rng))
-			case l.HTTP2Only:
+			case l.HTTP == "h2":
 				host = randomH2Host(pick)
 			default:
 				host = masqueH3Hosts[pick(len(masqueH3Hosts))]

@@ -9149,8 +9149,11 @@
   "HTTP/2 is not available with a handshake detour: it works only over HTTP/3.": {
     "value": "HTTP/2 недоступен вместе с Handshake detour: тот работает только по HTTP/3."
   },
-  "If it does not connect over HTTP/2, try another address.": {
-    "value": "Если по HTTP/2 не подключается, попробуйте другой адрес."
+  "This address works only over HTTP/3.": {
+    "value": "Этот адрес работает только по HTTP/3."
+  },
+  "This address works only over HTTP/2.": {
+    "value": "Этот адрес работает только по HTTP/2."
   },
   "Use %s": {
     "value": "Взять %s"
@@ -11900,6 +11903,21 @@
   },
   "HTTP/3 and HTTP/2": {
     "value": "HTTP/3 и HTTP/2"
+  },
+  "HTTP/3 only": {
+    "value": "только HTTP/3"
+  },
+  "HTTP/2 only": {
+    "value": "только HTTP/2"
+  },
+  "no handshake detour": {
+    "value": "без Handshake detour"
+  },
+  "random address": {
+    "value": "случайный адрес"
+  },
+  "most reliable": {
+    "value": "надёжнее всего"
   },
   "slower": {
     "value": "медленнее"

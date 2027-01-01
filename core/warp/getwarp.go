@@ -91,17 +91,21 @@ type MasqueOptions struct {
 	Endpoint string
 }
 
-// MasqueEndpoint — адрес и порт сервера MASQUE, без порта 443; пусто — "", 0.
+// MasqueEndpoint — адрес и порт сервера MASQUE, без порта 443; вместо адреса может
+// стоять блок из списка, тогда адрес случайный. Пусто — "", 0.
 func MasqueEndpoint(endpoint string) (host string, port int, err error) {
 	endpoint = strings.TrimSpace(endpoint)
 	if endpoint == "" {
 		return "", 0, nil
 	}
 	host, port = TrimHost(endpoint), 443
-	if !ValidHost(host) {
+	if !ValidHost(host) && RandomInBlock(host, nil) == "" {
 		if host, port, err = splitHostPort(endpoint); err != nil {
 			return "", 0, err
 		}
+	}
+	if picked := RandomInBlock(host, nil); picked != "" {
+		host = picked
 	}
 	if !ValidHost(host) || !ValidPort(port) {
 		return "", 0, fmt.Errorf("warp: %q is not host:port", endpoint)

@@ -441,8 +441,8 @@ func (q *QuickStart) findNat64(ctx context.Context, adding map[QuickServer]*quic
 	}
 	if masqueWin != nil {
 		s.masqueSNI = masqueWin.Candidate.Domain
-		// Адрес, где отвечает только HTTP/2, замолчал бы после перехода на HTTP/3.
-		if host, _, err := splitHostPort(masqueWin.Candidate.Addr); err == nil && contains(masqueH3Hosts, host) {
+		// Открывается этот сервер по HTTP/2, потом идёт по HTTP/3: нужны обе версии.
+		if host, _, err := splitHostPort(masqueWin.Candidate.Addr); err == nil && len(MasqueHTTPOf(host)) == 2 {
 			s.masqueHost = host
 		}
 	}

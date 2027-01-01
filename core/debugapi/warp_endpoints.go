@@ -333,7 +333,7 @@ func (req *warpManualReq) masque() (opts warp.MasqueOptions, err error) {
 	opts.SNI, opts.IdleTimeout, opts.KeepAlive = warpText(req.SNI), warpText(req.Idle), warpText(req.KeepAlive)
 	opts.Endpoint = warpText(req.Endpoint)
 	if _, _, err := warp.MasqueEndpoint(opts.Endpoint); err != nil {
-		return opts, warpRefuse("endpoint", "endpoint must be host or host:port with a port from 1 to 65535, for example 162.159.198.2:443; without a port it is 443")
+		return opts, warpRefuse("endpoint", "endpoint must be host or host:port with a port from 1 to 65535, for example 162.159.198.2:443; without a port it is 443; a block from GET /warp/servers may stand for the host")
 	}
 	if opts.VHTTP, err = warpEnum("vhttp", req.VHTTP, "masque", "vhttp", warp.DefaultVHTTP()); err != nil {
 		return opts, err
@@ -798,8 +798,11 @@ func warpOptionJSON(o warp.ServerOption) map[string]any {
 	if o.Recommended {
 		row["recommended"] = true
 	}
+	if o.Block {
+		row = map[string]any{"block": o.Host}
+	}
 	if len(o.HTTP) > 0 {
-		row["http"] = o.HTTP
+		row["http"], row["handshake_detour"] = o.HTTP, o.Handshake
 	}
 	if g := o.Gateway; g != nil {
 		row["nat64"], row["country"], row["needs_ipv6"] = g.Name, g.Country, true
@@ -823,6 +826,13 @@ func warpListsJSON(l warp.ServerLists) map[string]any {
 	out := map[string]any{"direct": direct, "nat64_list": gateways, "ports": l.Ports(""), "nat64_ports": nat64Ports}
 	if more := l.FallbackPorts(""); len(more) > 0 {
 		out["fallback_ports"] = more
+	}
+	if l.Masque {
+		blocks := []map[string]any{}
+		for _, o := range l.Blocks() {
+			blocks = append(blocks, warpOptionJSON(o))
+		}
+		out["blocks"], out["reliable_ports"] = blocks, l.ReliablePorts("")
 	}
 	return out
 }
@@ -856,7 +866,7 @@ func (s *Server) warpServers(w http.ResponseWriter, r *http.Request, acc stateAc
 		writeStateEditError(w, err)
 		return
 	}
-	for k, v := range warpListsJSON(warp.ServerLists{Masque: at.Masque, HTTP2Only: at.HTTP2Only()}) {
+	for k, v := range warpListsJSON(at.Lists()) {
 		out[k] = v
 	}
 	out["tag"], out["server"], out["port"], out["nat64"] = tag, at.Host, at.Port, nil

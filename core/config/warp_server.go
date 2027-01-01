@@ -17,8 +17,10 @@ type WarpServer struct {
 	Port int
 }
 
-// HTTP2Only — у MASQUE выбран HTTP/2.
-func (s WarpServer) HTTP2Only() bool { return s.HTTP == WarpHTTP2 }
+// Lists — из чего выбирают адрес и порт этого сервера.
+func (s WarpServer) Lists() warp.ServerLists {
+	return warp.ServerLists{Masque: s.Masque, HTTP: string(s.HTTP)}
+}
 
 // WarpHTTP — версия HTTP туннеля MASQUE.
 type WarpHTTP string

@@ -30,6 +30,8 @@ type warpPools struct {
 	MasqueH2Prefixes []string           `json:"masque_h2_prefixes"`
 	MasquePorts      []int              `json:"masque_ports"`
 
+	MasqueReliablePorts []int `json:"masque_reliable_ports"`
+
 	WireguardHosts          []string            `json:"wireguard_hosts"`
 	WireguardHostsByCountry map[string][]string `json:"wireguard_hosts_by_country"`
 	WireguardPorts          []int               `json:"wireguard_ports"`
@@ -72,6 +74,8 @@ var (
 	masqueH3Hosts    []string
 	masqueH2Prefixes []string
 	masquePorts      []int
+	// masqueReliablePorts — из masquePorts, надёжнее остальных.
+	masqueReliablePorts []int
 
 	// Списки Server и Port (server.go): прямые адреса WireGuard, рекомендуемый
 	// первым, свой порядок у страны, основные порты (остальные из endpointPorts —
@@ -93,7 +97,7 @@ func init() {
 	quickStart = p.QuickStart
 	masqueH3Hosts = p.MasqueH3Hosts
 	masqueH2Prefixes = p.MasqueH2Prefixes
-	masquePorts = p.MasquePorts
+	masquePorts, masqueReliablePorts = p.MasquePorts, p.MasqueReliablePorts
 	wireguardHosts, wireguardHostsByCountry, wireguardPorts = p.WireguardHosts, p.WireguardHostsByCountry, p.WireguardPorts
 	masqueH3OnlyHosts, nat64 = p.MasqueH3OnlyHosts, p.Nat64
 

@@ -350,7 +350,7 @@ func newWarpMasqueSection() *warpMasqueSection {
 	keepRow := fynewidget.NewSettingsRow(locale.T("Keep-alive (sec)"), "", fynewidget.FixedWidth(110, keep))
 	// Пусто — адрес, который назвал Cloudflare при регистрации.
 	endpoint := newWarpEndpointField(locale.T("from the registration"), func() warp.ServerLists {
-		return warp.ServerLists{Masque: true, HTTP2Only: vhttp.Selected == "h2"}
+		return warp.ServerLists{Masque: true, HTTP: vhttp.Selected}
 	})
 	vhttp.OnChanged = func(v string) {
 		endpoint.refresh()

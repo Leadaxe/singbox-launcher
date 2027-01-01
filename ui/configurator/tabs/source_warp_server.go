@@ -36,10 +36,9 @@ const (
 )
 
 const (
-	warpHTTPTitleText     = "HTTP version"
-	warpHTTPNoHTTP2Text   = "HTTP/2 is not available with a handshake detour: it works only over HTTP/3."
-	warpHTTPOtherHostText = "If it does not connect over HTTP/2, try another address."
-	warpHTTPUseText       = "Use %s"
+	warpHTTPTitleText   = "HTTP version"
+	warpHTTPNoHTTP2Text = "HTTP/2 is not available with a handshake detour: it works only over HTTP/3."
+	warpHTTPUseText     = "Use %s"
 )
 
 // warpHTTPChoices — версии HTTP у MASQUE; подпись под строкой говорит о выбранной.
@@ -61,7 +60,7 @@ type warpServerBlock struct {
 	server, port *fynewidget.SettingsRow
 	http         *fynewidget.SettingsRow
 	httpField    *widget.Select
-	// httpUse — другой адрес, когда выбран HTTP/2, а у этого он может не ответить.
+	// httpUse — другой адрес, когда у этого нет выбранной версии HTTP.
 	httpUse     *widget.Button
 	httpUseRow  *fyne.Container
 	httpOptions []config.WarpHTTP
@@ -96,7 +95,7 @@ func newWarpServerBlock(win fyne.Window, onChange func(host string, port int), o
 }
 
 func (b *warpServerBlock) lists() warp.ServerLists {
-	return warp.ServerLists{Masque: b.now.Masque, HTTP2Only: b.now.HTTP2Only()}
+	return b.now.Lists()
 }
 
 // showHTTP — выбор версии HTTP; при handshake detour HTTP/2 в списке нет, причина под
@@ -125,8 +124,9 @@ func (b *warpServerBlock) showHTTP(handshake bool) {
 	b.filling = false
 	if handshake {
 		note += " " + locale.T(warpHTTPNoHTTP2Text)
-	} else if other := b.lists().OtherForHTTP2(b.now.Host); b.now.HTTP2Only() && other != "" {
-		note += " " + locale.T(warpHTTPOtherHostText)
+	}
+	if text, other := wizarddialogs.WarpMisfitText(b.lists(), b.now.Host); text != "" {
+		note += " " + text
 		b.httpUse.SetText(locale.Tf(warpHTTPUseText, other))
 		b.httpUse.OnTapped = func() { b.setHost(other) }
 		b.httpUseRow.Show()
@@ -163,7 +163,11 @@ func (b *warpServerBlock) show(node *wizardmodels.Node, handshake bool) {
 }
 
 func (b *warpServerBlock) pickServer(cnv fyne.Canvas) {
-	treepick.ShowRows(cnv, locale.T("Server"), wizarddialogs.WarpServerRows(b.lists()), b.now.Host,
+	selected := b.now.Host
+	if block := warp.BlockOf(selected); b.now.Masque && block != "" {
+		selected = block
+	}
+	treepick.ShowRows(cnv, locale.T("Server"), wizarddialogs.WarpServerRows(b.lists()), selected,
 		ownValue(locale.T(warpOwnAddressText), locale.T(wizarddialogs.WarpNat64NoteText), func(s string) (string, string) {
 			if s = warp.TrimHost(s); !warp.ValidHost(s) {
 				return "", locale.T(warpBadAddressText)
@@ -172,7 +176,13 @@ func (b *warpServerBlock) pickServer(cnv fyne.Canvas) {
 		}, b.setHost), b.setHost)
 }
 
+// setHost — адрес из списка или свой; у блока — случайный адрес из него.
 func (b *warpServerBlock) setHost(host string) {
+	if b.now.Masque {
+		if picked := warp.RandomInBlock(host, nil); picked != "" {
+			host = picked
+		}
+	}
 	if host != b.now.Host {
 		b.onChange(host, b.now.Port)
 	}
@@ -182,7 +192,13 @@ func (b *warpServerBlock) pickPort(cnv fyne.Canvas) {
 	var rows []treepick.Row
 	add := func(ports []int) {
 		for _, p := range ports {
-			rows = append(rows, treepick.Row{Key: strconv.Itoa(p), Text: strconv.Itoa(p)})
+			row := treepick.Row{Key: strconv.Itoa(p), Text: strconv.Itoa(p)}
+			for _, r := range b.lists().ReliablePorts(b.now.Host) {
+				if r == p {
+					row.Detail = locale.T("most reliable")
+				}
+			}
+			rows = append(rows, row)
 		}
 	}
 	add(b.lists().Ports(b.now.Host))

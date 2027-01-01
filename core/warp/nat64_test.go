@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math/rand"
+	"net"
 	"net/url"
 	"strings"
 	"testing"
@@ -216,16 +217,39 @@ func TestWarpServerLists(t *testing.T) {
 			t.Errorf("%s: %+v", zone, l)
 		}
 	}
-	h3, h2 := ServerLists{Masque: true}.Direct(), ServerLists{Masque: true, HTTP2Only: true}.Direct()
-	if len(h3) != 4 || len(h2) != 4 || h2[2].Host != "162.159.198.1" || len(h2[1].HTTP) != 2 || h3[2].HTTP != nil {
+	h3, h2 := ServerLists{Masque: true}.Direct(), ServerLists{Masque: true, HTTP: "h2"}.Direct()
+	if len(h3) != 4 || len(h2) != 2 || !h2[1].Handshake || h3[2].Host != "162.159.198.1" || len(h3[2].HTTP) != 1 || h3[2].Handshake {
 		t.Errorf("masque: %+v %+v", h3, h2)
+	}
+	for http, want := range map[string]int{"": 2, "auto": 2, "h2": 2, "h3": 0} {
+		if b := (ServerLists{Masque: true, HTTP: http}).Blocks(); len(b) != want {
+			t.Errorf("blocks %q: %+v", http, b)
+		}
+	}
+	for at, want := range map[[2]string]string{
+		{"h2", "162.159.198.1"}: "h3", {"h3", "162.159.199.77"}: "h2", {"auto", "162.159.198.1"}: "",
+		{"h2", "162.159.199.2"}: "", {"h3", "162.159.198.2"}: "", {"h2", "warp.example"}: "",
+	} {
+		only, use := ServerLists{Masque: true, HTTP: at[0]}.Misfit(at[1])
+		if only != want || (use == "162.159.198.2") != (want != "") {
+			t.Errorf("misfit %v: %q %q", at, only, use)
+		}
+	}
+	for i := 0; i < 2000; i++ {
+		host, port, err := MasqueEndpoint("162.159.199.0/24:8443")
+		if err != nil || port != 8443 || BlockOf(host) != "162.159.199.0/24" || net.ParseIP(host) == nil {
+			t.Fatalf("block: %q %d %v", host, port, err)
+		}
+	}
+	if _, _, err := MasqueEndpoint("10.0.0.0/24"); err == nil || RandomInBlock("162.159.192.0/24", nil) != "" {
+		t.Errorf("a block that is not in the list")
 	}
 	wg := ServerLists{}
 	if len(wg.Ports("162.159.192.1")) != 4 || len(wg.FallbackPorts("162.159.192.1")) != 50 {
 		t.Errorf("ports: %v %v", wg.Ports(""), wg.FallbackPorts(""))
 	}
 	rng := rand.New(rand.NewSource(1))
-	for _, l := range []ServerLists{{}, {Masque: true}, {Masque: true, HTTP2Only: true}} {
+	for _, l := range []ServerLists{{}, {Masque: true}, {Masque: true, HTTP: "h2"}} {
 		gates := l.Gateways()
 		if len(gates) != 4 || Nat64Of(gates[1].Host).Name != "London" || len(l.FallbackPorts(gates[1].Host)) != 0 {
 			t.Fatalf("gateways: %+v", gates)
@@ -236,7 +260,7 @@ func TestWarpServerLists(t *testing.T) {
 				t.Fatalf("dice behind a gateway: %s %d", host, port)
 			}
 			if host, port := l.Random("162.159.198.2", 500, rng); host == "162.159.198.2" || port == 500 || !ValidHost(host) ||
-				l.HTTP2Only && strings.HasSuffix(host, ".1") {
+				l.HTTP == "h2" && strings.HasSuffix(host, ".1") {
 				t.Fatalf("dice: %s %d", host, port)
 			}
 		}

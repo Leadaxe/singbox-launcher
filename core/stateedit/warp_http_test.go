@@ -7,6 +7,7 @@ import (
 
 	"singbox-launcher/core/config"
 	"singbox-launcher/core/state"
+	"singbox-launcher/core/warp"
 )
 
 // TestWarpHTTPVersion — the HTTP version of a ready WARP server over MASQUE, both forms
@@ -60,6 +61,13 @@ func TestWarpHTTPVersion(t *testing.T) {
 			if b := body(tag); b["mtu"] != 1290.0 || b["server"] != "162.159.198.1" {
 				t.Errorf("%s %s changed the rest: %v", tag, value, b)
 			}
+		}
+	}
+	// Блок вместо адреса: пишется случайный адрес из него; у WireGuard и чужих блоков нет.
+	for i, value := range []string{"162.159.198.0/24", "10.0.0.0/24"} {
+		_, _, err := PatchServerSettings(s, "old", "", Fields{"server": json.RawMessage(`"` + value + `"`)})
+		if (err == nil) != (i == 0) || warp.BlockOf(body("old")["server"].(string)) != "162.159.198.0/24" {
+			t.Errorf("block %s: %v, %v", value, err, body("old")["server"])
 		}
 	}
 	if b := body("new"); b["version"] != nil && http("new") == "auto" {
