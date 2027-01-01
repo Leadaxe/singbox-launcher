@@ -65,6 +65,18 @@ func (l ServerLists) Direct() []ServerOption {
 	return out
 }
 
+// OtherForHTTP2 — адрес MASQUE взамен host, у которого в наших замерах отвечал только
+// HTTP/3; "" — менять незачем. Замер одной сети: совет, не запрет.
+func (l ServerLists) OtherForHTTP2(host string) string {
+	if !l.Masque || !contains(masqueH3OnlyHosts, host) {
+		return ""
+	}
+	for _, o := range (ServerLists{Masque: true, HTTP2Only: true}).Direct() {
+		return o.Host
+	}
+	return ""
+}
+
 // Gateways — тот же сервер WARP за каждым шлюзом NAT64.
 func (l ServerLists) Gateways() []ServerOption {
 	v4 := nat64.server(l.Masque).Server

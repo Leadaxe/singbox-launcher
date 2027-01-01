@@ -1,5 +1,5 @@
-// File source_warp_server.go — строки Server и Port окна сервера WARP (SPEC 191 §6):
-// прямые адреса, шлюзы NAT64, свой адрес и порт, кубик. И подсказка у Detour, когда
+// File source_warp_server.go — строки Server, Port и HTTP version окна сервера WARP
+// (SPEC 191 §6): прямые адреса, шлюзы NAT64, свой адрес и порт, кубик. И подсказка у Detour, когда
 // сервер стоит за шлюзом.
 package tabs
 
@@ -35,22 +35,55 @@ const (
 	warpPortWidth = 110
 )
 
+const (
+	warpHTTPTitleText     = "HTTP version"
+	warpHTTPNoHTTP2Text   = "HTTP/2 is not available with a handshake detour: it works only over HTTP/3."
+	warpHTTPOtherHostText = "If it does not connect over HTTP/2, try another address."
+	warpHTTPUseText       = "Use %s"
+)
+
+// warpHTTPChoices — версии HTTP у MASQUE; подпись под строкой говорит о выбранной.
+var warpHTTPChoices = []struct {
+	http       config.WarpHTTP
+	name, hint string
+}{
+	{config.WarpHTTPAuto, "Auto (h3 → h2)", "HTTP/3 first, HTTP/2 if it does not connect."}, // l10n-key
+	{config.WarpHTTP3, "HTTP/3 (QUIC)", "Only HTTP/3, over UDP."},                           // l10n-key
+	{config.WarpHTTP2, "HTTP/2 (TCP)", "Only HTTP/2, over TCP. Try it if UDP is blocked."},  // l10n-key
+}
+
 // networkHasIPv6 — IPv6 в сети этого компьютера; тест подставляет своё.
 var networkHasIPv6 = platform.NetworkHasIPv6
 
-// warpServerBlock — строки Server и Port. Видны у сервера WARP.
+// warpServerBlock — строки Server и Port, у MASQUE ещё HTTP version. Видны у сервера
+// WARP.
 type warpServerBlock struct {
 	server, port *fynewidget.SettingsRow
-	serverField  *treepick.Picker
-	portField    *treepick.Picker
-	dice         *ttwidget.Button
-	now          config.WarpServer
-	onChange     func(host string, port int)
+	http         *fynewidget.SettingsRow
+	httpField    *widget.Select
+	// httpUse — другой адрес, когда выбран HTTP/2, а у этого он может не ответить.
+	httpUse     *widget.Button
+	httpUseRow  *fyne.Container
+	httpOptions []config.WarpHTTP
+	filling     bool
+	serverField *treepick.Picker
+	portField   *treepick.Picker
+	dice        *ttwidget.Button
+	now         config.WarpServer
+	onChange    func(host string, port int)
 }
 
 // newWarpServerBlock — onChange получает адрес и порт вместе, что бы ни выбрали.
-func newWarpServerBlock(win fyne.Window, onChange func(host string, port int)) *warpServerBlock {
+func newWarpServerBlock(win fyne.Window, onChange func(host string, port int), onHTTP func(config.WarpHTTP)) *warpServerBlock {
 	b := &warpServerBlock{onChange: onChange}
+	b.httpField = widget.NewSelect(nil, func(string) {
+		if i := b.httpField.SelectedIndex(); !b.filling && i >= 0 && i < len(b.httpOptions) && b.httpOptions[i] != b.now.HTTP {
+			onHTTP(b.httpOptions[i])
+		}
+	})
+	b.http = sourceFieldRow(locale.T(warpHTTPTitleText), b.httpField)
+	b.httpUse = widget.NewButton("", nil)
+	b.httpUseRow = container.NewHBox(b.httpUse)
 	b.serverField, b.portField = treepick.New(win, ""), treepick.New(win, "")
 	b.serverField.OnOpen, b.portField.OnOpen = b.pickServer, b.pickPort
 	b.dice = fynewidget.NewIconButton(icons.Random, locale.T(warpDiceText), func() {
@@ -63,13 +96,50 @@ func newWarpServerBlock(win fyne.Window, onChange func(host string, port int)) *
 }
 
 func (b *warpServerBlock) lists() warp.ServerLists {
-	return warp.ServerLists{Masque: b.now.Masque, HTTP2Only: b.now.HTTP2Only}
+	return warp.ServerLists{Masque: b.now.Masque, HTTP2Only: b.now.HTTP2Only()}
 }
 
-// show — вид под узел; не WARP — строк нет.
-func (b *warpServerBlock) show(node *wizardmodels.Node) {
+// showHTTP — выбор версии HTTP; при handshake detour HTTP/2 в списке нет, причина под
+// строкой.
+func (b *warpServerBlock) showHTTP(handshake bool) {
+	b.http.Hide()
+	b.httpUseRow.Hide()
+	if !b.now.Masque {
+		return
+	}
+	var names []string
+	b.httpOptions = nil
+	selected, note := 0, ""
+	for _, c := range warpHTTPChoices {
+		if c.http == config.WarpHTTP2 && handshake && b.now.HTTP != c.http {
+			continue
+		}
+		if c.http == b.now.HTTP {
+			selected, note = len(names), locale.T(c.hint)
+		}
+		names, b.httpOptions = append(names, locale.T(c.name)), append(b.httpOptions, c.http)
+	}
+	b.filling = true
+	b.httpField.SetOptions(names)
+	b.httpField.SetSelectedIndex(selected)
+	b.filling = false
+	if handshake {
+		note += " " + locale.T(warpHTTPNoHTTP2Text)
+	} else if other := b.lists().OtherForHTTP2(b.now.Host); b.now.HTTP2Only() && other != "" {
+		note += " " + locale.T(warpHTTPOtherHostText)
+		b.httpUse.SetText(locale.Tf(warpHTTPUseText, other))
+		b.httpUse.OnTapped = func() { b.setHost(other) }
+		b.httpUseRow.Show()
+	}
+	b.http.SetNote(note)
+	b.http.Show()
+}
+
+// show — вид под узел; не WARP — строк нет. handshake — у узла выбран handshake detour.
+func (b *warpServerBlock) show(node *wizardmodels.Node, handshake bool) {
 	at, ok := config.WarpServerOf(node.Body)
 	b.now = at
+	b.showHTTP(handshake)
 	if !ok {
 		b.server.Hide()
 		b.port.Hide()

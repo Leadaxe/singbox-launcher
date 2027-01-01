@@ -11,10 +11,51 @@ import (
 // WarpServer — адрес и порт сервера Cloudflare WARP в теле узла.
 type WarpServer struct {
 	Masque bool
-	// HTTP2Only — у MASQUE выбран HTTP/2.
-	HTTP2Only bool
-	Host      string
-	Port      int
+	// HTTP — версия HTTP у MASQUE, у WireGuard пусто.
+	HTTP WarpHTTP
+	Host string
+	Port int
+}
+
+// HTTP2Only — у MASQUE выбран HTTP/2.
+func (s WarpServer) HTTP2Only() bool { return s.HTTP == WarpHTTP2 }
+
+// WarpHTTP — версия HTTP туннеля MASQUE.
+type WarpHTTP string
+
+const (
+	WarpHTTPAuto WarpHTTP = "auto" // HTTP/3, не вышло — HTTP/2
+	WarpHTTP3    WarpHTTP = "h3"
+	WarpHTTP2    WarpHTTP = "h2"
+)
+
+// warpHTTPOf — версия из тела. У новой формы `version: 3` без
+// `disable_version_fallback` ядро само меняет на HTTP/2, то есть это auto.
+func warpHTTPOf(body map[string]interface{}) WarpHTTP {
+	version := fmt.Sprint(body["version"])
+	switch {
+	case body["vhttp"] == "h2", body["type"] == "masque-client" && version == "2":
+		return WarpHTTP2
+	case body["vhttp"] == "h3", body["type"] == "masque-client" && version == "3" && body["disable_version_fallback"] == true:
+		return WarpHTTP3
+	}
+	return WarpHTTPAuto
+}
+
+// SetWarpHTTP пишет версию HTTP; остальное в теле не меняется.
+func SetWarpHTTP(body map[string]interface{}, http WarpHTTP) {
+	if body["type"] != "masque-client" {
+		body["vhttp"] = string(http)
+		return
+	}
+	delete(body, "version")
+	delete(body, "disable_version_fallback")
+	switch http {
+	case WarpHTTP3:
+		body["version"], body["disable_version_fallback"] = 3, true
+	case WarpHTTP2:
+		body["version"] = 2
+	}
 }
 
 // WarpServerOf — адрес сервера WARP по WireGuard или MASQUE; ok == false — узел не
@@ -32,9 +73,9 @@ func WarpServerOf(raw []byte) (s WarpServer, ok bool) {
 		at = body["peers"].([]interface{})[0].(map[string]interface{})
 		hostKey, portKey = "address", "port"
 	case typ == "masque" && (profile == "" || profile == warpProfileValue):
-		s.Masque, s.HTTP2Only = true, body["vhttp"] == "h2"
+		s.Masque, s.HTTP = true, warpHTTPOf(body)
 	case typ == "masque-client" && profile == warpProfileValue:
-		s.Masque, s.HTTP2Only = true, fmt.Sprint(body["version"]) == "2"
+		s.Masque, s.HTTP = true, warpHTTPOf(body)
 	default:
 		return s, false
 	}

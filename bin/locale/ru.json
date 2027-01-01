@@ -9128,6 +9128,33 @@
   "Always": {
     "value": "Всегда"
   },
+  "Auto (h3 → h2)": {
+    "value": "Авто (h3 → h2)"
+  },
+  "HTTP/3 (QUIC)": {
+    "value": "HTTP/3 (QUIC)"
+  },
+  "HTTP/2 (TCP)": {
+    "value": "HTTP/2 (TCP)"
+  },
+  "HTTP/3 first, HTTP/2 if it does not connect.": {
+    "value": "Сначала HTTP/3, не подключилось — HTTP/2."
+  },
+  "Only HTTP/3, over UDP.": {
+    "value": "Только HTTP/3, по UDP."
+  },
+  "Only HTTP/2, over TCP. Try it if UDP is blocked.": {
+    "value": "Только HTTP/2, по TCP. Попробуйте, если сеть блокирует UDP."
+  },
+  "HTTP/2 is not available with a handshake detour: it works only over HTTP/3.": {
+    "value": "HTTP/2 недоступен вместе с Handshake detour: тот работает только по HTTP/3."
+  },
+  "If it does not connect over HTTP/2, try another address.": {
+    "value": "Если по HTTP/2 не подключается, попробуйте другой адрес."
+  },
+  "Use %s": {
+    "value": "Взять %s"
+  },
   "Needs core %s or newer.": {
     "value": "Нужно ядро %s или новее."
   },

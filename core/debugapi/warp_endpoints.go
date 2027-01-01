@@ -856,10 +856,13 @@ func (s *Server) warpServers(w http.ResponseWriter, r *http.Request, acc stateAc
 		writeStateEditError(w, err)
 		return
 	}
-	for k, v := range warpListsJSON(warp.ServerLists{Masque: at.Masque, HTTP2Only: at.HTTP2Only}) {
+	for k, v := range warpListsJSON(warp.ServerLists{Masque: at.Masque, HTTP2Only: at.HTTP2Only()}) {
 		out[k] = v
 	}
 	out["tag"], out["server"], out["port"], out["nat64"] = tag, at.Host, at.Port, nil
+	if at.Masque {
+		out["vhttp"] = at.HTTP
+	}
 	if g := warp.Nat64Of(at.Host); g != nil {
 		out["nat64"] = g.Name
 	}

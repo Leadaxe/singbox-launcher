@@ -167,6 +167,12 @@ Detour.
 
 Вкладка Manual: поле Endpoint у обоих протоколов — прямые адреса и те же шлюзы.
 
+**Версия HTTP (01.01.2027, решение владельца «да делать»).** Строка HTTP version под Port, только у MASQUE, обе формы
+записи: Auto (`vhttp: auto`, у `masque-client` без `version`), HTTP/3 (`h3`; `version: 3` и
+`disable_version_fallback: true`), HTTP/2 (`h2`; `version: 2`). Из блока Advanced формы поле ушло. При Handshake detour
+HTTP/2 в списке нет, причина под строкой; API отвечает отказом. Если выбран HTTP/2 и адрес из
+`masque_h3_only_hosts`, под строкой совет взять другой адрес и кнопка: это замер одной сети, не правило.
+
 ### 6.3 Подсказка у Detour
 
 Видна у сервера за шлюзом:

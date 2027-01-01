@@ -22,6 +22,52 @@ func SetWarpServer(node *state.Node, host string, port int) error {
 	return WriteBody(node, SchemeOfBody(ob), ob, nil)
 }
 
+// SetWarpHTTP пишет узлу WARP по MASQUE версию HTTP, остальное в теле прежнее.
+func SetWarpHTTP(node *state.Node, http config.WarpHTTP) error {
+	ob, err := NodeBodyMap(node.Body)
+	if err != nil {
+		return err
+	}
+	config.SetWarpHTTP(ob, http)
+	return WriteBody(node, SchemeOfBody(ob), ob, nil)
+}
+
+// patchWarpHTTP — поле vhttp из PATCH /state/servers; null — auto.
+func patchWarpHTTP(node *state.Node, f Fields) error {
+	const field = "vhttp"
+	if !f.has(field) {
+		return nil
+	}
+	now, ok := config.WarpServerOf(node.Body)
+	if !ok || !now.Masque {
+		return fieldErr(field, "vhttp applies to Cloudflare WARP servers over MASQUE, and %q is not one. Nothing was changed", node.Tag)
+	}
+	v, err := f.Text(field)
+	if err != nil {
+		return err
+	}
+	http := config.WarpHTTP(strings.ToLower(strings.TrimSpace(v)))
+	switch http {
+	case "":
+		http = config.WarpHTTPAuto
+	case config.WarpHTTPAuto, config.WarpHTTP3, config.WarpHTTP2:
+	default:
+		return fieldErr(field, "vhttp is auto, h3 or h2, got %q. Nothing was changed", v)
+	}
+	if http == now.HTTP {
+		return nil
+	}
+	if http == config.WarpHTTP2 && node.HandshakeDetour != nil {
+		return fieldErr(field, "h2 does not work with a handshake detour: it works only over HTTP/3. Clear handshake_detour first. Nothing was changed")
+	}
+	settled := node.Body
+	if err := SetWarpHTTP(node, http); err != nil {
+		return refusedBody(err)
+	}
+	SourceAfterWrite(node, settled, true)
+	return nil
+}
+
 // patchWarpServer — поля server и port из PATCH /state/servers.
 func patchWarpServer(node *state.Node, f Fields) error {
 	if !f.has("server") && !f.has("port") {

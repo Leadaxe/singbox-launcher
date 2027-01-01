@@ -1065,6 +1065,13 @@ func showSourceEditWindowAt(
 			return
 		}
 		afterFormWrite()
+	}, func(http config.WarpHTTP) {
+		if err := stateedit.SetWarpHTTP(&scratch.Node, http); err != nil {
+			dialog.ShowError(wizardbusiness.BodyRefusalText(err, nil), win)
+			refreshHandshake()
+			return
+		}
+		afterFormWrite()
 	})
 	// nat64Use — «поставить этот сервер в Detour»: шлюзу нужен IPv6, а в сети его нет.
 	nat64Use := widget.NewButton("", nil)
@@ -1108,7 +1115,7 @@ func showSourceEditWindowAt(
 		return nat64HintText(h, h.Server), imp
 	}
 	refreshHandshake = func() {
-		warpServerUI.show(&scratch.Node)
+		warpServerUI.show(&scratch.Node, scratch.HandshakeDetour != nil)
 		warpUI.show(presenter.Model(), nodeLink, &scratch.Node)
 		folderID := ""
 		if editingNode {
@@ -1245,6 +1252,8 @@ func showSourceEditWindowAt(
 			settingsContent.Add(sourceFieldRow(locale.T("Node tag"), wheel.Wrap(nodeTagEntry)))
 			settingsContent.Add(warpServerUI.server)
 			settingsContent.Add(warpServerUI.port)
+			settingsContent.Add(warpServerUI.http)
+			settingsContent.Add(warpServerUI.httpUseRow)
 			settingsContent.Add(widget.NewSeparator())
 			detourBlock()
 			settingsContent.Add(nat64UseRow)
