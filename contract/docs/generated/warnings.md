@@ -175,6 +175,7 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 - [`xhttp_param_reset`](#xhttp_param_reset) · `warning` — XHTTP: field {field} removed
 - [`xhttp_range_invalid`](#xhttp_range_invalid) · `warning` — XHTTP: value of {path} removed
 - [`xhttp_session_id_space`](#xhttp_session_id_space) · `warning` — XHTTP: session id settings rejected
+- [`xhttp_session_length_raised`](#xhttp_session_length_raised) · `info` — XHTTP: session id length {value} narrowed to {used}
 - [`xray_cert_chain_pin_unsupported`](#xray_cert_chain_pin_unsupported) · `warning` — TLS: fingerprint of the certificate chain is not checked
 - [`xray_domain_strategy_ignored`](#xray_domain_strategy_ignored) · `info` — WireGuard: address family preference not applied
 - [`xray_extra_entries_dropped`](#xray_extra_entries_dropped) · `warning` — Configuration: extra entries dropped
@@ -3376,11 +3377,27 @@ The `contract/registry/warnings.json` dictionary is shared with LxBox: both apps
 
 **XHTTP: session id settings rejected**
 
-- **What happened:** The XHTTP session id settings ({value}) are not accepted by the core: it needs an ASCII alphabet and at least 2^31 possible ids (alphabet size to the power of the minimum length). The node was dropped, because the core rejects such an entry and would refuse to start the whole config.
+- **What happened:** The XHTTP session id settings ({value}) are not accepted by the core: it needs an ASCII alphabet and at least 2^31 possible ids (alphabet size to the power of the length), and no length of the range gives that many. The node was dropped, because the core rejects such an entry and would refuse to start the whole config.
 - **Why it happens:** The provider shortened the session id, for example to fit a CDN. The core requires more than 2.1 billion possible ids so that two clients never end up in one server-side session.
 - **What you can do:**
-  - Ask the provider to lengthen session_length (Base62 needs at least 6, hex at least 8) or widen session_table.
+  - Ask the provider for a longer session_length (up to at least 6 for Base62, 8 for hex) or a wider session_table.
   - Until then, use another node from the subscription.
+
+**Where it comes from:**
+
+- Node or subscription level: no field in the registry points at this code, so it is raised while the entry as a whole is being read.
+
+<a id="xhttp_session_length_raised"></a>
+### xhttp_session_length_raised
+
+**severity:** `info` · **params:** `path`, `value`, `used`
+
+**XHTTP: session id length {value} narrowed to {used}**
+
+- **What happened:** The provider allows a session id of {value} characters. The core needs longer ones, so {used} is used: it is inside the range of the provider, and the server connects as usual.
+- **Why it happens:** The core requires more than 2.1 billion possible ids already at the shortest length; Xray counts all the lengths of the range together.
+- **What you can do:**
+  - Nothing to do.
 
 **Where it comes from:**
 

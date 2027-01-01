@@ -3093,19 +3093,42 @@
       ],
       "title_en": "XHTTP: session id settings rejected",
       "title_ru": "XHTTP: настройки идентификатора сессии отвергнуты",
-      "text_en": "The XHTTP session id settings ({value}) are not accepted by the core: it needs an ASCII alphabet and at least 2^31 possible ids (alphabet size to the power of the minimum length). The node was dropped, because the core rejects such an entry and would refuse to start the whole config.",
-      "text_ru": "Настройки идентификатора сессии XHTTP ({value}) ядро не принимает: нужен ASCII-алфавит и не меньше 2^31 возможных идентификаторов (размер алфавита в степени минимальной длины). Узел отброшен: ядро отвергает такую запись и не запустит весь конфиг.",
+      "text_en": "The XHTTP session id settings ({value}) are not accepted by the core: it needs an ASCII alphabet and at least 2^31 possible ids (alphabet size to the power of the length), and no length of the range gives that many. The node was dropped, because the core rejects such an entry and would refuse to start the whole config.",
+      "text_ru": "Настройки идентификатора сессии XHTTP ({value}) ядро не принимает: нужен ASCII-алфавит и не меньше 2^31 возможных идентификаторов (размер алфавита в степени длины), а такой длины в диапазоне нет. Узел отброшен: ядро отвергает такую запись и не запустит весь конфиг.",
       "cause_en": "The provider shortened the session id, for example to fit a CDN. The core requires more than 2.1 billion possible ids so that two clients never end up in one server-side session.",
       "cause_ru": "Провайдер укоротил идентификатор сессии — например, чтобы уложиться в ограничения CDN. Ядру нужно больше 2,1 миллиарда возможных идентификаторов, чтобы два клиента никогда не попали в одну сессию на сервере.",
       "fix_en": [
-        "Ask the provider to lengthen session_length (Base62 needs at least 6, hex at least 8) or widen session_table.",
+        "Ask the provider for a longer session_length (up to at least 6 for Base62, 8 for hex) or a wider session_table.",
         "Until then, use another node from the subscription."
       ],
       "fix_ru": [
-        "Попросите провайдера удлинить session_length (для Base62 нужно не меньше 6, для hex — не меньше 8) или расширить session_table.",
+        "Попросите провайдера о session_length подлиннее (верхняя граница для Base62 — не меньше 6, для hex — не меньше 8) или о session_table пошире.",
         "До тех пор пользуйтесь другим узлом подписки."
       ],
-      "desc": "Пара transport.session_table/session_length у xhttp, которую ядро отвергает целиком (resolveSessionID в transport/v2rayxhttp/meta.go): не-ASCII алфавит, неразбираемая длина, нижняя граница ≤ 0 или len(alphabet)^min < 2^31. Правило id_space поля session_length; узел уходит в dropped. Пример: Base62 с длиной 4 (4PDA, 22.12.2026).",
+      "desc": "Пара transport.session_table/session_length у xhttp, которую ядро отвергает целиком (resolveSessionID в transport/v2rayxhttp/meta.go): не-ASCII алфавит, неразбираемая длина, нижняя граница ≤ 0 или len(alphabet)^max < 2^31 (мала только нижняя граница — xhttp_session_length_raised, контракт 1.1.305). Правило id_space поля session_length; узел уходит в dropped. Пример: Base62 с длиной 4 (4PDA, 22.12.2026).",
+      "dart": null,
+      "go": null
+    },
+    "xhttp_session_length_raised": {
+      "severity": "info",
+      "params": [
+        "path",
+        "value",
+        "used"
+      ],
+      "title_en": "XHTTP: session id length {value} narrowed to {used}",
+      "title_ru": "XHTTP: длина идентификатора сессии {value} сужена до {used}",
+      "text_en": "The provider allows a session id of {value} characters. The core needs longer ones, so {used} is used: it is inside the range of the provider, and the server connects as usual.",
+      "text_ru": "Провайдер разрешает идентификатор сессии длиной {value}. Ядру нужны длиннее, поэтому берётся {used}: это внутри диапазона провайдера, сервер подключается как обычно.",
+      "cause_en": "The core requires more than 2.1 billion possible ids already at the shortest length; Xray counts all the lengths of the range together.",
+      "cause_ru": "Ядро требует больше 2,1 миллиарда возможных идентификаторов уже при наименьшей длине, а Xray считает все длины диапазона вместе.",
+      "fix_en": [
+        "Nothing to do."
+      ],
+      "fix_ru": [
+        "Ничего делать не нужно."
+      ],
+      "desc": "Контракт 1.1.305: нижняя граница session_length меньше, чем нужно ядру для алфавита session_table, но длина внутри диапазона, которой хватает, есть (правило id_space, raised_code). Идентификатор сочиняет клиент; сервер Xray берёт его ключом как есть и длину не сверяет (splithttp/hub.go upsertSession). Жалоба № 58: Base62 «4-8» → «6-8».",
       "dart": null,
       "go": null
     },

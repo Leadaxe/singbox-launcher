@@ -1,0 +1,83 @@
+{
+  "meta": {
+    "body_kind": "xray-array"
+  },
+  "nodes": [
+    {
+      "entry": {
+        "server": "example-1.com",
+        "server_port": 443,
+        "transport": {
+          "mode": "packet-up",
+          "path": "/p",
+          "session_length": "6-8",
+          "session_table": "Base62",
+          "type": "xhttp"
+        },
+        "type": "vless",
+        "uuid": "22222222-2222-2222-2222-222222222222"
+      },
+      "kind": "outbound",
+      "label": "xhttp Base62 4-8",
+      "scheme": "vless",
+      "warnings": [
+        {
+          "code": "xhttp_session_length_raised",
+          "path": "transport.session_length",
+          "value": "4-8"
+        }
+      ]
+    },
+    {
+      "entry": {
+        "server": "example-2.com",
+        "server_port": 443,
+        "transport": {
+          "mode": "packet-up",
+          "path": "/p",
+          "session_length": "6",
+          "session_table": "Base62",
+          "type": "xhttp"
+        },
+        "type": "vless",
+        "uuid": "22222222-2222-2222-2222-222222222222"
+      },
+      "kind": "outbound",
+      "label": "xhttp Base62 4-6",
+      "scheme": "vless",
+      "warnings": [
+        {
+          "code": "xhttp_session_length_raised",
+          "path": "transport.session_length",
+          "value": "4-6"
+        }
+      ]
+    },
+    {
+      "entry": {
+        "server": "example-3.com",
+        "server_port": 443,
+        "transport": {
+          "mode": "packet-up",
+          "path": "/p",
+          "session_length": "8",
+          "session_table": "hex",
+          "type": "xhttp"
+        },
+        "type": "vless",
+        "uuid": "22222222-2222-2222-2222-222222222222"
+      },
+      "kind": "outbound",
+      "label": "xhttp hex 4-8",
+      "scheme": "vless",
+      "warnings": [
+        {
+          "code": "xhttp_session_length_raised",
+          "path": "transport.session_length",
+          "value": "4-8"
+        }
+      ]
+    }
+  ],
+  "v": 1
+}

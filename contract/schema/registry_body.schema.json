@@ -495,6 +495,7 @@
         "named": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Именованные алфавиты ядра → их символы." },
         "min": { "type": "number", "description": "Нижний порог ёмкости (включительно)." },
         "code": { "type": "string", "description": "Код из registry/warnings.json." },
+        "raised_code": { "type": "string", "description": "Контракт 1.1.305. Нижней границы ядру мало, но внутри диапазона есть длина, которой хватает: нижняя граница поднимается до наименьшей такой, значение пишется «N» или «N-M», узел остаётся с этим кодом (параметры `value` — было, `used` — стало). Правило жёсткое вместе с `core_rejects`: авторское тело получает то же значение. Без атрибута — сразу `action`." },
         "action": { "enum": ["drop_node"] }
       },
       "required": ["alphabet", "min", "code", "action"],

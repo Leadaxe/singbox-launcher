@@ -914,6 +914,7 @@ func (f *Field) ruleCoreRejects(code string) bool {
 	}
 	if f.IDSpace != nil {
 		see(f.IDSpace.Code, f.IDSpace.CoreRejects)
+		see(f.IDSpace.RaisedCode, f.IDSpace.CoreRejects)
 	}
 	if f.CoerceWhen != nil {
 		see(f.CoerceWhen.Code, f.CoerceWhen.CoreRejects)

@@ -98,33 +98,44 @@ func (s *sanitizer) applyMinWhen(path string, f *registry.Field, v interface{}) 
 // applyIDSpace судит ёмкость пространства идентификаторов (Field.IDSpace):
 // поле — диапазон длины, сосед — алфавит. Ядро xhttp (resolveSessionID)
 // отвергает весь конфиг, если алфавит не ASCII, длина не разбирается, нижняя
-// граница не выше нуля или len(alphabet)^min < порога, поэтому узел уходит
-// в dropped. Судится только пара, где заданы оба поля: одно без другого —
-// забота requires.
-func (s *sanitizer) applyIDSpace(path, prefix string, f *registry.Field, v interface{}) bool {
+// граница не выше нуля или len(alphabet)^min < порога. Нижняя граница, которой
+// мало, поднимается внутри диапазона (RaisedCode): идентификатор сочиняет клиент,
+// сервер длину не сверяет. Поднимать некуда — узел уходит в dropped. Судится
+// только пара, где заданы оба поля: одно без другого — забота requires.
+func (s *sanitizer) applyIDSpace(path, prefix string, f *registry.Field, v interface{}) (interface{}, bool) {
 	is := f.IDSpace
 	if is == nil || is.Action != "drop_node" {
-		return true
+		return v, true
 	}
 	length, ok := v.(string)
 	if !ok {
-		return true
+		return v, true
 	}
 	length = strings.TrimSpace(length)
 	raw, ok := s.pathValue(is.Alphabet, prefix)
 	if !ok {
-		return true
+		return v, true
 	}
 	table, ok := raw.(string)
 	if !ok {
-		return true
+		return v, true
 	}
 	table = strings.TrimSpace(table)
 	if length == "" || table == "" {
-		return true
+		return v, true
 	}
-	if IDSpaceSufficient(table, length, is.Named, is.Min) {
-		return true
+	need := IDSpaceMinLength(table, is.Named, is.Min)
+	lo, hi, ok := idSpaceRange(length)
+	if ok && need > 0 && lo > 0 && lo >= need {
+		return v, true
+	}
+	if ok && need > 0 && lo > 0 && hi >= need && is.RaisedCode != "" {
+		raised := strconv.Itoa(need)
+		if hi > need {
+			raised += "-" + strconv.Itoa(hi)
+		}
+		s.warn(is.RaisedCode, path, v, f.Secret, map[string]string{"path": path, "value": length, "used": raised})
+		return raised, true
 	}
 	shown := is.Alphabet[strings.LastIndex(is.Alphabet, ".")+1:] + "=" + table + " " +
 		path[strings.LastIndex(path, ".")+1:] + "=" + length
@@ -133,60 +144,50 @@ func (s *sanitizer) applyIDSpace(path, prefix string, f *registry.Field, v inter
 		"field": path,
 		"value": shown,
 	})
-	return false
+	return v, false
 }
 
-// IDSpaceSufficient — зеркало resolveSessionID ядра (transport/v2rayxhttp/
-// meta.go): имя алфавита разворачивается по named (регистр значим), алфавит
-// обязан быть ASCII, длина — «N» или «N-M» (перевёрнутая пара допустима),
-// нижняя граница выше нуля, len(alphabet)^min ≥ minSpace.
-func IDSpaceSufficient(table, length string, named map[string]string, minSpace float64) bool {
+// IDSpaceMinLength — наименьшая длина, при которой ядро принимает алфавит
+// (resolveSessionID, transport/v2rayxhttp/meta.go): имя разворачивается по named
+// (регистр значим), len(alphabet)^length ≥ minSpace. 0 — такой длины нет: алфавит не
+// ASCII или из одного символа.
+func IDSpaceMinLength(table string, named map[string]string, minSpace float64) int {
 	if chars, ok := named[table]; ok {
 		table = chars
 	}
 	for i := 0; i < len(table); i++ {
 		if table[i] > 127 {
-			return false
+			return 0
 		}
 	}
-	lo, ok := idSpaceRangeMin(length)
-	if !ok || lo <= 0 {
-		return false
+	if len(table) <= 1 {
+		return 0
 	}
-	size := len(table)
-	if size <= 1 {
-		return false
+	length := 1
+	for space := float64(len(table)); space < minSpace; space *= float64(len(table)) {
+		length++
 	}
-	space := 1.0
-	for i := 0; i < lo; i++ {
-		space *= float64(size)
-		if space >= minSpace {
-			return true
-		}
-	}
-	return space >= minSpace
+	return length
 }
 
-// idSpaceRangeMin — нижняя граница диапазона так, как её читает parseRange
-// ядра: без «-» — одно число, иначе две части по первому «-».
-func idSpaceRangeMin(text string) (int, bool) {
-	if !strings.Contains(text, "-") {
-		n, err := strconv.Atoi(text)
-		return n, err == nil
-	}
+// idSpaceRange — границы диапазона так, как их читает parseRange ядра: без «-» —
+// одно число, иначе две части по первому «-»; перевёрнутая пара допустима.
+func idSpaceRange(text string) (lo, hi int, ok bool) {
 	parts := strings.SplitN(text, "-", 2)
 	lo, err := strconv.Atoi(strings.TrimSpace(parts[0]))
 	if err != nil {
-		return 0, false
+		return 0, 0, false
 	}
-	hi, err := strconv.Atoi(strings.TrimSpace(parts[1]))
-	if err != nil {
-		return 0, false
+	hi = lo
+	if len(parts) == 2 {
+		if hi, err = strconv.Atoi(strings.TrimSpace(parts[1])); err != nil {
+			return 0, 0, false
+		}
 	}
 	if hi < lo {
-		lo = hi
+		lo, hi = hi, lo
 	}
-	return lo, true
+	return lo, hi, true
 }
 
 // minWhenAbsent разбирает поля, которые порога не прошли ОТСУТСТВИЕМ.

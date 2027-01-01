@@ -550,12 +550,18 @@ type MinWhen struct {
 // Named разворачивает имя алфавита в его символы (регистр значим, как в
 // ядре); строка не из Named — литеральный алфавит. Action — только
 // "drop_node": ядро отвергает пару на загрузке всего конфига.
+//
+// RaisedCode (контракт 1.1.305) — ядро считает по нижней границе длины, а Xray
+// складывает все длины диапазона: «4-8» у Base62 он принимает. Если внутри
+// диапазона есть длина, которой ядру хватает, нижняя граница поднимается до неё с
+// этим кодом, узел остаётся; нет — Action.
 type IDSpace struct {
 	Alphabet    string            `json:"alphabet"`
 	Named       map[string]string `json:"named"`
 	Min         float64           `json:"min"`
 	Code        string            `json:"code"`
 	Action      string            `json:"action"`
+	RaisedCode  string            `json:"raised_code"`
 	CoreRejects bool              `json:"core_rejects"`
 }
 
