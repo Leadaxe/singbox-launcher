@@ -672,6 +672,12 @@ func ApplyCanonicalNodeLinks(
 			continue
 		}
 		target, _ := n.Outbound[buildDetourField].(string)
+		if b := directViaDetourBlocked(n, targets.coreVersion); b != nil {
+			w := addr(n, b.Text)
+			w.Code, w.Params = b.Code, b.Params
+			warnings = append(warnings, w)
+			debuglog.WarnLog("nodelink: %s: %s", n.Tag, b.Text)
+		}
 		for _, y := range yieldToBuildDetour(n) {
 			w := addr(n, "")
 			w.Code = y.Code

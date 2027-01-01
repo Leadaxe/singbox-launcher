@@ -1,0 +1,5 @@
+# Авторское тело Tailscale: пары, с которыми ядро 1.15 не загружает конфиг.
+# wireguard_dialer.detour рядом с listen_port и derp_dialer.detour без
+# derp_region и derp_servers снимаются и у своего узла, остальное в объекте
+# остаётся как написано.
+{"type":"tailscale","tag":"own-ts","hostname":"laptop","listen_port":41641,"derp_dialer":{"detour":"jump","connect_timeout":"5s"},"wireguard_dialer":{"detour":"jump","bind_interface":"en0"}}

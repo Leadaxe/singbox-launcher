@@ -1,0 +1,34 @@
+{
+  "meta": {
+    "container": "own"
+  },
+  "nodes": [
+    {
+      "entry": {
+        "derp_dialer": {
+          "connect_timeout": "5s"
+        },
+        "hostname": "laptop",
+        "listen_port": 41641,
+        "type": "tailscale",
+        "wireguard_dialer": {
+          "bind_interface": "en0"
+        }
+      },
+      "kind": "endpoint",
+      "label": "own-ts",
+      "scheme": "tailscale",
+      "warnings": [
+        {
+          "code": "tailscale_derp_detour_region_missing",
+          "path": "derp_dialer.detour"
+        },
+        {
+          "code": "tailscale_direct_detour_listen_conflict",
+          "path": "wireguard_dialer.detour"
+        }
+      ]
+    }
+  ],
+  "v": 1
+}

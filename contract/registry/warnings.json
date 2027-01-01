@@ -2365,6 +2365,50 @@
       "dart": null,
       "go": "core/config/nodeflow/gate.go:NodeCoreRefusal (on_core_unsupported поля handshake_detour, protocols/masque.json); вызов — core/config/outbound_generator.go:GenerateOutboundsFromParserConfig"
     },
+    "tailscale_direct_detour_listen_conflict": {
+      "severity": "warning",
+      "params": [
+        "with"
+      ],
+      "title_en": "Tailscale: direct connections bypass the detour server",
+      "title_ru": "Tailscale: прямые соединения идут мимо detour-сервера",
+      "text_en": "The server is set to send direct connections through another server, but it also has {with}, and the core does not accept the two together. So devices still connect to each other directly. The rest of the server works as set.",
+      "text_ru": "У сервера настроено вести прямые соединения через другой сервер, но задан и {with}, а вместе ядро их не принимает. Поэтому устройства по-прежнему соединяются напрямую. Остальное в сервере работает как настроено.",
+      "cause_en": "A listening port means that other devices reach this one directly, and that is not possible through another server.",
+      "cause_ru": "Порт для входящих значит, что другие устройства подключаются к этому напрямую, а через другой сервер это невозможно.",
+      "fix_en": [
+        "To send everything through the detour server, remove {with} from the JSON of the server.",
+        "If the port is needed, turn the switch off."
+      ],
+      "fix_ru": [
+        "Чтобы всё шло через detour-сервер, уберите {with} из JSON сервера.",
+        "Если порт нужен, выключите переключатель."
+      ],
+      "desc": "Контракт 1.1.306. Две стороны одной пары: поле тела wireguard_dialer.detour рядом с listen_port или relay_server_port (ядро не загрузит конфиг, ключ снимается) и поле записи direct_via_detour при таком теле (сборка ключ не пишет, строка отчёта).",
+      "dart": null,
+      "go": "core/config/direct_via_detour.go"
+    },
+    "tailscale_derp_detour_region_missing": {
+      "severity": "warning",
+      "params": [
+        "path"
+      ],
+      "title_en": "Tailscale: the separate server for the relay is not used",
+      "title_ru": "Tailscale: отдельный сервер для ретранслятора не используется",
+      "text_en": "{path} works only together with derp_region or derp_servers, and the server has neither. The core would refuse the whole config, so {path} was removed. The relay goes through the detour of the server.",
+      "text_ru": "{path} работает только вместе с derp_region или derp_servers, а у сервера нет ни того, ни другого. Ядро не приняло бы весь конфиг, поэтому {path} снят. Ретранслятор идёт через detour сервера.",
+      "cause_en": "The core has to know which relay to reach through the other server.",
+      "cause_ru": "Ядру нужно знать, к какому ретранслятору идти через другой сервер.",
+      "fix_en": [
+        "Add derp_region or derp_servers to the JSON of the server."
+      ],
+      "fix_ru": [
+        "Добавьте derp_region или derp_servers в JSON сервера."
+      ],
+      "desc": "Контракт 1.1.306. Поле derp_dialer.detour без derp_region и derp_servers: ядро 1.15 не загружает конфиг.",
+      "dart": null,
+      "go": null
+    },
     "tailscale_core_unsupported": {
       "severity": "warning",
       "params": [

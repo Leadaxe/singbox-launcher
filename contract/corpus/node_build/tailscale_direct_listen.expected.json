@@ -1,0 +1,31 @@
+{
+  "nodes": {
+    "listen": {
+      "detour": "de",
+      "listen_port": 41641,
+      "wireguard_dialer": null
+    },
+    "relay": {
+      "detour": "de",
+      "relay_server_port": 40000,
+      "wireguard_dialer": null
+    }
+  },
+  "left_out": [],
+  "report": [
+    {
+      "code": "tailscale_direct_detour_listen_conflict",
+      "params": {
+        "tag": "listen",
+        "with": "listen_port"
+      }
+    },
+    {
+      "code": "tailscale_direct_detour_listen_conflict",
+      "params": {
+        "tag": "relay",
+        "with": "relay_server_port"
+      }
+    }
+  ]
+}

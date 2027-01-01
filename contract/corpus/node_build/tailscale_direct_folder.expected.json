@@ -1,0 +1,16 @@
+{
+  "nodes": {
+    "member": {
+      "detour": "de",
+      "wireguard_dialer": {
+        "detour": "de"
+      }
+    },
+    "plain": {
+      "detour": "de",
+      "wireguard_dialer": null
+    }
+  },
+  "left_out": [],
+  "report": []
+}

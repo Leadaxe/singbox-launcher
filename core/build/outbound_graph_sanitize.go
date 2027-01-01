@@ -26,6 +26,7 @@
 //     если цель — исчезнувший селектор шаблона (выключили мульти-VPN) или
 //     выше по конвейеру баг: недоступную цель канонического detour снимает
 //     резолв NodeLink (core/config/nodelink_resolve.go);
+//     так же — detour внутри derp_dialer и wireguard_dialer узла Tailscale;
 //     handshake_detour на несуществующий тег — запись удаляется целиком с
 //     кодом handshake_detour_unavailable (контракт 1.1.261): без ключа узел
 //     молча вышел бы со своей страной;
@@ -97,10 +98,25 @@ func (e *graphEntry) refs() []graphRef {
 	if d, _ := e.m["detour"].(string); d != "" {
 		out = append(out, graphRef{e, d, "detour"})
 	}
+	for _, key := range innerDialerKeys {
+		if d := e.innerDetour(key); d != "" {
+			out = append(out, graphRef{e, d, "detour"})
+		}
+	}
 	if d := e.handshakeDetour(); d != "" {
 		out = append(out, graphRef{e, d, handshakeDetourKey})
 	}
 	return out
+}
+
+// innerDialerKeys — объекты внутри узла со своим detour: ретранслятор и прямые
+// соединения Tailscale (контракт 1.1.306).
+var innerDialerKeys = []string{"derp_dialer", "wireguard_dialer"}
+
+func (e *graphEntry) innerDetour(key string) string {
+	dialer, _ := e.m[key].(map[string]interface{})
+	d, _ := dialer["detour"].(string)
+	return d
 }
 
 func (e *graphEntry) typ() string {
@@ -254,7 +270,18 @@ func sanitizeGraph(cache *ParsedCache, finalTags map[string]bool, static []json.
 	strippedByKey := make(map[string]*DetourStripped)
 	var strippedOrder []string
 	stripDetour := func(e *graphEntry, target string) {
-		delete(e.m, "detour")
+		if e.m["detour"] == target {
+			delete(e.m, "detour")
+		}
+		for _, key := range innerDialerKeys {
+			if e.innerDetour(key) != target {
+				continue
+			}
+			dialer := e.m[key].(map[string]interface{})
+			if delete(dialer, "detour"); len(dialer) == 0 {
+				delete(e.m, key)
+			}
+		}
 		e.dirty = true
 		origin := cache.NodeOrigins[e.tag]
 		src := origin.SourceID
@@ -378,6 +405,13 @@ func sanitizeEntryRefs(e *graphEntry, byTag map[string]*graphEntry, finalTags ma
 		warn("build: %q has detour target %q missing from the final config — hop removed, the node connects directly (detour_unavailable)", e.tag, d)
 		stripDetour(e, d)
 		changed = true
+	}
+	for _, key := range innerDialerKeys {
+		if d := e.innerDetour(key); d != "" && !finalTags[d] {
+			warn("build: %q has %s.detour target %q missing from the final config — removed (detour_unavailable)", e.tag, key, d)
+			stripDetour(e, d)
+			changed = true
+		}
 	}
 	if d := e.handshakeDetour(); d != "" && !finalTags[d] {
 		dropHandshake(e, "it is opened through “"+d+"”, which is not in the final config")

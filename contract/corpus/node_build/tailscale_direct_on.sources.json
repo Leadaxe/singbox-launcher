@@ -1,0 +1,68 @@
+{
+  "_": "Поле записи включено: прямые соединения идут туда же, куда detour. Без поля и без detour ключа нет; имя поля в конфиг не попадает.",
+  "core": "1.15.0-lx.1-rc.18",
+  "sources": [
+    {
+      "kind": "server",
+      "tag": "on",
+      "enabled": true,
+      "body": {
+        "type": "tailscale",
+        "hostname": "on"
+      },
+      "direct_via_detour": true,
+      "detour": {
+        "tag": "de"
+      }
+    },
+    {
+      "kind": "server",
+      "tag": "off",
+      "enabled": true,
+      "body": {
+        "type": "tailscale",
+        "hostname": "off"
+      },
+      "detour": {
+        "tag": "de"
+      }
+    },
+    {
+      "kind": "server",
+      "tag": "alone",
+      "enabled": true,
+      "body": {
+        "type": "tailscale",
+        "hostname": "alone"
+      },
+      "direct_via_detour": true
+    },
+    {
+      "kind": "server",
+      "tag": "keeps",
+      "enabled": true,
+      "body": {
+        "type": "tailscale",
+        "hostname": "keeps",
+        "wireguard_dialer": {
+          "connect_timeout": "5s"
+        }
+      },
+      "direct_via_detour": true,
+      "detour": {
+        "tag": "de"
+      }
+    },
+    {
+      "kind": "server",
+      "tag": "de",
+      "enabled": true,
+      "body": {
+        "type": "trojan",
+        "server": "example-1.com",
+        "server_port": 443,
+        "password": "testpass123"
+      }
+    }
+  ]
+}

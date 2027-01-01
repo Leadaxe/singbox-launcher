@@ -1,0 +1,14 @@
+{
+  "nodes": {
+    "on": {
+      "wireguard_dialer": null
+    }
+  },
+  "left_out": [],
+  "report": [
+    {
+      "code": "detour_unavailable",
+      "params": {}
+    }
+  ]
+}

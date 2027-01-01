@@ -291,6 +291,9 @@ type NodeRecordFlags struct {
 	// 1.1.280). Три состояния: nil — человек не выбирал, действует тело; хранится
 	// и false.
 	WarpProfile *bool `json:"warp_profile,omitempty"`
+	// DirectViaDetour — у узла Tailscale прямые соединения между устройствами идут
+	// через его detour (контракт 1.1.306). Ключ ядра пишет сборка.
+	DirectViaDetour bool `json:"direct_via_detour,omitempty"`
 }
 
 // Any — поднят хотя бы один флаг, видимый пресетам.
@@ -310,6 +313,7 @@ func (f *NodeRecordFlags) MergeTrue(in NodeRecordFlags) {
 	f.OwnRoutes = f.OwnRoutes || in.OwnRoutes
 	f.DisableTaildropCommands = f.DisableTaildropCommands || in.DisableTaildropCommands
 	f.DisableTaildropAutosave = f.DisableTaildropAutosave || in.DisableTaildropAutosave
+	f.DirectViaDetour = f.DirectViaDetour || in.DirectViaDetour
 	if in.WarpProfile != nil {
 		f.WarpProfile = in.WarpProfile
 	}

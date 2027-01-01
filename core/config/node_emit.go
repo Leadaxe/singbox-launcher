@@ -154,6 +154,7 @@ func generateEndpointJSONBare(node *ParsedNode, forConfig bool, remoteRoot strin
 	}
 	if forConfig {
 		applyTailscaleStateDirectory(endpoint, node.Scheme, TailscaleStateDirNameFor(node.StateDirID, node.Tag), remoteRoot)
+		applyDirectViaDetour(endpoint, node)
 	}
 	jsonBytes, err := json.MarshalIndent(endpoint, "", "  ")
 	if err != nil {

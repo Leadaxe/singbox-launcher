@@ -1,0 +1,19 @@
+{
+  "_": "Цели detour нет: узел остаётся без detour и без ключа.",
+  "core": "1.15.0-lx.1-rc.18",
+  "sources": [
+    {
+      "kind": "server",
+      "tag": "on",
+      "enabled": true,
+      "body": {
+        "type": "tailscale",
+        "hostname": "on"
+      },
+      "detour": {
+        "tag": "gone"
+      },
+      "direct_via_detour": true
+    }
+  ]
+}

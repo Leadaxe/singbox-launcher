@@ -12903,3 +12903,26 @@ true/false. Реестр знал только объект: короткая з
 
 Корпус: `body/xray/xhttp_session_length_raised` (новый), `body/xray/xhttp_session_id_space_too_small` (добавлен «4-5»),
 `authored/hard_xhttp_session_length_raised`.
+
+## 300. Контракт 1.1.306 — Tailscale: прямые соединения через detour (02.01.2027)
+
+Решение владельца 02.01.2027: один переключатель под Detour, по умолчанию выключен; отдельный сервер для
+ретранслятора — только в JSON. Запрос L×Box — их задача 828. Ключи ядра: `docs-lx/consumers.md` линии 1.15, пары
+сверены с `protocol/tailscale/endpoint.go` rc.18; ключи есть в ядре с `1.15.0-lx.1-rc.12`.
+
+1. `protocols/tailscale.json`: объекты `wireguard_dialer` и `derp_dialer`, `min_core` `1.15.0-lx.1-rc.12`. Описан только
+   `detour`, остальные поля dialer проходят как записаны (`"*"`). `own_only`: тег внутри — имя из чужого списка, с узла
+   подписки ключ снимается, как снимался до описания, теперь с кодом `field_own_server_only`.
+2. `wireguard_dialer.detour` рядом с `listen_port` или `relay_server_port` снимается, узел остаётся, код
+   `tailscale_direct_detour_listen_conflict` (`with` — какое поле мешает). Правило жёсткое, действует и на авторском теле.
+3. `derp_dialer.detour` без `derp_region` и `derp_servers` снимается, код `tailscale_derp_detour_region_missing`.
+4. Поле записи `direct_via_detour` (имя ваше): рядом с `warp_profile` и `skip_tailscale_presets`, не в теле. Пишется только
+   `true`, в бэкапе тоже. Правило сборки — `docs/BACKUP.md`. Тот же код, что в п. 2, — строка отчёта с `tag` и `with`, когда
+   поле включено, а ключ не написан из-за порта. Свой `wireguard_dialer.detour` в теле главнее, строки отчёта нет.
+5. Цель `wireguard_dialer.detour` или `derp_dialer.detour`, которой в конфиге нет, не даёт ядру запуститься. Лаунчер
+   снимает такой ключ последней проверкой графа, как `detour` (`detour_unavailable`), и учитывает эти ссылки в поиске
+   колец. Проверьте то же у себя.
+6. `derp_region`, `derp_servers` и `disable_control_derp_servers` в реестре не описаны, у своего узла уходят как записаны.
+
+Корпус: `node_build/tailscale_direct_*`, `own_only/own_only` — `tailscale_dialers_*`,
+`authored/hard_tailscale_dialer_conflicts`.
