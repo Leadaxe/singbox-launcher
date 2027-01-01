@@ -249,7 +249,7 @@ func TestWarpServerLists(t *testing.T) {
 		t.Errorf("ports: %v %v", wg.Ports(""), wg.FallbackPorts(""))
 	}
 	rng := rand.New(rand.NewSource(1))
-	for _, l := range []ServerLists{{}, {Masque: true}, {Masque: true, HTTP: "h2"}} {
+	for _, l := range []ServerLists{{}, {Masque: true}, {Masque: true, HTTP: "h2"}, {Masque: true, Handshake: true}} {
 		gates := l.Gateways()
 		if len(gates) != 4 || Nat64Of(gates[1].Host).Name != "London" || len(l.FallbackPorts(gates[1].Host)) != 0 {
 			t.Fatalf("gateways: %+v", gates)
@@ -260,8 +260,11 @@ func TestWarpServerLists(t *testing.T) {
 				t.Fatalf("dice behind a gateway: %s %d", host, port)
 			}
 			if host, port := l.Random("162.159.198.2", 500, rng); host == "162.159.198.2" || port == 500 || !ValidHost(host) ||
-				l.HTTP == "h2" && strings.HasSuffix(host, ".1") {
+				(l.HTTP == "h2" || l.Handshake) && strings.HasSuffix(host, ".1") {
 				t.Fatalf("dice: %s %d", host, port)
+			}
+			if host, _ := l.Random("162.159.199.2", 500, rng); l.Handshake && host != "162.159.198.2" {
+				t.Fatalf("dice with a handshake detour: %s", host)
 			}
 		}
 	}

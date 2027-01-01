@@ -33,6 +33,9 @@ type ServerOption struct {
 type ServerLists struct {
 	Masque bool
 	HTTP   string
+	// Handshake — у сервера выбран handshake detour: кубик берёт только адреса, где он
+	// работает.
+	Handshake bool
 }
 
 func contains(list []string, s string) bool {
@@ -205,6 +208,8 @@ func (l ServerLists) Random(host string, port int, rng *rand.Rand) (string, int)
 			switch {
 			case !l.Masque:
 				host, _, _ = splitHostPort(RandomEndpoint(rng))
+			case l.Handshake:
+				host = randomHandshakeHost(pick)
 			case l.HTTP == "h2":
 				host = randomH2Host(pick)
 			default:
@@ -223,6 +228,17 @@ func (l ServerLists) Random(host string, port int, rng *rand.Rand) (string, int)
 		return host, port
 	}
 	return host, other[pick(len(other))]
+}
+
+// randomHandshakeHost — адрес MASQUE с обеими версиями HTTP.
+func randomHandshakeHost(pick func(int) int) string {
+	var hosts []string
+	for _, h := range masqueH3Hosts {
+		if len(MasqueHTTPOf(h)) == 2 {
+			hosts = append(hosts, h)
+		}
+	}
+	return hosts[pick(len(hosts))]
 }
 
 // randomH2Host — адрес из блоков HTTP/2, без .1: там живёт только HTTP/3.

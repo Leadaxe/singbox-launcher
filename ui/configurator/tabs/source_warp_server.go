@@ -69,6 +69,7 @@ type warpServerBlock struct {
 	portField   *treepick.Picker
 	dice        *ttwidget.Button
 	now         config.WarpServer
+	handshake   bool // выбран handshake detour
 	onChange    func(host string, port int)
 }
 
@@ -95,7 +96,9 @@ func newWarpServerBlock(win fyne.Window, onChange func(host string, port int), o
 }
 
 func (b *warpServerBlock) lists() warp.ServerLists {
-	return b.now.Lists()
+	l := b.now.Lists()
+	l.Handshake = b.handshake
+	return l
 }
 
 // showHTTP — выбор версии HTTP; при handshake detour HTTP/2 в списке нет, причина под
@@ -138,7 +141,7 @@ func (b *warpServerBlock) showHTTP(handshake bool) {
 // show — вид под узел; не WARP — строк нет. handshake — у узла выбран handshake detour.
 func (b *warpServerBlock) show(node *wizardmodels.Node, handshake bool) {
 	at, ok := config.WarpServerOf(node.Body)
-	b.now = at
+	b.now, b.handshake = at, handshake
 	b.showHTTP(handshake)
 	if !ok {
 		b.server.Hide()
