@@ -148,17 +148,16 @@
       },
       "relay_server_port": {
         "type": "uint16",
-        "format": "port",
-        "min": 1,
+        "min": 0,
         "max": 65535,
         "on_invalid": {
           "action": "drop",
           "code": "type_invalid"
         },
         "tristate": true,
-        "desc_en": "Port of the built-in relay server.",
-        "desc_ru": "Порт встроенного relay-сервера.",
-        "impl": "*uint16 — отсутствие ключа отличается от нуля."
+        "desc_en": "Port of the built-in relay server; 0 picks a random free port.",
+        "desc_ru": "Порт встроенного relay-сервера; 0 — случайный свободный.",
+        "impl": "*uint16: ключа нет — ретранслятор выключен, 0 — случайный порт (ipn/prefs.go RelayServerPort). Для связей 0 — заданное значение (tristate)."
       },
       "relay_server_static_endpoints": {
         "type": "string_array",

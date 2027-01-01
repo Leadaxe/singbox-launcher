@@ -643,11 +643,19 @@ func (s *sanitizer) lookupNonEmpty(path string) bool {
 		return false
 	}
 	parts := strings.Split(path, ".")
+	set := func(v interface{}) bool {
+		if !isEmptyValue(v) {
+			return true
+		}
+		// Указательное поле ядра: 0 и false — тоже заданное значение.
+		f, ok := s.reg.Field(s.scheme, path)
+		return v != nil && ok && f.Tristate
+	}
 	if v, ok := s.lookupClean(parts); ok {
-		return !isEmptyValue(v)
+		return set(v)
 	}
 	if v, ok := lookupPath(s.srcRoot, parts); ok {
-		return !isEmptyValue(v)
+		return set(v)
 	}
 	return false
 }

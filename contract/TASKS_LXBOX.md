@@ -12926,3 +12926,17 @@ true/false. Реестр знал только объект: короткая з
 
 Корпус: `node_build/tailscale_direct_*`, `own_only/own_only` — `tailscale_dialers_*`,
 `authored/hard_tailscale_dialer_conflicts`.
+
+## 301. Контракт 1.1.307 — `relay_server_port: 0` задан (02.01.2027)
+
+Находка L×Box. Ядро проверяет, есть ли ключ, а не больше ли он нуля (`protocol/tailscale/endpoint.go`), и
+`wireguard_dialer.detour` вместе с `relay_server_port: 0` не даёт загрузить весь конфиг.
+
+1. `relay_server_port`: `min` 0 вместо 1, `format: port` снят. Ноль — «случайный свободный порт», прежде он ошибочно
+   получал `type_invalid`.
+2. Поле с `tristate` для связей соседей задано при любом значении, кроме `null`. Сегодня так названо в связях одно поле,
+   это. То же в проверке поля записи `direct_via_detour`.
+3. `listen_port: 0` по-прежнему «не задан»: ядро сравнивает с нулём.
+
+Корпус: `node_build/tailscale_direct_listen` (узлы `relay-zero`, `listen-zero`),
+`authored/hard_tailscale_relay_port_zero`.

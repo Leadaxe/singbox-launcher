@@ -67,7 +67,8 @@ func judgeDirectViaDetour(reg *registry.Registry, scheme string, body map[string
 	}
 	if f, ok := reg.Field(scheme, directDetourField); ok {
 		for _, c := range f.Conflicts {
-			if set := body[c.With]; set != nil && set != 0.0 {
+			with, known := reg.Field(scheme, c.With)
+			if set := body[c.With]; set != nil && (set != 0.0 || known && with.Tristate) {
 				v.Blocked = c.With
 				break
 			}

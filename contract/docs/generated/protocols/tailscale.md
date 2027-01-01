@@ -77,8 +77,8 @@ The node body itself — the sing-box JSON kept in the launcher state. The path 
 - <a id="body-listen-port"></a>**`listen_port`** — Local UDP port for WireGuard traffic.
   - Type: uint16, format `port`, `1–65535`
   - If invalid: removed → [`type_invalid`](../warnings.md#type_invalid)
-- <a id="body-relay-server-port"></a>**`relay_server_port`** — Port of the built-in relay server.
-  - Type: uint16, tristate, format `port`, `1–65535`
+- <a id="body-relay-server-port"></a>**`relay_server_port`** — Port of the built-in relay server; 0 picks a random free port.
+  - Type: uint16, tristate, `0–65535`
   - If invalid: removed → [`type_invalid`](../warnings.md#type_invalid)
 - <a id="body-relay-server-static-endpoints"></a>**`relay_server_static_endpoints`** — Static endpoints of the relay server.
   - Type: string_array

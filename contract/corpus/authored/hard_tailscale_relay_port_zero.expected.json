@@ -1,0 +1,27 @@
+{
+  "meta": {
+    "container": "own"
+  },
+  "nodes": [
+    {
+      "entry": {
+        "hostname": "relay",
+        "relay_server_port": 0,
+        "type": "tailscale",
+        "wireguard_dialer": {
+          "bind_interface": "en0"
+        }
+      },
+      "kind": "endpoint",
+      "label": "own-relay",
+      "scheme": "tailscale",
+      "warnings": [
+        {
+          "code": "tailscale_direct_detour_listen_conflict",
+          "path": "wireguard_dialer.detour"
+        }
+      ]
+    }
+  ],
+  "v": 1
+}

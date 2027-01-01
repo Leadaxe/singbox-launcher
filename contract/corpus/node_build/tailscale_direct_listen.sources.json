@@ -1,5 +1,5 @@
 {
-  "_": "С портом для входящих ядро не принимает ключ: он не пишется, узел остаётся, отчёт называет поле.",
+  "_": "С портом для входящих ядро не принимает ключ: он не пишется, узел остаётся, отчёт называет поле. relay_server_port 0 — порт задан (случайный), listen_port 0 — не задан.",
   "core": "1.15.0-lx.1-rc.18",
   "sources": [
     {
@@ -24,6 +24,34 @@
         "type": "tailscale",
         "hostname": "relay",
         "relay_server_port": 40000
+      },
+      "direct_via_detour": true,
+      "detour": {
+        "tag": "de"
+      }
+    },
+    {
+      "kind": "server",
+      "tag": "relay-zero",
+      "enabled": true,
+      "body": {
+        "type": "tailscale",
+        "hostname": "relay-zero",
+        "relay_server_port": 0
+      },
+      "direct_via_detour": true,
+      "detour": {
+        "tag": "de"
+      }
+    },
+    {
+      "kind": "server",
+      "tag": "listen-zero",
+      "enabled": true,
+      "body": {
+        "type": "tailscale",
+        "hostname": "listen-zero",
+        "listen_port": 0
       },
       "direct_via_detour": true,
       "detour": {
