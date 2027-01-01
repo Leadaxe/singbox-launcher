@@ -217,7 +217,7 @@ func TestWarpServerLists(t *testing.T) {
 		}
 	}
 	h3, h2 := ServerLists{Masque: true}.Direct(), ServerLists{Masque: true, HTTP2Only: true}.Direct()
-	if len(h3) != 4 || len(h2) != 2 || len(h3[2].HTTP) != 1 {
+	if len(h3) != 4 || len(h2) != 4 || h2[2].Host != "162.159.198.1" || len(h2[1].HTTP) != 2 || h3[2].HTTP != nil {
 		t.Errorf("masque: %+v %+v", h3, h2)
 	}
 	wg := ServerLists{}

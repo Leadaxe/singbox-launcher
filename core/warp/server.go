@@ -19,12 +19,13 @@ type ServerOption struct {
 	Gateway *Nat64Gateway
 	// Shown — адрес для человека.
 	Shown string
-	// HTTP — какие версии отвечают на адресе MASQUE (h3, h2); у WireGuard пусто.
+	// HTTP — какие версии ответили на адресе MASQUE в наших замерах (h3, h2): не
+	// ограничение. Пусто — у WireGuard и там, где ответил один HTTP/3.
 	HTTP []string
 }
 
 // ServerLists — списки Server и Port одного протокола. HTTP2Only — у узла MASQUE
-// выбран HTTP/2: адреса, где живёт один HTTP/3, ему не годятся.
+// выбран HTTP/2: меняет только кубик, в списке адреса те же.
 type ServerLists struct {
 	Masque    bool
 	HTTP2Only bool
@@ -54,10 +55,7 @@ func (l ServerLists) Direct() []ServerOption {
 		if l.Masque {
 			o.HTTP = []string{"h3", "h2"}
 			if contains(masqueH3OnlyHosts, h) {
-				if l.HTTP2Only {
-					continue
-				}
-				o.HTTP = []string{"h3"}
+				o.HTTP = nil
 			}
 		}
 		out = append(out, o)
