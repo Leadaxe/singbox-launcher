@@ -11898,9 +11898,6 @@
   "Through a NAT64 gateway": {
     "value": "Через шлюз NAT64"
   },
-  "HTTP/3 only": {
-    "value": "только HTTP/3"
-  },
   "HTTP/3 and HTTP/2": {
     "value": "HTTP/3 и HTTP/2"
   },

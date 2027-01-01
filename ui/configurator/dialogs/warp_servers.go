@@ -33,10 +33,8 @@ func warpDirectNote(o warp.ServerOption) string {
 	if o.Recommended {
 		parts = append(parts, locale.T("recommended"))
 	}
-	switch len(o.HTTP) {
-	case 1:
-		parts = append(parts, locale.T("HTTP/3 only"))
-	case 2:
+	// Адрес, где в наших замерах отвечал один HTTP/3, не помечен: это замер одной сети.
+	if len(o.HTTP) == 2 {
 		parts = append(parts, locale.T("HTTP/3 and HTTP/2"))
 	}
 	return strings.Join(parts, " · ")
