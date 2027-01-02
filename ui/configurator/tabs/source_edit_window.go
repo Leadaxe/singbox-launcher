@@ -1120,6 +1120,9 @@ func showSourceEditWindowAt(
 				}
 			}
 		}
+		if h.Kind == stateedit.HintNoIPv6 { // сказано под адресом сервера, здесь только кнопка
+			return locale.T(sourceDetourHintText), widget.LowImportance
+		}
 		imp := widget.LowImportance
 		if h.Warning() {
 			imp = widget.WarningImportance
