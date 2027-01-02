@@ -204,6 +204,7 @@ API: в `direct` поля `http` и `handshake_detour`, списки `blocks` и
   прямая строка с пометкой `unreliable`.
 - Порядок прямых строк: IPv4, блоки IPv4, IPv6, блоки IPv6, ненадёжные; дальше шлюзы. Пометки `slower` у шлюза
   Chicago больше нет: скорость зависит от того, где клиент (решение владельца 02.01.2027).
+- Заголовок открытого списка называет протокол: `Server · MASQUE`, `Port · WireGuard`.
 - Списки — совет: в Server, Port и Endpoint вписывают любой адрес и любой порт, выбранное не подменяется.
 - API: `blocks` и у WireGuard, `unreliable` и `needs_ipv6` в `direct`; блок WireGuard принимают `server` и `endpoint`.
 

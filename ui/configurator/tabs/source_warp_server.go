@@ -165,12 +165,20 @@ func (b *warpServerBlock) show(node *wizardmodels.Node, handshake bool) {
 	b.port.Show()
 }
 
+// listTitle — заголовок открытого списка: поле и протокол.
+func (b *warpServerBlock) listTitle(field string) string {
+	if b.now.Masque {
+		return field + " · MASQUE" // l10n-exempt: protocol name
+	}
+	return field + " · WireGuard" // l10n-exempt: protocol name
+}
+
 func (b *warpServerBlock) pickServer(cnv fyne.Canvas) {
 	selected := b.now.Host
 	if block := b.lists().BlockOf(selected); block != "" {
 		selected = block
 	}
-	treepick.ShowRows(cnv, locale.T("Server"), wizarddialogs.WarpServerRows(b.lists()), selected,
+	treepick.ShowRows(cnv, b.listTitle(locale.T("Server")), wizarddialogs.WarpServerRows(b.lists()), selected,
 		ownValue(locale.T(warpOwnAddressText), locale.T(wizarddialogs.WarpNat64NoteText), func(s string) (string, string) {
 			if s = warp.TrimHost(s); !warp.ValidHost(s) {
 				return "", locale.T(warpBadAddressText)
@@ -215,7 +223,7 @@ func (b *warpServerBlock) pickPort(cnv fyne.Canvas) {
 			b.onChange(b.now.Host, p)
 		}
 	}
-	treepick.ShowRows(cnv, locale.T("Port"), rows, strconv.Itoa(b.now.Port),
+	treepick.ShowRows(cnv, b.listTitle(locale.T("Port")), rows, strconv.Itoa(b.now.Port),
 		ownValue(locale.T(warpOwnPortText), "", func(s string) (string, string) {
 			p, err := strconv.Atoi(strings.TrimSpace(s))
 			if err != nil || !warp.ValidPort(p) {
