@@ -361,6 +361,9 @@ func TestRealCoreMachineUpdate(t *testing.T) {
 	if err != nil || len(res.Refused) != 1 || res.Refused[0] != (lxdclient.RefusedSetting{Node: "ts [home]", Name: "tailscale.ssh_server"}) {
 		t.Fatalf("the service turned off: %+v, %v", res.Refused, err)
 	}
+	if err := registry.SetSSH(id, target); err != nil { // not root: the command needs sudo
+		t.Fatal(err)
+	}
 	machine, _, _ = registry.Get(id)
 	allow := AllowSettingsOnMachine(machine, place, res.Refused)
 	t.Logf("%s\n%s", allow, local(allow))
