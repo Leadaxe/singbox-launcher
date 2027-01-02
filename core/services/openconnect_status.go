@@ -328,7 +328,7 @@ func OpenConnectSubmitBrowserRPC(ctx context.Context, client daemonpb.StartedSer
 // OpenConnectCancelRPC — отмена челленджа: ядро начинает новый логин
 // (новый код от шлюза) через 1 с с бэкоффом.
 func OpenConnectCancelRPC(ctx context.Context, client daemonpb.StartedServiceClient, tag, challengeID string) error {
-	_, err := client.CancelOpenConnectAuthChallenge(ctx, &daemonpb.VPNAuthChallengeCancel{
+	_, err := client.CancelOpenConnectAuthChallenge(ctx, &daemonpb.VPNAuthTarget{
 		EndpointTag: tag,
 		ChallengeID: challengeID,
 	})
