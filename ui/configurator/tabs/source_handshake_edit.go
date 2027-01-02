@@ -40,7 +40,20 @@ const (
 
 	warmupTitleText   = "Warm up the direct path"
 	warmupCoreAnyText = "Needs core %s or newer."
+
+	handshakeModeTitleText = "Mode"
+	handshakeModeCoreText  = "Needs VPN core %s or newer."
 )
+
+// handshakeModes — как открывается туннель; подпись под строкой говорит о выбранном.
+var handshakeModes = []struct {
+	mode       config.HandshakeMode
+	name, hint string
+}{
+	{config.HandshakeAuto, "Auto", "First over UDP; if that does not work, through a temporary HTTP/2 tunnel."},              // l10n-key
+	{config.HandshakeH3, "UDP only", "Without UDP through the jump server the node does not open."},                          // l10n-key
+	{config.HandshakeH2, "Over HTTP/2", "Through a temporary HTTP/2 tunnel at once. A jump server with TCP only is enough."}, // l10n-key
+}
 
 // warmupChoices — положения прогрева; подпись под строкой говорит о выбранном.
 var warmupChoices = []struct {
@@ -96,6 +109,9 @@ type handshakeBlock struct {
 	// warmup — «Warm up the direct path», видна при выбранном jump-сервере.
 	warmup     *fynewidget.SettingsRow
 	warmupMode *widget.Select
+	// mode — «Mode», видна там же.
+	mode       *fynewidget.SettingsRow
+	modeSelect *widget.Select
 	filling    bool
 	picker     *treepick.Picker
 	none       string
@@ -105,9 +121,9 @@ type handshakeBlock struct {
 	asked     int
 }
 
-// newHandshakeBlock — onPick получает выбранную ссылку (nil — «нет»), onWarmup —
-// выбранное положение прогрева.
-func newHandshakeBlock(win fyne.Window, directNow func(group string) bool, onPick func(*wizardmodels.NodeLink), onWarmup func(config.WarmupMode)) *handshakeBlock {
+// newHandshakeBlock — onPick получает выбранную ссылку (nil — «нет»), onKey — правку
+// тела узла: положение прогрева или режим.
+func newHandshakeBlock(win fyne.Window, directNow func(group string) bool, onPick func(*wizardmodels.NodeLink), onKey func(set func(body map[string]interface{}))) *handshakeBlock {
 	b := &handshakeBlock{none: locale.T("(none)"), directNow: directNow}
 	b.picker = newDetourTreePicker(win, b.none)
 	b.picker.Title = locale.T(handshakeTitleText)
@@ -125,12 +141,24 @@ func newHandshakeBlock(win fyne.Window, directNow func(group string) bool, onPic
 	}
 	b.warmupMode = widget.NewSelect(names, func(string) {
 		if i := b.warmupMode.SelectedIndex(); !b.filling && i >= 0 {
-			onWarmup(warmupChoices[i].mode)
+			onKey(func(body map[string]interface{}) { config.SetWarmup(body, warmupChoices[i].mode) })
 		}
 	})
 	b.warmup = fynewidget.NewSettingsRow(locale.T(warmupTitleText), locale.T(warmupChoices[0].hint),
 		fynewidget.FixedWidth(sourceFieldWidth, b.warmupMode))
 	b.warmup.Hide()
+	modes := make([]string, len(handshakeModes))
+	for i, c := range handshakeModes {
+		modes[i] = locale.T(c.name)
+	}
+	b.modeSelect = widget.NewSelect(modes, func(string) {
+		if i := b.modeSelect.SelectedIndex(); !b.filling && i >= 0 {
+			onKey(func(body map[string]interface{}) { config.SetHandshakeMode(body, handshakeModes[i].mode) })
+		}
+	})
+	b.mode = fynewidget.NewSettingsRow(locale.T(handshakeModeTitleText), locale.T(handshakeModes[0].hint),
+		fynewidget.FixedWidth(sourceFieldWidth, b.modeSelect))
+	b.mode.Hide()
 	b.content = sourceFieldRow(locale.T(handshakeTitleText), b.picker.Widget())
 	help := fynewidget.NewIconButton(icons.Help, locale.T("What it is and when it helps"), func() {
 		name := "handshake-detour.md"
@@ -185,13 +213,39 @@ func (b *handshakeBlock) showWarmup(r wizardbusiness.HandshakeRow) {
 	b.warmup.Show()
 }
 
-// writeHandshakeWarmup — положение прогрева в теле узла.
-func writeHandshakeWarmup(node *wizardmodels.Node, mode config.WarmupMode) error {
+// showMode — режим; на ядре, которое его не знает, строка серая и называет нужное.
+func (b *handshakeBlock) showMode(r wizardbusiness.HandshakeRow) {
+	if !r.Applies || !r.Set || r.ModeMinCore == "" {
+		b.mode.Hide()
+		return
+	}
+	note := ""
+	for i, c := range handshakeModes {
+		if c.mode == r.Mode {
+			b.filling = true
+			b.modeSelect.SetSelectedIndex(i)
+			b.filling = false
+			note = locale.T(c.hint)
+		}
+	}
+	if r.ModeOldCore {
+		note = locale.Tf(handshakeModeCoreText, r.ModeMinCore)
+		b.modeSelect.Disable()
+	} else {
+		b.modeSelect.Enable()
+	}
+	b.mode.SetNote(note)
+	b.mode.SetEnabled(!r.ModeOldCore)
+	b.mode.Show()
+}
+
+// writeHandshakeKey — правка ключей Handshake detour в теле узла.
+func writeHandshakeKey(node *wizardmodels.Node, set func(body map[string]interface{})) error {
 	scheme, ob := nodeFormBodyOf(node)
 	if ob == nil {
 		return nil
 	}
-	config.SetWarmup(ob, mode)
+	set(ob)
 	return writeNodeFormBody(node, scheme, ob)
 }
 
@@ -200,6 +254,7 @@ func (b *handshakeBlock) show(r wizardbusiness.HandshakeRow) bool {
 	b.row = r
 	b.asked++
 	b.showWarmup(r)
+	b.showMode(r)
 	if !r.Applies {
 		b.content.Hide()
 		return false

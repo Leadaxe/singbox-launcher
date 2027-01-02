@@ -142,6 +142,11 @@ func (ac *AppController) NoWARPHandshake() bool {
 	return !config.HandshakeKnownToCore(ac.coreVersionForBuildGate())
 }
 
+// WARPHandshakeOverUDP — то же ядро открывает его и по UDP того сервера.
+func (ac *AppController) WARPHandshakeOverUDP() bool {
+	return config.HandshakeOverUDP(ac.coreVersionForBuildGate(), config.HandshakeAuto)
+}
+
 func traceThrough(ctx context.Context, in warpTraceInbound) warp.Trace {
 	proxy := &url.URL{Scheme: "http", User: url.UserPassword(warpTraceUser, in.password), Host: "127.0.0.1:" + strconv.Itoa(in.port)}
 	tr := &http.Transport{Proxy: http.ProxyURL(proxy)}
@@ -307,6 +312,7 @@ func BuildWARPTraceConfig(nodes []warp.TraceNode, inbounds []warpTraceInbound, p
 		}
 		if n.Handshake != warp.NoLink {
 			node["handshake_detour"] = tag(n.Handshake)
+			nodeflow.FoldKeyBlocks(node, coreVersion)
 		}
 		cfg.place(node, endpoint)
 	}

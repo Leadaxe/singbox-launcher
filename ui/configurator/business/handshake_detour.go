@@ -40,9 +40,7 @@ func HandshakeRowOf(model *wizardmodels.WizardModel, source *corestate.Source, f
 	if model == nil || source == nil {
 		return row
 	}
-	if build.CoreVersionForTarget != nil {
-		row.Core = strings.TrimSpace(build.CoreVersionForTarget(model.Target.Normalized()))
-	}
+	row.Core = TargetCore(model)
 	row.Machine = model.Target.IsRemote()
 	detour := source.Detour != nil
 	if folderID != "" && !detour {
@@ -67,6 +65,14 @@ func HandshakeRowOf(model *wizardmodels.WizardModel, source *corestate.Source, f
 		row.Group = handshakeGroup(model, *source.HandshakeDetour, c.Kind)
 	}
 	return row
+}
+
+// TargetCore — версия ядра, которое исполнит конфиг; пусто — неизвестна.
+func TargetCore(model *wizardmodels.WizardModel) string {
+	if model == nil || build.CoreVersionForTarget == nil {
+		return ""
+	}
+	return strings.TrimSpace(build.CoreVersionForTarget(model.Target.Normalized()))
 }
 
 // handshakeGroup — финальный тег цели, если она группа.

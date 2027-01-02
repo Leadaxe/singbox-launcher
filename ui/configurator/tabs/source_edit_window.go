@@ -1047,8 +1047,8 @@ func showSourceEditWindowAt(
 	handshakeUI := newHandshakeBlock(win, presenter.GroupNowDirect, func(link *wizardmodels.NodeLink) {
 		scratch.HandshakeDetour = link
 		refreshHandshake()
-	}, func(mode config.WarmupMode) {
-		if err := writeHandshakeWarmup(&scratch.Node, mode); err != nil {
+	}, func(set func(body map[string]interface{})) {
+		if err := writeHandshakeKey(&scratch.Node, set); err != nil {
 			dialog.ShowError(err, win)
 			refreshHandshake()
 			return
@@ -1138,7 +1138,7 @@ func showSourceEditWindowAt(
 		if mm := presenter.Model(); mm != nil {
 			noIPv6 = stateedit.WarpNoIPv6Of(mm.Sources, &scratch.Node, folderID, mm.Target.IsRemote(), networkHasIPv6)
 		}
-		warpServerUI.show(&scratch.Node, scratch.HandshakeDetour != nil, noIPv6)
+		warpServerUI.show(&scratch.Node, scratch.HandshakeDetour != nil, wizardbusiness.TargetCore(presenter.Model()), noIPv6)
 		warpUI.show(presenter.Model(), nodeLink, &scratch.Node)
 		handshakeUI.show(wizardbusiness.HandshakeRowOf(presenter.Model(), &scratch, folderID, nodeTagAtOpen, handshakeUI.none))
 		if handshakeUI.row.Applies && handshakeUI.row.Set && scratch.Detour == nil {
@@ -1281,6 +1281,7 @@ func showSourceEditWindowAt(
 			refreshHandshake()
 			settingsContent.Add(handshakeUI.content)
 			settingsContent.Add(handshakeUI.warmup)
+			settingsContent.Add(handshakeUI.mode)
 			settingsContent.Add(warpUI.content)
 			// LxBox §578: исключение узла Tailscale из пресета `tailscale`
 			// (#filter читает skip_tailscale_presets).

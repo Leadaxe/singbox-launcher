@@ -95,7 +95,10 @@ func warpDirectNote(o warp.ServerOption, zeroTrust string) string {
 	case len(o.HTTP) == 1:
 		parts = append(parts, locale.T("HTTP/2 only"))
 	}
-	if len(o.HTTP) > 0 && !o.Handshake {
+	switch {
+	case o.HandshakeUDPOnly:
+		parts = append(parts, locale.T("handshake detour over UDP only"))
+	case len(o.HTTP) > 0 && !o.Handshake:
 		parts = append(parts, locale.T("no handshake detour"))
 	}
 	if o.Block {

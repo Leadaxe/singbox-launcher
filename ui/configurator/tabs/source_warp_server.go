@@ -64,7 +64,8 @@ type warpServerBlock struct {
 	shown       bool
 	now         config.WarpServer
 	nowSNI      string
-	handshake   bool // выбран handshake detour
+	handshake   bool   // выбран handshake detour
+	core        string // ядро, которое исполнит конфиг
 	edit        warpServerEdit
 }
 
@@ -151,7 +152,7 @@ func newWarpServerBlock(wrap func(fyne.CanvasObject) fyne.CanvasObject, edit war
 }
 
 func (b *warpServerBlock) lists() warp.ServerLists {
-	l := b.now.Lists()
+	l := b.now.Lists(b.core)
 	l.Handshake = b.handshake
 	return l
 }
@@ -215,11 +216,11 @@ func (b *warpServerBlock) showHTTP(handshake bool) {
 
 // show — вид под узел; не WARP — строк нет. handshake — у узла выбран handshake detour.
 // Набранное, которое в узел не записано, остаётся, пока само значение узла прежнее.
-// noIPv6 — предупреждение об IPv6, "" — его нет.
-func (b *warpServerBlock) show(node *wizardmodels.Node, handshake bool, noIPv6 string) {
+// core — ядро, которое исполнит конфиг. noIPv6 — предупреждение об IPv6, "" — его нет.
+func (b *warpServerBlock) show(node *wizardmodels.Node, handshake bool, core, noIPv6 string) {
 	at, ok := config.WarpServerOf(node.Body)
 	sni, was, first := config.WarpSNI(node.Body), *b, !b.shown
-	b.now, b.nowSNI, b.handshake, b.shown = at, sni, handshake, ok
+	b.now, b.nowSNI, b.handshake, b.core, b.shown = at, sni, handshake, core, ok
 	b.showHTTP(handshake)
 	if noIPv6 != "" {
 		noIPv6 = locale.T(noIPv6)

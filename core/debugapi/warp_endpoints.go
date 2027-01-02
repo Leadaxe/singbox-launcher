@@ -44,6 +44,8 @@ type WarpAPI struct {
 	Trace warp.TraceFunc
 	// NoHandshake — ядро, которым проверяют, не умеет открывать WARP через другой сервер.
 	NoHandshake func() bool
+	// HandshakeUDP — умеет, и по UDP того сервера тоже.
+	HandshakeUDP func() bool
 }
 
 // EnableWarp подключает получение WARP.
@@ -553,6 +555,13 @@ func (s *Server) startWarpQuick(acc stateAccess, transports map[warp.Transport]b
 			}
 			return ""
 		},
+		HandshakeUDP: func() bool {
+			if s.warp.api.HandshakeUDP == nil || !s.warp.api.HandshakeUDP() {
+				return false
+			}
+			st, err := acc.load()
+			return err == nil && (!build.TargetSpecFromState(st).IsRemote() || config.HandshakeOverUDP(stateedit.TargetCore(st), config.HandshakeAuto))
+		},
 		Previous: previous,
 		Placed: func(tag string) bool {
 			st, err := acc.load()
@@ -809,6 +818,9 @@ func warpOptionJSON(o warp.ServerOption) map[string]any {
 	}
 	if len(o.HTTP) > 0 {
 		row["http"], row["handshake_detour"] = o.HTTP, o.Handshake
+		if o.HandshakeUDPOnly {
+			row["handshake_detour_udp_only"] = true
+		}
 	}
 	if g := o.Gateway; g != nil {
 		row["nat64"], row["country"], row["needs_ipv6"] = g.Name, g.Country, true
@@ -856,13 +868,14 @@ func (s *Server) warpServers(w http.ResponseWriter, r *http.Request, acc stateAc
 	}
 	// О сети удалённой машины этот компьютер не знает.
 	machine := build.TargetSpecFromState(st).IsRemote()
+	core := stateedit.TargetCore(st)
 	out := map[string]any{"network_ipv6": nil}
 	if !machine {
 		out["network_ipv6"] = networkHasIPv6()
 	}
 	tag := strings.TrimSpace(r.URL.Query().Get("tag"))
 	if tag == "" {
-		out["wireguard"], out["masque"] = warpListsJSON(warp.ServerLists{}), warpListsJSON(warp.ServerLists{Masque: true})
+		out["wireguard"], out["masque"] = warpListsJSON(warp.ServerLists{}), warpListsJSON(config.WarpServer{Masque: true}.Lists(core))
 		writeJSON(w, http.StatusOK, out)
 		return
 	}
@@ -871,12 +884,12 @@ func (s *Server) warpServers(w http.ResponseWriter, r *http.Request, acc stateAc
 		writeStateEditError(w, err)
 		return
 	}
-	for k, v := range warpListsJSON(at.Lists()) {
+	for k, v := range warpListsJSON(at.Lists(core)) {
 		out[k] = v
 	}
 	out["tag"], out["server"], out["port"], out["nat64"] = tag, at.Host, at.Port, nil
 	if at.Masque {
-		out["vhttp"] = at.HTTP
+		out["vhttp"], out[config.HandshakeModeField] = at.HTTP, at.HandshakeMode
 	}
 	if g := warp.Nat64Of(at.Host); g != nil {
 		out["nat64"] = g.Name

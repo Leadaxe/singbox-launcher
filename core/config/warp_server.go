@@ -15,11 +15,14 @@ type WarpServer struct {
 	HTTP WarpHTTP
 	Host string
 	Port int
+	// HandshakeMode — режим Handshake detour.
+	HandshakeMode HandshakeMode
 }
 
-// Lists — из чего выбирают адрес и порт этого сервера.
-func (s WarpServer) Lists() warp.ServerLists {
-	return warp.ServerLists{Masque: s.Masque, HTTP: string(s.HTTP)}
+// Lists — из чего выбирают адрес и порт этого сервера; coreVersion — ядро, которое
+// исполнит конфиг.
+func (s WarpServer) Lists(coreVersion string) warp.ServerLists {
+	return warp.ServerLists{Masque: s.Masque, HTTP: string(s.HTTP), HandshakeUDP: s.Masque && HandshakeOverUDP(coreVersion, s.HandshakeMode)}
 }
 
 // WarpHTTP — версия HTTP туннеля MASQUE.
@@ -75,9 +78,9 @@ func WarpServerOf(raw []byte) (s WarpServer, ok bool) {
 		at = body["peers"].([]interface{})[0].(map[string]interface{})
 		hostKey, portKey = "address", "port"
 	case typ == "masque" && (profile == "" || profile == warpProfileValue):
-		s.Masque, s.HTTP = true, warpHTTPOf(body)
+		s.Masque, s.HTTP, s.HandshakeMode = true, warpHTTPOf(body), handshakeModeOf(body)
 	case typ == "masque-client" && profile == warpProfileValue:
-		s.Masque, s.HTTP = true, warpHTTPOf(body)
+		s.Masque, s.HTTP, s.HandshakeMode = true, warpHTTPOf(body), handshakeModeOf(body)
 	default:
 		return s, false
 	}

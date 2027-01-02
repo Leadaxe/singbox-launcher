@@ -11910,6 +11910,66 @@
   "HTTP/2 only": {
     "value": "только HTTP/2"
   },
+  "Opening over UDP through %s…": {
+    "value": "Открываем по UDP через %s…"
+  },
+  "Opening through a temporary HTTP/2 tunnel…": {
+    "value": "Открываем через временный туннель HTTP/2…"
+  },
+  "Moving to the direct line…": {
+    "value": "Переходим на прямую линию…"
+  },
+  "Opened through %s over UDP": {
+    "value": "Открыт через %s по UDP"
+  },
+  "Opened through %s over HTTP/2": {
+    "value": "Открыт через %s по HTTP/2"
+  },
+  "UDP through %s did not work.": {
+    "value": "По UDP через %s не получилось."
+  },
+  "Could not connect through %s. Check that this server works.": {
+    "value": "Не удалось подключиться через %s. Проверьте, работает ли этот сервер."
+  },
+  "%s carries no UDP, and the mode is UDP only. Set the mode to Auto or choose another jump server.": {
+    "value": "%s не пропускает UDP, а режим — «Только UDP». Поставьте «Авто» или выберите другой jump-сервер."
+  },
+  "This WARP address opens only through a jump server with UDP. Choose another WARP address or another jump server.": {
+    "value": "Этот адрес WARP открывается только через jump-сервер с UDP. Выберите другой адрес WARP или другой jump-сервер."
+  },
+  "This WARP address does not accept HTTP/3. Choose another WARP address.": {
+    "value": "Этот адрес WARP не принимает HTTP/3. Выберите другой адрес WARP."
+  },
+  "WARP was reached through %s but did not open the tunnel.": {
+    "value": "Через %s дошли до WARP, но туннель он не открыл."
+  },
+  "Opened through %s, but your network does not pass UDP to WARP directly.": {
+    "value": "Через %s открылся, но ваша сеть не пропускает UDP до WARP напрямую."
+  },
+  "the jump server": {
+    "value": "jump-сервер"
+  },
+  "handshake detour over UDP only": {
+    "value": "Handshake detour только по UDP"
+  },
+  "UDP only": {
+    "value": "Только UDP"
+  },
+  "Over HTTP/2": {
+    "value": "Через HTTP/2"
+  },
+  "First over UDP; if that does not work, through a temporary HTTP/2 tunnel.": {
+    "value": "Сначала по UDP, не вышло — через временный туннель HTTP/2."
+  },
+  "Without UDP through the jump server the node does not open.": {
+    "value": "Если UDP через jump-сервер не пройдёт, узел не откроется."
+  },
+  "Through a temporary HTTP/2 tunnel at once. A jump server with TCP only is enough.": {
+    "value": "Сразу через временный туннель HTTP/2. Хватит jump-сервера только с TCP."
+  },
+  "Needs VPN core %s or newer.": {
+    "value": "Нужно ядро VPN %s или новее."
+  },
   "no handshake detour": {
     "value": "без Handshake detour"
   },

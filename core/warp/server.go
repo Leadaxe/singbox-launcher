@@ -21,9 +21,9 @@ type ServerOption struct {
 	Shown string
 	// HTTP — версии HTTP, которые есть на адресе MASQUE: h3, h2. У WireGuard пусто.
 	HTTP []string
-	// Handshake — у MASQUE: адрес годится вместе с handshake detour. Временный туннель
-	// идёт по HTTP/2, основной — по HTTP/3, поэтому нужны обе версии.
-	Handshake bool
+	// Handshake — у MASQUE: адрес годится вместе с handshake detour (handshakeWorks).
+	// HandshakeUDPOnly — только через jump-сервер, который пропускает UDP.
+	Handshake, HandshakeUDPOnly bool
 	// Block — строка блока: в узел пишется случайный адрес из него.
 	Block bool
 	// IPv6 — прямой адрес IPv6: нужен IPv6 в сети или в Detour.
@@ -41,6 +41,9 @@ type ServerLists struct {
 	// Handshake — у сервера выбран handshake detour: кубик берёт только адреса, где он
 	// работает.
 	Handshake bool
+	// HandshakeUDP — ядро открывает туннель и по UDP jump-сервера, и режим узла это
+	// позволяет (config.HandshakeOverUDP).
+	HandshakeUDP bool
 }
 
 func contains(list []string, s string) bool {
@@ -69,7 +72,7 @@ func (l ServerLists) Direct() []ServerOption {
 			if o.HTTP = MasqueHTTPOf(h); !l.fits(o.HTTP) {
 				continue
 			}
-			o.Handshake = handshakeWorks(o.HTTP)
+			o.Handshake, o.HandshakeUDPOnly = l.handshakeWorks(o.HTTP)
 		}
 		out = append(out, o)
 	}
@@ -336,7 +339,7 @@ func (l ServerLists) Random(host string, port int, rng *rand.Rand) (string, int)
 			case !l.Masque:
 				host, _, _ = splitHostPort(RandomEndpoint(rng))
 			case l.Handshake:
-				host = randomHandshakeHost(pick)
+				host = l.randomHandshakeHost(pick)
 			case l.HTTP == "h2":
 				host = randomH2Host(pick)
 			default:
@@ -361,15 +364,19 @@ func (l ServerLists) Random(host string, port int, rng *rand.Rand) (string, int)
 }
 
 // handshakeWorks — годится ли адрес MASQUE с такими версиями HTTP вместе с handshake
-// detour; единственное место этого условия. Нужны обе: временный туннель идёт по
-// HTTP/2, основной — по HTTP/3.
-func handshakeWorks(http []string) bool { return len(http) == 2 }
+// detour; единственное место этого условия. Основной туннель идёт по HTTP/3, временный —
+// по HTTP/2, и адресу нужны обе версии. Ядру, которое открывает туннель и по UDP
+// jump-сервера, хватает HTTP/3: тогда udpOnly.
+func (l ServerLists) handshakeWorks(http []string) (works, udpOnly bool) {
+	h3, h2 := contains(http, "h3"), contains(http, "h2")
+	return h3 && (h2 || l.HandshakeUDP), h3 && !h2 && l.HandshakeUDP
+}
 
 // randomHandshakeHost — адрес MASQUE, который годится вместе с handshake detour.
-func randomHandshakeHost(pick func(int) int) string {
+func (l ServerLists) randomHandshakeHost(pick func(int) int) string {
 	var hosts []string
 	for _, h := range masqueH3Hosts {
-		if handshakeWorks(MasqueHTTPOf(h)) {
+		if works, _ := l.handshakeWorks(MasqueHTTPOf(h)); works {
 			hosts = append(hosts, h)
 		}
 	}

@@ -30,6 +30,7 @@ import (
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/internal/uitheme"
 	"singbox-launcher/ui/components"
+	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
 )
 
@@ -316,6 +317,15 @@ func (t *warpQuickStartTab) newRun(transports map[warp.Transport]bool) *warp.Qui
 			return t.ac.TraceWARP(ctx, nodes, targets)
 		},
 		OldCore: t.oldForHandshake,
+		HandshakeUDP: func() bool {
+			ok := t.ac.WARPHandshakeOverUDP()
+			t.presenter.InUI(func() {
+				if m := t.presenter.Model(); m != nil && m.Target.IsRemote() {
+					ok = ok && config.HandshakeOverUDP(wizardbusiness.TargetCore(m), config.HandshakeAuto)
+				}
+			})
+			return ok
+		},
 		Placed: func(tag string) (placed bool) {
 			t.mu.Lock()
 			fid := t.folderID

@@ -43,6 +43,31 @@ func TestHandshakeMode(t *testing.T) {
 		}
 	}
 
+	set := func(value string) error {
+		_, _, err := stateedit.PatchServerSettings(s, "warp", "", stateedit.Fields{"handshake_detour_mode": json.RawMessage(value)})
+		return err
+	}
+	for _, c := range []struct{ value, want string }{{`"h2"`, "h2"}, {`null`, ""}, {`"h3"`, "h3"}, {`"auto"`, ""}, {`"h3"`, "h3"}} {
+		if err := set(c.value); err != nil {
+			t.Fatalf("%s: %v", c.value, err)
+		}
+		if got := config.JudgeHandshake(s.Sources[0].Body, false, rc19).Mode; string(got) != c.want && !(c.want == "" && got == config.HandshakeAuto) {
+			t.Errorf("%s: mode %q", c.value, got)
+		}
+	}
+	if set(`"udp"`) == nil {
+		t.Error("a mode that does not exist is accepted")
+	}
+	if _, _, err := stateedit.PatchServerSettings(s, "de", "", stateedit.Fields{"handshake_detour_mode": json.RawMessage(`"h2"`)}); err == nil {
+		t.Error("not a WARP server: accepted")
+	}
+	for core, old := range map[string]bool{rc18: true, rc19: false, "1.15.0-lx.1": false, "1.14.11-lx.61": true, "": true} {
+		v := config.JudgeHandshake(s.Sources[0].Body, false, core)
+		if v.ModeOldCore != old || v.ModeMinCore != rc19 || config.HandshakeOverUDP(core, config.HandshakeAuto) == old || config.HandshakeOverUDP(core, config.HandshakeH2) {
+			t.Errorf("core %q: %+v", core, v)
+		}
+	}
+
 	_, nodes, _ := buildStateForCore(t, td, rc19, s)
 	block := map[string]interface{}{"detour": "de", "mode": "h3", "warmup": false}
 	if !reflect.DeepEqual(nodes["warp"]["handshake"], block) {

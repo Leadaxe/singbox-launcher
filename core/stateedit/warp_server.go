@@ -118,7 +118,7 @@ func patchWarpServer(node *state.Node, f Fields) error {
 			return err
 		}
 		host = warp.TrimHost(v)
-		if picked := now.Lists().RandomInBlock(host, nil); picked != "" {
+		if picked := now.Lists("").RandomInBlock(host, nil); picked != "" {
 			host = picked
 		}
 		if !warp.ValidHost(host) {

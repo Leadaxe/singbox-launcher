@@ -16,12 +16,12 @@ import (
 )
 
 // ServerSettingFields — поля PATCH /state/servers, кроме detour и
-// handshake_detour: имена те же, что в записи узла; exit_node, server, port и vhttp — поля
-// его тела.
+// handshake_detour: имена те же, что в записи узла; exit_node, server, port, vhttp и
+// handshake_detour_mode — поля его тела.
 var ServerSettingFields = []string{
 	"allow_local", "allow_lan", "allow_gateway", "own_routes", "skip_tailscale_presets",
 	"disable_taildrop_commands", "disable_taildrop_autosave", "taildrop_double_copy", "exit_node", "warp_profile",
-	"server", "port", "vhttp",
+	"server", "port", "vhttp", handshakeModeField,
 }
 
 // TunnelIngressType — клиентский туннель, чей входящий поток ядро умеет
@@ -97,6 +97,9 @@ func PatchServerSettings(st *state.State, tag, folder string, f Fields) (NodeDet
 		return NodeDetail{}, false, err
 	}
 	if err := patchWarpHTTP(node, f); err != nil {
+		return NodeDetail{}, false, err
+	}
+	if err := patchHandshakeMode(node, f); err != nil {
 		return NodeDetail{}, false, err
 	}
 	if f.has("taildrop_double_copy") {

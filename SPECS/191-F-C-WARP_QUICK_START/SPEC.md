@@ -160,7 +160,7 @@ Detour.
   `IPv6`, адрес), поле своего адреса;
 - **Port** — основные, `Fallback` у WireGuard, поле своего порта; за шлюзом — только
   проверенные через шлюзы;
-- кубик — новые адрес и порт, за шлюзом только порт; при Handshake detour адрес только с обеими версиями HTTP.
+- кубик — новые адрес и порт, за шлюзом только порт; при Handshake detour адрес только с обеими версиями HTTP (с ядром rc.19 — ниже, «Режим Handshake detour»).
 
 Адрес и порт пишутся вместе, остальное в теле не меняется. Смена сервера порт не
 меняет. Исходник сервера становится его телом, как после любой правки формой.
@@ -190,6 +190,20 @@ Handshake detour открывает туннель по HTTP/2, а ведёт е
 
 API: в `direct` поля `http` и `handshake_detour`, списки `blocks` и `reliable_ports`; `server` в
 `PATCH /state/servers` и `endpoint` в `POST /warp` принимают блок.
+
+**Режим Handshake detour (02.01.2027; ядро `1.15.0-lx.1-rc.19`, контракт 1.1.308).** Ядро открывает туннель сначала по UDP
+jump-сервера, не вышло — через временный туннель HTTP/2. Строка `Mode` под прогревом, видна при выбранном jump-сервере:
+Auto (ключа нет), UDP only (`h3`), Over HTTP/2 (`h2`); ядро младше — серая, с нужной версией. В узле ключи плоские
+(`handshake_detour_mode`), ядру с rc.19 уходят блоком `handshake`.
+
+- Адреса `.1` (только h3) на таком ядре работают с Handshake detour, если jump-сервер пропускает UDP. Слова владельца:
+  «.1 могут работать handshake просто по h/3, udp только». Пометка — `handshake detour over UDP only`, кубик при
+  Handshake detour и быстрый старт их берут. При Over HTTP/2, на ядре младше и у блоков h2 — по-прежнему
+  `no handshake detour`. Условие — `warp.ServerLists.handshakeWorks`, ядро и режим — `config.HandshakeOverUDP`.
+- Окно Info, раздел Tunnel: шаг открытия, каким путём открыт, почему не открылся и что сделать; пока открывается через
+  jump-сервер, опрос раз в секунду. Ядро младше этих полей не отдаёт — вид прежний.
+- API: `handshake_detour_mode` в `PATCH /state/servers` (`auto`, `h3`, `h2`, `null`), в `GET /warp/servers?tag=` он и
+  `handshake_detour_udp_only`.
 
 **Списки по отчёту об адресах (02.01.2027, решение владельца; отчёт —
 [warp-servers-2027-01](https://github.com/Leadaxe/sing-box-lx/blob/lx/docs-lx/warp-servers-2027-01.ru.md)).**

@@ -31,6 +31,7 @@ import (
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/ui/components"
+	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
 )
 
@@ -120,7 +121,7 @@ func ShowAddWarpDialog(presenter *wizardpresentation.WizardPresenter, owner fyne
 func buildWarpManualTab(presenter *wizardpresentation.WizardPresenter, win fyne.Window, onURI func(string), closeWindow func()) fyne.CanvasObject {
 	machine := presenter.Model() != nil && presenter.Model().Target.IsRemote()
 	wg := newWarpWGSection(machine)
-	mq := newWarpMasqueSection(machine)
+	mq := newWarpMasqueSection(machine, wizardbusiness.TargetCore(presenter.Model()))
 
 	// Transport switch: показываем ровно одну секцию.
 	transport := widget.NewRadioGroup([]string{
@@ -335,7 +336,7 @@ type warpMasqueSection struct {
 	collect   func() (warp.MasqueOptions, error)
 }
 
-func newWarpMasqueSection(machine bool) *warpMasqueSection {
+func newWarpMasqueSection(machine bool, core string) *warpMasqueSection {
 	// auto — h3 с откатом на h2, когда QUIC-рукопожатие виснет (ядро с
 	// lx.27, дефолт ядра с lx.28); фиксированные h3/h2 — для ручного выбора.
 	var httpNames []string
@@ -366,7 +367,7 @@ func newWarpMasqueSection(machine bool) *warpMasqueSection {
 	keepRow := fynewidget.NewSettingsRow(locale.T("Keep-alive (sec)"), "", fynewidget.FixedWidth(110, keep))
 	// Пусто — адрес, который назвал Cloudflare при регистрации.
 	endpoint := newWarpEndpointField(locale.T("from the registration"), machine, func() warp.ServerLists {
-		return warp.ServerLists{Masque: true, HTTP: string(http().HTTP)}
+		return config.WarpServer{Masque: true, HTTP: http().HTTP}.Lists(core)
 	})
 	vhttp.OnChanged = func(string) {
 		httpRow.SetNote(locale.T(http().Hint))

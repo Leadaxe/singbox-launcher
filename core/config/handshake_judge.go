@@ -36,6 +36,48 @@ type HandshakeVerdict struct {
 	WarmupOldCore       bool
 	WarmupAlwaysMinCore string
 	WarmupAlwaysOldCore bool
+	// Mode — как открывается туннель (handshake_detour_mode, контракт 1.1.308).
+	// ModeMinCore — с какого ядра есть выбор; ModeOldCore — ядро старше или неизвестно.
+	Mode        HandshakeMode
+	ModeMinCore string
+	ModeOldCore bool
+}
+
+// HandshakeMode — режим Handshake detour.
+type HandshakeMode string
+
+const (
+	HandshakeAuto HandshakeMode = "auto" // по UDP, не вышло — через временный туннель; ключа нет
+	HandshakeH3   HandshakeMode = "h3"   // только по UDP
+	HandshakeH2   HandshakeMode = "h2"   // сразу через временный туннель HTTP/2
+)
+
+// HandshakeModeField — ключ тела узла, см. HandshakeVerdict.Mode.
+const HandshakeModeField = "handshake_detour_mode"
+
+// SetHandshakeMode пишет режим в тело узла.
+func SetHandshakeMode(body map[string]interface{}, mode HandshakeMode) {
+	if mode == HandshakeH3 || mode == HandshakeH2 {
+		body[HandshakeModeField] = string(mode)
+		return
+	}
+	delete(body, HandshakeModeField)
+}
+
+func handshakeModeOf(body map[string]interface{}) HandshakeMode {
+	switch mode, _ := nodeflow.UnfoldedKeyBlocks(body)[HandshakeModeField].(string); HandshakeMode(mode) {
+	case HandshakeH3:
+		return HandshakeH3
+	case HandshakeH2:
+		return HandshakeH2
+	}
+	return HandshakeAuto
+}
+
+// HandshakeOverUDP — открывает ли ядро coreVersion туннель по UDP jump-сервера при
+// таком режиме: тогда годятся и адреса WARP, где есть только HTTP/3.
+func HandshakeOverUDP(coreVersion string, mode HandshakeMode) bool {
+	return mode != HandshakeH2 && !JudgeHandshake([]byte(`{"type":"masque"}`), false, coreVersion).ModeOldCore
 }
 
 // WarmupMode — положение прогрева прямой линии.
@@ -81,6 +123,7 @@ func JudgeHandshake(raw []byte, detour bool, coreVersion string) HandshakeVerdic
 	if err != nil || json.Unmarshal(raw, &body) != nil {
 		return v
 	}
+	nodeflow.UnfoldKeyBlocks(body)
 	typ, _ := body["type"].(string)
 	scheme, ok := reg.NodeSchemeForSingboxType(typ)
 	if !ok {
@@ -101,6 +144,10 @@ func JudgeHandshake(raw []byte, detour bool, coreVersion string) HandshakeVerdic
 				v.WarmupAlwaysMinCore, v.WarmupAlwaysOldCore = r.MinCore, !reached(r.MinCore)
 			}
 		}
+	}
+	v.Mode, v.ModeOldCore = handshakeModeOf(body), true
+	if f, ok := reg.Field(scheme, HandshakeModeField); ok {
+		v.ModeMinCore, v.ModeOldCore = f.MinCore, !nodeflow.CoreReached(coreVersion)(f.MinCore)
 	}
 	delete(body, buildDetourField) // о нём говорит Detour
 	body[buildHandshakeDetourField] = "-"
@@ -166,3 +213,9 @@ func TerminalBodyType(raw []byte) string {
 
 // IsTerminalBody — тело узла — прямой или блокирующий выход.
 func IsTerminalBody(raw []byte) bool { return TerminalBodyType(raw) != "" }
+
+// HandshakeTag — jump-сервер узла готового конфига; "" — его нет.
+func HandshakeTag(body map[string]interface{}) string {
+	tag, _ := nodeflow.UnfoldedKeyBlocks(body)[buildHandshakeDetourField].(string)
+	return strings.TrimSpace(tag)
+}

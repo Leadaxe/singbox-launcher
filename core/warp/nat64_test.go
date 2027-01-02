@@ -221,6 +221,24 @@ func TestWarpServerLists(t *testing.T) {
 	if len(h3) != 7 || len(h2) != 4 || !h2[1].Handshake || h3[2].Host != "162.159.198.1" || len(h3[2].HTTP) != 1 || h3[2].Handshake {
 		t.Errorf("masque: %+v %+v", h3, h2)
 	}
+	// Ядро, которое открывает туннель и по UDP: .1 годятся, блоки HTTP/2 — нет.
+	udp := ServerLists{Masque: true, Handshake: true, HandshakeUDP: true}
+	if d := udp.Direct(); !d[2].Handshake || !d[2].HandshakeUDPOnly || !d[0].Handshake || d[0].HandshakeUDPOnly {
+		t.Errorf("over UDP: %+v", d)
+	}
+	for _, b := range udp.Blocks() {
+		if b.Handshake || b.HandshakeUDPOnly {
+			t.Errorf("a block over UDP: %+v", b)
+		}
+	}
+	got := map[string]bool{}
+	for i := 0; i < 500; i++ {
+		host, _ := udp.Random("", 443, nil)
+		got[host] = true
+	}
+	if len(got) != 4 || !got["162.159.198.1"] || !got["162.159.199.1"] {
+		t.Errorf("dice over UDP: %v", got)
+	}
 	for http, want := range map[string]int{"": 2, "auto": 2, "h2": 2, "h3": 0} {
 		if b := (ServerLists{Masque: true, HTTP: http}).Blocks(); len(b) != want {
 			t.Errorf("blocks %q: %+v", http, b)
