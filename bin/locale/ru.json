@@ -12143,5 +12143,8 @@
   },
   "To allow them, run this command as administrator. The service restarts, and the VPN drops for a few seconds:": {
     "value": "Чтобы разрешить, выполните эту команду от имени администратора. Служба перезапустится, VPN прервётся на несколько секунд:"
+  },
+  "To allow them, run this command in PowerShell opened as administrator. The service restarts, and the VPN drops for a few seconds:": {
+    "value": "Чтобы разрешить, выполните эту команду в PowerShell, открытом от имени администратора. Служба перезапустится, VPN прервётся на несколько секунд:"
   }
 }

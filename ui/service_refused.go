@@ -3,6 +3,7 @@
 package ui
 
 import (
+	"runtime"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -18,11 +19,12 @@ import (
 
 // Длинные тексты локализации: ключ = английский текст (SPEC 111).
 const (
-	serviceRefusedTitleText  = "The service turned off some settings"                                                                                          // l10n-key
-	serviceRefusedBodyText   = "The administrator of this computer has not allowed them: %s. Everything else works."                                           // l10n-key
-	serviceRefusedIntroText  = "The service turned off these settings, because the administrator of the computer has not allowed them. Everything else works." // l10n-key
-	serviceRefusedRemoteText = "To allow them, run this command on that computer. The service restarts, and the connection drops for a few seconds:"           // l10n-key
-	serviceRefusedLocalText  = "To allow them, run this command as administrator. The service restarts, and the VPN drops for a few seconds:"                  // l10n-key
+	serviceRefusedTitleText   = "The service turned off some settings"                                                                                              // l10n-key
+	serviceRefusedBodyText    = "The administrator of this computer has not allowed them: %s. Everything else works."                                               // l10n-key
+	serviceRefusedIntroText   = "The service turned off these settings, because the administrator of the computer has not allowed them. Everything else works."     // l10n-key
+	serviceRefusedRemoteText  = "To allow them, run this command on that computer. The service restarts, and the connection drops for a few seconds:"               // l10n-key
+	serviceRefusedLocalText   = "To allow them, run this command as administrator. The service restarts, and the VPN drops for a few seconds:"                      // l10n-key
+	serviceRefusedWindowsText = "To allow them, run this command in PowerShell opened as administrator. The service restarts, and the VPN drops for a few seconds:" // l10n-key
 )
 
 // updateRefusedNotice — запись, пока ядро службы работает без части настроек.
@@ -88,6 +90,9 @@ func refusedSettingsContent(win fyne.Window, before string, list []lxdclient.Ref
 		label := serviceRefusedRemoteText
 		if local {
 			label = serviceRefusedLocalText
+			if runtime.GOOS == "windows" {
+				label = serviceRefusedWindowsText
+			}
 		}
 		box.Add(CommandRow(win, label, func() (string, error) { return command, nil }, local))
 	}
