@@ -1,8 +1,16 @@
 # Release Notes
 
-Полный черновик следующего релиза: [docs/release_notes/upcoming.md](docs/release_notes/upcoming.md) · последний релиз — [v2.5.5](docs/release_notes/2-5-5.md)
+Полный черновик следующего релиза: [docs/release_notes/upcoming.md](docs/release_notes/upcoming.md) · последний релиз — [v2.5.6](docs/release_notes/2-5-6.md)
 
 ---
+
+### Выжимка (RU) — v2.5.6
+
+Выпуск после v2.5.5, **ядро `sing-box-lx 1.14.13-lx.66`** (было 1.14.12-lx.65), контракт 1.1.309 (был 1.1.304). **WARP:** новые списки адресов для WireGuard и MASQUE, версия HTTP рядом с сервером и портом, Handshake detour по UDP (нужно ядро 1.15). **Окно сервера:** адрес, порт и имя сайта можно вписать или выбрать из списка, у AmneziaWG выбирается протокол маскировки. **Tailscale за другим сервером:** прямые соединения тоже можно пустить через него (нужно ядро 1.15). **Исправлено:** серверы XHTTP с идентификатором сессии переменной длины добавляются, отпечаток сертификата, который ядро не принимает, больше не мешает запустить VPN. **Ядро 1.15 по выбору** теперь rc.19. Полный список: [2-5-6.md](docs/release_notes/2-5-6.md).
+
+### Highlights (EN) — v2.5.6
+
+A release after v2.5.5, **core `sing-box-lx 1.14.13-lx.66`** (was 1.14.12-lx.65), contract 1.1.309 (was 1.1.304). **WARP:** new lists of addresses for WireGuard and MASQUE, the HTTP version next to the server and the port, a handshake detour over UDP (needs core 1.15). **The window of a server:** the address, the port and the name of a website can be typed in or picked from a list, AmneziaWG has a choice of the masquerade protocol. **Tailscale behind another server:** direct connections can go through it too (needs core 1.15). **Fixed:** XHTTP servers with a session id of varying length are added, a certificate fingerprint the core does not accept no longer stops the VPN. **Core 1.15, if you choose it,** is now rc.19. Full list: [2-5-6.md](docs/release_notes/2-5-6.md).
 
 ### Выжимка (RU) — v2.5.5
 
