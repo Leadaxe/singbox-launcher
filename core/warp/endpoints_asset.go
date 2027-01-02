@@ -40,7 +40,7 @@ type warpPools struct {
 	ZeroTrust               struct {
 		Wireguard string `json:"wireguard"`
 		Masque    string `json:"masque"`
-	} `json:"zero_trust_blocks"`
+	} `json:"zero_trust"`
 	MasqueH3OnlyHosts []string  `json:"masque_h3_only_hosts"`
 	Nat64             nat64Pool `json:"nat64"`
 }
@@ -92,11 +92,12 @@ var (
 	wireguardHosts          []string
 	wireguardHostsByCountry map[string][]string
 	wireguardPorts          []int
-	// zeroTrustWG, zeroTrustMasque — /24 клиента Zero Trust, без последнего числа.
-	zeroTrustWG, zeroTrustMasque string
-	masqueV6Hosts                []string
-	masqueH3OnlyHosts            []string
-	nat64                        nat64Pool
+	// zeroTrustWG, zeroTrustMasque — /24 клиента Zero Trust, без последнего числа;
+	// zeroTrustMasqueHost — его адрес у MASQUE: остальные в сети не проверены.
+	zeroTrustWG, zeroTrustMasque, zeroTrustMasqueHost string
+	masqueV6Hosts                                     []string
+	masqueH3OnlyHosts                                 []string
+	nat64                                             nat64Pool
 )
 
 func init() {
@@ -113,8 +114,8 @@ func init() {
 	wireguardHosts, wireguardHostsByCountry, wireguardPorts = p.WireguardHosts, p.WireguardHostsByCountry, p.WireguardPorts
 	masqueV6Hosts = p.MasqueV6Hosts
 	_, wg := mustParseBlocks([]string{p.ZeroTrust.Wireguard})
-	_, mq := mustParseBlocks([]string{p.ZeroTrust.Masque})
-	zeroTrustWG, zeroTrustMasque = wg[0], mq[0]
+	_, mq := mustParseBlocks([]string{p.ZeroTrust.Masque + "/24"})
+	zeroTrustWG, zeroTrustMasque, zeroTrustMasqueHost = wg[0], mq[0], p.ZeroTrust.Masque
 	masqueH3OnlyHosts, nat64 = p.MasqueH3OnlyHosts, p.Nat64
 
 	// Fail loud: пустой пул → RandomEndpoint/RandomSNI паникнут на Intn(0) при

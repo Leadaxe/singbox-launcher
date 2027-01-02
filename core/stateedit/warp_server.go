@@ -237,11 +237,9 @@ func detourInPlace(sources []state.Source, node *state.Node, folderID string) *s
 	return node.Detour
 }
 
-// Предупреждение под адресом сервера WARP, которому нужен IPv6, а в сети его нет.
-const (
-	NoIPv6AddressText = "No IPv6 on your network. This address will not open."  // l10n-key
-	NoIPv6GatewayText = "No IPv6 on your network. Set a WARP server in Detour." // l10n-key
-)
+// NoIPv6WarningText — предупреждение под адресом сервера WARP, которому нужен IPv6, а в
+// сети его нет.
+const NoIPv6WarningText = "No IPv6 on your network. Add an IPv4 WARP server in Detour to connect to this IPv6 server." // l10n-key
 
 // NoIPv6Text — предупреждение об адресе host; "" — он не IPv6 или IPv6 в сети есть.
 func NoIPv6Text(host string, networkIPv6 func() bool) string {
@@ -249,10 +247,7 @@ func NoIPv6Text(host string, networkIPv6 func() bool) string {
 	if ip == nil || ip.To4() != nil || networkIPv6() {
 		return ""
 	}
-	if warp.Nat64Of(host) != nil {
-		return NoIPv6GatewayText
-	}
-	return NoIPv6AddressText
+	return NoIPv6WarningText
 }
 
 // WarpNoIPv6Of — то же для узла node. Через detour адрес открывает другой сервер, а о

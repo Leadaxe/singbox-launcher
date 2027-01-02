@@ -201,11 +201,11 @@ API: в `direct` поля `http` и `handshake_detour`, списки `blocks` и
 - WireGuard: блоки `162.159.192.0/24`, `162.159.195.0/24`, `188.114.96.0/22` и восемь `8.x` строками `random address`,
   из них же берут кубик и быстрый старт; блоки IPv6 `2606:4700:d0::/64` и `2606:4700:d1::/64` — только в списке.
   Адрес — с последним числом 1–10.
-- Сети клиента Zero Trust из документации Cloudflare — последние прямые строки: WireGuard `162.159.193.0/24`
-  (`for Zero Trust`), MASQUE `162.159.197.0/24` (`Zero Trust only`, обычная регистрация там не открывается). В кубик и
+- Клиент Zero Trust из документации Cloudflare — последняя прямая строка: WireGuard — сеть `162.159.193.0/24`
+  (`for Zero Trust`), MASQUE — адрес `162.159.197.2` (`Zero Trust only`, обычная регистрация там не открывается). В кубик и
   быстрый старт не идут; у узла с таким адресом кубик меняет только порт.
 - Выбран адрес IPv6 или шлюз, в сети нет IPv6 и Detour пуст — под Server и Endpoint строка с треугольником:
-  `No IPv6 on your network. This address will not open.` или `… Set a WARP server in Detour.` Для удалённой машины её
+  `No IPv6 on your network. Add an IPv4 WARP server in Detour to connect to this IPv6 server.` Для удалённой машины её
   нет. У шлюза всегда сказано, что трафик идёт через третью сторону.
 - Порядок прямых строк: IPv4, блоки IPv4, IPv6, блоки IPv6, Zero Trust; дальше шлюзы. Пометки `slower` у шлюза
   Chicago больше нет: скорость зависит от того, где клиент (решение владельца 02.01.2027).
@@ -226,7 +226,7 @@ API: в `direct` поля `http` и `handshake_detour`, списки `blocks` и
 | Случай | Текст |
 |---|---|
 | Detour пуст, в сети есть IPv6 | `The gateway is reached over IPv6.` |
-| Detour пуст, IPv6 нет | оранжевым `Your network has no IPv6. Set a WARP server here.` и кнопка `Use <сервер> as detour` |
+| Detour пуст, IPv6 нет | обычный текст Detour и кнопка `Use <сервер> as detour`: предупреждение стоит под Server |
 | Detour пуст, конфиг удалённой машины | `The gateway is reached over IPv6. If the machine has no IPv6, set a WARP server here.` и та же кнопка: о сети машины ничего не известно |
 | Detour задан | `IPv6 comes from <сервер>.` |
 | У сервера в Detour нет IPv6-адреса | оранжевым `<сервер> has no IPv6 address, the gateway will not answer. Choose another server.` |
