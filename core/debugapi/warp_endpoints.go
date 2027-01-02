@@ -804,8 +804,8 @@ func warpOptionJSON(o warp.ServerOption) map[string]any {
 	if o.IPv6 {
 		row["needs_ipv6"] = true
 	}
-	if o.Unreliable {
-		row["unreliable"] = true
+	if o.ZeroTrust {
+		row["zero_trust"] = true
 	}
 	if len(o.HTTP) > 0 {
 		row["http"], row["handshake_detour"] = o.HTTP, o.Handshake
@@ -880,6 +880,9 @@ func (s *Server) warpServers(w http.ResponseWriter, r *http.Request, acc stateAc
 	}
 	if g := warp.Nat64Of(at.Host); g != nil {
 		out["nat64"] = g.Name
+	}
+	if text := stateedit.WarpNoIPv6(st, tag, r.URL.Query().Get("folder"), machine, networkHasIPv6); text != "" {
+		out["ipv6_warning"] = text
 	}
 	if hint != nil {
 		row := map[string]any{"kind": string(hint.Kind), "text": hint.Text(), "warning": hint.Warning()}

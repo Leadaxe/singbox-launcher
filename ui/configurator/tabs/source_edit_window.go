@@ -1127,12 +1127,16 @@ func showSourceEditWindowAt(
 		return nat64HintText(h, h.Server), imp
 	}
 	refreshHandshake = func() {
-		warpServerUI.show(&scratch.Node, scratch.HandshakeDetour != nil)
-		warpUI.show(presenter.Model(), nodeLink, &scratch.Node)
 		folderID := ""
 		if editingNode {
 			folderID = containerIDAtOpen
 		}
+		noIPv6 := ""
+		if mm := presenter.Model(); mm != nil {
+			noIPv6 = stateedit.WarpNoIPv6Of(mm.Sources, &scratch.Node, folderID, mm.Target.IsRemote(), networkHasIPv6)
+		}
+		warpServerUI.show(&scratch.Node, scratch.HandshakeDetour != nil, noIPv6)
+		warpUI.show(presenter.Model(), nodeLink, &scratch.Node)
 		handshakeUI.show(wizardbusiness.HandshakeRowOf(presenter.Model(), &scratch, folderID, nodeTagAtOpen, handshakeUI.none))
 		if handshakeUI.row.Applies && handshakeUI.row.Set && scratch.Detour == nil {
 			detourSelect.Disable()
@@ -1263,6 +1267,7 @@ func showSourceEditWindowAt(
 			// правишь подпись — а в конфиге и в ссылках стоит тег.
 			settingsContent.Add(sourceFieldRow(locale.T("Node tag"), wheel.Wrap(nodeTagEntry)))
 			settingsContent.Add(warpServerUI.server)
+			settingsContent.Add(warpServerUI.noIPv6.Row)
 			settingsContent.Add(warpServerUI.port)
 			settingsContent.Add(warpServerUI.http)
 			settingsContent.Add(warpServerUI.httpUseRow)

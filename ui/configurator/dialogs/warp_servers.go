@@ -12,14 +12,63 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/widget"
 
+	"singbox-launcher/core/config"
+	"singbox-launcher/core/stateedit"
 	"singbox-launcher/core/warp"
 	"singbox-launcher/internal/fynewidget"
+	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/platform"
 	"singbox-launcher/ui/configurator/treepick"
 )
 
 // WarpNat64NoteText — что надо знать о шлюзах.
-const WarpNat64NoteText = "No IPv6 on your network? Set a WARP server in Detour. All traffic of this server goes through the gateway, which is run by a third party." // l10n-key
+const WarpNat64NoteText = "All traffic of this server goes through the gateway, which a third party runs." // l10n-key
+
+// networkHasIPv6 — IPv6 в сети этого компьютера; тест подставляет своё.
+var networkHasIPv6 = platform.NetworkHasIPv6
+
+// WarpHTTPChoice — версия HTTP у MASQUE; Hint — пояснение под строкой.
+type WarpHTTPChoice struct {
+	HTTP       config.WarpHTTP
+	Name, Hint string
+}
+
+// WarpHTTPTitleText — имя строки с этим выбором.
+const WarpHTTPTitleText = "HTTP version" // l10n-key
+
+// WarpHTTPChoices — выбор версии HTTP: окно сервера и вкладка Manual.
+var WarpHTTPChoices = []WarpHTTPChoice{
+	{config.WarpHTTPAuto, "Auto (h3 → h2)", "HTTP/3 first, HTTP/2 if it does not connect."}, // l10n-key
+	{config.WarpHTTP3, "HTTP/3 (QUIC)", "Only HTTP/3, over UDP."},                           // l10n-key
+	{config.WarpHTTP2, "HTTP/2 (TCP)", "Only HTTP/2, over TCP. Try it if UDP is blocked."},  // l10n-key
+}
+
+// WarnRow — строка с треугольником под полем; без текста её нет.
+type WarnRow struct {
+	Row  *fyne.Container
+	text *fynewidget.IconLabel
+}
+
+// NewWarnRow — пустая строка.
+func NewWarnRow() *WarnRow {
+	l := fynewidget.NewIconLabel(icons.Warning, "")
+	l.Label.Wrapping = fyne.TextWrapWord
+	l.Label.Importance = widget.WarningImportance
+	w := &WarnRow{Row: fynewidget.SettingsContent(l), text: l}
+	w.Row.Hide()
+	return w
+}
+
+// Set меняет текст; "" прячет строку.
+func (w *WarnRow) Set(text string) {
+	if text == "" {
+		w.Row.Hide()
+		return
+	}
+	w.text.SetText(text)
+	w.Row.Show()
+}
 
 const ipv6Badge = "IPv6" // название протокола, не переводится
 
@@ -28,9 +77,13 @@ func WarpGatewayName(g warp.Nat64Gateway) string {
 	return strings.TrimSpace(warp.CountryFlag(g.Country) + " " + g.Name)
 }
 
-// warpDirectNote — пояснение к прямому адресу и к блоку.
-func warpDirectNote(o warp.ServerOption) string {
+// warpDirectNote — пояснение к прямому адресу и к блоку; zeroTrust — что сказать о сети
+// Zero Trust.
+func warpDirectNote(o warp.ServerOption, zeroTrust string) string {
 	var parts []string
+	if o.ZeroTrust {
+		parts = append(parts, zeroTrust)
+	}
 	if o.Recommended {
 		parts = append(parts, locale.T("recommended"))
 	}
@@ -47,9 +100,6 @@ func warpDirectNote(o warp.ServerOption) string {
 	}
 	if o.Block {
 		parts = append(parts, locale.T("random address"))
-	}
-	if o.Unreliable {
-		parts = append(parts, locale.T("unreliable"))
 	}
 	return strings.Join(parts, " · ")
 }
@@ -70,8 +120,12 @@ func WarpMisfitText(l warp.ServerLists, host string) (text, use string) {
 // блок, из которого его берут.
 func WarpServerRows(l warp.ServerLists) []treepick.Row {
 	rows := []treepick.Row{{Header: true, Text: locale.T("Direct")}}
+	zeroTrust := locale.T("for Zero Trust")
+	if l.Masque {
+		zeroTrust = locale.T("Zero Trust only")
+	}
 	for _, o := range l.Rows() {
-		row := treepick.Row{Key: o.Host, Text: o.Host, Detail: warpDirectNote(o)}
+		row := treepick.Row{Key: o.Host, Text: o.Host, Detail: warpDirectNote(o, zeroTrust)}
 		if o.IPv6 {
 			row.Badge = ipv6Badge
 		}
@@ -103,12 +157,15 @@ func WarpNameField(names func() []string) (*treepick.Combo, fyne.CanvasObject) {
 // warpEndpointField — поле «адрес:порт» вкладки Manual: список, свой адрес и кубик.
 type warpEndpointField struct {
 	row   *fynewidget.SettingsRow
+	warn  *WarnRow // в сети нет IPv6
 	entry *widget.Entry
 	lists func() warp.ServerLists
+	// machine — узел для удалённой машины: о её сети не известно.
+	machine bool
 }
 
-func newWarpEndpointField(placeholder string, lists func() warp.ServerLists) *warpEndpointField {
-	f := &warpEndpointField{lists: lists}
+func newWarpEndpointField(placeholder string, machine bool, lists func() warp.ServerLists) *warpEndpointField {
+	f := &warpEndpointField{lists: lists, machine: machine, warn: NewWarnRow()}
 	c := treepick.NewCombo(func() []treepick.Row { return WarpServerRows(lists()) })
 	f.entry = c.Entry
 	f.entry.SetPlaceHolder(placeholder)
@@ -144,11 +201,17 @@ func newWarpEndpointField(placeholder string, lists func() warp.ServerLists) *wa
 
 // showNote — пояснение к адресу в поле: шлюз или не та версия HTTP.
 func (f *warpEndpointField) showNote() {
-	note := ""
+	note, warn := "", ""
 	if host, _, err := net.SplitHostPort(strings.TrimSpace(f.entry.Text)); err == nil {
 		if note, _ = WarpMisfitText(f.lists(), host); warp.Nat64Of(host) != nil {
 			note = locale.T(WarpNat64NoteText)
 		}
+		if !f.machine {
+			if warn = stateedit.NoIPv6Text(host, networkHasIPv6); warn != "" {
+				warn = locale.T(warn)
+			}
+		}
 	}
 	f.row.SetNote(note)
+	f.warn.Set(warn)
 }

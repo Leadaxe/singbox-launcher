@@ -36,20 +36,9 @@ const (
 )
 
 const (
-	warpHTTPTitleText   = "HTTP version"
 	warpHTTPNoHTTP2Text = "HTTP/2 is not available with a handshake detour: it works only over HTTP/3."
 	warpHTTPUseText     = "Use %s"
 )
-
-// warpHTTPChoices — версии HTTP у MASQUE; подпись под строкой говорит о выбранной.
-var warpHTTPChoices = []struct {
-	http       config.WarpHTTP
-	name, hint string
-}{
-	{config.WarpHTTPAuto, "Auto (h3 → h2)", "HTTP/3 first, HTTP/2 if it does not connect."}, // l10n-key
-	{config.WarpHTTP3, "HTTP/3 (QUIC)", "Only HTTP/3, over UDP."},                           // l10n-key
-	{config.WarpHTTP2, "HTTP/2 (TCP)", "Only HTTP/2, over TCP. Try it if UDP is blocked."},  // l10n-key
-}
 
 // networkHasIPv6 — IPv6 в сети этого компьютера; тест подставляет своё.
 var networkHasIPv6 = platform.NetworkHasIPv6
@@ -60,6 +49,8 @@ type warpServerBlock struct {
 	server, port, sni *fynewidget.SettingsRow
 	http              *fynewidget.SettingsRow
 	httpField         *widget.Select
+	// noIPv6 — адресу нужен IPv6, а в сети его нет.
+	noIPv6 *wizarddialogs.WarnRow
 	// httpUse — другой адрес, когда у этого нет выбранной версии HTTP.
 	httpUse     *widget.Button
 	httpUseRow  *fyne.Container
@@ -93,7 +84,8 @@ func newWarpServerBlock(wrap func(fyne.CanvasObject) fyne.CanvasObject, edit war
 			b.edit.http(b.httpOptions[i])
 		}
 	})
-	b.http = sourceFieldRow(locale.T(warpHTTPTitleText), b.httpField)
+	b.http = sourceFieldRow(locale.T(wizarddialogs.WarpHTTPTitleText), b.httpField)
+	b.noIPv6 = wizarddialogs.NewWarnRow()
 	b.httpUse = widget.NewButton("", nil)
 	b.httpUseRow = container.NewHBox(b.httpUse)
 
@@ -195,14 +187,14 @@ func (b *warpServerBlock) showHTTP(handshake bool) {
 	var names []string
 	b.httpOptions = nil
 	selected, note := 0, ""
-	for _, c := range warpHTTPChoices {
-		if c.http == config.WarpHTTP2 && handshake && b.now.HTTP != c.http {
+	for _, c := range wizarddialogs.WarpHTTPChoices {
+		if c.HTTP == config.WarpHTTP2 && handshake && b.now.HTTP != c.HTTP {
 			continue
 		}
-		if c.http == b.now.HTTP {
-			selected, note = len(names), locale.T(c.hint)
+		if c.HTTP == b.now.HTTP {
+			selected, note = len(names), locale.T(c.Hint)
 		}
-		names, b.httpOptions = append(names, locale.T(c.name)), append(b.httpOptions, c.http)
+		names, b.httpOptions = append(names, locale.T(c.Name)), append(b.httpOptions, c.HTTP)
 	}
 	b.filling = true
 	b.httpField.SetOptions(names)
@@ -223,11 +215,16 @@ func (b *warpServerBlock) showHTTP(handshake bool) {
 
 // show — вид под узел; не WARP — строк нет. handshake — у узла выбран handshake detour.
 // Набранное, которое в узел не записано, остаётся, пока само значение узла прежнее.
-func (b *warpServerBlock) show(node *wizardmodels.Node, handshake bool) {
+// noIPv6 — предупреждение об IPv6, "" — его нет.
+func (b *warpServerBlock) show(node *wizardmodels.Node, handshake bool, noIPv6 string) {
 	at, ok := config.WarpServerOf(node.Body)
 	sni, was, first := config.WarpSNI(node.Body), *b, !b.shown
 	b.now, b.nowSNI, b.handshake, b.shown = at, sni, handshake, ok
 	b.showHTTP(handshake)
+	if noIPv6 != "" {
+		noIPv6 = locale.T(noIPv6)
+	}
+	b.noIPv6.Set(noIPv6)
 	if !ok {
 		b.server.Hide()
 		b.port.Hide()
@@ -269,7 +266,7 @@ func (b *warpServerBlock) showServerNote() {
 	host := warp.TrimHost(b.serverField.Entry.Text)
 	for _, o := range b.lists().Gateways() {
 		if o.Host == host {
-			note = wizarddialogs.WarpGatewayName(*o.Gateway) + " · " + o.Shown
+			note = wizarddialogs.WarpGatewayName(*o.Gateway) + ". " + locale.T(wizarddialogs.WarpNat64NoteText)
 		}
 	}
 	treepick.SetError(b.server, "", note)

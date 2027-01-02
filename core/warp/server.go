@@ -28,8 +28,9 @@ type ServerOption struct {
 	Block bool
 	// IPv6 — прямой адрес IPv6: нужен IPv6 в сети или в Detour.
 	IPv6 bool
-	// Unreliable — адрес отвечает через раз; в списке он последний.
-	Unreliable bool
+	// ZeroTrust — блок клиента Zero Trust: обычной регистрации он не годится; в списке
+	// последний.
+	ZeroTrust bool
 }
 
 // ServerLists — списки Server и Port одного протокола. HTTP — версия, выбранная у
@@ -63,8 +64,7 @@ func (l ServerLists) Direct() []ServerOption {
 	}
 	var out []ServerOption
 	for _, h := range hosts {
-		o := ServerOption{Host: h, Shown: h, Recommended: len(out) == 0, IPv6: strings.Contains(h, ":"),
-			Unreliable: !l.Masque && contains(wireguardUnreliable, h)}
+		o := ServerOption{Host: h, Shown: h, Recommended: len(out) == 0, IPv6: strings.Contains(h, ":")}
 		if l.Masque {
 			if o.HTTP = MasqueHTTPOf(h); !l.fits(o.HTTP) {
 				continue
@@ -77,12 +77,12 @@ func (l ServerLists) Direct() []ServerOption {
 }
 
 // Rows — все прямые строки списка Server по порядку: IPv4, его блоки, IPv6, его блоки,
-// ненадёжные адреса.
+// Zero Trust.
 func (l ServerLists) Rows() []ServerOption {
 	var v4, v6, last []ServerOption
 	for _, o := range append(l.Direct(), l.Blocks()...) {
 		switch {
-		case o.Unreliable:
+		case o.ZeroTrust:
 			last = append(last, o)
 		case o.IPv6:
 			v6 = append(v6, o)
@@ -93,8 +93,25 @@ func (l ServerLists) Rows() []ServerOption {
 	return append(append(v4, v6...), last...)
 }
 
-// Blocks — блоки адресов. У MASQUE в них есть только HTTP/2, при HTTP/3 их нет.
+// zeroTrust — /24 клиента Zero Trust, без последнего числа.
+func (l ServerLists) zeroTrust() string {
+	if l.Masque {
+		return zeroTrustMasque
+	}
+	return zeroTrustWG
+}
+
+// IsZeroTrust — адрес или блок из сети клиента Zero Trust.
+func (l ServerLists) IsZeroTrust(host string) bool { return strings.HasPrefix(host, l.zeroTrust()) }
+
+// Blocks — блоки адресов, последний — Zero Trust. У MASQUE в обычных есть только HTTP/2,
+// при HTTP/3 их нет.
 func (l ServerLists) Blocks() []ServerOption {
+	zt := l.zeroTrust() + blockSuffix
+	return append(l.ordinaryBlocks(), ServerOption{Host: zt, Shown: zt, Block: true, ZeroTrust: true})
+}
+
+func (l ServerLists) ordinaryBlocks() []ServerOption {
 	var out []ServerOption
 	if !l.Masque {
 		for _, b := range wireguardBlocks {
@@ -130,7 +147,7 @@ func MasqueHTTPOf(host string) []string {
 		return []string{"h3"}
 	case contains(masqueH3Hosts, host), contains(masqueV6Hosts, host):
 		return []string{"h3", "h2"}
-	case masqueLists.BlockOf(host) != "":
+	case masqueLists.BlockOf(host) != "" && !masqueLists.IsZeroTrust(host):
 		return masqueBlockHTTP
 	}
 	return nil
@@ -141,6 +158,9 @@ func (l ServerLists) BlockOf(host string) string {
 	ip := net.ParseIP(host)
 	if ip == nil {
 		return ""
+	}
+	if l.IsZeroTrust(ip.String()) {
+		return l.zeroTrust() + blockSuffix
 	}
 	if !l.Masque {
 		for _, o := range l.Direct() {
@@ -168,6 +188,9 @@ func (l ServerLists) BlockOf(host string) string {
 
 // RandomInBlock — случайный адрес блока, у MASQUE без .1 и .2; "" — block не из списка.
 func (l ServerLists) RandomInBlock(block string, rng *rand.Rand) string {
+	if block == l.zeroTrust()+blockSuffix {
+		return randomHost([]string{l.zeroTrust()}, rng)
+	}
 	if !l.Masque {
 		for _, b := range wireguardBlocks {
 			if b.String() != block {
@@ -285,7 +308,8 @@ func (l ServerLists) FallbackPorts(host string) []int {
 	return out
 }
 
-// Random — кубик: у прямого сервера новые адрес и порт, за шлюзом только порт. У MASQUE,
+// Random — кубик: у прямого сервера новые адрес и порт, за шлюзом и в сети
+// Zero Trust только порт. У MASQUE,
 // когда туннель идёт по HTTP/3, порт только из надёжных, и за шлюзом тоже: до него идёт
 // тот же HTTP/3 из сети пользователя.
 func (l ServerLists) Random(host string, port int, rng *rand.Rand) (string, int) {
@@ -295,7 +319,7 @@ func (l ServerLists) Random(host string, port int, rng *rand.Rand) (string, int)
 		}
 		return rand.Intn(n)
 	}
-	if Nat64Of(host) == nil {
+	if Nat64Of(host) == nil && !l.IsZeroTrust(host) {
 		was := host
 		for tries := 0; tries < 20 && host == was; tries++ {
 			switch {

@@ -11916,8 +11916,11 @@
   "random address": {
     "value": "случайный адрес"
   },
-  "unreliable": {
-    "value": "ненадёжный"
+  "for Zero Trust": {
+    "value": "для Zero Trust"
+  },
+  "Zero Trust only": {
+    "value": "только для Zero Trust"
   },
   "HTTP/3 not on every network": {
     "value": "по HTTP/3 не в каждой сети"
@@ -11949,8 +11952,14 @@
   "Pick another random port": {
     "value": "Подставить другой случайный порт"
   },
-  "No IPv6 on your network? Set a WARP server in Detour. All traffic of this server goes through the gateway, which is run by a third party.": {
-    "value": "В вашей сети нет IPv6? Выберите сервер WARP в Detour. Весь трафик этого сервера идёт через шлюз, его держит третья сторона."
+  "All traffic of this server goes through the gateway, which a third party runs.": {
+    "value": "Весь трафик этого сервера идёт через шлюз, его держит третья сторона."
+  },
+  "No IPv6 on your network. This address will not open.": {
+    "value": "В вашей сети нет IPv6. Этот адрес не откроется."
+  },
+  "No IPv6 on your network. Set a WARP server in Detour.": {
+    "value": "В вашей сети нет IPv6. Выберите другой сервер WARP в Detour."
   },
   "The gateway is reached over IPv6.": {
     "value": "Шлюз доступен по IPv6."

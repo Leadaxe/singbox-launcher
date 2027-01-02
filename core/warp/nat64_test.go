@@ -221,7 +221,7 @@ func TestWarpServerLists(t *testing.T) {
 	if len(h3) != 6 || len(h2) != 3 || !h2[1].Handshake || h3[2].Host != "162.159.198.1" || len(h3[2].HTTP) != 1 || h3[2].Handshake {
 		t.Errorf("masque: %+v %+v", h3, h2)
 	}
-	for http, want := range map[string]int{"": 2, "auto": 2, "h2": 2, "h3": 0} {
+	for http, want := range map[string]int{"": 3, "auto": 3, "h2": 3, "h3": 1} {
 		if b := (ServerLists{Masque: true, HTTP: http}).Blocks(); len(b) != want {
 			t.Errorf("blocks %q: %+v", http, b)
 		}
@@ -280,14 +280,14 @@ func TestWarpServerLists(t *testing.T) {
 func TestWarpListsOfReport(t *testing.T) {
 	wg, auto, h2 := ServerLists{}, ServerLists{Masque: true, HTTP: "auto"}, ServerLists{Masque: true, HTTP: "h2"}
 	rows := wg.Rows()
-	if last := rows[len(rows)-1]; last.Host != "162.159.193.1" || !last.Unreliable || len(rows) != 5+13 || !rows[len(rows)-2].IPv6 || rows[len(rows)-4].IPv6 {
+	if last := rows[len(rows)-1]; last.Host != "162.159.193.0/24" || !last.ZeroTrust || len(rows) != 4+14 || !rows[len(rows)-2].IPv6 || rows[len(rows)-4].IPv6 {
 		t.Errorf("WireGuard: %+v", rows)
 	}
-	if r := auto.Rows(); len(r) != 8 || !r[5].Block || r[6].Host != "2606:4700:103::2" || !r[7].IPv6 {
+	if r := auto.Rows(); len(r) != 9 || !r[5].Block || r[6].Host != "2606:4700:103::2" || !r[7].IPv6 || r[8].Host != "162.159.197.0/24" || !r[8].ZeroTrust || len(r[8].HTTP) != 0 {
 		t.Errorf("MASQUE: %+v", r)
 	}
 	for _, o := range append(wg.Blocks(), auto.Blocks()...) {
-		l := ServerLists{Masque: len(o.HTTP) > 0}
+		l := ServerLists{Masque: len(o.HTTP) > 0 || strings.HasPrefix(o.Host, "162.159.197.")}
 		if host := l.RandomInBlock(o.Host, nil); l.BlockOf(host) != o.Host && !(!l.Masque && strings.HasSuffix(host, ".1")) {
 			t.Errorf("%s gives %q", o.Host, host)
 		}
@@ -300,6 +300,11 @@ func TestWarpListsOfReport(t *testing.T) {
 			t.Fatal("the dice takes 162.159.193.0/24")
 		}
 		blocks[host[:strings.LastIndex(host, ".")]] = true
+		for _, zt := range []string{"162.159.193.1", "162.159.197.4"} {
+			if host, port := (ServerLists{Masque: zt[10] == '7'}).Random(zt, 443, rng); host != zt || port == 443 {
+				t.Fatalf("the dice at Zero Trust: %s %d", host, port)
+			}
+		}
 		for _, l := range []ServerLists{auto, {Masque: true}, {Masque: true, HTTP: "h3"}, {Masque: true, Handshake: true}} {
 			if host, port := l.Random("162.159.198.2", 500, rng); port != 443 && port != 8443 || strings.Contains(host, ":") {
 				t.Fatalf("the dice over HTTP/3: %s %d", host, port)

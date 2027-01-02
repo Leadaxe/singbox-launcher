@@ -36,10 +36,13 @@ type warpPools struct {
 	WireguardHosts          []string            `json:"wireguard_hosts"`
 	WireguardHostsByCountry map[string][]string `json:"wireguard_hosts_by_country"`
 	WireguardPorts          []int               `json:"wireguard_ports"`
-	WireguardUnreliable     []string            `json:"wireguard_unreliable_hosts"`
 	MasqueV6Hosts           []string            `json:"masque_v6_hosts"`
-	MasqueH3OnlyHosts       []string            `json:"masque_h3_only_hosts"`
-	Nat64                   nat64Pool           `json:"nat64"`
+	ZeroTrust               struct {
+		Wireguard string `json:"wireguard"`
+		Masque    string `json:"masque"`
+	} `json:"zero_trust_blocks"`
+	MasqueH3OnlyHosts []string  `json:"masque_h3_only_hosts"`
+	Nat64             nat64Pool `json:"nat64"`
 }
 
 // quickStartDefaults — кандидат №1 быстрого старта (SPEC 191).
@@ -89,10 +92,11 @@ var (
 	wireguardHosts          []string
 	wireguardHostsByCountry map[string][]string
 	wireguardPorts          []int
-	wireguardUnreliable     []string
-	masqueV6Hosts           []string
-	masqueH3OnlyHosts       []string
-	nat64                   nat64Pool
+	// zeroTrustWG, zeroTrustMasque — /24 клиента Zero Trust, без последнего числа.
+	zeroTrustWG, zeroTrustMasque string
+	masqueV6Hosts                []string
+	masqueH3OnlyHosts            []string
+	nat64                        nat64Pool
 )
 
 func init() {
@@ -107,7 +111,10 @@ func init() {
 	masqueH2Prefixes = p.MasqueH2Prefixes
 	masquePorts, masqueReliablePorts = p.MasquePorts, p.MasqueReliablePorts
 	wireguardHosts, wireguardHostsByCountry, wireguardPorts = p.WireguardHosts, p.WireguardHostsByCountry, p.WireguardPorts
-	wireguardUnreliable, masqueV6Hosts = p.WireguardUnreliable, p.MasqueV6Hosts
+	masqueV6Hosts = p.MasqueV6Hosts
+	_, wg := mustParseBlocks([]string{p.ZeroTrust.Wireguard})
+	_, mq := mustParseBlocks([]string{p.ZeroTrust.Masque})
+	zeroTrustWG, zeroTrustMasque = wg[0], mq[0]
 	masqueH3OnlyHosts, nat64 = p.MasqueH3OnlyHosts, p.Nat64
 
 	// Fail loud: пустой пул → RandomEndpoint/RandomSNI паникнут на Intn(0) при
