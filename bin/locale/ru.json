@@ -11916,6 +11916,12 @@
   "random address": {
     "value": "случайный адрес"
   },
+  "unreliable": {
+    "value": "ненадёжный"
+  },
+  "HTTP/3 not on every network": {
+    "value": "HTTP/3 не в каждой сети"
+  },
   "most reliable": {
     "value": "самый надёжный"
   },
@@ -12005,6 +12011,9 @@
   },
   "from the registration": {
     "value": "из регистрации"
+  },
+  "Endpoint must be an address with a port, for example 162.159.192.1:2408.": {
+    "value": "Endpoint — это адрес с портом, например 162.159.192.1:2408."
   },
   "Endpoint must be an address with a port, for example 162.159.198.2:443.": {
     "value": "Endpoint — это адрес с портом, например 162.159.198.2:443."

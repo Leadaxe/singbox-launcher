@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"strconv"
 	"strings"
 	"sync"
@@ -51,6 +52,11 @@ type Node struct {
 // сохранённая остаётся: за опечатку не платят прежней WARP+.
 func GetWireguard(ctx context.Context, accs Accounts, opts RegisterOptions, forceNew bool) (Node, error) {
 	var n Node
+	endpoint, err := WireguardEndpoint(opts.Endpoint) // до похода в Cloudflare
+	if err != nil {
+		return n, err
+	}
+	opts.Endpoint = endpoint
 	if !forceNew {
 		n.Account = accs.WG()
 	}
@@ -66,7 +72,6 @@ func GetWireguard(ctx context.Context, accs Accounts, opts RegisterOptions, forc
 	} else {
 		ctx, cancel := context.WithTimeout(ctx, manualTimeout)
 		defer cancel()
-		var err error
 		if n.Account, n.Report, err = registerWG(ctx, opts); err != nil {
 			n.RegFailed = true
 			return n, err
@@ -78,7 +83,6 @@ func GetWireguard(ctx context.Context, accs Accounts, opts RegisterOptions, forc
 			}
 		}
 	}
-	var err error
 	n.URI, err = n.Account.ToWireguardURI()
 	return n, err
 }
@@ -91,6 +95,8 @@ type MasqueOptions struct {
 	Endpoint string
 }
 
+var masqueLists = ServerLists{Masque: true}
+
 // MasqueEndpoint — адрес и порт сервера MASQUE, без порта 443; вместо адреса может
 // стоять блок из списка, тогда адрес случайный. Пусто — "", 0.
 func MasqueEndpoint(endpoint string) (host string, port int, err error) {
@@ -99,12 +105,12 @@ func MasqueEndpoint(endpoint string) (host string, port int, err error) {
 		return "", 0, nil
 	}
 	host, port = TrimHost(endpoint), 443
-	if !ValidHost(host) && RandomInBlock(host, nil) == "" {
+	if !ValidHost(host) && masqueLists.RandomInBlock(host, nil) == "" {
 		if host, port, err = splitHostPort(endpoint); err != nil {
 			return "", 0, err
 		}
 	}
-	if picked := RandomInBlock(host, nil); picked != "" {
+	if picked := masqueLists.RandomInBlock(host, nil); picked != "" {
 		host = picked
 	}
 	if !ValidHost(host) || !ValidPort(port) {
@@ -275,14 +281,25 @@ func DefaultVHTTP() string {
 	return "auto"
 }
 
-// CheckEndpoint — годится ли host:port адресом узла; без порта — 2408.
-func CheckEndpoint(endpoint string) error {
+// WireguardEndpoint — host:port узла WireGuard, без порта 2408; вместо адреса может
+// стоять блок из списка, тогда адрес случайный. Пусто — "".
+func WireguardEndpoint(endpoint string) (string, error) {
+	endpoint = strings.TrimSpace(endpoint)
+	if endpoint == "" {
+		return "", nil
+	}
+	if host := TrimHost(endpoint); net.ParseIP(host) != nil { // IPv6 без скобок — тоже адрес без порта
+		return net.JoinHostPort(host, "2408"), nil
+	}
 	host, port, err := splitHostPort(endpoint)
 	if err != nil {
-		return err
+		return "", err
 	}
-	if host == "" || port < 1 || port > 65535 {
-		return fmt.Errorf("warp: %q is not host:port", endpoint)
+	if picked := (ServerLists{}).RandomInBlock(host, nil); picked != "" {
+		return net.JoinHostPort(picked, strconv.Itoa(port)), nil
 	}
-	return nil
+	if host == "" || strings.Contains(host, "/") || !ValidPort(port) {
+		return "", fmt.Errorf("warp: %q is not host:port", endpoint)
+	}
+	return endpoint, nil
 }

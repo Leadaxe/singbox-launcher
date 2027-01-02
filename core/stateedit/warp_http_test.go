@@ -66,7 +66,7 @@ func TestWarpHTTPVersion(t *testing.T) {
 	// Блок вместо адреса: пишется случайный адрес из него; у WireGuard и чужих блоков нет.
 	for i, value := range []string{"162.159.198.0/24", "10.0.0.0/24"} {
 		_, _, err := PatchServerSettings(s, "old", "", Fields{"server": json.RawMessage(`"` + value + `"`)})
-		if (err == nil) != (i == 0) || warp.BlockOf(body("old")["server"].(string)) != "162.159.198.0/24" {
+		if (err == nil) != (i == 0) || (warp.ServerLists{Masque: true}).BlockOf(body("old")["server"].(string)) != "162.159.198.0/24" {
 			t.Errorf("block %s: %v, %v", value, err, body("old")["server"])
 		}
 	}

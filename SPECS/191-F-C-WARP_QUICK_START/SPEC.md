@@ -191,6 +191,19 @@ Handshake detour открывает туннель по HTTP/2, а ведёт е
 API: в `direct` поля `http` и `handshake_detour`, списки `blocks` и `reliable_ports`; `server` в
 `PATCH /state/servers` и `endpoint` в `POST /warp` принимают блок.
 
+**Списки по отчёту об адресах (02.01.2027, решение владельца; отчёт —
+[warp-servers-2027-01](https://github.com/Leadaxe/sing-box-lx/blob/lx/docs-lx/warp-servers-2027-01.ru.md)).**
+
+- Порты MASQUE при Auto и HTTP/3: у всех, кроме 443 и 8443, пометка `HTTP/3 not on every network`; кубик берёт только
+  443 и 8443. При HTTP/2 пометки нет, кубик берёт все семь. За шлюзом список и кубик прежние.
+- MASQUE IPv6: `2606:4700:103::2` (h3, h2) и `2606:4700:103::1` (h3) с пометкой `IPv6`, после адресов IPv4. В кубик и
+  быстрый старт не идут.
+- WireGuard: блоки `162.159.192.0/24`, `162.159.195.0/24`, `188.114.96.0/22` и восемь `8.x` строками `random address`,
+  из них же берут кубик и быстрый старт. Адрес — `.1`–`.10`. Блока `162.159.193.0/24` нет, `162.159.193.1` — последняя
+  прямая строка с пометкой `unreliable`.
+- Списки — совет: в Server, Port и Endpoint вписывают любой адрес и любой порт, выбранное не подменяется.
+- API: `blocks` и у WireGuard, `unreliable` и `needs_ipv6` в `direct`; блок WireGuard принимают `server` и `endpoint`.
+
 ### 6.3 Подсказка у Detour
 
 Видна у сервера за шлюзом:

@@ -88,13 +88,11 @@ func patchWarpServer(node *state.Node, f Fields) error {
 			return err
 		}
 		host = warp.TrimHost(v)
-		if now.Masque {
-			if picked := warp.RandomInBlock(host, nil); picked != "" {
-				host = picked
-			}
+		if picked := now.Lists().RandomInBlock(host, nil); picked != "" {
+			host = picked
 		}
 		if !warp.ValidHost(host) {
-			return fieldErr("server", "server must be an IP address or a name without a port, got %q; the known ones, and for MASQUE the blocks: GET /warp/servers. Nothing was changed", v)
+			return fieldErr("server", "server must be an IP address or a name without a port, got %q; the known ones and the blocks: GET /warp/servers. Nothing was changed", v)
 		}
 	}
 	if f.has("port") {

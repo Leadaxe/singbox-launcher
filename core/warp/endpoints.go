@@ -23,10 +23,17 @@ func RandomEndpoint(rng *rand.Rand) string {
 		}
 		return rand.Intn(n)
 	}
-	prefix := endpointPrefixes[pick(len(endpointPrefixes))]
-	octet := pick(10) + 1
-	port := endpointPorts[pick(len(endpointPorts))]
-	return fmt.Sprintf("%s%d:%d", prefix, octet, port)
+	host := randomHost(endpointPrefixes, rng)
+	return fmt.Sprintf("%s:%d", host, endpointPorts[pick(len(endpointPorts))])
+}
+
+// randomHost — адрес .1-.10 в одном из /24: в этих пределах блоки проверены.
+func randomHost(prefixes []string, rng *rand.Rand) string {
+	pick := rand.Intn
+	if rng != nil {
+		pick = rng.Intn
+	}
+	return fmt.Sprintf("%s%d", prefixes[pick(len(prefixes))], pick(10)+1)
 }
 
 // RandomSNI returns a random masquerade SNI from SNIPool (WG/AWG junk domain).

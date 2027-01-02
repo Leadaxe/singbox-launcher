@@ -188,7 +188,7 @@ func TestRandomEndpointDeterministic(t *testing.T) {
 	if err != nil {
 		t.Fatalf("bad endpoint %q: %v", e1, err)
 	}
-	if !strings.HasPrefix(host, "162.159.") && !strings.HasPrefix(host, "188.114.") {
+	if (ServerLists{}).BlockOf(host) == "" && !strings.HasPrefix(host, "162.159.192.") && !strings.HasPrefix(host, "188.114.96.") {
 		t.Errorf("endpoint not from pool: %s", e1)
 	}
 }

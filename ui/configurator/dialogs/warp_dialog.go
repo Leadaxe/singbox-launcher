@@ -181,8 +181,13 @@ func buildWarpManualTab(presenter *wizardpresentation.WizardPresenter, win fyne.
 			closeWindow()
 			runMasqueRegistration(win, presenter, onURI, p, newKeys.Checked)
 		} else {
+			p := wg.collect()
+			if _, err := warp.WireguardEndpoint(p.endpoint); err != nil {
+				dialog.ShowError(errors.New(locale.T("Endpoint must be an address with a port, for example 162.159.192.1:2408.")), manualWindow(content, win))
+				return
+			}
 			closeWindow()
-			runWarpRegistration(win, presenter, onURI, wg.collect(), newKeys.Checked)
+			runWarpRegistration(win, presenter, onURI, p, newKeys.Checked)
 		}
 	})
 	createButton.Importance = widget.HighImportance

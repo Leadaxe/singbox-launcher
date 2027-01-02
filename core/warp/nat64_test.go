@@ -218,7 +218,7 @@ func TestWarpServerLists(t *testing.T) {
 		}
 	}
 	h3, h2 := ServerLists{Masque: true}.Direct(), ServerLists{Masque: true, HTTP: "h2"}.Direct()
-	if len(h3) != 4 || len(h2) != 2 || !h2[1].Handshake || h3[2].Host != "162.159.198.1" || len(h3[2].HTTP) != 1 || h3[2].Handshake {
+	if len(h3) != 6 || len(h2) != 3 || !h2[1].Handshake || h3[2].Host != "162.159.198.1" || len(h3[2].HTTP) != 1 || h3[2].Handshake {
 		t.Errorf("masque: %+v %+v", h3, h2)
 	}
 	for http, want := range map[string]int{"": 2, "auto": 2, "h2": 2, "h3": 0} {
@@ -237,11 +237,11 @@ func TestWarpServerLists(t *testing.T) {
 	}
 	for i := 0; i < 2000; i++ {
 		host, port, err := MasqueEndpoint("162.159.199.0/24:8443")
-		if err != nil || port != 8443 || BlockOf(host) != "162.159.199.0/24" || net.ParseIP(host) == nil {
+		if err != nil || port != 8443 || masqueLists.BlockOf(host) != "162.159.199.0/24" || net.ParseIP(host) == nil {
 			t.Fatalf("block: %q %d %v", host, port, err)
 		}
 	}
-	if _, _, err := MasqueEndpoint("10.0.0.0/24"); err == nil || RandomInBlock("162.159.192.0/24", nil) != "" {
+	if _, _, err := MasqueEndpoint("10.0.0.0/24"); err == nil || masqueLists.RandomInBlock("162.159.192.0/24", nil) != "" {
 		t.Errorf("a block that is not in the list")
 	}
 	wg := ServerLists{}
@@ -272,5 +272,65 @@ func TestWarpServerLists(t *testing.T) {
 		if ValidHost(s) != ok {
 			t.Errorf("ValidHost(%q) = %v", s, !ok)
 		}
+	}
+}
+
+// Списки по опубликованному отчёту об адресах: что в них есть, что берёт кубик и что
+// остаётся выбором человека.
+func TestWarpListsOfReport(t *testing.T) {
+	wg, auto, h2 := ServerLists{}, ServerLists{Masque: true, HTTP: "auto"}, ServerLists{Masque: true, HTTP: "h2"}
+	rows := wg.Rows()
+	if last := rows[len(rows)-1]; last.Host != "162.159.193.1" || !last.Unreliable || len(rows) != 5+11 {
+		t.Errorf("WireGuard: %+v", rows)
+	}
+	for _, o := range append(wg.Blocks(), auto.Blocks()...) {
+		l := ServerLists{Masque: len(o.HTTP) > 0}
+		if host := l.RandomInBlock(o.Host, nil); l.BlockOf(host) != o.Host && !(!l.Masque && strings.HasSuffix(host, ".1")) {
+			t.Errorf("%s gives %q", o.Host, host)
+		}
+	}
+	rng := rand.New(rand.NewSource(3))
+	blocks, h2Ports := map[string]bool{}, map[int]bool{}
+	for i := 0; i < 3000; i++ {
+		host, _ := wg.Random("", 0, rng)
+		if strings.HasPrefix(host, "162.159.193.") {
+			t.Fatal("the dice takes 162.159.193.0/24")
+		}
+		blocks[host[:strings.LastIndex(host, ".")]] = true
+		for _, l := range []ServerLists{auto, {Masque: true}, {Masque: true, HTTP: "h3"}, {Masque: true, Handshake: true}} {
+			if host, port := l.Random("162.159.198.2", 500, rng); port != 443 && port != 8443 || strings.Contains(host, ":") {
+				t.Fatalf("the dice over HTTP/3: %s %d", host, port)
+			}
+		}
+		_, port := h2.Random("162.159.198.2", 0, rng)
+		h2Ports[port] = true
+	}
+	if len(blocks) != 14 || len(h2Ports) != 7 {
+		t.Errorf("the dice: %d blocks, %d ports over HTTP/2", len(blocks), len(h2Ports))
+	}
+	if auto.PortMark("162.159.198.2", 500) != PortNotEverywhere || h2.PortMark("162.159.198.2", 500) != "" ||
+		h2.PortMark("162.159.198.2", 443) != PortMostReliable || wg.PortMark("162.159.192.1", 500) != "" {
+		t.Error("marks of the ports")
+	}
+	if v := MasqueHTTPOf("2606:4700:0103::0002"); len(v) != 2 {
+		t.Errorf("IPv6 written in full: %v", v)
+	}
+	if only, _ := h2.Misfit("2606:4700:103::1"); only != "h3" {
+		t.Errorf("::1 over HTTP/2: %q", only)
+	}
+	for in, want := range map[string]string{
+		"": "", "warp.example:1": "warp.example:1", "162.159.193.7:65535": "162.159.193.7:65535", "[2606:4700:d0::1]:500": "[2606:4700:d0::1]:500",
+		"2606:4700:d0::1": "[2606:4700:d0::1]:2408", "10.0.0.0/24:2408": "!", "a:0": "!",
+	} {
+		got, err := WireguardEndpoint(in)
+		if err != nil {
+			got = "!"
+		}
+		if got != want {
+			t.Errorf("WireguardEndpoint(%q) = %q, %v", in, got, err)
+		}
+	}
+	if got, err := WireguardEndpoint("8.47.69.0/24:500"); err != nil || !strings.HasPrefix(got, "8.47.69.") || !strings.HasSuffix(got, ":500") || strings.Contains(got, "/") {
+		t.Errorf("a block: %q %v", got, err)
 	}
 }

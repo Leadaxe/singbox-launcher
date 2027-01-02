@@ -167,7 +167,7 @@ func (b *warpServerBlock) show(node *wizardmodels.Node, handshake bool) {
 
 func (b *warpServerBlock) pickServer(cnv fyne.Canvas) {
 	selected := b.now.Host
-	if block := warp.BlockOf(selected); b.now.Masque && block != "" {
+	if block := b.lists().BlockOf(selected); block != "" {
 		selected = block
 	}
 	treepick.ShowRows(cnv, locale.T("Server"), wizarddialogs.WarpServerRows(b.lists()), selected,
@@ -181,10 +181,8 @@ func (b *warpServerBlock) pickServer(cnv fyne.Canvas) {
 
 // setHost — адрес из списка или свой; у блока — случайный адрес из него.
 func (b *warpServerBlock) setHost(host string) {
-	if b.now.Masque {
-		if picked := warp.RandomInBlock(host, nil); picked != "" {
-			host = picked
-		}
+	if picked := b.lists().RandomInBlock(host, nil); picked != "" {
+		host = picked
 	}
 	if host != b.now.Host {
 		b.onChange(host, b.now.Port)
@@ -196,14 +194,13 @@ func (b *warpServerBlock) pickPort(cnv fyne.Canvas) {
 	add := func(ports []int) {
 		for _, p := range ports {
 			row := treepick.Row{Key: strconv.Itoa(p), Text: strconv.Itoa(p)}
-			for i, r := range b.lists().ReliablePorts(b.now.Host) {
-				switch {
-				case r != p:
-				case i == 0:
-					row.Detail = locale.T("most reliable")
-				default:
-					row.Detail = locale.T("reliable")
-				}
+			switch b.lists().PortMark(b.now.Host, p) {
+			case warp.PortMostReliable:
+				row.Detail = locale.T("most reliable")
+			case warp.PortReliable:
+				row.Detail = locale.T("reliable")
+			case warp.PortNotEverywhere:
+				row.Detail = locale.T("HTTP/3 not on every network")
 			}
 			rows = append(rows, row)
 		}

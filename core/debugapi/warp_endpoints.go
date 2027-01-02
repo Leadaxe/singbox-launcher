@@ -258,8 +258,8 @@ func (req *warpManualReq) wireguard() (warp.RegisterOptions, error) {
 		}
 	}
 	if opts.Endpoint != "" {
-		if err := warp.CheckEndpoint(opts.Endpoint); err != nil {
-			return opts, warpRefuse("endpoint", "endpoint must be host or host:port with a port from 1 to 65535, for example 162.159.192.1:2408; without a port it is 2408")
+		if _, err := warp.WireguardEndpoint(opts.Endpoint); err != nil {
+			return opts, warpRefuse("endpoint", "endpoint must be host or host:port with a port from 1 to 65535, for example 162.159.192.1:2408; without a port it is 2408; a block from GET /warp/servers may stand for the host")
 		}
 	}
 	if !opts.Obfuscate {
@@ -801,6 +801,12 @@ func warpOptionJSON(o warp.ServerOption) map[string]any {
 	if o.Block {
 		row = map[string]any{"block": o.Host}
 	}
+	if o.IPv6 {
+		row["needs_ipv6"] = true
+	}
+	if o.Unreliable {
+		row["unreliable"] = true
+	}
 	if len(o.HTTP) > 0 {
 		row["http"], row["handshake_detour"] = o.HTTP, o.Handshake
 	}
@@ -827,12 +833,13 @@ func warpListsJSON(l warp.ServerLists) map[string]any {
 	if more := l.FallbackPorts(""); len(more) > 0 {
 		out["fallback_ports"] = more
 	}
+	blocks := []map[string]any{}
+	for _, o := range l.Blocks() {
+		blocks = append(blocks, warpOptionJSON(o))
+	}
+	out["blocks"] = blocks
 	if l.Masque {
-		blocks := []map[string]any{}
-		for _, o := range l.Blocks() {
-			blocks = append(blocks, warpOptionJSON(o))
-		}
-		out["blocks"], out["reliable_ports"] = blocks, l.ReliablePorts("")
+		out["reliable_ports"] = l.ReliablePorts("")
 	}
 	return out
 }

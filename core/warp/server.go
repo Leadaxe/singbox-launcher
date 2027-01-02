@@ -26,6 +26,10 @@ type ServerOption struct {
 	Handshake bool
 	// Block — строка блока: в узел пишется случайный адрес из него.
 	Block bool
+	// IPv6 — прямой адрес IPv6: нужен IPv6 в сети или в Detour.
+	IPv6 bool
+	// Unreliable — адрес отвечает через раз; в списке он последний.
+	Unreliable bool
 }
 
 // ServerLists — списки Server и Port одного протокола. HTTP — версия, выбранная у
@@ -50,7 +54,7 @@ func contains(list []string, s string) bool {
 // Direct — прямые адреса, рекомендуемый первым; у MASQUE без тех, где нет выбранной
 // версии HTTP.
 func (l ServerLists) Direct() []ServerOption {
-	hosts := masqueH3Hosts
+	hosts := append(append([]string(nil), masqueH3Hosts...), masqueV6Hosts...)
 	if !l.Masque {
 		hosts = wireguardHosts
 		if local := wireguardHostsByCountry[Country()]; len(local) > 0 {
@@ -59,7 +63,8 @@ func (l ServerLists) Direct() []ServerOption {
 	}
 	var out []ServerOption
 	for _, h := range hosts {
-		o := ServerOption{Host: h, Shown: h, Recommended: len(out) == 0}
+		o := ServerOption{Host: h, Shown: h, Recommended: len(out) == 0, IPv6: strings.Contains(h, ":"),
+			Unreliable: !l.Masque && contains(wireguardUnreliable, h)}
 		if l.Masque {
 			if o.HTTP = MasqueHTTPOf(h); !l.fits(o.HTTP) {
 				continue
@@ -71,12 +76,31 @@ func (l ServerLists) Direct() []ServerOption {
 	return out
 }
 
-// Blocks — блоки адресов MASQUE, где есть только HTTP/2; при HTTP/3 их нет.
+// Rows — все прямые строки списка Server по порядку: адреса, блоки, ненадёжные адреса.
+func (l ServerLists) Rows() []ServerOption {
+	var out, last []ServerOption
+	for _, o := range l.Direct() {
+		if o.Unreliable {
+			last = append(last, o)
+		} else {
+			out = append(out, o)
+		}
+	}
+	return append(append(out, l.Blocks()...), last...)
+}
+
+// Blocks — блоки адресов. У MASQUE в них есть только HTTP/2, при HTTP/3 их нет.
 func (l ServerLists) Blocks() []ServerOption {
-	if !l.Masque || !l.fits(masqueBlockHTTP) {
+	var out []ServerOption
+	if !l.Masque {
+		for _, b := range wireguardBlocks {
+			out = append(out, ServerOption{Host: b.String(), Shown: b.String(), Block: true})
+		}
+		return out
+	}
+	if !l.fits(masqueBlockHTTP) {
 		return nil
 	}
-	var out []ServerOption
 	for _, p := range masqueH2Prefixes {
 		out = append(out, ServerOption{Host: p + blockSuffix, Shown: p + blockSuffix, HTTP: masqueBlockHTTP, Block: true})
 	}
@@ -94,21 +118,40 @@ var masqueBlockHTTP = []string{"h2"}
 
 // MasqueHTTPOf — версии HTTP на прямом адресе MASQUE; nil — адрес не из известных.
 func MasqueHTTPOf(host string) []string {
+	if ip := net.ParseIP(host); ip != nil { // IPv6 пишут по-разному
+		host = ip.String()
+	}
 	switch {
 	case contains(masqueH3OnlyHosts, host):
 		return []string{"h3"}
-	case contains(masqueH3Hosts, host):
+	case contains(masqueH3Hosts, host), contains(masqueV6Hosts, host):
 		return []string{"h3", "h2"}
-	case BlockOf(host) != "":
+	case masqueLists.BlockOf(host) != "":
 		return masqueBlockHTTP
 	}
 	return nil
 }
 
 // BlockOf — блок, из которого адрес host; "" — он не из блока или стоит в списке сам.
-func BlockOf(host string) string {
+func (l ServerLists) BlockOf(host string) string {
 	ip := net.ParseIP(host)
-	if ip == nil || contains(masqueH3Hosts, host) {
+	if ip == nil {
+		return ""
+	}
+	if !l.Masque {
+		for _, o := range l.Direct() {
+			if o.Host == host {
+				return ""
+			}
+		}
+		for _, b := range wireguardBlocks {
+			if b.Contains(ip) {
+				return b.String()
+			}
+		}
+		return ""
+	}
+	if contains(masqueH3Hosts, host) {
 		return ""
 	}
 	for _, p := range masqueH2Prefixes {
@@ -119,9 +162,23 @@ func BlockOf(host string) string {
 	return ""
 }
 
-// RandomInBlock — случайный адрес блока MASQUE, без .1 и .2; "" — block не из
-// списка.
-func RandomInBlock(block string, rng *rand.Rand) string {
+// RandomInBlock — случайный адрес блока, у MASQUE без .1 и .2; "" — block не из списка.
+func (l ServerLists) RandomInBlock(block string, rng *rand.Rand) string {
+	if !l.Masque {
+		for _, b := range wireguardBlocks {
+			if b.String() != block {
+				continue
+			}
+			var inside []string
+			for _, p := range endpointPrefixes {
+				if b.Contains(net.ParseIP(p + "1")) {
+					inside = append(inside, p)
+				}
+			}
+			return randomHost(inside, rng)
+		}
+		return ""
+	}
 	prefix := strings.TrimSuffix(block, blockSuffix)
 	if prefix == block || !contains(masqueH2Prefixes, prefix) {
 		return ""
@@ -176,6 +233,33 @@ func (l ServerLists) ReliablePorts(host string) []int {
 	return masqueReliablePorts
 }
 
+// PortMark — что сказать о порте в списке.
+type PortMark string
+
+const (
+	PortMostReliable PortMark = "most_reliable"
+	PortReliable     PortMark = "reliable"
+	// PortNotEverywhere — по HTTP/3 порт открывается не в каждой сети.
+	PortNotEverywhere PortMark = "h3_not_everywhere"
+)
+
+// PortMark — пометка порта у адреса host; за шлюзом и у WireGuard их нет.
+func (l ServerLists) PortMark(host string, port int) PortMark {
+	reliable := l.ReliablePorts(host)
+	for i, p := range reliable {
+		switch {
+		case p == port && i == 0:
+			return PortMostReliable
+		case p == port:
+			return PortReliable
+		}
+	}
+	if len(reliable) > 0 && l.HTTP != "h2" {
+		return PortNotEverywhere
+	}
+	return ""
+}
+
 // FallbackPorts — запасные порты WireGuard; у MASQUE и за шлюзом их нет.
 func (l ServerLists) FallbackPorts(host string) []int {
 	if l.Masque || Nat64Of(host) != nil {
@@ -194,7 +278,8 @@ func (l ServerLists) FallbackPorts(host string) []int {
 	return out
 }
 
-// Random — кубик: у прямого сервера новые адрес и порт, за шлюзом только порт.
+// Random — кубик: у прямого сервера новые адрес и порт, за шлюзом только порт. У MASQUE,
+// когда туннель идёт по HTTP/3, порт только из надёжных.
 func (l ServerLists) Random(host string, port int, rng *rand.Rand) (string, int) {
 	pick := func(n int) int {
 		if rng != nil {
@@ -218,6 +303,9 @@ func (l ServerLists) Random(host string, port int, rng *rand.Rand) (string, int)
 		}
 	}
 	ports := append(append([]int(nil), l.Ports(host)...), l.FallbackPorts(host)...)
+	if reliable := l.ReliablePorts(host); len(reliable) > 0 && l.HTTP != "h2" {
+		ports = reliable
+	}
 	var other []int
 	for _, p := range ports {
 		if p != port {

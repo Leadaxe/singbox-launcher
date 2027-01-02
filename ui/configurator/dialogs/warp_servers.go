@@ -47,6 +47,9 @@ func warpDirectNote(o warp.ServerOption) string {
 	if o.Block {
 		parts = append(parts, locale.T("random address"))
 	}
+	if o.Unreliable {
+		parts = append(parts, locale.T("unreliable"))
+	}
 	return strings.Join(parts, " · ")
 }
 
@@ -66,8 +69,12 @@ func WarpMisfitText(l warp.ServerLists, host string) (text, use string) {
 // блок, из которого его берут.
 func WarpServerRows(l warp.ServerLists) []treepick.Row {
 	rows := []treepick.Row{{Header: true, Text: locale.T("Direct")}}
-	for _, o := range append(l.Direct(), l.Blocks()...) {
-		rows = append(rows, treepick.Row{Key: o.Host, Text: o.Host, Detail: warpDirectNote(o)})
+	for _, o := range l.Rows() {
+		row := treepick.Row{Key: o.Host, Text: o.Host, Detail: warpDirectNote(o)}
+		if o.IPv6 {
+			row.Badge = ipv6Badge
+		}
+		rows = append(rows, row)
 	}
 	if gateways := l.Gateways(); len(gateways) > 0 {
 		rows = append(rows, treepick.Row{Header: true, Text: locale.T("Through a NAT64 gateway")})
@@ -96,7 +103,7 @@ func newWarpEndpointField(placeholder string, lists func() warp.ServerLists) *wa
 	f.entry.SetPlaceHolder(placeholder)
 	f.entry.OnChanged = func(s string) {
 		if host := f.hosts[s]; host != "" { // выбрана строка списка: в поле встаёт адрес
-			if picked := warp.RandomInBlock(host, nil); picked != "" {
+			if picked := f.lists().RandomInBlock(host, nil); picked != "" {
 				host = picked
 			}
 			f.entry.SetText(f.endpoint(host))
@@ -137,13 +144,16 @@ func (f *warpEndpointField) showNote() {
 func (f *warpEndpointField) refresh() {
 	f.hosts = map[string]string{}
 	var options []string
-	for _, o := range append(f.lists().Direct(), f.lists().Blocks()...) {
+	for _, o := range f.lists().Rows() {
 		name := f.endpoint(o.Host)
 		if o.Block {
 			name = o.Host
 		}
-		if len(o.HTTP) > 0 {
-			name += " · " + warpDirectNote(o)
+		if note := warpDirectNote(o); note != "" {
+			if o.IPv6 {
+				note = ipv6Badge + " · " + note
+			}
+			name += " · " + note
 			f.hosts[name] = o.Host
 		}
 		options = append(options, name)
