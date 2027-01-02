@@ -434,6 +434,8 @@ func main() {
 	// событие, которым лаунчер запустили, некому принять.
 	linkscheme.HandleOpenURL(func(link string) { go links.Deliver(link) })
 
+	platform.KeepRunningWhenX11WindowIsGone()
+
 	// Create the application controller. If an error occurs, print it and exit the program.
 	// Use greyIconData for red icon (no separate red icon yet)
 	controller, err := core.NewAppController(layout, appIconData, greyIconData, greenIconData, greyIconData)
