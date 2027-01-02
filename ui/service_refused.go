@@ -27,6 +27,9 @@ const (
 	serviceRefusedWindowsText = "To allow them, run this command in PowerShell opened as administrator. The service restarts, and the VPN drops for a few seconds:" // l10n-key
 )
 
+// serviceRefusedWidth — ширина окна с командой.
+const serviceRefusedWidth float32 = 600
+
 // updateRefusedNotice — запись, пока ядро службы работает без части настроек.
 // Скрытая возвращается, когда состав выключенного меняется.
 func (tab *CoreDashboardTab) updateRefusedNotice(running bool) {
@@ -68,7 +71,7 @@ func refusedSettingLines(list []lxdclient.RefusedSetting) []string {
 // над списком (итог Deploy); local — команда для этого компьютера.
 func showRefusedSettings(win fyne.Window, title, before string, list []lxdclient.RefusedSetting, command string, local bool) {
 	dlg := dialogs.NewCustom(title, refusedSettingsContent(win, before, list, command, local), nil, locale.T("Close"), win)
-	dlg.Resize(fyne.NewSize(560, dlg.MinSize().Height))
+	dlg.Resize(fyne.NewSize(serviceRefusedWidth, dlg.MinSize().Height))
 	dlg.Show()
 }
 
@@ -94,7 +97,7 @@ func refusedSettingsContent(win fyne.Window, before string, list []lxdclient.Ref
 				label = serviceRefusedWindowsText
 			}
 		}
-		box.Add(CommandRow(win, label, func() (string, error) { return command, nil }, local))
+		box.Add(wrappedCommandRow(win, label, command, local, serviceRefusedWidth-180))
 	}
 	return box
 }

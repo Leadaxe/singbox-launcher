@@ -3,6 +3,7 @@ package ui
 import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
@@ -50,6 +51,20 @@ func NewCopyButton(tooltipKey string, text func() (string, bool)) *ttwidget.Butt
 func CommandRow(win fyne.Window, labelKey string, command func() (string, error), withTerminal bool) fyne.CanvasObject {
 	entry := widget.NewEntry()
 	entry.Wrapping = fyne.TextWrapOff
+	return commandRow(win, labelKey, command, withTerminal, entry)
+}
+
+// wrappedCommandRow — то же, но длинная команда видна целиком: переносится и
+// занимает столько строк, сколько ей нужно при ширине width.
+func wrappedCommandRow(win fyne.Window, labelKey, command string, withTerminal bool, width float32) fyne.CanvasObject {
+	entry := widget.NewMultiLineEntry()
+	entry.Wrapping = fyne.TextWrapBreak
+	text := fyne.MeasureText(command, theme.TextSize(), fyne.TextStyle{}).Width
+	entry.SetMinRowsVisible(int(text/width) + 1)
+	return commandRow(win, labelKey, func() (string, error) { return command, nil }, withTerminal, entry)
+}
+
+func commandRow(win fyne.Window, labelKey string, command func() (string, error), withTerminal bool, entry *widget.Entry) fyne.CanvasObject {
 	if text, err := command(); err == nil {
 		entry.SetText(text)
 	}
@@ -90,7 +105,7 @@ func CommandRow(win fyne.Window, labelKey string, command func() (string, error)
 	rowLabel.Wrapping = fyne.TextWrapWord
 	return container.NewVBox(
 		rowLabel,
-		container.NewBorder(nil, nil, nil, buttons, entry),
+		container.NewBorder(nil, nil, nil, container.NewVBox(buttons), entry),
 	)
 }
 
