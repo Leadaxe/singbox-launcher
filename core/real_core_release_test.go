@@ -892,7 +892,14 @@ func checkCoreForm(t *testing.T, path, version string) {
 	if strings.Contains(string(raw), `"masque-client"`) != fresh {
 		t.Errorf("core %s: the config has the form of another core", version)
 	}
-	if has := strings.Contains(string(raw), "warp-through-a"); has != fresh || strings.Contains(string(raw), "handshake_detour") != fresh {
+	jump := regexp.MustCompile(`"handshake_detour":`)
+	if config.HandshakeOverUDP(version, config.HandshakeAuto) { // since rc.19: the block handshake
+		if jump.Match(raw) {
+			t.Errorf("core %s: the old key of the jump server is in the config", version)
+		}
+		jump = regexp.MustCompile(`"handshake":\s*\{[^{}]*"detour":`)
+	}
+	if has := strings.Contains(string(raw), "warp-through-a"); has != fresh || jump.Match(raw) != fresh {
 		t.Errorf("core %s: the server with a jump server is in the config: %v", version, has)
 	}
 }
