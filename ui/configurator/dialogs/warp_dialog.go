@@ -239,9 +239,9 @@ func newWarpWGSection() *warpWGSection {
 	// своих у диалога нет (SPEC 142 B9).
 	ipSel := widget.NewSelect(registryEnum("wireguard", "ip"), nil)
 	ipSel.SetSelected("quic")
-	idEntry := widget.NewSelectEntry(warp.SNIPool)
+	idCombo, idField := WarpNameField(func() []string { return warp.SNIPool })
+	idEntry := idCombo.Entry
 	idEntry.SetText(warp.ManualQuicParams().SNI)
-	randIDBtn := randomButton(func() { idEntry.SetText(warp.RandomSNI(nil)) })
 	ibSel := widget.NewSelect(registryEnum("wireguard", "ib"), nil)
 	ibSel.SetSelected("chrome")
 
@@ -279,14 +279,11 @@ func newWarpWGSection() *warpWGSection {
 		}
 	}
 
-	randomize := func(field fyne.CanvasObject, random fyne.CanvasObject) fyne.CanvasObject {
-		return container.NewBorder(nil, nil, nil, random, field)
-	}
 	advanced := fynewidget.NewFoldBlock(locale.T("Advanced (all fields)"),
 		warpRow(locale.T("WARP+ license"), license),
 		endpointField.row,
 		warpRow(locale.T("Protocol (ip)"), ipSel),
-		warpRow(locale.T("Domain (id)"), randomize(idEntry, randIDBtn)),
+		warpRow(locale.T("Domain (id)"), idField),
 		ibRow,
 		fynewidget.NewSettingsRow("jc", "", fynewidget.FixedWidth(110, jc)),                             // l10n-exempt
 		fynewidget.NewSettingsRow("jmin", "", fynewidget.FixedWidth(110, jmin)),                         // l10n-exempt
@@ -344,9 +341,9 @@ func newWarpMasqueSection() *warpMasqueSection {
 	// Пустой sni → ядро подставляет consumer-masque.cloudflareclient.com, туннель
 	// встаёт, но данные не идут (DPI глушит фирменный SNI). Дефолт обязателен —
 	// как у masquerade-домена в WG-секции выше.
-	sni := widget.NewSelectEntry(warp.MasqueSNINames())
+	sniCombo, sniField := WarpNameField(warp.MasqueSNINames)
+	sni := sniCombo.Entry
 	sni.SetText(warp.DefaultMasqueSNI())
-	randSNIBtn := randomButton(func() { sni.SetText(warp.RandomMasqueSNI(nil)) })
 
 	idle := numEntry("")
 	idle.SetPlaceHolder("5")
@@ -358,7 +355,7 @@ func newWarpMasqueSection() *warpMasqueSection {
 		return warp.ServerLists{Masque: true, HTTP: vhttp.Selected}
 	})
 	vhttp.OnChanged = func(v string) {
-		endpoint.refresh()
+		endpoint.showNote()
 		// keep-alive — параметр QUIC-ноги: есть у h3 и у auto (её первая нога).
 		if v == "h3" || v == "auto" {
 			keepRow.Show()
@@ -374,7 +371,7 @@ func newWarpMasqueSection() *warpMasqueSection {
 		fynewidget.SettingsContent(masqueNote),
 		warpRow(locale.T("Transport"), vhttp),
 		endpoint.row,
-		warpRow(locale.T("SNI"), container.NewBorder(nil, nil, nil, randSNIBtn, sni)),
+		warpRow(locale.T("SNI"), sniField),
 		fynewidget.NewSettingsRow(locale.T("Idle timeout (min)"), "", fynewidget.FixedWidth(110, idle)),
 		keepRow,
 	))

@@ -2,6 +2,7 @@ package tabs
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	wizardmodels "singbox-launcher/ui/configurator/models"
@@ -63,10 +64,11 @@ func TestApplyAWGSettings_WritesExactFieldSet(t *testing.T) {
 	}))
 
 	err := applyAWGSettings(node, awgSettings{
-		Enabled: true,
-		Domain:  "example.com",
-		Browser: "chrome",
-		JC:      "4", JMin: "40", JMax: "70",
+		Protocol: awgQuic,
+		Enabled:  true,
+		Domain:   "example.com",
+		Browser:  "chrome",
+		JC:       "4", JMin: "40", JMax: "70",
 	})
 	if err != nil {
 		t.Fatalf("apply: %v", err)
@@ -74,7 +76,7 @@ func TestApplyAWGSettings_WritesExactFieldSet(t *testing.T) {
 
 	ob := bodyOf(t, node)
 	for key, want := range map[string]interface{}{
-		"id": "example.com", "ip": awgFixedIP, "ib": "chrome",
+		"id": "example.com", "ip": awgQuic, "ib": "chrome",
 	} {
 		if got, _ := ob[key].(string); got != want {
 			t.Errorf("%s: got %v, want %v", key, ob[key], want)
@@ -113,7 +115,8 @@ func TestReadAWGSettings_RoundTrip(t *testing.T) {
 
 	node := wgNodeWithBody(t, wgBody(nil))
 	want := awgSettings{
-		Enabled: true, Domain: "example.com", Browser: "firefox",
+		Protocol: awgQuic,
+		Enabled:  true, Domain: "example.com", Browser: "firefox",
 		JC: "8", JMin: "10", JMax: "90",
 	}
 	if err := applyAWGSettings(node, want); err != nil {
@@ -160,7 +163,8 @@ func TestClearAWGSettings_LeavesPlainWireGuard(t *testing.T) {
 // видит причину. Молча записанный мусор ушёл бы в конфиг и уронил узел.
 func TestApplyAWGSettings_RejectsBadInput(t *testing.T) {
 	valid := awgSettings{
-		Enabled: true, Domain: "example.com", Browser: "chrome",
+		Protocol: awgQuic,
+		Enabled:  true, Domain: "example.com", Browser: "chrome",
 		JC: "4", JMin: "40", JMax: "70",
 	}
 	for name, mutate := range map[string]func(*awgSettings){
@@ -252,7 +256,7 @@ func TestWriteAWGBody_KeepsTypeOnCleanPipeline(t *testing.T) {
 // «Regen from raw» после неё не откатывает набранное к прежнему тексту.
 // У узла из ссылки исходник — ссылка, и форма его не трогает.
 func TestApplyAWGSettings_JSONSourceFollowsBody(t *testing.T) {
-	raw, err := json.Marshal(wgBody(map[string]interface{}{"jc": 4, "jmin": 40, "jmax": 70, "id": "a.example", "ip": awgFixedIP}))
+	raw, err := json.Marshal(wgBody(map[string]interface{}{"jc": 4, "jmin": 40, "jmax": 70, "id": "a.example", "ip": awgQuic}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -261,7 +265,7 @@ func TestApplyAWGSettings_JSONSourceFollowsBody(t *testing.T) {
 	if err := regenServerBodyFromRaw(node); err != nil {
 		t.Fatalf("regen: %v", err)
 	}
-	if err := applyAWGSettings(node, awgSettings{Enabled: true, Domain: "b.example", JC: "6", JMin: "10", JMax: "50"}); err != nil {
+	if err := applyAWGSettings(node, awgSettings{Enabled: true, Protocol: awgQuic, Domain: "b.example", JC: "6", JMin: "10", JMax: "50"}); err != nil {
 		t.Fatalf("apply: %v", err)
 	}
 	if err := regenServerBodyFromRaw(node); err != nil {
@@ -274,7 +278,7 @@ func TestApplyAWGSettings_JSONSourceFollowsBody(t *testing.T) {
 
 	link := wgNodeWithBody(t, wgBody(nil))
 	link.Origin = &wizardmodels.Origin{Kind: wizardmodels.OriginKindURI, Raw: "wireguard://x@1.2.3.4:51820"}
-	if err := applyAWGSettings(link, awgSettings{Enabled: true, Domain: "b.example", JC: "6", JMin: "10", JMax: "50"}); err != nil {
+	if err := applyAWGSettings(link, awgSettings{Enabled: true, Protocol: awgQuic, Domain: "b.example", JC: "6", JMin: "10", JMax: "50"}); err != nil {
 		t.Fatalf("apply link: %v", err)
 	}
 	if link.Origin.Kind != wizardmodels.OriginKindURI || link.Origin.Raw != "wireguard://x@1.2.3.4:51820" {
@@ -292,7 +296,7 @@ func TestFormEditReplacesOwnNodeSource(t *testing.T) {
 	node := wgNodeWithBody(t, wgBody(nil))
 	node.Origin = &wizardmodels.Origin{Kind: wizardmodels.OriginKindURI, Raw: link, SubURL: "https://sub.example/list"}
 	settled := append(json.RawMessage(nil), node.Body...)
-	edit := awgSettings{Enabled: true, Domain: "b.example", JC: "6", JMin: "10", JMax: "50"}
+	edit := awgSettings{Enabled: true, Protocol: awgQuic, Domain: "b.example", JC: "6", JMin: "10", JMax: "50"}
 
 	// Узел подписки: исходник и связь как были.
 	sub := wgNodeWithBody(t, wgBody(nil))
@@ -333,5 +337,36 @@ func TestFormEditReplacesOwnNodeSource(t *testing.T) {
 	}
 	if node.Origin.Raw != typed {
 		t.Errorf("повторная запись тех же значений заменила текст с комментариями: %q", node.Origin.Raw)
+	}
+}
+
+// Протокол маскировки пишется с полями, которые у него бывают; выключенный убирает их
+// все, мусорные пакеты остаются.
+func TestAWGMasqueradeProtocols(t *testing.T) {
+	for protocol, want := range map[string]string{awgQuic: "b.example chrome", "dns": "b.example", "sip": "b.example", awgStun: "", "": ""} {
+		raw, _ := json.Marshal(wgBody(map[string]interface{}{"jc": 4, "jmin": 40, "jmax": 70, "ip": "quic", "id": "a.example", "ib": "firefox"}))
+		node := &wizardmodels.Node{}
+		node.Kind, node.Body = wizardmodels.SourceKindServer, raw
+		if err := applyAWGSettings(node, awgSettings{Protocol: protocol, Domain: "b.example", Browser: "chrome", JC: "4", JMin: "40", JMax: "70"}); err != nil {
+			t.Errorf("%q: %v", protocol, err)
+			continue
+		}
+		var b map[string]interface{}
+		_ = json.Unmarshal(node.Body, &b)
+		id, _ := b["id"].(string)
+		ib, _ := b["ib"].(string)
+		ip, _ := b["ip"].(string)
+		if got := strings.TrimSpace(id + " " + ib); got != want || ip != protocol || b["jc"] == nil {
+			t.Errorf("%q: %v", protocol, b)
+		}
+		if s := readAWGSettings(node); !s.Enabled || s.Protocol != protocol {
+			t.Errorf("%q is read as %+v", protocol, s)
+		}
+		// Пустой домен: у quic отказ, остальным он не обязателен.
+		before := string(node.Body)
+		err := applyAWGSettings(node, awgSettings{Protocol: protocol, Browser: "chrome", JC: "4", JMin: "40", JMax: "70"})
+		if (err != nil) != (protocol == awgQuic) || err != nil && string(node.Body) != before {
+			t.Errorf("%q without a domain: %v", protocol, err)
+		}
 	}
 }

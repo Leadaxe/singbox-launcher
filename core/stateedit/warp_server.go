@@ -4,6 +4,7 @@ package stateedit
 // за шлюзом NAT64 (SPEC 191 §6). Общее у окна сервера и Debug API.
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -30,6 +31,34 @@ func SetWarpHTTP(node *state.Node, http config.WarpHTTP) error {
 	}
 	config.SetWarpHTTP(ob, http)
 	return WriteBody(node, SchemeOfBody(ob), ob, nil)
+}
+
+// ErrBadSNI — имя сайта записано неверно; узел прежний.
+var ErrBadSNI = errors.New(BadSNIText)
+
+// BadSNIText — текст ErrBadSNI, окно переводит его же.
+const BadSNIText = "Not a valid domain name." // l10n-key
+
+// SetWarpSNI пишет узлу WARP по MASQUE имя сайта, "" убирает его; остальное в теле
+// прежнее.
+func SetWarpSNI(node *state.Node, name string) error {
+	if name = strings.TrimSpace(name); name != "" && !warp.ValidHost(strings.Replace(name, "_", "-", -1)) {
+		return ErrBadSNI
+	}
+	ob, err := NodeBodyMap(node.Body)
+	if err != nil {
+		return err
+	}
+	config.SetWarpSNI(ob, name)
+	next := node.Clone()
+	if err := WriteBody(&next, SchemeOfBody(ob), ob, nil); err != nil {
+		return err
+	}
+	if config.WarpSNI(next.Body) != name { // правило реестра сняло имя
+		return ErrBadSNI
+	}
+	*node = next
+	return nil
 }
 
 // patchWarpHTTP — поле vhttp из PATCH /state/servers; null — auto.

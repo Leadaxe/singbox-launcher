@@ -835,8 +835,9 @@ func warpListsJSON(l warp.ServerLists) map[string]any {
 		blocks = append(blocks, warpOptionJSON(o))
 	}
 	out["blocks"] = blocks
+	out["site_names"] = warp.SNIPool
 	if l.Masque {
-		out["reliable_ports"] = l.ReliablePorts("")
+		out["reliable_ports"], out["site_names"] = l.ReliablePorts(""), warp.MasqueSNINames()
 	}
 	return out
 }

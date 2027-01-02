@@ -155,7 +155,7 @@ Detour.
 
 У WARP по WireGuard и MASQUE вместо полей адреса и порта формы — строки:
 
-- **Server** — `Direct` (рекомендуемый первым, у MASQUE — версии HTTP,
+- **Server · MASQUE / WireGuard** — `Direct` (рекомендуемый первым, у MASQUE — версии HTTP,
   таблица ниже), `Through a NAT64 gateway` (город, пометка
   `IPv6`, адрес), поле своего адреса;
 - **Port** — основные, `Fallback` у WireGuard, поле своего порта; за шлюзом — только
@@ -204,8 +204,14 @@ API: в `direct` поля `http` и `handshake_detour`, списки `blocks` и
   прямая строка с пометкой `unreliable`.
 - Порядок прямых строк: IPv4, блоки IPv4, IPv6, блоки IPv6, ненадёжные; дальше шлюзы. Пометки `slower` у шлюза
   Chicago больше нет: скорость зависит от того, где клиент (решение владельца 02.01.2027).
-- Заголовок открытого списка называет протокол: `Server · MASQUE`, `Port · WireGuard`.
+- Поля Server, Port, SNI и Domain — со списком и своим вводом (решение владельца 02.01.2027: «старайся где списки
+  комбобоксы использовать»): стрелка открывает список с разделами и пометками под полем, рядом кубик. Негодное в узел не
+  пишется, причина под строкой. Протокол назван в имени строки: `Server · MASQUE`, `Port · WireGuard`.
+- SNI — у MASQUE обеих форм записи (`tls.server_name`), имена те же, что на вкладке Manual; пусто — имя ядра. У
+  WireGuard и AmneziaWG, не только WARP, в блоке обфускации выбираются протокол маскировки (`ip`: Off, quic, dns, stun,
+  sip), домен из того же списка, что на Manual, и браузер (только quic). Без домена quic не пишется.
 - Списки — совет: в Server, Port и Endpoint вписывают любой адрес и любой порт, выбранное не подменяется.
+- API: `site_names` в `GET /warp/servers`; имя и маскировку меняет `body` в `PATCH /state/servers`, `null` убирает.
 - API: `blocks` и у WireGuard, `unreliable` и `needs_ipv6` в `direct`; блок WireGuard принимают `server` и `endpoint`.
 
 ### 6.3 Подсказка у Detour

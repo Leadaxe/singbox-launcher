@@ -1059,20 +1059,32 @@ func showSourceEditWindowAt(
 		scratch.WarpProfile = &on
 		presenter.MarkAsChanged()
 	})
-	warpServerUI := newWarpServerBlock(win, func(host string, port int) {
+	warpServerUI := newWarpServerBlock(wheel.Wrap, warpServerEdit{server: func(host string, port int) {
 		if err := stateedit.SetWarpServer(&scratch.Node, host, port); err != nil {
 			dialog.ShowError(wizardbusiness.BodyRefusalText(err, nil), win)
 			return
 		}
 		afterFormWrite()
-	}, func(http config.WarpHTTP) {
+	}, http: func(http config.WarpHTTP) {
 		if err := stateedit.SetWarpHTTP(&scratch.Node, http); err != nil {
 			dialog.ShowError(wizardbusiness.BodyRefusalText(err, nil), win)
 			refreshHandshake()
 			return
 		}
 		afterFormWrite()
-	})
+	}, sni: func(name string) error {
+		if name == config.WarpSNI(scratch.Body) {
+			return nil
+		}
+		if err := stateedit.SetWarpSNI(&scratch.Node, name); err != nil {
+			if errors.Is(err, stateedit.ErrBadSNI) {
+				return errors.New(locale.T(stateedit.BadSNIText))
+			}
+			return wizardbusiness.BodyRefusalText(err, nil)
+		}
+		afterFormWrite()
+		return nil
+	}})
 	// nat64Use — «поставить этот сервер в Detour»: шлюзу нужен IPv6, а в сети его нет.
 	nat64Use := widget.NewButton("", nil)
 	nat64UseRow := container.NewHBox(nat64Use)
@@ -1254,6 +1266,7 @@ func showSourceEditWindowAt(
 			settingsContent.Add(warpServerUI.port)
 			settingsContent.Add(warpServerUI.http)
 			settingsContent.Add(warpServerUI.httpUseRow)
+			settingsContent.Add(warpServerUI.sni)
 			settingsContent.Add(widget.NewSeparator())
 			detourBlock()
 			settingsContent.Add(nat64UseRow)

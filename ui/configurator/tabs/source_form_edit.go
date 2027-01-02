@@ -39,9 +39,9 @@ import (
 // редактор: обфускация AmneziaWG — блок source_awg_edit.go.
 var nodeFormEditSkipBlocks = []string{"amnezia"}
 
-// nodeFormWarpSkipPaths — адрес, порт и версия HTTP сервера WARP: их правят строки
-// Server, Port и HTTP version (source_warp_server.go).
-var nodeFormWarpSkipPaths = []string{"server", "server_port", "peers.0.address", "peers.0.port", "vhttp"}
+// nodeFormWarpSkipPaths — адрес, порт, версия HTTP и имя сайта сервера WARP: их правят
+// строки Server, Port, HTTP version и SNI (source_warp_server.go).
+var nodeFormWarpSkipPaths = []string{"server", "server_port", "peers.0.address", "peers.0.port", "vhttp", "tls.server_name"}
 
 // nodeFormBodyOf — схема и тело узла картой, если у схемы узла (по типу
 // тела через реестр) есть форма; "" — нет.
@@ -103,7 +103,7 @@ type nodeFormBlock struct {
 //
 // nodeRef отдаёт узел рабочей копии, onApplied зовётся после успешной
 // записи в тело (перерисовка JSON, пометка изменений). warp — узел WARP: адреса,
-// порта и версии HTTP в форме нет.
+// порта, версии HTTP и имени сайта в форме нет.
 func newNodeFormBlock(
 	scheme string,
 	warp bool,

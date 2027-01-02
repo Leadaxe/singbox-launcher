@@ -98,6 +98,39 @@ func SetWarpServer(body map[string]interface{}, host string, port int) {
 	body["server"], body["server_port"] = host, port
 }
 
+// WarpSNI — имя сайта сервера WARP по MASQUE; "" — ядро берёт своё.
+func WarpSNI(raw []byte) string {
+	var body struct {
+		SNI string `json:"sni"` // прежнее имя ключа
+		TLS struct {
+			ServerName string `json:"server_name"`
+		} `json:"tls"`
+	}
+	_ = json.Unmarshal(raw, &body)
+	if body.TLS.ServerName != "" {
+		return body.TLS.ServerName
+	}
+	return body.SNI
+}
+
+// SetWarpSNI пишет имя сайта, "" убирает его; остальное в теле не меняется.
+func SetWarpSNI(body map[string]interface{}, name string) {
+	delete(body, "sni")
+	tls, _ := body["tls"].(map[string]interface{})
+	if name != "" {
+		if tls == nil {
+			tls = map[string]interface{}{}
+			body["tls"] = tls
+		}
+		tls["server_name"] = name
+		return
+	}
+	delete(tls, "server_name")
+	if len(tls) == 0 {
+		delete(body, "tls")
+	}
+}
+
 // fitWarpInsideDetour уменьшает на сборке MTU сервера WARP, который стоит за шлюзом
 // NAT64 и идёт через detour: шлюзу нужен IPv6, и его даёт другой WARP, а полный пакет
 // с обычным MTU в тот туннель не помещается — рукопожатие проходит, сайты не

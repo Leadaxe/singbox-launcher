@@ -4,11 +4,12 @@ package dialogs
 // сервера (tabs/source_warp_server.go) и вкладки Manual окна «Get WARP».
 
 import (
+	"math/rand"
 	"net"
 	"strconv"
 	"strings"
 
-	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/widget"
 
 	"singbox-launcher/core/warp"
@@ -85,44 +86,60 @@ func WarpServerRows(l warp.ServerLists) []treepick.Row {
 	return rows
 }
 
+// WarpNameField — поле имени сайта: список готовых names, своё имя и кубик.
+func WarpNameField(names func() []string) (*treepick.Combo, fyne.CanvasObject) {
+	c := treepick.NewCombo(func() []treepick.Row { return treepick.TextRows(names()) })
+	return c, c.With(randomButton(func() {
+		list := names()
+		for tries := 0; len(list) > 1 && tries < 20; tries++ {
+			if name := list[rand.Intn(len(list))]; name != c.Entry.Text {
+				c.Entry.SetText(name)
+				return
+			}
+		}
+	}))
+}
+
 // warpEndpointField — поле «адрес:порт» вкладки Manual: список, свой адрес и кубик.
 type warpEndpointField struct {
 	row   *fynewidget.SettingsRow
-	entry *widget.SelectEntry
+	entry *widget.Entry
 	lists func() warp.ServerLists
-	// hosts — строка списка → адрес или блок.
-	hosts map[string]string
 }
 
 func newWarpEndpointField(placeholder string, lists func() warp.ServerLists) *warpEndpointField {
-	f := &warpEndpointField{entry: widget.NewSelectEntry(nil), lists: lists}
+	f := &warpEndpointField{lists: lists}
+	c := treepick.NewCombo(func() []treepick.Row { return WarpServerRows(lists()) })
+	f.entry = c.Entry
 	f.entry.SetPlaceHolder(placeholder)
-	f.entry.OnChanged = func(s string) {
-		if host := f.hosts[s]; host != "" { // выбрана строка списка: в поле встаёт адрес
-			if picked := f.lists().RandomInBlock(host, nil); picked != "" {
-				host = picked
-			}
-			f.entry.SetText(f.endpoint(host))
-			return
+	f.entry.OnChanged = func(string) { f.showNote() }
+	host := func() string {
+		h, _, _ := net.SplitHostPort(strings.TrimSpace(f.entry.Text))
+		return h
+	}
+	c.Selected = func() string {
+		if block := lists().BlockOf(host()); block != "" {
+			return block
 		}
-		f.showNote()
+		return host()
+	}
+	c.OnPick = func(h string) {
+		if picked := lists().RandomInBlock(h, nil); picked != "" {
+			h = picked
+		}
+		f.entry.SetText(net.JoinHostPort(h, strconv.Itoa(lists().Ports(h)[0])))
 	}
 	dice := randomButton(func() {
-		host, port, err := net.SplitHostPort(strings.TrimSpace(f.entry.Text))
+		h, port, err := net.SplitHostPort(strings.TrimSpace(f.entry.Text))
 		if err != nil {
-			host, port = "", ""
+			h, port = "", ""
 		}
 		now, _ := strconv.Atoi(port)
-		host, now = f.lists().Random(host, now, nil)
-		f.entry.SetText(net.JoinHostPort(host, strconv.Itoa(now)))
+		h, now = lists().Random(h, now, nil)
+		f.entry.SetText(net.JoinHostPort(h, strconv.Itoa(now)))
 	})
-	f.row = warpRow(locale.T("Endpoint"), container.NewBorder(nil, nil, nil, dice, f.entry))
-	f.refresh()
+	f.row = warpRow(locale.T("Endpoint"), c.With(dice))
 	return f
-}
-
-func (f *warpEndpointField) endpoint(host string) string {
-	return net.JoinHostPort(host, strconv.Itoa(f.lists().Ports(host)[0]))
 }
 
 // showNote — пояснение к адресу в поле: шлюз или не та версия HTTP.
@@ -134,31 +151,4 @@ func (f *warpEndpointField) showNote() {
 		}
 	}
 	f.row.SetNote(note)
-}
-
-// refresh — список под нынешние настройки формы.
-func (f *warpEndpointField) refresh() {
-	f.hosts = map[string]string{}
-	var options []string
-	for _, o := range f.lists().Rows() {
-		name := f.endpoint(o.Host)
-		if o.Block {
-			name = o.Host
-		}
-		if note := warpDirectNote(o); note != "" {
-			if o.IPv6 {
-				note = ipv6Badge + " · " + note
-			}
-			name += " · " + note
-			f.hosts[name] = o.Host
-		}
-		options = append(options, name)
-	}
-	for _, o := range f.lists().Gateways() {
-		name := WarpGatewayName(*o.Gateway) + " · " + ipv6Badge
-		f.hosts[name] = o.Host
-		options = append(options, name)
-	}
-	f.entry.SetOptions(options)
-	f.showNote()
 }

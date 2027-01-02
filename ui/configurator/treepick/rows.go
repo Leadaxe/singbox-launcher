@@ -13,7 +13,7 @@ import (
 	"singbox-launcher/internal/uitheme"
 )
 
-// Row — строка окна выбора с готовым составом (адрес и порт сервера WARP).
+// Row — строка списка поля Combo (адрес и порт сервера WARP).
 type Row struct {
 	// Header — заголовок раздела: не выбирается.
 	Header bool
@@ -25,13 +25,8 @@ type Row struct {
 	Detail string
 }
 
-// rowsHeight — все адреса WARP видны без прокрутки, если окно под ними не ниже.
-const rowsHeight = 640
-
-// ShowRows — окно выбора из rows; foot — содержимое под списком (nil — нет). Выбор
-// закрывает окно.
-func ShowRows(cnv fyne.Canvas, title string, rows []Row, selected string, foot func(m *Modal) fyne.CanvasObject, pick func(key string)) *Modal {
-	m := &Modal{}
+// newRowList — список rows; выбор отдаёт ключ строки.
+func newRowList(rows []Row, selected string, pick func(key string)) *widget.List {
 	list := widget.NewList(
 		func() int { return len(rows) },
 		func() fyne.CanvasObject {
@@ -69,21 +64,10 @@ func ShowRows(cnv fyne.Canvas, title string, rows []Row, selected string, foot f
 	list.OnSelected = func(id widget.ListItemID) {
 		list.Unselect(id)
 		if id >= 0 && id < len(rows) && !rows[id].Header {
-			m.Hide()
 			pick(rows[id].Key)
 		}
 	}
-	var bottom fyne.CanvasObject
-	if foot != nil {
-		bottom = foot(m)
-	}
-	m.show(cnv, title, container.NewBorder(nil, bottom, nil, nil, list), fyne.NewSize(modalWidth, rowsHeight))
-	for i, row := range rows {
-		if !row.Header && row.Key == selected {
-			list.ScrollTo(i)
-		}
-	}
-	return m
+	return list
 }
 
 // newBadge — пометка в рамке.
