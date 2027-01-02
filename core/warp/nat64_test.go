@@ -305,14 +305,18 @@ func TestWarpListsOfReport(t *testing.T) {
 				t.Fatalf("the dice over HTTP/3: %s %d", host, port)
 			}
 		}
-		_, port := h2.Random("162.159.198.2", 0, rng)
+		gate := auto.Gateways()[3].Host
+		if _, port := auto.Random(gate, 500, rng); port != 443 && port != 8443 {
+			t.Fatalf("the dice over HTTP/3 behind a gateway: %d", port)
+		}
+		_, port := h2.Random(gate, 0, rng)
 		h2Ports[port] = true
 	}
 	if len(blocks) != 14 || len(h2Ports) != 7 {
 		t.Errorf("the dice: %d blocks, %d ports over HTTP/2", len(blocks), len(h2Ports))
 	}
 	if auto.PortMark("162.159.198.2", 500) != PortNotEverywhere || h2.PortMark("162.159.198.2", 500) != "" ||
-		h2.PortMark("162.159.198.2", 443) != PortMostReliable || wg.PortMark("162.159.192.1", 500) != "" {
+		h2.PortMark("162.159.198.2", 443) != PortMostReliable || auto.PortMark(auto.Gateways()[0].Host, 500) != "" || len(auto.Ports(auto.Gateways()[0].Host)) != 7 || wg.PortMark("162.159.192.1", 500) != "" {
 		t.Error("marks of the ports")
 	}
 	if v := MasqueHTTPOf("2606:4700:0103::0002"); len(v) != 2 {

@@ -69,7 +69,7 @@ func (l ServerLists) Direct() []ServerOption {
 			if o.HTTP = MasqueHTTPOf(h); !l.fits(o.HTTP) {
 				continue
 			}
-			o.Handshake = len(o.HTTP) == 2
+			o.Handshake = handshakeWorks(o.HTTP)
 		}
 		out = append(out, o)
 	}
@@ -286,7 +286,8 @@ func (l ServerLists) FallbackPorts(host string) []int {
 }
 
 // Random — кубик: у прямого сервера новые адрес и порт, за шлюзом только порт. У MASQUE,
-// когда туннель идёт по HTTP/3, порт только из надёжных.
+// когда туннель идёт по HTTP/3, порт только из надёжных, и за шлюзом тоже: до него идёт
+// тот же HTTP/3 из сети пользователя.
 func (l ServerLists) Random(host string, port int, rng *rand.Rand) (string, int) {
 	pick := func(n int) int {
 		if rng != nil {
@@ -310,8 +311,8 @@ func (l ServerLists) Random(host string, port int, rng *rand.Rand) (string, int)
 		}
 	}
 	ports := append(append([]int(nil), l.Ports(host)...), l.FallbackPorts(host)...)
-	if reliable := l.ReliablePorts(host); len(reliable) > 0 && l.HTTP != "h2" {
-		ports = reliable
+	if l.Masque && l.HTTP != "h2" {
+		ports = masqueReliablePorts
 	}
 	var other []int
 	for _, p := range ports {
@@ -325,11 +326,16 @@ func (l ServerLists) Random(host string, port int, rng *rand.Rand) (string, int)
 	return host, other[pick(len(other))]
 }
 
-// randomHandshakeHost — адрес MASQUE с обеими версиями HTTP.
+// handshakeWorks — годится ли адрес MASQUE с такими версиями HTTP вместе с handshake
+// detour; единственное место этого условия. Нужны обе: временный туннель идёт по
+// HTTP/2, основной — по HTTP/3.
+func handshakeWorks(http []string) bool { return len(http) == 2 }
+
+// randomHandshakeHost — адрес MASQUE, который годится вместе с handshake detour.
 func randomHandshakeHost(pick func(int) int) string {
 	var hosts []string
 	for _, h := range masqueH3Hosts {
-		if len(MasqueHTTPOf(h)) == 2 {
+		if handshakeWorks(MasqueHTTPOf(h)) {
 			hosts = append(hosts, h)
 		}
 	}
