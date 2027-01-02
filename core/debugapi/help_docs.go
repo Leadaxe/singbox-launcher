@@ -1175,7 +1175,7 @@ var endpointDocs = map[string]endpointDoc{
 		Query:       []helpParam{query("deploy", false, "1 — deploy the built config to the machine")},
 	},
 	"POST /remote/machines/{id}/deploy": {
-		Description: "Sends rule sets and the built config to the machine: its core restarts and connections through it are dropped. Answers {ok, resources_uploaded, resources_kept, resources_rejected, config_sha}. 422 — the machine rejected the config and keeps the running one; 404 — nothing is built, call config/rebuild first. Usually sent without a body.",
+		Description: "Sends rule sets and the built config to the machine: its core restarts and connections through it are dropped. Answers {ok, resources_uploaded, resources_kept, resources_rejected, settings_refused, config_sha}. settings_refused — settings the service of the machine turned off until its administrator allows them, entries {node, name}; the rest of the config works. 422 — the machine rejected the config and keeps the running one; 404 — nothing is built, call config/rebuild first. Usually sent without a body.",
 		Body: body(`{}`,
 			may("config", "object", "a whole sing-box config to deploy instead of the built one")),
 	},

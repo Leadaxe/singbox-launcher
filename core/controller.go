@@ -29,6 +29,7 @@ import (
 	"singbox-launcher/internal/constants"
 	"singbox-launcher/internal/dialogs"
 	"singbox-launcher/internal/locale"
+	"singbox-launcher/internal/lxdclient"
 	"singbox-launcher/internal/paths"
 	"singbox-launcher/internal/platform"
 	"singbox-launcher/internal/process"
@@ -125,6 +126,8 @@ type AppController struct {
 	// апгрейда (StartTemplateRefresh) закончилось; сборка config.json ждёт его
 	// (awaitTemplateRefresh). nil — обновление не запускалось, ждать нечего.
 	templateRefreshDone atomic.Pointer[chan struct{}]
+	// serviceRefused — что служба выключила при последнем apply.
+	serviceRefused atomic.Pointer[[]lxdclient.RefusedSetting]
 
 	// --- Shutdown state ---
 	// exitOnce guards GracefulExit: it is reachable both from the tray "Quit"

@@ -36,6 +36,7 @@ const (
 	noticeChains
 	noticeRestart
 	noticeCoreOld
+	noticeRefused
 	noticeSources
 	noticeTopics
 )

@@ -21,6 +21,8 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
+
+	"singbox-launcher/internal/debuglog"
 )
 
 // Config описывает подключение к демону.
@@ -306,14 +308,23 @@ func (c *Client) StatusCtx(ctx context.Context) (StatusInfo, error) {
 
 // Apply отправляет конфиг демону: валидация сабпроцессом → подмена инстанса
 // → last-good, с автооткатом на провале старта. 422 → ApplyError.Rejected().
-func (c *Client) Apply(config []byte) error {
+//
+// Список — настройки, которые служба выключила: конфиг при этом применён.
+func (c *Client) Apply(config []byte) ([]RefusedSetting, error) {
 	resp, err := c.doWith(context.Background(), c.applyc, http.MethodPost, "/admin/apply", bytes.NewReader(config), "application/json")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode == http.StatusOK {
-		return nil
+		var applied struct {
+			Warning string `json:"warning"`
+		}
+		_ = json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&applied)
+		if applied.Warning != "" {
+			debuglog.WarnLog("lxdclient: applied with a warning: %s", applied.Warning)
+		}
+		return parseRefused(applied.Warning), nil
 	}
 	var payload struct {
 		Error      string `json:"error"`
@@ -324,7 +335,7 @@ func (c *Client) Apply(config []byte) error {
 	if json.Unmarshal(data, &payload) == nil && payload.Error != "" {
 		message = payload.Error
 	}
-	return &ApplyError{StatusCode: resp.StatusCode, RolledBack: payload.RolledBack, Message: message}
+	return nil, &ApplyError{StatusCode: resp.StatusCode, RolledBack: payload.RolledBack, Message: message}
 }
 
 // Start поднимает ядро из last-good (без нового конфига).

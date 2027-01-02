@@ -779,6 +779,7 @@ func (s *Server) handleRemoteDeploy(w http.ResponseWriter, r *http.Request) {
 		"resources_uploaded": res.ResourcesUploaded,
 		"resources_kept":     nonNilStrings(res.ResourcesKept),
 		"resources_rejected": nonNilStrings(res.ResourcesRejected),
+		"settings_refused":   append([]lxdclient.RefusedSetting{}, res.Refused...),
 		"config_sha":         res.ConfigSHA,
 	})
 }
@@ -861,6 +862,7 @@ func (s *Server) handleRemoteConfigRebuild(w http.ResponseWriter, r *http.Reques
 	out["resources_uploaded"] = res.ResourcesUploaded
 	out["resources_kept"] = nonNilStrings(res.ResourcesKept)
 	out["resources_rejected"] = nonNilStrings(res.ResourcesRejected)
+	out["settings_refused"] = append([]lxdclient.RefusedSetting{}, res.Refused...)
 	out["deployed_sha"] = res.ConfigSHA
 	writeJSON(w, http.StatusOK, out)
 }

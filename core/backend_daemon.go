@@ -493,7 +493,8 @@ func (b *DaemonBackend) applyOnce(caller string, forced bool, gen uint64) bool {
 
 	debuglog.InfoLog("daemon.%s: applying config.json (%d bytes) to %s", caller, len(config), b.admin.AddrString())
 	b.sentConfig.Store(&config)
-	if err := b.admin.Apply(config); err != nil {
+	refused, err := b.admin.Apply(config)
+	if err != nil {
 		var applyErr *lxdclient.ApplyError
 		if errors.As(err, &applyErr) && applyErr.Rejected() && b.retryCoreReject(applyErr.Message) {
 			debuglog.WarnLog("daemon.%s: apply rejected a node — rebuild and retry", caller)
@@ -524,6 +525,7 @@ func (b *DaemonBackend) applyOnce(caller string, forced bool, gen uint64) bool {
 		return false
 	}
 	atomic.StoreInt32(&b.rejectTries, 0)
+	ac.setServiceRefusedSettings(refused)
 	// SPEC 141 §7: системный прокси пользователя ставит лаунчер (Windows;
 	// на macOS — no-op).
 	b.appliedProxy.Store(proxyServer)

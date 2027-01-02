@@ -39,7 +39,7 @@ func TestApplyOK(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(`{"applied":true,"active_sha256":"abc"}`))
 	})
-	if err := c.Apply([]byte(`{"log":{}}`)); err != nil {
+	if _, err := c.Apply([]byte(`{"log":{}}`)); err != nil {
 		t.Fatalf("apply ok: %v", err)
 	}
 }
@@ -49,7 +49,7 @@ func TestApplyRejected422(t *testing.T) {
 		w.WriteHeader(http.StatusUnprocessableEntity)
 		_, _ = w.Write([]byte(`{"applied":false,"rolled_back":false,"error":"bad config"}`))
 	})
-	err := c.Apply([]byte(`{}`))
+	_, err := c.Apply([]byte(`{}`))
 	if err == nil {
 		t.Fatal("expected error")
 	}
@@ -73,7 +73,7 @@ func TestApplyFailedRolledBack500(t *testing.T) {
 		w.WriteHeader(http.StatusInternalServerError)
 		_, _ = w.Write([]byte(`{"applied":false,"rolled_back":true,"error":"start failed"}`))
 	})
-	err := c.Apply([]byte(`{}`))
+	_, err := c.Apply([]byte(`{}`))
 	applyErr, ok := err.(*ApplyError)
 	if !ok {
 		t.Fatalf("want *ApplyError, got %T (%v)", err, err)

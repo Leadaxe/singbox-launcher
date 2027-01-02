@@ -222,7 +222,13 @@ func (p *machineListPanel) runDeploy(d services.RemoteDaemon, config []byte) {
 				msg += "\n\n" + locale.Tf("%d rule-set(s) were rejected by the machine and stay at the previous version there:", len(res.ResourcesRejected)) +
 					"\n" + rejectedResourceLines(res.ResourcesRejected)
 			}
-			dialog.ShowInformation(locale.TN(1, "Deploy config"), msg, p.ac.UIService.MainWindow)
+			if len(res.Refused) > 0 {
+				platform, _ := remoteServicePlatform(d)
+				showRefusedSettings(p.ac.UIService.MainWindow, locale.TN(1, "Deploy config"), msg,
+					res.Refused, core.AllowSettingsOnMachine(d, platform, res.Refused), false)
+			} else {
+				dialog.ShowInformation(locale.TN(1, "Deploy config"), msg, p.ac.UIService.MainWindow)
+			}
 			p.Reload()
 		})
 	}()

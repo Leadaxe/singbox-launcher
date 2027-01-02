@@ -12113,5 +12113,35 @@
   },
   "One press: registers free WARP, checks addresses and keeps one working AmneziaWG and one MASQUE server in a WARP folder with automatic selection, plus up to three servers with another exit country.": {
     "value": "Одно нажатие: регистрирует бесплатный WARP, проверяет адреса и оставляет по одному рабочему серверу AmneziaWG и MASQUE в папке WARP с автовыбором, и к ним до трёх серверов с другой страной выхода."
+  },
+  "Tailscale SSH server": {
+    "value": "SSH-сервер Tailscale"
+  },
+  "OpenConnect: your own device check program": {
+    "value": "OpenConnect: своя программа проверки устройства"
+  },
+  "setting the system clock (NTP)": {
+    "value": "установка системных часов (NTP)"
+  },
+  "Tor server, off completely": {
+    "value": "сервер Tor, выключен целиком"
+  },
+  "The service turned off some settings": {
+    "value": "Служба выключила часть настроек"
+  },
+  "The administrator of this computer has not allowed them: %s. Everything else works.": {
+    "value": "Их не разрешил администратор этого компьютера: %s. Всё остальное работает."
+  },
+  "How to allow": {
+    "value": "Как разрешить"
+  },
+  "The service turned off these settings, because the administrator of the computer has not allowed them. Everything else works.": {
+    "value": "Служба выключила эти настройки: их не разрешил администратор компьютера. Всё остальное работает."
+  },
+  "To allow them, run this command on that computer. The service restarts, and the connection drops for a few seconds:": {
+    "value": "Чтобы разрешить, выполните на том компьютере эту команду. Служба перезапустится, связь прервётся на несколько секунд:"
+  },
+  "To allow them, run this command as administrator. The service restarts, and the VPN drops for a few seconds:": {
+    "value": "Чтобы разрешить, выполните эту команду от имени администратора. Служба перезапустится, VPN прервётся на несколько секунд:"
   }
 }

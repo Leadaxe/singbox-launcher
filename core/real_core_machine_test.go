@@ -344,6 +344,34 @@ func TestRealCoreMachineUpdate(t *testing.T) {
 	if router != "" {
 		return
 	}
+	// The service turns a setting off and says so; the command of the launcher allows it.
+	var root map[string]interface{}
+	if err := json.Unmarshal(config, &root); err != nil {
+		t.Fatal(err)
+	}
+	endpoints, _ := root["endpoints"].([]interface{})
+	root["endpoints"] = append(endpoints, map[string]interface{}{
+		"type": "tailscale", "tag": "ts [home]", "control_url": "http://127.0.0.1:1", "ssh_server": true,
+	})
+	withSSH, err := json.Marshal(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := registry.Deploy(id, withSSH)
+	if err != nil || len(res.Refused) != 1 || res.Refused[0] != (lxdclient.RefusedSetting{Node: "ts [home]", Name: "tailscale.ssh_server"}) {
+		t.Fatalf("the service turned off: %+v, %v", res.Refused, err)
+	}
+	machine, _, _ = registry.Get(id)
+	allow := AllowSettingsOnMachine(machine, place, res.Refused)
+	t.Logf("%s\n%s", allow, local(allow))
+	waitRealCore(t, "after the command of the launcher: the core is up", 60*time.Second, func() bool {
+		h := registry.HealthWithin(id, 5*time.Second)
+		return h.Err == "" && h.CoreStatus == "started"
+	})
+	if res, err = registry.Deploy(id, withSSH); err != nil || len(res.Refused) != 0 {
+		t.Errorf("after the command of the launcher: %+v, %v", res.Refused, err)
+	}
+	local("sudo sing-box lxd feature deny tailscale.ssh_server --state-dir " + state)
 	// The command of the release notes, word for word.
 	t.Log(local("sudo sing-box lxd feature allow tailscale.ssh_server && sudo systemctl restart sing-box-lxd"))
 	waitRealCore(t, "after the command of the notes: the core is up", 60*time.Second, func() bool {

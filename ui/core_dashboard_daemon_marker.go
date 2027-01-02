@@ -81,6 +81,7 @@ func (tab *CoreDashboardTab) updateDaemonMarker(coreRunning bool) (fatal string)
 	}
 	link, ok := tab.controller.DaemonLink()
 	tab.updateDaemonCoreNotice(ok)
+	tab.updateRefusedNotice(ok && coreRunning)
 	setVisible(tab.serviceBtn, ok)
 	if !ok {
 		tab.board.Set(noticeService)

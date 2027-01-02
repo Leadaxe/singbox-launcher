@@ -110,6 +110,7 @@ type CoreDashboardTab struct {
 	subsToastTimer    *time.Timer
 
 	openConnection func()
+	refusedHidden  string // состав выключенного службой, запись о котором скрыта
 
 	// Data
 	downloadInProgress       bool // Flag for sing-box download process

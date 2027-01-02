@@ -50,6 +50,9 @@ type DeployResult struct {
 	// файл не загружается ядром или работающее ядро отказалось его
 	// перечитать. На машине остаётся прежний файл; запись — «имя: причина».
 	ResourcesRejected []string
+	// Refused — настройки, которые служба машины выключила: их не разрешил её
+	// администратор. Конфиг применён.
+	Refused []lxdclient.RefusedSetting
 }
 
 // Deploy отправляет машине конфиг вместе с ресурсами, на которые он
@@ -105,8 +108,9 @@ func (r *RemoteRegistry) Deploy(id string, config []byte) (DeployResult, error) 
 	step(DeployProgress{Stage: DeployApplying})
 	built := config
 	config, stripped, err := r.confirmConfigForMachine(id, config)
+	var refused []lxdclient.RefusedSetting
 	if err == nil {
-		err = r.ApplyConfig(id, config)
+		refused, err = r.ApplyConfig(id, config)
 	}
 	if err != nil {
 		return DeployResult{ResourcesUploaded: uploaded, ResourcesKept: kept, ResourcesRejected: rejected}, err
@@ -120,6 +124,7 @@ func (r *RemoteRegistry) Deploy(id string, config []byte) (DeployResult, error) 
 		ConfigSHA:         hex.EncodeToString(sum[:]),
 		ResourcesKept:     kept,
 		ResourcesRejected: rejected,
+		Refused:           refused,
 	}
 	debuglog.InfoLog("remote deploy: %q done (%d resource(s), %d kept, config %s…)", id, res.ResourcesUploaded, len(kept), res.ConfigSHA[:12])
 	// SPEC 207: каталоги tailscale удалённых узлов и продление остальных.

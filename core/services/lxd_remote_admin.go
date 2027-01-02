@@ -127,16 +127,17 @@ func (r *RemoteRegistry) SyncResources(id string, files map[string][]byte) (kept
 // и работающий инстанс не тронут вовсе.
 //
 // Блокирующий сетевой вызов — звать из горутины.
-func (r *RemoteRegistry) ApplyConfig(id string, config []byte) error {
+func (r *RemoteRegistry) ApplyConfig(id string, config []byte) ([]lxdclient.RefusedSetting, error) {
 	client, err := r.adminClient(id)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if err := client.Apply(config); err != nil {
-		return fmt.Errorf("remote apply: %w", err)
+	refused, err := client.Apply(config)
+	if err != nil {
+		return nil, fmt.Errorf("remote apply: %w", err)
 	}
 	debuglog.InfoLog("remote apply: config delivered to %q (%d bytes)", id, len(config))
-	return nil
+	return refused, nil
 }
 
 // InfoCtx — паспорт демона машины id (GET /admin/info) со сроком ctx.

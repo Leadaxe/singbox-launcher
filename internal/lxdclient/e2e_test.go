@@ -156,7 +156,7 @@ func TestDaemonEndToEnd(t *testing.T) {
 		t.Fatalf("fresh daemon status = %q, want idle", info.Status)
 	}
 
-	if err := client.Apply([]byte(e2eConfig)); err != nil {
+	if _, err := client.Apply([]byte(e2eConfig)); err != nil {
 		t.Fatalf("apply: %v", err)
 	}
 	info, err = client.Status()
@@ -177,7 +177,7 @@ func TestDaemonEndToEnd(t *testing.T) {
 	}
 
 	// Битый конфиг → 422 rejected, работающий инстанс не тронут.
-	if err := client.Apply([]byte(`{"inbounds": [{"type": "no-such-type"}]}`)); err == nil {
+	if _, err := client.Apply([]byte(`{"inbounds": [{"type": "no-such-type"}]}`)); err == nil {
 		t.Fatal("apply of a broken config must fail")
 	} else {
 		var applyErr *ApplyError
@@ -281,7 +281,7 @@ func TestDaemonEndToEnd(t *testing.T) {
 	t.Logf("log backlog: %d message(s)", len(logBatch.GetMessages()))
 
 	// --- Канал переживает смену конфига: повторный apply при живом стриме.
-	if err := client.Apply([]byte(strings.Replace(e2eConfig, "29418", "29419", 1))); err != nil {
+	if _, err := client.Apply([]byte(strings.Replace(e2eConfig, "29418", "29419", 1))); err != nil {
 		t.Fatalf("second apply: %v", err)
 	}
 	// Стрим обязан доставить переходы без переподключения; ждём возврата в STARTED.

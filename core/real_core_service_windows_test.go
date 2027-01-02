@@ -93,7 +93,7 @@ func TestRealCoreWindowsService(t *testing.T) {
 
 	installRealCore(t, ac, previous)
 	install("the first install", previous)
-	if err := client().Apply(config); err != nil {
+	if _, err := client().Apply(config); err != nil {
 		t.Fatal(err)
 	}
 	active, kept := goes("on the previous core"), secret()
@@ -139,7 +139,7 @@ func TestRealCoreWindowsService(t *testing.T) {
 	if !strings.Contains(said, root+".foreign-") || strings.Contains(said, "WARN") {
 		t.Errorf("the folder moved aside is not named in the words of the launcher: %q, %+v", said, r.Warnings)
 	}
-	if err := client().Apply(config); err != nil {
+	if _, err := client().Apply(config); err != nil {
 		t.Fatal(err)
 	}
 	goes("after the folder was moved aside")
@@ -215,7 +215,7 @@ func TestRealCoreWindowsServiceFeature(t *testing.T) {
 		if err != nil || code != 200 || json.Unmarshal(body, &answer) != nil || !answer.Applied {
 			t.Fatalf("%s: %d %s, %v", when, code, body, err)
 		}
-		if err := client().Apply(config); err != nil {
+		if _, err := client().Apply(config); err != nil {
 			t.Fatalf("%s: the launcher takes the answer for a failure: %v", when, err)
 		}
 		t.Logf("%s: warning %q", when, answer.Warning)

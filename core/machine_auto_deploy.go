@@ -290,6 +290,12 @@ func (ac *AppController) autoDeployHealthyMachine(registry *services.RemoteRegis
 		note += fmt.Sprintf("; %d rule-set(s) rejected by the machine, the previous files stay: %s",
 			len(dres.ResourcesRejected), strings.Join(dres.ResourcesRejected, "; "))
 	}
+	for _, s := range dres.Refused {
+		note += "; the service turned off " + s.Name
+		if s.Node != "" {
+			note += " of " + s.Node
+		}
+	}
 	return services.MachineAutoDeployOutcome{Result: services.AutoDeployApplied, SHABefore: shaBefore,
 		SHAAfter: dres.ConfigSHA, Deployed: true, Note: note}
 }
