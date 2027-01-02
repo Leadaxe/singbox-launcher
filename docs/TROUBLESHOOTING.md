@@ -349,6 +349,19 @@ the launcher with `sudo`, or point it at a core on another partition with the
 
 ## macOS
 
+### A server in the local network does not answer, other servers work
+
+macOS 15 and later let a program reach the local network only with permission: **System
+Settings → Privacy & Security → Local Network**. The core started by the launcher counts
+as the launcher. Without the permission the connection breaks at once and nothing leaves
+the Mac, although the same core started from Terminal connects: macOS does not restrict
+programs started there.
+
+1. Turn on **Sing-Box Launcher** in that list. If it is already on, turn it off and on
+   again, quit the launcher and open it.
+2. macOS does not restrict programs that run as root either. With TUN on, or through the
+   launcher's service, the core runs as root and needs no permission.
+
 ### TUN is up, but DNS queries go past the tunnel
 
 The system resolver (`mDNSResponder`) sends queries to the network's DNS servers through

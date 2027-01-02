@@ -391,6 +391,10 @@ fi
     echo '            </array>'
     echo '        </dict>'
     echo '    </array>'
+    # macOS 15+ shows this text when it asks for access to the local network. The
+    # core started by the launcher counts as the launcher.
+    echo '    <key>NSLocalNetworkUsageDescription</key>'
+    echo '    <string>To connect to servers, routers and other devices in your local network.</string>'
     echo '    <key>LSMinimumSystemVersion</key>'
     echo "    <string>$MIN_MACOS_VERSION</string>"
     if [ "$BUILD_TYPE" = "universal" ]; then
@@ -412,6 +416,13 @@ fi
     echo '</dict>'
     echo '</plist>'
 } > "$APP_CONTENTS/Info.plist"
+
+# Ad-hoc seal of the whole bundle. Without it the executable keeps the signature
+# of the linker: the identifier is "a.out" and Info.plist is not bound, so macOS
+# does not connect the process with the app and its permissions (local network).
+echo "=== Signing the bundle (ad-hoc) ==="
+codesign --force --sign - --identifier com.leadaxe.singbox-launcher "$APP_NAME" || exit 1
+codesign --verify --strict "$APP_NAME" || exit 1
 
 echo "Created .app bundle: $APP_NAME"
 echo ""

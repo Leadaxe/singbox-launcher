@@ -373,6 +373,12 @@ fi
 
 chmod +x "$target/$BIN_REL"
 
+# The template put into the bundle above is not in the seal of the release. A seal
+# that does not match takes the permissions of the app away (local network), so the
+# bundle is sealed again; --deep is for the template, which lies next to the program.
+codesign --force --deep --sign - --identifier com.leadaxe.singbox-launcher "$target" 2>/dev/null \
+  || echo "Warning: could not sign $target again"
+
 echo "Installed: $target"
 
 # Защищённая копия ядра для TUN. TUN — режим системного VPN: ядру нужны
