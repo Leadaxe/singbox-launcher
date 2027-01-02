@@ -337,6 +337,14 @@ func TestWarpListsOfReport(t *testing.T) {
 			t.Errorf("WireguardEndpoint(%q) = %q, %v", in, got, err)
 		}
 	}
+	// Блок без порта в готовом узле: окно Manual и POST /warp собирают его так же.
+	priv, pub, _ := GenerateKeypair()
+	node, err := GetWireguard(context.Background(), Accounts{WG: func() *Account {
+		return &Account{PrivateKey: priv, PeerPublic: pub, ClientV4: "172.16.0.2"}
+	}}, RegisterOptions{Endpoint: "162.159.195.0/24"}, false)
+	if u, perr := url.Parse(node.URI); err != nil || perr != nil || u.Port() != "2408" || wg.BlockOf(u.Hostname()) != "162.159.195.0/24" {
+		t.Errorf("a block without a port: %v %v", err, perr)
+	}
 	if got, err := WireguardEndpoint("8.47.69.0/24:500"); err != nil || !strings.HasPrefix(got, "8.47.69.") || !strings.HasSuffix(got, ":500") || strings.Contains(got, "/") {
 		t.Errorf("a block: %q %v", got, err)
 	}
