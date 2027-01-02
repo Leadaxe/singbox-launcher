@@ -238,9 +238,11 @@ func (b *warpServerBlock) show(node *wizardmodels.Node, handshake bool, core, no
 	}
 	if first || at.Port != was.now.Port {
 		b.fill(b.portField.Entry, strconv.Itoa(at.Port), strings.TrimSpace(b.portField.Entry.Text))
+		treepick.SetError(b.port, "", "")
 	}
 	if first || sni != was.nowSNI {
 		b.fill(b.sniField.Entry, sni, strings.TrimSpace(b.sniField.Entry.Text))
+		treepick.SetError(b.sni, "", "")
 	}
 	b.filling = false
 	proto, tip := "WireGuard", locale.T(warpDiceText) // l10n-exempt: protocol name
@@ -259,6 +261,19 @@ func (b *warpServerBlock) show(node *wizardmodels.Node, handshake bool, core, no
 	if warp.TrimHost(b.serverField.Entry.Text) == at.Host {
 		b.showServerNote()
 	}
+}
+
+// unsaved — поле, набранное в котором в узел не записано: «имя: причина»; "" — таких нет.
+func (b *warpServerBlock) unsaved() string {
+	if !b.shown {
+		return ""
+	}
+	for _, row := range []*fynewidget.SettingsRow{b.server, b.port, b.sni} {
+		if row.Visible() && row.Note.Importance == widget.DangerImportance && row.Note.Text != "" {
+			return row.Name.Text + ": " + row.Note.Text
+		}
+	}
+	return ""
 }
 
 // showServerNote — под адресом шлюза: какой это шлюз.

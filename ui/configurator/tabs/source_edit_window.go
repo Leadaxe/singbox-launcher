@@ -1234,6 +1234,22 @@ func showSourceEditWindowAt(
 		}
 		return awgEditableNode(&scratch.Node)
 	}
+	// unsavedField — первое видимое поле с ошибкой; "" — записано всё.
+	unsavedField := func() string {
+		if !view.isServer {
+			return ""
+		}
+		if why := warpServerUI.unsaved(); why != "" {
+			return why
+		}
+		if ui := formUIFor(nodeFormEditableNode(&scratch.Node)); ui != nil && ui.status.Text != "" {
+			return ui.status.Text
+		}
+		if awgVisibleFor() {
+			return awgUI.unsaved()
+		}
+		return ""
+	}
 	// wrapCards — готовые блоки под слоем колеса.
 	wrapCards := func(o fyne.CanvasObject) fyne.CanvasObject {
 		return fynewidget.AsCards(wheel.Wrap(o))
@@ -2618,6 +2634,13 @@ func showSourceEditWindowAt(
 		}
 		if savedAt < 0 || (editingNode && wizardbusiness.NodeByLink(presenter.Model(), nodeLink) == nil) {
 			dialog.ShowError(errors.New(locale.T("This source is no longer in the Configurator's list, so the changes cannot be saved here. Close this window and open the source again.")), win)
+			return
+		}
+		// Набранное с ошибкой в узел не записано: окно не закрывается, будто
+		// сохранило и его.
+		if why := unsavedField(); why != "" {
+			tabs.Select(settingsTab)
+			dialog.ShowError(errors.New(why), win)
 			return
 		}
 		// Свёртка собирается ЗДЕСЬ, а не только по событиям отдельных

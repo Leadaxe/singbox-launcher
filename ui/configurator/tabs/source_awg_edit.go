@@ -548,6 +548,14 @@ func (b *awgBlock) setStatus(why string) {
 	}
 }
 
+// unsaved — почему набранное не записано; "" — записано или обфускация выключена.
+func (b *awgBlock) unsaved() string {
+	if !b.check.Checked {
+		return ""
+	}
+	return b.status.Text
+}
+
 // setRowsVisible прячет поля, пока обфускация выключена: выключенный блок не
 // должен занимать место строками, которые ни на что не влияют.
 func (b *awgBlock) setRowsVisible(on bool) {

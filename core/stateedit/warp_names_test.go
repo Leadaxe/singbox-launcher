@@ -77,11 +77,11 @@ func TestWarpNames(t *testing.T) {
 func TestWarpNoIPv6Warning(t *testing.T) {
 	const gateway = "2a00:1098:2b::1:a29f:c602"
 	node := func(server, more string) string {
-		return `{"kind":"server","tag":"` + server + more + `","enabled":true` + map[string]string{"": "", "+": `,"detour":{"tag":"x"}`}[more] +
+		return `{"kind":"server","tag":"` + server + more + `","enabled":true` + map[string]string{"": "", "+": `,"detour":{"tag":"x"}`, "~": `,"handshake_detour":{"tag":"x"}`}[more] +
 			`,"body":{"type":"masque","ip":"172.16.0.2/32","private_key":"cHJpdmF0ZS1rZXk=","public_key":"cHVibGljLWtleQ==","profile":"cloudflare","server":"` + server + `","server_port":443}}`
 	}
 	s, err := state.Parse([]byte(`{"meta":{"version":10},"sources":[` + node("162.159.198.2", "") + `,` + node("2606:4700:103::2", "") + `,` + node(gateway, "") + `,` +
-		node(gateway, "+") + `,{"kind":"folder","id":"F","name":"Folder","enabled":true,"detour":{"tag":"x"},"nodes":[` + node("2606:4700:103::1", "") + `]}]}`))
+		node(gateway, "+") + `,` + node(gateway, "~") + `,` + node("162.159.198.2", "~") + `,{"kind":"folder","id":"F","name":"Folder","enabled":true,"detour":{"tag":"x"},"nodes":[` + node("2606:4700:103::1", "") + `]}]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,10 +98,20 @@ func TestWarpNoIPv6Warning(t *testing.T) {
 		{"2606:4700:103::2", "", true, no, ""},
 		{gateway, "", false, no, NoIPv6WarningText},
 		{gateway + "+", "", false, no, ""},
+		{gateway + "~", "", false, no, NoIPv6HandshakeText},
+		{gateway + "~", "", false, yes, ""},
+		{gateway + "~", "", true, no, ""},
+		{"162.159.198.2~", "", false, no, ""},
 		{"2606:4700:103::1", "F", false, no, ""},
 	} {
 		if got := WarpNoIPv6(s, c.tag, c.folder, c.machine, c.ipv6); got != c.want {
 			t.Errorf("%+v: %q", c, got)
+		}
+	}
+	// The hint at Detour does not advise a detour either.
+	for machine, want := range map[bool]string{false: NoIPv6HandshakeText, true: HintNetworkText} {
+		if _, hint, err := WarpServerFacts(s, gateway+"~", "", machine, no); err != nil || hint == nil || hint.Text() != want || hint.Bridge != nil {
+			t.Errorf("machine %v: %+v, %v", machine, hint, err)
 		}
 	}
 }

@@ -171,6 +171,8 @@ type Nat64Hint struct {
 	Kind Nat64HintKind
 	// Server — имя сервера в Detour.
 	Server string
+	// Handshake — у сервера handshake detour: в Detour ничего не поставить.
+	Handshake bool
 	// Bridge — сервер WARP, который можно поставить в Detour; только у noIpv6 и
 	// machine.
 	Bridge *state.NodeLink
@@ -183,8 +185,14 @@ func (h *Nat64Hint) Warning() bool { return h.Kind == HintNoIPv6 || h.Kind == Hi
 func (h *Nat64Hint) Text() string {
 	switch h.Kind {
 	case HintNoIPv6:
+		if h.Handshake {
+			return NoIPv6HandshakeText
+		}
 		return HintNoIPv6Text
 	case HintMachine:
+		if h.Handshake {
+			return HintNetworkText
+		}
 		return HintMachineText
 	case HintDetour:
 		return fmt.Sprintf(HintDetourText, h.Server)
@@ -212,7 +220,7 @@ func Nat64HintOf(sources []state.Source, node *state.Node, folderID, tag string,
 		}
 		return h
 	}
-	h := &Nat64Hint{Kind: HintNoIPv6}
+	h := &Nat64Hint{Kind: HintNoIPv6, Handshake: hasHandshakeDetour(node, at)}
 	switch {
 	case machine:
 		h.Kind = HintMachine
@@ -241,6 +249,15 @@ func detourInPlace(sources []state.Source, node *state.Node, folderID string) *s
 // сети его нет.
 const NoIPv6WarningText = "No IPv6 on your network. Add an IPv4 WARP server in Detour to connect to this IPv6 server." // l10n-key
 
+// NoIPv6HandshakeText — то же при handshake detour: Detour вместе с ним не бывает, а
+// соединение после открытия идёт напрямую.
+const NoIPv6HandshakeText = "No IPv6 on your network. This address will not open with a handshake detour." // l10n-key
+
+// hasHandshakeDetour — у узла MASQUE выбран handshake detour, Detour недоступен.
+func hasHandshakeDetour(node *state.Node, at config.WarpServer) bool {
+	return at.Masque && node.HandshakeDetour != nil && strings.TrimSpace(node.HandshakeDetour.Tag) != ""
+}
+
 // NoIPv6Text — предупреждение об адресе host; "" — он не IPv6 или IPv6 в сети есть.
 func NoIPv6Text(host string, networkIPv6 func() bool) string {
 	ip := net.ParseIP(host)
@@ -260,7 +277,11 @@ func WarpNoIPv6Of(sources []state.Source, node *state.Node, folderID string, mac
 	if d := detourInPlace(sources, node, folderID); d != nil && strings.TrimSpace(d.Tag) != "" {
 		return ""
 	}
-	return NoIPv6Text(at.Host, networkIPv6)
+	text := NoIPv6Text(at.Host, networkIPv6)
+	if text != "" && hasHandshakeDetour(node, at) {
+		return NoIPv6HandshakeText
+	}
+	return text
 }
 
 // WarpNoIPv6 — то же для сервера по имени и папке.
