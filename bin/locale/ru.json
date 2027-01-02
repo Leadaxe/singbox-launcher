@@ -11946,6 +11946,9 @@
   "Opened through %s, but your network does not pass UDP to WARP directly.": {
     "value": "Через %s открылся, но ваша сеть не пропускает UDP до WARP напрямую."
   },
+  "Jump server": {
+    "value": "Jump-сервер"
+  },
   "the jump server": {
     "value": "jump-сервер"
   },

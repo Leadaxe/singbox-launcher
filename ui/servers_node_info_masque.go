@@ -168,7 +168,7 @@ func masqueRows(st services.MasqueStatus, jump string, now time.Time) []masqueRo
 	}
 	if up && st.HandshakeDetour != "" {
 		if text := masqueOpenedText(st.Opening, jump); text != "" {
-			rows = append(rows, masqueRow{Key: "Handshake detour", Value: text}) // l10n-exempt: name of the setting
+			rows = append(rows, masqueRow{Key: locale.T("Jump server"), Value: text})
 		} else {
 			rows = append(rows, masqueRow{Key: locale.T("Opened through"), Value: st.HandshakeDetour})
 		}

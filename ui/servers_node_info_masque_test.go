@@ -1,11 +1,20 @@
 package ui
 
 import (
+	"image/png"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/test"
+	"fyne.io/fyne/v2/theme"
+
 	"singbox-launcher/core/services"
+	"singbox-launcher/internal/locale"
 )
 
 // What the Tunnel section says for every answer of the core: the step that runs, the way
@@ -22,7 +31,10 @@ func TestMasqueOpeningTexts(t *testing.T) {
 		return strings.Join(out, " | ")
 	}
 	up := services.MasqueStatus{State: "up", Transport: "h3", HandshakeDetour: "NL", LastError: "raw", LastErrorAt: now}
-	with := func(st services.MasqueStatus, o services.MasqueOpening) services.MasqueStatus { st.Opening = o; return st }
+	with := func(st services.MasqueStatus, o services.MasqueOpening) services.MasqueStatus {
+		st.Opening = o
+		return st
+	}
 	wait := services.MasqueStatus{State: "connecting"}
 	down := services.MasqueStatus{State: "down", LastError: "raw"}
 	for _, c := range []struct {
@@ -35,9 +47,9 @@ func TestMasqueOpeningTexts(t *testing.T) {
 		{with(wait, services.MasqueOpening{Stage: "moving", UDP: "ok"}), "Moving to the direct line…"},
 		{with(wait, services.MasqueOpening{Stage: "later"}), "connecting…"},
 		{up, "connected · HTTP/3 | Opened through: NL"},
-		{with(up, services.MasqueOpening{UDP: "ok", Moved: true}), "connected · HTTP/3 | Handshake detour: Opened through NL over UDP"},
-		{with(up, services.MasqueOpening{Tunnel: "ok", Moved: true}), "connected · HTTP/3 | Handshake detour: Opened through NL over HTTP/2"},
-		{with(up, services.MasqueOpening{UDP: "failed", Tunnel: "ok"}), "connected · HTTP/3 | Handshake detour: Opened through NL over HTTP/2. UDP through NL did not work."},
+		{with(up, services.MasqueOpening{UDP: "ok", Moved: true}), "connected · HTTP/3 | Jump server: Opened through NL over UDP"},
+		{with(up, services.MasqueOpening{Tunnel: "ok", Moved: true}), "connected · HTTP/3 | Jump server: Opened through NL over HTTP/2"},
+		{with(up, services.MasqueOpening{UDP: "failed", Tunnel: "ok"}), "connected · HTTP/3 | Jump server: Opened through NL over HTTP/2. UDP through NL did not work."},
 		{down, "not connected, trying again | Last error: raw"},
 		{with(down, services.MasqueOpening{Failure: "later"}), "not connected, trying again | Last error: raw"},
 		{with(down, services.MasqueOpening{Failure: "helper"}), "not connected, trying again | Last error: Could not connect through NL. Check that this server works.\nraw"},
@@ -65,5 +77,43 @@ func TestMasqueOpeningTexts(t *testing.T) {
 	}
 	if masqueRefresh(wait, "NL") != time.Second || masqueRefresh(wait, "") == time.Second || masqueRefresh(up, "NL") == time.Second {
 		t.Error("the interval of the questions")
+	}
+}
+
+// The section as it is drawn. LAUNCHER_SHOTS — a folder for the pictures.
+func TestMasqueSectionDrawn(t *testing.T) {
+	locale.LoadExternalLocales(filepath.Join("..", "bin", "locale"))
+	defer locale.SetLang("en")
+	at := time.Now().Add(-40 * time.Second)
+	const raw = "handshake detour Amsterdam: dial tcp 192.0.2.10:443: i/o timeout"
+	for _, lang := range []string{"en", "ru"} {
+		locale.SetLang(lang)
+		for name, st := range map[string]services.MasqueStatus{
+			"opening":   {State: "connecting", Opening: services.MasqueOpening{Stage: "udp"}},
+			"open":      {State: "up", Transport: "h3", ConnectedSince: at, HandshakeDetour: "Amsterdam", Opening: services.MasqueOpening{UDP: "failed", Tunnel: "ok", Moved: true}},
+			"not-open":  {State: "down", LastError: raw, LastErrorAt: at, Opening: services.MasqueOpening{UDP: "failed", Tunnel: "failed", Failure: "helper"}},
+			"no-udp":    {State: "down", LastError: raw, LastErrorAt: at, Opening: services.MasqueOpening{Failure: "no_udp"}},
+			"old-cores": {State: "up", Transport: "h3", ConnectedSince: at, HandshakeDetour: "Amsterdam"},
+		} {
+			test.NewTempApp(t).Settings().SetTheme(theme.DefaultTheme())
+			w, box := test.NewWindow(nil), container.NewVBox()
+			w.SetContent(box)
+			w.Resize(fyne.NewSize(560, 190))
+			buildMasqueSection(func() (services.MasqueStatus, bool) { return st, true }, box, w, st, "Amsterdam")
+			if len(box.Objects) != 2 {
+				t.Errorf("%s: %d objects", name, len(box.Objects))
+			}
+			if dir := os.Getenv("LAUNCHER_SHOTS"); dir != "" {
+				f, err := os.Create(filepath.Join(dir, "launcher-tunnel-"+name+"-"+lang+".png"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := png.Encode(f, w.Canvas().Capture()); err != nil {
+					t.Fatal(err)
+				}
+				_ = f.Close()
+			}
+			w.Close()
+		}
 	}
 }
