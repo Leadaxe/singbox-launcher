@@ -11979,6 +11979,30 @@
   "random address": {
     "value": "случайный адрес"
   },
+  "Direct connections via detour": {
+    "value": "Прямые соединения через detour"
+  },
+  "Off: devices connect to each other directly, bypassing the detour server. On: all Tailscale traffic goes through it.": {
+    "value": "Выключено: устройства соединяются друг с другом напрямую, мимо detour-сервера. Включено: весь трафик Tailscale идёт через него."
+  },
+  "Not available with a listening port": {
+    "value": "Недоступно с портом прослушивания"
+  },
+  "Set in JSON": {
+    "value": "Задано в JSON"
+  },
+  "Not available: needs VPN core %s or newer. Devices connect to each other directly, bypassing the detour server.": {
+    "value": "Недоступно: нужно ядро VPN %s или новее. Устройства соединяются друг с другом напрямую, мимо detour-сервера."
+  },
+  "Packets go between the devices through the detour server.": {
+    "value": "Пакеты идут между устройствами через detour-сервер."
+  },
+  "direct via detour": {
+    "value": "напрямую через detour"
+  },
+  "First api.devices.cloudflare.com, it is often easier to reach. Then api.cloudflareclient.com, it works in most countries.": {
+    "value": "Сначала api.devices.cloudflare.com, он часто доступнее. Затем api.cloudflareclient.com, он работает в большинстве стран."
+  },
   "for Zero Trust": {
     "value": "для Zero Trust"
   },

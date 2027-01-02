@@ -1059,6 +1059,10 @@ func showSourceEditWindowAt(
 		scratch.WarpProfile = &on
 		presenter.MarkAsChanged()
 	})
+	directUI := newDirectDetourRow(func(on bool) {
+		scratch.DirectViaDetour = on
+		presenter.MarkAsChanged()
+	})
 	warpServerUI := newWarpServerBlock(wheel.Wrap, warpServerEdit{server: func(host string, port int) {
 		if err := stateedit.SetWarpServer(&scratch.Node, host, port); err != nil {
 			dialog.ShowError(wizardbusiness.BodyRefusalText(err, nil), win)
@@ -1140,6 +1144,7 @@ func showSourceEditWindowAt(
 		}
 		warpServerUI.show(&scratch.Node, scratch.HandshakeDetour != nil, wizardbusiness.TargetCore(presenter.Model()), noIPv6)
 		warpUI.show(presenter.Model(), nodeLink, &scratch.Node)
+		directUI.show(presenter.Model(), nodeLink, &scratch.Node, folderID)
 		handshakeUI.show(wizardbusiness.HandshakeRowOf(presenter.Model(), &scratch, folderID, nodeTagAtOpen, handshakeUI.none))
 		if handshakeUI.row.Applies && handshakeUI.row.Set && scratch.Detour == nil {
 			detourSelect.Disable()
@@ -1277,6 +1282,7 @@ func showSourceEditWindowAt(
 			settingsContent.Add(warpServerUI.sni)
 			settingsContent.Add(widget.NewSeparator())
 			detourBlock()
+			settingsContent.Add(directUI.row)
 			settingsContent.Add(nat64UseRow)
 			refreshHandshake()
 			settingsContent.Add(handshakeUI.content)

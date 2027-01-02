@@ -21,7 +21,7 @@ import (
 var ServerSettingFields = []string{
 	"allow_local", "allow_lan", "allow_gateway", "own_routes", "skip_tailscale_presets",
 	"disable_taildrop_commands", "disable_taildrop_autosave", "taildrop_double_copy", "exit_node", "warp_profile",
-	"server", "port", "vhttp", handshakeModeField,
+	"server", "port", "vhttp", handshakeModeField, "direct_via_detour",
 }
 
 // TunnelIngressType — клиентский туннель, чей входящий поток ядро умеет
@@ -100,6 +100,9 @@ func PatchServerSettings(st *state.State, tag, folder string, f Fields) (NodeDet
 		return NodeDetail{}, false, err
 	}
 	if err := patchHandshakeMode(node, f); err != nil {
+		return NodeDetail{}, false, err
+	}
+	if err := patchDirectViaDetour(node, f); err != nil {
 		return NodeDetail{}, false, err
 	}
 	if f.has("taildrop_double_copy") {

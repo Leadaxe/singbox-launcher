@@ -309,7 +309,7 @@ func NextFolderName(sources []corestate.Source) string {
 	}
 }
 
-// extractURIFragment — `vless://...#name` → "name" (percent-decoded).
+// extractURIFragment — `vless://...#name` → "name" (percent-decoded, «+» — сам плюс, не пробел).
 // Edge cases: empty fragment / no '#' → "".
 func extractURIFragment(s string) string {
 	hashAt := strings.Index(s, "#")
@@ -320,7 +320,7 @@ func extractURIFragment(s string) string {
 	if frag == "" {
 		return ""
 	}
-	if dec, err := url.QueryUnescape(frag); err == nil {
+	if dec, err := url.PathUnescape(frag); err == nil {
 		return strings.TrimSpace(dec)
 	}
 	return strings.TrimSpace(frag)

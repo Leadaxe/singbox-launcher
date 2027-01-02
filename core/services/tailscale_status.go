@@ -72,6 +72,9 @@ type TailscalePeer struct {
 	Path TailscalePeerPath
 	// Endpoint — ip:port при direct; иначе пусто.
 	Endpoint string
+	// ViaDetour — при direct: пакеты идут через detour узла, а не мимо него. Ядро
+	// этого не сообщает, помечает контроллер (DirectViaDetour).
+	ViaDetour bool
 	// PeerRelay — ip:port:vni при peer_relay; иначе пусто.
 	PeerRelay string
 	// DERPRegionCode — домашний DERP-регион пира; отдаётся и при direct,
@@ -333,4 +336,39 @@ func (c *TailscaleStatusCache) OnSnapshot(fn func()) {
 	c.mu.Lock()
 	c.onSnap = fn
 	c.mu.Unlock()
+}
+
+// HasDirectPath — есть ли устройство с прямым путём.
+func (st TailscaleStatus) HasDirectPath() bool {
+	if st.ExitNode != nil && st.ExitNode.Path == TailscalePathDirect {
+		return true
+	}
+	for _, g := range st.UserGroups {
+		for _, p := range g.Peers {
+			if p.Path == TailscalePathDirect {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// DirectViaDetour — копия статуса, где у прямых путей стоит ViaDetour. Сам статус
+// общий с потоком, его не трогают.
+func (st TailscaleStatus) DirectViaDetour() TailscaleStatus {
+	if st.ExitNode != nil {
+		exit := *st.ExitNode
+		exit.ViaDetour = exit.Path == TailscalePathDirect
+		st.ExitNode = &exit
+	}
+	groups := make([]TailscaleUserGroup, len(st.UserGroups))
+	for i, g := range st.UserGroups {
+		g.Peers = append([]TailscalePeer(nil), g.Peers...)
+		for k := range g.Peers {
+			g.Peers[k].ViaDetour = g.Peers[k].Path == TailscalePathDirect
+		}
+		groups[i] = g
+	}
+	st.UserGroups = groups
+	return st
 }

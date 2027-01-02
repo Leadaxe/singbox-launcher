@@ -81,7 +81,8 @@ func (ac *AppController) TailscaleAvailable(t TailscaleTarget) bool {
 // ok=false — см. tailscaleSource.
 func (ac *AppController) TailscaleStatus(t TailscaleTarget, tag string) (services.TailscaleStatus, bool) {
 	if src, ok := ac.tailscaleSource(t); ok {
-		return src.TailscaleStatus(tag)
+		st, ok := src.TailscaleStatus(tag)
+		return ac.markViaDetour(t, tag, st, false), ok
 	}
 	return services.TailscaleStatus{}, false
 }
@@ -152,7 +153,8 @@ func (ac *AppController) TailscaleStatusNow(t TailscaleTarget, tag string) (serv
 	if !ok {
 		return services.TailscaleStatus{}, false, errTailscaleNoControl
 	}
-	return c.TailscaleStatusNow(tag)
+	st, ok, err := c.TailscaleStatusNow(tag)
+	return ac.markViaDetour(t, tag, st, true), ok, err
 }
 
 // TailscaleSetExitNode — выбор exit node на ходу; "" снимает выход.
