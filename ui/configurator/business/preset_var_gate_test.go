@@ -71,6 +71,7 @@ func TestPresetVarLevels_ShippedTemplate(t *testing.T) {
 	}
 	want := map[string]map[string]sub{
 		"traffic-processing": {"resolve_strategy": {"resolve_enabled", 1}},
+		"cn-direct":          {"dns_server": {"dns_enable", 1}},
 		"russian": {
 			"dns_server": {"use_dns_override", 1},
 			"dns_ip":     {"use_dns_override", 1},
