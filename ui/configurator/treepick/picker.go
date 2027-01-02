@@ -47,9 +47,6 @@ type Picker struct {
 	// OnChanged — выбор пользователя (не зовётся из SetOptions/SetSelected).
 	OnChanged func(string)
 
-	// OnOpen — вместо дерева открыть своё окно выбора (ShowRows) на холсте поля.
-	OnOpen func(cnv fyne.Canvas)
-
 	// Title — заголовок окна выбора (пусто — без заголовка).
 	Title string
 	// OnHover — мышь вошла в поле или вышла: строка списка под ним остаётся
@@ -353,10 +350,6 @@ func (p *Picker) show() {
 		cnv = p.win.Canvas()
 	}
 	if cnv == nil {
-		return
-	}
-	if p.OnOpen != nil {
-		p.OnOpen(cnv)
 		return
 	}
 	// Ветки по порядку: виды целей, а после корневых узлов — по ветке на

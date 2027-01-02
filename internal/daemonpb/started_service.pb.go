@@ -11709,10 +11709,34 @@ type MasqueEndpointStatus struct {
 	Http3Error     string `protobuf:"bytes,7,opt,name=http3Error,proto3" json:"http3Error,omitempty"`
 	Http3ErrorUnix int64  `protobuf:"varint,8,opt,name=http3ErrorUnix,proto3" json:"http3ErrorUnix,omitempty"`
 	// SPEC 204 — tag of the node the current tunnel was opened through
-	// (handshake_detour); empty without the key and unless state is up.
+	// (handshake.detour); empty without the key and unless state is up.
 	HandshakeDetour string `protobuf:"bytes,9,opt,name=handshakeDetour,proto3" json:"handshakeDetour,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// SPEC 204 — how the last opening went through that node; an opening that goes
+	// on at once after UDP has failed keeps its "failed". While state is connecting
+	// these four fields are of the opening that runs, and empty before it has begun.
+	// Over its UDP: empty (not tried), ok (the server opened the tunnel), failed (it
+	// did not, or the move from it got no answer and the opening went on through
+	// the temporary tunnel).
+	HandshakeDetourUDP string `protobuf:"bytes,10,opt,name=handshakeDetourUDP,proto3" json:"handshakeDetourUDP,omitempty"`
+	// Through a temporary tunnel over HTTP/2: empty (not opened), failed (did not
+	// open), open (opened, the server has not opened the main tunnel through it), ok.
+	HandshakeDetourTunnel string `protobuf:"bytes,11,opt,name=handshakeDetourTunnel,proto3" json:"handshakeDetourTunnel,omitempty"`
+	// The connection has moved to the direct line.
+	HandshakeDetourMoved bool `protobuf:"varint,12,opt,name=handshakeDetourMoved,proto3" json:"handshakeDetourMoved,omitempty"`
+	// Why that opening failed; empty while it runs and after one that succeeded.
+	// helper: nothing opened through the node. no_udp: handshake.mode is h3 and UDP
+	// through the node does not work. server_no_http2, server_no_http3: the address
+	// of the server may not serve WARP over that version. handshake: the server has
+	// not opened the tunnel for another reason. direct_line: the move to the direct
+	// line.
+	HandshakeDetourFailure string `protobuf:"bytes,13,opt,name=handshakeDetourFailure,proto3" json:"handshakeDetourFailure,omitempty"`
+	// SPEC 204 — the step of the opening that runs. udp: the handshake over the UDP
+	// of the node. tunnel: the temporary tunnel is being opened, or the handshake
+	// goes through it. moving: the move to the direct line. Empty when
+	// no opening runs: it has ended, well or not, or the key is absent.
+	HandshakeDetourStage string `protobuf:"bytes,14,opt,name=handshakeDetourStage,proto3" json:"handshakeDetourStage,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *MasqueEndpointStatus) Reset() {
@@ -11804,6 +11828,41 @@ func (x *MasqueEndpointStatus) GetHttp3ErrorUnix() int64 {
 func (x *MasqueEndpointStatus) GetHandshakeDetour() string {
 	if x != nil {
 		return x.HandshakeDetour
+	}
+	return ""
+}
+
+func (x *MasqueEndpointStatus) GetHandshakeDetourUDP() string {
+	if x != nil {
+		return x.HandshakeDetourUDP
+	}
+	return ""
+}
+
+func (x *MasqueEndpointStatus) GetHandshakeDetourTunnel() string {
+	if x != nil {
+		return x.HandshakeDetourTunnel
+	}
+	return ""
+}
+
+func (x *MasqueEndpointStatus) GetHandshakeDetourMoved() bool {
+	if x != nil {
+		return x.HandshakeDetourMoved
+	}
+	return false
+}
+
+func (x *MasqueEndpointStatus) GetHandshakeDetourFailure() string {
+	if x != nil {
+		return x.HandshakeDetourFailure
+	}
+	return ""
+}
+
+func (x *MasqueEndpointStatus) GetHandshakeDetourStage() string {
+	if x != nil {
+		return x.HandshakeDetourStage
 	}
 	return ""
 }
@@ -14444,7 +14503,7 @@ const file_daemon_started_service_proto_rawDesc = "" +
 	"\x10idleSinceSeconds\x18\x03 \x01(\x03R\x10idleSinceSeconds\x12(\n" +
 	"\x05peers\x18\x04 \x03(\v2\x12.daemon.PeerStatusR\x05peers\"'\n" +
 	"\x13MasqueStatusRequest\x12\x10\n" +
-	"\x03tag\x18\x01 \x01(\tR\x03tag\"\xd2\x02\n" +
+	"\x03tag\x18\x01 \x01(\tR\x03tag\"\xd8\x04\n" +
 	"\x14MasqueEndpointStatus\x12 \n" +
 	"\vendpointTag\x18\x01 \x01(\tR\vendpointTag\x12\x14\n" +
 	"\x05state\x18\x02 \x01(\tR\x05state\x12\x1c\n" +
@@ -14456,7 +14515,13 @@ const file_daemon_started_service_proto_rawDesc = "" +
 	"http3Error\x18\a \x01(\tR\n" +
 	"http3Error\x12&\n" +
 	"\x0ehttp3ErrorUnix\x18\b \x01(\x03R\x0ehttp3ErrorUnix\x12(\n" +
-	"\x0fhandshakeDetour\x18\t \x01(\tR\x0fhandshakeDetour\":\n" +
+	"\x0fhandshakeDetour\x18\t \x01(\tR\x0fhandshakeDetour\x12.\n" +
+	"\x12handshakeDetourUDP\x18\n" +
+	" \x01(\tR\x12handshakeDetourUDP\x124\n" +
+	"\x15handshakeDetourTunnel\x18\v \x01(\tR\x15handshakeDetourTunnel\x122\n" +
+	"\x14handshakeDetourMoved\x18\f \x01(\bR\x14handshakeDetourMoved\x126\n" +
+	"\x16handshakeDetourFailure\x18\r \x01(\tR\x16handshakeDetourFailure\x122\n" +
+	"\x14handshakeDetourStage\x18\x0e \x01(\tR\x14handshakeDetourStage\":\n" +
 	"\x16TailscaleStatusRequest\x12 \n" +
 	"\vendpointTag\x18\x01 \x01(\tR\vendpointTag\"J\n" +
 	"\x10SetImpairRequest\x12 \n" +
@@ -14729,201 +14794,198 @@ func file_daemon_started_service_proto_rawDescGZIP() []byte {
 	return file_daemon_started_service_proto_rawDescData
 }
 
-var (
-	file_daemon_started_service_proto_enumTypes = make([]protoimpl.EnumInfo, 9)
-	file_daemon_started_service_proto_msgTypes  = make([]protoimpl.MessageInfo, 178)
-	file_daemon_started_service_proto_goTypes   = []any{
-		LogLevel(0),                             // 0: daemon.LogLevel
-		ConnectionEventType(0),                  // 1: daemon.ConnectionEventType
-		USBDeviceState(0),                       // 2: daemon.USBDeviceState
-		USBBackend(0),                           // 3: daemon.USBBackend
-		ConnectionTestDepth(0),                  // 4: daemon.ConnectionTestDepth
-		ConnectionTestStageResult(0),            // 5: daemon.ConnectionTestStageResult
-		ConnectionTestFindingLevel(0),           // 6: daemon.ConnectionTestFindingLevel
-		TailscalePeerPath(0),                    // 7: daemon.TailscalePeerPath
-		ServiceStatus_Type(0),                   // 8: daemon.ServiceStatus.Type
-		(*Version)(nil),                         // 9: daemon.Version
-		(*ServiceStatus)(nil),                   // 10: daemon.ServiceStatus
-		(*SubscribeStatusRequest)(nil),          // 11: daemon.SubscribeStatusRequest
-		(*Log)(nil),                             // 12: daemon.Log
-		(*DefaultLogLevel)(nil),                 // 13: daemon.DefaultLogLevel
-		(*Status)(nil),                          // 14: daemon.Status
-		(*Groups)(nil),                          // 15: daemon.Groups
-		(*Group)(nil),                           // 16: daemon.Group
-		(*GroupItem)(nil),                       // 17: daemon.GroupItem
-		(*URLTestRequest)(nil),                  // 18: daemon.URLTestRequest
-		(*SelectOutboundRequest)(nil),           // 19: daemon.SelectOutboundRequest
-		(*SetGroupExpandRequest)(nil),           // 20: daemon.SetGroupExpandRequest
-		(*ClashMode)(nil),                       // 21: daemon.ClashMode
-		(*ClashModeStatus)(nil),                 // 22: daemon.ClashModeStatus
-		(*SubscribeConnectionsRequest)(nil),     // 23: daemon.SubscribeConnectionsRequest
-		(*ConnectionEvent)(nil),                 // 24: daemon.ConnectionEvent
-		(*ConnectionEvents)(nil),                // 25: daemon.ConnectionEvents
-		(*Connection)(nil),                      // 26: daemon.Connection
-		(*ProcessInfo)(nil),                     // 27: daemon.ProcessInfo
-		(*CloseConnectionRequest)(nil),          // 28: daemon.CloseConnectionRequest
-		(*DeprecatedWarnings)(nil),              // 29: daemon.DeprecatedWarnings
-		(*DeprecatedWarning)(nil),               // 30: daemon.DeprecatedWarning
-		(*StartedAt)(nil),                       // 31: daemon.StartedAt
-		(*OutboundList)(nil),                    // 32: daemon.OutboundList
-		(*NetworkQualityTestRequest)(nil),       // 33: daemon.NetworkQualityTestRequest
-		(*NetworkQualityTestProgress)(nil),      // 34: daemon.NetworkQualityTestProgress
-		(*STUNTestRequest)(nil),                 // 35: daemon.STUNTestRequest
-		(*STUNTestProgress)(nil),                // 36: daemon.STUNTestProgress
-		(*TailscaleStatusUpdate)(nil),           // 37: daemon.TailscaleStatusUpdate
-		(*TailscaleEndpointStatus)(nil),         // 38: daemon.TailscaleEndpointStatus
-		(*TailscaleUserGroup)(nil),              // 39: daemon.TailscaleUserGroup
-		(*TailscalePeer)(nil),                   // 40: daemon.TailscalePeer
-		(*TailscalePingRequest)(nil),            // 41: daemon.TailscalePingRequest
-		(*TailscalePingResponse)(nil),           // 42: daemon.TailscalePingResponse
-		(*SetTailscaleExitNodeRequest)(nil),     // 43: daemon.SetTailscaleExitNodeRequest
-		(*TailscaleLogoutRequest)(nil),          // 44: daemon.TailscaleLogoutRequest
-		(*TailscaleReauthenticateRequest)(nil),  // 45: daemon.TailscaleReauthenticateRequest
-		(*TailscaleCertificateRequest)(nil),     // 46: daemon.TailscaleCertificateRequest
-		(*TailscaleCertificate)(nil),            // 47: daemon.TailscaleCertificate
-		(*TailscaleSSHClientMessage)(nil),       // 48: daemon.TailscaleSSHClientMessage
-		(*TailscaleSSHStart)(nil),               // 49: daemon.TailscaleSSHStart
-		(*TailscaleSSHInput)(nil),               // 50: daemon.TailscaleSSHInput
-		(*TailscaleSSHResize)(nil),              // 51: daemon.TailscaleSSHResize
-		(*TailscaleSSHServerMessage)(nil),       // 52: daemon.TailscaleSSHServerMessage
-		(*TailscaleSSHAuthBanner)(nil),          // 53: daemon.TailscaleSSHAuthBanner
-		(*TailscaleSSHReady)(nil),               // 54: daemon.TailscaleSSHReady
-		(*TailscaleSSHOutput)(nil),              // 55: daemon.TailscaleSSHOutput
-		(*TailscaleSSHExit)(nil),                // 56: daemon.TailscaleSSHExit
-		(*TailscaleSSHError)(nil),               // 57: daemon.TailscaleSSHError
-		(*SubscribeTaildropInboxRequest)(nil),   // 58: daemon.SubscribeTaildropInboxRequest
-		(*MarkTaildropInboxReadRequest)(nil),    // 59: daemon.MarkTaildropInboxReadRequest
-		(*TaildropInbox)(nil),                   // 60: daemon.TaildropInbox
-		(*TaildropFile)(nil),                    // 61: daemon.TaildropFile
-		(*TaildropReceivingFile)(nil),           // 62: daemon.TaildropReceivingFile
-		(*TaildropSendClientMessage)(nil),       // 63: daemon.TaildropSendClientMessage
-		(*TaildropSendStart)(nil),               // 64: daemon.TaildropSendStart
-		(*TaildropOutgoingFile)(nil),            // 65: daemon.TaildropOutgoingFile
-		(*TaildropFileChunk)(nil),               // 66: daemon.TaildropFileChunk
-		(*TaildropFileDone)(nil),                // 67: daemon.TaildropFileDone
-		(*TaildropSendServerMessage)(nil),       // 68: daemon.TaildropSendServerMessage
-		(*TaildropSendProgress)(nil),            // 69: daemon.TaildropSendProgress
-		(*DownloadTaildropFileRequest)(nil),     // 70: daemon.DownloadTaildropFileRequest
-		(*DownloadTaildropFileChunk)(nil),       // 71: daemon.DownloadTaildropFileChunk
-		(*DeleteTaildropFileRequest)(nil),       // 72: daemon.DeleteTaildropFileRequest
-		(*CancelTaildropReceivingRequest)(nil),  // 73: daemon.CancelTaildropReceivingRequest
-		(*USBProviderMessage)(nil),              // 74: daemon.USBProviderMessage
-		(*USBServerMessage)(nil),                // 75: daemon.USBServerMessage
-		(*USBDeviceDescriptor)(nil),             // 76: daemon.USBDeviceDescriptor
-		(*USBDeviceAttach)(nil),                 // 77: daemon.USBDeviceAttach
-		(*USBInterface)(nil),                    // 78: daemon.USBInterface
-		(*USBDeviceDetach)(nil),                 // 79: daemon.USBDeviceDetach
-		(*USBDeviceReady)(nil),                  // 80: daemon.USBDeviceReady
-		(*USBURBRequest)(nil),                   // 81: daemon.USBURBRequest
-		(*USBURBResponse)(nil),                  // 82: daemon.USBURBResponse
-		(*USBIsoPacket)(nil),                    // 83: daemon.USBIsoPacket
-		(*USBEndpointAbort)(nil),                // 84: daemon.USBEndpointAbort
-		(*USBError)(nil),                        // 85: daemon.USBError
-		(*USBIPServerStatusUpdate)(nil),         // 86: daemon.USBIPServerStatusUpdate
-		(*USBIPServerStatus)(nil),               // 87: daemon.USBIPServerStatus
-		(*USBSharedDevice)(nil),                 // 88: daemon.USBSharedDevice
-		(*OpenConnectStatusUpdate)(nil),         // 89: daemon.OpenConnectStatusUpdate
-		(*OpenConnectEndpointStatus)(nil),       // 90: daemon.OpenConnectEndpointStatus
-		(*OpenConnectTunnelInfo)(nil),           // 91: daemon.OpenConnectTunnelInfo
-		(*OpenConnectAuthChallenge)(nil),        // 92: daemon.OpenConnectAuthChallenge
-		(*OpenConnectBrowserRequest)(nil),       // 93: daemon.OpenConnectBrowserRequest
-		(*OpenVPNStatusUpdate)(nil),             // 94: daemon.OpenVPNStatusUpdate
-		(*OpenVPNEndpointStatus)(nil),           // 95: daemon.OpenVPNEndpointStatus
-		(*OpenVPNTunnelInfo)(nil),               // 96: daemon.OpenVPNTunnelInfo
-		(*OpenVPNChallenge)(nil),                // 97: daemon.OpenVPNChallenge
-		(*OpenVPNChallengeSubmission)(nil),      // 98: daemon.OpenVPNChallengeSubmission
-		(*VPNStatusUpdate)(nil),                 // 99: daemon.VPNStatusUpdate
-		(*VPNEndpointStatus)(nil),               // 100: daemon.VPNEndpointStatus
-		(*VPNTunnelInfo)(nil),                   // 101: daemon.VPNTunnelInfo
-		(*VPNAuthChallenge)(nil),                // 102: daemon.VPNAuthChallenge
-		(*VPNDeviceCode)(nil),                   // 103: daemon.VPNDeviceCode
-		(*VPNAuthForm)(nil),                     // 104: daemon.VPNAuthForm
-		(*VPNAuthFormField)(nil),                // 105: daemon.VPNAuthFormField
-		(*VPNAuthFormChoice)(nil),               // 106: daemon.VPNAuthFormChoice
-		(*VPNBrowserRequest)(nil),               // 107: daemon.VPNBrowserRequest
-		(*VPNBrowserCallback)(nil),              // 108: daemon.VPNBrowserCallback
-		(*VPNBrowserCookies)(nil),               // 109: daemon.VPNBrowserCookies
-		(*VPNBrowserHeaders)(nil),               // 110: daemon.VPNBrowserHeaders
-		(*VPNBrowserCookie)(nil),                // 111: daemon.VPNBrowserCookie
-		(*VPNBrowserHeader)(nil),                // 112: daemon.VPNBrowserHeader
-		(*VPNAuthFormResponse)(nil),             // 113: daemon.VPNAuthFormResponse
-		(*VPNBrowserResult)(nil),                // 114: daemon.VPNBrowserResult
-		(*VPNAuthResponseSubmission)(nil),       // 115: daemon.VPNAuthResponseSubmission
-		(*VPNAuthChallengeCancel)(nil),          // 116: daemon.VPNAuthChallengeCancel
-		(*NotificationEvent)(nil),               // 117: daemon.NotificationEvent
-		(*Notification)(nil),                    // 118: daemon.Notification
-		(*NotificationCancel)(nil),              // 119: daemon.NotificationCancel
-		(*URLTestOutboundRequest)(nil),          // 120: daemon.URLTestOutboundRequest
-		(*URLTestOutboundResponse)(nil),         // 121: daemon.URLTestOutboundResponse
-		(*HttpHeaderPair)(nil),                  // 122: daemon.HttpHeaderPair
-		(*GetURLViaOutboundRequest)(nil),        // 123: daemon.GetURLViaOutboundRequest
-		(*GetURLViaOutboundResponse)(nil),       // 124: daemon.GetURLViaOutboundResponse
-		(*GetURLRedirect)(nil),                  // 125: daemon.GetURLRedirect
-		(*ConnectionTestSource)(nil),            // 126: daemon.ConnectionTestSource
-		(*ConnectionTestRequest)(nil),           // 127: daemon.ConnectionTestRequest
-		(*ConnectionTestAttr)(nil),              // 128: daemon.ConnectionTestAttr
-		(*ConnectionTestStage)(nil),             // 129: daemon.ConnectionTestStage
-		(*ConnectionTestFinding)(nil),           // 130: daemon.ConnectionTestFinding
-		(*ConnectionTestResult)(nil),            // 131: daemon.ConnectionTestResult
-		(*ConnectionTestProgress)(nil),          // 132: daemon.ConnectionTestProgress
-		(*Rule)(nil),                            // 133: daemon.Rule
-		(*RuleList)(nil),                        // 134: daemon.RuleList
-		(*SubscribeDNSQueriesRequest)(nil),      // 135: daemon.SubscribeDNSQueriesRequest
-		(*DnsQueryEvent)(nil),                   // 136: daemon.DnsQueryEvent
-		(*DnsGroupAttempt)(nil),                 // 137: daemon.DnsGroupAttempt
-		(*DnsAnswer)(nil),                       // 138: daemon.DnsAnswer
-		(*GetPoolRequest)(nil),                  // 139: daemon.GetPoolRequest
-		(*GetGroupRequest)(nil),                 // 140: daemon.GetGroupRequest
-		(*PoolSlot)(nil),                        // 141: daemon.PoolSlot
-		(*PoolList)(nil),                        // 142: daemon.PoolList
-		(*DnsGroupMember)(nil),                  // 143: daemon.DnsGroupMember
-		(*DnsGroupState)(nil),                   // 144: daemon.DnsGroupState
-		(*DnsGroupList)(nil),                    // 145: daemon.DnsGroupList
-		(*RunningConfig)(nil),                   // 146: daemon.RunningConfig
-		(*GetOutboundConfigRequest)(nil),        // 147: daemon.GetOutboundConfigRequest
-		(*OutboundConfig)(nil),                  // 148: daemon.OutboundConfig
-		(*GetChainStatusRequest)(nil),           // 149: daemon.GetChainStatusRequest
-		(*ChainPosition)(nil),                   // 150: daemon.ChainPosition
-		(*ChainState)(nil),                      // 151: daemon.ChainState
-		(*SetChainPositionEnabledRequest)(nil),  // 152: daemon.SetChainPositionEnabledRequest
-		(*SetChainPositionEnabledResponse)(nil), // 153: daemon.SetChainPositionEnabledResponse
-		(*SetEndpointEnabledRequest)(nil),       // 154: daemon.SetEndpointEnabledRequest
-		(*SetEndpointEnabledResponse)(nil),      // 155: daemon.SetEndpointEnabledResponse
-		(*TailscaleLoginRequest)(nil),           // 156: daemon.TailscaleLoginRequest
-		(*PeerStatus)(nil),                      // 157: daemon.PeerStatus
-		(*WireGuardStatusRequest)(nil),          // 158: daemon.WireGuardStatusRequest
-		(*WireGuardEndpointStatus)(nil),         // 159: daemon.WireGuardEndpointStatus
-		(*MasqueStatusRequest)(nil),             // 160: daemon.MasqueStatusRequest
-		(*MasqueEndpointStatus)(nil),            // 161: daemon.MasqueEndpointStatus
-		(*TailscaleStatusRequest)(nil),          // 162: daemon.TailscaleStatusRequest
-		(*SetImpairRequest)(nil),                // 163: daemon.SetImpairRequest
-		(*ScheduleImpairRequest)(nil),           // 164: daemon.ScheduleImpairRequest
-		(*ImpairStatusRequest)(nil),             // 165: daemon.ImpairStatusRequest
-		(*ImpairStatus)(nil),                    // 166: daemon.ImpairStatus
-		(*ConnectionRefusal)(nil),               // 167: daemon.ConnectionRefusal
-		(*MatchRouteRequest)(nil),               // 168: daemon.MatchRouteRequest
-		(*MatchRouteNotEvaluated)(nil),          // 169: daemon.MatchRouteNotEvaluated
-		(*MatchRouteResponse)(nil),              // 170: daemon.MatchRouteResponse
-		(*NetBirdStatusRequest)(nil),            // 171: daemon.NetBirdStatusRequest
-		(*NetBirdEndpointStatus)(nil),           // 172: daemon.NetBirdEndpointStatus
-		(*NetBirdPeer)(nil),                     // 173: daemon.NetBirdPeer
-		(*NetBirdExitNodeSelection)(nil),        // 174: daemon.NetBirdExitNodeSelection
-		(*NetBirdExitNodeStatus)(nil),           // 175: daemon.NetBirdExitNodeStatus
-		(*NetBirdActiveExitNode)(nil),           // 176: daemon.NetBirdActiveExitNode
-		(*NetBirdNetwork)(nil),                  // 177: daemon.NetBirdNetwork
-		(*NetBirdNetworkRoute)(nil),             // 178: daemon.NetBirdNetworkRoute
-		(*NetBirdPingRequest)(nil),              // 179: daemon.NetBirdPingRequest
-		(*NetBirdPingResponse)(nil),             // 180: daemon.NetBirdPingResponse
-		(*SetNetBirdExitNodeRequest)(nil),       // 181: daemon.SetNetBirdExitNodeRequest
-		(*SetNetBirdNetworksRequest)(nil),       // 182: daemon.SetNetBirdNetworksRequest
-		(*NetBirdLoginRequest)(nil),             // 183: daemon.NetBirdLoginRequest
-		(*NetBirdLogoutRequest)(nil),            // 184: daemon.NetBirdLogoutRequest
-		(*Log_Message)(nil),                     // 185: daemon.Log.Message
-		nil,                                     // 186: daemon.VPNAuthFormResponse.ValuesEntry
-		(*emptypb.Empty)(nil),                   // 187: google.protobuf.Empty
-	}
-)
-
+var file_daemon_started_service_proto_enumTypes = make([]protoimpl.EnumInfo, 9)
+var file_daemon_started_service_proto_msgTypes = make([]protoimpl.MessageInfo, 178)
+var file_daemon_started_service_proto_goTypes = []any{
+	(LogLevel)(0),                           // 0: daemon.LogLevel
+	(ConnectionEventType)(0),                // 1: daemon.ConnectionEventType
+	(USBDeviceState)(0),                     // 2: daemon.USBDeviceState
+	(USBBackend)(0),                         // 3: daemon.USBBackend
+	(ConnectionTestDepth)(0),                // 4: daemon.ConnectionTestDepth
+	(ConnectionTestStageResult)(0),          // 5: daemon.ConnectionTestStageResult
+	(ConnectionTestFindingLevel)(0),         // 6: daemon.ConnectionTestFindingLevel
+	(TailscalePeerPath)(0),                  // 7: daemon.TailscalePeerPath
+	(ServiceStatus_Type)(0),                 // 8: daemon.ServiceStatus.Type
+	(*Version)(nil),                         // 9: daemon.Version
+	(*ServiceStatus)(nil),                   // 10: daemon.ServiceStatus
+	(*SubscribeStatusRequest)(nil),          // 11: daemon.SubscribeStatusRequest
+	(*Log)(nil),                             // 12: daemon.Log
+	(*DefaultLogLevel)(nil),                 // 13: daemon.DefaultLogLevel
+	(*Status)(nil),                          // 14: daemon.Status
+	(*Groups)(nil),                          // 15: daemon.Groups
+	(*Group)(nil),                           // 16: daemon.Group
+	(*GroupItem)(nil),                       // 17: daemon.GroupItem
+	(*URLTestRequest)(nil),                  // 18: daemon.URLTestRequest
+	(*SelectOutboundRequest)(nil),           // 19: daemon.SelectOutboundRequest
+	(*SetGroupExpandRequest)(nil),           // 20: daemon.SetGroupExpandRequest
+	(*ClashMode)(nil),                       // 21: daemon.ClashMode
+	(*ClashModeStatus)(nil),                 // 22: daemon.ClashModeStatus
+	(*SubscribeConnectionsRequest)(nil),     // 23: daemon.SubscribeConnectionsRequest
+	(*ConnectionEvent)(nil),                 // 24: daemon.ConnectionEvent
+	(*ConnectionEvents)(nil),                // 25: daemon.ConnectionEvents
+	(*Connection)(nil),                      // 26: daemon.Connection
+	(*ProcessInfo)(nil),                     // 27: daemon.ProcessInfo
+	(*CloseConnectionRequest)(nil),          // 28: daemon.CloseConnectionRequest
+	(*DeprecatedWarnings)(nil),              // 29: daemon.DeprecatedWarnings
+	(*DeprecatedWarning)(nil),               // 30: daemon.DeprecatedWarning
+	(*StartedAt)(nil),                       // 31: daemon.StartedAt
+	(*OutboundList)(nil),                    // 32: daemon.OutboundList
+	(*NetworkQualityTestRequest)(nil),       // 33: daemon.NetworkQualityTestRequest
+	(*NetworkQualityTestProgress)(nil),      // 34: daemon.NetworkQualityTestProgress
+	(*STUNTestRequest)(nil),                 // 35: daemon.STUNTestRequest
+	(*STUNTestProgress)(nil),                // 36: daemon.STUNTestProgress
+	(*TailscaleStatusUpdate)(nil),           // 37: daemon.TailscaleStatusUpdate
+	(*TailscaleEndpointStatus)(nil),         // 38: daemon.TailscaleEndpointStatus
+	(*TailscaleUserGroup)(nil),              // 39: daemon.TailscaleUserGroup
+	(*TailscalePeer)(nil),                   // 40: daemon.TailscalePeer
+	(*TailscalePingRequest)(nil),            // 41: daemon.TailscalePingRequest
+	(*TailscalePingResponse)(nil),           // 42: daemon.TailscalePingResponse
+	(*SetTailscaleExitNodeRequest)(nil),     // 43: daemon.SetTailscaleExitNodeRequest
+	(*TailscaleLogoutRequest)(nil),          // 44: daemon.TailscaleLogoutRequest
+	(*TailscaleReauthenticateRequest)(nil),  // 45: daemon.TailscaleReauthenticateRequest
+	(*TailscaleCertificateRequest)(nil),     // 46: daemon.TailscaleCertificateRequest
+	(*TailscaleCertificate)(nil),            // 47: daemon.TailscaleCertificate
+	(*TailscaleSSHClientMessage)(nil),       // 48: daemon.TailscaleSSHClientMessage
+	(*TailscaleSSHStart)(nil),               // 49: daemon.TailscaleSSHStart
+	(*TailscaleSSHInput)(nil),               // 50: daemon.TailscaleSSHInput
+	(*TailscaleSSHResize)(nil),              // 51: daemon.TailscaleSSHResize
+	(*TailscaleSSHServerMessage)(nil),       // 52: daemon.TailscaleSSHServerMessage
+	(*TailscaleSSHAuthBanner)(nil),          // 53: daemon.TailscaleSSHAuthBanner
+	(*TailscaleSSHReady)(nil),               // 54: daemon.TailscaleSSHReady
+	(*TailscaleSSHOutput)(nil),              // 55: daemon.TailscaleSSHOutput
+	(*TailscaleSSHExit)(nil),                // 56: daemon.TailscaleSSHExit
+	(*TailscaleSSHError)(nil),               // 57: daemon.TailscaleSSHError
+	(*SubscribeTaildropInboxRequest)(nil),   // 58: daemon.SubscribeTaildropInboxRequest
+	(*MarkTaildropInboxReadRequest)(nil),    // 59: daemon.MarkTaildropInboxReadRequest
+	(*TaildropInbox)(nil),                   // 60: daemon.TaildropInbox
+	(*TaildropFile)(nil),                    // 61: daemon.TaildropFile
+	(*TaildropReceivingFile)(nil),           // 62: daemon.TaildropReceivingFile
+	(*TaildropSendClientMessage)(nil),       // 63: daemon.TaildropSendClientMessage
+	(*TaildropSendStart)(nil),               // 64: daemon.TaildropSendStart
+	(*TaildropOutgoingFile)(nil),            // 65: daemon.TaildropOutgoingFile
+	(*TaildropFileChunk)(nil),               // 66: daemon.TaildropFileChunk
+	(*TaildropFileDone)(nil),                // 67: daemon.TaildropFileDone
+	(*TaildropSendServerMessage)(nil),       // 68: daemon.TaildropSendServerMessage
+	(*TaildropSendProgress)(nil),            // 69: daemon.TaildropSendProgress
+	(*DownloadTaildropFileRequest)(nil),     // 70: daemon.DownloadTaildropFileRequest
+	(*DownloadTaildropFileChunk)(nil),       // 71: daemon.DownloadTaildropFileChunk
+	(*DeleteTaildropFileRequest)(nil),       // 72: daemon.DeleteTaildropFileRequest
+	(*CancelTaildropReceivingRequest)(nil),  // 73: daemon.CancelTaildropReceivingRequest
+	(*USBProviderMessage)(nil),              // 74: daemon.USBProviderMessage
+	(*USBServerMessage)(nil),                // 75: daemon.USBServerMessage
+	(*USBDeviceDescriptor)(nil),             // 76: daemon.USBDeviceDescriptor
+	(*USBDeviceAttach)(nil),                 // 77: daemon.USBDeviceAttach
+	(*USBInterface)(nil),                    // 78: daemon.USBInterface
+	(*USBDeviceDetach)(nil),                 // 79: daemon.USBDeviceDetach
+	(*USBDeviceReady)(nil),                  // 80: daemon.USBDeviceReady
+	(*USBURBRequest)(nil),                   // 81: daemon.USBURBRequest
+	(*USBURBResponse)(nil),                  // 82: daemon.USBURBResponse
+	(*USBIsoPacket)(nil),                    // 83: daemon.USBIsoPacket
+	(*USBEndpointAbort)(nil),                // 84: daemon.USBEndpointAbort
+	(*USBError)(nil),                        // 85: daemon.USBError
+	(*USBIPServerStatusUpdate)(nil),         // 86: daemon.USBIPServerStatusUpdate
+	(*USBIPServerStatus)(nil),               // 87: daemon.USBIPServerStatus
+	(*USBSharedDevice)(nil),                 // 88: daemon.USBSharedDevice
+	(*OpenConnectStatusUpdate)(nil),         // 89: daemon.OpenConnectStatusUpdate
+	(*OpenConnectEndpointStatus)(nil),       // 90: daemon.OpenConnectEndpointStatus
+	(*OpenConnectTunnelInfo)(nil),           // 91: daemon.OpenConnectTunnelInfo
+	(*OpenConnectAuthChallenge)(nil),        // 92: daemon.OpenConnectAuthChallenge
+	(*OpenConnectBrowserRequest)(nil),       // 93: daemon.OpenConnectBrowserRequest
+	(*OpenVPNStatusUpdate)(nil),             // 94: daemon.OpenVPNStatusUpdate
+	(*OpenVPNEndpointStatus)(nil),           // 95: daemon.OpenVPNEndpointStatus
+	(*OpenVPNTunnelInfo)(nil),               // 96: daemon.OpenVPNTunnelInfo
+	(*OpenVPNChallenge)(nil),                // 97: daemon.OpenVPNChallenge
+	(*OpenVPNChallengeSubmission)(nil),      // 98: daemon.OpenVPNChallengeSubmission
+	(*VPNStatusUpdate)(nil),                 // 99: daemon.VPNStatusUpdate
+	(*VPNEndpointStatus)(nil),               // 100: daemon.VPNEndpointStatus
+	(*VPNTunnelInfo)(nil),                   // 101: daemon.VPNTunnelInfo
+	(*VPNAuthChallenge)(nil),                // 102: daemon.VPNAuthChallenge
+	(*VPNDeviceCode)(nil),                   // 103: daemon.VPNDeviceCode
+	(*VPNAuthForm)(nil),                     // 104: daemon.VPNAuthForm
+	(*VPNAuthFormField)(nil),                // 105: daemon.VPNAuthFormField
+	(*VPNAuthFormChoice)(nil),               // 106: daemon.VPNAuthFormChoice
+	(*VPNBrowserRequest)(nil),               // 107: daemon.VPNBrowserRequest
+	(*VPNBrowserCallback)(nil),              // 108: daemon.VPNBrowserCallback
+	(*VPNBrowserCookies)(nil),               // 109: daemon.VPNBrowserCookies
+	(*VPNBrowserHeaders)(nil),               // 110: daemon.VPNBrowserHeaders
+	(*VPNBrowserCookie)(nil),                // 111: daemon.VPNBrowserCookie
+	(*VPNBrowserHeader)(nil),                // 112: daemon.VPNBrowserHeader
+	(*VPNAuthFormResponse)(nil),             // 113: daemon.VPNAuthFormResponse
+	(*VPNBrowserResult)(nil),                // 114: daemon.VPNBrowserResult
+	(*VPNAuthResponseSubmission)(nil),       // 115: daemon.VPNAuthResponseSubmission
+	(*VPNAuthChallengeCancel)(nil),          // 116: daemon.VPNAuthChallengeCancel
+	(*NotificationEvent)(nil),               // 117: daemon.NotificationEvent
+	(*Notification)(nil),                    // 118: daemon.Notification
+	(*NotificationCancel)(nil),              // 119: daemon.NotificationCancel
+	(*URLTestOutboundRequest)(nil),          // 120: daemon.URLTestOutboundRequest
+	(*URLTestOutboundResponse)(nil),         // 121: daemon.URLTestOutboundResponse
+	(*HttpHeaderPair)(nil),                  // 122: daemon.HttpHeaderPair
+	(*GetURLViaOutboundRequest)(nil),        // 123: daemon.GetURLViaOutboundRequest
+	(*GetURLViaOutboundResponse)(nil),       // 124: daemon.GetURLViaOutboundResponse
+	(*GetURLRedirect)(nil),                  // 125: daemon.GetURLRedirect
+	(*ConnectionTestSource)(nil),            // 126: daemon.ConnectionTestSource
+	(*ConnectionTestRequest)(nil),           // 127: daemon.ConnectionTestRequest
+	(*ConnectionTestAttr)(nil),              // 128: daemon.ConnectionTestAttr
+	(*ConnectionTestStage)(nil),             // 129: daemon.ConnectionTestStage
+	(*ConnectionTestFinding)(nil),           // 130: daemon.ConnectionTestFinding
+	(*ConnectionTestResult)(nil),            // 131: daemon.ConnectionTestResult
+	(*ConnectionTestProgress)(nil),          // 132: daemon.ConnectionTestProgress
+	(*Rule)(nil),                            // 133: daemon.Rule
+	(*RuleList)(nil),                        // 134: daemon.RuleList
+	(*SubscribeDNSQueriesRequest)(nil),      // 135: daemon.SubscribeDNSQueriesRequest
+	(*DnsQueryEvent)(nil),                   // 136: daemon.DnsQueryEvent
+	(*DnsGroupAttempt)(nil),                 // 137: daemon.DnsGroupAttempt
+	(*DnsAnswer)(nil),                       // 138: daemon.DnsAnswer
+	(*GetPoolRequest)(nil),                  // 139: daemon.GetPoolRequest
+	(*GetGroupRequest)(nil),                 // 140: daemon.GetGroupRequest
+	(*PoolSlot)(nil),                        // 141: daemon.PoolSlot
+	(*PoolList)(nil),                        // 142: daemon.PoolList
+	(*DnsGroupMember)(nil),                  // 143: daemon.DnsGroupMember
+	(*DnsGroupState)(nil),                   // 144: daemon.DnsGroupState
+	(*DnsGroupList)(nil),                    // 145: daemon.DnsGroupList
+	(*RunningConfig)(nil),                   // 146: daemon.RunningConfig
+	(*GetOutboundConfigRequest)(nil),        // 147: daemon.GetOutboundConfigRequest
+	(*OutboundConfig)(nil),                  // 148: daemon.OutboundConfig
+	(*GetChainStatusRequest)(nil),           // 149: daemon.GetChainStatusRequest
+	(*ChainPosition)(nil),                   // 150: daemon.ChainPosition
+	(*ChainState)(nil),                      // 151: daemon.ChainState
+	(*SetChainPositionEnabledRequest)(nil),  // 152: daemon.SetChainPositionEnabledRequest
+	(*SetChainPositionEnabledResponse)(nil), // 153: daemon.SetChainPositionEnabledResponse
+	(*SetEndpointEnabledRequest)(nil),       // 154: daemon.SetEndpointEnabledRequest
+	(*SetEndpointEnabledResponse)(nil),      // 155: daemon.SetEndpointEnabledResponse
+	(*TailscaleLoginRequest)(nil),           // 156: daemon.TailscaleLoginRequest
+	(*PeerStatus)(nil),                      // 157: daemon.PeerStatus
+	(*WireGuardStatusRequest)(nil),          // 158: daemon.WireGuardStatusRequest
+	(*WireGuardEndpointStatus)(nil),         // 159: daemon.WireGuardEndpointStatus
+	(*MasqueStatusRequest)(nil),             // 160: daemon.MasqueStatusRequest
+	(*MasqueEndpointStatus)(nil),            // 161: daemon.MasqueEndpointStatus
+	(*TailscaleStatusRequest)(nil),          // 162: daemon.TailscaleStatusRequest
+	(*SetImpairRequest)(nil),                // 163: daemon.SetImpairRequest
+	(*ScheduleImpairRequest)(nil),           // 164: daemon.ScheduleImpairRequest
+	(*ImpairStatusRequest)(nil),             // 165: daemon.ImpairStatusRequest
+	(*ImpairStatus)(nil),                    // 166: daemon.ImpairStatus
+	(*ConnectionRefusal)(nil),               // 167: daemon.ConnectionRefusal
+	(*MatchRouteRequest)(nil),               // 168: daemon.MatchRouteRequest
+	(*MatchRouteNotEvaluated)(nil),          // 169: daemon.MatchRouteNotEvaluated
+	(*MatchRouteResponse)(nil),              // 170: daemon.MatchRouteResponse
+	(*NetBirdStatusRequest)(nil),            // 171: daemon.NetBirdStatusRequest
+	(*NetBirdEndpointStatus)(nil),           // 172: daemon.NetBirdEndpointStatus
+	(*NetBirdPeer)(nil),                     // 173: daemon.NetBirdPeer
+	(*NetBirdExitNodeSelection)(nil),        // 174: daemon.NetBirdExitNodeSelection
+	(*NetBirdExitNodeStatus)(nil),           // 175: daemon.NetBirdExitNodeStatus
+	(*NetBirdActiveExitNode)(nil),           // 176: daemon.NetBirdActiveExitNode
+	(*NetBirdNetwork)(nil),                  // 177: daemon.NetBirdNetwork
+	(*NetBirdNetworkRoute)(nil),             // 178: daemon.NetBirdNetworkRoute
+	(*NetBirdPingRequest)(nil),              // 179: daemon.NetBirdPingRequest
+	(*NetBirdPingResponse)(nil),             // 180: daemon.NetBirdPingResponse
+	(*SetNetBirdExitNodeRequest)(nil),       // 181: daemon.SetNetBirdExitNodeRequest
+	(*SetNetBirdNetworksRequest)(nil),       // 182: daemon.SetNetBirdNetworksRequest
+	(*NetBirdLoginRequest)(nil),             // 183: daemon.NetBirdLoginRequest
+	(*NetBirdLogoutRequest)(nil),            // 184: daemon.NetBirdLogoutRequest
+	(*Log_Message)(nil),                     // 185: daemon.Log.Message
+	nil,                                     // 186: daemon.VPNAuthFormResponse.ValuesEntry
+	(*emptypb.Empty)(nil),                   // 187: google.protobuf.Empty
+}
 var file_daemon_started_service_proto_depIdxs = []int32{
 	8,   // 0: daemon.ServiceStatus.status:type_name -> daemon.ServiceStatus.Type
 	185, // 1: daemon.Log.messages:type_name -> daemon.Log.Message

@@ -1003,11 +1003,12 @@
               "min": 2147483648,
               "action": "drop_node",
               "code": "xhttp_session_id_space",
+              "raised_code": "xhttp_session_length_raised",
               "core_rejects": true
             },
             "desc_en": "Length range of the session id.",
             "desc_ru": "Диапазон длины идентификатора сессии.",
-            "impl": "«N» или «N-M»; граница не больше 1024 (контракт 1.1.299); нижняя граница > 0, алфавит ASCII и len(table)^min ≥ 2^31, иначе ядро отвергает весь конфиг (transport/v2rayxhttp/meta.go resolveSessionID) — правило id_space. Парное с session_table."
+            "impl": "«N» или «N-M»; граница не больше 1024 (контракт 1.1.299); нижняя граница > 0, алфавит ASCII и len(table)^min ≥ 2^31, иначе ядро отвергает весь конфиг (transport/v2rayxhttp/meta.go resolveSessionID) — правило id_space. Xray (infra/conf/transport_method.go roomSize) складывает все длины диапазона и принимает «4-8» у Base62: нижняя граница поднимается до первой длины, которой ядру хватает (контракт 1.1.305). Парное с session_table."
           },
           "uplink_data_placement": {
             "type": "enum",

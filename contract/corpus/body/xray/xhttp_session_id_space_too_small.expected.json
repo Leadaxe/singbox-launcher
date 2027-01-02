@@ -5,6 +5,12 @@
       "index": 0,
       "reason": "emit_error",
       "ref": "proxy"
+    },
+    {
+      "code": "xhttp_session_id_space",
+      "index": 2,
+      "reason": "emit_error",
+      "ref": "proxy"
     }
   ],
   "meta": {

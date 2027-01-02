@@ -342,6 +342,7 @@ func TestParseTaggedForm(t *testing.T) {
 		{"+0300 2026-12-25 20:00:00 FATAL create service: outbound[a]: bad", []string{"a"}, "a", "bad"},
 		{"WARN[0000] endpoint[good]: deprecated\nFATAL[0000] endpoint[warp]: " + why, []string{"good", "warp"}, "warp", why},
 		{"endpoint[warp]: handshake_detour goes through the endpoint itself: de -> warp", []string{"warp", "de"}, "warp", "handshake_detour goes through the endpoint itself: de -> warp"},
+		{"endpoint[warp]: handshake.detour goes through the endpoint itself: de -> warp", []string{"warp", "de"}, "warp", "handshake.detour goes through the endpoint itself: de -> warp"},
 		// Тег, похожий на вид отказа.
 		{"FATAL[0000] endpoint[endpoint[a]: b]: " + why, []string{"endpoint[a]: b", "a"}, "endpoint[a]: b", why},
 		{"FATAL[0000] endpoint[outbounds[0]: b]: " + why, []string{"outbounds[0]: b", "first"}, "outbounds[0]: b", why},

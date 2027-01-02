@@ -1,0 +1,12 @@
+{
+  "nodes": {
+    "own": {
+      "detour": "de",
+      "wireguard_dialer": {
+        "detour": "nl"
+      }
+    }
+  },
+  "left_out": [],
+  "report": []
+}

@@ -1,0 +1,27 @@
+{
+  "nodes": {
+    "on": {
+      "detour": "de",
+      "wireguard_dialer": {
+        "detour": "de"
+      },
+      "direct_via_detour": null
+    },
+    "off": {
+      "detour": "de",
+      "wireguard_dialer": null
+    },
+    "alone": {
+      "wireguard_dialer": null
+    },
+    "keeps": {
+      "detour": "de",
+      "wireguard_dialer": {
+        "connect_timeout": "5s",
+        "detour": "de"
+      }
+    }
+  },
+  "left_out": [],
+  "report": []
+}

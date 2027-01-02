@@ -555,21 +555,25 @@
         "conflicts": [
           {
             "with": "tls.certificate",
-            "code": "field_conflict"
+            "code": "field_conflict",
+            "core_rejects": true
           },
           {
             "with": "tls.certificate_path",
-            "code": "field_conflict"
+            "code": "field_conflict",
+            "core_rejects": true
           }
         ],
         "on_invalid": {
           "action": "drop",
-          "code": "type_invalid"
+          "code": "type_invalid",
+          "core_rejects": true
         },
         "forbidden_for": [
           "naive"
         ],
         "code": "tls_field_unsupported_naive",
+        "core_rejects": true,
         "min_core": "1.14.12-lx.65",
         "desc_en": "Fingerprints of the server certificate: SHA-256 of the whole certificate, base64. With a matching fingerprint the certificate is not checked against the trust store.",
         "desc_ru": "Отпечатки сертификата сервера: SHA-256 всего сертификата, base64. Если отпечаток совпал, сертификат по списку доверенных не проверяется.",
@@ -581,24 +585,28 @@
         "conflicts": [
           {
             "with": "tls.certificate",
-            "code": "field_conflict"
+            "code": "field_conflict",
+            "core_rejects": true
           },
           {
             "with": "tls.certificate_path",
-            "code": "field_conflict"
+            "code": "field_conflict",
+            "core_rejects": true
           }
         ],
         "on_invalid": {
           "action": "drop",
-          "code": "type_invalid"
+          "code": "type_invalid",
+          "core_rejects": true
         },
         "forbidden_for": [
           "naive"
         ],
         "code": "tls_field_unsupported_naive",
+        "core_rejects": true,
         "desc_en": "Pinned SHA-256 hashes of the server public key.",
         "desc_ru": "Закреплённые SHA-256 отпечатки публичного ключа сервера.",
-        "impl": "[]byte в base64. Конфликт с certificate/certificate_path — «certificate_public_key_sha256 is conflict with certificate or certificate_path»; в конфликте снимаются ПИНЫ, сертификат/путь остаются (SPEC 131 W2c, дух LxBox #140: сертификат пользователя не терять — для самоподписанного сервера нужен CA, пин без CA его не откроет). У naive молча игнорируется (в структуру cronet не попадает)."
+        "impl": "[]byte в base64. Конфликт с certificate/certificate_path — «certificate_public_key_sha256 is conflict with certificate or certificate_path»; в конфликте снимаются ПИНЫ, сертификат/путь остаются (SPEC 131 W2c, дух LxBox #140: сертификат пользователя не терять — для самоподписанного сервера нужен CA, пин без CA его не откроет). У naive отказ всего конфига с ядер 1.14.13-lx.66 и 1.15.0-lx.1-rc.19 («certificate_public_key_sha256 is not supported on naive outbound»), до них молча игнорировалось; certificate_sha256 ядро у naive отвергает с появления ключа. Контракт 1.1.309: оба отпечатка снимаются и у авторского тела (core_rejects)."
       },
       "client_certificate": {
         "type": "listable_string",

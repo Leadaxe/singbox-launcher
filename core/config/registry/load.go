@@ -196,6 +196,7 @@ func resolveSection(scheme string, sec *section, subs map[string]*section) (*Bod
 		Form:              sec.Form,
 		ExitCapableWhen:   sec.ExitCapableWhen,
 		Successor:         sec.Successor,
+		KeyBlocks:         sec.KeyBlocks,
 	}
 	markWildcards(sec.Fields)
 	for _, name := range sec.Order {

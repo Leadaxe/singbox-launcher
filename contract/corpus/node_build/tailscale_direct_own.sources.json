@@ -1,0 +1,44 @@
+{
+  "_": "Свой wireguard_dialer.detour в теле главнее поля записи.",
+  "core": "1.15.0-lx.1-rc.18",
+  "sources": [
+    {
+      "kind": "server",
+      "tag": "own",
+      "enabled": true,
+      "body": {
+        "type": "tailscale",
+        "hostname": "own",
+        "wireguard_dialer": {
+          "detour": "nl"
+        }
+      },
+      "direct_via_detour": true,
+      "detour": {
+        "tag": "de"
+      }
+    },
+    {
+      "kind": "server",
+      "tag": "de",
+      "enabled": true,
+      "body": {
+        "type": "trojan",
+        "server": "example-1.com",
+        "server_port": 443,
+        "password": "testpass123"
+      }
+    },
+    {
+      "kind": "server",
+      "tag": "nl",
+      "enabled": true,
+      "body": {
+        "type": "trojan",
+        "server": "example-2.com",
+        "server_port": 443,
+        "password": "testpass123"
+      }
+    }
+  ]
+}

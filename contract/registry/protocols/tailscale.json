@@ -33,7 +33,7 @@
   "body": {
     "core": "1.14.3-lx.17",
     "off_in_subscription": true,
-    "order": ["state_directory", "auth_key", "control_url", "ephemeral", "hostname", "accept_routes", "exit_node", "exit_node_allow_lan_access", "advertise_routes", "advertise_exit_node", "advertise_tags", "listen_port", "relay_server_port", "relay_server_static_endpoints", "system_interface", "system_interface_name", "system_interface_mtu", "udp_timeout", "ssh_server", "taildrop_directory", "disable_taildrop", "__dialer"],
+    "order": ["state_directory", "auth_key", "control_url", "ephemeral", "hostname", "accept_routes", "exit_node", "exit_node_allow_lan_access", "advertise_routes", "advertise_exit_node", "advertise_tags", "listen_port", "relay_server_port", "relay_server_static_endpoints", "derp_dialer", "wireguard_dialer", "system_interface", "system_interface_name", "system_interface_mtu", "udp_timeout", "ssh_server", "taildrop_directory", "disable_taildrop", "__dialer"],
     "fields": {
       "state_directory": {
         "type": "string",
@@ -148,17 +148,16 @@
       },
       "relay_server_port": {
         "type": "uint16",
-        "format": "port",
-        "min": 1,
+        "min": 0,
         "max": 65535,
         "on_invalid": {
           "action": "drop",
           "code": "type_invalid"
         },
         "tristate": true,
-        "desc_en": "Port of the built-in relay server.",
-        "desc_ru": "Порт встроенного relay-сервера.",
-        "impl": "*uint16 — отсутствие ключа отличается от нуля."
+        "desc_en": "Port of the built-in relay server; 0 picks a random free port.",
+        "desc_ru": "Порт встроенного relay-сервера; 0 — случайный свободный.",
+        "impl": "*uint16: ключа нет — ретранслятор выключен, 0 — случайный порт (ipn/prefs.go RelayServerPort). Для связей 0 — заданное значение (tristate)."
       },
       "relay_server_static_endpoints": {
         "type": "string_array",
@@ -196,6 +195,84 @@
         "desc_en": "Idle timeout of a UDP session.",
         "desc_ru": "Таймаут простоя сессии UDP.",
         "impl": "UDPTimeoutCompat; дефолт C.UDPTimeout."
+      },
+      "derp_dialer": {
+        "type": "object",
+        "min_core": "1.15.0-lx.1-rc.12",
+        "own_only": {
+          "code": "field_own_server_only"
+        },
+        "order": [
+          "detour",
+          "*"
+        ],
+        "fields": {
+          "detour": {
+            "type": "string",
+            "core_rejects": true,
+            "requires": [
+              {
+                "path": "derp_region",
+                "unless_set": [
+                  "derp_servers"
+                ],
+                "code": "tailscale_derp_detour_region_missing",
+                "core_rejects": true
+              }
+            ],
+            "desc_en": "Server that carries the relay (DERP) instead of the detour of the node. Needs derp_region or derp_servers.",
+            "desc_ru": "Сервер, который несёт ретранслятор (DERP) вместо detour узла. Нужен derp_region или derp_servers.",
+            "impl": "Ядро: «`derp_dialer.detour` requires `derp_region` or `derp_servers`» (protocol/tailscale/endpoint.go). Тег в собранном конфиге; цели нет — ключ снимает проверка графа сборки."
+          },
+          "*": {
+            "desc_en": "Other dialer fields, passed to the core as written.",
+            "desc_ru": "Остальные поля dialer, уходят в ядро как записаны.",
+            "impl": "option/outbound.go DialerOptions ядра 1.15."
+          }
+        },
+        "desc_en": "How to reach the relay (DERP). Without it the relay goes through the detour of the node.",
+        "desc_ru": "Как идти к ретранслятору (DERP). Без ключа он идёт через detour узла.",
+        "impl": "*DialerOptions, с 1.15.0-lx.1-rc.12. В форме поля нет, только JSON (решение владельца 02.01.2027)."
+      },
+      "wireguard_dialer": {
+        "type": "object",
+        "min_core": "1.15.0-lx.1-rc.12",
+        "own_only": {
+          "code": "field_own_server_only"
+        },
+        "order": [
+          "detour",
+          "*"
+        ],
+        "fields": {
+          "detour": {
+            "type": "string",
+            "core_rejects": true,
+            "conflicts": [
+              {
+                "with": "listen_port",
+                "code": "tailscale_direct_detour_listen_conflict",
+                "core_rejects": true
+              },
+              {
+                "with": "relay_server_port",
+                "code": "tailscale_direct_detour_listen_conflict",
+                "core_rejects": true
+              }
+            ],
+            "desc_en": "Server that carries the direct connections between devices. Not together with listen_port or relay_server_port.",
+            "desc_ru": "Сервер, который несёт прямые соединения между устройствами. Не вместе с listen_port и relay_server_port.",
+            "impl": "Ядро: «`wireguard_dialer.detour` conflicts with `listen_port`» и то же с `relay_server_port` (protocol/tailscale/endpoint.go). По полю записи direct_via_detour ключ пишет сборка — тег detour узла (docs/BACKUP.md)."
+          },
+          "*": {
+            "desc_en": "Other dialer fields, passed to the core as written.",
+            "desc_ru": "Остальные поля dialer, уходят в ядро как записаны.",
+            "impl": "option/outbound.go DialerOptions ядра 1.15."
+          }
+        },
+        "desc_en": "How to send the direct connections between devices. Without it they bypass the detour of the node.",
+        "desc_ru": "Как вести прямые соединения между устройствами. Без ключа они идут мимо detour узла.",
+        "impl": "*DialerOptions, с 1.15.0-lx.1-rc.12."
       },
       "ssh_server": {
         "type": "object",

@@ -1,11 +1,19 @@
 {
-  "_comment": "Single source of truth for WARP/MASQUE endpoint & SNI pools. Copied verbatim from LxBox app/assets/warp_endpoints.json — keep in sync with that file (git diff shows drift). Endpoint = prefix + rand(1..10) + ':' + pick(ports). masque_sni_pool — international names in the order they are offered, Cloudflare last; masque_sni_by_country — local names that go before them, the country is told by the time zone of the computer (IANA names, on Windows its own), without — international names left out there. The quick start tries sni_first, then sni_of_country names of the country, then sni_next, all at host:port, then the rest at random. 8.x anycast blocks were dropped upstream (dead / DPI-cut on LTE); solid blocks 162.159.192/195 + 188.114.96-98 remain. quick_start/masque_* — WARP quick start (SPEC 191), from LxBox wireguard.quick_start / masque.quick_start / masque.h3 / masque.h2. wireguard_hosts — the list Server of a WARP server, the first one is recommended, wireguard_hosts_by_country — another order for a country; wireguard_ports — the main ports, the rest of ports are the fallback ones; masque_h3_only_hosts — masque_h3_hosts that do not answer HTTP/2. nat64 — LxBox nat64 as is: gateways in the order they are tried, server — IPv4 behind a gateway, ports — the ones checked through gateways.",
-  "prefixes": [
-    "162.159.192.",
-    "162.159.195.",
-    "188.114.96.",
-    "188.114.97.",
-    "188.114.98."
+  "_comment": "Single source of truth for WARP/MASQUE endpoint & SNI pools. Copied verbatim from LxBox app/assets/warp_endpoints.json — keep in sync with that file (git diff shows drift). Endpoint = an address .1-.10 of a /24 of wireguard_blocks + ':' + pick(ports); the IPv6 blocks are only in the list, not for the random choice and the quick start. masque_sni_pool — international names in the order they are offered, Cloudflare last; masque_sni_by_country — local names that go before them, the country is told by the time zone of the computer (IANA names, on Windows its own), without — international names left out there. The quick start tries sni_first, then sni_of_country names of the country, then sni_next, all at host:port, then the rest at random. wireguard_blocks — the 8.x blocks work: measured in 10.2026 (wired and LTE) and in 01.2027; zero_trust — the network (WireGuard) and the address (MASQUE) of the Zero Trust client in the documentation of Cloudflare, last in the list and not for the random choice and the quick start: an ordinary registration does not open over MASQUE there and hardly answers over WireGuard. quick_start/masque_* — WARP quick start (SPEC 191), from LxBox wireguard.quick_start / masque.quick_start / masque.h3 / masque.h2. wireguard_hosts — the list Server of a WARP server, the first one is recommended, wireguard_hosts_by_country — another order for a country; wireguard_ports — the main ports, the rest of ports are the fallback ones; masque_v6_hosts — only in the list, not for the random choice and the quick start; masque_h3_only_hosts — the ones of masque_h3_hosts and masque_v6_hosts without HTTP/2, all other addresses of masque_h2_prefixes have only HTTP/2 (checked from Russia, the Netherlands and Israel, 01.2027); masque_reliable_ports — the ones of masque_ports marked in the list, the first is the most reliable; over HTTP/3 the others do not open on every network, so the random choice takes them only for HTTP/2. nat64 — LxBox nat64 as is: gateways in the order they are tried, server — IPv4 behind a gateway, ports — the ones checked through gateways.",
+  "wireguard_blocks": [
+    "162.159.192.0/24",
+    "162.159.195.0/24",
+    "188.114.96.0/22",
+    "8.6.112.0/24",
+    "8.34.70.0/24",
+    "8.34.146.0/24",
+    "8.35.211.0/24",
+    "8.39.125.0/24",
+    "8.39.204.0/24",
+    "8.39.214.0/24",
+    "8.47.69.0/24",
+    "2606:4700:d0::/64",
+    "2606:4700:d1::/64"
   ],
   "ports": [
     500,
@@ -194,26 +202,24 @@
   ],
   "masque_ports": [
     443,
+    8443,
     500,
     1701,
     4500,
     4443,
-    8443,
     8095
   ],
   "wireguard_hosts": [
     "engage.cloudflareclient.com",
     "162.159.192.1",
     "188.114.96.1",
-    "162.159.192.192",
-    "162.159.193.1"
+    "162.159.192.192"
   ],
   "wireguard_hosts_by_country": {
     "ru": [
       "162.159.192.1",
       "188.114.96.1",
       "162.159.192.192",
-      "162.159.193.1",
       "engage.cloudflareclient.com"
     ]
   },
@@ -223,10 +229,23 @@
     1701,
     4500
   ],
+  "masque_reliable_ports": [
+    443,
+    8443
+  ],
+  "masque_v6_hosts": [
+    "2606:4700:103::2",
+    "2606:4700:103::1"
+  ],
   "masque_h3_only_hosts": [
     "162.159.198.1",
-    "162.159.199.1"
+    "162.159.199.1",
+    "2606:4700:103::1"
   ],
+  "zero_trust": {
+    "wireguard": "162.159.193.0/24",
+    "masque": "162.159.197.2"
+  },
   "nat64": {
     "wireguard": {
       "server": "162.159.192.1",
@@ -241,11 +260,11 @@
       "server": "162.159.198.2",
       "ports": [
         443,
+        8443,
         500,
         1701,
         4500,
         4443,
-        8443,
         8095
       ]
     },
@@ -268,8 +287,7 @@
       {
         "name": "Chicago",
         "country": "US",
-        "prefix": "2602:fc59:11:64::",
-        "slow": true
+        "prefix": "2602:fc59:11:64::"
       }
     ]
   }

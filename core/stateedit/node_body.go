@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"singbox-launcher/core/config"
+	"singbox-launcher/core/config/nodeflow"
 	"singbox-launcher/core/config/registry"
 	"singbox-launcher/core/config/subscription"
 	"singbox-launcher/core/state"
@@ -230,14 +231,17 @@ func mergeNodeBody(node *state.Node, p BodyPatch, own bool) (removed []string, e
 	if err := json.Unmarshal(p.Body, &patch); err != nil || patch == nil {
 		return nil, fieldErr(BodyField, "body must be an object with the fields to change, null removes a field%s", kept)
 	}
+	ob, err := NodeBodyMap(node.Body)
+	if err != nil {
+		return nil, err
+	}
+	// Блок handshake ядра — те же настройки, что плоские (контракт 1.1.308).
+	nodeflow.UnfoldKeyBlocks(ob)
+	patch = nodeflow.UnfoldedKeyBlocksOf(bodyType(node.Body), patch)
 	for _, name := range []string{"tag", "detour", "handshake_detour"} {
 		if _, has := patch[name]; has {
 			return nil, fieldErr(BodyField+"."+name, "%s is not a part of the body: send it as a field of its own, without body%s", name, kept)
 		}
-	}
-	ob, err := NodeBodyMap(node.Body)
-	if err != nil {
-		return nil, err
 	}
 	reg, err := registry.Get()
 	if err != nil {

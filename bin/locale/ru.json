@@ -3942,8 +3942,8 @@
   "%s is invalid": {
     "value": "%s: недопустимое значение"
   },
-  "Junk datagrams go out before the handshake, and the first one is disguised as traffic to the domain above. Packet padding (s1-s4) and magic headers (h1-h4) stay at the WireGuard defaults — any other value there and the server stops recognising the handshake. Not available with a detour: a node dialled through another outbound does not raise its own transport.": {
-    "value": "Перед рукопожатием уходят мусорные датаграммы, а первая маскируется под трафик к домену выше. Набивка пакетов (s1–s4) и magic-заголовки (h1–h4) остаются дефолтными для WireGuard: любое другое значение — и сервер перестаёт узнавать рукопожатие. С detour недоступно: узел, ходящий через чужой outbound, своего транспорта не поднимает."
+  "Junk datagrams go out before the handshake, and the first one is disguised as traffic to the domain below. Packet padding (s1-s4) and magic headers (h1-h4) stay at the WireGuard defaults — any other value there and the server stops recognising the handshake. Not available with a detour: a node dialled through another outbound does not raise its own transport.": {
+    "value": "Перед рукопожатием уходят мусорные датаграммы, а первая маскируется под трафик к домену ниже. Набивка пакетов (s1–s4) и magic-заголовки (h1–h4) остаются дефолтными для WireGuard: любое другое значение — и сервер перестаёт узнавать рукопожатие. С detour недоступно: узел, ходящий через чужой outbound, своего транспорта не поднимает."
   },
   "This node carries AmneziaWG obfuscation fields, but it dials through a detour — the transport is raised by the detour's outbound, so the fields do nothing here and still travel into the config. Clear the detour to edit or remove them.": {
     "value": "У узла есть поля обфускации AmneziaWG, но он ходит через detour: транспорт поднимает outbound detour'а, поэтому поля здесь ничего не делают, а в конфиг всё равно едут. Снимите detour, чтобы их изменить или убрать."
@@ -9128,6 +9128,36 @@
   "Always": {
     "value": "Всегда"
   },
+  "Auto (h3 → h2)": {
+    "value": "Авто (h3 → h2)"
+  },
+  "HTTP/3 (QUIC)": {
+    "value": "HTTP/3 (QUIC)"
+  },
+  "HTTP/2 (TCP)": {
+    "value": "HTTP/2 (TCP)"
+  },
+  "HTTP/3 first, HTTP/2 if it does not connect.": {
+    "value": "Сначала HTTP/3, не подключилось — HTTP/2."
+  },
+  "Only HTTP/3, over UDP.": {
+    "value": "Только HTTP/3, по UDP."
+  },
+  "Only HTTP/2, over TCP. Try it if UDP is blocked.": {
+    "value": "Только HTTP/2, по TCP. Попробуйте, если сеть блокирует UDP."
+  },
+  "HTTP/2 is not available with a handshake detour: it works only over HTTP/3.": {
+    "value": "HTTP/2 недоступен вместе с Handshake detour: тот работает только по HTTP/3."
+  },
+  "This address works only over HTTP/3.": {
+    "value": "Этот адрес работает только по HTTP/3."
+  },
+  "This address works only over HTTP/2.": {
+    "value": "Этот адрес работает только по HTTP/2."
+  },
+  "Use %s": {
+    "value": "Взять %s"
+  },
   "Needs core %s or newer.": {
     "value": "Нужно ядро %s или новее."
   },
@@ -11871,23 +11901,131 @@
   "Through a NAT64 gateway": {
     "value": "Через шлюз NAT64"
   },
-  "HTTP/3 only": {
-    "value": "только HTTP/3"
-  },
   "HTTP/3 and HTTP/2": {
     "value": "HTTP/3 и HTTP/2"
   },
-  "slower": {
-    "value": "медленнее"
+  "HTTP/3 only": {
+    "value": "только HTTP/3"
+  },
+  "HTTP/2 only": {
+    "value": "только HTTP/2"
+  },
+  "Opening over UDP through %s…": {
+    "value": "Открываем по UDP через %s…"
+  },
+  "Opening through a temporary HTTP/2 tunnel…": {
+    "value": "Открываем через временный туннель HTTP/2…"
+  },
+  "Moving to the direct line…": {
+    "value": "Переходим на прямую линию…"
+  },
+  "Opened through %s over UDP": {
+    "value": "Открыт через %s по UDP"
+  },
+  "Opened through %s over HTTP/2": {
+    "value": "Открыт через %s по HTTP/2"
+  },
+  "UDP through %s did not work.": {
+    "value": "По UDP через %s не получилось."
+  },
+  "Could not connect through %s. Check that this server works.": {
+    "value": "Не удалось подключиться через %s. Проверьте, работает ли этот сервер."
+  },
+  "%s carries no UDP, and the mode is UDP only. Set the mode to Auto or choose another jump server.": {
+    "value": "%s не пропускает UDP, а режим — «Только UDP». Поставьте «Авто» или выберите другой jump-сервер."
+  },
+  "This WARP address opens only through a jump server with UDP. Choose another WARP address or another jump server.": {
+    "value": "Этот адрес WARP открывается только через jump-сервер с UDP. Выберите другой адрес WARP или другой jump-сервер."
+  },
+  "This WARP address does not accept HTTP/3. Choose another WARP address.": {
+    "value": "Этот адрес WARP не принимает HTTP/3. Выберите другой адрес WARP."
+  },
+  "WARP was reached through %s but did not open the tunnel.": {
+    "value": "Через %s дошли до WARP, но туннель он не открыл."
+  },
+  "Opened through %s, but your network does not pass UDP to WARP directly.": {
+    "value": "Через %s открылся, но ваша сеть не пропускает UDP до WARP напрямую."
+  },
+  "Jump server": {
+    "value": "Jump-сервер"
+  },
+  "the jump server": {
+    "value": "jump-сервер"
+  },
+  "handshake detour over UDP only": {
+    "value": "Handshake detour только по UDP"
+  },
+  "UDP only": {
+    "value": "Только UDP"
+  },
+  "Over HTTP/2": {
+    "value": "Через HTTP/2"
+  },
+  "First over UDP; if that does not work, through a temporary HTTP/2 tunnel.": {
+    "value": "Сначала по UDP, не вышло — через временный туннель HTTP/2."
+  },
+  "Without UDP through the jump server the node does not open.": {
+    "value": "Если UDP через jump-сервер не пройдёт, узел не откроется."
+  },
+  "Through a temporary HTTP/2 tunnel at once. A jump server with TCP only is enough.": {
+    "value": "Сразу через временный туннель HTTP/2. Хватит jump-сервера только с TCP."
+  },
+  "Needs VPN core %s or newer.": {
+    "value": "Нужно ядро VPN %s или новее."
+  },
+  "no handshake detour": {
+    "value": "без Handshake detour"
+  },
+  "random address": {
+    "value": "случайный адрес"
+  },
+  "Direct connections via detour": {
+    "value": "Прямые соединения через detour"
+  },
+  "Off: devices connect to each other directly, bypassing the detour server. On: all Tailscale traffic goes through it.": {
+    "value": "Выключено: устройства соединяются друг с другом напрямую, мимо detour-сервера. Включено: весь трафик Tailscale идёт через него."
+  },
+  "Not available with a listening port": {
+    "value": "Недоступно с портом прослушивания"
+  },
+  "Set in JSON": {
+    "value": "Задано в JSON"
+  },
+  "Not available: needs VPN core %s or newer. Devices connect to each other directly, bypassing the detour server.": {
+    "value": "Недоступно: нужно ядро VPN %s или новее. Устройства соединяются друг с другом напрямую, мимо detour-сервера."
+  },
+  "Packets go between the devices through the detour server.": {
+    "value": "Пакеты идут между устройствами через detour-сервер."
+  },
+  "direct via detour": {
+    "value": "напрямую через detour"
+  },
+  "First api.devices.cloudflare.com, it is often easier to reach. Then api.cloudflareclient.com, it works in most countries.": {
+    "value": "Сначала api.devices.cloudflare.com, он часто доступнее. Затем api.cloudflareclient.com, он работает в большинстве стран."
+  },
+  "for Zero Trust": {
+    "value": "для Zero Trust"
+  },
+  "Zero Trust only": {
+    "value": "только для Zero Trust"
+  },
+  "HTTP/3 not on every network": {
+    "value": "по HTTP/3 не в каждой сети"
+  },
+  "most reliable": {
+    "value": "самый надёжный"
+  },
+  "reliable": {
+    "value": "надёжный"
   },
   "Fallback": {
     "value": "Запасные"
   },
-  "Enter your own address…": {
-    "value": "Ввести свой адрес…"
+  "Not a valid domain name.": {
+    "value": "Имя записано неверно."
   },
-  "Enter your own port…": {
-    "value": "Ввести свой порт…"
+  "Domain is required for QUIC.": {
+    "value": "Для QUIC нужен домен."
   },
   "Not a valid address.": {
     "value": "Адрес записан неверно."
@@ -11901,8 +12039,14 @@
   "Pick another random port": {
     "value": "Подставить другой случайный порт"
   },
-  "No IPv6 on your network? Set a WARP server in Detour. All traffic of this server goes through the gateway, which is run by a third party.": {
-    "value": "В вашей сети нет IPv6? Выберите сервер WARP в Detour. Весь трафик этого сервера идёт через шлюз, его держит третья сторона."
+  "All traffic of this server goes through the gateway, which a third party runs.": {
+    "value": "Весь трафик этого сервера идёт через шлюз, его держит третья сторона."
+  },
+  "No IPv6 on your network. Add an IPv4 WARP server in Detour to connect to this IPv6 server.": {
+    "value": "В вашей сети нет IPv6. Добавьте IPv4 сервер WARP в Detour для подключения к этому серверу IPv6."
+  },
+  "No IPv6 on your network. This address will not open with a handshake detour.": {
+    "value": "В вашей сети нет IPv6. С Handshake detour этот адрес не откроется."
   },
   "The gateway is reached over IPv6.": {
     "value": "Шлюз доступен по IPv6."
@@ -11960,6 +12104,9 @@
   },
   "from the registration": {
     "value": "из регистрации"
+  },
+  "Endpoint must be an address with a port, for example 162.159.192.1:2408.": {
+    "value": "Endpoint — это адрес с портом, например 162.159.192.1:2408."
   },
   "Endpoint must be an address with a port, for example 162.159.198.2:443.": {
     "value": "Endpoint — это адрес с портом, например 162.159.198.2:443."

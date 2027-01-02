@@ -4,7 +4,9 @@ package stateedit
 // за шлюзом NAT64 (SPEC 191 §6). Общее у окна сервера и Debug API.
 
 import (
+	"errors"
 	"fmt"
+	"net"
 	"strings"
 
 	"singbox-launcher/core/config"
@@ -20,6 +22,80 @@ func SetWarpServer(node *state.Node, host string, port int) error {
 	}
 	config.SetWarpServer(ob, host, port)
 	return WriteBody(node, SchemeOfBody(ob), ob, nil)
+}
+
+// SetWarpHTTP пишет узлу WARP по MASQUE версию HTTP, остальное в теле прежнее.
+func SetWarpHTTP(node *state.Node, http config.WarpHTTP) error {
+	ob, err := NodeBodyMap(node.Body)
+	if err != nil {
+		return err
+	}
+	config.SetWarpHTTP(ob, http)
+	return WriteBody(node, SchemeOfBody(ob), ob, nil)
+}
+
+// ErrBadSNI — имя сайта записано неверно; узел прежний.
+var ErrBadSNI = errors.New(BadSNIText)
+
+// BadSNIText — текст ErrBadSNI, окно переводит его же.
+const BadSNIText = "Not a valid domain name." // l10n-key
+
+// SetWarpSNI пишет узлу WARP по MASQUE имя сайта, "" убирает его; остальное в теле
+// прежнее.
+func SetWarpSNI(node *state.Node, name string) error {
+	if name = strings.TrimSpace(name); name != "" && !warp.ValidHost(strings.Replace(name, "_", "-", -1)) {
+		return ErrBadSNI
+	}
+	ob, err := NodeBodyMap(node.Body)
+	if err != nil {
+		return err
+	}
+	config.SetWarpSNI(ob, name)
+	next := node.Clone()
+	if err := WriteBody(&next, SchemeOfBody(ob), ob, nil); err != nil {
+		return err
+	}
+	if config.WarpSNI(next.Body) != name { // правило реестра сняло имя
+		return ErrBadSNI
+	}
+	*node = next
+	return nil
+}
+
+// patchWarpHTTP — поле vhttp из PATCH /state/servers; null — auto.
+func patchWarpHTTP(node *state.Node, f Fields) error {
+	const field = "vhttp"
+	if !f.has(field) {
+		return nil
+	}
+	now, ok := config.WarpServerOf(node.Body)
+	if !ok || !now.Masque {
+		return fieldErr(field, "vhttp applies to Cloudflare WARP servers over MASQUE, and %q is not one. Nothing was changed", node.Tag)
+	}
+	v, err := f.Text(field)
+	if err != nil {
+		return err
+	}
+	http := config.WarpHTTP(strings.ToLower(strings.TrimSpace(v)))
+	switch http {
+	case "":
+		http = config.WarpHTTPAuto
+	case config.WarpHTTPAuto, config.WarpHTTP3, config.WarpHTTP2:
+	default:
+		return fieldErr(field, "vhttp is auto, h3 or h2, got %q. Nothing was changed", v)
+	}
+	if http == now.HTTP {
+		return nil
+	}
+	if http == config.WarpHTTP2 && node.HandshakeDetour != nil {
+		return fieldErr(field, "h2 does not work with a handshake detour: it works only over HTTP/3. Clear handshake_detour first. Nothing was changed")
+	}
+	settled := node.Body
+	if err := SetWarpHTTP(node, http); err != nil {
+		return refusedBody(err)
+	}
+	SourceAfterWrite(node, settled, true)
+	return nil
 }
 
 // patchWarpServer — поля server и port из PATCH /state/servers.
@@ -41,8 +117,12 @@ func patchWarpServer(node *state.Node, f Fields) error {
 		if err != nil {
 			return err
 		}
-		if host = warp.TrimHost(v); !warp.ValidHost(host) {
-			return fieldErr("server", "server must be an IP address or a name without a port, got %q; the known ones: GET /warp/servers. Nothing was changed", v)
+		host = warp.TrimHost(v)
+		if picked := now.Lists("").RandomInBlock(host, nil); picked != "" {
+			host = picked
+		}
+		if !warp.ValidHost(host) {
+			return fieldErr("server", "server must be an IP address or a name without a port, got %q; the known ones and the blocks: GET /warp/servers. Nothing was changed", v)
 		}
 	}
 	if f.has("port") {
@@ -91,6 +171,8 @@ type Nat64Hint struct {
 	Kind Nat64HintKind
 	// Server — имя сервера в Detour.
 	Server string
+	// Handshake — у сервера handshake detour: в Detour ничего не поставить.
+	Handshake bool
 	// Bridge — сервер WARP, который можно поставить в Detour; только у noIpv6 и
 	// machine.
 	Bridge *state.NodeLink
@@ -103,8 +185,14 @@ func (h *Nat64Hint) Warning() bool { return h.Kind == HintNoIPv6 || h.Kind == Hi
 func (h *Nat64Hint) Text() string {
 	switch h.Kind {
 	case HintNoIPv6:
+		if h.Handshake {
+			return NoIPv6HandshakeText
+		}
 		return HintNoIPv6Text
 	case HintMachine:
+		if h.Handshake {
+			return HintNetworkText
+		}
 		return HintMachineText
 	case HintDetour:
 		return fmt.Sprintf(HintDetourText, h.Server)
@@ -122,14 +210,7 @@ func Nat64HintOf(sources []state.Source, node *state.Node, folderID, tag string,
 	if !ok || warp.Nat64Of(at.Host) == nil {
 		return nil
 	}
-	detour := node.Detour
-	if folderID != "" && detour == nil {
-		for i := range sources {
-			if sources[i].ID == folderID {
-				detour = sources[i].Detour
-			}
-		}
-	}
+	detour := detourInPlace(sources, node, folderID)
 	if detour != nil && strings.TrimSpace(detour.Tag) != "" {
 		h := &Nat64Hint{Kind: HintDetour, Server: detour.Tag}
 		if n := nodeByLink(sources, *detour); n != nil {
@@ -139,7 +220,7 @@ func Nat64HintOf(sources []state.Source, node *state.Node, folderID, tag string,
 		}
 		return h
 	}
-	h := &Nat64Hint{Kind: HintNoIPv6}
+	h := &Nat64Hint{Kind: HintNoIPv6, Handshake: hasHandshakeDetour(node, at)}
 	switch {
 	case machine:
 		h.Kind = HintMachine
@@ -150,6 +231,70 @@ func Nat64HintOf(sources []state.Source, node *state.Node, folderID, tag string,
 		h.Bridge = nat64Bridge(sources, folderID, tag)
 	}
 	return h
+}
+
+// detourInPlace — detour узла или папки, где он лежит.
+func detourInPlace(sources []state.Source, node *state.Node, folderID string) *state.NodeLink {
+	if folderID != "" && node.Detour == nil {
+		for i := range sources {
+			if sources[i].ID == folderID {
+				return sources[i].Detour
+			}
+		}
+	}
+	return node.Detour
+}
+
+// NoIPv6WarningText — предупреждение под адресом сервера WARP, которому нужен IPv6, а в
+// сети его нет.
+const NoIPv6WarningText = "No IPv6 on your network. Add an IPv4 WARP server in Detour to connect to this IPv6 server." // l10n-key
+
+// NoIPv6HandshakeText — то же при handshake detour: Detour вместе с ним не бывает, а
+// соединение после открытия идёт напрямую.
+const NoIPv6HandshakeText = "No IPv6 on your network. This address will not open with a handshake detour." // l10n-key
+
+// hasHandshakeDetour — у узла MASQUE выбран handshake detour, Detour недоступен.
+func hasHandshakeDetour(node *state.Node, at config.WarpServer) bool {
+	return at.Masque && node.HandshakeDetour != nil && strings.TrimSpace(node.HandshakeDetour.Tag) != ""
+}
+
+// NoIPv6Text — предупреждение об адресе host; "" — он не IPv6 или IPv6 в сети есть.
+func NoIPv6Text(host string, networkIPv6 func() bool) string {
+	ip := net.ParseIP(host)
+	if ip == nil || ip.To4() != nil || networkIPv6() {
+		return ""
+	}
+	return NoIPv6WarningText
+}
+
+// WarpNoIPv6Of — то же для узла node. Через detour адрес открывает другой сервер, а о
+// сети удалённой машины не известно: тогда предупреждения нет.
+func WarpNoIPv6Of(sources []state.Source, node *state.Node, folderID string, machine bool, networkIPv6 func() bool) string {
+	at, ok := config.WarpServerOf(node.Body)
+	if !ok || machine {
+		return ""
+	}
+	if d := detourInPlace(sources, node, folderID); d != nil && strings.TrimSpace(d.Tag) != "" {
+		return ""
+	}
+	text := NoIPv6Text(at.Host, networkIPv6)
+	if text != "" && hasHandshakeDetour(node, at) {
+		return NoIPv6HandshakeText
+	}
+	return text
+}
+
+// WarpNoIPv6 — то же для сервера по имени и папке.
+func WarpNoIPv6(st *state.State, tag, folder string, machine bool, networkIPv6 func() bool) string {
+	node, src, err := findNode(st, state.SourceKindServer, tag, folder)
+	if err != nil {
+		return ""
+	}
+	folderID := ""
+	if src != nil {
+		folderID = src.ID
+	}
+	return WarpNoIPv6Of(st.Sources, node, folderID, machine, networkIPv6)
 }
 
 // nodeByLink — узел по ссылке; nil — группа, Направление или никого.

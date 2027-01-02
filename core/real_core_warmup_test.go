@@ -62,10 +62,14 @@ func TestRealCoreHandshakeWarmup(t *testing.T) {
 				raw, _ := json.Marshal(cfg)
 				raw = config.GateConfigJSONForCore(raw, version)
 				t.Logf("%s: %v", name, nodes["warp"]["type"])
-				if got := strings.Contains(string(raw), key); got != (knows && warmup != nil) {
+				written, jump := key, `"handshake_detour":"jump"`
+				if config.HandshakeOverUDP(version, config.HandshakeAuto) { // rc.19: the block handshake
+					written, jump = `"warmup":`, `"handshake":{"detour":"jump"`
+				}
+				if got := strings.Contains(string(raw), written); got != (knows && warmup != nil) {
 					t.Errorf("%s: the switch in the config: %v, want %v", name, got, !got)
 				}
-				if knows && !strings.Contains(string(raw), `"handshake_detour":"jump"`) {
+				if knows && !strings.Contains(string(raw), jump) {
 					t.Errorf("%s: the jump server is lost", name)
 				}
 				path := filepath.Join(t.TempDir(), "config.json")

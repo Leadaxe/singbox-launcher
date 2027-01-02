@@ -105,6 +105,8 @@ type QuickDeps struct {
 	// которой собирают, не умеет открывать туннель через другой сервер
 	// (handshake_detour); "" или nil — умеют.
 	OldCore func() QuickMiss
+	// HandshakeUDP — то же ядро открывает его и по UDP того сервера; nil — нет.
+	HandshakeUDP func() bool
 	// Add кладёт узлы, все сразу, и отдаёт их имена в папке по порядку; "" — узел не
 	// лёг: того, через кого он идёт, в папке уже нет.
 	Add func(nodes []QuickNode) ([]string, error)
@@ -441,9 +443,11 @@ func (q *QuickStart) findNat64(ctx context.Context, adding map[QuickServer]*quic
 	}
 	if masqueWin != nil {
 		s.masqueSNI = masqueWin.Candidate.Domain
-		// Адрес, где отвечает только HTTP/2, замолчал бы после перехода на HTTP/3.
-		if host, _, err := splitHostPort(masqueWin.Candidate.Addr); err == nil && contains(masqueH3Hosts, host) {
-			s.masqueHost = host
+		lists := ServerLists{Masque: true, HandshakeUDP: q.deps.HandshakeUDP != nil && q.deps.HandshakeUDP()}
+		if host, _, err := splitHostPort(masqueWin.Candidate.Addr); err == nil {
+			if works, _ := lists.handshakeWorks(MasqueHTTPOf(host)); works {
+				s.masqueHost = host
+			}
 		}
 	}
 	for server, b := range s.run(ctx) {

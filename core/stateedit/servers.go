@@ -615,14 +615,15 @@ func carveSingboxJSON(input string) (nodes []jsonNode, unsupported []string, rem
 	return nil, nil, nil, false, nil
 }
 
-// uriFragment — `vless://…#name` → "name" (percent-decoded); без `#` — "".
+// uriFragment — `vless://…#name` → "name" (percent-decoded, «+» — сам плюс, не пробел);
+// без `#` — "".
 func uriFragment(s string) string {
 	at := strings.Index(s, "#")
 	if at < 0 {
 		return ""
 	}
 	frag := s[at+1:]
-	if dec, err := url.QueryUnescape(frag); err == nil {
+	if dec, err := url.PathUnescape(frag); err == nil {
 		return strings.TrimSpace(dec)
 	}
 	return strings.TrimSpace(frag)

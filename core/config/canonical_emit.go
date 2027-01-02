@@ -36,6 +36,7 @@ import (
 	"strings"
 
 	"singbox-launcher/core/config/configtypes"
+	"singbox-launcher/core/config/nodeflow"
 	"singbox-launcher/core/config/registry"
 	"singbox-launcher/core/config/subscription"
 	"singbox-launcher/internal/debuglog"
@@ -193,7 +194,7 @@ func buildCanonicalServer(cs *configtypes.CanonicalSource, cn *configtypes.Canon
 	if len(cn.Body) == 0 {
 		return nil, fmt.Errorf("server node has no body")
 	}
-	body := withWarpProfile(cn.Body, cn.Record.WarpProfile)
+	body := withWarpProfile(nodeflow.UnfoldKeyBlocksRaw(cn.Body), cn.Record.WarpProfile)
 	obj, err := decodeOrderedJSONObject(body)
 	if err != nil {
 		return nil, err

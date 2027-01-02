@@ -1047,8 +1047,8 @@ func showSourceEditWindowAt(
 	handshakeUI := newHandshakeBlock(win, presenter.GroupNowDirect, func(link *wizardmodels.NodeLink) {
 		scratch.HandshakeDetour = link
 		refreshHandshake()
-	}, func(mode config.WarmupMode) {
-		if err := writeHandshakeWarmup(&scratch.Node, mode); err != nil {
+	}, func(set func(body map[string]interface{})) {
+		if err := writeHandshakeKey(&scratch.Node, set); err != nil {
 			dialog.ShowError(err, win)
 			refreshHandshake()
 			return
@@ -1059,13 +1059,36 @@ func showSourceEditWindowAt(
 		scratch.WarpProfile = &on
 		presenter.MarkAsChanged()
 	})
-	warpServerUI := newWarpServerBlock(win, func(host string, port int) {
+	directUI := newDirectDetourRow(func(on bool) {
+		scratch.DirectViaDetour = on
+		presenter.MarkAsChanged()
+	})
+	warpServerUI := newWarpServerBlock(wheel.Wrap, warpServerEdit{server: func(host string, port int) {
 		if err := stateedit.SetWarpServer(&scratch.Node, host, port); err != nil {
 			dialog.ShowError(wizardbusiness.BodyRefusalText(err, nil), win)
 			return
 		}
 		afterFormWrite()
-	})
+	}, http: func(http config.WarpHTTP) {
+		if err := stateedit.SetWarpHTTP(&scratch.Node, http); err != nil {
+			dialog.ShowError(wizardbusiness.BodyRefusalText(err, nil), win)
+			refreshHandshake()
+			return
+		}
+		afterFormWrite()
+	}, sni: func(name string) error {
+		if name == config.WarpSNI(scratch.Body) {
+			return nil
+		}
+		if err := stateedit.SetWarpSNI(&scratch.Node, name); err != nil {
+			if errors.Is(err, stateedit.ErrBadSNI) {
+				return errors.New(locale.T(stateedit.BadSNIText))
+			}
+			return wizardbusiness.BodyRefusalText(err, nil)
+		}
+		afterFormWrite()
+		return nil
+	}})
 	// nat64Use — «поставить этот сервер в Detour»: шлюзу нужен IPv6, а в сети его нет.
 	nat64Use := widget.NewButton("", nil)
 	nat64UseRow := container.NewHBox(nat64Use)
@@ -1101,6 +1124,9 @@ func showSourceEditWindowAt(
 				}
 			}
 		}
+		if h.Kind == stateedit.HintNoIPv6 { // сказано под адресом сервера, здесь только кнопка
+			return locale.T(sourceDetourHintText), widget.LowImportance
+		}
 		imp := widget.LowImportance
 		if h.Warning() {
 			imp = widget.WarningImportance
@@ -1108,12 +1134,17 @@ func showSourceEditWindowAt(
 		return nat64HintText(h, h.Server), imp
 	}
 	refreshHandshake = func() {
-		warpServerUI.show(&scratch.Node)
-		warpUI.show(presenter.Model(), nodeLink, &scratch.Node)
 		folderID := ""
 		if editingNode {
 			folderID = containerIDAtOpen
 		}
+		noIPv6 := ""
+		if mm := presenter.Model(); mm != nil {
+			noIPv6 = stateedit.WarpNoIPv6Of(mm.Sources, &scratch.Node, folderID, mm.Target.IsRemote(), networkHasIPv6)
+		}
+		warpServerUI.show(&scratch.Node, scratch.HandshakeDetour != nil, wizardbusiness.TargetCore(presenter.Model()), noIPv6)
+		warpUI.show(presenter.Model(), nodeLink, &scratch.Node)
+		directUI.show(presenter.Model(), nodeLink, &scratch.Node, folderID)
 		handshakeUI.show(wizardbusiness.HandshakeRowOf(presenter.Model(), &scratch, folderID, nodeTagAtOpen, handshakeUI.none))
 		if handshakeUI.row.Applies && handshakeUI.row.Set && scratch.Detour == nil {
 			detourSelect.Disable()
@@ -1203,6 +1234,22 @@ func showSourceEditWindowAt(
 		}
 		return awgEditableNode(&scratch.Node)
 	}
+	// unsavedField — первое видимое поле с ошибкой; "" — записано всё.
+	unsavedField := func() string {
+		if !view.isServer {
+			return ""
+		}
+		if why := warpServerUI.unsaved(); why != "" {
+			return why
+		}
+		if ui := formUIFor(nodeFormEditableNode(&scratch.Node)); ui != nil && ui.status.Text != "" {
+			return ui.status.Text
+		}
+		if awgVisibleFor() {
+			return awgUI.unsaved()
+		}
+		return ""
+	}
 	// wrapCards — готовые блоки под слоем колеса.
 	wrapCards := func(o fyne.CanvasObject) fyne.CanvasObject {
 		return fynewidget.AsCards(wheel.Wrap(o))
@@ -1244,13 +1291,19 @@ func showSourceEditWindowAt(
 			// правишь подпись — а в конфиге и в ссылках стоит тег.
 			settingsContent.Add(sourceFieldRow(locale.T("Node tag"), wheel.Wrap(nodeTagEntry)))
 			settingsContent.Add(warpServerUI.server)
+			settingsContent.Add(warpServerUI.noIPv6.Row)
 			settingsContent.Add(warpServerUI.port)
+			settingsContent.Add(warpServerUI.http)
+			settingsContent.Add(warpServerUI.httpUseRow)
+			settingsContent.Add(warpServerUI.sni)
 			settingsContent.Add(widget.NewSeparator())
 			detourBlock()
+			settingsContent.Add(directUI.row)
 			settingsContent.Add(nat64UseRow)
 			refreshHandshake()
 			settingsContent.Add(handshakeUI.content)
 			settingsContent.Add(handshakeUI.warmup)
+			settingsContent.Add(handshakeUI.mode)
 			settingsContent.Add(warpUI.content)
 			// LxBox §578: исключение узла Tailscale из пресета `tailscale`
 			// (#filter читает skip_tailscale_presets).
@@ -2581,6 +2634,13 @@ func showSourceEditWindowAt(
 		}
 		if savedAt < 0 || (editingNode && wizardbusiness.NodeByLink(presenter.Model(), nodeLink) == nil) {
 			dialog.ShowError(errors.New(locale.T("This source is no longer in the Configurator's list, so the changes cannot be saved here. Close this window and open the source again.")), win)
+			return
+		}
+		// Набранное с ошибкой в узел не записано: окно не закрывается, будто
+		// сохранило и его.
+		if why := unsavedField(); why != "" {
+			tabs.Select(settingsTab)
+			dialog.ShowError(errors.New(why), win)
 			return
 		}
 		// Свёртка собирается ЗДЕСЬ, а не только по событиям отдельных

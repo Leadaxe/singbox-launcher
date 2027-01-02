@@ -1,0 +1,106 @@
+{
+  "_": "Блок handshake записан в теле узла руками: раскладывается в плоские ключи, действует он, а не плоские рядом; дальше — как у плоских (контракт 1.1.308).",
+  "core": "1.15.0-lx.1-rc.19",
+  "sources": [
+    {
+      "kind": "server",
+      "tag": "block",
+      "enabled": true,
+      "body": {
+        "type": "masque-client",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "profile": "cloudflare",
+        "private_key": "MHcCAQEEIB5oxGzgOdLvTY2aAbRsyJslxnlvPpOzLR076h3cgsncoAoGCCqGSM49AwEHoUQDQgAEDQBTbtpEikpJDklVHdnMhgIR8YatYDJLUILDQWGdwBbqaLiKKiuawVQz6MIaHr0I/4mNM/TfUUnoENKv9qZEWw==",
+        "public_key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEDQBTbtpEikpJDklVHdnMhgIR8YatYDJLUILDQWGdwBbqaLiKKiuawVQz6MIaHr0I/4mNM/TfUUnoENKv9qZEWw==",
+        "address": [
+          "172.16.0.2/32"
+        ],
+        "handshake": {
+          "warmup": false,
+          "mode": "h3"
+        }
+      },
+      "handshake_detour": {
+        "tag": "de"
+      }
+    },
+    {
+      "kind": "server",
+      "tag": "both",
+      "enabled": true,
+      "body": {
+        "type": "masque-client",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "profile": "cloudflare",
+        "private_key": "MHcCAQEEIB5oxGzgOdLvTY2aAbRsyJslxnlvPpOzLR076h3cgsncoAoGCCqGSM49AwEHoUQDQgAEDQBTbtpEikpJDklVHdnMhgIR8YatYDJLUILDQWGdwBbqaLiKKiuawVQz6MIaHr0I/4mNM/TfUUnoENKv9qZEWw==",
+        "public_key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEDQBTbtpEikpJDklVHdnMhgIR8YatYDJLUILDQWGdwBbqaLiKKiuawVQz6MIaHr0I/4mNM/TfUUnoENKv9qZEWw==",
+        "address": [
+          "172.16.0.2/32"
+        ],
+        "handshake": {
+          "mode": "h2"
+        },
+        "handshake_detour_mode": "h3",
+        "handshake_detour_warmup": true
+      },
+      "handshake_detour": {
+        "tag": "de"
+      }
+    },
+    {
+      "kind": "server",
+      "tag": "empty",
+      "enabled": true,
+      "body": {
+        "type": "masque-client",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "profile": "cloudflare",
+        "private_key": "MHcCAQEEIB5oxGzgOdLvTY2aAbRsyJslxnlvPpOzLR076h3cgsncoAoGCCqGSM49AwEHoUQDQgAEDQBTbtpEikpJDklVHdnMhgIR8YatYDJLUILDQWGdwBbqaLiKKiuawVQz6MIaHr0I/4mNM/TfUUnoENKv9qZEWw==",
+        "public_key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEDQBTbtpEikpJDklVHdnMhgIR8YatYDJLUILDQWGdwBbqaLiKKiuawVQz6MIaHr0I/4mNM/TfUUnoENKv9qZEWw==",
+        "address": [
+          "172.16.0.2/32"
+        ],
+        "handshake": {}
+      },
+      "handshake_detour": {
+        "tag": "de"
+      }
+    },
+    {
+      "kind": "server",
+      "tag": "old-form",
+      "enabled": true,
+      "body": {
+        "type": "masque",
+        "server": "162.159.198.2",
+        "server_port": 443,
+        "private_key": "MHcCAQEEIB5oxGzgOdLvTY2aAbRsyJslxnlvPpOzLR076h3cgsncoAoGCCqGSM49AwEHoUQDQgAEDQBTbtpEikpJDklVHdnMhgIR8YatYDJLUILDQWGdwBbqaLiKKiuawVQz6MIaHr0I/4mNM/TfUUnoENKv9qZEWw==",
+        "public_key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEDQBTbtpEikpJDklVHdnMhgIR8YatYDJLUILDQWGdwBbqaLiKKiuawVQz6MIaHr0I/4mNM/TfUUnoENKv9qZEWw==",
+        "ip": "172.16.0.2/32",
+        "profile": "cloudflare",
+        "vhttp": "h3",
+        "handshake": {
+          "mode": "h3",
+          "warmup": "auto"
+        }
+      },
+      "handshake_detour": {
+        "tag": "de"
+      }
+    },
+    {
+      "kind": "server",
+      "tag": "de",
+      "enabled": true,
+      "body": {
+        "type": "trojan",
+        "server": "example-1.com",
+        "server_port": 443,
+        "password": "testpass123"
+      }
+    }
+  ]
+}

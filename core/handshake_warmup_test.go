@@ -85,7 +85,11 @@ func TestHandshakeWarmupIsKept(t *testing.T) {
 			for path, out := range map[string][]byte{"machine": confirmed, "service": config.GateConfigJSONForCore(cfg, c.core)} {
 				text := string(out)
 				blocked := name != "alone" && c.typ == "masque"
-				if strings.Contains(text, key) != c.kept || strings.Contains(text, `"type":"block"`) != blocked || !blocked && !strings.Contains(text, `"type":"`+c.typ+`"`) {
+				written := key
+				if c.core == "1.15.0-lx.1" { // rc.19 and newer read the block
+					written = `"warmup":false`
+				}
+				if strings.Contains(text, written) != c.kept || strings.Contains(text, `"type":"block"`) != blocked || !blocked && !strings.Contains(text, `"type":"`+c.typ+`"`) {
 					t.Errorf("%s, %s, core %q: %s", path, name, c.core, text)
 				}
 			}

@@ -305,6 +305,41 @@ func (g *gate) supported(f *registry.Field) bool {
 	return KnownVersion(g.core.Version) != "" || !onlyInSuccessor(g.successor, f) && !onlyInNewLine(f)
 }
 
+// ReportedDrop — снятое поле, о котором говорится человеку.
+type ReportedDrop struct{ Code, Path, Target string }
+
+// ReportedDrops — заданные поля тела с `on_core_unsupported: drop`, которые ядру
+// core не пишутся (снимает их GateForCore). Target — значение соседа `with`.
+func ReportedDrops(scheme string, body map[string]interface{}, core CoreInfo) []ReportedDrop {
+	reg, err := registry.Get()
+	if err != nil {
+		return nil
+	}
+	schema, ok := reg.Body(scheme)
+	if !ok {
+		return nil
+	}
+	var out []ReportedDrop
+	for _, name := range schema.Order {
+		f := schema.Fields[name]
+		if f == nil || f.OnCoreUnsupported == nil || f.OnCoreUnsupported.Action != registry.CoreUnsupportedDrop {
+			continue
+		}
+		v, set := body[name]
+		if !set || v == nil || v == "" || isAbsentValue(f, v) || CoreReached(core.Version)(f.MinCore) {
+			continue
+		}
+		target := ""
+		if with := f.OnCoreUnsupported.With; with != "" {
+			if target, _ = body[with].(string); target == "" {
+				continue
+			}
+		}
+		out = append(out, ReportedDrop{Code: f.OnCoreUnsupported.Code, Path: name, Target: target})
+	}
+	return out
+}
+
 // StripNewFormFields снимает у узлов готового конфига поля новой формы, которых
 // ядро версии version не знает (или версия неизвестна), а узел без них работает
 // (контракт 1.1.277). Поле с `on_core_unsupported` сюда не относится: без него узел

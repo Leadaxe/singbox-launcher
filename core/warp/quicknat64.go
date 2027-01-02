@@ -180,7 +180,7 @@ type nat64Search struct {
 	// можно.
 	oldCore QuickMiss
 	// masqueHost и masqueSNI — сервер, который после открытия идёт напрямую: адрес
-	// обязан отвечать по HTTP/3.
+	// обязан отвечать по HTTP/2 и HTTP/3.
 	masqueHost string
 	masqueSNI  string
 	onResult   func(QuickNat64)

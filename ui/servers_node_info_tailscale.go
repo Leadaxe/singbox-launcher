@@ -103,6 +103,9 @@ func tailscalePeerLines(p services.TailscalePeer, conn string, expanded bool, on
 func tailscalePathTooltip(p services.TailscalePeer) string {
 	switch p.Path {
 	case services.TailscalePathDirect:
+		if p.ViaDetour {
+			return locale.T("Packets go between the devices through the detour server.")
+		}
 		return locale.T("Direct: packets go straight between the devices over UDP, to the address:port shown. The fastest path.")
 	case services.TailscalePathPeerRelay:
 		return locale.T("Peer relay: no direct path, so packets go through another device of your tailnet that relays them. Usually faster than a Tailscale relay server.")
@@ -206,16 +209,21 @@ const (
 )
 
 // tailscalePathWords — путь пира словами (SPEC 158, таблица CONSUMERS ядра):
-// «direct 1.2.3.4:41641», «peer relay», «relay fra»; пусто — узел ни разу не
+// «direct 1.2.3.4:41641», «direct via detour 1.2.3.4:41641», «peer relay», «relay
+// fra»; пусто — узел ни разу не
 // слал пиру, путь не выбран. Домашний регион при direct не пишем: в строке
 // устройства он только шум, а в Diagnostics код виден в строке relay.
 func tailscalePathWords(p services.TailscalePeer) string {
 	switch p.Path {
 	case services.TailscalePathDirect:
-		if p.Endpoint != "" {
-			return locale.T("direct") + " " + p.Endpoint
+		words := locale.T("direct")
+		if p.ViaDetour {
+			words = locale.T("direct via detour")
 		}
-		return locale.T("direct")
+		if p.Endpoint != "" {
+			words += " " + p.Endpoint
+		}
+		return words
 	case services.TailscalePathPeerRelay:
 		return locale.T("peer relay")
 	case services.TailscalePathDERP:

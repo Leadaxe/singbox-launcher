@@ -23,6 +23,7 @@ import (
 
 	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 
+	"singbox-launcher/core/config"
 	"singbox-launcher/core/config/registry"
 	corestate "singbox-launcher/core/state"
 	"singbox-launcher/core/warp"
@@ -30,6 +31,7 @@ import (
 	"singbox-launcher/internal/icons"
 	"singbox-launcher/internal/locale"
 	"singbox-launcher/ui/components"
+	wizardbusiness "singbox-launcher/ui/configurator/business"
 	wizardpresentation "singbox-launcher/ui/configurator/presentation"
 )
 
@@ -37,6 +39,7 @@ import (
 const (
 	warpJunkNoteText       = "jc/jmin/jmax add standalone junk packets (safe with WARP). Packet padding (s1–s4) and magic headers (h1–h4) are fixed to WARP-compatible values — a plain-WireGuard WARP server drops any other padding, breaking the handshake."
 	warpLicenseRefusedText = "Cloudflare did not accept the license key: the server was added with free WARP."
+	warpRegHostsText       = "First api.devices.cloudflare.com, it is often easier to reach. Then api.cloudflareclient.com, it works in most countries."
 	warpNewKeysNoteText    = "By default the node reuses the registration you already have, so H2 and H3 share one key. Turn this on if you need a new account — the old one is replaced."
 )
 
@@ -117,8 +120,9 @@ func ShowAddWarpDialog(presenter *wizardpresentation.WizardPresenter, owner fyne
 // buildWarpManualTab — вкладка Manual: WARP-конфигуратор со всеми полями и
 // строкой условий над кнопкой регистрации.
 func buildWarpManualTab(presenter *wizardpresentation.WizardPresenter, win fyne.Window, onURI func(string), closeWindow func()) fyne.CanvasObject {
-	wg := newWarpWGSection()
-	mq := newWarpMasqueSection()
+	machine := presenter.Model() != nil && presenter.Model().Target.IsRemote()
+	wg := newWarpWGSection(machine)
+	mq := newWarpMasqueSection(machine, wizardbusiness.TargetCore(presenter.Model()))
 
 	// Transport switch: показываем ровно одну секцию.
 	transport := widget.NewRadioGroup([]string{
@@ -146,7 +150,7 @@ func buildWarpManualTab(presenter *wizardpresentation.WizardPresenter, win fyne.
 	// снята по умолчанию; включённая заставляет пойти в Cloudflare за свежей
 	// регистрацией и перезаписать кеш. Показываем её только когда кеш реально
 	// есть — иначе она обещает выбор, которого нет.
-	newKeysRow, newKeys := fynewidget.NewSwitchRow(locale.T("Create new keys (fresh Cloudflare registration)"), locale.T(warpNewKeysNoteText), nil)
+	newKeysRow, newKeys := fynewidget.NewSwitchRow(locale.T("Create new keys (fresh Cloudflare registration)"), locale.T(warpNewKeysNoteText)+"\n"+locale.T(warpRegHostsText), nil)
 	if presenter.Model() == nil || presenter.Model().WarpAccounts == nil {
 		newKeysRow.Hide()
 	}
@@ -181,8 +185,13 @@ func buildWarpManualTab(presenter *wizardpresentation.WizardPresenter, win fyne.
 			closeWindow()
 			runMasqueRegistration(win, presenter, onURI, p, newKeys.Checked)
 		} else {
+			p := wg.collect()
+			if _, err := warp.WireguardEndpoint(p.endpoint); err != nil {
+				dialog.ShowError(errors.New(locale.T("Endpoint must be an address with a port, for example 162.159.192.1:2408.")), manualWindow(content, win))
+				return
+			}
 			closeWindow()
-			runWarpRegistration(win, presenter, onURI, wg.collect(), newKeys.Checked)
+			runWarpRegistration(win, presenter, onURI, p, newKeys.Checked)
 		}
 	})
 	createButton.Importance = widget.HighImportance
@@ -212,13 +221,13 @@ type warpWGSection struct {
 	collect   func() warpRegParams
 }
 
-func newWarpWGSection() *warpWGSection {
+func newWarpWGSection(machine bool) *warpWGSection {
 	obfuscateRow, obfuscate := fynewidget.NewSwitchRow(locale.T("AmneziaWG obfuscation (anti-DPI)"), "", nil)
 
 	license := widget.NewEntry()
 	license.SetPlaceHolder(locale.T("optional — leave empty for free WARP"))
 
-	endpointField := newWarpEndpointField(warp.DefaultEndpoint, func() warp.ServerLists { return warp.ServerLists{} })
+	endpointField := newWarpEndpointField(warp.DefaultEndpoint, machine, func() warp.ServerLists { return warp.ServerLists{} })
 	endpoint := endpointField.entry
 
 	// Obfuscation preset — заполняет поля ниже.
@@ -234,9 +243,9 @@ func newWarpWGSection() *warpWGSection {
 	// своих у диалога нет (SPEC 142 B9).
 	ipSel := widget.NewSelect(registryEnum("wireguard", "ip"), nil)
 	ipSel.SetSelected("quic")
-	idEntry := widget.NewSelectEntry(warp.SNIPool)
+	idCombo, idField := WarpNameField(func() []string { return warp.SNIPool })
+	idEntry := idCombo.Entry
 	idEntry.SetText(warp.ManualQuicParams().SNI)
-	randIDBtn := randomButton(func() { idEntry.SetText(warp.RandomSNI(nil)) })
 	ibSel := widget.NewSelect(registryEnum("wireguard", "ib"), nil)
 	ibSel.SetSelected("chrome")
 
@@ -274,14 +283,12 @@ func newWarpWGSection() *warpWGSection {
 		}
 	}
 
-	randomize := func(field fyne.CanvasObject, random fyne.CanvasObject) fyne.CanvasObject {
-		return container.NewBorder(nil, nil, nil, random, field)
-	}
 	advanced := fynewidget.NewFoldBlock(locale.T("Advanced (all fields)"),
 		warpRow(locale.T("WARP+ license"), license),
 		endpointField.row,
+		endpointField.warn.Row,
 		warpRow(locale.T("Protocol (ip)"), ipSel),
-		warpRow(locale.T("Domain (id)"), randomize(idEntry, randIDBtn)),
+		warpRow(locale.T("Domain (id)"), idField),
 		ibRow,
 		fynewidget.NewSettingsRow("jc", "", fynewidget.FixedWidth(110, jc)),                             // l10n-exempt
 		fynewidget.NewSettingsRow("jmin", "", fynewidget.FixedWidth(110, jmin)),                         // l10n-exempt
@@ -330,18 +337,29 @@ type warpMasqueSection struct {
 	collect   func() (warp.MasqueOptions, error)
 }
 
-func newWarpMasqueSection() *warpMasqueSection {
+func newWarpMasqueSection(machine bool, core string) *warpMasqueSection {
 	// auto — h3 с откатом на h2, когда QUIC-рукопожатие виснет (ядро с
 	// lx.27, дефолт ядра с lx.28); фиксированные h3/h2 — для ручного выбора.
-	vhttp := widget.NewSelect(registryEnum("masque", "vhttp"), nil)
-	vhttp.SetSelected(warp.DefaultVHTTP())
+	var httpNames []string
+	httpAt := 0
+	for i, c := range WarpHTTPChoices {
+		httpNames = append(httpNames, locale.T(c.Name))
+		if string(c.HTTP) == warp.DefaultVHTTP() {
+			httpAt = i
+		}
+	}
+	vhttp := widget.NewSelect(httpNames, nil)
+	vhttp.SetSelectedIndex(httpAt)
+	http := func() WarpHTTPChoice { return WarpHTTPChoices[vhttp.SelectedIndex()] }
+	httpRow := warpRow(locale.T(WarpHTTPTitleText), vhttp)
+	httpRow.SetNote(locale.T(http().Hint))
 
 	// Пустой sni → ядро подставляет consumer-masque.cloudflareclient.com, туннель
 	// встаёт, но данные не идут (DPI глушит фирменный SNI). Дефолт обязателен —
 	// как у masquerade-домена в WG-секции выше.
-	sni := widget.NewSelectEntry(warp.MasqueSNINames())
+	sniCombo, sniField := WarpNameField(warp.MasqueSNINames)
+	sni := sniCombo.Entry
 	sni.SetText(warp.DefaultMasqueSNI())
-	randSNIBtn := randomButton(func() { sni.SetText(warp.RandomMasqueSNI(nil)) })
 
 	idle := numEntry("")
 	idle.SetPlaceHolder("5")
@@ -349,13 +367,14 @@ func newWarpMasqueSection() *warpMasqueSection {
 	keep.SetPlaceHolder("30")
 	keepRow := fynewidget.NewSettingsRow(locale.T("Keep-alive (sec)"), "", fynewidget.FixedWidth(110, keep))
 	// Пусто — адрес, который назвал Cloudflare при регистрации.
-	endpoint := newWarpEndpointField(locale.T("from the registration"), func() warp.ServerLists {
-		return warp.ServerLists{Masque: true, HTTP2Only: vhttp.Selected == "h2"}
+	endpoint := newWarpEndpointField(locale.T("from the registration"), machine, func() warp.ServerLists {
+		return config.WarpServer{Masque: true, HTTP: http().HTTP}.Lists(core)
 	})
-	vhttp.OnChanged = func(v string) {
-		endpoint.refresh()
+	vhttp.OnChanged = func(string) {
+		httpRow.SetNote(locale.T(http().Hint))
+		endpoint.showNote()
 		// keep-alive — параметр QUIC-ноги: есть у h3 и у auto (её первая нога).
-		if v == "h3" || v == "auto" {
+		if http().HTTP != config.WarpHTTP2 {
 			keepRow.Show()
 		} else {
 			keepRow.Hide()
@@ -367,14 +386,15 @@ func newWarpMasqueSection() *warpMasqueSection {
 
 	box := fynewidget.NewCards(fynewidget.NewSettingsBlock("",
 		fynewidget.SettingsContent(masqueNote),
-		warpRow(locale.T("Transport"), vhttp),
+		httpRow,
 		endpoint.row,
-		warpRow(locale.T("SNI"), container.NewBorder(nil, nil, nil, randSNIBtn, sni)),
+		endpoint.warn.Row,
+		warpRow(locale.T("SNI"), sniField),
 		fynewidget.NewSettingsRow(locale.T("Idle timeout (min)"), "", fynewidget.FixedWidth(110, idle)),
 		keepRow,
 	))
 	collect := func() (warp.MasqueOptions, error) {
-		p := warp.MasqueOptions{VHTTP: vhttp.Selected, SNI: sni.Text, Endpoint: endpoint.entry.Text}
+		p := warp.MasqueOptions{VHTTP: string(http().HTTP), SNI: sni.Text, Endpoint: endpoint.entry.Text}
 		if _, _, err := warp.MasqueEndpoint(p.Endpoint); err != nil {
 			return p, errors.New(locale.T("Endpoint must be an address with a port, for example 162.159.198.2:443."))
 		}

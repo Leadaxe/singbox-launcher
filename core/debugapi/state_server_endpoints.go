@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"singbox-launcher/core/certpin"
+	"singbox-launcher/core/config"
 	"singbox-launcher/core/state"
 	"singbox-launcher/core/stateedit"
 )
@@ -59,6 +60,11 @@ func (s *Server) serverGet(w http.ResponseWriter, r *http.Request, st *state.Sta
 	writeJSON(w, http.StatusOK, out)
 }
 
+func stringsOf(v any) []string {
+	list, _ := v.([]string)
+	return list
+}
+
 func fieldNames(fields stateedit.Fields, allowed []string) string {
 	names := make([]string, 0, len(fields))
 	for _, name := range allowed {
@@ -91,6 +97,16 @@ func (s *Server) serverSettingsPatch(w http.ResponseWriter, r *http.Request, acc
 		if _, sent := fields["warp_profile"]; sent {
 			if why := stateedit.WarpProfileWarning(st, q.Get("tag"), q.Get("folder")); why != "" {
 				out["warnings"] = []string{why}
+			}
+		}
+		if _, sent := fields[config.HandshakeModeField]; sent {
+			if why := stateedit.HandshakeModeWarning(st, q.Get("tag"), q.Get("folder")); why != "" {
+				out["warnings"] = append(stringsOf(out["warnings"]), why)
+			}
+		}
+		if _, sent := fields["direct_via_detour"]; sent {
+			if why := stateedit.DirectDetourWarning(st, q.Get("tag"), q.Get("folder")); why != "" {
+				out["warnings"] = append(stringsOf(out["warnings"]), why)
 			}
 		}
 		return change{out: out, summary: fmt.Sprintf("servers: %q changed: %s", server.Tag, fieldNames(fields, allowed)), changed: changed}, nil

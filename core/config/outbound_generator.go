@@ -1172,6 +1172,7 @@ func GenerateOutboundsFromParserConfig(
 			break
 		}
 	}
+	emissionWarnings = append(emissionWarnings, droppedFieldWarnings(allNodes, parserConfig.ParserConfig.Proxies)...)
 	selectorsJSON = append(selectorsJSON, selectorJSONs...)
 	emissionWarnings = append(emissionWarnings, emptyReplaceWarnings...)
 	emissionWarnings = append(emissionWarnings, chainCycleWarnings(chainCycles)...)

@@ -800,7 +800,7 @@ func (s *sanitizer) value(path, prefix string, f *registry.Field, raw interface{
 	if !s.applyMinWhen(path, f, v) {
 		return nil, false
 	}
-	if !s.applyIDSpace(path, prefix, f, v) {
+	if v, ok = s.applyIDSpace(path, prefix, f, v); !ok {
 		return nil, false
 	}
 	v = s.applyMaxWhen(path, f, v)

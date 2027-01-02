@@ -105,3 +105,26 @@ func TestTailscaleDeviceDetails(t *testing.T) {
 		t.Errorf("в сети: %q", got)
 	}
 }
+
+// Прямой путь через detour узла назван так во вкладке Network, в Diagnostics и в
+// подсказке; остальные пути прежние.
+func TestTailscaleDirectViaDetourWords(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	p := services.TailscalePeer{Online: true, Path: services.TailscalePathDirect, Endpoint: "192.0.2.1:41641"}
+	for _, via := range []bool{false, true} {
+		p.ViaDetour = via
+		want := map[bool]string{false: "direct 192.0.2.1:41641", true: "direct via detour 192.0.2.1:41641"}[via]
+		if got := tailscaleDeviceConnection(p, now); got != want {
+			t.Errorf("Network: %q", got)
+		}
+		if got := tailnetPeerDetails(p, now); !strings.HasPrefix(got, want+" · ") {
+			t.Errorf("Diagnostics: %q", got)
+		}
+		if got := tailscalePathTooltip(p); strings.Contains(got, "through the detour server") != via || strings.Contains(got, "go straight") == via {
+			t.Errorf("the hint: %q", got)
+		}
+		if got := tailscalePingLine(services.TailscalePingResult{LatencyMs: 12, IsDirect: true, Endpoint: p.Endpoint}, via); strings.Contains(got, "via detour") != via {
+			t.Errorf("Ping: %q", got)
+		}
+	}
+}

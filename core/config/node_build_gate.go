@@ -147,26 +147,32 @@ func GateConfigJSONForCore(config []byte, version string) []byte {
 	if err != nil {
 		dropped = nil
 	}
-	// SPEC 195: режимы urltest — старыми именами для ядра старше lx.40.
-	lowered := downgradeGroupModesInRoot(root, version)
-	blocked := blockUnsupportedInRoot(root, version)
-	lines := nodeflow.StripLinesForCore(root, version)
-	if len(lines) > 0 {
-		debuglog.WarnLog("Config gate: lines the core %s cannot read are not sent: %s", coreVersionLabel(version), strings.Join(lines, "; "))
-	}
-	// Ключи мгновенного отказа — парой и только ядру, которое их знает; при
-	// неизвестной версии снимаются.
-	if !nodeflow.FastFailSupported(version) && nodeflow.StripFastFail(root) {
-		dropped = append(dropped, "lx."+nodeflow.FastFailKey, nodeflow.TCPLookaheadKey)
-	}
-	// Узлы новой формы — обратно в старую, если ядро её не знает.
-	demoted := stripNewFormInRoot(root, version)
-	demoted = nodeflow.DemoteNodes(root, version) || demoted
-	// Дефолты, без которых это ядро конфиг не загрузит.
-	restored := nodeflow.RestoreDefaults(root, version)
-	restored = nodeflow.LowerTunStack(root, version) || restored
-	raised := raiseRoot(root, version)
-	adapted := adaptSectionsInRoot(root, version) || demoted || restored || raised || blocked || len(lines) > 0
+	var lowered, adapted bool
+	var lines []string
+	// Правила судят плоские ключи узла; блок — только у ядра, которое его знает.
+	reshaped := nodeflow.WithFlatKeys(root, version, func() {
+		// SPEC 195: режимы urltest — старыми именами для ядра старше lx.40.
+		lowered = downgradeGroupModesInRoot(root, version)
+		blocked := blockUnsupportedInRoot(root, version)
+		lines = nodeflow.StripLinesForCore(root, version)
+		if len(lines) > 0 {
+			debuglog.WarnLog("Config gate: lines the core %s cannot read are not sent: %s", coreVersionLabel(version), strings.Join(lines, "; "))
+		}
+		// Ключи мгновенного отказа — парой и только ядру, которое их знает; при
+		// неизвестной версии снимаются.
+		if !nodeflow.FastFailSupported(version) && nodeflow.StripFastFail(root) {
+			dropped = append(dropped, "lx."+nodeflow.FastFailKey, nodeflow.TCPLookaheadKey)
+		}
+		// Узлы новой формы — обратно в старую, если ядро её не знает.
+		demoted := stripNewFormInRoot(root, version)
+		demoted = nodeflow.DemoteNodes(root, version) || demoted
+		// Дефолты, без которых это ядро конфиг не загрузит.
+		restored := nodeflow.RestoreDefaults(root, version)
+		restored = nodeflow.LowerTunStack(root, version) || restored
+		raised := raiseRoot(root, version)
+		adapted = adaptSectionsInRoot(root, version) || demoted || restored || raised || blocked || len(lines) > 0
+	})
+	adapted = adapted || reshaped
 	adapted = dnsByDomainsInRoot(root, version) || adapted
 	if len(dropped) == 0 && !lowered && !adapted {
 		return config
@@ -195,9 +201,10 @@ func StubNodesForCheck(config []byte, version string) []byte {
 	if err != nil || json.Unmarshal(jsonc.ToJSON(config), &root) != nil {
 		return config
 	}
+	unfolded := nodeflow.UnfoldKeyBlocksInRoot(root)
 	// Строку и поле, незнакомые своему ядру, чужое может знать: для проверки их нет.
 	lines, fields := nodeflow.StripLinesForCore(root, version), nodeflow.StripNewFormFields(root, version)
-	if len(lines)+len(fields) > 0 {
+	if len(lines)+len(fields) > 0 || unfolded {
 		if out, err := json.Marshal(root); err == nil {
 			config = out
 		}
@@ -354,12 +361,15 @@ func ConfirmConfigForCore(config []byte, version string) ([]byte, bool) {
 		return config, false
 	}
 	stripped := !nodeflow.FastFailSupported(version) && nodeflow.StripFastFail(root)
-	blocked := blockUnsupportedInRoot(root, version)
-	newOnly := stripNewFormInRoot(root, version)
-	demoted := nodeflow.DemoteNodes(root, version)
-	restored := nodeflow.RestoreDefaults(root, version)
-	restored = nodeflow.LowerTunStack(root, version) || restored
-	if !stripped && !newOnly && !demoted && !restored && !blocked {
+	var blocked, newOnly, demoted, restored bool
+	reshaped := nodeflow.WithFlatKeys(root, version, func() {
+		blocked = blockUnsupportedInRoot(root, version)
+		newOnly = stripNewFormInRoot(root, version)
+		demoted = nodeflow.DemoteNodes(root, version)
+		restored = nodeflow.RestoreDefaults(root, version)
+		restored = nodeflow.LowerTunStack(root, version) || restored
+	})
+	if !stripped && !newOnly && !demoted && !restored && !blocked && !reshaped {
 		return config, false
 	}
 	out, err := json.Marshal(root)

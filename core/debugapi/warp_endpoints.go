@@ -44,6 +44,8 @@ type WarpAPI struct {
 	Trace warp.TraceFunc
 	// NoHandshake — ядро, которым проверяют, не умеет открывать WARP через другой сервер.
 	NoHandshake func() bool
+	// HandshakeUDP — умеет, и по UDP того сервера тоже.
+	HandshakeUDP func() bool
 }
 
 // EnableWarp подключает получение WARP.
@@ -258,8 +260,8 @@ func (req *warpManualReq) wireguard() (warp.RegisterOptions, error) {
 		}
 	}
 	if opts.Endpoint != "" {
-		if err := warp.CheckEndpoint(opts.Endpoint); err != nil {
-			return opts, warpRefuse("endpoint", "endpoint must be host or host:port with a port from 1 to 65535, for example 162.159.192.1:2408; without a port it is 2408")
+		if _, err := warp.WireguardEndpoint(opts.Endpoint); err != nil {
+			return opts, warpRefuse("endpoint", "endpoint must be host or host:port with a port from 1 to 65535, for example 162.159.192.1:2408; without a port it is 2408; a block from GET /warp/servers may stand for the host")
 		}
 	}
 	if !opts.Obfuscate {
@@ -333,7 +335,7 @@ func (req *warpManualReq) masque() (opts warp.MasqueOptions, err error) {
 	opts.SNI, opts.IdleTimeout, opts.KeepAlive = warpText(req.SNI), warpText(req.Idle), warpText(req.KeepAlive)
 	opts.Endpoint = warpText(req.Endpoint)
 	if _, _, err := warp.MasqueEndpoint(opts.Endpoint); err != nil {
-		return opts, warpRefuse("endpoint", "endpoint must be host or host:port with a port from 1 to 65535, for example 162.159.198.2:443; without a port it is 443")
+		return opts, warpRefuse("endpoint", "endpoint must be host or host:port with a port from 1 to 65535, for example 162.159.198.2:443; without a port it is 443; a block from GET /warp/servers may stand for the host")
 	}
 	if opts.VHTTP, err = warpEnum("vhttp", req.VHTTP, "masque", "vhttp", warp.DefaultVHTTP()); err != nil {
 		return opts, err
@@ -552,6 +554,13 @@ func (s *Server) startWarpQuick(acc stateAccess, transports map[warp.Transport]b
 				return warp.MissOldMachine
 			}
 			return ""
+		},
+		HandshakeUDP: func() bool {
+			if s.warp.api.HandshakeUDP == nil || !s.warp.api.HandshakeUDP() {
+				return false
+			}
+			st, err := acc.load()
+			return err == nil && (!build.TargetSpecFromState(st).IsRemote() || config.HandshakeOverUDP(stateedit.TargetCore(st), config.HandshakeAuto))
 		},
 		Previous: previous,
 		Placed: func(tag string) bool {
@@ -798,14 +807,23 @@ func warpOptionJSON(o warp.ServerOption) map[string]any {
 	if o.Recommended {
 		row["recommended"] = true
 	}
+	if o.Block {
+		row = map[string]any{"block": o.Host}
+	}
+	if o.IPv6 {
+		row["needs_ipv6"] = true
+	}
+	if o.ZeroTrust {
+		row["zero_trust"] = true
+	}
 	if len(o.HTTP) > 0 {
-		row["http"] = o.HTTP
+		row["http"], row["handshake_detour"] = o.HTTP, o.Handshake
+		if o.HandshakeUDPOnly {
+			row["handshake_detour_udp_only"] = true
+		}
 	}
 	if g := o.Gateway; g != nil {
 		row["nat64"], row["country"], row["needs_ipv6"] = g.Name, g.Country, true
-		if g.Slow {
-			row["slower"] = true
-		}
 	}
 	return row
 }
@@ -824,6 +842,15 @@ func warpListsJSON(l warp.ServerLists) map[string]any {
 	if more := l.FallbackPorts(""); len(more) > 0 {
 		out["fallback_ports"] = more
 	}
+	blocks := []map[string]any{}
+	for _, o := range l.Blocks() {
+		blocks = append(blocks, warpOptionJSON(o))
+	}
+	out["blocks"] = blocks
+	out["site_names"] = warp.SNIPool
+	if l.Masque {
+		out["reliable_ports"], out["site_names"] = l.ReliablePorts(""), warp.MasqueSNINames()
+	}
 	return out
 }
 
@@ -841,13 +868,14 @@ func (s *Server) warpServers(w http.ResponseWriter, r *http.Request, acc stateAc
 	}
 	// О сети удалённой машины этот компьютер не знает.
 	machine := build.TargetSpecFromState(st).IsRemote()
+	core := stateedit.TargetCore(st)
 	out := map[string]any{"network_ipv6": nil}
 	if !machine {
 		out["network_ipv6"] = networkHasIPv6()
 	}
 	tag := strings.TrimSpace(r.URL.Query().Get("tag"))
 	if tag == "" {
-		out["wireguard"], out["masque"] = warpListsJSON(warp.ServerLists{}), warpListsJSON(warp.ServerLists{Masque: true})
+		out["wireguard"], out["masque"] = warpListsJSON(warp.ServerLists{}), warpListsJSON(config.WarpServer{Masque: true}.Lists(core))
 		writeJSON(w, http.StatusOK, out)
 		return
 	}
@@ -856,12 +884,18 @@ func (s *Server) warpServers(w http.ResponseWriter, r *http.Request, acc stateAc
 		writeStateEditError(w, err)
 		return
 	}
-	for k, v := range warpListsJSON(warp.ServerLists{Masque: at.Masque, HTTP2Only: at.HTTP2Only}) {
+	for k, v := range warpListsJSON(at.Lists(core)) {
 		out[k] = v
 	}
 	out["tag"], out["server"], out["port"], out["nat64"] = tag, at.Host, at.Port, nil
+	if at.Masque {
+		out["vhttp"], out[config.HandshakeModeField] = at.HTTP, at.HandshakeMode
+	}
 	if g := warp.Nat64Of(at.Host); g != nil {
 		out["nat64"] = g.Name
+	}
+	if text := stateedit.WarpNoIPv6(st, tag, r.URL.Query().Get("folder"), machine, networkHasIPv6); text != "" {
+		out["ipv6_warning"] = text
 	}
 	if hint != nil {
 		row := map[string]any{"kind": string(hint.Kind), "text": hint.Text(), "warning": hint.Warning()}

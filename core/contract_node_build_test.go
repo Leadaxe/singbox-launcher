@@ -152,7 +152,7 @@ func TestContractCorpusNodeBuild(t *testing.T) {
 					t.Errorf("node %q is not in the config", tag)
 					continue
 				}
-				for _, link := range []string{"detour", "handshake_detour"} {
+				for _, link := range []string{"detour", "handshake_detour", "handshake"} {
 					if _, listed := keys[link]; !listed && got[link] != nil {
 						t.Errorf("node %q: unexpected %s %v", tag, link, got[link])
 					}

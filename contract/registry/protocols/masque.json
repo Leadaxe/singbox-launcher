@@ -187,6 +187,17 @@
   },
   "body": {
     "core": "1.14.3-lx.17",
+    "key_blocks": [
+      {
+        "name": "handshake",
+        "min_core": "1.15.0-lx.1-rc.19",
+        "fields": {
+          "detour": "handshake_detour",
+          "warmup": "handshake_detour_warmup",
+          "mode": "handshake_detour_mode"
+        }
+      }
+    ],
     "order": [
       "server",
       "server_port",
@@ -209,6 +220,7 @@
       "skip_cert_verify",
       "handshake_detour",
       "handshake_detour_warmup",
+      "handshake_detour_mode",
       "__dialer"
     ],
     "form": {
@@ -575,6 +587,31 @@
         "desc_ru": "Перед тем как туннель, открытый через другой узел, перейдёт на прямую линию, провести на ней полное рукопожатие с WARP: некоторые сети обрывают соединение, начала которого не видели. auto или без ключа: с ним и без него по очереди; true: при каждом подключении; false: никогда. Без handshake_detour ни на что не влияет.",
         "impl": "Контракт 1.1.304: три положения. \"auto\" — то же, что без ключа; в конфиг это слово не пишется никакому ядру: до rc.18 оно роняет разбор. true до rc.18 значило «по очереди», поэтому ядру младше rc.18 не пишется. Контракт 1.1.277, SPEC 204 ядра (C8, O17), только endpoint masque-client. ОБЫЧНОЕ поле тела, не managed: его ставит человек, хранится и ходит в бэкапе вместе с телом. Отсутствие и false различаются, false хранить обязательно. Без handshake_detour ядро его принимает и не читает, поэтому связи requires нет. Ядру младше min_core ключ не пишется, узел остаётся: без ключа ядро открывает туннель как прежде. Версия неизвестна — тоже не пишется: сборка тогда пишет старую форму masque, а она ключа не знает. В ссылку masque:// не пишется."
       },
+      "handshake_detour_mode": {
+        "type": "enum",
+        "values": [
+          "h3",
+          "h2"
+        ],
+        "absent_values": [
+          "auto"
+        ],
+        "lx_only": true,
+        "min_core": "1.15.0-lx.1-rc.19",
+        "on_core_unsupported": {
+          "action": "drop",
+          "code": "handshake_detour_mode_core_unsupported",
+          "with": "handshake_detour"
+        },
+        "on_invalid": {
+          "action": "drop",
+          "code": "type_invalid",
+          "core_rejects": true
+        },
+        "desc_en": "How the WARP tunnel is opened through handshake_detour. auto or no key: first over UDP of that server, and if that does not work, through a temporary HTTP/2 tunnel; h3: over UDP only; h2: through the temporary tunnel at once, TCP is enough for that server. Without handshake_detour it does nothing.",
+        "desc_ru": "Как туннель WARP открывается через handshake_detour. auto или без ключа: сначала по UDP этого сервера, не вышло — через временный туннель HTTP/2; h3: только по UDP; h2: сразу через временный туннель, серверу хватит TCP. Без handshake_detour ни на что не влияет.",
+        "impl": "Контракт 1.1.308: в записи, бэкапе и графе ключ плоский, ядру уходит как handshake.mode (key_blocks). \"auto\" — то же, что без ключа. Ядру младше min_core и неизвестной версии не пишется, узел остаётся: до rc.19 туннель открывается только через временный туннель HTTP/2. Только endpoint masque-client; в ссылку masque:// не пишется."
+      },
       "__dialer": {
         "type": "ref",
         "ref": "dialer",
@@ -667,6 +704,7 @@
         "record_fragment": { "to": "tls.record_fragment" },
         "handshake_detour": {},
         "handshake_detour_warmup": {},
+        "handshake_detour_mode": {},
         "bind_address_no_port": {},
         "protect_path": {},
         "routing_mark": {},

@@ -1,0 +1,45 @@
+{
+  "nodes": {
+    "de": {
+      "type": "trojan"
+    },
+    "block": {
+      "type": "masque-client",
+      "handshake": {
+        "detour": "de",
+        "warmup": false,
+        "mode": "h3"
+      },
+      "handshake_detour_warmup": null,
+      "handshake_detour_mode": null
+    },
+    "both": {
+      "type": "masque-client",
+      "handshake": {
+        "detour": "de",
+        "mode": "h2"
+      },
+      "handshake_detour_warmup": null,
+      "handshake_detour_mode": null
+    },
+    "empty": {
+      "type": "masque-client",
+      "handshake": {
+        "detour": "de"
+      },
+      "handshake_detour_warmup": null,
+      "handshake_detour_mode": null
+    },
+    "old-form": {
+      "type": "masque-client",
+      "handshake": {
+        "detour": "de",
+        "mode": "h3"
+      },
+      "handshake_detour_warmup": null,
+      "handshake_detour_mode": null
+    }
+  },
+  "left_out": [],
+  "report": []
+}

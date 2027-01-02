@@ -2,10 +2,12 @@ package stateedit
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 
 	"singbox-launcher/core/build"
 	"singbox-launcher/core/config"
+	"singbox-launcher/core/config/nodeflow"
 	"singbox-launcher/core/state"
 	"singbox-launcher/core/template"
 )
@@ -46,10 +48,7 @@ func SetHandshakeDetour(st *state.State, td *template.TemplateData, tag, folder 
 			}
 		}
 	}
-	core := ""
-	if build.CoreVersionForTarget != nil {
-		core = strings.TrimSpace(build.CoreVersionForTarget(build.TargetSpecFromState(st)))
-	}
+	core := TargetCore(st)
 	v := config.JudgeHandshake(node.Body, detour, core)
 	switch {
 	case !v.Applies:
@@ -145,6 +144,77 @@ func jumpServerProblem(st *state.State, td *template.TemplateData, link state.No
 	}
 	if config.HandshakeUnfit(dirs, terminals)[link.Tag] {
 		return group
+	}
+	return ""
+}
+
+// TargetCore — версия ядра, которое исполнит конфиг; "" — неизвестна.
+func TargetCore(st *state.State) string {
+	if build.CoreVersionForTarget == nil {
+		return ""
+	}
+	return strings.TrimSpace(build.CoreVersionForTarget(build.TargetSpecFromState(st)))
+}
+
+const handshakeModeField = config.HandshakeModeField
+
+// SetHandshakeMode пишет узлу WARP по MASQUE режим Handshake detour, остальное в теле
+// прежнее.
+func SetHandshakeMode(node *state.Node, mode config.HandshakeMode) error {
+	ob, err := NodeBodyMap(node.Body)
+	if err != nil {
+		return err
+	}
+	nodeflow.UnfoldKeyBlocks(ob)
+	config.SetHandshakeMode(ob, mode)
+	return WriteBody(node, SchemeOfBody(ob), ob, nil)
+}
+
+// patchHandshakeMode — поле handshake_detour_mode из PATCH /state/servers; null — auto.
+func patchHandshakeMode(node *state.Node, f Fields) error {
+	if !f.has(handshakeModeField) {
+		return nil
+	}
+	now := config.JudgeHandshake(node.Body, false, "")
+	if !now.Applies {
+		return fieldErr(handshakeModeField, "handshake_detour_mode applies to Cloudflare WARP servers over MASQUE, and %q is not one. Nothing was changed", node.Tag)
+	}
+	v, err := f.Text(handshakeModeField)
+	if err != nil {
+		return err
+	}
+	mode := config.HandshakeMode(strings.ToLower(strings.TrimSpace(v)))
+	switch mode {
+	case "":
+		mode = config.HandshakeAuto
+	case config.HandshakeAuto, config.HandshakeH3, config.HandshakeH2:
+	default:
+		return fieldErr(handshakeModeField, "handshake_detour_mode is auto, h3 or h2, got %q. Nothing was changed", v)
+	}
+	if mode == now.Mode {
+		return nil
+	}
+	settled := node.Body
+	if err := SetHandshakeMode(node, mode); err != nil {
+		return refusedBody(err)
+	}
+	SourceAfterWrite(node, settled, true)
+	return nil
+}
+
+// HandshakeModeWarning — почему режим сервера не подействует; "" — подействует.
+func HandshakeModeWarning(st *state.State, tag, folder string) string {
+	node, _, err := ownServer(st, tag, folder)
+	if err != nil {
+		return ""
+	}
+	switch v := config.JudgeHandshake(node.Body, false, TargetCore(st)); {
+	case v.Mode == config.HandshakeAuto:
+		return ""
+	case v.ModeOldCore:
+		return fmt.Sprintf("saved, but has no effect: needs VPN core %s or newer", v.ModeMinCore)
+	case node.HandshakeDetour == nil:
+		return "saved, but has no effect: the server has no jump server (handshake_detour)"
 	}
 	return ""
 }

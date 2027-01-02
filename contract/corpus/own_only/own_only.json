@@ -259,6 +259,67 @@
         },
         "warnings": []
       }
+    },
+    {
+      "name": "tailscale_dialers_subscription",
+      "comment": "Узел подписки: derp_dialer и wireguard_dialer сняты целиком, серверы внутри названы именами чужого списка.",
+      "from_subscription": true,
+      "body": {
+        "type": "tailscale",
+        "accept_routes": true,
+        "derp_dialer": {
+          "connect_timeout": "5s"
+        },
+        "wireguard_dialer": {
+          "detour": "de"
+        }
+      },
+      "expect": {
+        "body": {
+          "type": "tailscale",
+          "accept_routes": true
+        },
+        "warnings": [
+          {
+            "code": "field_own_server_only",
+            "path": "derp_dialer"
+          },
+          {
+            "code": "field_own_server_only",
+            "path": "wireguard_dialer"
+          }
+        ]
+      }
+    },
+    {
+      "name": "tailscale_dialers_own",
+      "comment": "Свой сервер: ничего не снимается.",
+      "from_subscription": false,
+      "body": {
+        "type": "tailscale",
+        "accept_routes": true,
+        "derp_region": 4,
+        "derp_dialer": {
+          "detour": "de"
+        },
+        "wireguard_dialer": {
+          "detour": "de"
+        }
+      },
+      "expect": {
+        "body": {
+          "type": "tailscale",
+          "accept_routes": true,
+          "derp_region": 4,
+          "derp_dialer": {
+            "detour": "de"
+          },
+          "wireguard_dialer": {
+            "detour": "de"
+          }
+        },
+        "warnings": []
+      }
     }
   ]
 }

@@ -1179,8 +1179,9 @@ func checkCoreGates(t *testing.T, files map[string]*registryBodyFile, codes map[
 		if a == nil {
 			return
 		}
-		if a.Action != "drop_node" {
-			t.Errorf("%s: on_core_unsupported.action %q — есть только drop_node", where, a.Action)
+		// drop — поле верхнего уровня, узел остаётся (контракт 1.1.308).
+		if a.Action != "drop_node" && !(a.Action == "drop" && strings.Contains(where, " body ") && !strings.Contains(where, "range_form")) {
+			t.Errorf("%s: on_core_unsupported.action %q — нет такого действия", where, a.Action)
 		}
 		if a.Code == "" || !codes[a.Code] {
 			t.Errorf("%s: on_core_unsupported.code %q нет в warnings.json", where, a.Code)

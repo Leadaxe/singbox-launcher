@@ -10,6 +10,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"net"
 )
 
 //go:embed assets/warp_endpoints.json
@@ -18,7 +19,7 @@ var warpEndpointsJSON []byte
 // warpPools — форма ассета. Лишние ключи (напр. "_comment") json.Unmarshal
 // молча игнорирует.
 type warpPools struct {
-	Prefixes      []string `json:"prefixes"`
+	Blocks        []string `json:"wireguard_blocks"`
 	Ports         []int    `json:"ports"`
 	SNIPool       []string `json:"sni_pool"`
 	MasqueSNIPool []string `json:"masque_sni_pool"`
@@ -30,11 +31,18 @@ type warpPools struct {
 	MasqueH2Prefixes []string           `json:"masque_h2_prefixes"`
 	MasquePorts      []int              `json:"masque_ports"`
 
+	MasqueReliablePorts []int `json:"masque_reliable_ports"`
+
 	WireguardHosts          []string            `json:"wireguard_hosts"`
 	WireguardHostsByCountry map[string][]string `json:"wireguard_hosts_by_country"`
 	WireguardPorts          []int               `json:"wireguard_ports"`
-	MasqueH3OnlyHosts       []string            `json:"masque_h3_only_hosts"`
-	Nat64                   nat64Pool           `json:"nat64"`
+	MasqueV6Hosts           []string            `json:"masque_v6_hosts"`
+	ZeroTrust               struct {
+		Wireguard string `json:"wireguard"`
+		Masque    string `json:"masque"`
+	} `json:"zero_trust"`
+	MasqueH3OnlyHosts []string  `json:"masque_h3_only_hosts"`
+	Nat64             nat64Pool `json:"nat64"`
 }
 
 // quickStartDefaults — кандидат №1 быстрого старта (SPEC 191).
@@ -57,6 +65,9 @@ type quickStartDefaults struct {
 // unexported (инкапсулированы RandomEndpoint). SNIPool exported: UI кормит им
 // комбобокс (SelectEntry) напрямую.
 var (
+	// wireguardBlocks — блоки списка Server; endpointPrefixes — /24 блоков IPv4 без
+	// последнего числа, из них берёт кубик.
+	wireguardBlocks  []*net.IPNet
 	endpointPrefixes []string
 	endpointPorts    []int
 	// SNIPool — masquerade SNI кандидаты (RU + international) для AWG id/ip=quic
@@ -72,6 +83,8 @@ var (
 	masqueH3Hosts    []string
 	masqueH2Prefixes []string
 	masquePorts      []int
+	// masqueReliablePorts — из masquePorts, надёжнее остальных; самый надёжный первым.
+	masqueReliablePorts []int
 
 	// Списки Server и Port (server.go): прямые адреса WireGuard, рекомендуемый
 	// первым, свой порядок у страны, основные порты (остальные из endpointPorts —
@@ -79,13 +92,17 @@ var (
 	wireguardHosts          []string
 	wireguardHostsByCountry map[string][]string
 	wireguardPorts          []int
-	masqueH3OnlyHosts       []string
-	nat64                   nat64Pool
+	// zeroTrustWG, zeroTrustMasque — /24 клиента Zero Trust, без последнего числа;
+	// zeroTrustMasqueHost — его адрес у MASQUE: остальные в сети не проверены.
+	zeroTrustWG, zeroTrustMasque, zeroTrustMasqueHost string
+	masqueV6Hosts                                     []string
+	masqueH3OnlyHosts                                 []string
+	nat64                                             nat64Pool
 )
 
 func init() {
 	p := mustParseWarpPools(warpEndpointsJSON)
-	endpointPrefixes = p.Prefixes
+	wireguardBlocks, endpointPrefixes = mustParseBlocks(p.Blocks)
 	endpointPorts = p.Ports
 	SNIPool = p.SNIPool
 	masqueSNIPool = p.MasqueSNIPool
@@ -93,8 +110,12 @@ func init() {
 	quickStart = p.QuickStart
 	masqueH3Hosts = p.MasqueH3Hosts
 	masqueH2Prefixes = p.MasqueH2Prefixes
-	masquePorts = p.MasquePorts
+	masquePorts, masqueReliablePorts = p.MasquePorts, p.MasqueReliablePorts
 	wireguardHosts, wireguardHostsByCountry, wireguardPorts = p.WireguardHosts, p.WireguardHostsByCountry, p.WireguardPorts
+	masqueV6Hosts = p.MasqueV6Hosts
+	_, wg := mustParseBlocks([]string{p.ZeroTrust.Wireguard})
+	_, mq := mustParseBlocks([]string{p.ZeroTrust.Masque + "/24"})
+	zeroTrustWG, zeroTrustMasque, zeroTrustMasqueHost = wg[0], mq[0], p.ZeroTrust.Masque
 	masqueH3OnlyHosts, nat64 = p.MasqueH3OnlyHosts, p.Nat64
 
 	// Fail loud: пустой пул → RandomEndpoint/RandomSNI паникнут на Intn(0) при
@@ -104,7 +125,7 @@ func init() {
 		panic(fmt.Sprintf("warp: warp_endpoints.json has empty pool(s): prefixes=%d ports=%d sni=%d masque_sni=%d",
 			len(endpointPrefixes), len(endpointPorts), len(SNIPool), len(masqueSNIPool)))
 	}
-	if quickStart.WireGuard.Endpoint == "" || quickStart.Masque.Host == "" || len(quickStart.Masque.SNIFirst) == 0 || len(masquePorts) == 0 ||
+	if quickStart.WireGuard.Endpoint == "" || quickStart.Masque.Host == "" || len(quickStart.Masque.SNIFirst) == 0 || len(masquePorts) == 0 || len(masqueReliablePorts) == 0 ||
 		len(masqueH3Hosts)+len(masqueH2Prefixes) == 0 {
 		panic("warp: warp_endpoints.json has no quick_start / masque pools")
 	}
@@ -120,4 +141,28 @@ func mustParseWarpPools(data []byte) warpPools {
 		panic(fmt.Sprintf("warp: parse warp_endpoints.json: %v", err))
 	}
 	return p
+}
+
+// mustParseBlocks — блоки списка: IPv4 от /16 до /24 и IPv6 /64; префиксы — /24 всех
+// блоков IPv4.
+func mustParseBlocks(list []string) (blocks []*net.IPNet, prefixes []string) {
+	for _, s := range list {
+		_, block, err := net.ParseCIDR(s)
+		if err != nil {
+			panic(fmt.Sprintf("warp: wireguard_blocks: %v", err))
+		}
+		ones, bits := block.Mask.Size()
+		v6 := bits == 128 && ones == 64
+		if !v6 && (bits != 32 || ones < 16 || ones > 24) {
+			panic(fmt.Sprintf("warp: wireguard_blocks: %s is neither an IPv4 block from /16 to /24 nor an IPv6 /64", s))
+		}
+		blocks = append(blocks, block)
+		if v6 {
+			continue
+		}
+		for i := 0; i < 1<<uint(24-ones); i++ {
+			prefixes = append(prefixes, fmt.Sprintf("%d.%d.%d.", block.IP[0], block.IP[1], int(block.IP[2])+i))
+		}
+	}
+	return blocks, prefixes
 }

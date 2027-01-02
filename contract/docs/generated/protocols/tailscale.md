@@ -77,11 +77,28 @@ The node body itself — the sing-box JSON kept in the launcher state. The path 
 - <a id="body-listen-port"></a>**`listen_port`** — Local UDP port for WireGuard traffic.
   - Type: uint16, format `port`, `1–65535`
   - If invalid: removed → [`type_invalid`](../warnings.md#type_invalid)
-- <a id="body-relay-server-port"></a>**`relay_server_port`** — Port of the built-in relay server.
-  - Type: uint16, tristate, format `port`, `1–65535`
+- <a id="body-relay-server-port"></a>**`relay_server_port`** — Port of the built-in relay server; 0 picks a random free port.
+  - Type: uint16, tristate, `0–65535`
   - If invalid: removed → [`type_invalid`](../warnings.md#type_invalid)
 - <a id="body-relay-server-static-endpoints"></a>**`relay_server_static_endpoints`** — Static endpoints of the relay server.
   - Type: string_array
+- <a id="body-derp-dialer"></a>**`derp_dialer`** — How to reach the relay (DERP). Without it the relay goes through the detour of the node.
+  - Type: object
+  - Only written when: core ≥ `1.15.0-lx.1-rc.12`
+- <a id="body-derp-dialer-detour"></a>**`derp_dialer.detour`** — Server that carries the relay (DERP) instead of the detour of the node. Needs derp_region or derp_servers.
+  - Type: string
+  - Meaningless without: `derp_region` (unless `derp_servers` is set)
+- <a id="body-derp-dialer-other-keys"></a>**`derp_dialer.*`** — Other dialer fields, passed to the core as written.
+  - Other keys of this object pass through as written: no rules, no `unknown_key`; emitted here in alphabetical order. Not inherited by nested objects
+- <a id="body-wireguard-dialer"></a>**`wireguard_dialer`** — How to send the direct connections between devices. Without it they bypass the detour of the node.
+  - Type: object
+  - Only written when: core ≥ `1.15.0-lx.1-rc.12`
+- <a id="body-wireguard-dialer-detour"></a>**`wireguard_dialer.detour`** — Server that carries the direct connections between devices. Not together with listen_port or relay_server_port.
+  - Type: string
+  - Conflicts with: `listen_port`
+  - Conflicts with: `relay_server_port`
+- <a id="body-wireguard-dialer-other-keys"></a>**`wireguard_dialer.*`** — Other dialer fields, passed to the core as written.
+  - Other keys of this object pass through as written: no rules, no `unknown_key`; emitted here in alphabetical order. Not inherited by nested objects
 - <a id="body-system-interface"></a>**`system_interface`** — Use a system interface instead of the userspace stack.
   - Type: bool
   - Default: `false`
@@ -160,6 +177,11 @@ Every code that can be raised on a node of this scheme, including the ones comin
   - [`exit_node_allow_lan_access`](#body-exit-node-allow-lan-access) — set without `exit_node` → removed
 - [`tailscale_default_route_advertised`](../warnings.md#tailscale_default_route_advertised)
   - [`advertise_routes`](#body-advertise-routes) — a list item is `0.0.0.0/0`, `::/0` → item removed
+- [`tailscale_derp_detour_region_missing`](../warnings.md#tailscale_derp_detour_region_missing)
+  - [`derp_dialer.detour`](#body-derp-dialer-detour) — set without `derp_region` (unless `derp_servers` is set) → removed
+- [`tailscale_direct_detour_listen_conflict`](../warnings.md#tailscale_direct_detour_listen_conflict)
+  - [`wireguard_dialer.detour`](#body-wireguard-dialer-detour) — conflicts with `listen_port` → removed
+  - [`wireguard_dialer.detour`](#body-wireguard-dialer-detour) — conflicts with `relay_server_port` → removed
 - [`type_invalid`](../warnings.md#type_invalid)
   - [`advertise_routes`](#body-advertise-routes) — the value does not fit the field → removed
   - [`listen_port`](#body-listen-port) — the value does not fit the field → removed
@@ -180,14 +202,18 @@ Every code that can be raised on a node of this scheme, including the ones comin
 **The field is removed, the node lives on**
 
 - `advertise_routes` — invalid value
+- `derp_dialer.detour` — conflicts with another field of the same node
 - `exit_node_allow_lan_access` — conflicts with another field of the same node
 - `exit_node` — conflicts with another field of the same node
 - `inet4_bind_address` — invalid value
 - `listen_port` — invalid value
 - `relay_server_port` — invalid value
 - `system_interface_mtu` — invalid value
+- `wireguard_dialer.detour` — conflicts with another field of the same node
 
 **Left out when the running core is too old**
 
+- `derp_dialer` — needs core ≥ `1.15.0-lx.1-rc.12`
 - `disable_taildrop` — needs core ≥ `1.14.4-lx.30-rc.2`
+- `wireguard_dialer` — needs core ≥ `1.15.0-lx.1-rc.12`
 

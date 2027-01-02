@@ -2,7 +2,7 @@
 
 Какие узлы попадут в конфиг и какие коды отчёта получит человек, когда ссылки
 записей разрешены, а ядро цели известно (контракт 1.1.261). Норма —
-`docs/NODE_LINK.md` §5; кейсы `allowed_ips_*` — признак `default_when.omit` (1.1.268); кейсы `awg_line_*` — `line_tags` (1.1.271); кейсы `warp_profile_*` — поле записи `warp_profile` и ключ `profile` узла WARP (1.1.280). Раннер лаунчера — `core/contract_node_build_test.go`, у
+`docs/NODE_LINK.md` §5; кейсы `allowed_ips_*` — признак `default_when.omit` (1.1.268); кейсы `awg_line_*` — `line_tags` (1.1.271); кейсы `warp_profile_*` — поле записи `warp_profile` и ключ `profile` узла WARP (1.1.280); кейсы `tailscale_direct_*` — поле записи `direct_via_detour` (1.1.306); кейсы `handshake_mode_*`, `handshake_block_*` — `handshake_detour_mode` и блок `handshake` (1.1.308). Раннер лаунчера — `core/contract_node_build_test.go`, у
 L×Box свой.
 
 ## Формат
@@ -14,7 +14,7 @@ L×Box свой.
   целиком.
 - `<case>.expected.json` — выход:
   - `nodes` — финальный тег → ключи, которые обязаны быть у записи конфига
-    (`outbounds` и `endpoints` вместе). Ключ `detour` или `handshake_detour`, не
+    (`outbounds` и `endpoints` вместе). Ключ `detour`, `handshake_detour` или `handshake`, не
     названный здесь, у записи — ошибка; прочие ключи не сверяются. Значение `null` — такого ключа у записи нет;
   - `left_out` — теги, которых в конфиге быть не должно;
   - `report` — коды отчёта сборки с параметрами, все до одного. Порядок не

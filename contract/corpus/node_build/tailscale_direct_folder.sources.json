@@ -1,0 +1,47 @@
+{
+  "_": "Detour папки действует как свой.",
+  "core": "1.15.0-lx.1-rc.18",
+  "sources": [
+    {
+      "kind": "folder",
+      "id": "01JBNODEFLDRA0000000000001",
+      "name": "home",
+      "enabled": true,
+      "detour": {
+        "tag": "de"
+      },
+      "nodes": [
+        {
+          "kind": "server",
+          "tag": "member",
+          "enabled": true,
+          "body": {
+            "type": "tailscale",
+            "hostname": "member"
+          },
+          "direct_via_detour": true
+        },
+        {
+          "kind": "server",
+          "tag": "plain",
+          "enabled": true,
+          "body": {
+            "type": "tailscale",
+            "hostname": "plain"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "server",
+      "tag": "de",
+      "enabled": true,
+      "body": {
+        "type": "trojan",
+        "server": "example-1.com",
+        "server_port": 443,
+        "password": "testpass123"
+      }
+    }
+  ]
+}

@@ -1,0 +1,3 @@
+# Авторское тело Tailscale: relay_server_port 0 — порт задан (случайный), и рядом
+# с ним ядро 1.15 не принимает wireguard_dialer.detour. Сам ноль законный, кода нет.
+{"type":"tailscale","tag":"own-relay","hostname":"relay","relay_server_port":0,"wireguard_dialer":{"detour":"jump","bind_interface":"en0"}}

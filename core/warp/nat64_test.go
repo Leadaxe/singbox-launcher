@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math/rand"
+	"net"
 	"net/url"
 	"strings"
 	"testing"
@@ -216,16 +217,57 @@ func TestWarpServerLists(t *testing.T) {
 			t.Errorf("%s: %+v", zone, l)
 		}
 	}
-	h3, h2 := ServerLists{Masque: true}.Direct(), ServerLists{Masque: true, HTTP2Only: true}.Direct()
-	if len(h3) != 4 || len(h2) != 2 || len(h3[2].HTTP) != 1 {
+	h3, h2 := ServerLists{Masque: true}.Direct(), ServerLists{Masque: true, HTTP: "h2"}.Direct()
+	if len(h3) != 7 || len(h2) != 4 || !h2[1].Handshake || h3[2].Host != "162.159.198.1" || len(h3[2].HTTP) != 1 || h3[2].Handshake {
 		t.Errorf("masque: %+v %+v", h3, h2)
+	}
+	// Ядро, которое открывает туннель и по UDP: .1 годятся, блоки HTTP/2 — нет.
+	udp := ServerLists{Masque: true, Handshake: true, HandshakeUDP: true}
+	if d := udp.Direct(); !d[2].Handshake || !d[2].HandshakeUDPOnly || !d[0].Handshake || d[0].HandshakeUDPOnly {
+		t.Errorf("over UDP: %+v", d)
+	}
+	for _, b := range udp.Blocks() {
+		if b.Handshake || b.HandshakeUDPOnly {
+			t.Errorf("a block over UDP: %+v", b)
+		}
+	}
+	got := map[string]bool{}
+	for i := 0; i < 500; i++ {
+		host, _ := udp.Random("", 443, nil)
+		got[host] = true
+	}
+	if len(got) != 4 || !got["162.159.198.1"] || !got["162.159.199.1"] {
+		t.Errorf("dice over UDP: %v", got)
+	}
+	for http, want := range map[string]int{"": 2, "auto": 2, "h2": 2, "h3": 0} {
+		if b := (ServerLists{Masque: true, HTTP: http}).Blocks(); len(b) != want {
+			t.Errorf("blocks %q: %+v", http, b)
+		}
+	}
+	for at, want := range map[[2]string]string{
+		{"h2", "162.159.198.1"}: "h3", {"h3", "162.159.199.77"}: "h2", {"auto", "162.159.198.1"}: "",
+		{"h2", "162.159.199.2"}: "", {"h3", "162.159.198.2"}: "", {"h2", "warp.example"}: "",
+	} {
+		only, use := ServerLists{Masque: true, HTTP: at[0]}.Misfit(at[1])
+		if only != want || (use == "162.159.198.2") != (want != "") {
+			t.Errorf("misfit %v: %q %q", at, only, use)
+		}
+	}
+	for i := 0; i < 2000; i++ {
+		host, port, err := MasqueEndpoint("162.159.199.0/24:8443")
+		if err != nil || port != 8443 || masqueLists.BlockOf(host) != "162.159.199.0/24" || net.ParseIP(host) == nil {
+			t.Fatalf("block: %q %d %v", host, port, err)
+		}
+	}
+	if _, _, err := MasqueEndpoint("10.0.0.0/24"); err == nil || masqueLists.RandomInBlock("162.159.192.0/24", nil) != "" {
+		t.Errorf("a block that is not in the list")
 	}
 	wg := ServerLists{}
 	if len(wg.Ports("162.159.192.1")) != 4 || len(wg.FallbackPorts("162.159.192.1")) != 50 {
 		t.Errorf("ports: %v %v", wg.Ports(""), wg.FallbackPorts(""))
 	}
 	rng := rand.New(rand.NewSource(1))
-	for _, l := range []ServerLists{{}, {Masque: true}, {Masque: true, HTTP2Only: true}} {
+	for _, l := range []ServerLists{{}, {Masque: true}, {Masque: true, HTTP: "h2"}, {Masque: true, Handshake: true}} {
 		gates := l.Gateways()
 		if len(gates) != 4 || Nat64Of(gates[1].Host).Name != "London" || len(l.FallbackPorts(gates[1].Host)) != 0 {
 			t.Fatalf("gateways: %+v", gates)
@@ -236,8 +278,11 @@ func TestWarpServerLists(t *testing.T) {
 				t.Fatalf("dice behind a gateway: %s %d", host, port)
 			}
 			if host, port := l.Random("162.159.198.2", 500, rng); host == "162.159.198.2" || port == 500 || !ValidHost(host) ||
-				l.HTTP2Only && strings.HasSuffix(host, ".1") {
+				(l.HTTP == "h2" || l.Handshake) && strings.HasSuffix(host, ".1") {
 				t.Fatalf("dice: %s %d", host, port)
+			}
+			if host, _ := l.Random("162.159.199.2", 500, rng); l.Handshake && host != "162.159.198.2" {
+				t.Fatalf("dice with a handshake detour: %s", host)
 			}
 		}
 	}
@@ -245,5 +290,85 @@ func TestWarpServerLists(t *testing.T) {
 		if ValidHost(s) != ok {
 			t.Errorf("ValidHost(%q) = %v", s, !ok)
 		}
+	}
+}
+
+// Списки по опубликованному отчёту об адресах: что в них есть, что берёт кубик и что
+// остаётся выбором человека.
+func TestWarpListsOfReport(t *testing.T) {
+	wg, auto, h2 := ServerLists{}, ServerLists{Masque: true, HTTP: "auto"}, ServerLists{Masque: true, HTTP: "h2"}
+	rows := wg.Rows()
+	if last := rows[len(rows)-1]; last.Host != "162.159.193.0/24" || !last.ZeroTrust || len(rows) != 4+14 || !rows[len(rows)-2].IPv6 || rows[len(rows)-4].IPv6 {
+		t.Errorf("WireGuard: %+v", rows)
+	}
+	if r := auto.Rows(); len(r) != 9 || !r[5].Block || r[6].Host != "2606:4700:103::2" || !r[7].IPv6 || r[8].Host != "162.159.197.2" || r[8].Block || !r[8].ZeroTrust || len(r[8].HTTP) != 0 {
+		t.Errorf("MASQUE: %+v", r)
+	}
+	for _, o := range append(wg.Blocks(), auto.Blocks()...) {
+		l := ServerLists{Masque: len(o.HTTP) > 0}
+		if host := l.RandomInBlock(o.Host, nil); l.BlockOf(host) != o.Host && !(!l.Masque && strings.HasSuffix(host, ".1")) {
+			t.Errorf("%s gives %q", o.Host, host)
+		}
+	}
+	rng := rand.New(rand.NewSource(3))
+	blocks, h2Ports := map[string]bool{}, map[int]bool{}
+	for i := 0; i < 3000; i++ {
+		host, _ := wg.Random("", 0, rng)
+		if strings.HasPrefix(host, "162.159.193.") {
+			t.Fatal("the dice takes 162.159.193.0/24")
+		}
+		blocks[host[:strings.LastIndex(host, ".")]] = true
+		for _, zt := range []string{"162.159.193.1", "162.159.197.4"} {
+			if host, port := (ServerLists{Masque: zt[10] == '7'}).Random(zt, 443, rng); host != zt || port == 443 {
+				t.Fatalf("the dice at Zero Trust: %s %d", host, port)
+			}
+		}
+		for _, l := range []ServerLists{auto, {Masque: true}, {Masque: true, HTTP: "h3"}, {Masque: true, Handshake: true}} {
+			if host, port := l.Random("162.159.198.2", 500, rng); port != 443 && port != 8443 || strings.Contains(host, ":") {
+				t.Fatalf("the dice over HTTP/3: %s %d", host, port)
+			}
+		}
+		gate := auto.Gateways()[3].Host
+		if _, port := auto.Random(gate, 500, rng); port != 443 && port != 8443 {
+			t.Fatalf("the dice over HTTP/3 behind a gateway: %d", port)
+		}
+		_, port := h2.Random(gate, 0, rng)
+		h2Ports[port] = true
+	}
+	if len(blocks) != 14 || len(h2Ports) != 7 {
+		t.Errorf("the dice: %d blocks, %d ports over HTTP/2", len(blocks), len(h2Ports))
+	}
+	if auto.PortMark("162.159.198.2", 500) != PortNotEverywhere || h2.PortMark("162.159.198.2", 500) != "" ||
+		h2.PortMark("162.159.198.2", 443) != PortMostReliable || auto.PortMark(auto.Gateways()[0].Host, 500) != "" || len(auto.Ports(auto.Gateways()[0].Host)) != 7 || wg.PortMark("162.159.192.1", 500) != "" {
+		t.Error("marks of the ports")
+	}
+	if v := MasqueHTTPOf("2606:4700:0103::0002"); len(v) != 2 {
+		t.Errorf("IPv6 written in full: %v", v)
+	}
+	if only, _ := h2.Misfit("2606:4700:103::1"); only != "h3" {
+		t.Errorf("::1 over HTTP/2: %q", only)
+	}
+	for in, want := range map[string]string{
+		"": "", "warp.example:1": "warp.example:1", "162.159.193.7:65535": "162.159.193.7:65535", "[2606:4700:d0::1]:500": "[2606:4700:d0::1]:500",
+		"2606:4700:d0::1": "[2606:4700:d0::1]:2408", "10.0.0.0/24:2408": "!", "a:0": "!",
+	} {
+		got, err := WireguardEndpoint(in)
+		if err != nil {
+			got = "!"
+		}
+		if got != want {
+			t.Errorf("WireguardEndpoint(%q) = %q, %v", in, got, err)
+		}
+	}
+	// Блок без порта в готовом узле: окно Manual и POST /warp собирают его так же.
+	priv, pub, _ := GenerateKeypair()
+	node, err := GetWireguard(context.Background(), Accounts{WG: func() *Account {
+		return &Account{PrivateKey: priv, PeerPublic: pub, ClientV4: "172.16.0.2"}
+	}}, RegisterOptions{Endpoint: "162.159.195.0/24"}, false)
+	if u, perr := url.Parse(node.URI); err != nil || perr != nil || u.Port() != "2408" || wg.BlockOf(u.Hostname()) != "162.159.195.0/24" {
+		t.Errorf("a block without a port: %v %v", err, perr)
+	}
+	if got, err := WireguardEndpoint("8.47.69.0/24:500"); err != nil || !strings.HasPrefix(got, "8.47.69.") || !strings.HasSuffix(got, ":500") || strings.Contains(got, "/") {
+		t.Errorf("a block: %q %v", got, err)
 	}
 }

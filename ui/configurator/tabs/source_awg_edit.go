@@ -9,13 +9,13 @@
 //
 // Что редактируется и почему именно это. Набор исчерпывающий:
 //
-//	id  — домен маскировки первого decoy-пакета;
+//	ip  — протокол маскировки первого decoy-пакета, Off — без неё;
+//	id  — домен маскировки; обязателен у quic, у stun его нет;
 //	ib  — браузер, чей QUIC-отпечаток имитируется;
 //	jc  — сколько мусорных датаграмм уходит до рукопожатия;
 //	jmin/jmax — их размеры.
 //
-// Протокол маскировки (`ip`) — константа `quic`: единственный проверенный
-// режим, и домен требуется именно им. MTU у AWG-узла правится своим полем
+// Домены — тот же список, что у вкладки Manual окна «Get WARP», и свой ввод. MTU у AWG-узла правится своим полем
 // формы и сохраняется как написан; выше 1360 узел получает предупреждение
 // awg_mtu_high (реестр, wireguard.body.fields.mtu.max_when, контракт 1.1.227).
 //
@@ -44,9 +44,11 @@ import (
 
 	"singbox-launcher/core/config/registry"
 	"singbox-launcher/core/stateedit"
+	"singbox-launcher/core/warp"
 	"singbox-launcher/internal/fynewidget"
 	"singbox-launcher/internal/locale"
 	wizardbusiness "singbox-launcher/ui/configurator/business"
+	wizarddialogs "singbox-launcher/ui/configurator/dialogs"
 	wizardmodels "singbox-launcher/ui/configurator/models"
 )
 
@@ -55,12 +57,15 @@ import (
 // awgDetourConflictText — узел несёт и detour, и обфускацию.
 const awgDetourConflictText = "This node carries AmneziaWG obfuscation fields, but it dials through a detour — the transport is raised by the detour's outbound, so the fields do nothing here and still travel into the config. Clear the detour to edit or remove them."
 
-const awgBlockNoteText = "Junk datagrams go out before the handshake, and the first one is disguised as traffic to the domain above. Packet padding (s1-s4) and magic headers (h1-h4) stay at the WireGuard defaults — any other value there and the server stops recognising the handshake. Not available with a detour: a node dialled through another outbound does not raise its own transport."
+const awgBlockNoteText = "Junk datagrams go out before the handshake, and the first one is disguised as traffic to the domain below. Packet padding (s1-s4) and magic headers (h1-h4) stay at the WireGuard defaults — any other value there and the server stops recognising the handshake. Not available with a detour: a node dialled through another outbound does not raise its own transport."
 
-// awgFixedIP — протокол первого decoy-пакета. Константа формы, а не
-// настройка: форма спрашивает домен, а он нужен именно этому режиму (правило
-// «ip=quic требует id» — в реестре, wireguard.body.ip.requires).
-const awgFixedIP = "quic"
+// Протоколы маскировки, которые форма отличает: у quic обязателен домен (правило
+// реестра, wireguard.body.ip.requires) и есть браузер, у stun домена нет. Узлу без
+// обфускации форма предлагает quic.
+const (
+	awgQuic = "quic"
+	awgStun = "stun"
+)
 
 // awgBuildTag — тег сборки ядра, которым реестр помечает поля AmneziaWG
 // (`build_tag` в wireguard.json). Набор полей обфускации форма берёт по нему,
@@ -80,12 +85,14 @@ const (
 var awgEditedKeys = []string{"jc", "jmin", "jmax", "ip", "id", "ib"}
 
 // awgBrowsers — значения ib из реестра (enum поля, без пустого «не задано»).
-func awgBrowsers(scheme string) []string {
+func awgBrowsers(scheme string) []string { return awgEnum(scheme, "ib") }
+
+func awgEnum(scheme, field string) []string {
 	reg, err := registry.Get()
 	if err != nil {
 		return nil
 	}
-	return reg.FieldStrings(scheme, "ib")
+	return reg.FieldStrings(scheme, field)
 }
 
 // awgSchemeOfBody — схема реестра по типу тела, если у схемы есть поля
@@ -106,12 +113,13 @@ func awgSchemeOfBody(ob map[string]interface{}) string {
 // awgSettings — состояние обфускации узла в виде, пригодном для формы.
 type awgSettings struct {
 	// Enabled — у узла есть поля обфускации прямо сейчас.
-	Enabled bool
-	Domain  string
-	Browser string
-	JC      string
-	JMin    string
-	JMax    string
+	Enabled  bool
+	Protocol string // "" — без маскировки
+	Domain   string
+	Browser  string
+	JC       string
+	JMin     string
+	JMax     string
 }
 
 // defaultAWGSettings — что показать, когда у узла обфускации ещё нет.
@@ -123,10 +131,11 @@ func defaultAWGSettings() awgSettings {
 		browser = list[0]
 	}
 	return awgSettings{
-		Browser: browser,
-		JC:      awgDefaultJC,
-		JMin:    awgDefaultJMin,
-		JMax:    awgDefaultJMax,
+		Protocol: awgQuic,
+		Browser:  browser,
+		JC:       awgDefaultJC,
+		JMin:     awgDefaultJMin,
+		JMax:     awgDefaultJMax,
 	}
 }
 
@@ -173,6 +182,13 @@ func readAWGSettings(node *wizardmodels.Node) awgSettings {
 			*dst = s
 			out.Enabled = true
 		}
+	}
+	protocol, _ := ob["ip"].(string)
+	if protocol != "" {
+		out.Enabled = true
+	}
+	if out.Enabled {
+		out.Protocol = protocol
 	}
 	return out
 }
@@ -242,15 +258,36 @@ func applyAWGSettings(node *wizardmodels.Node, s awgSettings) error {
 	ob["jc"] = awgNumberValue(s.JC)
 	ob["jmin"] = awgNumberValue(s.JMin)
 	ob["jmax"] = awgNumberValue(s.JMax)
-	ob["ip"] = awgFixedIP
-	ob["id"] = strings.TrimSpace(s.Domain)
-	if browser := strings.TrimSpace(s.Browser); browser != "" {
-		ob["ib"] = browser
+	for key, v := range map[string]string{"ip": s.Protocol, "id": s.maskDomain(), "ib": s.maskBrowser()} {
+		if v == "" {
+			delete(ob, key)
+		} else {
+			ob[key] = v
+		}
+	}
+	if s.Protocol == awgQuic && s.maskDomain() == "" {
+		return fmt.Errorf("%s", locale.T("Domain is required for QUIC."))
 	}
 	// Явные i1/i2, с которыми ядро не принимает сахар id/ip/ib, снимает
 	// санитайзер по `conflicts` реестра — с кодом field_conflict на узле.
 
 	return writeAWGBody(node, ob, awgEditedKeys)
+}
+
+// maskDomain и maskBrowser — что пишется при выбранном протоколе: лишнее поле ядро
+// отвергает вместе со всем конфигом.
+func (s awgSettings) maskDomain() string {
+	if s.Protocol == "" || s.Protocol == awgStun {
+		return ""
+	}
+	return strings.TrimSpace(s.Domain)
+}
+
+func (s awgSettings) maskBrowser() string {
+	if s.Protocol != awgQuic {
+		return ""
+	}
+	return strings.TrimSpace(s.Browser)
 }
 
 // awgDefaultScheme — схема, чьи enum форма показывает до того, как узел
@@ -310,13 +347,20 @@ func clearAWGSettings(node *wizardmodels.Node) error {
 // жизнью и переиспользуется двумя её местами — перестройкой раскладки и
 // обновлением после Regen.
 type awgBlock struct {
-	check   *fynewidget.Switch
-	domain  *widget.Entry
-	browser *widget.Select
-	jc      *widget.Entry
-	jmin    *widget.Entry
-	jmax    *widget.Entry
-	rows    []fyne.CanvasObject
+	check *fynewidget.Switch
+	// protocol — ip; первый пункт — без маскировки.
+	protocol *widget.Select
+	domain   *widget.Entry
+	browser  *widget.Select
+	// domainRow, browserRow видны не у каждого протокола; status — почему набранное
+	// не записано.
+	domainRow, browserRow *fynewidget.SettingsRow
+	status                *widget.Label
+	statusRow             *fyne.Container
+	jc                    *widget.Entry
+	jmin                  *widget.Entry
+	jmax                  *widget.Entry
+	rows                  []fyne.CanvasObject
 	// content — всё, что блок добавляет в форму, одним объектом.
 	content *fynewidget.SettingsBlock
 	// syncing — идёт программная запись значений; обработчики не считают её
@@ -336,7 +380,13 @@ func newAWGBlock(
 ) *awgBlock {
 	b := &awgBlock{}
 
-	b.domain = widget.NewEntry()
+	b.protocol = widget.NewSelect(append([]string{locale.T("Off")}, awgEnum(awgDefaultScheme, "ip")...), nil)
+	combo, domainField := wizarddialogs.WarpNameField(func() []string { return warp.SNIPool })
+	b.domain = combo.Entry
+	b.status = widget.NewLabel("")
+	b.status.Wrapping = fyne.TextWrapWord
+	b.status.Importance = widget.WarningImportance
+	b.statusRow = fynewidget.SettingsContent(b.status)
 	// Плейсхолдер — форма записи, а не готовый адрес: подставлять сюда
 	// конкретный домен значило бы выбрать за пользователя, куда маскироваться.
 	b.domain.SetPlaceHolder(locale.T("domain to masquerade as, e.g. example.com"))
@@ -350,9 +400,7 @@ func newAWGBlock(
 	// формы, у которой уже есть Save, только спрашивала бы дважды об одном.
 	//
 	// Негодный ввод в тело НЕ едет (validateAWGSettings внутри applyAWGSettings),
-	// но и не ругается на каждый символ: человек стирает поле, чтобы набрать
-	// новое значение, и модалка на полпути мешала бы. Ошибку он увидит на
-	// Save — там же, где и всякую другую.
+	// причина видна строкой под полями: модалка на каждый символ мешала бы.
 	commit := func() {
 		if b.syncing {
 			return
@@ -362,11 +410,17 @@ func newAWGBlock(
 			return
 		}
 		if err := applyAWGSettings(node, b.values()); err != nil {
+			b.setStatus(err.Error())
 			return
 		}
+		b.setStatus("")
 		if onApplied != nil {
 			onApplied()
 		}
+	}
+	b.protocol.OnChanged = func(string) {
+		b.setRowsVisible(b.check.Checked)
+		commit()
 	}
 	b.domain.OnChanged = func(string) { commit() }
 	b.browser.OnChanged = func(string) { commit() }
@@ -402,15 +456,20 @@ func newAWGBlock(
 		commit()
 	})
 
-	// Имена полей AmneziaWG (id/ib/jc/jmin/jmax) — ключи протокола, а не
-	// подписи: ровно так они пишутся в .conf и в awg://. Перевод увёл бы
-	// подпись от того, что пользователь ищет в своём конфиге.
+	// Имена полей AmneziaWG (jc/jmin/jmax) — ключи протокола, а не подписи: ровно
+	// так они пишутся в .conf и в awg://. Перевод увёл бы подпись от того, что
+	// пользователь ищет в своём конфиге. У маскировки ключ стоит в скобках, как на
+	// вкладке Manual окна «Get WARP».
+	b.domainRow = sourceFieldRow(locale.T("Domain (id)"), domainField)
+	b.browserRow = fynewidget.NewSettingsRow(locale.T("Browser (ib)"), "", fynewidget.FitSelect(b.browser))
 	b.rows = []fyne.CanvasObject{
-		sourceFieldRow("id", b.domain),                                            // l10n-exempt
-		fynewidget.NewSettingsRow("ib", "", fynewidget.FitSelect(b.browser)),      // l10n-exempt
+		fynewidget.NewSettingsRow(locale.T("Protocol (ip)"), "", fynewidget.FitSelect(b.protocol)),
+		b.domainRow,
+		b.browserRow,
 		fynewidget.NewSettingsRow("jc", "", awgNumCell(b.jc, awgJCDigits)),        // l10n-exempt
 		fynewidget.NewSettingsRow("jmin", "", awgNumCell(b.jmin, awgJSizeDigits)), // l10n-exempt
 		fynewidget.NewSettingsRow("jmax", "", awgNumCell(b.jmax, awgJSizeDigits)), // l10n-exempt
+		b.statusRow,
 	}
 	b.content = fynewidget.NewSettingsBlock("", append([]fyne.CanvasObject{
 		fynewidget.NewSettingsRow(locale.T("AmneziaWG obfuscation"), locale.T(awgBlockNoteText), b.check)}, b.rows...)...)
@@ -445,13 +504,18 @@ const (
 
 // values — что сейчас набрано в форме.
 func (b *awgBlock) values() awgSettings {
+	protocol := b.protocol.Selected
+	if b.protocol.SelectedIndex() == 0 {
+		protocol = ""
+	}
 	return awgSettings{
-		Enabled: b.check.Checked,
-		Domain:  b.domain.Text,
-		Browser: b.browser.Selected,
-		JC:      b.jc.Text,
-		JMin:    b.jmin.Text,
-		JMax:    b.jmax.Text,
+		Enabled:  b.check.Checked,
+		Protocol: protocol,
+		Domain:   b.domain.Text,
+		Browser:  b.browser.Selected,
+		JC:       b.jc.Text,
+		JMin:     b.jmin.Text,
+		JMax:     b.jmax.Text,
 	}
 }
 
@@ -461,13 +525,35 @@ func (b *awgBlock) load(node *wizardmodels.Node) {
 	s := readAWGSettings(node)
 	b.syncing = true
 	b.check.SetChecked(s.Enabled)
+	if s.Protocol == "" {
+		b.protocol.SetSelectedIndex(0)
+	} else {
+		b.protocol.SetSelected(s.Protocol)
+	}
 	b.domain.SetText(s.Domain)
 	b.browser.SetSelected(s.Browser)
 	b.jc.SetText(s.JC)
 	b.jmin.SetText(s.JMin)
 	b.jmax.SetText(s.JMax)
 	b.syncing = false
+	b.status.SetText("")
 	b.setRowsVisible(s.Enabled)
+}
+
+// setStatus — почему набранное не записано; "" — записано.
+func (b *awgBlock) setStatus(why string) {
+	if b.status.Text != why {
+		b.status.SetText(why)
+		b.setRowsVisible(b.check.Checked)
+	}
+}
+
+// unsaved — почему набранное не записано; "" — записано или обфускация выключена.
+func (b *awgBlock) unsaved() string {
+	if !b.check.Checked {
+		return ""
+	}
+	return b.status.Text
 }
 
 // setRowsVisible прячет поля, пока обфускация выключена: выключенный блок не
@@ -482,6 +568,16 @@ func (b *awgBlock) setRowsVisible(on bool) {
 			continue
 		}
 		row.Hide()
+	}
+	v := b.values()
+	if v.Protocol == "" || v.Protocol == awgStun {
+		b.domainRow.Hide()
+	}
+	if v.Protocol != awgQuic {
+		b.browserRow.Hide()
+	}
+	if b.status.Text == "" {
+		b.statusRow.Hide()
 	}
 	b.content.Refresh()
 }

@@ -11,10 +11,56 @@ import (
 // WarpServer — адрес и порт сервера Cloudflare WARP в теле узла.
 type WarpServer struct {
 	Masque bool
-	// HTTP2Only — у MASQUE выбран HTTP/2.
-	HTTP2Only bool
-	Host      string
-	Port      int
+	// HTTP — версия HTTP у MASQUE, у WireGuard пусто.
+	HTTP WarpHTTP
+	Host string
+	Port int
+	// HandshakeMode — режим Handshake detour.
+	HandshakeMode HandshakeMode
+}
+
+// Lists — из чего выбирают адрес и порт этого сервера; coreVersion — ядро, которое
+// исполнит конфиг.
+func (s WarpServer) Lists(coreVersion string) warp.ServerLists {
+	return warp.ServerLists{Masque: s.Masque, HTTP: string(s.HTTP), HandshakeUDP: s.Masque && HandshakeOverUDP(coreVersion, s.HandshakeMode)}
+}
+
+// WarpHTTP — версия HTTP туннеля MASQUE.
+type WarpHTTP string
+
+const (
+	WarpHTTPAuto WarpHTTP = "auto" // HTTP/3, не вышло — HTTP/2
+	WarpHTTP3    WarpHTTP = "h3"
+	WarpHTTP2    WarpHTTP = "h2"
+)
+
+// warpHTTPOf — версия из тела. У новой формы `version: 3` без
+// `disable_version_fallback` ядро само меняет на HTTP/2, то есть это auto.
+func warpHTTPOf(body map[string]interface{}) WarpHTTP {
+	version := fmt.Sprint(body["version"])
+	switch {
+	case body["vhttp"] == "h2", body["type"] == "masque-client" && version == "2":
+		return WarpHTTP2
+	case body["vhttp"] == "h3", body["type"] == "masque-client" && version == "3" && body["disable_version_fallback"] == true:
+		return WarpHTTP3
+	}
+	return WarpHTTPAuto
+}
+
+// SetWarpHTTP пишет версию HTTP; остальное в теле не меняется.
+func SetWarpHTTP(body map[string]interface{}, http WarpHTTP) {
+	if body["type"] != "masque-client" {
+		body["vhttp"] = string(http)
+		return
+	}
+	delete(body, "version")
+	delete(body, "disable_version_fallback")
+	switch http {
+	case WarpHTTP3:
+		body["version"], body["disable_version_fallback"] = 3, true
+	case WarpHTTP2:
+		body["version"] = 2
+	}
 }
 
 // WarpServerOf — адрес сервера WARP по WireGuard или MASQUE; ok == false — узел не
@@ -32,9 +78,9 @@ func WarpServerOf(raw []byte) (s WarpServer, ok bool) {
 		at = body["peers"].([]interface{})[0].(map[string]interface{})
 		hostKey, portKey = "address", "port"
 	case typ == "masque" && (profile == "" || profile == warpProfileValue):
-		s.Masque, s.HTTP2Only = true, body["vhttp"] == "h2"
+		s.Masque, s.HTTP, s.HandshakeMode = true, warpHTTPOf(body), handshakeModeOf(body)
 	case typ == "masque-client" && profile == warpProfileValue:
-		s.Masque, s.HTTP2Only = true, fmt.Sprint(body["version"]) == "2"
+		s.Masque, s.HTTP, s.HandshakeMode = true, warpHTTPOf(body), handshakeModeOf(body)
 	default:
 		return s, false
 	}
@@ -53,6 +99,39 @@ func SetWarpServer(body map[string]interface{}, host string, port int) {
 		}
 	}
 	body["server"], body["server_port"] = host, port
+}
+
+// WarpSNI — имя сайта сервера WARP по MASQUE; "" — ядро берёт своё.
+func WarpSNI(raw []byte) string {
+	var body struct {
+		SNI string `json:"sni"` // прежнее имя ключа
+		TLS struct {
+			ServerName string `json:"server_name"`
+		} `json:"tls"`
+	}
+	_ = json.Unmarshal(raw, &body)
+	if body.TLS.ServerName != "" {
+		return body.TLS.ServerName
+	}
+	return body.SNI
+}
+
+// SetWarpSNI пишет имя сайта, "" убирает его; остальное в теле не меняется.
+func SetWarpSNI(body map[string]interface{}, name string) {
+	delete(body, "sni")
+	tls, _ := body["tls"].(map[string]interface{})
+	if name != "" {
+		if tls == nil {
+			tls = map[string]interface{}{}
+			body["tls"] = tls
+		}
+		tls["server_name"] = name
+		return
+	}
+	delete(tls, "server_name")
+	if len(tls) == 0 {
+		delete(body, "tls")
+	}
 }
 
 // fitWarpInsideDetour уменьшает на сборке MTU сервера WARP, который стоит за шлюзом

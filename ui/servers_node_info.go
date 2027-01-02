@@ -19,6 +19,7 @@ import (
 
 	"singbox-launcher/api"
 	"singbox-launcher/core"
+	coreconfig "singbox-launcher/core/config"
 	"singbox-launcher/core/config/configtypes"
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/debuglog"
@@ -354,7 +355,7 @@ func showNodeInfoWindow(ac *core.AppController, proxy api.ProxyInfo, cfgPath str
 	// ли, — по ответу ядра (addWireGuardSection).
 	if bound && !node.IsGroup() {
 		if node.Type == "masque-client" || node.Type == "masque" {
-			addMasqueSection(ac, target, body, win, proxy.Name)
+			addMasqueSection(ac, target, body, win, proxy.Name, coreconfig.HandshakeTag(node.Raw))
 		} else {
 			addWireGuardSection(ac, target, body, win, proxy.Name)
 		}

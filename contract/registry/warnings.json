@@ -2365,6 +2365,74 @@
       "dart": null,
       "go": "core/config/nodeflow/gate.go:NodeCoreRefusal (on_core_unsupported поля handshake_detour, protocols/masque.json); вызов — core/config/outbound_generator.go:GenerateOutboundsFromParserConfig"
     },
+    "handshake_detour_mode_core_unsupported": {
+      "severity": "warning",
+      "params": [
+        "tag",
+        "target"
+      ],
+      "title_en": "Node {tag}: this core does not know the Handshake detour mode",
+      "title_ru": "Узел {tag}: это ядро не знает режима Handshake detour",
+      "text_en": "WARP node {tag} is opened through {target}, and the mode chosen for it needs VPN core 1.15.0-lx.1-rc.19 or newer. The node stays and opens through a temporary HTTP/2 tunnel.",
+      "text_ru": "Узел WARP {tag} открывается через {target}, а выбранному для него режиму нужно ядро 1.15.0-lx.1-rc.19 или новее. Узел остаётся и открывается через временный туннель HTTP/2.",
+      "cause_en": "Older cores open WARP through another server in one way only and refuse a config with the mode, so the build leaves the mode out.",
+      "cause_ru": "Прежние ядра открывают WARP через другой сервер только одним способом и не принимают конфиг с режимом, поэтому сборка его не пишет.",
+      "fix_en": [
+        "If the node connects, there is nothing to do.",
+        "If it does not, update the core to 1.15.0-lx.1-rc.19 or newer, or the app to a version that comes with it."
+      ],
+      "fix_ru": [
+        "Если узел подключается, ничего делать не нужно.",
+        "Если нет, обновите ядро до 1.15.0-lx.1-rc.19 или новее либо приложение до версии с таким ядром."
+      ],
+      "desc": "Контракт 1.1.308. Строка отчёта сборки: у узла с handshake_detour задан handshake_detour_mode h3 или h2, а ядро цели младше min_core поля. Ключ снят, узел остаётся. Без handshake_detour ключ снимается молча (`with`).",
+      "dart": null,
+      "go": "core/config/dropped_fields.go:droppedFieldWarnings (on_core_unsupported action drop поля handshake_detour_mode, protocols/masque.json); вызов — core/config/outbound_generator.go:GenerateOutboundsFromParserConfig"
+    },
+    "tailscale_direct_detour_listen_conflict": {
+      "severity": "warning",
+      "params": [
+        "with"
+      ],
+      "title_en": "Tailscale: direct connections bypass the detour server",
+      "title_ru": "Tailscale: прямые соединения идут мимо detour-сервера",
+      "text_en": "The server is set to send direct connections through another server, but it also has {with}, and the core does not accept the two together. So devices still connect to each other directly. The rest of the server works as set.",
+      "text_ru": "У сервера настроено вести прямые соединения через другой сервер, но задан и {with}, а вместе ядро их не принимает. Поэтому устройства по-прежнему соединяются напрямую. Остальное в сервере работает как настроено.",
+      "cause_en": "A listening port means that other devices reach this one directly, and that is not possible through another server.",
+      "cause_ru": "Порт для входящих значит, что другие устройства подключаются к этому напрямую, а через другой сервер это невозможно.",
+      "fix_en": [
+        "To send everything through the detour server, remove {with} from the JSON of the server.",
+        "If the port is needed, turn the switch off."
+      ],
+      "fix_ru": [
+        "Чтобы всё шло через detour-сервер, уберите {with} из JSON сервера.",
+        "Если порт нужен, выключите переключатель."
+      ],
+      "desc": "Контракт 1.1.306. Две стороны одной пары: поле тела wireguard_dialer.detour рядом с listen_port или relay_server_port (ядро не загрузит конфиг, ключ снимается) и поле записи direct_via_detour при таком теле (сборка ключ не пишет, строка отчёта).",
+      "dart": null,
+      "go": "core/config/direct_via_detour.go"
+    },
+    "tailscale_derp_detour_region_missing": {
+      "severity": "warning",
+      "params": [
+        "path"
+      ],
+      "title_en": "Tailscale: the separate server for the relay is not used",
+      "title_ru": "Tailscale: отдельный сервер для ретранслятора не используется",
+      "text_en": "{path} works only together with derp_region or derp_servers, and the server has neither. The core would refuse the whole config, so {path} was removed. The relay goes through the detour of the server.",
+      "text_ru": "{path} работает только вместе с derp_region или derp_servers, а у сервера нет ни того, ни другого. Ядро не приняло бы весь конфиг, поэтому {path} снят. Ретранслятор идёт через detour сервера.",
+      "cause_en": "The core has to know which relay to reach through the other server.",
+      "cause_ru": "Ядру нужно знать, к какому ретранслятору идти через другой сервер.",
+      "fix_en": [
+        "Add derp_region or derp_servers to the JSON of the server."
+      ],
+      "fix_ru": [
+        "Добавьте derp_region или derp_servers в JSON сервера."
+      ],
+      "desc": "Контракт 1.1.306. Поле derp_dialer.detour без derp_region и derp_servers: ядро 1.15 не загружает конфиг.",
+      "dart": null,
+      "go": null
+    },
     "tailscale_core_unsupported": {
       "severity": "warning",
       "params": [
@@ -3093,19 +3161,42 @@
       ],
       "title_en": "XHTTP: session id settings rejected",
       "title_ru": "XHTTP: настройки идентификатора сессии отвергнуты",
-      "text_en": "The XHTTP session id settings ({value}) are not accepted by the core: it needs an ASCII alphabet and at least 2^31 possible ids (alphabet size to the power of the minimum length). The node was dropped, because the core rejects such an entry and would refuse to start the whole config.",
-      "text_ru": "Настройки идентификатора сессии XHTTP ({value}) ядро не принимает: нужен ASCII-алфавит и не меньше 2^31 возможных идентификаторов (размер алфавита в степени минимальной длины). Узел отброшен: ядро отвергает такую запись и не запустит весь конфиг.",
+      "text_en": "The XHTTP session id settings ({value}) are not accepted by the core: it needs an ASCII alphabet and at least 2^31 possible ids (alphabet size to the power of the length), and no length of the range gives that many. The node was dropped, because the core rejects such an entry and would refuse to start the whole config.",
+      "text_ru": "Настройки идентификатора сессии XHTTP ({value}) ядро не принимает: нужен ASCII-алфавит и не меньше 2^31 возможных идентификаторов (размер алфавита в степени длины), а такой длины в диапазоне нет. Узел отброшен: ядро отвергает такую запись и не запустит весь конфиг.",
       "cause_en": "The provider shortened the session id, for example to fit a CDN. The core requires more than 2.1 billion possible ids so that two clients never end up in one server-side session.",
       "cause_ru": "Провайдер укоротил идентификатор сессии — например, чтобы уложиться в ограничения CDN. Ядру нужно больше 2,1 миллиарда возможных идентификаторов, чтобы два клиента никогда не попали в одну сессию на сервере.",
       "fix_en": [
-        "Ask the provider to lengthen session_length (Base62 needs at least 6, hex at least 8) or widen session_table.",
+        "Ask the provider for a longer session_length (up to at least 6 for Base62, 8 for hex) or a wider session_table.",
         "Until then, use another node from the subscription."
       ],
       "fix_ru": [
-        "Попросите провайдера удлинить session_length (для Base62 нужно не меньше 6, для hex — не меньше 8) или расширить session_table.",
+        "Попросите провайдера о session_length подлиннее (верхняя граница для Base62 — не меньше 6, для hex — не меньше 8) или о session_table пошире.",
         "До тех пор пользуйтесь другим узлом подписки."
       ],
-      "desc": "Пара transport.session_table/session_length у xhttp, которую ядро отвергает целиком (resolveSessionID в transport/v2rayxhttp/meta.go): не-ASCII алфавит, неразбираемая длина, нижняя граница ≤ 0 или len(alphabet)^min < 2^31. Правило id_space поля session_length; узел уходит в dropped. Пример: Base62 с длиной 4 (4PDA, 22.12.2026).",
+      "desc": "Пара transport.session_table/session_length у xhttp, которую ядро отвергает целиком (resolveSessionID в transport/v2rayxhttp/meta.go): не-ASCII алфавит, неразбираемая длина, нижняя граница ≤ 0 или len(alphabet)^max < 2^31 (мала только нижняя граница — xhttp_session_length_raised, контракт 1.1.305). Правило id_space поля session_length; узел уходит в dropped. Пример: Base62 с длиной 4 (4PDA, 22.12.2026).",
+      "dart": null,
+      "go": null
+    },
+    "xhttp_session_length_raised": {
+      "severity": "info",
+      "params": [
+        "path",
+        "value",
+        "used"
+      ],
+      "title_en": "XHTTP: session id length {value} narrowed to {used}",
+      "title_ru": "XHTTP: длина идентификатора сессии {value} сужена до {used}",
+      "text_en": "The provider allows a session id of {value} characters. The core needs longer ones, so {used} is used: it is inside the range of the provider, and the server connects as usual.",
+      "text_ru": "Провайдер разрешает идентификатор сессии длиной {value}. Ядру нужны длиннее, поэтому берётся {used}: это внутри диапазона провайдера, сервер подключается как обычно.",
+      "cause_en": "The core requires more than 2.1 billion possible ids already at the shortest length; Xray counts all the lengths of the range together.",
+      "cause_ru": "Ядро требует больше 2,1 миллиарда возможных идентификаторов уже при наименьшей длине, а Xray считает все длины диапазона вместе.",
+      "fix_en": [
+        "Nothing to do."
+      ],
+      "fix_ru": [
+        "Ничего делать не нужно."
+      ],
+      "desc": "Контракт 1.1.305: нижняя граница session_length меньше, чем нужно ядру для алфавита session_table, но длина внутри диапазона, которой хватает, есть (правило id_space, raised_code). Идентификатор сочиняет клиент; сервер Xray берёт его ключом как есть и длину не сверяет (splithttp/hub.go upsertSession). Жалоба № 58: Base62 «4-8» → «6-8».",
       "dart": null,
       "go": null
     },

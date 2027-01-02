@@ -633,6 +633,7 @@ func buildOrderedSections(ctx BuildContext, cfg map[string]json.RawMessage, orde
 	var labels nodeLabels
 	ctx.Cache, labels = detachLabels(ctx.Cache)
 	ctx.Cache, cfg, order = promoteNodesForTarget(nodesForTarget(ctx), cfg, order, ctx.Target)
+	ctx.Cache = foldKeyBlocksForTarget(ctx.Cache, ctx.Target)
 	ctx.Cache = labels.attach(ctx.Cache)
 	ctx.allOutbounds = allOutboundsOf(cfg, ctx.Cache)
 
@@ -939,6 +940,18 @@ func promoteNodesForTarget(cache *ParsedCache, cfg map[string]json.RawMessage, o
 	}
 	sort.Strings(added)
 	return &c, root, append(append([]string(nil), order...), added...)
+}
+
+// foldKeyBlocksForTarget — ключи, которые ядро цели читает одним объектом
+// (`handshake` у masque-client, контракт 1.1.308), сложены в него. Весь граф и все
+// проверки до этого места судят плоские ключи.
+func foldKeyBlocksForTarget(cache *ParsedCache, target template.TargetSpec) *ParsedCache {
+	if cache == nil {
+		return nil
+	}
+	c := *cache
+	c.Endpoints = nodeflow.FoldKeyBlocksRaw(cache.Endpoints, targetCoreVersion(target))
+	return &c
 }
 
 // buildSection — диспетчер для одной секции. Pure: state хранится только

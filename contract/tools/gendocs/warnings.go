@@ -290,7 +290,9 @@ func walkField(out map[string][]usage, scheme, path string, f *registry.Field) {
 	if in := f.OnInput; in != nil {
 		add(in.Code, "the field came in the body of an incoming node", actionNodeDropped)
 	}
-	if a := f.OnCoreUnsupported; a != nil {
+	if a := f.OnCoreUnsupported; a != nil && a.Action == registry.CoreUnsupportedDrop {
+		add(a.Code, "the core does not know the field"+withPhrase(a), actionRemoved)
+	} else if a != nil {
 		add(a.Code, "the core does not know the field", actionNodeDropped)
 	}
 	for _, rq := range f.Requires {
