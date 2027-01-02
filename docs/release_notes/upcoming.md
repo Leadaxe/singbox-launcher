@@ -11,9 +11,11 @@
 - **Tailscale behind another server: direct connections can go through it too.** Until now only the sign-in and the relays went through the detour server, while devices connected to each other directly and saw the address of your computer. The switch **Direct connections via detour** under **Detour** sends them through the detour server; it is off by default, slower, and that server must carry UDP. Needs core 1.15. The path of a device, in Ping, Network and Diagnostics, then says `direct via detour`. In the API: `direct_via_detour`.
 - **XHTTP servers with a session id of varying length, like `4-8`, are added.** Before, the launcher left them out, though they work in Xray: the core asks for longer ids. It now uses the longer part of the range, `6-8`; the server does not check the length.
 - **A plus in the name of a pasted link stays a plus.** `WARP MASQUE + NAT64` was added as `WARP MASQUE   NAT64`, and `C++` as `C`. Names of the servers you have do not change.
+- **A certificate fingerprint the core does not accept no longer stops the VPN.** It concerned a server you wrote in JSON yourself: `naive` with a fingerprint, or any protocol with a fingerprint next to the certificate itself. The launcher only warned, and the core refused the whole config. Now the fingerprint is left out, also in saved servers, and the warning stays.
 
 ### Technical / Internal
 - Contract 1.1.305: `id_space.raised_code`, code `xhttp_session_length_raised`.
+- Contract 1.1.309: `core_rejects` at `tls.certificate_sha256` and `tls.certificate_public_key_sha256`.
 
 ## RU
 ### Основное
@@ -24,6 +26,8 @@
 - **Tailscale за другим сервером: прямые соединения тоже можно пустить через него.** До сих пор через detour-сервер шли только вход и ретрансляторы, а устройства соединялись друг с другом напрямую и видели адрес вашего компьютера. Переключатель **Прямые соединения через detour** под **Detour** ведёт через detour-сервер и их; по умолчанию он выключен, с ним медленнее, и сервер должен пропускать UDP. Нужно ядро 1.15. Путь до устройства в Ping, «Сети» и «Диагностике» тогда подписан «напрямую через detour». В API — `direct_via_detour`.
 - **Серверы XHTTP с идентификатором сессии переменной длины, например `4-8`, добавляются.** Раньше лаунчер их отбрасывал, хотя в Xray они работают: ядру нужен идентификатор подлиннее. Теперь берётся длинная часть диапазона, `6-8`; сервер длину не проверяет.
 - **Плюс в имени вставленной ссылки остаётся плюсом.** `WARP MASQUE + NAT64` добавлялся как `WARP MASQUE   NAT64`, а `C++` — как `C`. Имена серверов, которые у вас есть, не меняются.
+- **Отпечаток сертификата, который ядро не принимает, больше не мешает запустить VPN.** Это касалось серверов, которые вы сами написали в JSON: `naive` с отпечатком и любой протокол, где отпечаток стоит рядом с самим сертификатом. Лаунчер только предупреждал, а ядро отказывалось от всего конфига. Теперь отпечаток убирается, у сохранённых серверов тоже, а предупреждение остаётся.
 
 ### Техническое / Внутреннее
 - Контракт 1.1.305: `id_space.raised_code`, код `xhttp_session_length_raised`.
+- Контракт 1.1.309: `core_rejects` у `tls.certificate_sha256` и `tls.certificate_public_key_sha256`.

@@ -1,0 +1,36 @@
+{
+  "meta": {
+    "container": "own"
+  },
+  "nodes": [
+    {
+      "entry": {
+        "password": "testpass123",
+        "server": "example-2.com",
+        "server_port": 443,
+        "tls": {
+          "enabled": true,
+          "server_name": "example-2.com"
+        },
+        "type": "naive",
+        "username": "user"
+      },
+      "kind": "outbound",
+      "label": "own-naive-pins",
+      "scheme": "naive",
+      "warnings": [
+        {
+          "code": "tls_field_unsupported_naive",
+          "path": "tls.certificate_sha256",
+          "value": "[AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=]"
+        },
+        {
+          "code": "tls_field_unsupported_naive",
+          "path": "tls.certificate_public_key_sha256",
+          "value": "[AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=]"
+        }
+      ]
+    }
+  ],
+  "v": 1
+}

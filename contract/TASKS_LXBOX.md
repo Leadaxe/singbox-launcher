@@ -12940,3 +12940,21 @@ true/false. Реестр знал только объект: короткая з
 
 Корпус: `node_build/tailscale_direct_listen` (узлы `relay-zero`, `listen-zero`),
 `authored/hard_tailscale_relay_port_zero`.
+
+## 303. Контракт 1.1.309 — отпечатки сертификата у авторского тела (02.01.2027)
+
+Ядра 1.14.13-lx.66 и 1.15.0-lx.1-rc.19 не загружают весь конфиг, если у `naive` есть `certificate_public_key_sha256`;
+раньше ядро его молча пропускало. `certificate_sha256` у `naive` отвергался всегда. Реестр оба ключа снимал и прежде, но
+мягко: у тела, которое человек написал сам (§10 PARSING_PRINCIPLES), они оставались.
+
+1. `tls.certificate_sha256`, `tls.certificate_public_key_sha256`: `core_rejects` у `forbidden_for` (naive), у связей с
+   `tls.certificate` и `tls.certificate_path` (ядро отвергает пару у любого протокола) и у `on_invalid` (ядро не разберёт
+   значение). Коды прежние: `tls_field_unsupported_naive`, `field_conflict`, `type_invalid`.
+2. Обычные тела (ссылки, подписки) не меняются.
+3. Разбору кода не требуется, если движок исполняет `core_rejects` по контракту 1.1.87. Но уже сохранённое авторское
+   тело с `applied: false` у такого правила надо пересчитать: иначе новое ядро не загрузит конфиг. Лаунчер делает это
+   при чтении состояния.
+
+Корпус: `authored/hard_naive_certificate_pins`, `authored/hard_certificate_pins`.
+
+`session_length` у XHTTP в этом номере не меняется.

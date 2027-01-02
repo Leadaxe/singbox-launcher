@@ -1,0 +1,30 @@
+{
+  "meta": {
+    "container": "own"
+  },
+  "nodes": [
+    {
+      "entry": {
+        "password": "testpass123",
+        "server": "example-1.com",
+        "server_port": 443,
+        "tls": {
+          "certificate_path": "/etc/ssl/ca.pem",
+          "enabled": true,
+          "server_name": "example-1.com"
+        },
+        "type": "trojan"
+      },
+      "kind": "outbound",
+      "label": "own-pins",
+      "scheme": "trojan",
+      "warnings": [
+        {
+          "code": "field_conflict",
+          "path": "tls.certificate_public_key_sha256"
+        }
+      ]
+    }
+  ],
+  "v": 1
+}
