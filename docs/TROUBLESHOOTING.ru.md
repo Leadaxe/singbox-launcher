@@ -280,19 +280,21 @@ to get it` (`libcronet.dylib` / `libcronet.so` на macOS / Linux). Проток
 Десктоп с `systemd-resolved`: sing-box настраивает DNS TUN-интерфейса через `resolvectl`,
 и Polkit авторизует каждое D-Bus-действие отдельно — поэтому число запросов не
 фиксированное. `CAP_NET_ADMIN` у бинаря не помогает — проверка идёт на стороне
-`systemd-resolved`. Ядро запрашивает пять действий:
+`systemd-resolved`. Ядро запрашивает шесть действий:
 
 - `org.freedesktop.resolve1.set-dns-servers`
 - `org.freedesktop.resolve1.set-domains`
 - `org.freedesktop.resolve1.set-default-route`
+- `org.freedesktop.resolve1.set-dns-over-tls` — при старте (ядро `1.14.4-lx.37` и новее, из
+  upstream sing-tun)
 - `org.freedesktop.resolve1.revert` — при остановке
 - `org.freedesktop.resolve1.flush-caches` — при смене сети (ядро `1.14.4-lx.24` и новее,
   из upstream sing-tun)
 
 Рецепт от пользователя (отдельная группа и узкое правило Polkit ровно на эти действия) —
 в [issue #126](https://github.com/Leadaxe/singbox-launcher/issues/126). Правило по первой
-версии рецепта (четыре действия) продолжит спрашивать пароль при смене сети, пока в его
-список не добавить `flush-caches`; Polkit перечитывает правила сам, перелогиниваться не
+версии рецепта (четыре действия) продолжит спрашивать пароль при смене сети и при старте,
+пока в его список не добавить `flush-caches` и `set-dns-over-tls`; Polkit перечитывает правила сам, перелогиниваться не
 нужно. Это системная настройка, её делает администратор; лаунчер её не устанавливает, и на
 других дистрибутивах проект её не проверял.
 
