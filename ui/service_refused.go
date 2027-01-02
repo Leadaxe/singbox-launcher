@@ -46,7 +46,7 @@ func (tab *CoreDashboardTab) updateRefusedNotice(running bool) {
 		Body:   locale.Tf(serviceRefusedBodyText, strings.Join(names, "; ")),
 		Action: locale.T("How to allow"),
 		Run: func() {
-			command := core.AllowSettingsCommand(localPlatform(), tab.controller.DaemonServicePaths(), false, list)
+			command := allowSettingsHere(tab.controller, list)
 			showRefusedSettings(tab.controller.UIService.MainWindow, locale.T(serviceRefusedTitleText), "", list, command, true)
 		},
 		Hide: func() {

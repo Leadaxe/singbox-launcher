@@ -87,6 +87,11 @@ func localPlatform() core.ServicePlatform {
 		Init: core.DefaultServiceInit(runtime.GOOS, runtime.GOARCH)}
 }
 
+// allowSettingsHere — команда администратору этого компьютера.
+func allowSettingsHere(ac *core.AppController, list []lxdclient.RefusedSetting) string {
+	return core.AllowSettingsCommand(localPlatform(), ac.DaemonServicePaths(), false, list)
+}
+
 func (s *localServiceSource) Snapshot() serviceSnapshot {
 	st := s.st
 	snap := serviceSnapshot{

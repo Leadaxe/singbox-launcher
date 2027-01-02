@@ -6,6 +6,7 @@ import (
 	"fyne.io/fyne/v2"
 
 	"singbox-launcher/core"
+	"singbox-launcher/internal/lxdclient"
 )
 
 // buildDaemonPanel — daemon-движок (sing-box lxd) есть только на
@@ -20,3 +21,6 @@ func buildDaemonPanel(_ *core.AppController, _ fyne.Window, _ func()) (fyne.Canv
 func daemonPurgeRow(_ *core.AppController, win fyne.Window, _ bool, command func() (string, error)) fyne.CanvasObject {
 	return CommandRow(win, "", command, false)
 }
+
+// allowSettingsHere — службы здесь нет, выключать нечего.
+func allowSettingsHere(*core.AppController, []lxdclient.RefusedSetting) string { return "" }
