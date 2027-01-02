@@ -81,7 +81,15 @@ func recountOneNode(node *Node, authored bool) int {
 	// лежит один вердикт ядра (`core_rejected`), по-прежнему «не считали»:
 	// иначе выключенный страховкой узел навсегда остался бы без кодов своего
 	// тела — а они и объясняют, за что ядро его не приняло.
-	if len(node.Body) == 0 || hasDerivedWarnings(node.Warnings) {
+	if len(node.Body) == 0 {
+		return 0
+	}
+	// Правило, о котором у авторского тела только предупредили, с новой версией
+	// реестра бывает жёстким: ядро отвергло бы весь конфиг (отпечаток у naive,
+	// контракт 1.1.309). Такой узел пересчитывается, но меняется, только если
+	// правка коснулась тела.
+	counted := hasDerivedWarnings(node.Warnings)
+	if counted && !(authored && hasNotApplied(node.Warnings)) {
 		return 0
 	}
 	originKind := ""
@@ -93,6 +101,9 @@ func recountOneNode(node *Node, authored bool) int {
 		if err != nil {
 			debuglog.WarnLog("state: node %q: warnings not recounted: %v", node.Tag, err)
 		}
+		return 0
+	}
+	if counted && len(res.Body) == 0 {
 		return 0
 	}
 	// Пустой срез, а не nil: узел «посчитан и чист». Различие живёт в
@@ -116,6 +127,16 @@ func recountOneNode(node *Node, authored bool) int {
 	debuglog.WarnLog("state: node %q: body rewritten by the registry sanitizer (%s)",
 		node.Tag, warningCodesLabel(res.Warnings))
 	return 1
+}
+
+// hasNotApplied — есть ли предупреждение о правке, которой тело не получило.
+func hasNotApplied(warns []NodeWarning) bool {
+	for _, w := range warns {
+		if w.Applied != nil && !*w.Applied {
+			return true
+		}
+	}
+	return false
 }
 
 // warningCodesLabel — коды строкой для WARN-записи.

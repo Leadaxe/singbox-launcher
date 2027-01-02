@@ -1,0 +1,3 @@
+# Контракт 1.1.309. Оба отпечатка у naive ядро отвергает вместе со всем конфигом (certificate_public_key_sha256 —
+# с 1.14.13-lx.66 и 1.15.0-lx.1-rc.19): сняты и у авторского тела, узел остаётся.
+{"type":"naive","tag":"own-naive-pins","server":"example-2.com","server_port":443,"username":"user","password":"testpass123","tls":{"enabled":true,"server_name":"example-2.com","certificate_sha256":["AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="],"certificate_public_key_sha256":["AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="]}}

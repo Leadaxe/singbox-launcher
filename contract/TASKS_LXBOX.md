@@ -12970,4 +12970,22 @@ UDP; h2 — сразу временный туннель.
 Корпус: `node_build/handshake_mode_core_rc18` и `_rc19` (одни записи), `handshake_block_core_rc18` и `_rc19` (блок в теле, оба
 вида сразу), `body/singbox/masque_client_handshake_block`, `paste/config_handshake_block`, `successor/handshake_detour_mode`.
 Эталоны ядер до rc.19 прежние; в `handshake_core_release` и `handshake_ipv6_core_release` (ядро 1.15.0-lx.1) теперь блок. Ключи
-сверены с исходниками ядра, rc.19 ещё не вышла.
+сверены с исходниками ядра и проверены сборкой из них (`sing-box check`).
+
+## 303. Контракт 1.1.309 — отпечатки сертификата у авторского тела (02.01.2027)
+
+Ядра 1.14.13-lx.66 и 1.15.0-lx.1-rc.19 не загружают весь конфиг, если у `naive` есть `certificate_public_key_sha256`;
+раньше ядро его молча пропускало. `certificate_sha256` у `naive` отвергался всегда. Реестр оба ключа снимал и прежде, но
+мягко: у тела, которое человек написал сам (§10 PARSING_PRINCIPLES), они оставались.
+
+1. `tls.certificate_sha256`, `tls.certificate_public_key_sha256`: `core_rejects` у `forbidden_for` (naive), у связей с
+   `tls.certificate` и `tls.certificate_path` (ядро отвергает пару у любого протокола) и у `on_invalid` (ядро не разберёт
+   значение). Коды прежние: `tls_field_unsupported_naive`, `field_conflict`, `type_invalid`.
+2. Обычные тела (ссылки, подписки) не меняются.
+3. Разбору кода не требуется, если движок исполняет `core_rejects` по контракту 1.1.87. Но уже сохранённое авторское
+   тело с `applied: false` у такого правила надо пересчитать: иначе новое ядро не загрузит конфиг. Лаунчер делает это
+   при чтении состояния.
+
+Корпус: `authored/hard_naive_certificate_pins`, `authored/hard_certificate_pins`.
+
+`session_length` у XHTTP в этом номере не меняется.
