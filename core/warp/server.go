@@ -76,17 +76,21 @@ func (l ServerLists) Direct() []ServerOption {
 	return out
 }
 
-// Rows — все прямые строки списка Server по порядку: адреса, блоки, ненадёжные адреса.
+// Rows — все прямые строки списка Server по порядку: IPv4, его блоки, IPv6, его блоки,
+// ненадёжные адреса.
 func (l ServerLists) Rows() []ServerOption {
-	var out, last []ServerOption
-	for _, o := range l.Direct() {
-		if o.Unreliable {
+	var v4, v6, last []ServerOption
+	for _, o := range append(l.Direct(), l.Blocks()...) {
+		switch {
+		case o.Unreliable:
 			last = append(last, o)
-		} else {
-			out = append(out, o)
+		case o.IPv6:
+			v6 = append(v6, o)
+		default:
+			v4 = append(v4, o)
 		}
 	}
-	return append(append(out, l.Blocks()...), last...)
+	return append(append(v4, v6...), last...)
 }
 
 // Blocks — блоки адресов. У MASQUE в них есть только HTTP/2, при HTTP/3 их нет.
@@ -94,7 +98,7 @@ func (l ServerLists) Blocks() []ServerOption {
 	var out []ServerOption
 	if !l.Masque {
 		for _, b := range wireguardBlocks {
-			out = append(out, ServerOption{Host: b.String(), Shown: b.String(), Block: true})
+			out = append(out, ServerOption{Host: b.String(), Shown: b.String(), Block: true, IPv6: b.IP.To4() == nil})
 		}
 		return out
 	}
@@ -168,6 +172,9 @@ func (l ServerLists) RandomInBlock(block string, rng *rand.Rand) string {
 		for _, b := range wireguardBlocks {
 			if b.String() != block {
 				continue
+			}
+			if b.IP.To4() == nil {
+				return randomHost([]string{strings.TrimSuffix(b.IP.String(), "::") + "::"}, rng)
 			}
 			var inside []string
 			for _, p := range endpointPrefixes {

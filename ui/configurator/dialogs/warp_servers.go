@@ -79,11 +79,7 @@ func WarpServerRows(l warp.ServerLists) []treepick.Row {
 	if gateways := l.Gateways(); len(gateways) > 0 {
 		rows = append(rows, treepick.Row{Header: true, Text: locale.T("Through a NAT64 gateway")})
 		for _, o := range gateways {
-			detail := o.Shown
-			if o.Gateway.Slow {
-				detail += " · " + locale.T("slower")
-			}
-			rows = append(rows, treepick.Row{Key: o.Host, Text: WarpGatewayName(*o.Gateway), Badge: ipv6Badge, Detail: detail})
+			rows = append(rows, treepick.Row{Key: o.Host, Text: WarpGatewayName(*o.Gateway), Badge: ipv6Badge, Detail: o.Shown})
 		}
 	}
 	return rows

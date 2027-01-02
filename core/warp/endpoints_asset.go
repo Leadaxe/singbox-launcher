@@ -62,8 +62,8 @@ type quickStartDefaults struct {
 // unexported (инкапсулированы RandomEndpoint). SNIPool exported: UI кормит им
 // комбобокс (SelectEntry) напрямую.
 var (
-	// wireguardBlocks — блоки списка Server; endpointPrefixes — их /24 без последнего
-	// числа, из них берёт кубик.
+	// wireguardBlocks — блоки списка Server; endpointPrefixes — /24 блоков IPv4 без
+	// последнего числа, из них берёт кубик.
 	wireguardBlocks  []*net.IPNet
 	endpointPrefixes []string
 	endpointPorts    []int
@@ -135,7 +135,8 @@ func mustParseWarpPools(data []byte) warpPools {
 	return p
 }
 
-// mustParseBlocks — блоки IPv4 от /16 до /24 и префиксы всех их /24.
+// mustParseBlocks — блоки списка: IPv4 от /16 до /24 и IPv6 /64; префиксы — /24 всех
+// блоков IPv4.
 func mustParseBlocks(list []string) (blocks []*net.IPNet, prefixes []string) {
 	for _, s := range list {
 		_, block, err := net.ParseCIDR(s)
@@ -143,10 +144,14 @@ func mustParseBlocks(list []string) (blocks []*net.IPNet, prefixes []string) {
 			panic(fmt.Sprintf("warp: wireguard_blocks: %v", err))
 		}
 		ones, bits := block.Mask.Size()
-		if bits != 32 || ones < 16 || ones > 24 {
-			panic(fmt.Sprintf("warp: wireguard_blocks: %s is not an IPv4 block from /16 to /24", s))
+		v6 := bits == 128 && ones == 64
+		if !v6 && (bits != 32 || ones < 16 || ones > 24) {
+			panic(fmt.Sprintf("warp: wireguard_blocks: %s is neither an IPv4 block from /16 to /24 nor an IPv6 /64", s))
 		}
 		blocks = append(blocks, block)
+		if v6 {
+			continue
+		}
 		for i := 0; i < 1<<uint(24-ones); i++ {
 			prefixes = append(prefixes, fmt.Sprintf("%d.%d.%d.", block.IP[0], block.IP[1], int(block.IP[2])+i))
 		}

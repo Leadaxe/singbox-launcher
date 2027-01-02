@@ -16,7 +16,6 @@ type Nat64Gateway struct {
 	Country string `json:"country"` // ISO 3166-1
 	// Prefix — начало адреса; IPv4 сервера дописывается к нему как есть.
 	Prefix string `json:"prefix"`
-	Slow   bool   `json:"slow"`
 }
 
 // Shown — адрес сервера ipv4 за шлюзом, как его пишут люди (…::1:162.159.192.1).

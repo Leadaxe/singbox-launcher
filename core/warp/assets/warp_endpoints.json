@@ -1,5 +1,5 @@
 {
-  "_comment": "Single source of truth for WARP/MASQUE endpoint & SNI pools. Copied verbatim from LxBox app/assets/warp_endpoints.json — keep in sync with that file (git diff shows drift). Endpoint = an address .1-.10 of a /24 of wireguard_blocks + ':' + pick(ports). masque_sni_pool — international names in the order they are offered, Cloudflare last; masque_sni_by_country — local names that go before them, the country is told by the time zone of the computer (IANA names, on Windows its own), without — international names left out there. The quick start tries sni_first, then sni_of_country names of the country, then sni_next, all at host:port, then the rest at random. wireguard_blocks — the 8.x blocks work: measured in 10.2026 (wired and LTE) and in 01.2027; 162.159.193.0/24 is left out on purpose, it hardly answers. wireguard_unreliable_hosts — the ones of wireguard_hosts marked so, last in the list. quick_start/masque_* — WARP quick start (SPEC 191), from LxBox wireguard.quick_start / masque.quick_start / masque.h3 / masque.h2. wireguard_hosts — the list Server of a WARP server, the first one is recommended, wireguard_hosts_by_country — another order for a country; wireguard_ports — the main ports, the rest of ports are the fallback ones; masque_v6_hosts — only in the list, not for the random choice and the quick start; masque_h3_only_hosts — the ones of masque_h3_hosts and masque_v6_hosts without HTTP/2, all other addresses of masque_h2_prefixes have only HTTP/2 (checked from Russia, the Netherlands and Israel, 01.2027); masque_reliable_ports — the ones of masque_ports marked in the list, the first is the most reliable; over HTTP/3 the others do not open on every network, so the random choice takes them only for HTTP/2. nat64 — LxBox nat64 as is: gateways in the order they are tried, server — IPv4 behind a gateway, ports — the ones checked through gateways.",
+  "_comment": "Single source of truth for WARP/MASQUE endpoint & SNI pools. Copied verbatim from LxBox app/assets/warp_endpoints.json — keep in sync with that file (git diff shows drift). Endpoint = an address .1-.10 of a /24 of wireguard_blocks + ':' + pick(ports); the IPv6 blocks are only in the list, not for the random choice and the quick start. masque_sni_pool — international names in the order they are offered, Cloudflare last; masque_sni_by_country — local names that go before them, the country is told by the time zone of the computer (IANA names, on Windows its own), without — international names left out there. The quick start tries sni_first, then sni_of_country names of the country, then sni_next, all at host:port, then the rest at random. wireguard_blocks — the 8.x blocks work: measured in 10.2026 (wired and LTE) and in 01.2027; 162.159.193.0/24 is left out on purpose, it hardly answers. wireguard_unreliable_hosts — the ones of wireguard_hosts marked so, last in the list. quick_start/masque_* — WARP quick start (SPEC 191), from LxBox wireguard.quick_start / masque.quick_start / masque.h3 / masque.h2. wireguard_hosts — the list Server of a WARP server, the first one is recommended, wireguard_hosts_by_country — another order for a country; wireguard_ports — the main ports, the rest of ports are the fallback ones; masque_v6_hosts — only in the list, not for the random choice and the quick start; masque_h3_only_hosts — the ones of masque_h3_hosts and masque_v6_hosts without HTTP/2, all other addresses of masque_h2_prefixes have only HTTP/2 (checked from Russia, the Netherlands and Israel, 01.2027); masque_reliable_ports — the ones of masque_ports marked in the list, the first is the most reliable; over HTTP/3 the others do not open on every network, so the random choice takes them only for HTTP/2. nat64 — LxBox nat64 as is: gateways in the order they are tried, server — IPv4 behind a gateway, ports — the ones checked through gateways.",
   "wireguard_blocks": [
     "162.159.192.0/24",
     "162.159.195.0/24",
@@ -11,7 +11,9 @@
     "8.39.125.0/24",
     "8.39.204.0/24",
     "8.39.214.0/24",
-    "8.47.69.0/24"
+    "8.47.69.0/24",
+    "2606:4700:d0::/64",
+    "2606:4700:d1::/64"
   ],
   "ports": [
     500,
@@ -286,8 +288,7 @@
       {
         "name": "Chicago",
         "country": "US",
-        "prefix": "2602:fc59:11:64::",
-        "slow": true
+        "prefix": "2602:fc59:11:64::"
       }
     ]
   }

@@ -280,8 +280,11 @@ func TestWarpServerLists(t *testing.T) {
 func TestWarpListsOfReport(t *testing.T) {
 	wg, auto, h2 := ServerLists{}, ServerLists{Masque: true, HTTP: "auto"}, ServerLists{Masque: true, HTTP: "h2"}
 	rows := wg.Rows()
-	if last := rows[len(rows)-1]; last.Host != "162.159.193.1" || !last.Unreliable || len(rows) != 5+11 {
+	if last := rows[len(rows)-1]; last.Host != "162.159.193.1" || !last.Unreliable || len(rows) != 5+13 || !rows[len(rows)-2].IPv6 || rows[len(rows)-4].IPv6 {
 		t.Errorf("WireGuard: %+v", rows)
+	}
+	if r := auto.Rows(); len(r) != 8 || !r[5].Block || r[6].Host != "2606:4700:103::2" || !r[7].IPv6 {
+		t.Errorf("MASQUE: %+v", r)
 	}
 	for _, o := range append(wg.Blocks(), auto.Blocks()...) {
 		l := ServerLists{Masque: len(o.HTTP) > 0}

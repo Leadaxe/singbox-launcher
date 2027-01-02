@@ -11920,16 +11920,13 @@
     "value": "ненадёжный"
   },
   "HTTP/3 not on every network": {
-    "value": "HTTP/3 не в каждой сети"
+    "value": "по HTTP/3 не в каждой сети"
   },
   "most reliable": {
     "value": "самый надёжный"
   },
   "reliable": {
     "value": "надёжный"
-  },
-  "slower": {
-    "value": "медленнее"
   },
   "Fallback": {
     "value": "Запасные"

@@ -812,9 +812,6 @@ func warpOptionJSON(o warp.ServerOption) map[string]any {
 	}
 	if g := o.Gateway; g != nil {
 		row["nat64"], row["country"], row["needs_ipv6"] = g.Name, g.Country, true
-		if g.Slow {
-			row["slower"] = true
-		}
 	}
 	return row
 }
