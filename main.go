@@ -716,6 +716,7 @@ func main() {
 
 		// Set a handler that fires when the application is fully ready
 		controller.UIService.Application.Lifecycle().SetOnStarted(func() {
+			platform.HandleX11ClipboardErrors()
 			// Маркер живого цикла событий: до SPEC 125 успешный старт не писал
 			// ни одной WARN-строки, и по релизному логу нельзя было отличить
 			// «дошли до UI» от «умерли на инициализации GL».
