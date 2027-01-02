@@ -322,6 +322,9 @@ func TestWarpListsOfReport(t *testing.T) {
 	if only, use := h2.Misfit("162.159.197.1"); only != "h3" || use != "162.159.197.2" {
 		t.Errorf("162.159.197.1 over HTTP/2: %s %s", only, use)
 	}
+	if _, use := h2.Misfit("2606:4700:102::1"); use != "2606:4700:102::2" {
+		t.Errorf("2606:4700:102::1 over HTTP/2: %s", use)
+	}
 	if MasqueHTTPOf("162.159.197.3") != nil || len(MasqueHTTPOf("162.159.197.5")) != 1 {
 		t.Error("the silent addresses of 162.159.197.0/24")
 	}

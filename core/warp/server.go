@@ -257,14 +257,15 @@ func (l ServerLists) RandomInBlock(block string, rng *rand.Rand) string {
 }
 
 // Misfit — адрес MASQUE, на котором нет выбранной версии HTTP: only — версия, которая
-// там есть, use — адрес взамен, у Zero Trust тоже его. Пусто — менять незачем.
+// там есть, use — адрес взамен, у Zero Trust тоже его и той же версии IP. Пусто — менять незачем.
 func (l ServerLists) Misfit(host string) (only, use string) {
 	known := MasqueHTTPOf(host)
 	if !l.Masque || len(known) == 0 || l.fits(known) {
 		return "", ""
 	}
+	zeroTrust := l.IsZeroTrust(host)
 	for _, o := range l.Direct() {
-		if o.ZeroTrust == l.IsZeroTrust(host) {
+		if o.ZeroTrust == zeroTrust && (!zeroTrust || o.IPv6 == strings.Contains(host, ":")) {
 			return known[0], o.Host
 		}
 	}

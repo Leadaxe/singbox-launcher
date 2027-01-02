@@ -81,9 +81,6 @@ func WarpGatewayName(g warp.Nat64Gateway) string {
 // Zero Trust.
 func warpDirectNote(o warp.ServerOption, zeroTrust string) string {
 	var parts []string
-	if o.ZeroTrust {
-		parts = append(parts, zeroTrust)
-	}
 	if o.Recommended {
 		parts = append(parts, locale.T("recommended"))
 	}
@@ -97,6 +94,7 @@ func warpDirectNote(o warp.ServerOption, zeroTrust string) string {
 	}
 	switch {
 	case o.ZeroTrust: // с handshake detour не проверяли
+		parts = append(parts, zeroTrust)
 	case o.HandshakeUDPOnly:
 		parts = append(parts, locale.T("handshake detour over UDP only"))
 	case len(o.HTTP) > 0 && !o.Handshake:
