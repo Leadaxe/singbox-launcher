@@ -112,5 +112,38 @@
     ],
     "final": "ru-direct:yandex_udp",
     "default_domain_resolver": "ru-direct:dns_ru"
-  }
+  },
+  "mixins": [
+    {
+      "name": "target and value",
+      "enabled": true,
+      "target": "dns.rules[server=ru-direct:yandex_doh]",
+      "op": "merge",
+      "value": {
+        "server": "ru-direct:yandex_dot",
+        "rewrite_ttl": 60
+      }
+    },
+    {
+      "name": "list",
+      "enabled": true,
+      "target": "dns.rules[rule_set=ru-direct:ru-domains,server=own]",
+      "op": "before",
+      "value": {
+        "rule_set": [
+          "ru-direct:ru-domains",
+          "ru-direct:no-such",
+          "own"
+        ],
+        "server": "own"
+      }
+    },
+    {
+      "name": "string",
+      "enabled": false,
+      "target": "dns.final",
+      "op": "set",
+      "value": "ru-direct:yandex_udp"
+    }
+  ]
 }

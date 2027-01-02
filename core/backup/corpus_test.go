@@ -31,6 +31,7 @@ import (
 	"testing"
 
 	"singbox-launcher/core/config/configtypes"
+	"singbox-launcher/core/mixin"
 	"singbox-launcher/core/state"
 	"singbox-launcher/core/template"
 )
@@ -149,6 +150,11 @@ type corpusExpectation struct {
 		// (контракт 1.1.290). Нет ключа — «не проверяем».
 		RuleBodies []json.RawMessage `json:"rule_bodies"`
 	} `json:"dns"`
+
+	// Mixins — миксины после импорта по порядку, без id: имя, включён, цель,
+	// действие и значение deep-equal (контракт 1.1.310). Нет ключа — «не
+	// проверяем».
+	Mixins []mixin.Mixin `json:"mixins"`
 
 	Vars     map[string]string `json:"vars"`
 	Warnings []string          `json:"warnings"`
@@ -487,6 +493,7 @@ func TestBackupCorpus(t *testing.T) {
 			checkWarningReasons(t, append(parseWarns, res.Warnings...), exp)
 			checkRules(t, dst, exp)
 			checkRulePartsRoundtrip(t, dst, exp)
+			checkMixins(t, dst.Mixins, exp.Mixins)
 			checkDNS(t, dst, exp)
 			checkVars(t, dst, exp)
 			checkRouteFinal(t, dst, exp)
@@ -877,6 +884,23 @@ func checkDNS(t *testing.T, dst *state.State, exp corpusExpectation) {
 	if exp.DNS.DefaultDomainResolver != "" && dst.DNS.DefaultDomainResolver != exp.DNS.DefaultDomainResolver {
 		t.Errorf("dns.default_domain_resolver=%q, ожидалось %q",
 			dst.DNS.DefaultDomainResolver, exp.DNS.DefaultDomainResolver)
+	}
+}
+
+// checkMixins сверяет миксины после импорта.
+func checkMixins(t *testing.T, got, want []mixin.Mixin) {
+	t.Helper()
+	if want == nil {
+		return
+	}
+	if len(got) != len(want) {
+		t.Fatalf("миксинов %d, ожидалось %d", len(got), len(want))
+	}
+	for i, w := range want {
+		if g := got[i]; g.Name != w.Name || g.Enabled != w.Enabled || !g.SameBody(w) {
+			t.Errorf("миксин %d: %s %v %s %s, ожидалось %s %v %s %s",
+				i, g.Name, g.Enabled, g.Summary(), g.Value, w.Name, w.Enabled, w.Summary(), w.Value)
+		}
 	}
 }
 

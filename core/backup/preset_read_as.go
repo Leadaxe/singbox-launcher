@@ -130,7 +130,8 @@ func presetRefNamesFor(presets tagSet, decls *state.RecordVarDecls) presetRefNam
 
 // translatePresetRefs переводит в файле ссылки на серверы и наборы пресета,
 // который у приёмника зовётся иначе (`read_as`, контракт 1.1.290): DNS-серверы,
-// DNS-правила, скаляры секции, правила маршрута и значения переменных.
+// DNS-правила, скаляры секции, правила маршрута, значения переменных и миксины
+// (контракт 1.1.310).
 func translatePresetRefs(dec *decodedFile, presets tagSet, decls *state.RecordVarDecls) {
 	n := presetRefNamesFor(presets, decls)
 	if len(n.presets) == 0 {
@@ -163,6 +164,11 @@ func translatePresetRefs(dec *decodedFile, presets tagSet, decls *state.RecordVa
 	}
 
 	dec.Vars = values(dec.Vars)
+	for i := range dec.Mixins {
+		m := &dec.Mixins[i]
+		m.Target = n.mixinTarget(m.Target)
+		m.Value = n.mixinValue(m.Value)
+	}
 	for i := range dec.Rules {
 		r := &dec.Rules[i]
 		r.Vars = values(r.Vars)
@@ -239,4 +245,91 @@ func (n presetRefNames) walk(v interface{}) bool {
 		}
 	}
 	return changed
+}
+
+// full — имя сервера или набора пары; "" — переводить нечего.
+func (n presetRefNames) full(name string) string {
+	if now, ok := n.servers[name]; ok {
+		return now
+	}
+	return n.sets[name]
+}
+
+// mixinTarget переводит значения условий пути: `dns.rules[server=<id>:<тег>]`.
+// Остальной текст пути остаётся как в файле.
+func (n presetRefNames) mixinTarget(target string) string {
+	var out strings.Builder
+	inside := false
+	for i := 0; i < len(target); {
+		c := target[i]
+		out.WriteByte(c)
+		i++
+		switch {
+		case c == '[':
+			inside = true
+		case c == ']':
+			inside = false
+		case c == '=' && inside:
+			end := strings.IndexAny(target[i:], ",]")
+			if end < 0 {
+				end = len(target) - i
+			}
+			value := target[i : i+end]
+			if name := strings.TrimSpace(value); name != "" {
+				if now := n.full(name); now != "" {
+					value = strings.Replace(value, name, now, 1)
+				}
+			}
+			out.WriteString(value)
+			i += end
+		}
+	}
+	return out.String()
+}
+
+// mixinValue переводит строки значения, равные полному имени целиком, на любом
+// уровне; ключи объектов не трогает. Правит текст JSON, а не дерево: порядок
+// ключей и запись чисел в миксине сохраняются.
+func (n presetRefNames) mixinValue(raw json.RawMessage) json.RawMessage {
+	var out []byte
+	done := 0
+	for i := 0; i < len(raw); i++ {
+		if raw[i] != '"' {
+			continue
+		}
+		start := i
+		for i++; i < len(raw) && raw[i] != '"'; i++ {
+			if raw[i] == '\\' {
+				i++
+			}
+		}
+		if i >= len(raw) {
+			break
+		}
+		next := i + 1
+		for next < len(raw) && strings.IndexByte(" \t\r\n", raw[next]) >= 0 {
+			next++
+		}
+		if next < len(raw) && raw[next] == ':' {
+			continue // ключ объекта
+		}
+		var s string
+		if json.Unmarshal(raw[start:i+1], &s) != nil {
+			continue
+		}
+		now := n.full(s)
+		if now == "" {
+			continue
+		}
+		enc, err := json.Marshal(now)
+		if err != nil {
+			continue
+		}
+		out = append(append(out, raw[done:start]...), enc...)
+		done = i + 1
+	}
+	if out == nil {
+		return raw
+	}
+	return append(out, raw[done:]...)
 }
