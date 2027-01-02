@@ -240,7 +240,7 @@ func providerBannerMessage(node *configtypes.ParsedNode, raw string) string {
 		return node.Label
 	}
 	if i := strings.Index(raw, "#"); i >= 0 && i+1 < len(raw) {
-		if dec, err := url.QueryUnescape(raw[i+1:]); err == nil {
+		if dec, err := url.PathUnescape(raw[i+1:]); err == nil {
 			return dec
 		}
 		return raw[i+1:]

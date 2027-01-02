@@ -10,6 +10,7 @@
 - **The window of a server: type a value or pick it from the list.** A WARP server has such fields for the address, the port and, over MASQUE, the name of a website (SNI); a wrong value is not saved, and the reason is shown under the field. In **AmneziaWG obfuscation** of any WireGuard server there is now the protocol of the masquerade, or none, and a list of domains. Before, editing the obfuscation always set `quic`, also where the server came with another protocol.
 - **Tailscale behind another server: direct connections can go through it too.** Until now only the sign-in and the relays went through the detour server, while devices connected to each other directly and saw the address of your computer. The switch **Direct connections via detour** under **Detour** sends them through the detour server; it is off by default, slower, and that server must carry UDP. Needs core 1.15. Ping of a device then says `direct via detour`. In the API: `direct_via_detour`.
 - **XHTTP servers with a session id of varying length, like `4-8`, are added.** Before, the launcher left them out, though they work in Xray: the core asks for longer ids. It now uses the longer part of the range, `6-8`; the server does not check the length.
+- **A plus in the name of a pasted link stays a plus.** `WARP MASQUE + NAT64` was added as `WARP MASQUE   NAT64`, and `C++` as `C`. Names of the servers you have do not change.
 
 ### Technical / Internal
 - Contract 1.1.305: `id_space.raised_code`, code `xhttp_session_length_raised`.
@@ -22,6 +23,7 @@
 - **Окно сервера: значение можно вписать или выбрать из списка.** У сервера WARP так устроены адрес, порт, а у MASQUE и имя сайта (SNI); неверное значение не сохраняется, причина видна под полем. В **Обфускации AmneziaWG** у любого сервера WireGuard теперь выбирается протокол маскировки или её отсутствие, а домен берётся из списка. Раньше правка обфускации всегда ставила `quic`, даже если сервер пришёл с другим протоколом.
 - **Tailscale за другим сервером: прямые соединения тоже можно пустить через него.** До сих пор через detour-сервер шли только вход и ретрансляторы, а устройства соединялись друг с другом напрямую и видели адрес вашего компьютера. Переключатель **Прямые соединения через detour** под **Detour** ведёт через detour-сервер и их; по умолчанию он выключен, с ним медленнее, и сервер должен пропускать UDP. Нужно ядро 1.15. Ping устройства тогда пишет «напрямую через detour». В API — `direct_via_detour`.
 - **Серверы XHTTP с идентификатором сессии переменной длины, например `4-8`, добавляются.** Раньше лаунчер их отбрасывал, хотя в Xray они работают: ядру нужен идентификатор подлиннее. Теперь берётся длинная часть диапазона, `6-8`; сервер длину не проверяет.
+- **Плюс в имени вставленной ссылки остаётся плюсом.** `WARP MASQUE + NAT64` добавлялся как `WARP MASQUE   NAT64`, а `C++` — как `C`. Имена серверов, которые у вас есть, не меняются.
 
 ### Техническое / Внутреннее
 - Контракт 1.1.305: `id_space.raised_code`, код `xhttp_session_length_raised`.
