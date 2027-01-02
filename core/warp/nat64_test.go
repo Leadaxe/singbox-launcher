@@ -218,10 +218,10 @@ func TestWarpServerLists(t *testing.T) {
 		}
 	}
 	h3, h2 := ServerLists{Masque: true}.Direct(), ServerLists{Masque: true, HTTP: "h2"}.Direct()
-	if len(h3) != 6 || len(h2) != 3 || !h2[1].Handshake || h3[2].Host != "162.159.198.1" || len(h3[2].HTTP) != 1 || h3[2].Handshake {
+	if len(h3) != 7 || len(h2) != 4 || !h2[1].Handshake || h3[2].Host != "162.159.198.1" || len(h3[2].HTTP) != 1 || h3[2].Handshake {
 		t.Errorf("masque: %+v %+v", h3, h2)
 	}
-	for http, want := range map[string]int{"": 3, "auto": 3, "h2": 3, "h3": 1} {
+	for http, want := range map[string]int{"": 2, "auto": 2, "h2": 2, "h3": 0} {
 		if b := (ServerLists{Masque: true, HTTP: http}).Blocks(); len(b) != want {
 			t.Errorf("blocks %q: %+v", http, b)
 		}
@@ -283,11 +283,11 @@ func TestWarpListsOfReport(t *testing.T) {
 	if last := rows[len(rows)-1]; last.Host != "162.159.193.0/24" || !last.ZeroTrust || len(rows) != 4+14 || !rows[len(rows)-2].IPv6 || rows[len(rows)-4].IPv6 {
 		t.Errorf("WireGuard: %+v", rows)
 	}
-	if r := auto.Rows(); len(r) != 9 || !r[5].Block || r[6].Host != "2606:4700:103::2" || !r[7].IPv6 || r[8].Host != "162.159.197.0/24" || !r[8].ZeroTrust || len(r[8].HTTP) != 0 {
+	if r := auto.Rows(); len(r) != 9 || !r[5].Block || r[6].Host != "2606:4700:103::2" || !r[7].IPv6 || r[8].Host != "162.159.197.2" || r[8].Block || !r[8].ZeroTrust || len(r[8].HTTP) != 0 {
 		t.Errorf("MASQUE: %+v", r)
 	}
 	for _, o := range append(wg.Blocks(), auto.Blocks()...) {
-		l := ServerLists{Masque: len(o.HTTP) > 0 || strings.HasPrefix(o.Host, "162.159.197.")}
+		l := ServerLists{Masque: len(o.HTTP) > 0}
 		if host := l.RandomInBlock(o.Host, nil); l.BlockOf(host) != o.Host && !(!l.Masque && strings.HasSuffix(host, ".1")) {
 			t.Errorf("%s gives %q", o.Host, host)
 		}

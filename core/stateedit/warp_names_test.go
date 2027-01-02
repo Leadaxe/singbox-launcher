@@ -93,10 +93,10 @@ func TestWarpNoIPv6Warning(t *testing.T) {
 		want        string
 	}{
 		{"162.159.198.2", "", false, no, ""},
-		{"2606:4700:103::2", "", false, no, NoIPv6AddressText},
+		{"2606:4700:103::2", "", false, no, NoIPv6WarningText},
 		{"2606:4700:103::2", "", false, yes, ""},
 		{"2606:4700:103::2", "", true, no, ""},
-		{gateway, "", false, no, NoIPv6GatewayText},
+		{gateway, "", false, no, NoIPv6WarningText},
 		{gateway + "+", "", false, no, ""},
 		{"2606:4700:103::1", "F", false, no, ""},
 	} {
