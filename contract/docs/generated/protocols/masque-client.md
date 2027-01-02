@@ -16,6 +16,7 @@
 | `sources` | `singbox` |
 | Core the schema was checked against | `1.15.0-lx.1-rc.14` |
 | Core requirement | core ≥ `1.15.0-lx.1-rc.6`; on a core that lacks it the node is dropped at build: `masque_core_unsupported` |
+| Object `handshake` of the core | `handshake_detour`, `handshake_detour_mode`, `handshake_detour_warmup` — written as one object at build for core ≥ `1.15.0-lx.1-rc.19`; an object that comes in is taken apart |
 
 ## How to read this page
 
@@ -90,6 +91,11 @@ The node body itself — the sing-box JSON kept in the launcher state. The path 
 - <a id="body-handshake-detour-warmup"></a>**`handshake_detour_warmup`** — Before a tunnel opened through another server moves to the direct line, make a full handshake with WARP on that line: some networks cut a connection whose beginning they have not seen. auto or no key: with and without it in turn; true: on every connect; false: never. Without handshake_detour it does nothing.
   - Type: bool, means "not set": `auto`
   - Only written when: core ≥ `1.15.0-lx.1-rc.14`, `true` needs core ≥ `1.15.0-lx.1-rc.18`, lx fork only
+- <a id="body-handshake-detour-mode"></a>**`handshake_detour_mode`** — How the WARP tunnel is opened through handshake_detour. auto or no key: first over UDP of that server, and if that does not work, through a temporary HTTP/2 tunnel; h3: over UDP only; h2: through the temporary tunnel at once, TCP is enough for that server. Without handshake_detour it does nothing.
+  - Type: enum, `h3`, `h2`, means "not set": `auto`
+  - If invalid: removed → [`type_invalid`](../warnings.md#type_invalid)
+  - Only written when: core ≥ `1.15.0-lx.1-rc.19`, lx fork only
+  - On a core that lacks it the field is left out, the node stays; reported next to `handshake_detour`: `handshake_detour_mode_core_unsupported`
 - <a id="body-detour"></a>**`detour`** — Tag of the outbound this connection is routed through.
   - Type: string, set by config build
 - <a id="body-bind-interface"></a>**`bind_interface`** — Network interface the connection is bound to.
@@ -156,6 +162,7 @@ Every code that can be raised on a node of this scheme, including the ones comin
   - [`version`](#body-version) — the value does not fit the field → removed
   - [`mtu`](#body-mtu) — the value does not fit the field → removed
   - [`http2_connect_mode`](#body-http2-connect-mode) — the value does not fit the field → removed
+  - [`handshake_detour_mode`](#body-handshake-detour-mode) — the value does not fit the field → removed
   - [`inet4_bind_address`](#body-inet4-bind-address) — the value does not fit the field → removed
 
 ## Replacements
@@ -180,6 +187,7 @@ Every code that can be raised on a node of this scheme, including the ones comin
 
 **The field is removed, the node lives on**
 
+- `handshake_detour_mode` — invalid value
 - `http2_connect_mode` — invalid value
 - `inet4_bind_address` — invalid value
 - `mtu` — invalid value
@@ -190,6 +198,8 @@ Every code that can be raised on a node of this scheme, including the ones comin
 
 **Left out when the running core is too old**
 
+- `handshake_detour_mode` — left out on a core that lacks it, the node stays; reported next to `handshake_detour` (`handshake_detour_mode_core_unsupported`)
+- `handshake_detour_mode` — needs core ≥ `1.15.0-lx.1-rc.19`, lx fork only
 - `handshake_detour_warmup` — needs core ≥ `1.15.0-lx.1-rc.14`, `true` needs core ≥ `1.15.0-lx.1-rc.18`, lx fork only
 - `handshake_detour` — needs core ≥ `1.15.0-lx.1-rc.10`, lx fork only
 - `handshake_detour` — on a core that lacks it the whole node is dropped (`handshake_detour_core_unsupported`)

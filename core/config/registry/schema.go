@@ -374,16 +374,18 @@ type FormOption struct {
 }
 
 // OnCoreUnsupported — действие, когда протокол, поле или форма значения не
-// по силам текущему ядру (контракт 1.1.60). Единственное действие —
-// `drop_node`: узел снимается на сборке с кодом Code, конфиг собирается без
-// него. Исполняет nodeflow.NodeCoreRefusal по возможностям ядра (теги
-// сборки + версия).
+// по силам текущему ядру (контракт 1.1.60). `drop_node`: узел
+// снимается на сборке с кодом Code, конфиг собирается без него; исполняет
+// nodeflow.NodeCoreRefusal по возможностям ядра (теги сборки + версия). `drop` —
+// см. CoreUnsupportedDrop.
 type OnCoreUnsupported struct {
 	Action string `json:"action"`
 	Code   string `json:"code"`
 	// UnknownVersion — неизвестная версия ядра требованию min_core тоже не
 	// отвечает (контракт 1.1.278, у тела протокола).
 	UnknownVersion bool `json:"unknown_version"`
+	// With — только у `drop`: о снятом поле говорится, когда рядом задано это.
+	With string `json:"with"`
 }
 
 // OnInput — что делать с managed-полем, пришедшим в теле узла (контракт
@@ -399,6 +401,10 @@ type OnInput struct {
 // CoreUnsupportedDropNode — действие «снять узел» у OnCoreUnsupported,
 // OnInput и Relation.Action.
 const CoreUnsupportedDropNode = "drop_node"
+
+// CoreUnsupportedDrop — «снять поле и сказать об этом», узел остаётся (контракт
+// 1.1.308, только у поля).
+const CoreUnsupportedDrop = "drop"
 
 // RangeForm — требования формы-диапазона («N-M») значения awg_range, у
 // которой своя граница ядра и свой уровень (контракт 1.1.60). Числовая форма
@@ -756,6 +762,9 @@ type section struct {
 	// Successor — новая форма того же узла для ядра не младше порога
 	// (контракт 1.1.253).
 	Successor *Successor `json:"successor"`
+	// KeyBlocks — ключи, которые ядро не младше порога читает одним объектом
+	// (контракт 1.1.308).
+	KeyBlocks []KeyBlock `json:"key_blocks"`
 	// AbsentWhen — условие «этой секции нет» для суб-схемы, которую схемы
 	// подключают через `ref` (tls). Живёт у СЕКЦИИ, а не у ссылающегося поля:
 	// «tls:{enabled:false} = TLS не задан» — правило самой секции, и повторять
@@ -863,6 +872,16 @@ type BodySchema struct {
 	ExitCapableWhen *Condition
 	// Successor — новая форма узла (см. section); nil — её нет.
 	Successor *Successor
+	// KeyBlocks — см. section.
+	KeyBlocks []KeyBlock
+}
+
+// KeyBlock — объект Name с ключами Fields (ключ блока → плоский ключ тела) у ядра
+// не младше MinCore.
+type KeyBlock struct {
+	Name    string            `json:"name"`
+	MinCore string            `json:"min_core"`
+	Fields  map[string]string `json:"fields"`
 }
 
 // Successor — тип и секция, под которыми сборка пишет узел ядру не младше

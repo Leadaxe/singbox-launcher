@@ -2365,6 +2365,30 @@
       "dart": null,
       "go": "core/config/nodeflow/gate.go:NodeCoreRefusal (on_core_unsupported поля handshake_detour, protocols/masque.json); вызов — core/config/outbound_generator.go:GenerateOutboundsFromParserConfig"
     },
+    "handshake_detour_mode_core_unsupported": {
+      "severity": "warning",
+      "params": [
+        "tag",
+        "target"
+      ],
+      "title_en": "Node {tag}: this core does not know the Handshake detour mode",
+      "title_ru": "Узел {tag}: это ядро не знает режима Handshake detour",
+      "text_en": "WARP node {tag} is opened through {target}, and the mode chosen for it needs VPN core 1.15.0-lx.1-rc.19 or newer. The node stays and opens through a temporary HTTP/2 tunnel.",
+      "text_ru": "Узел WARP {tag} открывается через {target}, а выбранному для него режиму нужно ядро 1.15.0-lx.1-rc.19 или новее. Узел остаётся и открывается через временный туннель HTTP/2.",
+      "cause_en": "Older cores open WARP through another server in one way only and refuse a config with the mode, so the build leaves the mode out.",
+      "cause_ru": "Прежние ядра открывают WARP через другой сервер только одним способом и не принимают конфиг с режимом, поэтому сборка его не пишет.",
+      "fix_en": [
+        "If the node connects, there is nothing to do.",
+        "If it does not, update the core to 1.15.0-lx.1-rc.19 or newer, or the app to a version that comes with it."
+      ],
+      "fix_ru": [
+        "Если узел подключается, ничего делать не нужно.",
+        "Если нет, обновите ядро до 1.15.0-lx.1-rc.19 или новее либо приложение до версии с таким ядром."
+      ],
+      "desc": "Контракт 1.1.308. Строка отчёта сборки: у узла с handshake_detour задан handshake_detour_mode h3 или h2, а ядро цели младше min_core поля. Ключ снят, узел остаётся. Без handshake_detour ключ снимается молча (`with`).",
+      "dart": null,
+      "go": "core/config/dropped_fields.go:droppedFieldWarnings (on_core_unsupported action drop поля handshake_detour_mode, protocols/masque.json); вызов — core/config/outbound_generator.go:GenerateOutboundsFromParserConfig"
+    },
     "tailscale_direct_detour_listen_conflict": {
       "severity": "warning",
       "params": [

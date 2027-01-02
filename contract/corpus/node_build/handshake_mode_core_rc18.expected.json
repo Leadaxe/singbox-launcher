@@ -1,0 +1,75 @@
+{
+  "nodes": {
+    "de": {
+      "type": "trojan"
+    },
+    "link": {
+      "type": "masque-client",
+      "handshake_detour": "de",
+      "handshake": null
+    },
+    "udp": {
+      "type": "masque-client",
+      "handshake_detour": "de",
+      "handshake_detour_warmup": false,
+      "handshake_detour_mode": null,
+      "handshake": null
+    },
+    "tunnel": {
+      "type": "masque-client",
+      "handshake_detour": "de",
+      "handshake_detour_warmup": true,
+      "handshake_detour_mode": null,
+      "handshake": null
+    },
+    "auto": {
+      "type": "masque-client",
+      "handshake_detour": "de",
+      "handshake_detour_warmup": null,
+      "handshake_detour_mode": null,
+      "handshake": null
+    },
+    "plain": {
+      "type": "masque-client",
+      "handshake_detour_mode": null,
+      "handshake": null
+    },
+    "none": {
+      "type": "masque-client",
+      "handshake": null
+    }
+  },
+  "left_out": [
+    "lost",
+    "http2"
+  ],
+  "report": [
+    {
+      "code": "handshake_detour_unavailable",
+      "params": {
+        "tag": "lost",
+        "target": "gone"
+      }
+    },
+    {
+      "code": "handshake_detour_conflict",
+      "params": {
+        "tag": "http2"
+      }
+    },
+    {
+      "code": "handshake_detour_mode_core_unsupported",
+      "params": {
+        "tag": "udp",
+        "target": "de"
+      }
+    },
+    {
+      "code": "handshake_detour_mode_core_unsupported",
+      "params": {
+        "tag": "tunnel",
+        "target": "de"
+      }
+    }
+  ]
+}

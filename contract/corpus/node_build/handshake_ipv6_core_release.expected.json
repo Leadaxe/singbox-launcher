@@ -3,7 +3,9 @@
     "warp": {
       "type": "masque-client",
       "server": "2606:4700:103::2",
-      "handshake_detour": "de",
+      "handshake": {
+        "detour": "de"
+      },
       "address": [
         "172.16.0.2/32",
         "2001:db8:1::2/128"

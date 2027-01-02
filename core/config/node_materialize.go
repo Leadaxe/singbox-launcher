@@ -56,6 +56,7 @@ func materializeBody(scheme, source string, authored bool, outbound map[string]i
 		// про его поля нечего.
 		return passthroughBody(outbound)
 	}
+	outbound = nodeflow.UnfoldedKeyBlocks(outbound)
 	if authored {
 		return materializeAuthoredBody(scheme, outbound)
 	}

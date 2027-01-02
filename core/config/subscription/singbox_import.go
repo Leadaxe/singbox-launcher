@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"singbox-launcher/core/config/configtypes"
+	"singbox-launcher/core/config/nodeflow"
 	"singbox-launcher/core/config/registry"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/usererr"
@@ -181,6 +182,17 @@ func (r *SingboxImportResult) DetourRejects() []jsonRejectedRecord {
 
 // normalizeSingboxBodyToConfigs приводит любую из четырёх форм к массиву конфигов.
 func normalizeSingboxBodyToConfigs(body string, kind BodyKind) ([]map[string]interface{}, error) {
+	configs, err := singboxConfigsOf(body, kind)
+	// Ссылки сервера ищутся по плоским ключам (контракт 1.1.308).
+	for _, cfg := range configs {
+		for _, e := range singboxAllEntries(cfg) {
+			nodeflow.UnfoldKeyBlocks(e)
+		}
+	}
+	return configs, err
+}
+
+func singboxConfigsOf(body string, kind BodyKind) ([]map[string]interface{}, error) {
 	trimmed := strings.TrimSpace(body)
 
 	switch kind {

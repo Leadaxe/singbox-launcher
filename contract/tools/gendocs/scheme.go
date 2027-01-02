@@ -135,6 +135,17 @@ func renderSchemeHeader(b *strings.Builder, p *rawProtocol, body *registry.BodyS
 		t.add("New form of the node", code(body.Successor.Type)+" ("+body.Successor.Kind+"), written at build for core ≥ "+
 			code(body.Successor.MinCore)+"; a node the table cannot express is dropped at build: "+code(body.Successor.OnUnsupported.Code))
 	}
+	if body != nil {
+		for _, b := range body.KeyBlocks {
+			flat := make([]string, 0, len(b.Fields))
+			for _, name := range b.Fields {
+				flat = append(flat, name)
+			}
+			sort.Strings(flat)
+			t.add("Object "+code(b.Name)+" of the core", codeList(flat)+" — written as one object at build for core ≥ "+
+				code(b.MinCore)+"; an object that comes in is taken apart")
+		}
+	}
 	if body != nil && len(body.Levels) > 0 {
 		t.add("Protocol levels (node label, ascending)", codeList(body.Levels))
 	}
@@ -850,7 +861,9 @@ func bodyGate(f *registry.Field) string {
 // 1.1.60): `on_core_unsupported`, `range_form`, `level`/`level_mark`.
 func bodyCoreGate(f *registry.Field) []string {
 	var out []string
-	if a := f.OnCoreUnsupported; a != nil {
+	if a := f.OnCoreUnsupported; a != nil && a.Action == registry.CoreUnsupportedDrop {
+		out = append(out, "On a core that lacks it the field is left out, the node stays"+withPhrase(a)+": "+code(a.Code))
+	} else if a != nil {
 		out = append(out, "On a core that lacks it the whole node is dropped at build: "+code(a.Code))
 	}
 	if rf := f.RangeForm; rf != nil {

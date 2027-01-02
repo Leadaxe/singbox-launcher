@@ -82,6 +82,14 @@ func valuesPhrase(values map[string]interface{}) string {
 	return " when " + strings.Join(parts, " and ")
 }
 
+// withPhrase — при каком соседе о снятом поле говорится.
+func withPhrase(a *registry.OnCoreUnsupported) string {
+	if a.With == "" {
+		return ""
+	}
+	return "; reported next to " + code(a.With)
+}
+
 // conflictAction — кто уступает в паре: поле или весь узел (1.1.261).
 func conflictAction(c registry.Relation) string {
 	if c.Action == registry.CoreUnsupportedDropNode {
@@ -597,7 +605,9 @@ func collectDegradation(out map[string][]string, scheme, path string, f *registr
 	if g := bodyGate(f); g != "" {
 		put("gated", "`"+path+"` — needs "+strings.TrimPrefix(g, "Only written when: "))
 	}
-	if a := f.OnCoreUnsupported; a != nil {
+	if a := f.OnCoreUnsupported; a != nil && a.Action == registry.CoreUnsupportedDrop {
+		put("gated", "`"+path+"` — left out on a core that lacks it, the node stays"+withPhrase(a)+" ("+code(a.Code)+")")
+	} else if a != nil {
 		put("gated", "`"+path+"` — on a core that lacks it the whole node is dropped ("+code(a.Code)+")")
 	}
 	if rf := f.RangeForm; rf != nil && rf.OnCoreUnsupported != nil {

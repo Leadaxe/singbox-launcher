@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"strings"
 
+	"singbox-launcher/core/config/nodeflow"
 	"singbox-launcher/core/config/registry"
 	"singbox-launcher/core/config/subscription"
 	"singbox-launcher/core/state"
@@ -67,7 +68,7 @@ func PasteSingboxDocument(body string, kind subscription.BodyKind) (*PastedSingb
 // handshake_detour: других серверов в нём нет. Порядок ключей сохраняется; второй
 // результат — что убрано. Правка сохранённого узла сюда не ходит.
 func PasteSingleNode(raw json.RawMessage) (json.RawMessage, []subscription.DroppedLink) {
-	obj, err := decodeOrderedJSONObject(raw)
+	obj, err := decodeOrderedJSONObject(nodeflow.UnfoldKeyBlocksRaw(raw))
 	if err != nil {
 		return raw, nil
 	}
