@@ -38,8 +38,12 @@ type warpPools struct {
 	WireguardPorts          []int               `json:"wireguard_ports"`
 	MasqueV6Hosts           []string            `json:"masque_v6_hosts"`
 	ZeroTrust               struct {
-		Wireguard string `json:"wireguard"`
-		Masque    string `json:"masque"`
+		Wireguard    string   `json:"wireguard"`
+		MasqueHosts  []string `json:"masque_hosts"`
+		MasqueH3Only []string `json:"masque_h3_only_hosts"`
+		MasqueBlock  string   `json:"masque_h2_block"`
+		MasqueFrom   int      `json:"masque_h2_from"`
+		MasqueV6     string   `json:"masque_v6_network"`
 	} `json:"zero_trust"`
 	MasqueH3OnlyHosts []string  `json:"masque_h3_only_hosts"`
 	Nat64             nat64Pool `json:"nat64"`
@@ -93,11 +97,16 @@ var (
 	wireguardHostsByCountry map[string][]string
 	wireguardPorts          []int
 	// zeroTrustWG, zeroTrustMasque — /24 клиента Zero Trust, без последнего числа;
-	// zeroTrustMasqueHost — его адрес у MASQUE: остальные в сети не проверены.
-	zeroTrustWG, zeroTrustMasque, zeroTrustMasqueHost string
-	masqueV6Hosts                                     []string
-	masqueH3OnlyHosts                                 []string
-	nat64                                             nat64Pool
+	// zeroTrustMasqueV6 — его сеть IPv6. zeroTrustMasqueHosts — адреса MASQUE строками
+	// списка, остальные в /24 — только HTTP/2, с последнего числа zeroTrustMasqueFrom.
+	zeroTrustWG, zeroTrustMasque string
+	zeroTrustMasqueV6            *net.IPNet
+	zeroTrustMasqueHosts         []string
+	zeroTrustMasqueFrom          int
+	masqueV6Hosts                []string
+	// masqueH3OnlyHosts — и обычные, и Zero Trust.
+	masqueH3OnlyHosts []string
+	nat64             nat64Pool
 )
 
 func init() {
@@ -114,9 +123,15 @@ func init() {
 	wireguardHosts, wireguardHostsByCountry, wireguardPorts = p.WireguardHosts, p.WireguardHostsByCountry, p.WireguardPorts
 	masqueV6Hosts = p.MasqueV6Hosts
 	_, wg := mustParseBlocks([]string{p.ZeroTrust.Wireguard})
-	_, mq := mustParseBlocks([]string{p.ZeroTrust.Masque + "/24"})
-	zeroTrustWG, zeroTrustMasque, zeroTrustMasqueHost = wg[0], mq[0], p.ZeroTrust.Masque
-	masqueH3OnlyHosts, nat64 = p.MasqueH3OnlyHosts, p.Nat64
+	_, mq := mustParseBlocks([]string{p.ZeroTrust.MasqueBlock})
+	zeroTrustWG, zeroTrustMasque = wg[0], mq[0]
+	zeroTrustMasqueHosts, zeroTrustMasqueFrom = p.ZeroTrust.MasqueHosts, p.ZeroTrust.MasqueFrom
+	_, v6, err := net.ParseCIDR(p.ZeroTrust.MasqueV6)
+	if err != nil || len(zeroTrustMasqueHosts) == 0 || zeroTrustMasqueFrom < 1 || zeroTrustMasqueFrom > 254 {
+		panic("warp: warp_endpoints.json: zero_trust")
+	}
+	zeroTrustMasqueV6 = v6
+	masqueH3OnlyHosts, nat64 = append(p.MasqueH3OnlyHosts, p.ZeroTrust.MasqueH3Only...), p.Nat64
 
 	// Fail loud: пустой пул → RandomEndpoint/RandomSNI паникнут на Intn(0) при
 	// первом 🎲. Битый/урезанный embedded ассет — ошибка сборки, а не runtime;

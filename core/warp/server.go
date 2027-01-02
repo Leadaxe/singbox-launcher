@@ -22,7 +22,8 @@ type ServerOption struct {
 	// HTTP — версии HTTP, которые есть на адресе MASQUE: h3, h2. У WireGuard пусто.
 	HTTP []string
 	// Handshake — у MASQUE: адрес годится вместе с handshake detour (handshakeWorks).
-	// HandshakeUDPOnly — только через jump-сервер, который пропускает UDP.
+	// HandshakeUDPOnly — только через jump-сервер, который пропускает UDP. У ZeroTrust
+	// не проверяли, оба поля пусты.
 	Handshake, HandshakeUDPOnly bool
 	// Block — строка блока: в узел пишется случайный адрес из него.
 	Block bool
@@ -77,26 +78,34 @@ func (l ServerLists) Direct() []ServerOption {
 		out = append(out, o)
 	}
 	if l.Masque {
-		out = append(out, ServerOption{Host: zeroTrustMasqueHost, Shown: zeroTrustMasqueHost, ZeroTrust: true})
+		for _, h := range zeroTrustMasqueHosts {
+			if o := (ServerOption{Host: h, Shown: h, HTTP: MasqueHTTPOf(h), IPv6: strings.Contains(h, ":"), ZeroTrust: true}); l.fits(o.HTTP) {
+				out = append(out, o)
+			}
+		}
 	}
 	return out
 }
 
-// Rows — все прямые строки списка Server по порядку: IPv4, его блоки, IPv6, его блоки,
-// Zero Trust.
+// Rows — все прямые строки списка Server по порядку: IPv4, его блоки, IPv6, его блоки;
+// за ними так же Zero Trust.
 func (l ServerLists) Rows() []ServerOption {
-	var v4, v6, last []ServerOption
+	var parts [4][]ServerOption
 	for _, o := range append(l.Direct(), l.Blocks()...) {
-		switch {
-		case o.ZeroTrust:
-			last = append(last, o)
-		case o.IPv6:
-			v6 = append(v6, o)
-		default:
-			v4 = append(v4, o)
+		i := 0
+		if o.IPv6 {
+			i++
 		}
+		if o.ZeroTrust {
+			i += 2
+		}
+		parts[i] = append(parts[i], o)
 	}
-	return append(append(v4, v6...), last...)
+	var out []ServerOption
+	for _, p := range parts {
+		out = append(out, p...)
+	}
+	return out
 }
 
 // zeroTrust — /24 клиента Zero Trust, без последнего числа.
@@ -108,15 +117,21 @@ func (l ServerLists) zeroTrust() string {
 }
 
 // IsZeroTrust — адрес или блок из сети клиента Zero Trust.
-func (l ServerLists) IsZeroTrust(host string) bool { return strings.HasPrefix(host, l.zeroTrust()) }
+func (l ServerLists) IsZeroTrust(host string) bool {
+	ip := net.ParseIP(host)
+	return strings.HasPrefix(host, l.zeroTrust()) || l.Masque && ip != nil && zeroTrustMasqueV6.Contains(ip)
+}
 
-// Blocks — блоки адресов, у WireGuard последний — Zero Trust. У MASQUE в них есть только
-// HTTP/2, при HTTP/3 их нет.
+// Blocks — блоки адресов, последний — Zero Trust. У MASQUE в них есть только HTTP/2,
+// при HTTP/3 их нет.
 func (l ServerLists) Blocks() []ServerOption {
 	out := l.ordinaryBlocks()
-	if !l.Masque {
-		zt := zeroTrustWG + blockSuffix
-		out = append(out, ServerOption{Host: zt, Shown: zt, Block: true, ZeroTrust: true})
+	zt := ServerOption{Host: l.zeroTrust() + blockSuffix, Shown: l.zeroTrust() + blockSuffix, Block: true, ZeroTrust: true}
+	if l.Masque {
+		zt.HTTP = masqueBlockHTTP
+	}
+	if !l.Masque || l.fits(zt.HTTP) {
+		out = append(out, zt)
 	}
 	return out
 }
@@ -155,7 +170,7 @@ func MasqueHTTPOf(host string) []string {
 	switch {
 	case contains(masqueH3OnlyHosts, host):
 		return []string{"h3"}
-	case contains(masqueH3Hosts, host), contains(masqueV6Hosts, host):
+	case contains(masqueH3Hosts, host), contains(masqueV6Hosts, host), contains(zeroTrustMasqueHosts, host):
 		return []string{"h3", "h2"}
 	case masqueLists.BlockOf(host) != "":
 		return masqueBlockHTTP
@@ -170,10 +185,11 @@ func (l ServerLists) BlockOf(host string) string {
 		return ""
 	}
 	if l.IsZeroTrust(ip.String()) {
-		if l.Masque {
+		v4 := ip.To4()
+		if l.Masque && (v4 == nil || contains(zeroTrustMasqueHosts, v4.String()) || int(v4[3]) < zeroTrustMasqueFrom) {
 			return ""
 		}
-		return zeroTrustWG + blockSuffix
+		return l.zeroTrust() + blockSuffix
 	}
 	if !l.Masque {
 		for _, o := range l.Direct() {
@@ -199,7 +215,8 @@ func (l ServerLists) BlockOf(host string) string {
 	return ""
 }
 
-// RandomInBlock — случайный адрес блока, у MASQUE без .1 и .2; "" — block не из списка.
+// RandomInBlock — случайный адрес блока, у MASQUE без .1 и .2, а в сети Zero Trust без
+// всех до zeroTrustMasqueFrom; "" — block не из списка.
 func (l ServerLists) RandomInBlock(block string, rng *rand.Rand) string {
 	if !l.Masque && block == zeroTrustWG+blockSuffix {
 		return randomHost([]string{zeroTrustWG}, rng)
@@ -223,23 +240,35 @@ func (l ServerLists) RandomInBlock(block string, rng *rand.Rand) string {
 		return ""
 	}
 	prefix := strings.TrimSuffix(block, blockSuffix)
-	if prefix == block || !contains(masqueH2Prefixes, prefix) {
+	first := 3
+	switch {
+	case prefix == block:
+		return ""
+	case prefix == zeroTrustMasque:
+		first = zeroTrustMasqueFrom
+	case !contains(masqueH2Prefixes, prefix):
 		return ""
 	}
+	pick := rand.Intn
 	if rng != nil {
-		return prefix + strconv.Itoa(3+rng.Intn(252))
+		pick = rng.Intn
 	}
-	return prefix + strconv.Itoa(3+rand.Intn(252))
+	return prefix + strconv.Itoa(first+pick(255-first))
 }
 
 // Misfit — адрес MASQUE, на котором нет выбранной версии HTTP: only — версия, которая
-// там есть, use — адрес взамен. Пусто — менять незачем.
+// там есть, use — адрес взамен, у Zero Trust тоже его. Пусто — менять незачем.
 func (l ServerLists) Misfit(host string) (only, use string) {
 	known := MasqueHTTPOf(host)
 	if !l.Masque || len(known) == 0 || l.fits(known) {
 		return "", ""
 	}
-	return known[0], l.Direct()[0].Host
+	for _, o := range l.Direct() {
+		if o.ZeroTrust == l.IsZeroTrust(host) {
+			return known[0], o.Host
+		}
+	}
+	return known[0], ""
 }
 
 // Gateways — тот же сервер WARP за каждым шлюзом NAT64.

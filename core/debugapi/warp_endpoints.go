@@ -817,7 +817,10 @@ func warpOptionJSON(o warp.ServerOption) map[string]any {
 		row["zero_trust"] = true
 	}
 	if len(o.HTTP) > 0 {
-		row["http"], row["handshake_detour"] = o.HTTP, o.Handshake
+		row["http"] = o.HTTP
+		if !o.ZeroTrust { // с handshake detour не проверяли
+			row["handshake_detour"] = o.Handshake
+		}
 		if o.HandshakeUDPOnly {
 			row["handshake_detour_udp_only"] = true
 		}
