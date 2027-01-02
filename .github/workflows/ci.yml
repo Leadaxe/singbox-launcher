@@ -368,6 +368,7 @@ jobs:
           set -euo pipefail
           go build -tags idlecheck -o "$RUNNER_TEMP/launcher" .
           go build -tags idlecheck -o "$RUNNER_TEMP/machine" ./tools/idlemachine
+          xvfb-run -a -s "-screen 0 1280x900x24" python3 build/check_clipboard_x11.py "$RUNNER_TEMP/launcher"
           xvfb-run -a -s "-screen 0 1280x900x24" python3 build/check_idle_redraws.py "$RUNNER_TEMP/launcher" "$RUNNER_TEMP/machine"
 
   build-darwin:

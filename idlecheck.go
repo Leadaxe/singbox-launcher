@@ -1,8 +1,8 @@
 //go:build idlecheck
 
-// File idlecheck.go — для build/check_idle_redraws.py: называет разделы
-// главного окна и открывает их по очереди. Без тега idlecheck в сборку не
-// входит.
+// File idlecheck.go — для build/check_idle_redraws.py и build/check_clipboard_x11.py:
+// называет разделы главного окна и открывает их по очереди, кладёт текст в буфер
+// обмена. Без тега idlecheck в сборку не входит.
 //
 // Разделы ищутся как вкладки в дереве окна: ни подписи, ни места на экране
 // проверке не нужны. Главное окно станет другим — mainSections учат новому
@@ -49,6 +49,10 @@ func init() {
 			onlyMainWindow()
 			mainSections().SelectIndex(i)
 		})
+	})
+	// As a Copy button does it.
+	mux.HandleFunc("/copy", func(_ http.ResponseWriter, r *http.Request) {
+		fyne.DoAndWait(func() { fyne.CurrentApp().Clipboard().SetContent(r.URL.Query().Get("text")) })
 	})
 	// The Configurator of this computer: open it and name its tabs, select one,
 	// close it.
