@@ -47,6 +47,9 @@ const (
 // - ConfigService: configuration parsing and updates
 // The controller maintains application-wide state and provides callbacks for UI updates.
 type AppController struct {
+	// directDetour — идут ли прямые соединения узлов Tailscale через detour.
+	directDetour directDetourCache
+
 	// --- Services ---
 	// UIService manages UI-related state, callbacks, and tray menu logic
 	UIService *uiservice.UIService

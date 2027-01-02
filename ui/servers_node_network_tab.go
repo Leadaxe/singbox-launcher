@@ -30,7 +30,6 @@ import (
 
 	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 	"singbox-launcher/core"
-	"singbox-launcher/core/config"
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
@@ -660,8 +659,7 @@ func showTailscalePing(cmd tailscaleCommands, win fyne.Window, tag, name, addr s
 	d.Show()
 	go func() {
 		// Чем работает ядро, а не что записано: правка действует после перезапуска.
-		running, _ := cmd.ac.NodeOutboundConfig(cmd.target, tag)
-		viaDetour := config.DirectGoesViaDetour(running.Effective)
+		viaDetour := cmd.ac.TailscaleDirectViaDetour(cmd.target, tag)
 		first := true
 		err := cmd.ac.TailscalePing(ctx, cmd.target, tag, addr, func(r services.TailscalePingResult) {
 			line := tailscalePingLine(r, viaDetour)

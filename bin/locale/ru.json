@@ -11931,6 +11931,9 @@
   "Not available: needs VPN core %s or newer. Devices connect to each other directly, bypassing the detour server.": {
     "value": "Недоступно: нужно ядро VPN %s или новее. Устройства соединяются друг с другом напрямую, мимо detour-сервера."
   },
+  "Packets go between the devices through the detour server.": {
+    "value": "Пакеты идут между устройствами через detour-сервер."
+  },
   "direct via detour": {
     "value": "напрямую через detour"
   },
