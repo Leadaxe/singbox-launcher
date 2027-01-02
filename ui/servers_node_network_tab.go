@@ -30,6 +30,7 @@ import (
 
 	ttwidget "github.com/dweymouth/fyne-tooltip/widget"
 	"singbox-launcher/core"
+	"singbox-launcher/core/config"
 	"singbox-launcher/core/services"
 	"singbox-launcher/internal/debuglog"
 	"singbox-launcher/internal/dialogs"
@@ -623,14 +624,19 @@ func tailscaleDeviceRow(cmd tailscaleCommands, win fyne.Window, tag string, p se
 	return container.NewBorder(nil, nil, nil, container.NewCenter(more), lines)
 }
 
-// tailscalePingLine — одна строка результата проверки (§7).
-func tailscalePingLine(r services.TailscalePingResult) string {
+// tailscalePingLine — одна строка результата проверки (§7); viaDetour — прямые
+// соединения узла идут через его detour.
+func tailscalePingLine(r services.TailscalePingResult, viaDetour bool) string {
 	if r.Error != "" {
 		return r.Error
 	}
 	parts := []string{fmt.Sprintf("%.0f ms", r.LatencyMs)}
 	if r.IsDirect {
-		parts = append(parts, locale.T("direct"))
+		if viaDetour {
+			parts = append(parts, locale.T("direct via detour"))
+		} else {
+			parts = append(parts, locale.T("direct"))
+		}
 		if r.Endpoint != "" {
 			parts = append(parts, r.Endpoint)
 		}
@@ -653,9 +659,12 @@ func showTailscalePing(cmd tailscaleCommands, win fyne.Window, tag, name, addr s
 	d.Resize(fyne.NewSize(420, 260))
 	d.Show()
 	go func() {
+		// Чем работает ядро, а не что записано: правка действует после перезапуска.
+		running, _ := cmd.ac.NodeOutboundConfig(cmd.target, tag)
+		viaDetour := config.DirectGoesViaDetour(running.Effective)
 		first := true
 		err := cmd.ac.TailscalePing(ctx, cmd.target, tag, addr, func(r services.TailscalePingResult) {
-			line := tailscalePingLine(r)
+			line := tailscalePingLine(r, viaDetour)
 			fyne.Do(func() {
 				if first {
 					fynewidget.ClearBox(lines)

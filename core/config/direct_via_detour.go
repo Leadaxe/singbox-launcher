@@ -77,6 +77,17 @@ func judgeDirectViaDetour(reg *registry.Registry, scheme string, body map[string
 	return v
 }
 
+// DirectGoesViaDetour — в узле работающего конфига raw прямые соединения идут через
+// другой сервер: включено переключателем или написано в JSON.
+func DirectGoesViaDetour(raw []byte) bool {
+	var body struct {
+		Dialer struct {
+			Detour string `json:"detour"`
+		} `json:"wireguard_dialer"`
+	}
+	return json.Unmarshal(raw, &body) == nil && body.Dialer.Detour != ""
+}
+
 // applyDirectViaDetour дописывает узлу конфига сервер для прямых соединений — тот же,
 // что в detour; остальные поля своего объекта остаются.
 func applyDirectViaDetour(endpoint map[string]interface{}, node *ParsedNode) {

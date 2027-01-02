@@ -38,6 +38,7 @@ import (
 const (
 	warpJunkNoteText       = "jc/jmin/jmax add standalone junk packets (safe with WARP). Packet padding (s1–s4) and magic headers (h1–h4) are fixed to WARP-compatible values — a plain-WireGuard WARP server drops any other padding, breaking the handshake."
 	warpLicenseRefusedText = "Cloudflare did not accept the license key: the server was added with free WARP."
+	warpRegHostsText       = "First api.devices.cloudflare.com, it is often easier to reach. Then api.cloudflareclient.com, it works in most countries."
 	warpNewKeysNoteText    = "By default the node reuses the registration you already have, so H2 and H3 share one key. Turn this on if you need a new account — the old one is replaced."
 )
 
@@ -148,7 +149,7 @@ func buildWarpManualTab(presenter *wizardpresentation.WizardPresenter, win fyne.
 	// снята по умолчанию; включённая заставляет пойти в Cloudflare за свежей
 	// регистрацией и перезаписать кеш. Показываем её только когда кеш реально
 	// есть — иначе она обещает выбор, которого нет.
-	newKeysRow, newKeys := fynewidget.NewSwitchRow(locale.T("Create new keys (fresh Cloudflare registration)"), locale.T(warpNewKeysNoteText), nil)
+	newKeysRow, newKeys := fynewidget.NewSwitchRow(locale.T("Create new keys (fresh Cloudflare registration)"), locale.T(warpNewKeysNoteText)+"\n"+locale.T(warpRegHostsText), nil)
 	if presenter.Model() == nil || presenter.Model().WarpAccounts == nil {
 		newKeysRow.Hide()
 	}
